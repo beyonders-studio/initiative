@@ -41,21 +41,11 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class InitiativeJoinPolicy(str, Enum):
-    """How a guild member may come to hold a membership row in an initiative.
+    """How a member of the community may join an initiative.
 
-    The policy governs *how a membership row comes to exist* — it is never
-    consulted by RLS. ``initiative_access`` still answers every access
-    question from ``initiative_members`` exactly as it did before.
-
-    - ``private``: invisible outside its membership; a manager adds people by
-      hand. The default, so nothing opens on upgrade.
-    - ``request``: listed in the guild's initiative directory; members ask and a
-      manager resolves the request.
-    - ``open``: listed in the directory; any guild member self-joins and
-      receives the built-in ``member`` role.
-
-    Stored as a plain string with a table CHECK (the ``guilds.status`` pattern)
-    rather than a Postgres enum, so adding a policy is an ordinary migration.
+    - ``private``: nobody outside it sees it, and a manager adds people.
+    - ``request``: it is listed, members ask to join, and a manager answers.
+    - ``open``: it is listed, and any member may join.
     """
 
     private = "private"

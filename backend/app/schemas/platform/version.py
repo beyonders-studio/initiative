@@ -16,6 +16,7 @@ class ChangelogEntry(SanitizedBaseModel):
     # skips the plain-text length cap: a single version's section routinely
     # exceeds it (some are >12k chars), and the default sanitizer would reject it.
     changes: RawTextStr
+    """What changed, as markdown."""
 
 
 class ChangelogResponse(PageMeta):

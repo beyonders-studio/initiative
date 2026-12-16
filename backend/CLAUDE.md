@@ -25,6 +25,15 @@ Every refusal is answered with the standard body (RFC 9457), which `app/core/err
 2. Word each code in `errors.json`, in every locale.
 3. Tests read the code: `assert response.json()["code"] == "EMAIL_ALREADY_REGISTERED"`.
 
+## API conventions
+
+`app/api/openapi_test.py` reads the OpenAPI document and fails on most of these.
+
+1. **A list answers an object.** `ItemList[T]` when it comes whole, a subclass of `PageMeta` when it comes in pages (`app/schemas/query.py`).
+2. **One filter and one sort.** A list takes `conditions` (the JSON filter) and `sort` (`due_date,-priority`), read by `parse_conditions` and `parse_sort`.
+3. **No path ends in a slash.** `PATCH` keeps what a body leaves out, `PUT` replaces the whole thing, and making something answers 201.
+4. **What people read is public.** A field's description is the docstring under it and an operation's is its handler's, so both say what it is for a caller. What only we need to know goes in a comment. `app/api/openapi.py` describes the names that mean the same everywhere (`id`, `created_at`), and the plug-in API describes every field.
+
 ## Logging
 
 A line's level says what it asks of whoever reads the log, and an alert reads nothing else:

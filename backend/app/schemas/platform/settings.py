@@ -34,26 +34,24 @@ class AuthProviderOwnerRead(SanitizedBaseModel):
     scopes: str | None = None
     role_claim_path: str | None = None
     allow_jit: bool
-    #: Whether the main sign-in page shows it.
     listed: bool = True
-    #: The email domains it speaks for: only on these does its
-    #: ``email_verified`` prove an address.
+    """Whether the main sign-in page shows it."""
     email_domains: list[str] = []
-    #: Whether this provider's own account of a sign-in may answer a
-    #: request for a second factor.
+    """The email domains it speaks for: only on these does its ``email_verified`` prove
+    an address."""
     asserts_second_factor: bool = False
+    """Whether this provider's own account of a sign-in may answer a request for a
+    second factor."""
     icon: str | None = None
     button_style: str | None = None
-    # Whether a client secret is stored (write-only; its value is never read
-    # back on any request path).
     secret_set: bool = False
-    #: How the stored client secret is shown: its last characters behind a
-    #: mask (``app.core.secret_hint``), when it is long enough to spare them.
+    """Whether a client secret is stored. Its value is never returned."""
     secret_hint: str | None = None
-    #: Where this provider sends the browser back. Shown so an operator can
-    #: register it with their IdP; it remains fixed for the provider's lifetime
-    #: because the slug is immutable.
+    """The stored client secret's last characters behind a mask, when it is long enough
+    to spare them."""
     callback_url: str = ""
+    """Where this provider sends the browser back, to register with it. It never
+    changes."""
 
 
 def _validate_https_issuer(value: str) -> str:
@@ -114,8 +112,8 @@ class AuthProviderUpdate(SanitizedBaseModel):
     role_claim_path: str | None = Field(default=None, max_length=256)
     allow_jit: bool | None = None
     listed: bool | None = None
-    #: Absent keeps the list; a list replaces it.
     email_domains: list[str] | None = Field(default=None, max_length=EMAIL_DOMAINS_MAX)
+    """Absent keeps the list; a list replaces it."""
     asserts_second_factor: bool | None = None
     icon: str | None = Field(default=None, max_length=64)
     button_style: str | None = Field(default=None, max_length=64)
@@ -167,25 +165,18 @@ class AuthProviderProbeResult(SanitizedBaseModel):
 
     ok: bool
     error_code: str | None = None
-    #: Trimmed of a pasted ``.well-known`` suffix, so the form can correct
-    #: what somebody copied.
     issuer: str | None = None
+    """The issuer, without a pasted ``.well-known`` suffix."""
     authorization_endpoint: str | None = None
     token_endpoint: str | None = None
     jwks_uri: str | None = None
     userinfo_endpoint: str | None = None
     signing_algs: list[str] = Field(default_factory=list)
-    #: What the provider says it offers. Advisory — these fill in the scopes
-    #: and groups-claim fields, and no login decision reads them.
     scopes_supported: list[str] = Field(default_factory=list)
+    """The scopes the provider says it offers."""
     claims_supported: list[str] = Field(default_factory=list)
-    #: Where a provider in this namespace sends the browser back, with
-    #: ``{slug}`` still to fill in. Computed here rather than guessed by the
-    #: caller: it is built from the deployment's own ``APP_URL``, which is what
-    #: the finished provider's callback is built from too, and the address has
-    #: to match exactly at the far end. Returned by the look-up because that is
-    #: when somebody is about to need it.
     callback_url_template: str = ""
+    """Where the provider sends the browser back, with ``{slug}`` still to fill in."""
 
 
 class ConnectableProviderRead(SanitizedBaseModel):
@@ -201,10 +192,8 @@ class ConnectableProviderRead(SanitizedBaseModel):
     id: int
     display_name: str
     icon: str | None = None
-    #: False where the operator has switched it off or left it half
-    #: configured — said here so a community is not offered a button that
-    #: cannot work.
     login_ready: bool = True
+    """False where the operator has switched it off or left it half configured."""
 
 
 #: One value a narrowing counts, bounded to what the column holds so an
@@ -224,30 +213,27 @@ class CommunityProviderConnectionRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Null on an inherited arrangement — there is no row of this community's
-    #: to edit until it makes one.
     id: int | None = None
-    #: Whether this is the deployment's answer rather than the community's.
+    """``null`` where the community takes the server's own arrangement."""
     inherited: bool = False
+    """Whether this is the server's arrangement rather than the community's."""
     provider_id: int
     provider_slug: str
     provider_display_name: str
     provider_icon: str | None = None
-    #: Which verified claim decides whether somebody belongs here — ``hd`` for
-    #: a Google Workspace domain, ``tid`` for an Entra tenant. Null with an
-    #: empty ``claim_values`` is unnarrowed, which is right where the provider
-    #: is already the community's own.
     claim: str | None = None
+    """The verified claim that decides whether somebody belongs here: ``hd`` for a
+    Google Workspace domain, ``tid`` for an Entra tenant. ``null`` with empty
+    ``claim_values`` takes everybody the provider signs in."""
     claim_values: list[str] = Field(default_factory=list)
     enabled: bool
-    #: Whether somebody this connection counts as theirs joins on arrival.
     auto_join: bool = False
-    #: Whether somebody outside the community has agreed these values are its
-    #: to claim. ``auto_join`` waits for it; admitting people the community
-    #: already has does not. Changing the values asks again.
+    """Whether somebody this connection counts as theirs joins on arrival."""
     narrowing_approved: bool = False
-    #: Whether the platform's rules for this provider may place people here.
+    """Whether the server's staff have agreed that these values are the community's to
+    claim. ``auto_join`` waits for it, and changing the values asks again."""
     accepts_provider_placement: bool = False
+    """Whether the platform's rules for this provider may place people here."""
     login_ready: bool = True
 
 
@@ -281,10 +267,10 @@ class CommunityProviderConnectionCreate(SanitizedBaseModel):
         default=None, max_length=MAX_CLAIM_VALUES
     )
     enabled: bool = True
-    #: Whether somebody this connection counts as theirs joins on arrival.
     auto_join: bool = False
-    #: Whether the platform's rules for this provider may place people here.
+    """Whether somebody this connection counts as theirs joins on arrival."""
     accepts_provider_placement: bool = False
+    """Whether the platform's rules for this provider may place people here."""
 
 
 class CommunityProviderConnectionUpdate(SanitizedBaseModel):
@@ -383,13 +369,13 @@ class CommunityClaimRulesResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     rules: list[CommunityClaimRuleRead] = Field(default_factory=list)
-    #: Provider ids this community connects to that report groups.
     reporting_provider_ids: list[int] = Field(default_factory=list)
-    #: The platform's rules that name this community, shown so a community
-    #: always sees who is placed in it. Read-only here.
+    """The providers this community connects to that report groups."""
     provider_rules: list[ProviderPlacementRuleRead] = Field(default_factory=list)
-    #: Whether the deployment applies its rules to every community they name.
+    """The server's own rules that place people in this community. The community can't
+    change them."""
     placement_everywhere: bool = False
+    """Whether the deployment applies its rules to every community they name."""
 
 
 class ProviderPlacementRuleRead(SanitizedBaseModel):
@@ -402,12 +388,12 @@ class ProviderPlacementRuleRead(SanitizedBaseModel):
     provider_id: int
     provider_display_name: str
     provider_icon: str | None = None
-    #: The group it places. Null where it names a directory instead, and
-    #: places everybody arriving from it.
     claim_value: str | None = None
-    #: The verified claim and value naming which of the provider's directories
-    #: the rule is about. Both or neither.
+    """The group it places. ``null`` where it names a directory instead, and places
+    everybody arriving from it."""
     scope_claim: str | None = None
+    """The verified claim and value naming which of the provider's directories the rule
+    is about. Both or neither."""
     scope_value: str | None = None
     community_id: int = Field(validation_alias=AliasChoices("community_id", "guild_id"))
     community_name: str = Field(
@@ -420,9 +406,9 @@ class ProviderPlacementRuleRead(SanitizedBaseModel):
     initiative_name: str | None = None
     initiative_role_id: int | None = None
     initiative_role_name: str | None = None
-    #: Whether it places anybody now: the deployment applies provider rules
-    #: everywhere, or the community accepts them on its connection.
     applies: bool
+    """Whether it places anybody now: the deployment applies provider rules everywhere,
+    or the community accepts them on its connection."""
 
 
 class ProviderPlacementRuleCreate(SanitizedBaseModel):
@@ -460,9 +446,9 @@ class PlacementProviderRead(SanitizedBaseModel):
     id: int
     display_name: str
     icon: str | None = None
-    #: Whether the operator has said which claim carries its groups. Rules
-    #: naming a group match nothing until it has.
     reports_groups: bool
+    """Whether it is set up to say which groups somebody is in. A rule naming a group
+    matches nothing until it is."""
 
 
 class ProviderPlacementResponse(SanitizedBaseModel):
@@ -489,9 +475,9 @@ class PlacementCommunityRead(SanitizedBaseModel):
 
     id: int
     name: str
-    #: The deployment applies rules everywhere, or this community accepts the
-    #: provider's rules on its connection.
     placeable: bool
+    """The deployment applies rules everywhere, or this community accepts the provider's
+    rules on its connection."""
 
 
 class PlacementInitiativeRoleRead(SanitizedBaseModel):
@@ -538,15 +524,14 @@ class LoginMethodStatus(SanitizedBaseModel):
     #: derived from ``PRIMARY_LOGIN_METHODS`` here rather than listed again
     #: in the frontend.
     primary: bool
-    #: Whether this method can answer a second-factor requirement. Derived
-    #: from ``FACTOR_METHODS``, and orthogonal to ``primary``: a passkey is
-    #: both — a way in on its own, and an answer to being asked for a factor.
+    """Whether this method can begin a session on its own. False for a second factor,
+    which accompanies a sign-in."""
     answers_factor: bool = False
-    #: Accounts that can sign in today and could not if this method were
-    #: withdrawn. Computed for every method, withdrawn or not, so the settings
-    #: page can warn before the write rather than after a refusal — and so the
-    #: number an operator acknowledges is one they were shown.
+    """Whether this method can answer when a second factor is asked for. A passkey both
+    signs in and answers."""
     would_strand: int
+    """How many accounts can sign in today and could not if this method
+    were withdrawn."""
 
 
 class AccountsWithoutFactor(SanitizedBaseModel):
@@ -558,11 +543,11 @@ class AccountsWithoutFactor(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Accounts above ``member`` on the platform ladder holding neither an
-    #: authenticator nor a passkey.
     platform_roles: int
-    #: Every live account holding neither.
+    """Accounts above ``member`` on the platform ladder holding neither an authenticator
+    nor a passkey."""
     everyone: int
+    """Every live account holding neither."""
 
 
 class PlatformAuthSettingsResponse(SanitizedBaseModel):
@@ -572,36 +557,29 @@ class PlatformAuthSettingsResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     methods: list[LoginMethodStatus]
-    #: Guilds that require a sign-in through a provider of their own.
-    #: Withdrawing single sign-on is refused while any exist; lifting the
-    #: requirement releases it.
     communities_requiring_sign_in: int = Field(
         validation_alias=AliasChoices(
             "communities_requiring_sign_in", "guilds_requiring_sign_in"
         )
     )
-    #: Whether anything this deployment permits could answer a second-factor
-    #: requirement — the authenticator app or a passkey, either will do. False
-    #: means the requirement below cannot be raised, and the server refuses it
-    #: with ``AUTH_RULE_NOT_OFFERED``. Answered here so the
-    #: surface can say so before the write, and so it never has to work out
-    #: which methods count.
+    """The communities that require a sign-in through a provider of their own. Single
+    sign-on can't be withdrawn while there are any."""
     factor_methods_permitted: bool = True
-    #: How long somebody may stay signed in before signing in again, in hours.
-    #: ``None`` leaves the default, thirty days. A community held to the
-    #: compliance standard overrides it downwards for its own members.
+    """Whether the server permits anything that can answer a second factor: the
+    authenticator app or a passkey. Without one, a second factor can't be required."""
     session_max_hours: int | None = None
-    #: How long a session may be left alone before it lapses, in minutes.
-    #: ``None`` leaves the deployment's configured refresh window. A community
-    #: held to the compliance standard narrows it further for its members.
+    """How long somebody may stay signed in before signing in again, in hours; ``null``
+    for thirty days."""
     session_idle_minutes: int | None = None
-    #: Who this deployment asks to hold a second factor.
+    """How long a session may be left alone before it ends, in minutes; ``null`` for the
+    server's configured limit."""
     second_factor_requirement: SecondFactorRequirement = SecondFactorRequirement.nobody
-    #: Whether a new password is checked against the breach corpus. Only the
-    #: first five characters of its hash leave the server.
+    """Who this deployment asks to hold a second factor."""
     breached_password_check_enabled: bool = True
-    #: What each level would ask for, as things stand.
+    """Whether a new password is checked against the breach corpus. Only the first five
+    characters of its hash leave the server."""
     accounts_without_factor: AccountsWithoutFactor
+    """What each level would ask for, as things stand."""
 
 
 class PlatformAuthSettingsUpdate(SanitizedBaseModel):
@@ -612,32 +590,24 @@ class PlatformAuthSettingsUpdate(SanitizedBaseModel):
     checked. Nobody is signed out by any of it.
     """
 
-    #: The ways in to permit from now on, at least one. Order and repetition
-    #: are ignored.
     methods: list[LoginMethod] | None = Field(default=None, min_length=1)
-    #: Set to proceed with a change to ``methods`` that strands accounts. It
-    #: must equal the number the server currently computes, so it cannot be
-    #: sent blind or replayed once the number has moved — an operator
-    #: acknowledges a figure they were actually shown.
+    """The ways in to permit from now on, at least one. Order and repetition are
+    ignored."""
     acknowledge_stranded: int | None = Field(default=None, ge=0)
-    #: Who to ask for a second factor. An account the level covers is asked at
-    #: its next request and answers it where it stands; one that cannot
-    #: present a factor — the app on a phone, a personal API key — works again
-    #: once its owner holds one.
+    """Set to go ahead with a change to ``methods`` that leaves accounts without a way
+    in. It has to equal the number the server counts now."""
     second_factor_requirement: SecondFactorRequirement | None = None
-    #: The absolute limit on staying signed in, in hours. Sent as ``null``, the
-    #: default of thirty days. It has to be longer than the idle window to mean
-    #: anything: set shorter, it is the only thing ending a session — which is
-    #: a fair thing to ask for, and the reason the field is free rather than a
-    #: list of blessed figures.
+    """Who to ask for a second factor. An account it covers is asked at its next
+    request; a personal API key works again once its owner holds one."""
     session_max_hours: int | None = Field(default=None, ge=1, le=87600)
-    #: The idle window, in minutes. Sent as ``null``, no limit of its own,
-    #: which leaves ``AUTH_REFRESH_TTL_DAYS``. Floored at a minute — anything
-    #: less ends a session while somebody is still reading the page.
+    """How long somebody may stay signed in before signing in again, in hours. ``null``
+    is thirty days."""
     session_idle_minutes: int | None = Field(default=None, ge=1, le=525600)
-    #: Whether a new password is checked against the breach corpus. Off, for
-    #: a deployment that cannot reach it.
+    """How long a session may be left alone before it ends, in minutes. ``null`` is the
+    server's configured limit."""
     breached_password_check_enabled: bool | None = None
+    """Whether a new password is checked against the breach corpus. Off, for a
+    deployment that cannot reach it."""
 
 
 class InterfaceSettingsResponse(SanitizedBaseModel):
@@ -645,18 +615,16 @@ class InterfaceSettingsResponse(SanitizedBaseModel):
 
     light_accent_color: str
     dark_accent_color: str
-    #: Whether arriving visitors are asked what this deployment may keep in
-    #: their browser. Read, like the colours, from ``GET /config``.
     cookie_consent_enabled: bool
+    """Whether visitors are asked what this server may keep in their browser."""
 
 
 class InterfaceSettingsUpdate(SanitizedBaseModel):
-    #: Hex alone: the app works its other shades out from each.
     light_accent_color: HexColorStr
+    """The accent color in the light theme, as a hex color."""
     dark_accent_color: HexColorStr
-    #: Omitted leaves it as it was, so saving a colour does not silently
-    #: answer a separate question.
     cookie_consent_enabled: bool | None = None
+    """Whether visitors are asked what this server may keep in their browser."""
 
 
 class CommunitySettingsResponse(SanitizedBaseModel):
@@ -671,47 +639,41 @@ class CommunitySettingsResponse(SanitizedBaseModel):
 
     community_directory_enabled: bool
     age_gate_enabled: bool
-    #: The policy a newly created account starts on. Read once, when the
-    #: account is made; changing it moves no existing account.
     default_dm_policy: DmPolicy
-    #: Whether this deployment offers direct messages at all. Also on
-    #: ``GET /config``, which is where every signed-in page reads it.
+    """The policy a newly created account starts on. Read once, when the account is
+    made; changing it moves no existing account."""
     direct_messages_enabled: bool
-    #: How long a deleted community is kept before it is destroyed, in days.
-    #: ``None`` means it is never destroyed — a deployment that has undertaken
-    #: to keep what its members put in it. Owner-only, deployment-wide; a
-    #: community has no say in its own.
+    """Whether this server offers direct messages."""
     deleted_community_retention_days: int | None = None
-    #: How long a deleted account is kept before it is erased, in days. Its own
-    #: figure rather than the one above: what a deployment owes the people in a
-    #: community and what it owes the person leaving are different questions.
-    #: ``None`` means never, for a deployment required to keep accounts.
+    """How long a deleted community is kept before it is destroyed, in days; ``null``
+    keeps it."""
     deleted_account_retention_days: int | None = None
-    #: How long a community stays on hold before it is deleted, in days,
-    #: counted from when it was put there. ``None`` means never: it waits for
-    #: somebody to lift the hold or delete it.
+    """How long a deleted account is kept before it is erased, in days; ``null`` keeps
+    it."""
     on_hold_community_deletion_days: int | None = None
-    #: Whether search may order a community's content by how many members
-    #: engaged with it lately. Each community is asked too, and off wins.
+    """How long a community stays on hold before it is deleted, in days; ``null`` never
+    deletes it."""
     engagement_ranking_enabled: bool
-    #: Whether communities may have guests, and the longest a guest may stay,
-    #: in days. Off, no guest reaches anything until it is back on.
+    """Whether search may order a community's content by how many members engaged with
+    it lately. Each community is asked too, and off wins."""
     guests_enabled: bool
+    """Whether communities may have guests. Off, no guest reaches anything until it is
+    back on."""
     max_guest_days: int
-    #: Whether somebody may register without an invite. Registration also
-    #: closes while community creation is off.
     public_registration_enabled: bool
-    #: Whether any account may create a community. Off, only an account that
-    #: manages communities may.
+    """Whether somebody may register without an invite. Registration also closes while
+    community creation is off."""
     community_creation_enabled: bool
-    #: How many communities one account may create in a day; 0 is no limit.
+    """Whether any account may create a community. Off, only an account that manages
+    communities may."""
     community_creation_daily_limit: int
-    #: How long a community waits between whole-community exports, in hours;
-    #: 0 is no wait.
+    """How many communities one account may create in a day; 0 is no limit."""
     community_export_cooldown_hours: int
-    #: How long an item's history is kept, in days, in a community whose plan
-    #: gives no figure of its own.
+    """How long a community waits between whole-community exports, in hours; 0 is no
+    wait."""
     history_days: int
+    """How long an item's history is kept, in days, in a community whose plan gives no
+    figure of its own."""
 
 
 class NotificationSettingsResponse(SanitizedBaseModel):
@@ -724,17 +686,14 @@ class NotificationSettingsResponse(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Whether a notification may reach a phone. Off, nothing is sent, the
-    #: registration endpoint declines, and no push token is held.
     push_notifications_enabled: bool
-    #: Whether a notification may reach a mailbox. The notification half of
-    #: email only — a sign-in code, an address to confirm, a password reset and
-    #: the notices an account gets about itself are unaffected.
+    """Whether a notification may reach a phone."""
     email_notifications_enabled: bool
-    #: Whether a notification that leaves the app may name the thing it is
-    #: about. Set, it says the kind of thing that happened and the app is where
-    #: the rest of it is. The bell inside the app is unaffected.
+    """Whether a notification may reach a mailbox. Sign-in codes, password resets and
+    notices about an account are always sent."""
     redact_notification_content: bool
+    """Whether a notification that leaves the app says only what kind of thing happened,
+    not what it is about."""
 
 
 class NotificationSettingsUpdate(SanitizedBaseModel):
@@ -745,48 +704,41 @@ class NotificationSettingsUpdate(SanitizedBaseModel):
 
 class CommunitySettingsUpdate(SanitizedBaseModel):
     community_directory_enabled: bool
-    #: Whether an account must confirm it is 16 or older to join a listed
-    #: guild from the directory. Omitted leaves it as it was — the two switches
-    #: are separate decisions and the directory one is written far more often.
     age_gate_enabled: bool | None = None
-    #: Omitted leaves it as it was, like the switch above.
+    """Whether an account must confirm it is 16 or older to join a community from the
+    directory."""
     default_dm_policy: DmPolicy | None = None
-    #: Whether this deployment offers direct messages at all. Omitted leaves it
-    #: as it was; it is independent of the directory, which a deployment can
-    #: run with or without messaging.
+    """Who may message a newly created account, until it chooses."""
     direct_messages_enabled: bool | None = None
-    #: Whether search may rank by engagement in any community. Omitted leaves
-    #: it as it was.
+    """Whether this server offers direct messages."""
     engagement_ranking_enabled: bool | None = None
-    #: How long a deleted community is kept, in days. This one reads its
-    #: presence rather than its value, because ``null`` is an answer here
-    #: ("never destroy one") and not the absence of one: omit the field to
-    #: leave the window alone, send a number to set it, send ``null`` to turn
-    #: destruction off. The endpoint inspects ``model_fields_set``.
+    """Whether search may rank by engagement in any community."""
     deleted_community_retention_days: int | None = Field(
         default=None,
         ge=MIN_GUILD_RETENTION_DAYS,
         le=MAX_GUILD_RETENTION_DAYS,
     )
-    #: The account window, read the same way: omit to leave it alone, send a
-    #: number to set it, send ``null`` to stop erasing on a timer.
+    """How long a deleted community is kept before it is destroyed, in days. ``null``
+    keeps it."""
     deleted_account_retention_days: int | None = Field(
         default=None,
         ge=MIN_GUILD_RETENTION_DAYS,
         le=MAX_GUILD_RETENTION_DAYS,
     )
-    #: The hold window, read the same way: omit to leave it alone, send a
-    #: number to set it, send ``null`` to stop deleting held communities.
+    """How long a deleted account is kept before it is erased, in days. ``null`` keeps
+    it."""
     on_hold_community_deletion_days: int | None = Field(
         default=None,
         ge=MIN_GUILD_RETENTION_DAYS,
         le=MAX_GUILD_RETENTION_DAYS,
     )
-    #: Omitted, each is left as it was.
+    """How long a community stays on hold before it is deleted, in days. ``null`` never
+    deletes it."""
     guests_enabled: bool | None = None
+    """Whether communities may have guests."""
     max_guest_days: int | None = Field(default=None, ge=1, le=MAX_GUILD_RETENTION_DAYS)
-    #: Omitted, each is left as it was.
     public_registration_enabled: bool | None = None
+    """Whether somebody may register without an invite."""
     community_creation_enabled: bool | None = None
     community_creation_daily_limit: int | None = Field(default=None, ge=0, le=1000)
     community_export_cooldown_hours: int | None = Field(default=None, ge=0, le=8760)
@@ -844,8 +796,8 @@ class StorageSettingsResponse(SanitizedBaseModel):
     s3_endpoint_url: str | None = None
     s3_access_key_id: str | None = None
     has_secret_access_key: bool = False
-    #: How the stored secret access key is shown (``app.core.secret_hint``).
     secret_access_key_hint: str | None = None
+    """The stored secret's last characters, behind a mask."""
     s3_use_path_style: bool = False
     s3_local_fallback: bool = False
 
@@ -873,20 +825,17 @@ class CaptchaSettingsResponse(SanitizedBaseModel):
     provider: CaptchaProvider | None = None
     site_key: str | None = None
     has_secret_key: bool = False
-    #: How the stored secret key is shown (``app.core.secret_hint``).
     secret_key_hint: str | None = None
-    #: Whether enforcement is actually on — all three of provider, site key and
-    #: secret. Shown rather than inferred in the client, because the client
-    #: cannot see the third one.
+    """The stored secret's last characters, behind a mask."""
     enforcing: bool = False
+    """Whether it is on: a provider, a site key and a secret are all set."""
 
 
 class CaptchaSettingsUpdate(SanitizedBaseModel):
     provider: CaptchaProvider | None = None
     site_key: str | None = None
-    #: Omit to keep the stored secret; send null or "" to clear it. Raw text:
-    #: a provider secret is opaque and must not be sanitized.
     secret_key: RawTextStr | None = None
+    """Omit to keep the stored secret; send ``null`` or an empty string to clear it."""
 
 
 class PushSettingsResponse(SanitizedBaseModel):
@@ -896,6 +845,7 @@ class PushSettingsResponse(SanitizedBaseModel):
 
     enabled: bool = False
     project_id: str | None = None
+    """The Firebase project."""
     application_id: str | None = None
     api_key: str | None = None
     sender_id: str | None = None
@@ -905,12 +855,13 @@ class PushSettingsResponse(SanitizedBaseModel):
 class PushSettingsUpdate(SanitizedBaseModel):
     enabled: bool = False
     project_id: str | None = None
+    """The Firebase project."""
     application_id: str | None = None
     api_key: str | None = None
     sender_id: str | None = None
-    #: The service-account JSON. Omit to keep the stored one; send null or ""
-    #: to clear it. Raw text, and long: a Google service account is ~2.4 kB.
     service_account_json: RawTextStr | None = None
+    """The service account, as JSON. Omit to keep the stored one; send ``null`` or an
+    empty string to clear it."""
 
     @field_validator("service_account_json")
     @classmethod

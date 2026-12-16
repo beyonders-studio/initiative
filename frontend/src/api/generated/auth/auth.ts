@@ -98,6 +98,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * Create an account with an email address and a password. Where sign-up is
+ * closed, it takes an ``invite_code``.
  * @summary Register user
  */
 export const registerUser = (
@@ -393,6 +395,8 @@ export const useFinishPasskeySignUp = <TError = ErrorType<Problem>, TContext = u
   return useMutation(getFinishPasskeySignUpMutationOptions(options), queryClient);
 };
 /**
+ * Whether anybody has an account here yet, whether sign-up is open, and
+ * whether this is a demo.
  * @summary Bootstrap status
  */
 export const bootstrapStatus = (
@@ -1339,7 +1343,7 @@ export const useRedeemNativeSignIn = <TError = ErrorType<Problem>, TContext = un
  * The sign-in providers the login page offers — non-secret metadata only.
  *
  * Listed in both postures — an operator-global provider signs a person into
- * their account and is authoritative for no guild — and empty on instances
+ * their account and is authoritative for no community — and empty on instances
  * with no SSO configured. Strictly read-only: the platform entry, like every
  * other, is its registry row (the source of truth) — no write path is
  * reachable from here. Registry rows are read on the system engine
@@ -1874,6 +1878,7 @@ export function useProviderCallback<
 }
 
 /**
+ * Confirm an email address with the token from the email sent to it.
  * @summary Confirm verification
  */
 export const confirmVerification = (
@@ -2054,6 +2059,8 @@ export const useRequestPasswordReset = <TError = ErrorType<Problem>, TContext = 
   return useMutation(getRequestPasswordResetMutationOptions(options), queryClient);
 };
 /**
+ * Set a new password with the token from a password reset email. The token
+ * works once; a password that is refused does not use it up.
  * @summary Reset password
  */
 export const resetPassword = (

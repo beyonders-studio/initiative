@@ -42,6 +42,7 @@ class FCMConfigResponse(SanitizedBaseModel):
 
     enabled: bool
     project_id: str | None = None
+    """The Firebase project."""
     application_id: str | None = None
     api_key: RawTextStr | None = None
     sender_id: str | None = None

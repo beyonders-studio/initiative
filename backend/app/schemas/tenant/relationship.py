@@ -26,6 +26,7 @@ class EndpointRef(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     type: str
+    """The kind of thing it is."""
     id: int
 
     @property
@@ -38,8 +39,11 @@ class RelationshipCreate(SanitizedBaseModel):
     never a request's, because it is the weight any later scoring reads."""
 
     source: EndpointRef
+    """What the link is from."""
     relationship_type: RelationshipType
+    """What the link means."""
     target: EndpointRef
+    """What the link is to."""
 
 
 class RelatedEnd(SanitizedBaseModel):
@@ -53,51 +57,37 @@ class RelatedEnd(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     type: str
+    """The kind of thing it is."""
     id: int
     title: str | None = None
     initiative_id: int | None = None
-    #: When the far end last changed, for the surfaces that order by recency.
-    #: None for a kind that records no such moment.
     updated_at: datetime | None = None
-    #: The tool this thing is addressed inside, and which one. A task is
-    #: addressed in its project and an event in its calendar, so these are what
-    #: an address is built from for the kinds that have no page of their own.
-    #: The same pair a search hit carries, from the same declaration.
+    """When it last changed; ``null`` for a kind that does not record it."""
     tool: str | None = None
+    """The kind of the tool it is inside, such as a task's project."""
     tool_id: int | None = None
-    #: What that tool is called. A list of links is a list of mixed things, and
-    #: a name is often not enough to tell two of them apart — six projects run
-    #: from one template hold six tasks called "Do a thing". None for a far end
-    #: that IS a tool.
+    """The tool it is in, or its own id when it is a tool."""
     tool_title: str | None = None
-    #: What it shows of itself besides its name: a picture, an emoji, or a
-    #: colour. At most one is set, and most kinds set none — those draw as their
-    #: kind's own icon. A caller renders what it is given.
-    #: Pictures to draw. A file has its featured image at most, a person their
-    #: avatar.
+    """What that tool is called; ``null`` for something that is a tool itself."""
     image_urls: list[str] = Field(default_factory=list)
+    """Its pictures: a file's featured image, or a person's avatar."""
     icon: str | None = None
+    """Its icon."""
     color: str | None = None
-    #: What sort of thing it is within its kind, for the kinds whose icon is not
-    #: fixed: a spreadsheet, a whiteboard and a PDF are all files, and none
-    #: of them should be drawn as a scroll. The same three facts a recent item
-    #: carries, plus where a smart link points, so a client picks the icon with
-    #: the helper it already has. Only files set any of these.
     file_type: str | None = None
+    """For a file, what kind of file it is."""
     mime_type: str | None = None
+    """For a file, its media type."""
     original_filename: str | None = None
     smart_link_url: str | None = None
-    #: A person's handle as their profile is addressed by, ``/u/<handle>``.
-    #: None for every other kind.
+    """For a smart link, the address it points at."""
     handle: str | None = None
-    #: Whether the far end is still outstanding — whether, were this a
-    #: ``depends_on`` edge, it would still be holding the anchor up. None for a
-    #: kind that has no notion of finishing, which is most of them: a file
-    #: is never "done". See :mod:`app.db.blocking`.
+    """A person's handle; ``null`` for every other kind."""
     is_open: bool | None = None
-    #: When the far end starts, for an event: what a contact's page orders
-    #: what is coming up by. None for every other kind.
+    """Whether it is still to be finished; ``null`` for a kind that has no notion of
+    finishing."""
     starts_at: datetime | None = None
+    """When an event starts; ``null`` for every other kind."""
 
 
 class RelationshipRead(CreatedByRead):
@@ -113,10 +103,16 @@ class RelationshipRead(CreatedByRead):
 
     id: int
     relationship_type: RelationshipType
+    """What the link means."""
     direction: str
+    """``outbound`` from the thing asked about, or ``inbound`` to it."""
     other: RelatedEnd
+    """What is at the far end."""
     provenance: str
+    """``manual`` when somebody made it, ``content`` when a text names the other,
+    ``inferred`` when somebody accepted a suggestion."""
     confidence: float | None = None
+    """How sure an ``inferred`` one was, from 0 to 1."""
     created_at: datetime
 
 

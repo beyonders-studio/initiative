@@ -677,6 +677,8 @@ export function useListPlacementTargets<
 }
 
 /**
+ * Add a rule that puts the people a sign-in provider describes into a
+ * community, and into one of its initiatives where it names one.
  * @summary Create provider placement rule
  */
 export const createProviderPlacementRule = (
@@ -767,6 +769,7 @@ export const useCreateProviderPlacementRule = <TError = ErrorType<Problem>, TCon
   return useMutation(getCreateProviderPlacementRuleMutationOptions(options), queryClient);
 };
 /**
+ * Change a placement rule. A field left out stays as it is.
  * @summary Update provider placement rule
  */
 export const updateProviderPlacementRule = (
@@ -859,6 +862,8 @@ export const useUpdateProviderPlacementRule = <TError = ErrorType<Problem>, TCon
   return useMutation(getUpdateProviderPlacementRuleMutationOptions(options), queryClient);
 };
 /**
+ * Delete a placement rule. What it gave somebody ends at their next sign-in
+ * through the provider.
  * @summary Delete provider placement rule
  */
 export const deleteProviderPlacementRule = (

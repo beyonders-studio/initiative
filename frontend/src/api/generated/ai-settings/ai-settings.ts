@@ -266,6 +266,8 @@ export const useUpdatePlatformAiSettings = <TError = ErrorType<Problem>, TContex
   return useMutation(getUpdatePlatformAiSettingsMutationOptions(options), queryClient);
 };
 /**
+ * List the AI connections this server gives its communities. Their API keys
+ * are never returned.
  * @summary List platform connections
  */
 export const listPlatformConnections = (
@@ -389,6 +391,9 @@ export function useListPlatformConnections<
 }
 
 /**
+ * Add an AI connection for communities to use: the ones in
+ * ``community_ids``, or with none named, every community no other connection is
+ * given to.
  * @summary Create platform connection
  */
 export const createPlatformConnection = (
@@ -476,6 +481,8 @@ export const useCreatePlatformConnection = <TError = ErrorType<Problem>, TContex
   return useMutation(getCreatePlatformConnectionMutationOptions(options), queryClient);
 };
 /**
+ * Change one of the server's AI connections. A field left out stays as it
+ * is.
  * @summary Update platform connection
  */
 export const updatePlatformConnection = (
@@ -567,6 +574,7 @@ export const useUpdatePlatformConnection = <TError = ErrorType<Problem>, TContex
   return useMutation(getUpdatePlatformConnectionMutationOptions(options), queryClient);
 };
 /**
+ * Delete one of the server's AI connections.
  * @summary Delete platform connection
  */
 export const deletePlatformConnection = (
@@ -735,6 +743,8 @@ export const useTestPlatformConnection = <TError = ErrorType<Problem>, TContext 
   return useMutation(getTestPlatformConnectionMutationOptions(options), queryClient);
 };
 /**
+ * The models the connection's provider offers. When the provider refuses or
+ * can't be reached, the list is empty and ``error`` says why.
  * @summary Fetch platform connection models
  */
 export const fetchPlatformConnectionModels = (
@@ -821,6 +831,8 @@ export const useFetchPlatformConnectionModels = <TError = ErrorType<Problem>, TC
   return useMutation(getFetchPlatformConnectionModelsMutationOptions(options), queryClient);
 };
 /**
+ * List the community's own AI connections. Their API keys are never
+ * returned.
  * @summary List community connections
  */
 export const listCommunityConnections = (
@@ -955,6 +967,7 @@ export function useListCommunityConnections<
 }
 
 /**
+ * Add an AI connection to the community.
  * @summary Create community connection
  */
 export const createCommunityConnection = (
@@ -1046,6 +1059,8 @@ export const useCreateCommunityConnection = <TError = ErrorType<Problem>, TConte
   return useMutation(getCreateCommunityConnectionMutationOptions(options), queryClient);
 };
 /**
+ * Change one of the community's AI connections. A field left out stays as it
+ * is.
  * @summary Update community connection
  */
 export const updateCommunityConnection = (
@@ -1139,6 +1154,7 @@ export const useUpdateCommunityConnection = <TError = ErrorType<Problem>, TConte
   return useMutation(getUpdateCommunityConnectionMutationOptions(options), queryClient);
 };
 /**
+ * Delete one of the community's AI connections.
  * @summary Delete community connection
  */
 export const deleteCommunityConnection = (
@@ -1228,6 +1244,8 @@ export const useDeleteCommunityConnection = <TError = ErrorType<Problem>, TConte
   return useMutation(getDeleteCommunityConnectionMutationOptions(options), queryClient);
 };
 /**
+ * Ask the connection's provider for its models, to see that the connection
+ * works and that it offers the chosen one.
  * @summary Test community connection
  */
 export const testCommunityConnection = (
@@ -1317,6 +1335,8 @@ export const useTestCommunityConnection = <TError = ErrorType<Problem>, TContext
   return useMutation(getTestCommunityConnectionMutationOptions(options), queryClient);
 };
 /**
+ * The models the connection's provider offers. When the provider refuses or
+ * can't be reached, the list is empty and ``error`` says why.
  * @summary Fetch community connection models
  */
 export const fetchCommunityConnectionModels = (

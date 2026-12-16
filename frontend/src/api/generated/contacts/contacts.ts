@@ -53,10 +53,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List contacts visible to the current user (guild admins see all).
- *
- * ``scope=community`` narrows to the community's own contacts, the ones the
- * community contacts plug-in holds, belonging to no initiative.
+ * List the contacts the caller can see. An administrator of the community sees every one.
  * @summary List contacts
  */
 export const listContacts = (
@@ -186,15 +183,13 @@ export function useListContacts<
 /**
  * Create a contact.
  *
- * In an initiative it needs that initiative's contacts switch on and the
- * ``create_contacts`` permission (or guild admin), and its maker owns it.
- * With ``initiative_id`` omitted it is one of the community's contacts: it
- * needs the ``community_contacts`` surface and the community contacts
- * plug-in, whose install owns it. An installed plug-in's initiative contact
- * is owned by its install; it makes a community contact on a token not
- * narrowed to one initiative, as itself or for a member holding the
- * surface, and the database gives that one to the
- * community contacts plug-in's install as it goes in.
+ * In an initiative it takes that initiative's contacts switched on and the
+ * ``create_contacts`` permission, or an administrator, and whoever makes it owns it.
+ *
+ * With ``initiative_id`` omitted it is one of the community's contacts: it takes the
+ * community contacts plug-in, which owns it, and the ``community_contacts``
+ * permission. An installed plug-in makes one with a token not narrowed to one
+ * initiative.
  * @summary Create contact
  */
 export const createContact = (
@@ -281,6 +276,7 @@ export const useCreateContact = <TError = ErrorType<Problem>, TContext = unknown
   return useMutation(getCreateContactMutationOptions(options), queryClient);
 };
 /**
+ * One contact.
  * @summary Read contact
  */
 export const readContact = (
@@ -506,7 +502,7 @@ export const useUpdateContact = <TError = ErrorType<Problem>, TContext = unknown
 /**
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
- * Requires the delete right on it: its owner, or a guild admin.
+ * Requires the delete right on it: its owner, or a community admin.
  * @summary Delete contact
  */
 export const deleteContact = (

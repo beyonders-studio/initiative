@@ -36,15 +36,15 @@ class DirectMessageSettingsRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     dm_policy: DmPolicy
-    #: In the reader's own rail order, the same rule the people roster uses.
     communities: list[CommunityDmToggle]
-    #: NULL while the account has not answered the age question.
+    """The reader's communities, in the order they keep them."""
     age_confirmed_at: datetime | None = None
-    #: Whether the age question is still owed: unanswered, on a deployment
-    #: that checks age. True holds the policy at ``private`` whatever it says.
+    """When the account answered the age question; ``null`` while it has not."""
     age_answer_required: bool = False
-    #: Whether this account's clients report a message as delivered and read.
+    """Whether the age question is still owed: unanswered, on a deployment that checks
+    age. True holds the policy at ``private`` whatever it says."""
     send_receipts: bool = True
+    """Whether this account's clients report a message as delivered and read."""
 
 
 class CommunityDmToggleUpdate(SanitizedBaseModel):
@@ -91,12 +91,10 @@ class DirectMessagePermissionRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Whether a connection request would be taken. A separate answer from
-    #: ``permission``, because connecting and messaging are separate rules --
-    #: an account that takes no messages may still take a connection, and the
-    #: other way round. Without it a surface listing people can only guess,
-    #: and offer a button that is refused.
     may_connect: bool = False
+    """Whether a connection request would be taken. Separate from ``permission``: an
+    account that takes no messages may still take a connection, and the other way round.
+    """
 
     permission: str
 
@@ -129,18 +127,14 @@ class ContactGrantRead(SanitizedBaseModel):
     username: str
     discriminator: int
     avatar_url: str | None = None
-    #: Carried so a grant renders as an ordinary person row wherever one is
-    #: listed. No ``display_name``: that name belongs to one community, and a
-    #: grant may name somebody the reader shares no community with.
     status: UserStatus = UserStatus.active
+    """The account's status."""
     presence: Presence = Presence.offline
-    #: What they wear around their picture, for the same reason: a grant row is
-    #: a person row, and a person looks the same wherever they are listed.
     profile_decorations: ProfileDecorations = Field(default_factory=ProfileDecorations)
+    """What they wear around their picture."""
     state: str
-    #: True when the reader is the one who asked, which is what tells a
-    #: cancellable request from one waiting on them.
     outgoing: bool
+    """Whether the reader is the one who asked."""
     created_at: datetime
     responded_at: datetime | None = None
 

@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, ConfigDict, Field, model_validator
 
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
-from app.schemas.base import MentionStr, SanitizedBaseModel
+from app.schemas.base import DocumentedModel, MentionStr, SanitizedBaseModel
 from app.schemas.platform.user import UserPublic
 from app.services.tenant.activity_feed import PAGE_SIZE, FeedView, Verb
 
 
-class ActivityQuery(BaseModel):
+class ActivityQuery(DocumentedModel):
     """What a request asks the feed for. Narrowed to one initiative, or to one
     tool: ``tool`` with ``tool_id``, which come together or not at all."""
 
@@ -31,7 +31,7 @@ class ActivityQuery(BaseModel):
         return self
 
 
-class CatchUpRequest(BaseModel):
+class CatchUpRequest(DocumentedModel):
     """What a catch-up covers: what changed since ``since`` (the change log's
     whole window without one), in the community or in one tool."""
 
@@ -58,24 +58,23 @@ class ActivityEntry(SanitizedBaseModel):
     title: MentionStr
     initiative_id: int | None = None
     initiative_name: str | None = None
-    #: The tool it is in, and what that is called. ``tool_title`` is None for an
-    #: item that IS a tool.
     tool: Tool | None = None
+    """The kind of the tool it is in."""
     tool_id: int | None = None
     tool_title: str | None = None
-    #: When the latest of it happened.
     latest: datetime
-    #: What happened, each once.
+    """When the latest of it happened."""
     verbs: list[Verb]
-    #: What people edited on it, each once: its columns and facets by name,
-    #: ``body`` for its text. The values are its history's, for its editors.
+    """What happened, each once."""
     fields: list[str]
-    #: Whether the reader can edit it, which reading its history asks.
+    """What people edited on it, each once: its fields by name, ``body``
+    for its text."""
     editable: bool = False
-    #: The people who did it, latest first, up to three.
+    """Whether the reader may edit it, which reading its history takes."""
     actors: list[UserPublic]
-    #: How many people did, the ones named included.
+    """The people who did it, latest first, up to three."""
     actor_count: int
+    """How many people did, the ones named included."""
 
 
 class ActivityFeedPage(SanitizedBaseModel):

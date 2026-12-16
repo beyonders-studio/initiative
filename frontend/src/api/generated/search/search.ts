@@ -47,7 +47,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * Ranked matches across the guild's tools, comments and tags.
+ * Ranked matches across the community's tools, comments and tags.
  *
  * ``total_count`` counts entities the caller may see, so it is what a pager
  * should show rather than an estimate to correct later.
@@ -315,7 +315,7 @@ export function useRecentCommunity<
  * inside it.
  *
  * Takes the same ``types`` as the search itself, so a picker can be narrowed
- * to the same slice of the guild as the results page.
+ * to the same slice of the community as the results page.
  *
  * An installed plug-in is answered the kinds among ``types`` (the default scope
  * when omitted) whose read scope it holds, in the initiatives it is placed

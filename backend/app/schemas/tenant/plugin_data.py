@@ -45,8 +45,8 @@ class PluginSummaryRead(SanitizedBaseModel):
     """An installed plug-in that says where the community stands with it."""
 
     plugin_id: int
-    #: The install's name, which the community chose.
     name: str
+    """The install's name, which the community chose."""
     returns: list[PluginSummaryReturn] = []
 
 
@@ -57,20 +57,14 @@ class PluginSummaryListResponse(SanitizedBaseModel):
 class PluginDataResponse(SanitizedBaseModel):
     """One data source's answer, in the two shapes its endpoint declared."""
 
-    #: One entry per index across the endpoint's ``list`` returns, read side by
-    #: side. Values are carried as the plug-in sent them — the widget sandbox
-    #: receives them as data, never as markup.
     rows: list[dict[str, Any]] = []
-    #: The endpoint's single-valued returns: what the answer says about itself
-    #: rather than about any one item in it, and still there when there are no
-    #: items at all.
+    """One entry per index across the endpoint's ``list`` returns, read side by side."""
     values: dict[str, Any] = {}
-    #: When the *upstream* call happened. A cached body keeps the time it was
-    #: actually obtained, so a viewer can tell how fresh the answer is rather
-    #: than how recently they asked.
+    """The endpoint's returns that hold one value."""
     fetched_at: datetime
-    #: True when this body came from the response cache.
+    """When the plug-in answered, which is earlier than now for a cached answer."""
     cached: bool = False
+    """Whether this answer came from the cache."""
 
 
 class PluginParamOptionSource(SanitizedBaseModel):
@@ -84,17 +78,15 @@ class PluginParamOptionSource(SanitizedBaseModel):
     whoever draws the control.
     """
 
-    #: A ``read`` endpoint the same plug-in declares.
     endpoint: str
-    #: Which of its returns holds the values. Always one of its ``list``
-    #: returns — a menu comes from a column, not from a single value.
+    """A ``read`` endpoint the same plug-in declares."""
     key: str
-    #: A second return holding what a person reads, where the value is opaque.
+    """Which of its ``list`` returns holds the values."""
     label_key: str | None = None
-    #: What to send that endpoint, as one of ITS parameter names to one of the
-    #: parameters this same form collects. A repository's labels are that
-    #: repository's, so the source has to be told which one was chosen.
+    """A second return holding what a person reads, where the value is opaque."""
     needs: dict[str, str] = {}
+    """What to send that endpoint: one of its parameters, to one of the parameters
+    collected here."""
 
 
 class PluginDataParam(SanitizedBaseModel):
@@ -107,14 +99,11 @@ class PluginDataParam(SanitizedBaseModel):
     #: Spelled from builtins: the ``list`` field below would otherwise be what
     #: a deferred annotation (Python 3.14) reads it as.
     options: builtins.list[str] | None = None
-    #: Where to fill a menu from, for the values only the plug-in can enumerate.
-    #: A control is still the consumer's to draw — this says what the values
-    #: are, not what to draw for them.
+    """The choices, when there is a fixed set."""
     options_from: PluginParamOptionSource | None = None
-    #: Whether the parameter takes several values. A fact about the value
-    #: rather than about a control, and not inferable: whether to send one
-    #: value or an array is the plug-in's to state.
+    """Where to read the choices from, when only the plug-in can list them."""
     list: bool = False
+    """Whether the parameter takes several values."""
 
 
 class PluginDataReturn(SanitizedBaseModel):
@@ -129,10 +118,8 @@ class PluginDataReturn(SanitizedBaseModel):
     key: str
     type: str
     label: dict[str, str] = {}
-    #: Whether it holds several. The ones that do are read side by side into
-    #: rows; the ones that do not describe the answer rather than any item in
-    #: it, and stay whole beside them.
     list: bool = False
+    """Whether it holds several values. Those that do are read side by side as rows."""
 
 
 class PluginEndpointRead(SanitizedBaseModel):
@@ -143,40 +130,34 @@ class PluginEndpointRead(SanitizedBaseModel):
     """
 
     id: str
-    #: The initiative permission a reader holds to read it, when it names one
-    #: — enforced again on every fetch under the caller's own session, so this
-    #: is what the picker shows rather than what protects the data.
     permission: str | None = None
-    #: What the manifest asks for, already clamped at publish time. The proxy
-    #: applies the deployment's own ceiling on top.
+    """The initiative permission a reader has to hold to read it, when it names one."""
     cache_ttl_seconds: int = 0
+    """How long an answer may be kept, in seconds, as the plug-in asks."""
     params: list[PluginDataParam] = []
-    #: What it hands back. A widget binds against this, and a statement
-    #: reading it has a column for each return marked ``list``.
     returns: list[PluginDataReturn] = []
+    """What it answers with."""
 
 
 class PluginWidgetRead(SanitizedBaseModel):
     """One widget an installed plug-in contributes."""
 
-    #: Namespaced ``plugin:<listing_uid>:<widget_id>``, so a plug-in's widget can
-    #: never resolve to a built-in renderer or the other way round.
     type: str
+    """Its name: ``plugin:<listing_uid>:<widget_id>``."""
     id: str
-    #: The widget's own strings, in every language its author supplied.
     meta: dict[str, Any] = {}
+    """The widget's own strings, in every language its author supplied."""
     #: The browser-side module. Opaque and carried verbatim: it is JavaScript,
     #: already size-capped by the manifest validator, and passing it through the
     #: plain-text sanitizer would rewrite operators like ``a < b`` into
     #: something that no longer parses. Nothing on this side reads, compiles, or
     #: evaluates it — the browser's sandbox is the only thing that runs it.
     module_source: RawTextStr
-    #: Which of the plug-in's read endpoints this widget draws.
+    """The JavaScript module that draws it, run in a sandbox in the browser."""
     endpoints: list[str] = []
-    #: What a preview draws instead of calling anything, keyed by endpoint id
-    #: and projected through that endpoint's returns exactly as a live answer
-    #: is — so a listing's tile and an installed one are the same widget.
+    """Which of the plug-in's read endpoints this widget draws."""
     sample_data: dict[str, Any] = {}
+    """Sample answers to draw in a preview, by endpoint id."""
 
 
 class PluginWidgetCatalogEntry(SanitizedBaseModel):
@@ -184,9 +165,9 @@ class PluginWidgetCatalogEntry(SanitizedBaseModel):
 
     plugin_id: int
     plugin_uid: str = Field(max_length=14)
-    #: The id a statement names it by in ``plugin()``; each endpoint's id is
-    #: ``plugin.<public_id>.<name>``.
     public_id: str | None = None
+    """The id a statement names it by in ``plugin()``; each endpoint's id is
+    ``plugin.<public_id>.<name>``."""
     name: str
     enabled: bool = True
     widgets: list[PluginWidgetRead] = []
@@ -201,9 +182,8 @@ class PluginParamOption(SanitizedBaseModel):
     """One value a parameter permits."""
 
     value: str
-    #: What a person reads, when the value itself is opaque. Absent means the
-    #: value is its own label.
     label: str | None = None
+    """What a person reads; absent when the value reads for itself."""
 
 
 class PluginParamOptionsResponse(SanitizedBaseModel):
@@ -217,8 +197,8 @@ class PluginParamOptionsResponse(SanitizedBaseModel):
     """
 
     options: list[PluginParamOption] = []
-    #: ``no-source``, ``needs-sibling`` or ``unresolved``.
     unavailable: str | None = None
+    """``no-source``, ``needs-sibling`` or ``unresolved``."""
 
 
 ItemKind = Enum("ItemKind", {name: name for name in ITEM_KINDS}, type=str)
@@ -230,11 +210,11 @@ class PluginActionRun(SanitizedBaseModel):
 
     entity_type: ItemKind
     entity_id: int
-    #: What the reader answered, by key, for the parameters the action asks
-    #: for; nothing else is taken.
     params: dict[str, Any] | None = None
-    #: The ``ref`` of the list element the action was run from, when it was.
+    """What the reader answered, by key, for the parameters the action asks for; nothing
+    else is taken."""
     element: str | None = None
+    """The ``ref`` of the list element the action was run from, when it was."""
 
 
 class PluginActionResult(SanitizedBaseModel):

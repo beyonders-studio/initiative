@@ -39,6 +39,55 @@ _REFUSALS = {
     "429": "Too many requests. `Retry-After` says how many seconds to wait.",
 }
 
+#: What a field is wherever one of its name appears, for a schema that says
+#: nothing of its own under it.
+_FIELDS = {
+    "archived_at": "When it was archived; `null` while it is live.",
+    "can": "What the caller may do to it.",
+    "color": "Its color: a hex color, or the name of a preset such as `red`.",
+    "comment_count": "How many comments it has.",
+    "community_id": "The community it is in.",
+    "community_name": "What its community is called.",
+    "created_at": "When it was made.",
+    "description": "Its description.",
+    "file_content_type": "The file's media type.",
+    "file_size": "The file's size, in bytes.",
+    "id": "Its id.",
+    "initiative_id": "The initiative it is in.",
+    "initiative_name": "What its initiative is called.",
+    "is_template": "Whether it is a template.",
+    "items": "What was asked for, in order.",
+    "name": "Its name.",
+    "original_filename": "The name the file was uploaded with.",
+    "position": "Where it goes: lower comes first.",
+    "project_id": "The project it is in.",
+    "properties": "Its custom property values.",
+    "tag_ids": "Its tags. On a change, they replace the ones it has.",
+    "tags": "Its tags.",
+    "title": "Its title.",
+    "updated_at": "When it last changed.",
+}
+
+#: The same for a query parameter.
+_QUERIES = {
+    "community_ids": "Only the ones in these communities.",
+    "cursor": "Where to go on from: the last answer's `next_cursor`.",
+    "initiative_id": "Only the ones in this initiative.",
+    "limit": "The most to answer.",
+    "page": "The page to read, from 1.",
+    "page_size": "The most a page holds.",
+    "search": "Only the ones whose name holds this.",
+    "tz": "The time zone days are counted in, such as `Europe/Berlin`. UTC without one.",
+}
+
+#: The same for a part of a path. One ending in ``_id`` says which id it is.
+_PATH_PARTS = {
+    "entity_type": "The kind of thing.",
+    "kind": "The kind of thing.",
+    "target": "The kind of thing.",
+    "tool": "The kind of tool.",
+}
+
 
 def operations(
     openapi_schema: dict[str, Any], routes: Iterable[Any]
@@ -59,14 +108,33 @@ def operations(
             yield route, path, method.lower(), operation
 
 
+def _words(name: str) -> str:
+    return " ".join(_SPELLED.get(word, word) for word in name.split("_"))
+
+
 def _title(name: str) -> str:
-    words = " ".join(_SPELLED.get(word, word) for word in name.split("_"))
+    words = _words(name)
     return words[0].upper() + words[1:]
+
+
+def _parameter(parameter: dict[str, Any]) -> str | None:
+    """What a parameter that says nothing of its own is, where its name tells."""
+    name = parameter["name"]
+    if parameter["in"] == "query":
+        return _QUERIES.get(name)
+    if name.endswith("_id"):
+        return f"The {_words(name.removesuffix('_id'))}'s id."
+    return _PATH_PARTS.get(name)
+
+
+def _describe(node: dict[str, Any], description: str | None) -> None:
+    if description is not None:
+        node.setdefault("description", description)
 
 
 def describe_operations(openapi_schema: dict[str, Any], routes: Iterable[Any]) -> None:
     """Set each operation's title, its common refusals and the credentials it
-    takes."""
+    takes, and describe the parameters and fields whose name says enough."""
     schemas = openapi_schema["components"]["schemas"]
     for name in ("HTTPValidationError", "ValidationError"):
         schemas.pop(name, None)
@@ -74,7 +142,13 @@ def describe_operations(openapi_schema: dict[str, Any], routes: Iterable[Any]) -
     schemas |= {**body.pop("$defs"), Problem.__name__: body}
     content = {PROBLEM_JSON: {"schema": {"$ref": "#/components/schemas/Problem"}}}
 
+    for schema in schemas.values():
+        for name, field in schema.get("properties", {}).items():
+            _describe(field, _FIELDS.get(name))
+
     for route, path, _, operation in operations(openapi_schema, routes):
+        for parameter in operation.get("parameters", ()):
+            _describe(parameter, _parameter(parameter))
         operation["summary"] = _title(route.original_route.name)
         responses = operation["responses"]
         refused = {"429"}

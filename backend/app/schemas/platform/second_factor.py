@@ -8,29 +8,25 @@ from app.schemas.base import SanitizedBaseModel
 class SecondFactorStatus(SanitizedBaseModel):
     """What the account holds, for the settings surface."""
 
-    #: An enrolment that has been proved. A started-and-abandoned one reads as
-    #: False here, because it is not asked for at sign-in either.
     enrolled: bool = False
+    """Whether an authenticator app has been set up and confirmed."""
     confirmed_at: str | None = None
     last_used_at: str | None = None
     recovery_codes_remaining: int = 0
-    #: Whether this deployment offers the authenticator app at all. Withdrawn,
-    #: an enrolment already made is left alone and simply stops being asked
-    #: for, so the surface stops offering it rather than pretending it is off.
     offered: bool = True
-    #: Whether the account signs in without a password. The recovery set then
-    #: serves the account itself rather than a factor, and is reported here
-    #: whether or not the authenticator is enrolled.
+    """Whether this server offers the authenticator app. Where it doesn't, one already
+    set up is kept but not asked for."""
     passwordless: bool = False
+    """Whether the account signs in without a password. Its recovery codes then recover
+    the account itself."""
 
 
 class SecondFactorEnrolment(SanitizedBaseModel):
     """The seed, once. There is no path that reads it back."""
 
     secret: str
-    #: What an authenticator app scans. The client renders the QR code; the
-    #: server draws nothing.
     otpauth_uri: str
+    """What an authenticator app scans, to draw as a QR code."""
 
 
 class SecondFactorConfirm(SanitizedBaseModel):

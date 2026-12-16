@@ -35,11 +35,12 @@ PROJECT_ICON_MAX_LENGTH = 8
 class ProjectBase(SanitizedBaseModel):
     name: str
     description: RichMentionStr | None = None
-    # The emoji shown beside the project's name, bounded to match the column.
     icon: str | None = Field(default=None, max_length=PROJECT_ICON_MAX_LENGTH)
-    # Optional whole-day schedule; either end may be set on its own.
+    """The emoji shown beside the project's name."""
     start_date: date | None = None
+    """The day it starts. It may be set without an end."""
     end_date: date | None = None
+    """The day it ends."""
 
 
 class ProjectCreate(ProjectBase, PropertiesOnCreate):
@@ -47,19 +48,23 @@ class ProjectCreate(ProjectBase, PropertiesOnCreate):
     initiative_id: int | None = None
     is_template: bool = False
     template_id: int | None = None
-    # Initial sharing — the same grant list the PUT /grants endpoint takes.
+    """The template project to start from."""
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
+    """Who it is shared with, as ``PUT …/grants`` takes it."""
 
 
 class ProjectUpdate(SanitizedBaseModel):
     name: TitleStr | None = None
     description: RichMentionStr | None = None
     icon: str | None = Field(default=None, max_length=PROJECT_ICON_MAX_LENGTH)
+    """The emoji shown beside its name."""
     is_template: bool | None = None
     pinned: bool | None = None
-    # Send ``null`` to clear a date; omit the field to leave it untouched.
+    """Whether it is pinned."""
     start_date: date | None = None
+    """The day it starts. ``null`` clears it."""
     end_date: date | None = None
+    """The day it ends. ``null`` clears it."""
 
     _required = reject_null("name", "is_template")
 
@@ -68,13 +73,14 @@ class ProjectTaskSummary(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     total: int = 0
+    """How many tasks it has."""
     completed: int = 0
+    """How many of them are done."""
 
 
 class ProjectCan(ToolCan):
-    #: Configure the project itself — pin it, set its default view and its
-    #: views (``resource_actions``).
     configure: bool = False
+    """Configure the project: pin it, and set its views and which it opens on."""
 
 
 class ProjectRead(ProjectBase, ToolSummaryBase[ProjectCan]):
@@ -84,31 +90,31 @@ class ProjectRead(ProjectBase, ToolSummaryBase[ProjectCan]):
     # ``from_attributes`` from reading an ORM relationship.
     model_config = ConfigDict(validate_by_name=True)
 
-    # Who owns the project: the person holding its owner-level grant, or None
-    # when nobody does or a plug-in does (``owner_plugin``). ``owner`` carries the
-    # same fact with the user attached.
     owner_id: PersonId | None = None
+    """The person who owns the project; ``null`` when a plug-in does, or nobody."""
     is_template: bool
     pinned_at: datetime | None = None
+    """When it was pinned; ``null`` while it isn't."""
     owner: UserPublic | None = Field(default=None, validation_alias="owner_source")
-    #: The installed plug-in holding the owner grant, or None when a person owns
-    #: the project or nobody does. At most one of ``owner_id`` and this is set.
+    """The person who owns it, to show."""
     owner_plugin: OwnerPluginSummary | None = Field(
         default=None, validation_alias="owner_plugin_source"
     )
+    """The installed plug-in that owns the project; ``null`` when a person does, or
+    nobody."""
     initiative: InitiativeSummary | None = None
+    """The initiative it is in."""
     can: ProjectCan = Field(default_factory=ProjectCan)
     task_summary: ProjectTaskSummary = Field(default_factory=ProjectTaskSummary)
-    # The project's task statuses (ordered by position), on a read that loaded
-    # them — the detail read and a write's answer — so a caller has the status
-    # ids it needs to place or move a task. Empty on a list.
+    """How many of its tasks are done."""
     task_statuses: list[TaskStatusRead] = Field(
         default_factory=list, validation_alias="task_statuses_source"
     )
-    #: The project's task types by position, on the same reads.
+    """The project's task statuses, in order. Empty in a list."""
     task_types: list[TaskTypeRead] = Field(
         default_factory=list, validation_alias="task_types_source"
     )
+    """The project's task types, in order. Empty in a list."""
 
     @classmethod
     def derived_fields(

@@ -15,24 +15,20 @@ from app.schemas.tenant.tool import ToolSummaryBase
 class CalendarBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: MentionStr | None = None
-    # The calendar's display color — its events render in it. Every calendar
-    # has one: creates default it, and the column is NOT NULL.
     color: str = Field(default=DEFAULT_CALENDAR_COLOR, max_length=32)
+    """The calendar's color, which its events are drawn in."""
 
 
 class CalendarCreate(CalendarBase, PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     color: RequiredColorStr = Field(default=DEFAULT_CALENDAR_COLOR, max_length=32)
-    #: Which initiative the calendar belongs to, or ``None`` for a guild
-    #: calendar — one that belongs to the guild itself, the way the calendar
-    #: plug-in's own does. Guild scope answers to no initiative's roles or feature
-    #: switch; its grants decide who reads and writes it.
     initiative_id: int | None = None
+    """The initiative the calendar belongs to, or ``null`` for one that belongs to the
+    whole community."""
     tag_ids: list[int] | None = None
-    # Initial sharing — the same grant list the PUT /grants endpoint takes.
-    # Defaults to Viewer for all initiative members, which at guild scope reads
-    # as every member of the guild.
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
+    """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
+    initiative, or of the community, can read it."""
 
 
 class CalendarUpdate(SanitizedBaseModel):
@@ -44,9 +40,8 @@ class CalendarUpdate(SanitizedBaseModel):
 
 
 class CalendarSummary(CalendarBase, ToolSummaryBase[ToolCan]):
-    #: NULL on a guild-level calendar — one a plug-in mounted, belonging to the
-    #: guild rather than to any initiative.
     initiative_id: int | None = None
+    """``null`` for a calendar that belongs to the whole community."""
 
 
 class CalendarListResponse(PageMeta):

@@ -316,7 +316,7 @@ export function useExportEvents<
  * Pre-flight numbers for the export wizard: per-tool entity counts and
  * the uploads footprint (approximate — embedded document images resolve at
  * build time), plus the row/byte ceilings so the client can warn before
- * submitting. Guild scope requires the community's seat.
+ * submitting. Community scope requires the community's seat.
  * @summary Estimate aggregate export
  */
 export const estimateAggregateExport = (
@@ -597,7 +597,7 @@ export function useExportInitiative<
 }
 
 /**
- * Export the whole guild — every initiative the same way
+ * Export the whole community — every initiative the same way
  * ``/exports/initiative`` exports one, in a single zip. The community's seat
  * only (held outright; the adapter re-checks at render time so a vacated
  * seat fails the job closed), and once per cooldown window. Always returns

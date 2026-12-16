@@ -49,13 +49,14 @@ class ReactionGroup(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     emoji: str
+    """The emoji."""
     count: int
-    #: Whether the requesting user is one of the reactors — what decides
-    #: whether the chip renders as pressed and what the toggle will do.
+    """How many people chose it."""
     reacted: bool = False
-    #: The first few reactors for the hover tooltip, oldest first. Capped, so a
-    #: heavily reacted post stays a small response; ``count`` is the total.
+    """Whether the reader is one of them."""
     users: list[ReactionUser] = Field(default_factory=list)
+    """The first few people who reacted, oldest first; ``count`` is how
+    many there are."""
 
 
 class ReactionToggle(SanitizedBaseModel):

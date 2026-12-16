@@ -459,6 +459,7 @@ export function useListAllAnnouncements<
 }
 
 /**
+ * Create an announcement.
  * @summary Create announcement
  */
 export const createAnnouncement = (
@@ -546,6 +547,7 @@ export const useCreateAnnouncement = <TError = ErrorType<Problem>, TContext = un
   return useMutation(getCreateAnnouncementMutationOptions(options), queryClient);
 };
 /**
+ * Change an announcement. A field left out stays as it is.
  * @summary Update announcement
  */
 export const updateAnnouncement = (
@@ -637,6 +639,7 @@ export const useUpdateAnnouncement = <TError = ErrorType<Problem>, TContext = un
   return useMutation(getUpdateAnnouncementMutationOptions(options), queryClient);
 };
 /**
+ * Delete an announcement, with the record of who has seen it.
  * @summary Delete announcement
  */
 export const deleteAnnouncement = (

@@ -54,12 +54,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List calendars visible to the current user (guild admins see all).
- *
- * ``scope=community`` narrows to the guild's own calendars — the ones the calendar
- * plug-in holds, belonging to no initiative. That is the opposite of the
- * unfiltered list, which is everything in scope, so it is asked for by name
- * rather than inferred from an absent ``initiative_id``.
+ * List the calendars the caller can see. An administrator of the community sees every one.
  * @summary List calendars
  */
 export const listCalendars = (
@@ -189,17 +184,13 @@ export function useListCalendars<
 /**
  * Create a calendar.
  *
- * Two scopes, two gates. An **initiative** calendar needs that initiative's
- * calendars switch on and the ``create_calendars`` permission (or guild
- * admin), and its creator gets the owner grant. A **guild** calendar —
- * ``initiative_id`` omitted — belongs to no initiative, so neither has
- * anything to say about it: it is the guild admin's to make. It needs the
- * calendar plug-in, whose install owns it and whose removal takes it along.
+ * In an initiative it takes that initiative's calendars switched on and the
+ * ``create_calendars`` permission, or an administrator, and whoever makes it owns it.
  *
- * An installed plug-in creates initiative calendars only: a guild calendar is
- * owned by the calendar plug-in's install, which is community configuration.
- * What it creates is owned by its install, whose owner row the table's
- * trigger writes; it sets no initial sharing.
+ * With ``initiative_id`` omitted it belongs to the whole community: an administrator
+ * makes it, and it needs the calendar plug-in, which owns it. An installed plug-in
+ * creates initiative calendars only, which it owns, and can't set who they are shared
+ * with.
  * @summary Create calendar
  */
 export const createCalendar = (
@@ -289,6 +280,7 @@ export const useCreateCalendar = <TError = ErrorType<Problem>, TContext = unknow
   return useMutation(getCreateCalendarMutationOptions(options), queryClient);
 };
 /**
+ * One calendar.
  * @summary Read calendar
  */
 export const readCalendar = (
@@ -431,8 +423,10 @@ export function useReadCalendar<
 }
 
 /**
- * Rename/update a calendar. Asks the edit action, which on a guild
- * calendar is the guild admin's: a write grant on one writes its events.
+ * Change a calendar's name, description or color.
+ *
+ * On a calendar of the whole community that is an administrator's: write access to one
+ * writes its events.
  * @summary Update calendar
  */
 export const updateCalendar = (
@@ -526,7 +520,7 @@ export const useUpdateCalendar = <TError = ErrorType<Problem>, TContext = unknow
 /**
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
- * Requires the delete right on it: its owner, or a guild admin.
+ * Requires the delete right on it: its owner, or a community admin.
  * @summary Delete calendar
  */
 export const deleteCalendar = (

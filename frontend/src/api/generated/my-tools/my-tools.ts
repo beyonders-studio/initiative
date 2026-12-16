@@ -187,11 +187,7 @@ export function useGetMyToolCounts<
 }
 
 /**
- * List projects across all guilds the current user belongs to.
- *
- * Returns a paginated list filtered by DAC permissions, excluding
- * archived and template projects. Supports optional guild, name-search and
- * made-by-me filters.
+ * List the projects the caller can see in every community they are in.
  * @summary List my projects
  */
 export const listMyProjects = (
@@ -310,10 +306,7 @@ export function useListMyProjects<
 }
 
 /**
- * Files that reach the current user across every guild they belong to.
- *
- * An optional ``guild_ids`` filter narrows to a subset of guilds, and
- * ``created_by_me`` to the ones the caller wrote.
+ * List the files the caller can see in every community they are in.
  * @summary List my files
  */
 export const listMyFiles = (
@@ -432,13 +425,7 @@ export function useListMyFiles<
 }
 
 /**
- * List the calendars visible to the user across all their guilds — the
- * backing data for the My Calendar grouping panel and the My Tools table.
- *
- * Visits each member guild schema under the user's own RLS context (guild
- * isolation + DAC hold); each orders and limits its own rows in SQL, and the
- * page is cut from their merge. Inside each guild this is the calendar list's
- * own live view, so a guild calendar belongs in it like any other.
+ * List the calendars the caller can see in every community they are in.
  * @summary List my calendars
  */
 export const listMyCalendars = (
@@ -557,7 +544,7 @@ export function useListMyCalendars<
 }
 
 /**
- * Dashboards that reach the caller across every guild they belong to.
+ * List the dashboards the caller can see in every community they are in.
  * @summary List my dashboards
  */
 export const listMyDashboards = (
@@ -676,10 +663,7 @@ export function useListMyDashboards<
 }
 
 /**
- * Posts that reach the caller across every guild they belong to.
- *
- * Paged small like the board itself: these carry their bodies, and a body is
- * an editor the client mounts.
+ * List the posts the caller can see in every community they are in.
  * @summary List my posts
  */
 export const listMyPosts = (
@@ -798,7 +782,7 @@ export function useListMyPosts<
 }
 
 /**
- * Wikis that reach the caller across every guild they belong to.
+ * List the wikis the caller can see in every community they are in.
  * @summary List my wikis
  */
 export const listMyWikis = (
@@ -917,7 +901,7 @@ export function useListMyWikis<
 }
 
 /**
- * Contacts that reach the caller across every guild they belong to.
+ * List the contacts the caller can see in every community they are in.
  * @summary List my contacts
  */
 export const listMyContacts = (
@@ -1036,7 +1020,7 @@ export function useListMyContacts<
 }
 
 /**
- * Forms that reach the caller across every guild they belong to.
+ * List the forms the caller can see in every community they are in.
  * @summary List my forms
  */
 export const listMyForms = (

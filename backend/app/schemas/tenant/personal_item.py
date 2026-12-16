@@ -29,24 +29,22 @@ class PersonalItemState(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: A tool or anything inside one, a tool plug-in's among them.
     entity_type: str
+    """A tool or anything inside one, a tool plug-in's among them."""
     entity_id: int
     viewed_at: datetime | None = None
     view_source: ViewSource | None = None
     bookmarked_at: datetime | None = None
-    #: When they subscribed by hand.
     subscribed_at: datetime | None = None
-    #: Whether they are subscribed, by hand or by making it or being named on
-    #: it (``personal_items.subscribers_of``). Left out of a recorded open,
-    #: which does not ask.
+    """When they subscribed by hand."""
     subscribed: bool | None = None
-    #: When to remind them of it: tasks only.
+    """Whether they are subscribed, by hand or by making it or being named on it."""
     remind_at: datetime | None = None
-    #: When that reminder went out, if it has.
+    """When to remind them of it: tasks only."""
     reminded_at: datetime | None = None
-    #: The mode they last switched it to; empty until they do.
+    """When that reminder went out, if it has."""
     mode: ItemMode | None = None
+    """The mode they last switched it to; empty until they do."""
 
 
 class ReminderSet(SanitizedBaseModel):
@@ -67,19 +65,18 @@ class PersonalItemRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: A tool, a tool plug-in's among them.
     entity_type: str
+    """A tool, a tool plug-in's among them."""
     entity_id: int
     community_id: int
-    # The initiative it lives in, which its URL addresses. NULL for a
-    # community-level tool: only calendars have any.
     initiative_id: int | None = None
+    """The initiative it is in; ``null`` for something of the whole community."""
     name: str
     viewed_at: datetime | None = None
     bookmarked_at: datetime | None = None
-    # Projects: the emoji on the project itself.
     icon: str | None = None
-    # Files: what picks the file's own icon and colour.
+    """Projects: the emoji on the project itself."""
     file_type: str | None = None
+    """Files: what picks the file's own icon and colour."""
     mime_type: str | None = None
     original_filename: str | None = None

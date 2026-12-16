@@ -17,11 +17,10 @@ class NotificationRead(SanitizedBaseModel):
     data: dict[str, Any]
     created_at: datetime
     read_at: datetime | None = None
-    #: Where it happened, each level independently optional. The row shows the
-    #: community; the navigation lights from the same three values.
     community_id: int | None = Field(
         default=None, validation_alias=AliasChoices("community_id", "guild_id")
     )
+    """The community it happened in, where it happened in one."""
     initiative_id: int | None = None
     tool: str | None = None
 
@@ -42,20 +41,20 @@ class NotificationAlertRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     notification: NotificationRead
-    #: Set where the deployment or the line's community redacts notifications
-    #: that leave the app: show this instead of the line's own wording.
     redacted: RedactedAlert | None = None
+    """Text to show instead of the notification's own, where the server or the community
+    hides what it is about."""
 
 
 class NotificationListResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     notifications: list[NotificationRead]
-    #: Every unread notification the reader has, on the first page; null on
-    #: the pages after it.
     unread_count: int | None = None
-    #: The next page, or null at the end of the list.
+    """Every unread notification the reader has, on the first page; null on the pages
+    after it."""
     next_cursor: str | None = None
+    """The next page, or null at the end of the list."""
 
 
 class NotificationPlace(SanitizedBaseModel):
@@ -70,11 +69,11 @@ class NotificationPlace(SanitizedBaseModel):
     )
     initiative_id: int | None = None
     tool: str | None = None
-    #: The tool's row: the project, calendar or wiki the item is in.
     resource_id: int | None = None
-    #: The item itself: ``task``, ``calendar_event``, ``wiki_page``, or a
-    #: tool's own kind, and its id.
+    """The tool's row: the project, calendar or wiki the item is in."""
     subject_type: str | None = None
+    """The item itself: ``task``, ``calendar_event``, ``wiki_page``, or a tool's own
+    kind, and its id."""
     subject_id: int | None = None
 
 
@@ -99,11 +98,11 @@ class SubjectReadResponse(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The comments the read lines named.
     comment_ids: list[int]
-    #: Where a rolled-up comment line began: every comment after it by somebody
-    #: else was unread. Null when no such line was.
+    """The comments the read lines named."""
     since: datetime | None = None
+    """Where a rolled-up comment line began: every comment after it by somebody else was
+    unread. Null when no such line was."""
 
 
 class NotificationCountResponse(SanitizedBaseModel):

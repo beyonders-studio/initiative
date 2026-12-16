@@ -153,6 +153,7 @@ async def list_task_statuses(
     current_user: ActorUserDep,
     guild_context: ProjectsRead,
 ) -> ItemList[Any]:
+    """The project's task statuses, in order."""
     await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),
@@ -173,6 +174,9 @@ async def create_task_status(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> TaskStatus:
+    """Add a task status, at the end unless ``position`` is given. One without a
+    color or an icon takes its category's. Requires write access to the
+    project."""
     project = await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),
@@ -219,6 +223,9 @@ async def update_task_status(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> TaskStatus:
+    """Change a task status. A field left out stays as it is. Moving it into or
+    out of the done category does the same for its tasks. Requires write access
+    to the project."""
     await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),
@@ -281,6 +288,8 @@ async def reorder_task_statuses(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> ItemList[Any]:
+    """Put the project's task statuses in order. Any left out come after the ones
+    named, in the order they had. Requires write access to the project."""
     project = await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),
@@ -332,6 +341,9 @@ async def delete_task_status(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> None:
+    """Delete a task status, moving its tasks to ``fallback_status_id`` or, with
+    none named, to another of the project's. A project's only status can't be
+    deleted. Requires write access to the project."""
     await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),

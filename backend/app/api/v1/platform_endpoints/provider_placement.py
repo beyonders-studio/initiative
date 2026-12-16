@@ -104,6 +104,8 @@ async def create_provider_placement_rule(
     session: SystemSessionDep,
     operator: GuildsManageDep,
 ) -> ProviderPlacementRuleRead:
+    """Add a rule that puts the people a sign-in provider describes into a
+    community, and into one of its initiatives where it names one."""
     return await provider_placement.create_rule(
         session, payload=payload, actor_user_id=operator.id
     )
@@ -116,6 +118,7 @@ async def update_provider_placement_rule(
     session: SystemSessionDep,
     operator: GuildsManageDep,
 ) -> ProviderPlacementRuleRead:
+    """Change a placement rule. A field left out stays as it is."""
     return await provider_placement.update_rule(
         session, rule_id=rule_id, payload=payload, actor_user_id=operator.id
     )
@@ -127,6 +130,8 @@ async def delete_provider_placement_rule(
     session: SystemSessionDep,
     operator: GuildsManageDep,
 ) -> None:
+    """Delete a placement rule. What it gave somebody ends at their next sign-in
+    through the provider."""
     await provider_placement.delete_rule(
         session, rule_id=rule_id, actor_user_id=operator.id
     )

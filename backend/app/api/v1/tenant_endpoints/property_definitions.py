@@ -406,15 +406,11 @@ async def list_property_definitions(
         description="List this collection's metadata instead of properties.",
     ),
 ) -> ItemList[Any]:
-    """List property definitions, or a project's or a collection's metadata.
+    """List the custom properties of one initiative, or of every initiative the caller
+    can see.
 
-    With ``initiative_id``, returns definitions for that initiative only
-    (filtered explicitly and subject to RLS). Without it, RLS returns the
-    union across every initiative the caller can see — used by global
-    views (My Tasks, Created Tasks, global Files list). A project's metadata
-    is listed only with its ``project_id``, and only to whoever can open the
-    project; a collection's only with its ``collection_id``, and only to
-    whoever sees the collection.
+    With ``project_id`` or ``collection_id`` it lists that project's or collection's own
+    metadata instead, which takes being able to open it.
     """
     if isinstance(guild_context, InstallContext) and not any(
         guild_context.holds(scope) for scope in _DEFINITION_READ_SCOPES
@@ -566,17 +562,15 @@ async def promote_property_definitions(
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
 ) -> MetadataDefinition:
-    """Merge properties of one type, from the initiative's projects and
-    collections, into one of its metadata named ``name``, answering it.
+    """Merge properties of one type, from the initiative's projects and collections,
+    into one of its metadata named ``name``, and answer it.
 
-    It is the initiative's metadata of that name and type if there is one, or
-    a new one. Its options gain theirs, their values move to it, every layout
-    showing one of them shows it instead, every saved filter on one of them
-    filters on it, and they are deleted, in one transaction
-    (``metadata_service.promote``); the filters the request may not write
-    follow once it commits, before it answers. It asks to remove each of them
-    as deleting it alone does, and to define the initiative's metadata, as
-    making one does; an installed plug-in also needs ``properties:write``.
+    It is the initiative's metadata of that name and type if there is one, or a new one.
+    Its options gain theirs, their values move to it, every layout and saved filter that
+    names one of them names it instead, and they are deleted.
+
+    It takes what deleting each of them takes, and what adding to the initiative's
+    metadata does. An installed plug-in also needs ``properties:write``.
     """
     sources = await _definitions_or_404(
         session, payload.initiative_id, payload.ids, owned=True
@@ -605,7 +599,7 @@ async def create_property_definition(
     ``project_id`` or ``collection_id`` that project's or collection's
     metadata.
 
-    A property requires the caller to be in the target initiative (or a guild
+    A property requires the caller to be in the target initiative (or a community
     admin); an installed plug-in also needs ``properties:write``. A project's
     metadata requires the right to write the project's tasks (and
     ``projects:write`` of a plug-in); a collection's the right to change the
@@ -648,13 +642,11 @@ async def update_property_definition(
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
 ) -> PropertyDefinitionUpdateResponse:
-    """Update a property definition.
+    """Change a property definition. Its type can't change.
 
-    Type changes are not allowed via this endpoint; callers should
-    delete the definition and re-create. Changing the option list on a
-    select / multi_select definition returns ``orphaned_value_count`` so
-    the SPA can warn about dangling values. A project's or a collection's
-    metadata is changed by whoever may define it.
+    Taking an option off a select or multi-select leaves the values that hold it:
+    ``orphaned_value_count`` says how many. A project's or a collection's metadata is
+    changed by whoever may define it.
     """
     defn = await _get_definition_or_404(session, definition_id)
     _require_write_scope(guild_context, defn)

@@ -23,13 +23,13 @@ class CommunityEmailRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The deployment's mail domain the community's mail name sits under;
-    #: ``None`` where this deployment receives no email.
     domain: str | None = None
-    #: Whether the community's plan includes email.
+    """The deployment's mail domain the community's mail name sits under; ``null`` where
+    this deployment receives no email."""
     enabled: bool = False
-    #: The community's mail name; ``None`` until one is picked.
+    """Whether the community's plan includes email."""
     mail_name: str | None = None
+    """The community's mail name; ``null`` until one is picked."""
 
 
 class MailNameWrite(SanitizedBaseModel):

@@ -17,23 +17,23 @@ class InitiativePinRead(SanitizedBaseModel):
     id: int
     initiative_id: int
     community_id: int
-    #: A tool, a tool plug-in's among them.
     entity_type: str
+    """A tool, a tool plug-in's among them."""
     entity_id: int
     name: str
     archived: bool = False
-    #: Projects: the emoji on the project itself.
     icon: str | None = None
-    #: Calendars: their colour.
+    """Projects: the emoji on the project itself."""
     color: str | None = None
-    #: Files: what picks the file's own icon and colour.
+    """Calendars: their colour."""
     file_type: str | None = None
+    """Files: what picks the file's own icon and colour."""
     mime_type: str | None = None
     original_filename: str | None = None
-    #: A smart link's address, which the sidebar opens directly.
     smart_link_url: str | None = None
-    #: Whether the reader may change the tool, as its own page would say.
+    """A smart link's address, which the sidebar opens directly."""
     can_edit: bool = False
+    """Whether the reader may change the tool."""
 
 
 class InitiativePinRef(SanitizedBaseModel):

@@ -59,6 +59,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * List the community's connections to sign-in providers.
  * @summary List community provider connections
  */
 export const listCommunityProviderConnections = (
@@ -196,6 +197,7 @@ export function useListCommunityProviderConnections<
 }
 
 /**
+ * Connect a sign-in provider to the community.
  * @summary Create community provider connection
  */
 export const createCommunityProviderConnection = (
@@ -430,6 +432,8 @@ export function useListConnectableProviders<
 }
 
 /**
+ * Change one of the community's connections to a sign-in provider. A field
+ * left out stays as it is.
  * @summary Update community provider connection
  */
 export const updateCommunityProviderConnection = (

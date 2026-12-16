@@ -25,8 +25,8 @@ from app.services.platform import presence
 class CommentAuthor(PersonShape):
     """Who wrote a comment.
 
-    An address never reaches a guild, so there is none here; the handle names
-    the author, and ``display_name`` is the name they set in this guild.
+    An address never reaches a community, so there is none here; the handle names
+    the author, and ``display_name`` is the name they set in this community.
 
     It carries what a picture needs to be drawn the way it is drawn everywhere
     else — the decorations and how they are appearing — because a comment is
@@ -81,17 +81,20 @@ class CommentCreate(CommentBase):
     """A comment, and what it is said on."""
 
     subject_type: str
+    """The kind of thing to comment on."""
     subject_id: int = Field(gt=0)
+    """Which one."""
     parent_comment_id: int | None = Field(default=None, gt=0)
-    #: Who it is said to. ``filer`` only on an operations case somebody filed,
-    #: where it is the reply they are shown; ``editors`` on a suggestion in a
-    #: document, with ``suggestion_id``; ``members`` everywhere else.
+    """The comment it replies to."""
     audience: CommentAudience = CommentAudience.members
-    #: The suggestion a comment said to the editors is about, by the id the
-    #: document's text marks it with.
+    """Who it is said to. ``filer`` only on an operations case somebody filed, where it
+    is the reply they are shown; ``editors`` on a suggestion in a document, with
+    ``suggestion_id``; ``members`` everywhere else."""
     suggestion_id: str | None = Field(
         default=None, min_length=1, max_length=SUGGESTION_ID_LENGTH
     )
+    """The suggestion a comment said to the editors is about, by the id the document's
+    text marks it with."""
 
 
 class ToolCommentSettings(SanitizedBaseModel):
@@ -125,7 +128,9 @@ class CommentRemoval(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     by: RemovedBy
+    """Who took it down."""
     reason: RemovalReason | None = None
+    """Why, when a moderator did."""
 
 
 class CommentRead(CommentBase, CreatedByRead):
@@ -137,38 +142,37 @@ class CommentRead(CommentBase, CreatedByRead):
 
     id: int
     subject_type: str
+    """The kind of thing it is on."""
     subject_id: int
+    """Which one."""
     parent_comment_id: int | None = None
+    """The comment it replies to; ``null`` for one that starts a thread."""
     created_at: datetime
     updated_at: datetime | None = None
     author: CommentAuthor | None = None
-    # Who said this where it came from, when an import could not match them
-    # to an account here. Display text: the client shows this name instead of
-    # the author's, with no avatar and no profile link, because it names a
-    # person rather than an account. Null on everything written in this app.
+    """The person who wrote it."""
     imported_author_name: str | None = None
+    """Who wrote it where it was imported from, when nobody here matched them; ``null``
+    for one written here."""
     # Reactions ride along with the comment rather than costing a request per
     # row: a thread renders its chips from one list call. Empty until the
     # loader stamps them (see ``comments_service.attach_reactions``).
     reactions: list[ReactionGroup] = Field(default_factory=list)
-    # Whether the reader may delete this comment: their own. A moderator takes
-    # others' down from the thread's moderation actions instead. Filled by the
-    # service's serializer from the same rule the delete route applies.
+    """The reactions to it, grouped by emoji."""
     can_remove: bool = False
-    # Set on a tombstone: a comment a moderator took down, or one its author
-    # deleted with replies under it. Its content is empty, and it names no
-    # author.
+    """Whether the reader may delete this comment, which only its author can."""
     removed: CommentRemoval | None = None
-    # Who it is said to. ``filer`` on the part of an operations case that is
-    # said to the person who filed it; ``editors`` on a suggestion's
-    # conversation; ``members`` on everything else.
+    """Set on a comment a moderator took down, or one its author deleted that has
+    replies. Its content is empty, and it names no author."""
     audience: CommentAudience = CommentAudience.members
-    # The suggestion an ``editors`` comment is about.
+    """Who it is said to. ``filer`` on the part of an operations case that is said to
+    the person who filed it; ``editors`` on a suggestion's conversation; ``members`` on
+    everything else."""
     suggestion_id: str | None = None
-    # What the platform posted it as, on a note the platform wrote on an
-    # operations case. Null on everything a person or a plug-in wrote — which
-    # is how a client tells the platform's notes from a plug-in's.
+    """The suggestion an ``editors`` comment is about."""
     system_kind: str | None = None
+    """What kind of note this is, for one Initiative wrote on an operations case;
+    ``null`` for what a person or a plug-in wrote."""
 
     @field_validator("content")
     @classmethod
@@ -183,16 +187,16 @@ class CommentListResponse(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The page's comments, in the order they were written.
     comments: list[CommentRead]
-    #: The next page, or null at the end of the thread.
+    """The page's comments, in the order they were written."""
     next_cursor: str | None = None
-    #: A moderator closed the thread: it reads as before, and only the
-    #: moderation set adds to it.
+    """The next page, or null at the end of the thread."""
     locked: bool = False
-    #: Whether the reader is in the moderation set of the thread's initiative:
-    #: they take comments down, and write in a locked thread.
+    """Whether a moderator closed the thread: it can be read, and only moderators add to
+    it."""
     can_moderate: bool = False
+    """Whether the reader moderates the thread's initiative: they take comments down,
+    and write in a locked thread."""
 
 
 class RecentActivityEntry(SanitizedBaseModel):
@@ -205,20 +209,15 @@ class RecentActivityEntry(SanitizedBaseModel):
     content: RichTextStr
     created_at: datetime
     author: CommentAuthor | None = None
-    # The project a task comment's task is in. None for any other parent.
     project_id: int | None = None
+    """The project a commented task is in; ``null`` for anything else."""
     project_name: str | None = None
-    # What the comment is on: "task", "wiki_page" or a Tool value, with the
-    # entity's id and display name.
     entity_type: str | None = None
+    """The kind of what the comment is on."""
     entity_id: int | None = None
     entity_name: str | None = None
-    # The initiative the commented-on entity lives in, so the row can link at
-    # its real address. None when the parent is gone or unreadable (or the
-    # parent is a guild-level calendar, which belongs to no initiative).
     initiative_id: int | None = None
-    # The same chips the thread shows. The feed is where a guild sees what is
-    # going on, and a comment that drew six reactions reads differently from
-    # one that drew none — so the row carries them rather than looking like a
-    # quieter comment than it was.
+    """The initiative what was commented on is in; ``null`` where it is gone, can't be
+    read, or belongs to the whole community."""
     reactions: list[ReactionGroup] = Field(default_factory=list)
+    """The reactions to the comment, grouped by emoji."""

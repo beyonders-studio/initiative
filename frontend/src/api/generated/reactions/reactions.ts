@@ -54,7 +54,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * Served rather than hard-coded in the client so the set is one decision for
  * the whole product — the same row appears on every surface, for everyone,
  * instead of whatever each browser happened to pick last. The list itself is
- * the same for every guild; the dependencies are the auth and path gates
+ * the same for every community; the dependencies are the auth and path gates
  * every route under here carries.
  * @summary Suggested reactions
  */

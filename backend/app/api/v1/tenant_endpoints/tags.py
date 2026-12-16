@@ -99,7 +99,7 @@ async def list_tags(
     current_user: ActorUserDep,
     guild_context: TagsRead,
 ) -> ItemList[TagRead]:
-    """List all tags in the current guild."""
+    """List all tags in the current community."""
     stmt = select(Tag).order_by(Tag.name.asc())
     result = await session.exec(stmt)
     return ItemList(
@@ -116,7 +116,7 @@ async def create_tag(
     current_user: ActorUserDep,
     guild_context: TagsWrite,
 ) -> TagRead:
-    """Create a new tag in the current guild. Its name is the community's
+    """Create a new tag in the current community. Its name is the community's
     alone: one already taken is refused, whatever its case."""
     await ensure_name_free(
         session, Tag.name, tag_in.name, detail=TagMessages.NAME_ALREADY_EXISTS
@@ -139,15 +139,10 @@ async def bulk_edit_tags(
     current_user: ActorUserDep,
     guild_context: TagsWrite,
 ) -> TagBulkEditResponse:
-    """Add and/or remove tags across many entities of one type, atomically.
+    """Put tags on and take tags off many things of one kind.
 
-    Every target is authorized with write on the tool that governs it, read
-    from the registry its RLS policy is rendered from: a tool row asks itself,
-    a sub-resource (a task, a counter, a wiki page, …) asks its parent tool.
-    A tool plug-in's row is read and refused by its tool's sharing, one at a
-    time. Nothing is applied unless every target passes — one transaction, and
-    a parent tool's ``updated_at`` moves once for all of its sub-resources
-    rather than once per row.
+    Each needs write access to the tool it is or sits in. Nothing changes unless every
+    one of them allows it.
     """
     tools = routed_tools(session)
     target = require_kind(tools, payload.target_type, TAG_TARGETS)
@@ -268,7 +263,7 @@ async def delete_tag(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> None:
-    """Soft-delete a tag. The tag moves to the guild's trash; junction rows
+    """Soft-delete a tag. The tag moves to the community's trash; junction rows
     stay in place (reads hide them via the soft-delete filter) and fall with
     the tag's ORM relationship cascade on hard purge."""
     tag = await tags_service.get_tag(session, tag_id)
@@ -369,7 +364,7 @@ async def get_tag_counts(
 
     A tag reaches across every initiative in the community, so this counts
     what has been shared with the reader — the same rule the community-wide
-    tool lists and the ``/me/*`` views follow. A guild admin's authority over
+    tool lists and the ``/me/*`` views follow. A community admin's authority over
     any one initiative is unchanged; it is asked about by opening that
     initiative, not by opening a tag. Each figure is the ``total_count`` of
     the list the tag's page shows for that kind.

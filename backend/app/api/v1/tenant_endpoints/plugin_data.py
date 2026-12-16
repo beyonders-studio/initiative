@@ -130,12 +130,12 @@ async def read_plugin_widget_catalog(
     current_user: CurrentUser,
     guild_context: GuildContextDep,
 ) -> PluginWidgetCatalogResponse:
-    """Which widgets and read endpoints this guild's installed plug-ins
+    """Which widgets and read endpoints this community's installed plug-ins
     contribute.
 
-    Every member may read it: a plug-in's existence is guild-wide knowledge and the
-    palette carries no guild data — declarations, module source, and sample
-    rows, all from the pinned definition. An endpoint declared for guild admins
+    Every member may read it: a plug-in's existence is community-wide knowledge and the
+    palette carries no community data — declarations, module source, and sample
+    rows, all from the pinned definition. An endpoint declared for community admins
     is still listed, and still refused at fetch time to anyone else.
 
     Disabled installs are left out entirely: their widgets have nothing to draw,

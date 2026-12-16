@@ -63,6 +63,7 @@ class ForeignImportRequest(SanitizedBaseModel):
     #: Its size is bounded at the transport instead (``body_limit``), and the
     #: parser is what decides whether it reads.
     content: RawTextStr
+    """The file itself, unchanged."""
 
 
 class ContactCsvTarget(str, Enum):
@@ -92,13 +93,13 @@ class ContactCsvColumn(SanitizedBaseModel):
     a detail's values are kept in column order, and tags are read from each.
     """
 
-    #: Where the column is in the header, from 0.
     column: int = Field(ge=0, lt=MAX_CSV_COLUMNS)
+    """Where the column is in the header, from 0."""
     target: ContactCsvTarget
-    #: A detail's label, read from this column beside its value.
     label_column: int | None = Field(default=None, ge=0, lt=MAX_CSV_COLUMNS)
-    #: The initiative property a ``property`` column fills.
+    """A detail's label, read from this column beside its value."""
     property_id: int | None = None
+    """The initiative property a ``property`` column fills."""
 
 
 class ContactCsvPreview(SanitizedBaseModel):
@@ -118,8 +119,8 @@ class ContactCsvImportRequest(SanitizedBaseModel):
     none the community's contacts."""
 
     initiative_id: int | None = None
-    #: The file itself, verbatim, as :class:`ForeignImportRequest` carries one.
     content: RawTextStr
+    """The file itself, unchanged."""
     columns: list[ContactCsvColumn] = Field(max_length=MAX_CSV_COLUMNS)
 
 

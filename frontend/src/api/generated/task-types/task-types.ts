@@ -54,6 +54,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * The project's task types, in order.
  * @summary List task types
  */
 export const listTaskTypes = (
@@ -527,6 +528,8 @@ export const useCopyTaskTypes = <TError = ErrorType<Problem>, TContext = unknown
   return useMutation(getCopyTaskTypesMutationOptions(options), queryClient);
 };
 /**
+ * Change a task type. A field left out stays as it is. Requires write access
+ * to the project.
  * @summary Update task type
  */
 export const updateTaskType = (
@@ -715,6 +718,8 @@ export const useDeleteTaskType = <TError = ErrorType<Problem>, TContext = unknow
   return useMutation(getDeleteTaskTypeMutationOptions(options), queryClient);
 };
 /**
+ * Put the project's task types in order. Any left out come after the ones
+ * named, in the order they had. Requires write access to the project.
  * @summary Reorder task types
  */
 export const reorderTaskTypes = (

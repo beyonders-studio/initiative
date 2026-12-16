@@ -45,32 +45,26 @@ class DashboardBase(SanitizedBaseModel):
 
 class DashboardCreate(DashboardBase, PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
-    #: The initiative it belongs to, or none for a dashboard of the whole
-    #: community, which reads across its initiatives as each viewer reaches
-    #: them.
     initiative_id: int | None = None
+    """The initiative it belongs to, or ``null`` for a dashboard of the whole community,
+    which reads across its initiatives as each viewer reaches them."""
     tag_ids: list[int] | None = None
-    # Install from the marketplace instead of authoring: name a catalog listing
-    # by its uid and the server resolves it, taking the definition from the
-    # catalog row and pinning the version. Nothing about the body below is read
-    # when this is set — an installed definition is never client-supplied.
     listing_uid: str | None = Field(default=None, max_length=14)
-    # The canvas body. Validated + canonicalized by
-    # ``dashboard_definition.normalize_dashboard_definition`` before it is
-    # stored, so only known widget/binding vocabulary ever lands in the row.
-    # Defaults to an empty canvas the author fills in.
+    """Make it from a marketplace listing, named by its uid. ``definition`` is then
+    ignored."""
     definition: dict[str, Any] = Field(default_factory=dict)
+    """Its widgets and where they sit. Omitted, an empty dashboard."""
     config: dict[str, Any] = Field(default_factory=dict)
-    # Initial sharing — the same grant list the PUT /grants endpoint takes.
-    # Defaults to Viewer for all initiative members.
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
+    """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
+    initiative can read it."""
 
 
 class DashboardInstalledListings(SanitizedBaseModel):
-    """How many dashboards in this guild came from each marketplace listing.
+    """How many dashboards in this community came from each marketplace listing.
 
     Keyed by listing uid, because that is what an install pins. Answered here
-    rather than by the catalog: which listings a guild has is guild data, and the
+    rather than by the catalog: which listings a community has is community data, and the
     catalog holds none of it. Small and unpaginated by construction — one entry
     per distinct listing, not per dashboard — so a browse surface can mark what
     is already installed without walking the dashboard list.
@@ -84,9 +78,8 @@ class DashboardInstalledListings(SanitizedBaseModel):
 class DashboardUpdate(SanitizedBaseModel):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=2000)
-    # Absent = unchanged. Sending either re-runs validation over the pair, so
-    # config can never outlive the widgets it configures.
     definition: dict[str, Any] | None = None
+    """Its widgets and where they sit, replaced as a whole."""
     config: dict[str, Any] | None = None
 
 
@@ -101,16 +94,16 @@ class DashboardPreview(SanitizedBaseModel):
 
 
 class DashboardSummary(DashboardBase, ToolSummaryBase[ToolCan]):
-    #: None for a dashboard of the whole community.
     initiative_id: int | None
-    # Marketplace provenance; both null for a dashboard authored from scratch.
+    """None for a dashboard of the whole community."""
     listing_uid: str | None = None
+    """The marketplace listing it came from; ``null`` for one made here."""
     listing_version: str | None = None
-    #: Whose access the query widgets answer from: each viewer's own, or full
-    #: read access to the initiative, the same for everyone.
     view_mode: DashboardViewMode = DashboardViewMode.individual
-    #: The canvas, when the list was asked for previews.
+    """Whose access the query widgets answer from: each viewer's own, or full read
+    access to the initiative, the same for everyone."""
     preview: DashboardPreview | None = None
+    """Its definition, when the list was asked for previews."""
 
 
 class DashboardListResponse(PageMeta):
@@ -121,14 +114,14 @@ class DashboardRead(DashboardSummary):
     # The canvas body is only sent on the detail read — a list of dashboards
     # doesn't render widgets, and definitions are the largest field here.
     definition: dict[str, Any] = Field(default_factory=dict)
+    """Its widgets and where they sit."""
     config: dict[str, Any] = Field(default_factory=dict)
-    #: Whether the reader may set this dashboard to run as its initiative, or
-    #: change its widgets while it does: an initiative manager, a community
-    #: admin, or a role holding ``dashboards_run_as_initiative``.
     can_run_as_initiative: bool = False
-    #: The zone it answers in while it runs as its initiative: that of
-    #: whoever chose it. None until then.
+    """Whether the reader may set this dashboard to run as its initiative, or change its
+    widgets while it does."""
     time_zone: str | None = None
+    """The zone it answers in while it runs as its initiative: that of whoever chose it.
+    None until then."""
 
     @classmethod
     def derived_fields(
@@ -158,16 +151,16 @@ class DashboardWidgetData(SanitizedBaseModel):
     result: QueryResponse | None = None
     plugin: PluginDataResponse | None = None
     summary: SummaryRead | None = None
-    #: The thing the widget names, as a reference (``file:12``), when its
-    #: reader cannot open it: what they may ask for.
     refused: str | None = None
+    """The thing the widget names, as a reference (``file:12``), when its reader cannot
+    open it: what they may ask for."""
     error: str | None = None
-    #: The ids of the dashboard's controls it does not follow, for a widget
-    #: that answered.
     ignores: list[str] = Field(default_factory=list)
-    #: Its statement's rows over the Date range's comparison, with the same
-    #: columns, for a widget that draws one.
+    """The ids of the dashboard's controls it does not follow, for a widget that
+    answered."""
     compare: QueryResponse | None = None
+    """Its statement's rows over the Date range's comparison, with the same columns, for
+    a widget that draws one."""
 
 
 class DashboardControlsRead(SanitizedBaseModel):
@@ -181,24 +174,23 @@ class DashboardControlsRead(SanitizedBaseModel):
     compare: str | None = None
     compare_first: date | None = None
     compare_last: date | None = None
-    #: Whether the range may be compared: one reaching past today is not.
     comparable: bool = True
+    """Whether the range may be compared: one reaching past today is not."""
     grain: DateBucket | None = None
-    #: What each Filter picked, by its key. A Filter at All is absent.
     filters: dict[str, list[int | str]] = Field(default_factory=dict)
+    """What each Filter picked, by its key. A Filter at All is absent."""
 
 
 class DashboardDataResponse(SanitizedBaseModel):
     """Every widget on a canvas that reads data, answered together, keyed by
     widget id."""
 
-    #: The initiative the canvas reads, so a client knows which changes make
-    #: these answers stale. None for a dashboard of the whole community, which
-    #: reads every initiative its viewer reaches.
     initiative_id: int | None
+    """The initiative it reads; ``null`` for a dashboard of the whole community, which
+    reads every initiative its viewer reaches."""
     widgets: dict[str, DashboardWidgetData]
-    #: What its controls were set to; None for a canvas without any.
     controls: DashboardControlsRead | None = None
+    """What its controls were set to; None for a canvas without any."""
 
 
 from app.schemas.sql_query import QueryResponse
@@ -220,16 +212,13 @@ class WidgetOption(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     key: str
-    #: In the order the palette should offer them, not sorted — a time scale
-    #: reads day → quarter, and alphabetical ordering would scatter it.
     values: list[str]
-    #: What the widget draws when a definition names no value for this option.
-    #: Served rather than guessed at, so the editor's pre-selected entry is the
-    #: one that will actually be drawn.
+    """The values it offers, in order."""
     default: str
-    #: ``choice`` picks one of ``values``; ``number`` and ``date`` take a value
-    #: of their own (a target, its day) and are empty until one is given.
+    """The value used when a definition names none."""
     kind: OptionKind = "choice"
+    """``choice`` picks one of ``values``; ``number`` and ``date`` take a value of their
+    own (a target, its day) and are empty until one is given."""
 
 
 class WidgetSlot(SanitizedBaseModel):
@@ -238,13 +227,11 @@ class WidgetSlot(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     name: str
-    #: The field types this slot accepts, so a client can offer only the
-    #: columns that fit it.
     types: list[FieldType]
+    """The field types this slot accepts."""
     required: bool = True
-    #: Whether several columns may fill it — a chart's measures are a series
-    #: each.
     repeatable: bool = False
+    """Whether several columns may fill it."""
 
 
 class WidgetCatalogEntry(SanitizedBaseModel):
@@ -255,17 +242,15 @@ class WidgetCatalogEntry(SanitizedBaseModel):
     min_h: int
     default_w: int
     default_h: int
-    #: The columns this widget draws, in the order it reads them. Empty means it
-    #: draws whatever it is given. A client matches a query's described columns
-    #: against these to decide which widgets can render it, and to fill the
-    #: pickers that let an author override the match.
     shape: list[WidgetSlot] = Field(default_factory=list)
+    """The columns this widget draws, in the order it reads them. Empty means it draws
+    whatever it is given."""
     options: list[WidgetOption] = Field(default_factory=list)
-    #: What its binding may name.
     sources: list[BindingSource] = Field(default_factory=list)  # type: ignore[valid-type]
-    #: For a widget bound to one thing, the built-in kinds it takes; a tool
-    #: plug-in's rows are taken as well.
+    """What its binding may name."""
     kinds: list[str] = Field(default_factory=list)
+    """For a widget bound to one thing, the built-in kinds it takes; a tool plug-in's
+    rows are taken as well."""
 
 
 class WidgetPresetEntry(SanitizedBaseModel):

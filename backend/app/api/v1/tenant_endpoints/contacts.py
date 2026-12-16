@@ -61,6 +61,7 @@ async def read_contact(
     current_user: ActorUserDep,
     guild_context: ContactsRead,
 ) -> ContactRead:
+    """One contact."""
     contact = await resource_access.load_authorized(
         session, Tool.contact, contact_id, current_user, guild_context, hydrated=True
     )
@@ -78,15 +79,13 @@ async def create_contact(
 ) -> ContactRead:
     """Create a contact.
 
-    In an initiative it needs that initiative's contacts switch on and the
-    ``create_contacts`` permission (or guild admin), and its maker owns it.
-    With ``initiative_id`` omitted it is one of the community's contacts: it
-    needs the ``community_contacts`` surface and the community contacts
-    plug-in, whose install owns it. An installed plug-in's initiative contact
-    is owned by its install; it makes a community contact on a token not
-    narrowed to one initiative, as itself or for a member holding the
-    surface, and the database gives that one to the
-    community contacts plug-in's install as it goes in.
+    In an initiative it takes that initiative's contacts switched on and the
+    ``create_contacts`` permission, or an administrator, and whoever makes it owns it.
+
+    With ``initiative_id`` omitted it is one of the community's contacts: it takes the
+    community contacts plug-in, which owns it, and the ``community_contacts``
+    permission. An installed plug-in makes one with a token not narrowed to one
+    initiative.
     """
     resource_access.refuse_plugin_sharing(guild_context, contact_in, "grants")
     initiative_id = contact_in.initiative_id

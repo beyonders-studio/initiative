@@ -330,6 +330,7 @@ async def accept_message_request(
     session: UserSessionDep,
     current_user: CurrentUser,
 ) -> ContactGrantRead:
+    """Accept somebody's message request, so the two can write to each other."""
     grant = await contact_grants_service.accept(
         session,
         actor_id=current_user.id,

@@ -8,7 +8,7 @@ protocol value rather than text for a person to read.
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator
 
 from app.models.platform.identity_ref import REF_MAX_LENGTH
 from app.models.tenant.plugin_member_consent import (
@@ -18,59 +18,59 @@ from app.models.tenant.plugin_member_consent import (
     ConsentStatus,
     is_valid_purpose,
 )
-from app.schemas.base import TitleStr
+from app.schemas.base import DocumentedModel, TitleStr
 
 
-class PluginAccessTokenResponse(BaseModel):
+class PluginAccessTokenResponse(DocumentedModel):
     """A successful token response (RFC 6749 §5.1)."""
 
     access_token: str
     token_type: str = "Bearer"
-    #: Seconds until the token stops being accepted.
     expires_in: int
-    #: The scopes the token carries, space-separated. Empty for a plug-in
-    #: token and for an AI assistant's sign-in.
+    """Seconds until the token stops being accepted."""
     scope: str
-    #: Sign in with Initiative: the ID token for the person's account.
+    """The scopes the token carries, space-separated. Empty for a plug-in token and for
+    an AI assistant's sign-in."""
     id_token: str | None = None
-    #: Sign in with Initiative: what the plug-in or assistant renews with.
+    """Sign in with Initiative: the ID token for the person's account."""
     refresh_token: str | None = None
+    """Sign in with Initiative: what the plug-in or assistant renews with."""
 
 
-class PluginOAuthErrorResponse(BaseModel):
+class PluginOAuthErrorResponse(DocumentedModel):
     """An error response (RFC 6749 §5.2)."""
 
     error: str
     error_description: str
 
 
-class PluginInstallationRead(BaseModel):
+class PluginInstallationRead(DocumentedModel):
     """One install of the calling plug-in."""
 
-    #: What the plug-in calls the community it is installed in. Passed back as
-    #: ``installation`` to ask for a token there.
     installation: str
-    #: Switched on, in a community in use: a token can be issued for it. An
-    #: install that is off or whose community is paused is listed as inactive,
-    #: and one that is gone is not listed.
+    """What the plug-in calls the community it is installed in. Passed back as
+    ``installation`` to ask for a token there."""
     active: bool
+    """Switched on, in a community in use: a token can be issued for it. An install that
+    is off or whose community is paused is listed as inactive, and one that is gone is
+    not listed."""
 
 
-class PluginConsentRequestCreate(BaseModel):
+class PluginConsentRequestCreate(DocumentedModel):
     """A plug-in asking one member to let it act as them, for one purpose."""
 
     model_config = ConfigDict(extra="forbid")
 
-    #: The member, by the reference this install holds for them.
     member: str = Field(min_length=1, max_length=REF_MAX_LENGTH)
-    #: The plug-in's own id for what it wants to do as the member; absent for
-    #: plug-in-wide consent.
+    """The member, by the reference this install holds for them."""
     purpose: str | None = None
-    #: What the purpose is, in the plug-in's own words. The member reads it as the
-    #: plug-in's.
+    """The plug-in's own id for what it wants to do as the member; absent for
+    plug-in-wide consent."""
     label: TitleStr = Field(min_length=1, max_length=LABEL_MAX_LENGTH)
-    #: The one initiative the purpose is bound to, when it is.
+    """What the purpose is, in the plug-in's own words. The member reads it as the
+    plug-in's."""
     initiative_id: int | None = Field(default=None, gt=0, le=2**31 - 1)
+    """The one initiative the purpose is bound to, when it is."""
     access: ConsentAccess
 
     @field_validator("purpose")
@@ -91,7 +91,7 @@ class PluginConsentRequestCreate(BaseModel):
         return value
 
 
-class PluginConsentRequestRead(BaseModel):
+class PluginConsentRequestRead(DocumentedModel):
     """A request to act as a member, as it stands."""
 
     member: str
@@ -99,9 +99,9 @@ class PluginConsentRequestRead(BaseModel):
     label: str
     initiative_id: int | None = None
     requested_access: ConsentAccess
-    #: ``pending`` until the member answers; then ``granted``, ``declined``, or
-    #: ``revoked`` when they withdrew what they allowed.
     status: ConsentStatus
-    #: What the member allowed, while it stands.
+    """``pending`` until the member answers; then ``granted``, ``declined``, or
+    ``revoked`` when they withdrew what they allowed."""
     granted_access: ConsentAccess | None = None
+    """What the member allowed, while it stands."""
     requested_at: datetime

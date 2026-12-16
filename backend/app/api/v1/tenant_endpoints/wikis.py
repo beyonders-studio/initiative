@@ -118,6 +118,7 @@ async def read_wiki(
     current_user: ActorUserDep,
     guild_context: WikisRead,
 ) -> WikiRead:
+    """One wiki, with how many of its files the reader can't open."""
     wiki = await resource_access.load_authorized(
         session, Tool.wiki, wiki_id, current_user, guild_context, hydrated=True
     )
@@ -142,8 +143,11 @@ async def create_wiki(
     current_user: ActorUserDep,
     guild_context: WikisWrite,
 ) -> WikiRead:
-    """Create a wiki. Requires create_wikis permission on the initiative (or
-    guild admin); the creator gets the owner grant."""
+    """Create a wiki.
+
+    It takes the initiative's permission to make wikis, or an administrator. Whoever
+    makes it owns it.
+    """
     resource_access.refuse_plugin_sharing(guild_context, wiki_in, "grants")
     initiative = await resource_access.prepare_create(
         session, Tool.wiki, wiki_in.initiative_id, current_user, guild_context
@@ -189,6 +193,7 @@ async def update_wiki(
     current_user: ActorUserDep,
     guild_context: WikisWrite,
 ) -> WikiRead:
+    """Change a wiki. A field left out stays as it is. Requires write access."""
     wiki = await resource_access.load_authorized(
         session, Tool.wiki, wiki_id, current_user, guild_context, access="write"
     )
@@ -532,6 +537,8 @@ async def update_wiki_page(
     current_user: ActorUserDep,
     guild_context: WikisWrite,
 ) -> WikiPageRead:
+    """Change a wiki page. A field left out stays as it is. Requires write access
+    to the wiki."""
     page = await resource_access.load_child(session, WikiPage, page_id, access="write")
     await wikis_service.update_page(
         session, page, page_in, user=current_user, context=guild_context

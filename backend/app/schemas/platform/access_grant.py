@@ -22,7 +22,7 @@ from app.schemas.query import PageMeta
 
 
 class AccessGrantCreate(SanitizedBaseModel):
-    """A request for time-bound access to one guild.
+    """A request for time-bound access to one community.
 
     Two axes, and a request may name either or both. **Content** reaches what
     is inside the community, at ``read`` or ``read_write``. **Settings**
@@ -40,23 +40,21 @@ class AccessGrantCreate(SanitizedBaseModel):
     """
 
     community_id: int
-    #: The content rung, or ``None`` to ask for no content access.
     access_level: AccessLevel | None = None
-    #: The settings rung, or ``None`` to ask for no settings access. There is
-    #: no default: nothing sits between what an admin runs and what the seat
-    #: holds.
+    """The content rung, or ``null`` to ask for no content access."""
     settings_level: SettingsLevel | None = None
-    # Omit to use the platform default; capped server-side to the configured
-    # maximum regardless of what's requested.
+    """The settings rung, or ``null`` to ask for no settings access."""
     requested_duration_minutes: int | None = Field(default=None, gt=0)
+    """How long the access is needed, in minutes. Omitted, the platform's default; never
+    more than its maximum."""
     reason: str = Field(min_length=1, max_length=2000)
-    #: The operations case this access is for. Required wherever the
-    #: operations community takes cases a grant may serve.
     case_task_id: int | None = Field(default=None, gt=0)
-    #: Whether, and when, the community's superadmins are emailed about the
-    #: access. Chosen only for a case whose stream leaves it open; a support
-    #: case always tells them when it starts.
+    """The operations case this access is for. Required wherever the operations
+    community takes cases a grant may serve."""
     community_notice: CommunityNotice | None = None
+    """Whether, and when, the community's superadmins are emailed about the access.
+    Chosen only for a case whose stream leaves it open; a support case always tells them
+    when it starts."""
 
     @property
     def wanted(self) -> list[tuple[str, str]]:
@@ -71,7 +69,7 @@ class AccessGrantCreate(SanitizedBaseModel):
 
 
 class BreakGlassCreate(SanitizedBaseModel):
-    """A self-approved, time-bound break-glass grant to one guild.
+    """A self-approved, time-bound break-glass grant to one community.
 
     Issued by a ``data.bypass`` holder who needs emergency access without
     waiting for a second-person approval. It is not a dial: breaking glass
@@ -84,16 +82,15 @@ class BreakGlassCreate(SanitizedBaseModel):
     """
 
     community_id: int
-    # Omit to use the break-glass default; capped server-side to the
-    # break-glass maximum regardless of what's requested.
     requested_duration_minutes: int | None = Field(default=None, gt=0)
+    """How long the access is needed, in minutes. Omitted, the break-glass default;
+    never more than its maximum."""
     reason: str = Field(min_length=1, max_length=2000)
-    #: The operations case this is for, where there is one. Optional: an
-    #: emergency may come before its case, and the steps are then written on
-    #: the case by hand.
     case_task_id: int | None = Field(default=None, gt=0)
-    #: As on a request: whether, and when, the community is told.
+    """The operations case this is for, where there is one. Optional: an emergency may
+    come before its case, and the steps are then written on the case by hand."""
     community_notice: CommunityNotice | None = None
+    """As on a request: whether, and when, the community is told."""
 
 
 class AccessGrantApprove(SanitizedBaseModel):
@@ -116,10 +113,9 @@ class AccessGrantRead(SanitizedBaseModel):
     id: int
     user_id: int
     community_id: int = Field(validation_alias=AliasChoices("community_id", "guild_id"))
-    #: What this grant is for. ``purpose`` is what tells the two vocabularies
-    #: below apart: a content grant's level is ``read``/``read_write``, a
-    #: settings grant's is ``admin``/``superadmin``.
     purpose: str = "content"
+    """What this grant is for: the community's content, at ``read`` or ``read_write``,
+    or its settings, at ``admin`` or ``superadmin``."""
     access_level: str
     status: AccessGrantStatus
     reason: str
@@ -131,28 +127,23 @@ class AccessGrantRead(SanitizedBaseModel):
     decided_at: datetime | None = None
     expires_at: datetime | None = None
     revoked_at: datetime | None = None
-    #: The operations case this grant serves, where it names one.
     case_task_id: int | None = None
-    #: Whether, and when, the community's superadmins are told of it.
+    """The operations case this grant serves, where it names one."""
     community_notice: CommunityNotice = CommunityNotice.none
+    """Whether, and when, the community's superadmins are told of it."""
 
-    # Enrichment populated by the service for display (avoids the client
-    # re-fetching users/guilds). Optional so ``model_validate`` over a bare
-    # ORM row still works.
-    #: Who holds the grant, by handle: what an approver reads to decide on a
-    #: request. Never their address.
     user: UserIdentity | None = None
+    """Who holds the grant, by handle."""
     community_name: str | None = Field(
         default=None, validation_alias=AliasChoices("community_name", "guild_name")
     )
-    # The grant's guild lifecycle status, so an operator holding the grant sees
-    # a suspended / read-only guild they're acting in (surfaced in the access
-    # banner). Operators get this context — unlike a plain guild member.
     community_status: CommunityStatus | None = Field(
         default=None, validation_alias=AliasChoices("community_status", "guild_status")
     )
-    #: Who approved it, by handle.
+    """The community's lifecycle status, so whoever holds the grant sees that it is
+    suspended or read-only."""
     approved_by: UserIdentity | None = None
+    """Who approved it, by handle."""
 
     @computed_field(return_type=bool)  # type: ignore[misc]
     @property
@@ -169,12 +160,12 @@ class BreakGlassRequirements(SanitizedBaseModel):
     """
 
     second_factor_required: bool
-    #: The longest window, in minutes, the caller may break glass for.
     max_duration_minutes: int
-    #: Whether the caller holds a confirmed authenticator to answer with.
+    """The longest window, in minutes, the caller may break glass for."""
     totp_enrolled: bool
-    #: And whether they hold a passkey, which answers it just as well.
+    """Whether the caller holds a confirmed authenticator to answer with."""
     passkey_enrolled: bool
+    """And whether they hold a passkey, which answers it just as well."""
 
 
 class GrantCaseRead(SanitizedBaseModel):
@@ -185,13 +176,13 @@ class GrantCaseRead(SanitizedBaseModel):
     task_id: int
     title: str
     stream: IntakeStream
-    #: The community the case is about, where it names one: a grant for the
-    #: case reaches that community and no other.
     subject_community_id: int | None = None
-    #: Assigned to the reader.
+    """The community the case is about, where it names one: a grant for the case reaches
+    that community and no other."""
     mine: bool = False
-    #: Whether a grant for the case tells the community it reaches.
+    """Assigned to the reader."""
     community_notice: CommunityNoticeRule = CommunityNoticeRule.never
+    """Whether a grant for the case tells the community it reaches."""
 
 
 class GrantCaseList(SanitizedBaseModel):
@@ -207,8 +198,8 @@ class AccessGrantLimits(SanitizedBaseModel):
     deployment configures it — read by the request form to offer its
     durations."""
 
-    #: The longest window, in minutes, the caller may request.
     max_duration_minutes: int
+    """The longest window, in minutes, the caller may request."""
 
 
 class AccessGrantListResponse(PageMeta):

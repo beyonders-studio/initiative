@@ -38,9 +38,9 @@ class TaskAssigneeSummary(PersonShape):
     """Minimal assignee data for task lists.
 
     A person appears here, so it follows the same two rules every other
-    guild-scoped shape does: the handle is always present and is what renders
+    community-scoped shape does: the handle is always present and is what renders
     when there is no name to show, and ``display_name`` is the name the person
-    set in this guild.
+    set in this community.
     """
 
     model_config = ConfigDict(
@@ -71,12 +71,12 @@ def mint_checklist_item_id() -> str:
 
 
 class ChecklistItemInput(SanitizedBaseModel):
-    """One checklist line as written. ``id`` is optional: an item that arrives
-    without one is given a fresh id."""
+    """One checklist item, as it is written. One without an ``id`` is new."""
 
     id: str | None = Field(default=None, max_length=_MAX_ITEM_ID_LENGTH)
     text: MentionStr = Field(min_length=1, max_length=2000)
     done: bool = False
+    """Whether it is ticked."""
 
     @field_validator("id")
     def id_is_an_identifier(cls, value: str | None) -> str | None:
@@ -86,20 +86,23 @@ class ChecklistItemInput(SanitizedBaseModel):
 
 
 class ChecklistItem(SanitizedBaseModel):
-    """One checklist line as stored and read back."""
+    """One checklist item."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     id: str
     text: MentionStr
     done: bool = False
+    """Whether it is ticked."""
 
 
 class ChecklistProgress(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     completed: int = 0
+    """How many items are ticked."""
     total: int = 0
+    """How many items there are."""
 
 
 class TaskParentSummary(SanitizedBaseModel):
@@ -115,6 +118,7 @@ class ChecklistItemToggle(SanitizedBaseModel):
     """The one field a tick changes."""
 
     done: bool
+    """Whether it is ticked."""
 
 
 #: Ceiling on a single task's checklist. A list past this is a project.
@@ -127,11 +131,18 @@ MAX_CHECKLIST_ITEMS: Final = 100
 class TaskBase(SanitizedBaseModel):
     title: str
     priority: TaskPriority = TaskPriority.medium
+    """How pressing it is."""
     start_date: datetime | None = None
+    """When work on it starts."""
     due_date: datetime | None = None
+    """When it is due."""
     recurrence: str | None = None
+    """How it repeats, as RFC 5545 lines; ``null`` for one that doesn't."""
     recurrence_strategy: RecurrenceStrategy = RecurrenceStrategy.fixed
+    """Whether the next one is counted from the due date (``fixed``) or from when this
+    one was finished (``rolling``)."""
     recurrence_limit: int | None = Field(default=None, ge=1, le=24, strict=True)
+    """The most times a day a task that repeats by the hour may be done."""
 
 
 class TaskCreate(TaskBase, PropertiesOnCreate):
@@ -139,17 +150,21 @@ class TaskCreate(TaskBase, PropertiesOnCreate):
     description: RichMentionStr | None = None
     project_id: int
     recurrence: TaskRule | None = None
-    #: The zone ``recurrence``'s days were picked in, and ``recurrence_shift``
-    #: is taken from it. Omitted, the rule's days are UTC days.
+    """How it repeats."""
     tz: str | None = Field(default=None, max_length=64)
+    """The zone ``recurrence``'s days were picked in, and ``recurrence_shift`` is taken
+    from it. Omitted, the rule's days are UTC days."""
     assignee_ids: list[PersonId] = Field(default_factory=list)
+    """The people to put on it."""
     task_status_id: int | None = None
-    #: One of the project's task types; its default when not given.
+    """The status it starts in. Omitted, the project's default."""
     task_type_id: int | None = None
+    """One of the project's task types; its default when not given."""
     tag_ids: list[int] = Field(default_factory=list, max_length=100)
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
-    #: The task this one is part of, written as its ``part_of`` edge.
+    """Its checklist, in order."""
     parent_task_id: int | None = None
+    """The task this one is part of."""
 
     @model_validator(mode="after")
     def _valid_recurrence(self) -> TaskCreate:
@@ -165,51 +180,52 @@ class TaskCreate(TaskBase, PropertiesOnCreate):
 class TaskUpdate(PropertiesOnUpdate):
     title: TitleStr | None = None
     description: RichMentionStr | None = None
-    #: The description this ``description`` was written over. Given and no
-    #: longer the stored one, the update is refused with
-    #: ``DESCRIPTION_CHANGED``.
     description_base: RichMentionStr | None = None
+    """The description this ``description`` was written over. When it is no longer the
+    stored one, the update is refused with ``DESCRIPTION_CHANGED``."""
     task_status_id: int | None = None
-    #: Another of the project's task types. Nothing the task holds is lost:
-    #: what the new type's page does not show is kept, not cleared.
+    """The status to move it to."""
     task_type_id: int | None = None
-    #: Move the task to its project's column of this category (the nearest
-    #: one before it where the project has none), for a caller that knows
-    #: "done" but not which column that is. Ignored with ``task_status_id``,
-    #: and a task already in this category stays in its column.
+    """Another of the project's task types. The task keeps everything it holds."""
     status_category: TaskStatusCategory | None = None
+    """Move the task to the project's status of this category, or the nearest one before
+    it. Ignored with ``task_status_id``, and for a task already in this category."""
     priority: TaskPriority | None = None
+    """How pressing it is."""
     assignee_ids: list[PersonId] | None = None
-    #: People put on the task beside whoever is on it when the change is
-    #: written, rather than a list that replaces them all. Not with
-    #: ``assignee_ids``.
+    """The people on it, replacing the ones there."""
     add_assignee_ids: list[PersonId] | None = Field(default=None, max_length=100)
-    #: People taken off the task, leaving whoever else is on it. Not with
-    #: ``assignee_ids``.
+    """People to put on the task beside whoever is on it. Not with ``assignee_ids``."""
     remove_assignee_ids: list[PersonId] | None = Field(default=None, max_length=100)
+    """People to take off the task. Not with ``assignee_ids``."""
     start_date: datetime | None = None
+    """When work on it starts. ``null`` clears it."""
     due_date: datetime | None = None
+    """When it is due. ``null`` clears it."""
     recurrence: TaskRule | None = None
-    #: The zone ``recurrence``'s days were picked in, and ``recurrence_shift``
-    #: is taken from it. Omitted, the rule's days are UTC days. An installed
-    #: plug-in has no zone of its own, so for one this is also the zone a
-    #: rolling repeat it completes counts its days in.
+    """How it repeats. ``null`` stops it repeating."""
     tz: str | None = Field(default=None, max_length=64)
+    """The zone ``recurrence``'s days were picked in, and ``recurrence_shift`` is taken
+    from it. Omitted, the rule's days are UTC days. An installed plug-in has no zone of
+    its own, so for one this is also the zone a rolling repeat it completes counts its
+    days in."""
     recurrence_strategy: RecurrenceStrategy | None = None
+    """Whether the next one is counted from the due date (``fixed``) or from when this
+    one was finished (``rolling``)."""
     recurrence_limit: int | None = Field(default=None, ge=1, le=24, strict=True)
-    #: ``properties`` writes only the values it names, leaving the rest: what
-    #: a change of type (or a move) sends for the fields the new page requires.
+    """The most times a day a task that repeats by the hour may be done."""
     merge_properties: bool = False
-    # PATCH semantics: None = "leave unchanged"; a list (incl. []) = replace-all.
+    """Whether ``properties`` changes only the values it names. Otherwise it replaces
+    them all."""
     tag_ids: list[int] | None = Field(default=None, max_length=100)
+    """Its tags, replacing the ones it has."""
     checklist: list[ChecklistItemInput] | None = None
-    #: The task this one is part of, written as its ``part_of`` edge in place
-    #: of the one it has; null takes it out of its parent.
+    """Its checklist, in order, replacing the one it has."""
     parent_task_id: int | None = None
-    #: Which tasks of a repeating series the edit is for (``task_series``).
-    #: Omitted, it carries forward from this task ("following"). The repeat
-    #: itself always changes from this task on.
+    """The task this one is part of; ``null`` takes it out of the one it is in."""
     scope: OccurrenceScope | None = None
+    """Which tasks of a repeating series the edit is for. Omitted, this one and those
+    after it. How it repeats always changes from this task on."""
 
     _required = reject_null("title", "priority")
 
@@ -227,9 +243,10 @@ class TaskUpdate(PropertiesOnUpdate):
 
 class TaskMoveRequest(SanitizedBaseModel):
     target_project_id: int = Field(gt=0)
-    #: Written to the task once it is in the destination, in the same
-    #: request: the fields its page there requires that it does not fill.
+    """The project to move it to."""
     changes: TaskUpdate | None = None
+    """Written to the task once it is there, such as the fields that
+    project requires."""
 
 
 class TaskProjectSummary(SanitizedBaseModel):
@@ -240,8 +257,10 @@ class TaskProjectSummary(SanitizedBaseModel):
     id: int
     name: str
     icon: str | None = None
+    """The emoji shown beside the project's name."""
     initiative_id: int | None = None
     initiative: InitiativeSummary | None = None
+    """The initiative the project is in."""
     archived_at: datetime | None = None
     is_template: bool | None = None
 
@@ -255,43 +274,51 @@ class TaskRead(TaskBase, CreatedByRead):
     id: int
     project_id: int
     task_status_id: int
+    """Its status."""
     task_status: TaskStatusRead
-    #: Which of its project's task types the task is.
+    """Its status, to show."""
     task_type_id: int
+    """Which of its project's task types the task is."""
     task_type: TaskTypeRead
+    """Its type."""
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
+    """When it was finished; ``null`` while it isn't."""
     position: float
     archived_at: datetime | None = None
-    # Author summary — lets the detail view render "Created by …" without
-    # fetching the whole guild roster to resolve ``created_by``.
     creator: UserPublic | None = None
+    """Who made it."""
     assignees: list[UserPublic] = []
+    """The people on it."""
     recurrence_occurrence_count: int = 0
+    """How many of its series came before it."""
     recurrence_shift: int = 0
+    """How many minutes the start is moved by to land on the rule's days."""
     recurrence_anchor: datetime | None = None
+    """The start its ``fixed`` series is counted from."""
     recurrence_anchor_count: int = Field(default=0, ge=0)
-    #: No occurrence of the series starts after this; None while it goes on.
+    """How many of the series came before that start."""
     recurrence_until: datetime | None = None
-    #: The first task of the repeating series; None until the series moves on.
+    """No occurrence of the series starts after this; None while it goes on."""
     series_id: int | None = None
-    #: How many live tasks the series holds, this one included.
+    """The first task of the repeating series; None until the series moves on."""
     series_size: int = 1
+    """How many live tasks the series holds, this one included."""
     comment_count: int = 0
-    #: How many things are still holding this task up: live ``depends_on``
-    #: edges whose far end has not finished. Only kinds with a reading of
-    #: "finished" count — see :mod:`app.db.blocking`.
     blocked_by_open_count: int = 0
+    """How many things it depends on are not finished."""
     project: TaskProjectSummary | None = None
+    """The project it is in."""
     checklist: list[ChecklistItem] = []
+    """Its checklist, in order."""
     checklist_progress: ChecklistProgress | None = None
-    #: The task this one is part of, where it is part of one the reader can
-    #: open (``app.services.tenant.task_hierarchy``).
+    """How much of its checklist is ticked; ``null`` for a task with none."""
     parent: TaskParentSummary | None = None
-    #: How many of the tasks that are part of this one are done, of those
-    #: not archived; None for a task with none.
+    """The task this one is part of, where the reader can open it."""
     subtask_progress: ChecklistProgress | None = None
+    """How many of its subtasks are done, of those not archived; ``null`` for a task
+    with none."""
     tags: list[TagSummary] = []
     properties: list[PropertySummary] = []
 
@@ -303,35 +330,42 @@ class TaskListRead(TaskBase, CreatedByRead):
         from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
-    #: The description's opening words as plain text, ending on a word
-    #: boundary with an ellipsis when cut, and a mention as its markdown,
-    #: ``@[](42)``. The whole text is on ``TaskRead``.
     description_excerpt: MentionStr | None = None
+    """The description's opening words, as plain text. The whole text is on one task's
+    own read."""
     has_description: bool = False
+    """Whether it has a description."""
     id: int
     project_id: int
     task_status_id: int
+    """Its status."""
     task_status: TaskStatusRead
-    #: Which of its project's task types the task is.
+    """Its status, to show."""
     task_type_id: int
+    """Which of its project's task types the task is."""
     task_type: TaskTypeRead
+    """Its type."""
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
+    """When it was finished; ``null`` while it isn't."""
     position: float
     archived_at: datetime | None = None
     assignees: list[TaskAssigneeSummary] = []
+    """The people on it."""
     recurrence_occurrence_count: int = 0
+    """How many of its series came before it."""
     recurrence_shift: int = 0
+    """How many minutes the start is moved by to land on the rule's days."""
     recurrence_anchor: datetime | None = None
+    """The start its ``fixed`` series is counted from."""
     recurrence_anchor_count: int = Field(default=0, ge=0)
-    #: No occurrence of the series starts after this; None while it goes on.
+    """How many of the series came before that start."""
     recurrence_until: datetime | None = None
+    """No occurrence of the series starts after this; None while it goes on."""
     comment_count: int = 0
-    #: How many things are still holding this task up: live ``depends_on``
-    #: edges whose far end has not finished. Only kinds with a reading of
-    #: "finished" count — see :mod:`app.db.blocking`.
     blocked_by_open_count: int = 0
+    """How many things it depends on are not finished."""
     community_id: GuildId | None = Field(
         default=None, validation_alias=AliasChoices("community_id", "guild_id")
     )
@@ -339,16 +373,18 @@ class TaskListRead(TaskBase, CreatedByRead):
         default=None, validation_alias=AliasChoices("community_name", "guild_name")
     )
     project_name: str | None = None
+    """What its project is called."""
     initiative_id: int | None = None
     initiative_name: str | None = None
     initiative_color: str | None = None
+    """Its initiative's color."""
     checklist_progress: ChecklistProgress | None = None
-    #: The task this one is part of, where it is part of one the reader can
-    #: open (``app.services.tenant.task_hierarchy``).
+    """How much of its checklist is ticked; ``null`` for a task with none."""
     parent: TaskParentSummary | None = None
-    #: How many of the tasks that are part of this one are done, of those
-    #: not archived; None for a task with none.
+    """The task this one is part of, where the reader can open it."""
     subtask_progress: ChecklistProgress | None = None
+    """How many of its subtasks are done, of those not archived; ``null`` for a task
+    with none."""
     tags: list[TagSummary] = []
     properties: list[PropertySummary] = []
 
@@ -359,8 +395,11 @@ class ColumnFillRead(SanitizedBaseModel):
 
     project_id: int
     status_id: int
+    """The column's status."""
     limit: int
+    """The most open tasks it takes."""
     count: int
+    """How many it holds."""
 
 
 class TaskListResponse(PageMeta):
@@ -375,6 +414,7 @@ class TaskReorderItem(SanitizedBaseModel):
     # values are valid — dropping above a card with a fractional position can
     # legitimately produce one.
     position: float = Field(ge=-1e18, le=1e18)
+    """Where it goes: lower comes first. It may be negative or a fraction."""
 
 
 class TaskReorderRequest(SanitizedBaseModel):
@@ -386,21 +426,21 @@ class CaseMessageRead(SanitizedBaseModel):
     """One part of the conversation with whoever filed a case."""
 
     id: int
-    #: Who wrote it: the requester, or the person on the team who answered.
     author: UserPublic | None = None
+    """Who wrote it: the requester, or the person on the team who answered."""
     from_requester: bool
-    #: Kept as written, like any comment body.
     content: RichTextStr
+    """The message, as written."""
     created_at: datetime
 
 
 class CaseEvidenceRead(EvidenceRead):
     """A file attached to a case, and where in the conversation it came."""
 
-    #: The message it came with, where it came with one.
     comment_id: int | None = None
-    #: Sent by whoever filed the case.
+    """The message it came with, where it came with one."""
     from_requester: bool = False
+    """Sent by whoever filed the case."""
 
 
 class CaseIdeaRead(SanitizedBaseModel):
@@ -421,37 +461,35 @@ class TaskCaseRead(SanitizedBaseModel):
 
     stream: IntakeStream
     opened_at: datetime
-    #: Who filed it, where somebody did. Not necessarily a member here.
     filer: UserPublic | None = None
-    #: What they called it when they filed it. The task's title is the team's.
+    """Who filed it, where somebody did. Not necessarily a member here."""
     filer_subject: str | None = None
-    #: What it is about within its stream, as they chose: a support topic,
-    #: a security topic, ``appeal``.
+    """What they called it when they filed it. The task's title is the team's."""
     topic: str | None = None
-    #: What the case allows with the filer: ``open``, ``staff_first`` (the
-    #: team speaks first), or ``none`` — also where nobody filed it.
+    """What it is about within its stream, as they chose: a support topic, a security
+    topic, ``appeal``."""
     conversation: Conversation
-    #: The binding's statuses that mean "waiting on the filer" and "being
-    #: worked", where it names them.
+    """What the case allows with the filer: ``open``, ``staff_first`` (the team speaks
+    first), or ``none`` — also where nobody filed it."""
     awaiting_filer_status_id: int | None = None
+    """The status that means the case is waiting on whoever filed it, where there is
+    one."""
     active_status_id: int | None = None
-    #: The conversation with the requester, oldest first. Kept apart from the
-    #: task's comments: it is what they read, and only that.
     messages: list[CaseMessageRead] = Field(default_factory=list)
-    #: What was attached to the case, oldest first.
+    """The conversation with whoever filed it, oldest first."""
     evidence: list[CaseEvidenceRead] = Field(default_factory=list)
-    #: The access grants asked for this case, newest first: who holds each,
-    #: on which community, at what level, and where it stands.
+    """What was attached to the case, oldest first."""
     grants: list[AccessGrantRead] = Field(default_factory=list)
-    #: How many voted for it, on a published idea; absent on any other case.
+    """The access grants asked for this case, newest first: who holds each, on which
+    community, at what level, and where it stands."""
     votes: int | None = None
-    #: The Ideas board's project, on a feedback case or an idea where the board
-    #: is set up: what it may be joined to.
+    """How many voted for it, on a published idea; absent on any other case."""
     ideas_board_id: int | None = None
-    #: The idea a feedback case is joined to.
+    """The Ideas board's project, on a feedback case or an idea where the board is set
+    up: what it may be joined to."""
     joined_idea: CaseIdeaRead | None = None
-    #: What the case is about, as it was opened with: the community, and the
-    #: kind and id of the thing in it, where it names them.
+    """The idea a feedback case is joined to."""
     subject_community_id: int | None = None
+    """The community the case is about, where it names one."""
     resource_type: str | None = None
     resource_id: int | None = None

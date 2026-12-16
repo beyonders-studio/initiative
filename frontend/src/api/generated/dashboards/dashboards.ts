@@ -59,10 +59,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List dashboards visible to the current user (guild admins see all).
- *
- * ``scope=community`` narrows to the community's own dashboards, the ones the
- * dashboards plug-in holds, belonging to no initiative.
+ * List the dashboards the caller can see. An administrator of the community sees every one.
  * @summary List dashboards
  */
 export const listDashboards = (
@@ -191,7 +188,7 @@ export function useListDashboards<
 
 /**
  * Create a dashboard. In an initiative it takes create_dashboards there
- * (or guild admin), and the creator gets the owner grant. With no
+ * (or community admin), and the creator gets the owner grant. With no
  * initiative it belongs to the whole community: it takes the Community
  * dashboards job, and the community dashboards plug-in's install owns it.
  * @summary Create dashboard
@@ -285,7 +282,7 @@ export const useCreateDashboard = <TError = ErrorType<Problem>, TContext = unkno
   return useMutation(getCreateDashboardMutationOptions(options), queryClient);
 };
 /**
- * Which marketplace listings this guild has installed, and how many of each.
+ * Which marketplace listings this community has installed, and how many of each.
  *
  * One row per distinct listing rather than per dashboard, so the answer is
  * complete in one response — the dashboard list is paginated, and a partial
@@ -429,9 +426,9 @@ export function useReadInstalledListings<
  * The widget vocabulary this build supports — size floors, bindable
  * sources, and display options per primitive, plus the named presets.
  *
- * Static app metadata rather than guild data (it reads no tables), but it
- * stays on the guild-scoped router because it only means anything to someone
- * already inside a guild, and that keeps every dashboard route addressed the
+ * Static app metadata rather than community data (it reads no tables), but it
+ * stays on the community-scoped router because it only means anything to someone
+ * already inside a community, and that keeps every dashboard route addressed the
  * same way. Serving it is what lets the editor's palette avoid carrying a
  * second copy of the registry.
  * @summary Read widget catalog
@@ -557,6 +554,7 @@ export function useReadWidgetCatalog<
 }
 
 /**
+ * One dashboard.
  * @summary Read dashboard
  */
 export const readDashboard = (
@@ -800,7 +798,7 @@ export const useUpdateDashboard = <TError = ErrorType<Problem>, TContext = unkno
 /**
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
- * Requires the delete right on it: its owner, or a guild admin.
+ * Requires the delete right on it: its owner, or a community admin.
  * @summary Delete dashboard
  */
 export const deleteDashboard = (
@@ -885,10 +883,10 @@ export const useDeleteDashboard = <TError = ErrorType<Problem>, TContext = unkno
 /**
  * Re-pin an installed dashboard to its listing's current version.
  *
- * Nothing is ever pushed into a guild: a new version sits in the catalog until
+ * Nothing is ever pushed into a community: a new version sits in the catalog until
  * someone with write access here asks for it. Applying one replaces this
  * instance's definition and nothing else — other instances of the same
- * listing, in this guild or any other, are untouched.
+ * listing, in this community or any other, are untouched.
  *
  * The instance's own config survives. A binding slot the new version dropped
  * takes its config key with it, which is the same normalization an edit does,

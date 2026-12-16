@@ -58,7 +58,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * This initiative's reports.
  *
  * No capability check here: the tables carry RLS that admits exactly the
- * people who already see everything in the initiative, plus the guild admin.
+ * people who already see everything in the initiative, plus the community admin.
  * A reader who is not one of them gets an empty list, the same way they get
  * 404 for any content they are not in.
  * @summary List reports
@@ -317,7 +317,7 @@ export const useSettleReport = <TError = ErrorType<Problem>, TContext = unknown>
  * initiative *membership*, which is right for reading the grants on a
  * resource you can already reach and too wide for an aggregate over every
  * resource in the initiative. The standing required is the one the moderation
- * tables admit — "Full access", or guild admin — read from the standing the
+ * tables admit — "Full access", or community admin — read from the standing the
  * seam computed for this request.
  * @summary Read initiative sharing
  */

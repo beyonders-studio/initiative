@@ -45,8 +45,8 @@ class FilterOp(str, Enum):
 
 
 class DateBucket(str, Enum):
-    """What a date is grouped by: the calendar's day, week, month, quarter or
-    year it falls in. A week starts on Monday, as Postgres counts one."""
+    """What a date is grouped by: the calendar's day, week, month, quarter or year it
+    falls in. A week starts on Monday."""
 
     day = "day"
     week = "week"
@@ -58,12 +58,12 @@ class DateBucket(str, Enum):
 class GroupRead(SanitizedBaseModel):
     """One group of a grouped list."""
 
-    #: What names it: a row id (a status's, a tag's, a person's), an option, a
-    #: bucket's first day, or ``""`` for the rows with no value.
     key: str
-    #: What it is called where that is somebody's text (a tag's name, a
-    #: person's); ``null`` where the reader's language names it.
+    """What names it: a row id (a status's, a tag's, a person's), an option, a bucket's
+    first day, or ``""`` for the rows with no value."""
     label: str | None = None
+    """What it is called, where that is somebody's text, such as a tag's name; ``null``
+    for one whose name depends on the reader's language."""
 
 
 class GroupsResponse(SanitizedBaseModel):
@@ -75,12 +75,12 @@ class GroupsResponse(SanitizedBaseModel):
     person.
     """
 
-    #: Every group, in the order the list shows them: the ones a row is in,
-    #: and the ones a closed vocabulary has whether or not one is.
     groups: list[GroupRead]
-    #: The keys of the groups each row is in, by row id. A row that is in
-    #: none is in the ``""`` group.
+    """Every group, in the order the list shows them: the ones a row is in, and the ones
+    a closed vocabulary has whether or not one is."""
     rows: dict[int, list[str]]
+    """The keys of the groups each row is in, by row id. A row that is in none is in the
+    ``""`` group."""
     #: Whether each key but ``""`` is a person's id.
     _people: bool = PrivateAttr(default=False)
 
@@ -139,9 +139,13 @@ class FilterCondition(SanitizedBaseModel):
     """
 
     field: str
+    """The field to compare. ``GET /fields/{dataset}`` lists them."""
     op: FilterOp = FilterOp.eq
+    """How to compare."""
     value: Any = None
+    """What to compare with: a list for ``in_``, true or false for ``is_null``."""
     negate: bool = False
+    """Match what this leaves out instead."""
 
 
 class FilterGroup(SanitizedBaseModel):
@@ -178,8 +182,11 @@ class FilterGroup(SanitizedBaseModel):
     """
 
     logic: Literal["and", "or"] = "and"
+    """Whether all of them have to match, or any."""
     negate: bool = False
+    """Match what this leaves out instead."""
     conditions: list[FilterCondition | FilterGroup | FilterLinked | FilterNamedIn]
+    """The conditions, groups included."""
 
 
 class LinkedItems(SanitizedBaseModel):
@@ -187,8 +194,11 @@ class LinkedItems(SanitizedBaseModel):
     ``conditions``, which name that kind's own fields."""
 
     kind: str
+    """The kind of the linked items."""
     type: RelationshipType
+    """The kind of link."""
     conditions: list[FilterCondition | FilterGroup] = []
+    """What the linked items have to match, all of it."""
 
 
 class FilterLinked(SanitizedBaseModel):
@@ -206,7 +216,9 @@ class FilterLinked(SanitizedBaseModel):
     """
 
     linked: LinkedItems
+    """What it is linked to."""
     negate: bool = False
+    """Match what this leaves out instead."""
 
     @property
     def other(self) -> LinkedItems:
@@ -218,8 +230,11 @@ class NamingItems(SanitizedBaseModel):
     ``conditions``, whose number property ``property_id`` holds a row's id."""
 
     kind: str
+    """The kind of the items that name it."""
     property_id: int
+    """Their number property that holds the id."""
     conditions: list[FilterCondition | FilterGroup] = []
+    """What those items have to match, all of it."""
 
 
 class FilterNamedIn(SanitizedBaseModel):
@@ -239,7 +254,9 @@ class FilterNamedIn(SanitizedBaseModel):
     """
 
     named_in: NamingItems
+    """What names it."""
     negate: bool = False
+    """Match what this leaves out instead."""
 
     @property
     def other(self) -> NamingItems:
@@ -298,7 +315,12 @@ class PageMeta(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     total_count: int
+    """How many there are on every page together."""
     page: int
+    """This page, from 1."""
     page_size: int
+    """The most a page holds."""
     has_next: bool
+    """Whether there is a page after this one."""
     has_prev: bool
+    """Whether there is a page before this one."""

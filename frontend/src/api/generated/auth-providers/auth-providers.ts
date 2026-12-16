@@ -53,6 +53,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * List the sign-in providers set up on this server. Their client secrets are
+ * never returned.
  * @summary List auth providers
  */
 export const listAuthProviders = (
@@ -165,6 +167,7 @@ export function useListAuthProviders<
 }
 
 /**
+ * Add a sign-in provider.
  * @summary Create auth provider
  */
 export const createAuthProvider = (
@@ -252,6 +255,8 @@ export const useCreateAuthProvider = <TError = ErrorType<Problem>, TContext = un
   return useMutation(getCreateAuthProviderMutationOptions(options), queryClient);
 };
 /**
+ * Change a sign-in provider. A field left out stays as it is; an empty
+ * ``client_secret`` clears the saved one.
  * @summary Update auth provider
  */
 export const updateAuthProvider = (
@@ -345,7 +350,7 @@ export const useUpdateAuthProvider = <TError = ErrorType<Problem>, TContext = un
 /**
  * Delete a provider. Its linked identities (and their stored refresh
  * tokens) go with it via cascade — users who signed in through it keep their
- * accounts and any other sign-in methods. A provider some guild's auth
+ * accounts and any other sign-in methods. A provider some community's auth
  * policy requires is refused (409): drop or repoint the policy first.
  * @summary Delete auth provider
  */

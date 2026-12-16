@@ -19,6 +19,7 @@ class OwnerPluginSummary(SanitizedBaseModel):
     id: int
     name: str
     avatar_url: str | None = None
+    """The listing's picture."""
 
 
 def owner_profile(row: Any) -> UserPublic | None:
@@ -40,14 +41,14 @@ class OwnedContentItem(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Its tool's kind: a built-in tool's, or an installed tool plug-in's.
     tool: str
+    """Its tool's kind: a built-in tool's, or an installed tool plug-in's."""
     id: int
     name: str
 
 
 class OwnedContentResponse(SanitizedBaseModel):
-    """What a user owns in this guild, or what no current member owns.
+    """What a user owns in this community, or what no current member owns.
 
     ``counts`` is per tool, keyed by the tool's kind, so the dialog can say
     "3 projects, 1 calendar" without walking the list. ``eligible_plugins`` are the
@@ -64,7 +65,7 @@ class OwnedContentResponse(SanitizedBaseModel):
 
 
 class OwnershipTransferRequest(SanitizedBaseModel):
-    """Who should end up owning it: an active admin of this guild
+    """Who should end up owning it: an active admin of this community
     (``new_owner_id``), or an installed plug-in that may own all of it
     (``new_owner_plugin_id``). Exactly one is set."""
 

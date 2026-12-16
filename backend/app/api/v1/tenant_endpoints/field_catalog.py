@@ -11,7 +11,7 @@ the tool set the seam established and takes no session of its own.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 from app.api.actor_route import ActorRoute
 from app.api.deps import ActorContext, GuildContextDep, plugin_scope_by
@@ -54,7 +54,15 @@ FieldsRead = Annotated[
 
 
 @router.get("/fields/{dataset}", response_model=FieldCatalogResponse)
-def read_field_catalog(dataset: str, guild_context: FieldsRead) -> FieldCatalogResponse:
+def read_field_catalog(
+    dataset: Annotated[
+        str,
+        Path(
+            description="A tool or an item inside one, by the plural its routes use: ``tasks``."
+        ),
+    ],
+    guild_context: FieldsRead,
+) -> FieldCatalogResponse:
     """The fields *dataset* offers, in the order a client lists them: what its
     list's ``conditions`` take, each with the operators it is compared by.
 

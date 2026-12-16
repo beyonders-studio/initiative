@@ -292,17 +292,18 @@ def page_param() -> ListParam:
     return ListParam("page", int, Query(default=1, ge=1))
 
 
-def page_size_param(
-    default: int, *, ge: int, le: int, description: str | None = None
-) -> ListParam:
+def page_size_param(default: int, *, ge: int, le: int) -> ListParam:
     """A tool's page defaults, declared where they can be compared.
 
     They differ on purpose — a board of posts carries whole bodies and pages in
     fives, a dashboard list is a sidebar and fetches a hundred — and the
     clients depend on them, so they are stated per tool rather than averaged.
     """
+    whole = "The most a page holds. `0` for as many as the server sends at once."
     return ListParam(
-        "page_size", int, Query(default=default, ge=ge, le=le, description=description)
+        "page_size",
+        int,
+        Query(default=default, ge=ge, le=le, description=None if ge else whole),
     )
 
 
@@ -430,7 +431,8 @@ class ToolListSpec:
     views: Mapping[str, Mapping[str, Any]] = field(
         default_factory=lambda: dict(DEFAULT_VIEWS)
     )
-    list_doc: str | None = None
+    #: What its list has to say beside the sentence every list starts with.
+    list_note: str = ""
     #: Whether an installed plug-in may list this tool, under its read scope.
     serves_plugins: bool = True
 
@@ -697,7 +699,14 @@ async def _community_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     return conditions
 
 
-_COMMUNITY_SCOPE = ListParam("scope", Literal["community"] | None, Query(default=None))
+_COMMUNITY_SCOPE = ListParam(
+    "scope",
+    Literal["community"] | None,
+    Query(
+        default=None,
+        description="``community`` for only the ones that belong to the community rather than to an initiative.",
+    ),
+)
 
 
 async def _contact_conditions(spec: ToolListSpec, req: ListRequest) -> list:
@@ -875,19 +884,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             _tool_sort(),
             _archived(),
         ),
-        list_doc=(
-            "List files in the active guild visible to the current user.\n"
-            "\n"
-            "DAC: Files shared with the reader directly or through "
-            "their initiative role.\n"
-            "\n"
-            "Pagination: page_size=0 serves the full set in server-bounded "
-            "windows —\n"
-            "walk page=1,2,... until has_next is false.\n"
-            "\n"
-            'Cross-guild "my files" lives under /me/files (see '
-            "list_my_files)."
-        ),
     ),
     Tool.calendar: ToolListSpec(
         tool=Tool.calendar,
@@ -910,17 +906,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             _archived(),
             page_param(),
             page_size_param(100, ge=1, le=200),
-        ),
-        list_doc=(
-            "List calendars visible to the current user (guild admins see "
-            "all).\n"
-            "\n"
-            "``scope=community`` narrows to the guild's own calendars — the ones the "
-            "calendar\n"
-            "plug-in holds, belonging to no initiative. That is the opposite of the\n"
-            "unfiltered list, which is everything in scope, so it is asked for by "
-            "name\n"
-            "rather than inferred from an absent ``initiative_id``."
         ),
     ),
     Tool.dashboard: ToolListSpec(
@@ -951,14 +936,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             _include_preview(),
             page_param(),
             page_size_param(100, ge=1, le=200),
-        ),
-        list_doc=(
-            "List dashboards visible to the current user (guild admins see "
-            "all).\n"
-            "\n"
-            "``scope=community`` narrows to the community's own dashboards, the "
-            "ones the\n"
-            "dashboards plug-in holds, belonging to no initiative."
         ),
     ),
     Tool.post: ToolListSpec(
@@ -1011,20 +988,11 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 posts_endpoints.BOARD_PAGE_SIZE,
                 ge=1,
                 le=posts_endpoints.MAX_BOARD_PAGE_SIZE,
-                description=(
-                    "Posts per page. Small by default: a board renders each "
-                    "post's body, so a page is that many editors to mount."
-                ),
             ),
         ),
-        list_doc=(
-            "List posts visible to the current user (guild admins see all).\n"
-            "\n"
-            "Returns whole posts — a board shows notices, not headlines — which "
-            "is why\n"
-            "it pages in fives. A scheduled notice is here only for the people "
-            "who\n"
-            "could edit it; for everyone else the board starts when it goes up."
+        list_note=(
+            "A scheduled notice is here only for the people who could edit it, "
+            "until it goes up."
         ),
     ),
     Tool.wiki: ToolListSpec(
@@ -1050,7 +1018,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             page_param(),
             page_size_param(100, ge=0, le=500),
         ),
-        list_doc="List wikis visible to the current user (guild admins see all).",
     ),
     Tool.contact: ToolListSpec(
         tool=Tool.contact,
@@ -1085,13 +1052,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             page_param(),
             page_size_param(100, ge=0, le=500),
         ),
-        list_doc=(
-            "List contacts visible to the current user (guild admins see all).\n"
-            "\n"
-            "``scope=community`` narrows to the community's own contacts, the "
-            "ones the\n"
-            "community contacts plug-in holds, belonging to no initiative."
-        ),
     ),
     Tool.form: ToolListSpec(
         tool=Tool.form,
@@ -1117,13 +1077,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             _archived(),
             page_param(),
             page_size_param(100, ge=0, le=500),
-        ),
-        list_doc=(
-            "List forms visible to the current user (guild admins see all).\n"
-            "\n"
-            "``scope=community`` narrows to the community's own forms, the ones "
-            "the\n"
-            "community forms plug-in holds, belonging to no initiative."
         ),
     ),
 }
@@ -1308,7 +1261,10 @@ def _mount_list(spec: ToolListSpec) -> None:
         methods=["GET"],
         response_model=spec.response_model,
         name=f"list_{spec.tool.plural}",
-        description=spec.list_doc,
+        description=(
+            f"List the {spec.tool.plural} the caller can see. An administrator "
+            f"of the community sees every one. {spec.list_note}"
+        ).strip(),
         tags=_tags(spec),
     )
 
@@ -1341,7 +1297,7 @@ async def get_tool_counts_by_initiative(
 
     What the sidebar and the initiative directory badge: each tool's ``active``
     view, counted by the same conditions as its list, in one statement for
-    every tool rather than a request per tool. Rows belonging to the guild
+    every tool rather than a request per tool. Rows belonging to the community
     rather than an initiative fall outside every group.
     """
     lists = counted_lists(guild_context.tools)
@@ -1390,7 +1346,7 @@ async def get_tool_counts(
     tree beside the one being shown.
 
     Every figure is a count of the tool's own list. ``views`` counts each view
-    in the initiative (or the guild) whatever the page's filters, so a toggle
+    in the initiative (or the community) whatever the page's filters, so a toggle
     says how much sits behind each view before it is opened. The tag counts
     are for ``view`` after ``search`` and the tool's own filters, so the tree
     and the list beside it agree; tags are not a filter here, because the tree

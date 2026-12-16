@@ -38,6 +38,7 @@ class PollOptionWrite(SanitizedBaseModel):
     """One answer, as the author typed it."""
 
     text: str = Field(..., min_length=1, max_length=MAX_POLL_OPTION_CHARS)
+    """What the choice says."""
 
 
 class PollWrite(SanitizedBaseModel):
@@ -52,16 +53,19 @@ class PollWrite(SanitizedBaseModel):
     """
 
     question: str | None = Field(default=None, max_length=255)
+    """What it asks."""
     options: list[PollOptionWrite] = Field(
         ..., min_length=MIN_POLL_OPTIONS, max_length=MAX_POLL_OPTIONS
     )
+    """Its choices, in order."""
     allows_multiple: bool = False
+    """Whether a person may pick several."""
     is_anonymous: bool = False
+    """Whether who chose what is never shown."""
     hide_results: bool = False
-    #: When voting stops. Omitted leaves it open for as long as the notice
-    #: stands; a time that has already passed is refused rather than creating a
-    #: poll nobody can answer.
+    """Whether the results show only once somebody has answered."""
     closes_at: AwareDatetime | None = None
+    """When voting stops, in the future. Omitted, it stays open."""
 
 
 class PollVoteWrite(SanitizedBaseModel):
@@ -82,14 +86,12 @@ class PollOptionRead(SanitizedBaseModel):
 
     id: int
     text: str
+    """What the choice says."""
     position: int
-    #: How many people chose it, or ``null`` while the results are withheld.
-    #: Null rather than zero, so a client renders "not yet" instead of a
-    #: confident nought.
     vote_count: int | None = None
-    #: Whether THIS reader chose it. Always answered — a voter can see their own
-    #: ballot even on a poll whose numbers are hidden.
+    """How many people chose it; ``null`` while the results are hidden."""
     voted_by_me: bool = False
+    """Whether the reader chose it."""
 
 
 class PollRead(SanitizedBaseModel):
@@ -97,23 +99,26 @@ class PollRead(SanitizedBaseModel):
 
     id: int
     question: str | None = None
+    """What it asks."""
     allows_multiple: bool = False
+    """Whether a person may pick several."""
     is_anonymous: bool = False
+    """Whether who chose what is never shown."""
     hide_results: bool = False
+    """Whether the results show only once somebody has answered."""
     closes_at: datetime | None = None
-    #: Whether voting has stopped. Served rather than recomputed client-side so
-    #: the card and the API agree on a close time that has just passed.
+    """When voting stops; ``null`` for a poll that stays open."""
     is_closed: bool = False
+    """Whether voting has stopped."""
     options: list[PollOptionRead] = Field(default_factory=list)
-    #: Whether this reader has answered.
+    """Its choices, in order."""
     has_voted: bool = False
-    #: Whether the numbers are being shown. False only on a ``hide_results``
-    #: poll that is still open and that this reader has not answered.
+    """Whether this reader has answered."""
     results_visible: bool = True
-    #: How many people have answered — not how many boxes were ticked, which on
-    #: a multiple-choice poll is a larger and less meaningful number. ``null``
-    #: while the results are withheld.
+    """Whether the numbers are shown. False on a ``hide_results`` poll that is still
+    open and that the reader has not answered."""
     total_voters: int | None = None
+    """How many people have answered; ``null`` while the results are hidden."""
     #: Whether anybody has answered, and so whether the choices and the two
     #: switches that can only tighten are now fixed.
     #:
@@ -123,6 +128,7 @@ class PollRead(SanitizedBaseModel):
     #: many, or by whom. Without it the editor would offer edits the server
     #: refuses, on exactly the polls whose numbers are hidden.
     is_locked: bool = False
+    """Whether anybody has answered, which fixes its choices."""
 
 
 class PollVoter(SanitizedBaseModel):

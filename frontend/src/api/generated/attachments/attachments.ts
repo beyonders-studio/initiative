@@ -26,6 +26,8 @@ import { toFormData } from "../../formData";
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
+ * Upload a picture to show in a description, a comment or another text. The
+ * answer holds its address.
  * @summary Upload attachment
  */
 export const uploadAttachment = (

@@ -6,7 +6,7 @@ from sqlmodel import Field, Index, SQLModel
 
 
 class AccessLevel(str, Enum):
-    """How much of a guild's *content* a PAM grant confers."""
+    """How much of a community's *content* a PAM grant confers."""
 
     read = "read"
     read_write = "read_write"
@@ -16,9 +16,9 @@ class AccessLevel(str, Enum):
 
 
 class SettingsLevel(str, Enum):
-    """Which rung of a guild's *configuration* a settings grant confers.
+    """Which rung of a community's *configuration* a settings grant confers.
 
-    The guild's own ladder, borrowed: ``admin`` reaches what a guild admin
+    The community's own ladder, borrowed: ``admin`` reaches what a community admin
     administers, ``superadmin`` reaches what the seat holds — its sign-in and
     its billing. There is no default; a request names one.
 

@@ -136,11 +136,11 @@ class TaskFilterSpec(_Strict):
 
     status_ids: list[int] = Field(default_factory=list, max_length=MAX_STATUS_IDS)
     status_categories: list[TaskStatusCategory] = Field(default_factory=list)
-    #: The project's task types, by id.
     type_ids: list[int] = Field(default_factory=list, max_length=MAX_STATUS_IDS)
+    """The project's task types, by id."""
     priorities: list[TaskPriority] = Field(default_factory=list)
-    #: Only a list that holds several communities' tasks narrows by them.
     community_ids: list[int] = Field(default_factory=list, max_length=MAX_COMMUNITY_IDS)
+    """The communities, for a list that holds several communities' tasks."""
     assignees: list[str] = Field(default_factory=list, max_length=MAX_ASSIGNEES)
     tag_ids: list[int] = Field(default_factory=list, max_length=MAX_TAG_IDS)
     properties: list[PresetPropertyFilter] = Field(
@@ -409,9 +409,9 @@ class StackProps(_Strict):
     direction: Literal["column", "row"] | None = None
     gap: Literal["xs", "sm"] | None = None
     wrap: bool | None = None
-    #: Items keep their own width rather than filling the column: along its
-    #: start, or centered in it with their text centered too.
     align: Literal["start", "center"] | None = None
+    """Items keep their own width rather than filling the column: along its start, or
+    centered in it with their text centered too."""
     tone: Literal["muted"] | None = None
 
 
@@ -420,9 +420,9 @@ class FieldProps(_Strict):
 
 
 class CardProps(_Strict):
-    #: A colour field of the row, which the card is drawn in. A row with no
-    #: colour draws plain.
     tint: TintFieldId | None = None
+    """A color field of the row, which the card is drawn in. A row with no color draws
+    plain."""
 
 
 class CardPart(_Strict):
@@ -449,8 +449,8 @@ class PropertiesPart(_Strict):
 
 
 class PluginPartProps(_Strict):
-    #: The install, as the community's plug-in routes name it.
     plugin: int = Field(gt=0)
+    """The install, as the community's plug-in routes name it."""
     part: Annotated[str, AfterValidator(_part_id)]
 
 
@@ -468,14 +468,14 @@ _ItemKey = Annotated[str, Field(min_length=1, max_length=MAX_FIELD_ID_LENGTH)]
 
 
 class ItemsProps(_Strict):
-    #: The item table directly under the row's, by its key.
     item: _ItemKey
-    #: Its fields each preview shows, in order.
+    """The item table directly under the row's, by its key."""
     fields: list[_ItemKey] = Field(min_length=1, max_length=MAX_PREVIEW_FIELDS)
-    #: How many of the row's items it shows at most.
+    """Its fields each preview shows, in order."""
     limit: int = Field(ge=1, le=MAX_PREVIEW_ITEMS)
-    #: A colour field of the item table, which each preview is drawn in.
+    """How many of the row's items it shows at most."""
     tint: _ItemKey | None = None
+    """A colour field of the item table, which each preview is drawn in."""
 
 
 class ItemsPart(_Strict):
@@ -497,11 +497,9 @@ StackPart.model_rebuild()
 
 class DetailFieldProps(_Strict):
     field: DetailFieldId
-    #: A person must fill it in to add the item, and cannot empty it once it
-    #: is filled. Only a field a person fills in can be required
-    #: (``app.services.tenant.tool_layouts.REQUIREABLE``); a title always is.
-    #: Left out of a read where it is not set, as it was before it existed.
     required: bool | None = Field(default=None, exclude_if=_unset)
+    """Whether a person must fill it in to add the item, and can't empty
+    it afterwards."""
 
 
 class DetailFieldPart(_Strict):
@@ -510,10 +508,10 @@ class DetailFieldPart(_Strict):
 
 
 class SectionProps(_Strict):
-    #: The initiative's own words, drawn as written.
     title: str | None = Field(default=None, max_length=MAX_SECTION_TITLE_LENGTH)
-    #: Drawn folded until the reader opens it.
+    """The initiative's own words, drawn as written."""
     collapsed: bool | None = None
+    """Drawn folded until the reader opens it."""
 
 
 class SectionPart(_Strict):
@@ -554,9 +552,9 @@ OwnPartType = Literal[
 
 
 class OwnPartProps(_Strict):
-    #: As a field's: a part that edits a value a person fills in (a task's
-    #: dates) can be required.
     required: bool | None = Field(default=None, exclude_if=_unset)
+    """As a field's: a part that edits a value a person fills in (a task's dates) can be
+    required."""
 
 
 class OwnPart(_Strict):
@@ -571,11 +569,11 @@ FORM_PART_PREFIX = "form:"
 
 
 class FormPartProps(_Strict):
-    #: The form the item's people fill in about it.
     form: int = Field(gt=0)
-    #: A person adding the item fills the form in, and the item shows it as
-    #: missing until it has a response that counts.
+    """The form the item's people fill in about it."""
     required: bool | None = Field(default=None, exclude_if=_unset)
+    """A person adding the item fills the form in, and the item shows it as missing
+    until it has a response that counts."""
 
 
 class FormPart(_Strict):
@@ -645,9 +643,8 @@ TaskSortField = Literal[
 
 
 class PresetSort(_Strict):
-    #: A task list's sort field, or, where the context names a tool plug-in's
-    #: fields, one of those.
     field: Annotated[TaskSortField, _ToolField]
+    """The field to sort by."""
     dir: SortDir = SortDir.asc
 
 
@@ -662,16 +659,14 @@ class LayoutPreset(_Strict):
     """Filters, and for a table a sort, that a person can pick to start from.
     Picking one makes them that person's own."""
 
-    #: Left out for a shipped preset no one renamed, which each reader sees
-    #: named in their own language; a tool plug-in's names its in each
-    #: language it ships.
     name: Annotated[str, Field(min_length=1, max_length=100)] | _PresetNames | None = (
         None
     )
-    #: What a link to the preset carries; kept when it is renamed.
+    """Its name. Absent for one shipped with the app that nobody renamed."""
     slug: str = Field(min_length=1, max_length=MAX_SLUG_LENGTH, pattern=SLUG_PATTERN)
-    #: Its tool's shape, which the service holds it to.
+    """What a link to the preset carries; kept when it is renamed."""
     filters: TaskFilterSpec | CalendarFilterSpec = Field(default_factory=TaskFilterSpec)
+    """What it narrows the list to, as the tool's own list takes it."""
     sort: list[PresetSort] = Field(
         default_factory=list, max_length=len(get_args(TaskSortField))
     )
@@ -682,13 +677,13 @@ class LayoutGrouping(_Strict):
     while grouped by it."""
 
     field: GroupingField
-    #: For a date, the bucket of the calendar it groups by.
     bucket: DateBucket | None = None
-    #: Each by its key: a status's, a person's or a tag's id, an option, a
-    #: bucket's first day, or "" for the tasks with none.
+    """For a date, the bucket of the calendar it groups by."""
     hidden: list[Annotated[str, Field(max_length=MAX_SLUG_LENGTH)]] = Field(
         default_factory=list, max_length=MAX_HIDDEN_GROUPS
     )
+    """Each by its key: a status's, a person's or a tag's id, an option, a bucket's
+    first day, or "" for the tasks with none."""
 
 
 class DisplayFrom(_Strict):
@@ -722,21 +717,21 @@ class ListLayoutDefinition(_Strict):
     groupings: list[LayoutGrouping] | None = Field(
         default=None, max_length=MAX_GROUPINGS
     )
-    #: What everyone starts grouped by, one of the groupings the list offers;
-    #: none starts ungrouped. A person's own choice is kept over it.
     group_by: GroupingField | None = None
-    #: A board's columns that take at most so many open tasks.
+    """What everyone starts grouped by, one of the groupings the list offers; none
+    starts ungrouped. A person's own choice is kept over it."""
     limits: list[ColumnLimit] | None = Field(
         default=None, max_length=MAX_LIMITED_COLUMNS
     )
-    #: Left out of the list's menu; none keeps what its tool ships.
+    """A board's columns that take at most so many open tasks."""
     hidden: bool | None = None
-    #: How each scale or counter it shows is drawn, by the field's
-    #: ``property:<id>``, or the select field of the row that names its look.
-    #: One with none is drawn as a number.
+    """Left out of the list's menu; none keeps what its tool ships."""
     displays: dict[DisplayFieldId, FieldDisplay | DisplayFrom] | None = Field(
         default=None, max_length=MAX_NODES
     )
+    """How each scale or counter it shows is drawn, by the field's ``property:<id>``, or
+    the select field of the row that names its look. One with none is drawn as a number.
+    """
 
     @model_validator(mode="after")
     def _offers_what_it_starts_on(self) -> ListLayoutDefinition:
@@ -787,9 +782,9 @@ class ListLayoutWrite(_Strict):
 
 class DetailLayoutWrite(_Strict):
     kind: DetailLayoutKind
-    #: The type of task a project's task page is for; required there, and
-    #: nowhere else.
     task_type_id: int | None = Field(default=None, gt=0)
+    """The type of task a project's task page is for; required there, and
+    nowhere else."""
     definition: DetailLayoutDefinition
 
 
@@ -841,13 +836,13 @@ class ListLayoutRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     kind: ListLayoutKind
-    #: Whether the target opens on it.
     is_default: bool
-    #: Whether its menu leaves it out.
+    """Whether the list opens on it."""
     hidden: bool = False
+    """Whether its menu leaves it out."""
     definition: ListLayoutDefinition
-    #: When it was last changed; None as shipped.
     updated_at: datetime | None = None
+    """When it was last changed; ``null`` as shipped."""
 
 
 class DetailLayoutRead(SanitizedBaseModel):
@@ -856,13 +851,12 @@ class DetailLayoutRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     kind: DetailLayoutKind
-    #: The type of task a project's task page is for, and its name; None for
-    #: every other detail.
     task_type_id: int | None = None
+    """The type of task a project's task page is for; ``null`` for every other page."""
     task_type_name: str | None = None
     definition: DetailLayoutDefinition
-    #: When it was last changed; None as shipped.
     updated_at: datetime | None = None
+    """When it was last changed; None as shipped."""
 
 
 class ToolPluginDetailLayoutRead(SanitizedBaseModel):
@@ -873,8 +867,8 @@ class ToolPluginDetailLayoutRead(SanitizedBaseModel):
 
     kind: ToolPluginKind
     definition: DetailLayoutDefinition
-    #: When it was last changed; None as shipped.
     updated_at: datetime | None = None
+    """When it was last changed; None as shipped."""
 
 
 _LIST_KINDS = frozenset(get_args(ListLayoutKind))
@@ -907,8 +901,8 @@ class ToolLayoutSetRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     layouts: list[ToolLayoutRead]
-    #: Whether this reader may change them, computed server-side.
     can_configure: bool
+    """Whether the reader may change them."""
 
 
 class InitiativeToolLayoutsRead(ToolLayoutSetRead):
@@ -916,5 +910,5 @@ class InitiativeToolLayoutsRead(ToolLayoutSetRead):
 
     tool: Tool
     tool_id: int
-    #: The instance's own name.
     name: str
+    """The instance's own name."""

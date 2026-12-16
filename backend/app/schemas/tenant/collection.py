@@ -43,6 +43,7 @@ class CollectionFiles(SanitizedBaseModel):
     """Files to put in a collection or take out of it."""
 
     file_ids: list[int] = Field(min_length=1, max_length=MAX_FILES_PER_CHANGE)
+    """The files."""
 
 
 class CollectionFilesAdd(CollectionFiles):
@@ -50,6 +51,7 @@ class CollectionFilesAdd(CollectionFiles):
     metadata each one it takes starts with: what its file page requires."""
 
     metadata: list[PropertyValueInput] = Field(default_factory=list)
+    """The values each file starts with."""
 
 
 class CollectionMetadataBulkSetRequest(PropertyValuesSetRequest):
@@ -58,6 +60,7 @@ class CollectionMetadataBulkSetRequest(PropertyValuesSetRequest):
     the collection, or to none of them."""
 
     file_ids: list[int] = Field(min_length=1, max_length=MAX_FILES_PER_CHANGE)
+    """The files to write it to."""
 
 
 #: A ready-made shape, by its key (``app.core.collection_shapes``).
@@ -78,8 +81,9 @@ class CollectionCreate(CollectionFiles, PropertiesOnCreate):
     description: MentionStr | None = Field(default=None, max_length=2000)
     tag_ids: list[int] | None = None
     shape: CollectionShapeKey | None = None
-    #: The collection whose shape this one starts with.
+    """A ready-made shape to start from."""
     shape_from: int | None = None
+    """The collection whose shape this one starts with."""
 
     @model_validator(mode="after")
     def _one_shape(self) -> CollectionCreate:
@@ -91,11 +95,12 @@ class CollectionCreate(CollectionFiles, PropertiesOnCreate):
 class CollectionUpdate(PropertiesOnUpdate):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     description: MentionStr | None = Field(default=None, max_length=2000)
-    #: The file that stands for it on a card, one of its own. ``null`` clears
-    #: the choice, and a card shows the file added most recently.
     cover_file_id: int | None = None
+    """The file that stands for it on a card, one of its own. ``null`` clears the
+    choice, and a card shows the file added most recently."""
     tag_ids: list[int] | None = None
     comments_enabled: bool | None = None
+    """Whether its comments are on."""
 
 
 class CollectionCover(SanitizedBaseModel):
@@ -104,15 +109,18 @@ class CollectionCover(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     file_id: int
+    """The file."""
     name: str
     file_type: FileType
-    #: The current version's file, for an uploaded file, and what a file's
-    #: card reads of it: its thumbnail and its size (``FileSummary``'s).
+    """What kind of file it is."""
     file_url: Annotated[str | None, UPLOAD_PATH] = None
+    """Where to fetch an uploaded file's current version."""
     file_content_type: str | None = None
     thumbnail_url: Annotated[str | None, UPLOAD_PATH] = None
     width: int | None = None
+    """The picture's width, in pixels."""
     height: int | None = None
+    """The picture's height, in pixels."""
 
 
 def collection_cover(file: File | None) -> CollectionCover | None:
@@ -141,7 +149,9 @@ class CollectionFileSummary(FileSummary):
     its values of the collection's metadata."""
 
     added_at: datetime
+    """When it was added to the collection."""
     metadata: list[PropertySummary] = Field(default_factory=list)
+    """Its values of the collection's metadata."""
 
 
 class CollectionFileListResponse(PageMeta):
@@ -149,12 +159,11 @@ class CollectionFileListResponse(PageMeta):
 
 
 class CollectionCan(ContentCan):
-    """What the caller may do to a collection
-    (``resource_access.may_change``)."""
+    """What the caller may do to a collection."""
 
-    #: Take it back out of the archive. False for a collection archived along
-    #: with its initiative, which comes back with the initiative.
     unarchive: bool = False
+    """Take it back out of the archive. False for a collection archived along with its
+    initiative, which comes back with the initiative."""
 
 
 class CollectionRead(CreatedByRead):
@@ -171,23 +180,27 @@ class CollectionRead(CreatedByRead):
     name: str
     description: MentionStr | None = None
     cover_file_id: int | None = None
+    """The file chosen as its cover; ``null`` while none is."""
     cover: CollectionCover | None = None
+    """The file its card shows."""
     file_count: int = 0
-    #: Its files the reader knows are there and can't open, which they may
-    #: ask for.
+    """How many of its files the reader can open."""
     hidden_files: HiddenFiles = Field(default_factory=HiddenFiles)
+    """How many of its files the reader can't open, which they may ask for."""
     created_at: datetime
     updated_at: datetime
     archived_at: datetime | None = None
     comments_enabled: bool = True
+    """Whether its comments are on."""
     comments_locked_at: datetime | None = None
+    """When a moderator closed its comments; ``null`` while they are open."""
     comment_count: int = 0
     tags: list[TagSummary] = Field(default_factory=list)
     properties: list[PropertySummary] = Field(default_factory=list)
-    #: Its metadata, in order, whose values its files carry here.
     metadata: list[PropertyDefinitionRead] = Field(default_factory=list)
-    #: Whether the reader may rename it, change what is in it, or trash it.
+    """Its metadata, in order, whose values its files carry here."""
     can: CollectionCan = Field(default_factory=CollectionCan)
+    """What the reader may do to it."""
 
 
 class CollectionShapeMetadata(SanitizedBaseModel):
@@ -197,29 +210,35 @@ class CollectionShapeMetadata(SanitizedBaseModel):
 
     name: str
     type: MetadataType
-    #: For a scale, how the shape's lists show it.
+    """What it holds."""
     display: FieldDisplay | None = None
-    #: For money, the currency it starts in.
+    """For a scale, how the shape's lists show it."""
     currency: CurrencyCode | None = None
+    """For money, the currency it starts in."""
 
 
 class CollectionShapeEntry(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     key: CollectionShapeKey
+    """What ``shape`` takes to make it."""
     name: str
     hint: str
-    #: The lists it shows, in order; it opens on the first.
+    """What it is for."""
     lists: list[ListLayoutKind]
+    """The lists it shows, in order; it opens on the first."""
     metadata: list[CollectionShapeMetadata]
+    """The metadata it brings."""
 
 
 class CollectionShapeGroup(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     key: str
+    """Names the group."""
     name: str
     entries: list[CollectionShapeEntry]
+    """The shapes in it."""
 
 
 class CollectionListResponse(SanitizedBaseModel):

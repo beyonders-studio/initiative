@@ -55,7 +55,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List all tags in the current guild.
+ * List all tags in the current community.
  * @summary List tags
  */
 export const listTags = (
@@ -177,7 +177,7 @@ export function useListTags<
 }
 
 /**
- * Create a new tag in the current guild. Its name is the community's
+ * Create a new tag in the current community. Its name is the community's
  * alone: one already taken is refused, whatever its case.
  * @summary Create tag
  */
@@ -265,15 +265,10 @@ export const useCreateTag = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getCreateTagMutationOptions(options), queryClient);
 };
 /**
- * Add and/or remove tags across many entities of one type, atomically.
+ * Put tags on and take tags off many things of one kind.
  *
- * Every target is authorized with write on the tool that governs it, read
- * from the registry its RLS policy is rendered from: a tool row asks itself,
- * a sub-resource (a task, a counter, a wiki page, …) asks its parent tool.
- * A tool plug-in's row is read and refused by its tool's sharing, one at a
- * time. Nothing is applied unless every target passes — one transaction, and
- * a parent tool's ``updated_at`` moves once for all of its sub-resources
- * rather than once per row.
+ * Each needs write access to the tool it is or sits in. Nothing changes unless every
+ * one of them allows it.
  * @summary Bulk edit tags
  */
 export const bulkEditTags = (
@@ -578,7 +573,7 @@ export const useUpdateTag = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getUpdateTagMutationOptions(options), queryClient);
 };
 /**
- * Soft-delete a tag. The tag moves to the guild's trash; junction rows
+ * Soft-delete a tag. The tag moves to the community's trash; junction rows
  * stay in place (reads hide them via the soft-delete filter) and fall with
  * the tag's ORM relationship cascade on hard purge.
  * @summary Delete tag
@@ -665,7 +660,7 @@ export const useDeleteTag = <TError = ErrorType<Problem>, TContext = unknown>(
  *
  * A tag reaches across every initiative in the community, so this counts
  * what has been shared with the reader — the same rule the community-wide
- * tool lists and the ``/me/*`` views follow. A guild admin's authority over
+ * tool lists and the ``/me/*`` views follow. A community admin's authority over
  * any one initiative is unchanged; it is asked about by opening that
  * initiative, not by opening a tag. Each figure is the ``total_count`` of
  * the list the tag's page shows for that kind.

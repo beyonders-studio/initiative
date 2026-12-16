@@ -14,7 +14,6 @@ from string import Template
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
 
 from app.api.deps import SessionDep
 from app.core.config import (
@@ -24,6 +23,7 @@ from app.core.config import (
 )
 from app.core.cookie_categories import active_cookie_categories
 from app.core.version import get_min_desktop_version, get_min_native_version
+from app.schemas.base import DocumentedModel
 from app.services import captcha as captcha_service
 from app.services import email as email_service
 from app.services.platform import app_settings as app_settings_service
@@ -33,7 +33,7 @@ from app.services.tenant.attachments import MAX_FILE_SIZE
 router = APIRouter()
 
 
-class CaptchaConfig(BaseModel):
+class CaptchaConfig(DocumentedModel):
     """Public-safe captcha settings the SPA needs to render a widget.
 
     Only the provider name and the (public) site key are exposed —
@@ -45,10 +45,11 @@ class CaptchaConfig(BaseModel):
     """
 
     provider: str  # "hcaptcha" | "turnstile" | "recaptcha"
+    """``hcaptcha``, ``turnstile`` or ``recaptcha``."""
     site_key: str
 
 
-class BillingConfig(BaseModel):
+class BillingConfig(DocumentedModel):
     """Public link-out to an external billing portal.
 
     When ``BILLING_URL`` is unset on the backend (the default) this whole
@@ -60,80 +61,54 @@ class BillingConfig(BaseModel):
     url: str
 
 
-class AppConfig(BaseModel):
+class AppConfig(DocumentedModel):
     """Public, runtime-injected configuration consumed by the SPA at boot."""
 
     captcha: CaptchaConfig | None = None
+    """The captcha sign-up asks for; ``null`` when there is none."""
     billing: BillingConfig | None = None
-    # Where the SPA sends page views, errors and Web Vitals, once a browser
-    # has granted the ``analytics`` category. ``None`` (the default) ⇒ the SPA
-    # loads no measurement at all.
+    """The billing portal; ``null`` when the server has none."""
     faro_collector_url: str | None = None
-    # Whether the SPA reports each page it opens to ``/page-views``. True only
-    # where Prometheus reads the counts (``METRICS_TOKEN`` is set).
+    """Where the web app sends page views, errors and Web Vitals, once a browser allowed
+    the ``analytics`` category. ``null`` sends nothing."""
     count_page_views: bool = False
-    # The most a file sent with one request may be. The SPA reads it before
-    # reading an import file in the browser; a file sent in pieces has no cap
-    # but the community's storage.
+    """Whether the web app reports each page it opens to ``/page-views``."""
     max_upload_bytes: int
-    # Whether this deployment runs a community directory (owner-set, default
-    # off). The SPA hides every way into it when false — the way in from the
-    # guild rail, the directory page itself, and a guild admin's listing
-    # control. Unlike the fields above this one is a database setting rather
-    # than an env var, so it changes without a redeploy.
+    """The most a file sent with one request may be, in bytes. A file sent in pieces has
+    no limit but the community's storage."""
     community_directory_enabled: bool
-    # Whether this deployment asks an account to confirm it is 16 or older
-    # before it joins a listed guild. The SPA reads it to decide whether the
-    # directory's Join button asks first; the server refuses either way, so
-    # this is which question gets asked and not whether the rule applies.
+    """Whether the server has a community directory."""
     community_age_gate_enabled: bool
-    # Whether this deployment offers direct messages at all. The SPA hides My
-    # Messages and every way into it when false -- the rail, the bottom bar, the
-    # command palette and the per-person message controls. A database setting
-    # like the two above, so it changes without a redeploy.
+    """Whether an account has to confirm it is 16 or older before it joins a listed
+    community."""
     direct_messages_enabled: bool
-    # Whether this deployment lets communities have guests at all. The SPA
-    # shows nothing about guests when false. A database setting like the ones
-    # above.
+    """Whether the server offers direct messages."""
     guests_enabled: bool
-    # Whether this deployment orders search by engagement at all. The SPA
-    # offers a person the switch to leave their own activity out only while
-    # this is on: off, there is nothing for it to leave out of. A database
-    # setting like the ones above.
+    """Whether communities may have guests."""
     engagement_ranking_enabled: bool
-    # Whether an arriving visitor is asked what this deployment may keep in
-    # their browser. Off by default, and unauthenticated by necessity -- the
-    # question is put to somebody who has not signed in and may never do so. A
-    # database setting like the three above, so it changes without a redeploy.
+    """Whether search is ordered by engagement."""
     cookie_consent_enabled: bool
-    # The deployment's accent colours, owner-set on the branding page. Public
-    # because the SPA paints them before anybody signs in.
+    """Whether a visitor is asked what the server may keep in their browser."""
     light_accent_color: str
+    """The server's accent color in the light theme."""
     dark_accent_color: str
-    # The optional cookie categories this deployment actually uses, which is
-    # what the chooser offers a switch for. Empty where it uses none, and the
-    # chooser then states what is essential rather than asking about nothing.
-    # Derived from configuration at request time, not stored -- see
-    # ``app.core.cookie_categories``.
+    """The server's accent color in the dark theme."""
     cookie_categories: list[str]
-    # The ways in this deployment permits. The login page reads it to decide
-    # whether to render the password form at all; the server refuses either
-    # way, so this only decides what is offered. Unauthenticated by necessity —
-    # it is needed before anybody can sign in.
+    """The optional cookie categories the server uses."""
     login_methods: list[str]
-    # Whether this deployment sends mail. The sign-in page offers a password
-    # reset only where it does.
+    """The ways to sign in the server allows."""
     mail: bool
-    # The newest native app (APK) release this server's web bundle runs on —
-    # the release CI attached an APK to, so the landing page can offer that
-    # download by version without asking anybody's release listing.
+    """Whether the server sends email, which a password reset takes."""
     min_native_version: str
-    # The same for the desktop app: the release its installers are attached to.
+    """The newest phone app release this server's web app runs on."""
     min_desktop_version: str
+    """The newest desktop app release this server's web app runs on."""
 
 
 @router.get("/config", response_model=AppConfig)
 async def get_app_config(session: SessionDep) -> AppConfig:
+    """What the app reads before anybody signs in: what this server offers and
+    how people sign in to it."""
     # Captcha: exposed only when provider, site key and secret are all
     # present and the provider is one we recognise. The SPA treats a missing
     # ``captcha`` field as "no captcha for this deployment" and skips the

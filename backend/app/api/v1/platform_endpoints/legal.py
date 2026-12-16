@@ -12,9 +12,9 @@ route here answers 404.
 from datetime import date
 
 from fastapi import APIRouter, Header, HTTPException, Response, status
-from pydantic import BaseModel
 
 from app.core.messages import LegalMessages
+from app.schemas.base import DocumentedModel
 from app.services.platform import legal as legal_service
 
 router = APIRouter()
@@ -25,30 +25,28 @@ router = APIRouter()
 _CACHE_CONTROL = "public, no-cache"
 
 
-class LegalDocumentRead(BaseModel):
+class LegalDocumentRead(DocumentedModel):
     """One document in the index — everything but the text."""
 
     slug: str
     title: str
-    #: What the portal calls this revision, and what an acceptance is recorded
-    #: against. Null when the portal did not say.
     version: str | None = None
+    """What the publisher calls this revision, which an acceptance is
+    recorded against."""
     effective_date: date | None = None
-    #: Digest of the exact bytes ``/legal/{slug}`` serves. Null for a
-    #: document hosted elsewhere.
     sha256: str | None = None
-    #: Where the document lives when the portal doesn't serve it (the
-    #: customer's own contract, say): linked, and ``/legal/{slug}`` answers
-    #: 404 for it.
+    """Digest of the exact bytes ``/legal/{slug}`` serves. ``null`` for a document
+    hosted elsewhere."""
     url: str | None = None
+    """Where the document is when it is hosted elsewhere: link to it, as
+    ``/legal/{slug}`` answers 404."""
 
 
-class LegalIndexRead(BaseModel):
+class LegalIndexRead(DocumentedModel):
     documents: list[LegalDocumentRead]
-    #: The slugs an account must accept to exist on this deployment, as the
-    #: portal marks them. Empty when it requires none: then the signup form
-    #: carries no notice and nothing is recorded.
     required: list[str]
+    """The slugs an account must accept to exist on this server. Empty when it requires
+    none."""
 
 
 def _require_enabled() -> None:
@@ -60,6 +58,8 @@ def _require_enabled() -> None:
 
 @router.get("/legal", response_model=LegalIndexRead)
 async def read_legal_index() -> LegalIndexRead:
+    """The legal documents this server asks people to agree to, and which of them
+    an account has to accept. 404 where it has none."""
     _require_enabled()
     try:
         documents = await legal_service.get_index()
@@ -89,6 +89,8 @@ async def read_legal_document(
     slug: str,
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
 ) -> Response:
+    """One legal document's page. Send its last ``ETag`` as ``If-None-Match`` to
+    be answered 304 while it is unchanged."""
     _require_enabled()
     try:
         document = await legal_service.get_document(slug, if_none_match=if_none_match)

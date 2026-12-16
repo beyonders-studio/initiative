@@ -18,8 +18,8 @@ class EvidenceRead(SanitizedBaseModel):
 
     id: int
     display_name: str
-    #: What its bytes say it is.
     content_type: str
+    """What its bytes say it is."""
     size_bytes: int
     created_at: datetime
 

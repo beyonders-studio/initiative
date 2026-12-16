@@ -188,99 +188,6 @@ export function useReadTicketAvailability<
 }
 
 /**
- * File a ticket. One route, whatever kind and from wherever.
- *
- * Sent as ``multipart/form-data``: the ticket as JSON in ``payload``, and up
- * to as many ``files`` as the stream takes (``/availability`` says how many,
- * how large and of which types). The reply says that it arrived and nothing
- * more: not who will read it, and for a report not whether one already
- * existed. A suspended account may file an appeal and nothing else.
- * @summary File ticket
- */
-export const fileTicket = (
-  bodyFileTicket: BodyType<BodyFileTicket>,
-  options?: SecondParameter<typeof apiMutator>,
-  signal?: AbortSignal
-) => {
-  const formData = toFormData(bodyFileTicket);
-  return apiMutator<TicketAccepted>(
-    {
-      url: `/api/v1/me/tickets`,
-      method: "POST",
-      headers: { "Content-Type": "multipart/form-data" },
-      data: formData,
-      signal,
-    },
-    options
-  );
-};
-
-export const getFileTicketMutationKey = () => ["fileTicket"] as const;
-
-export const getFileTicketMutationOptions = <
-  TError = ErrorType<Problem>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof fileTicket>>,
-    TError,
-    FileTicketMutationVariables,
-    TContext
-  >;
-  request?: SecondParameter<typeof apiMutator>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof fileTicket>>,
-  TError,
-  FileTicketMutationVariables,
-  TContext
-> => {
-  const mutationKey = getFileTicketMutationKey();
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof fileTicket>>,
-    FileTicketMutationVariables
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return fileTicket(data, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type FileTicketMutationResult = NonNullable<Awaited<ReturnType<typeof fileTicket>>>;
-export type FileTicketMutationBody = BodyType<BodyFileTicket>;
-export type FileTicketMutationError = ErrorType<Problem>;
-export type FileTicketMutationVariables = { data: BodyType<BodyFileTicket> };
-
-/**
- * @summary File ticket
- */
-export const useFileTicket = <TError = ErrorType<Problem>, TContext = unknown>(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof fileTicket>>,
-      TError,
-      FileTicketMutationVariables,
-      TContext
-    >;
-    request?: SecondParameter<typeof apiMutator>;
-  },
-  queryClient?: QueryClient
-): UseMutationResult<
-  Awaited<ReturnType<typeof fileTicket>>,
-  TError,
-  FileTicketMutationVariables,
-  TContext
-> => {
-  return useMutation(getFileTicketMutationOptions(options), queryClient);
-};
-/**
  * The cases the reader filed, most recently moved first.
  * @summary List filed tickets
  */
@@ -388,6 +295,99 @@ export function useListFiledTickets<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * File a ticket. One route, whatever kind and from wherever.
+ *
+ * Sent as ``multipart/form-data``: the ticket as JSON in ``payload``, and up
+ * to as many ``files`` as the stream takes (``/availability`` says how many,
+ * how large and of which types). The reply says that it arrived and nothing
+ * more: not who will read it, and for a report not whether one already
+ * existed. A suspended account may file an appeal and nothing else.
+ * @summary File ticket
+ */
+export const fileTicket = (
+  bodyFileTicket: BodyType<BodyFileTicket>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  const formData = toFormData(bodyFileTicket);
+  return apiMutator<TicketAccepted>(
+    {
+      url: `/api/v1/me/tickets`,
+      method: "POST",
+      headers: { "Content-Type": "multipart/form-data" },
+      data: formData,
+      signal,
+    },
+    options
+  );
+};
+
+export const getFileTicketMutationKey = () => ["fileTicket"] as const;
+
+export const getFileTicketMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof fileTicket>>,
+    TError,
+    FileTicketMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof fileTicket>>,
+  TError,
+  FileTicketMutationVariables,
+  TContext
+> => {
+  const mutationKey = getFileTicketMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof fileTicket>>,
+    FileTicketMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return fileTicket(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type FileTicketMutationResult = NonNullable<Awaited<ReturnType<typeof fileTicket>>>;
+export type FileTicketMutationBody = BodyType<BodyFileTicket>;
+export type FileTicketMutationError = ErrorType<Problem>;
+export type FileTicketMutationVariables = { data: BodyType<BodyFileTicket> };
+
+/**
+ * @summary File ticket
+ */
+export const useFileTicket = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof fileTicket>>,
+      TError,
+      FileTicketMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof fileTicket>>,
+  TError,
+  FileTicketMutationVariables,
+  TContext
+> => {
+  return useMutation(getFileTicketMutationOptions(options), queryClient);
+};
 /**
  * One case the reader filed, with what has been said to them about it.
  *

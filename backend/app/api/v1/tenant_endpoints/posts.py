@@ -332,8 +332,11 @@ async def create_post(
     current_user: ActorUserDep,
     guild_context: PostsWrite,
 ) -> PostRead:
-    """Post a notice to an initiative's board. Requires create_posts permission
-    on the initiative (or guild admin); the author gets the owner grant."""
+    """Post a notice to an initiative's board.
+
+    It takes the initiative's permission to make posts, or an administrator. Whoever
+    writes it owns it.
+    """
     resource_access.refuse_plugin_sharing(guild_context, post_in, "grants")
     initiative = await resource_access.prepare_create(
         session, Tool.post, post_in.initiative_id, current_user, guild_context
@@ -446,22 +449,13 @@ async def set_post_pin(
 ) -> PostRead:
     """Pin a notice to the top of the board, or take it back down.
 
-    A pin puts one person's notice above everyone else's, so it asks for
-    authority over the initiative — guild admin or an initiative manager —
-    rather than write access on the post. Read access on the post is required
-    first, then that authority.
+    It takes an administrator or a manager of the initiative who can read the post,
+    since a pin puts one notice above everyone else's. An installed plug-in manages no
+    initiative, so it pins the notices it may write.
 
-    An optional ``expires_at`` lets a notice about a date stop shouting once
-    the date passes: the pin simply stops counting and the post falls back into
-    the feed by its own age. Nothing sweeps the columns afterwards — a lapsed
-    pin is still the record of who pinned it and when.
-
-    Sending ``pinned`` on a pin that is already live changes only the expiry —
-    the pin keeps its original time and author. A pin that has lapsed is a new
-    pin, so that one re-stamps.
-
-    An installed plug-in manages no initiative, so it pins the notices it may
-    write: its own, and the ones shared with it at write.
+    ``expires_at`` ends the pin on its own: the notice goes back to its place in the
+    feed. Sending ``pinned`` on a live pin changes only the expiry and keeps its time
+    and author.
     """
     post = await resource_access.load_authorized(
         session,

@@ -59,7 +59,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List wikis visible to the current user (guild admins see all).
+ * List the wikis the caller can see. An administrator of the community sees every one.
  * @summary List wikis
  */
 export const listWikis = (
@@ -187,8 +187,10 @@ export function useListWikis<
 }
 
 /**
- * Create a wiki. Requires create_wikis permission on the initiative (or
- * guild admin); the creator gets the owner grant.
+ * Create a wiki.
+ *
+ * It takes the initiative's permission to make wikis, or an administrator. Whoever
+ * makes it owns it.
  * @summary Create wiki
  */
 export const createWiki = (
@@ -275,6 +277,7 @@ export const useCreateWiki = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getCreateWikiMutationOptions(options), queryClient);
 };
 /**
+ * One wiki, with how many of its files the reader can't open.
  * @summary Read wiki
  */
 export const readWiki = (
@@ -403,6 +406,7 @@ export function useReadWiki<
 }
 
 /**
+ * Change a wiki. A field left out stays as it is. Requires write access.
  * @summary Update wiki
  */
 export const updateWiki = (
@@ -496,7 +500,7 @@ export const useUpdateWiki = <TError = ErrorType<Problem>, TContext = unknown>(
 /**
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
- * Requires the delete right on it: its owner, or a guild admin.
+ * Requires the delete right on it: its owner, or a community admin.
  * @summary Delete wiki
  */
 export const deleteWiki = (
@@ -1224,6 +1228,8 @@ export function useReadWikiPage<
 }
 
 /**
+ * Change a wiki page. A field left out stays as it is. Requires write access
+ * to the wiki.
  * @summary Update wiki page
  */
 export const updateWikiPage = (

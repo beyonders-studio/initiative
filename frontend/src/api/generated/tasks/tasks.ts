@@ -68,6 +68,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * List the community's tasks the reader can see, a page at a time. Narrow it
+ * to a project with a condition on ``project_id``.
  * @summary List tasks
  */
 export const listTasks = (
@@ -195,6 +197,7 @@ export function useListTasks<
 }
 
 /**
+ * Create a task. Requires write access to its project.
  * @summary Create task
  */
 export const createTask = (
@@ -543,6 +546,7 @@ export function useListColumnLimits<
 }
 
 /**
+ * One task.
  * @summary Read task
  */
 export const readTask = (
@@ -681,6 +685,8 @@ export function useReadTask<
 }
 
 /**
+ * Change a task. A field left out stays as it is. Requires write access to
+ * its project.
  * @summary Update task
  */
 export const updateTask = (
@@ -1348,6 +1354,10 @@ export const useJoinIdeaIntoAnother = <TError = ErrorType<Problem>, TContext = u
   return useMutation(getJoinIdeaIntoAnotherMutationOptions(options), queryClient);
 };
 /**
+ * Move a task to another project, where it starts in the default status.
+ * People who can't open that project are taken off it, and property values stay
+ * behind when it changes initiative. ``changes`` is applied once it is there.
+ * Requires write access to both projects.
  * @summary Move task
  */
 export const moveTask = (
@@ -1603,6 +1613,8 @@ export const useSkipTask = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getSkipTaskMutationOptions(options), queryClient);
 };
 /**
+ * Set the status and position of several tasks of one project. Requires
+ * write access to the project.
  * @summary Reorder tasks
  */
 export const reorderTasks = (
@@ -1781,10 +1793,9 @@ export const useArchiveDoneTasks = <TError = ErrorType<Problem>, TContext = unkn
 /**
  * Tick or untick one checklist item.
  *
- * Adding, renaming, reordering and deleting go through ``PATCH /tasks/{id}``
- * with the whole list. A tick gets its own route because it is the write
- * several people make to the same task at once: it names one item and rewrites
- * only that item, so two ticks on different items both land.
+ * Only that item is written, so two people ticking different items at once both land.
+ * Adding, renaming, reordering and deleting go through ``PATCH /tasks/{task_id}`` with
+ * the whole list.
  * @summary Toggle checklist item
  */
 export const toggleChecklistItem = (
@@ -2144,10 +2155,10 @@ export const useGenerateTaskDescription = <TError = ErrorType<Problem>, TContext
   return useMutation(getGenerateTaskDescriptionMutationOptions(options), queryClient);
 };
 /**
- * Tasks assigned to the current user across every guild they belong to,
+ * Tasks assigned to the current user across every community they belong to,
  * or with ``created`` the tasks they created.
  *
- * An optional ``guild_ids`` conditions entry narrows to a subset of guilds.
+ * A condition on ``community_ids`` narrows to a subset of communities.
  * @summary List my tasks
  */
 export const listMyTasks = (

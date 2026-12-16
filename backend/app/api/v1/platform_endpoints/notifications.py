@@ -190,6 +190,7 @@ async def mark_notification_read(
     session: UserSessionDep,
     current_user: User = Depends(get_current_active_user),
 ) -> NotificationRead:
+    """Mark one of the reader's notifications as read."""
     notification = await notifications_service.mark_notification_read(
         session,
         user_id=current_user.id,
@@ -206,6 +207,7 @@ async def mark_notification_unread(
     session: UserSessionDep,
     current_user: User = Depends(get_current_active_user),
 ) -> NotificationRead:
+    """Mark one of the reader's notifications as unread."""
     notification = await notifications_service.mark_notification_unread(
         session,
         user_id=current_user.id,
@@ -222,6 +224,7 @@ async def dismiss_notification(
     session: UserSessionDep,
     current_user: User = Depends(get_current_active_user),
 ) -> None:
+    """Remove one of the reader's notifications."""
     dismissed = await notifications_service.dismiss_notification(
         session,
         user_id=current_user.id,

@@ -5,13 +5,15 @@ assistant sent somebody with, asks them to allow it, and sends them back with
 a code. See :mod:`app.services.marketplace.plugin_sign_in`.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from app.schemas.base import DocumentedModel
 
 #: The longest value of any authorize parameter.
 _PARAM_MAX = 2048
 
 
-class PluginSignInRequest(BaseModel):
+class PluginSignInRequest(DocumentedModel):
     """The authorize request, as the plug-in sent it."""
 
     client_id: str | None = Field(default=None, max_length=_PARAM_MAX)
@@ -27,29 +29,29 @@ class PluginSignInRequest(BaseModel):
     mcp_client_host: str | None = Field(default=None, max_length=_PARAM_MAX)
 
 
-class PluginSignInClientRead(BaseModel):
+class PluginSignInClientRead(DocumentedModel):
     """The client asking, once it and its return address check out: a
     plug-in, or an AI assistant (``assistant``)."""
 
     name: str
-    #: An AI assistant signing in to the MCP server rather than a plug-in.
     assistant: bool = False
-    #: The host the person goes back to, which an assistant's page names
-    #: beside the name it registered with.
+    """An AI assistant signing in to the MCP server rather than a plug-in."""
     return_host: str
-    #: A plug-in's listing, for adding it to a community from the marketplace.
+    """The host the person goes back to, which an assistant's page names beside the name
+    it registered with."""
     listing_public_id: str | None = None
-    #: The MCP client a plug-in signs the person in for, and the host it goes
-    #: back to, which the page names.
+    """A plug-in's listing, for adding it to a community from the marketplace."""
     mcp_client_name: str | None = None
+    """The MCP client a plug-in signs the person in for, and the host it goes back to,
+    which the page names."""
     mcp_client_host: str | None = None
-    #: Set when the request itself is malformed: send the person straight back.
     refusal_redirect: str | None = None
-    #: Where the person goes if they decline.
+    """Set when the request itself is malformed: send the person straight back."""
     cancel_redirect: str
+    """Where the person goes if they decline."""
 
 
-class PluginSignInPlaceRead(BaseModel):
+class PluginSignInPlaceRead(DocumentedModel):
     """Somewhere the person may open the plug-in once signed in."""
 
     community_id: int
@@ -58,14 +60,14 @@ class PluginSignInPlaceRead(BaseModel):
     initiative_name: str | None = None
 
 
-class PluginSignInPlacesRead(BaseModel):
+class PluginSignInPlacesRead(DocumentedModel):
     places: list[PluginSignInPlaceRead]
-    #: Every community of the person's holding the plug-in, whether or not it
-    #: admits them, so the page offers to add it only where it is missing.
     installed_community_ids: list[int]
+    """Every community of the person's that has the plug-in, whether or not it admits
+    them."""
 
 
-class PluginSignInRedirect(BaseModel):
+class PluginSignInRedirect(DocumentedModel):
     """Where to send the person: back to the plug-in, with a code."""
 
     redirect_to: str

@@ -312,6 +312,8 @@ async def create_custom_role(
     context: RolesWriteContext,
     current_user: CurrentUser,
 ) -> CustomRoleRead:
+    """Create a role that gives members part of an admin's reach. Nobody can make
+    one that gives more than they hold."""
     surfaces = set(payload.surfaces)
     kept = await _requested(session, payload.plugin_permissions)
     _require_gives(context, payload.base_rung, surfaces, kept)

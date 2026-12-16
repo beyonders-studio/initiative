@@ -14,10 +14,10 @@ from app.schemas.tenant.initiative import JOIN_REQUEST_MESSAGE_MAX_LENGTH
 class CommunityJoinRequestCreate(SanitizedBaseModel):
     """Asking a ``request`` community to let the caller in."""
 
-    # Often the only way the asker can say who they are.
     message: str | None = Field(
         default=None, max_length=JOIN_REQUEST_MESSAGE_MAX_LENGTH
     )
+    """Often the only way the asker can say who they are."""
 
 
 class CommunityJoinRequestRead(SanitizedBaseModel):

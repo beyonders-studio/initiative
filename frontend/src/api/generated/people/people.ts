@@ -44,14 +44,14 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * Every guild the caller is in, each with a page of its members.
+ * Every community the caller is in, each with a page of its members.
  *
  * Sections come back in the caller's own rail order
- * (``GuildMembership.position``), and each is paged **within** the guild —
+ * (``GuildMembership.position``), and each is paged **within** the community —
  * the response is grouped, so a flat offset across a merged list would not
- * mean anything. Pass one ``guild_ids`` value to page a single section.
+ * mean anything. Pass one ``community_ids`` value to page a single section.
  *
- * A guild reachable only through a live PAM or break-glass grant has no
+ * A community reachable only through a live PAM or break-glass grant has no
  * section here: like every other ``/me`` aggregate, this walks real
  * memberships.
  * @summary List people sections

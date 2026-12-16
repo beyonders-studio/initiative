@@ -108,7 +108,7 @@ async def list_reports(
     """This initiative's reports.
 
     No capability check here: the tables carry RLS that admits exactly the
-    people who already see everything in the initiative, plus the guild admin.
+    people who already see everything in the initiative, plus the community admin.
     A reader who is not one of them gets an empty list, the same way they get
     404 for any content they are not in.
     """
@@ -222,7 +222,7 @@ async def read_initiative_sharing(
     initiative *membership*, which is right for reading the grants on a
     resource you can already reach and too wide for an aggregate over every
     resource in the initiative. The standing required is the one the moderation
-    tables admit — "Full access", or guild admin — read from the standing the
+    tables admit — "Full access", or community admin — read from the standing the
     seam computed for this request.
     """
     if not (guild_context.overrides_sharing(initiative_id) or guild_context.is_admin):

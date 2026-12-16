@@ -458,8 +458,8 @@ async def update_community_settings(
     from a second, capability-gated read of the same boolean.
 
     Switching it off hides the directory and refuses new listings; it does not
-    clear the opt-in a guild already made, so switching it back on restores the
-    same set of listed guilds.
+    clear the opt-in a community already made, so switching it back on restores the
+    same set of listed communities.
 
     ``default_dm_policy`` is the third decision here and behaves like the
     second: omitted, it is left alone. It is the policy a newly created account
@@ -467,7 +467,7 @@ async def update_community_settings(
 
     ``age_gate_enabled`` is the second switch: whether an account must confirm
     it belongs to somebody 16 or older before it takes a place in a listed
-    guild. That join is all it gates; an invited guild asks nobody's age. Turning it off is the owner asserting that every account on this
+    community. That join is all it gates; an invited community asks nobody's age. Turning it off is the owner asserting that every account on this
     deployment already belongs to an adult, which is why it is a deliberate
     write and not a side effect of the first — omitting it leaves it alone.
 
@@ -520,6 +520,7 @@ async def get_email_settings(
     system_session: SystemSessionDep,
     _owner: ConfigManageDep,
 ) -> EmailSettingsResponse:
+    """The server's outgoing mail settings. The password is never returned."""
     # Whether a password is stored is read on the system engine, which alone
     # holds app_setting_secrets.
     settings_obj = await app_settings_service.get_app_settings(session)
@@ -534,6 +535,8 @@ async def update_email_settings(
     system_session: SystemSessionDep,
     owner: ConfigManageDep,
 ) -> EmailSettingsResponse:
+    """Change the server's outgoing mail settings. A field left out stays as it
+    is."""
     # The settings row is written under the owner's tier; the password, when
     # one is sent, on the system engine.
     data = payload.model_dump(exclude_unset=True)
@@ -561,6 +564,7 @@ async def send_test_email(
     session: UserSessionDep,
     _owner: ConfigManageDep,
 ) -> EmailTestResponse:
+    """Send a test email to ``recipient``, or to the saved test address."""
     settings_obj = await app_settings_service.get_app_settings(session)
     recipient = payload.recipient or settings_obj.smtp_test_recipient
     if not recipient:
@@ -614,6 +618,7 @@ async def get_storage_settings(
     system_session: SystemSessionDep,
     _owner: ConfigManageDep,
 ) -> StorageSettingsResponse:
+    """Where the server stores uploads. The secret key is never returned."""
     # Whether a secret key is stored is read on the system engine, which alone
     # holds app_setting_secrets.
     settings_obj = await app_settings_service.get_app_settings(session)
@@ -628,6 +633,8 @@ async def update_storage_settings(
     system_session: SystemSessionDep,
     owner: ConfigManageDep,
 ) -> StorageSettingsResponse:
+    """Change where the server stores uploads. A field left out stays as it is.
+    Uploads already stored are copied by the backfill."""
     # The settings row is written under the owner's tier; the secret key, when
     # one is sent, on the system engine.
     data = payload.model_dump(exclude_unset=True)
@@ -654,6 +661,8 @@ async def test_storage_connection(
     payload: StorageSettingsUpdate,
     _owner: ConfigManageDep,
 ) -> StorageTestResponse:
+    """Try these storage settings without saving them. With no secret key sent,
+    the saved one is used."""
     # Test the submitted (possibly unsaved) config. If the owner left the secret
     # blank, fall back to the saved one so they can re-test without re-typing it
     # (read on the system engine, which alone holds app_setting_secrets).
@@ -696,6 +705,8 @@ async def start_storage_backfill(
     session: SystemSessionDep,
     _owner: ConfigManageDep,
 ) -> StorageBackfillStatusResponse:
+    """Start copying the uploads on the server's disk to its S3 bucket. Refused
+    while a copy is running."""
     # The backfill copies into the bucket the server is saved to use, so it runs
     # once S3 is the saved backend ("Serve missing objects from local" covers
     # the files it has not copied yet).
@@ -723,6 +734,7 @@ async def get_storage_backfill_status(
     session: SystemSessionDep,
     _owner: ConfigManageDep,
 ) -> StorageBackfillStatusResponse:
+    """How far the copy to the S3 bucket has got."""
     return _backfill_payload(await storage_backfill.get_status(session))
 
 
@@ -760,6 +772,7 @@ async def get_captcha_settings(
     system_session: SystemSessionDep,
     _owner: ConfigManageDep,
 ) -> CaptchaSettingsResponse:
+    """The server's CAPTCHA settings. The secret key is never returned."""
     settings_obj = await app_settings_service.get_app_settings(session)
     secrets = await app_settings_service.get_app_setting_secrets(system_session)
     return _captcha_payload(settings_obj, secrets)
@@ -772,6 +785,7 @@ async def update_captcha_settings(
     system_session: SystemSessionDep,
     owner: ConfigManageDep,
 ) -> CaptchaSettingsResponse:
+    """Change the server's CAPTCHA settings. A field left out stays as it is."""
     # An absent secret_key keeps the stored one; an explicit null or "" clears
     # it. Same contract as the storage page, so an owner can edit the site key
     # without re-typing a secret they cannot read back.
@@ -810,6 +824,8 @@ async def get_push_settings(
     system_session: SystemSessionDep,
     _owner: ConfigManageDep,
 ) -> PushSettingsResponse:
+    """The server's push notification settings. The service account is never
+    returned."""
     settings_obj = await app_settings_service.get_app_settings(session)
     secrets = await app_settings_service.get_app_setting_secrets(system_session)
     return _push_payload(settings_obj, secrets)
@@ -822,6 +838,8 @@ async def update_push_settings(
     system_session: SystemSessionDep,
     owner: ConfigManageDep,
 ) -> PushSettingsResponse:
+    """Change the server's push notification settings. A field left out stays as
+    it is."""
     data = payload.model_dump(exclude_unset=True)
     updated, secrets = await app_settings_service.update_push_settings(
         session,
@@ -1117,11 +1135,11 @@ async def list_platform_community_storage(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> PlatformCommunityStorageListResponse:
-    """One page of the deployment's guilds with their storage caps, for the
-    Operator dashboard Guilds tab.
+    """One page of the deployment's communities with their storage caps, for the
+    Operator dashboard Communities tab.
 
     Support and above (``communities.read``). Reads only shared ``public``
-    tables. The guilds and their administration rows are read on the caller's
+    tables. The communities and their administration rows are read on the caller's
     platform tier, under the ``communities.read`` policies on both; the caps
     join in a single pass. Each row says what the reader may do to it. Member counts and seats are totals read on the system engine
     (``_member_tallies``), one grouped query each for the page.
@@ -1188,11 +1206,11 @@ async def update_platform_community_storage(
     session: SystemSessionDep,
     operator: GuildsManageDep,
 ) -> PlatformCommunityStorageRead:
-    """Set a guild's storage/member caps and/or lifecycle status. Operator/owner.
+    """Set a community's storage/member caps and/or lifecycle status. Operator/owner.
 
     Writes only shared ``public`` columns — the caps and the sign-in entitlement
     on ``guild_administration``, the lifecycle ``status`` on ``guilds`` — so no
-    guild-schema routing is needed. Both are system-engine writes: no
+    community-schema routing is needed. Both are system-engine writes: no
     request-path role holds INSERT/UPDATE on ``guild_administration`` at all.
     ``model_fields_set`` tells an omitted cap (leave untouched) from one sent as
     ``null`` (reset to unlimited). ``status`` (active / read_only / suspended) is
@@ -1741,23 +1759,23 @@ async def restore_platform_community(
     session: SystemSessionDep,
     operator: GuildsManageDep,
 ) -> PlatformCommunityStorageRead:
-    """Bring a deleted guild back before its retention window runs out.
+    """Bring a deleted community back before its retention window runs out.
 
-    Operator/owner (``communities.manage``). Deleting a guild keeps it — the shared
+    Operator/owner (``communities.manage``). Deleting a community keeps it — the shared
     rows, the ``guild_<id>`` schema and the stored blobs all stay until
     ``guild_purge`` destroys them — so restoring is a status write plus, where
     the roster was emptied, seating somebody who can run the community again.
 
     The operator names the status it returns at, and must name a seat when the
-    guild holds none. Both are re-checked in the service rather than trusted
+    community holds none. Both are re-checked in the service rather than trusted
     from the payload. Where billing sets plans, the status is the one billing
     last wrote or ``suspended`` (``restore_status_choices``); the trigger of
-    migration 0364 holds the database to the same rule. What does *not* come back is the guild's plug-in
+    migration 0364 holds the database to the same rule. What does *not* come back is the community's plug-in
     connections: those were revoked when it was deleted, and the community's
     superadmin reconnects them.
 
     Writes only shared ``public`` columns (``guilds.status`` and, for the seat,
-    ``guild_memberships``), so no guild-schema routing is needed.
+    ``guild_memberships``), so no community-schema routing is needed.
     """
     try:
         guild = await guilds_service.restore_guild(
@@ -1813,16 +1831,16 @@ async def create_platform_community_billing_service_handoff(
     operator: Annotated[User, Depends(get_current_active_user)],
     console: Literal["support", "operator"] = "support",
 ) -> BillingPortalHandoffResponse:
-    """Mint the operator handoff into the billing portal for one guild.
+    """Mint the operator handoff into the billing portal for one community.
 
-    Backs the Guilds tab's billing buttons. The support console is
+    Backs the Communities tab's billing buttons. The support console is
     ``billing.support`` (support and above); the operator console, which
     changes a plan, is ``communities.manage``.
     The token names the ``access_grants`` row that authorises the visit: a
     live billing grant is reused, otherwise one is self-issued — after the
     account's second factor, as breaking glass takes it — so the visit is
     recorded on both sides. A billing grant reaches the billing account and
-    nothing in the guild; what it may do there is the billing service's to
+    nothing in the community; what it may do there is the billing service's to
     decide.
     """
     needed = (

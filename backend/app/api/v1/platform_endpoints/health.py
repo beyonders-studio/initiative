@@ -49,7 +49,7 @@ from datetime import timedelta
 import anyio
 from fastapi import APIRouter, Request, Response, status
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import ScalarSelect, func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -60,6 +60,7 @@ from app.core.rate_limit import limiter
 from app.models.platform.auth_session import AuthSession
 from app.models.platform.guild import Guild
 from app.models.platform.user import User
+from app.schemas.base import DocumentedModel
 
 logger = logging.getLogger(__name__)
 
@@ -306,13 +307,15 @@ async def prometheus_metrics(request: Request) -> Response:
     return Response(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
 
-class PageView(BaseModel):
-    #: The route template of the page, as the SPA's router names it.
+class PageView(DocumentedModel):
     route: str = Field(max_length=256)
+    """The route template of the page."""
 
 
 @router.post("/page-views", status_code=status.HTTP_204_NO_CONTENT)
 async def record_page_view(view: PageView) -> Response:
+    """Count one view of a page, by its route. Does nothing on a server that
+    keeps no metrics."""
     if settings.METRICS_TOKEN is not None:
         metrics.record_page_view(view.route)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
