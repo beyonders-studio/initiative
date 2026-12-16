@@ -33,6 +33,7 @@ const buildRegistration = (
   mandatory: false,
   availability: "none",
   beta_communities: [],
+  beta_everywhere: false,
   platform_connections: [],
   suspended_at: null,
   source: "operator",
@@ -471,7 +472,31 @@ describe("PluginServicePage", () => {
       await user.click(screen.getByRole("button", { name: "Remove Riverside (#7)" }));
       await user.click(screen.getByRole("button", { name: "Save" }));
 
-      expect(updateMutate.mock.calls[0][0].data).toMatchObject({ beta_community_ids: [8] });
+      expect(updateMutate.mock.calls[0][0].data).toMatchObject({
+        beta_community_ids: [8],
+        beta_everywhere: false,
+      });
+    });
+
+    it("opens a beta plug-in to every community, keeping its list", async () => {
+      const user = userEvent.setup();
+      registrations = [
+        buildRegistration({
+          availability: "beta",
+          beta_communities: [{ id: 7, name: "Riverside" }],
+        }),
+      ];
+      await renderPluginPage();
+
+      expect(screen.getByRole("radio", { name: "The communities you pick" })).toBeChecked();
+      await user.click(screen.getByRole("radio", { name: "Every community" }));
+      expect(screen.queryByRole("combobox", { name: "Communities in the beta" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Save" }));
+
+      expect(updateMutate.mock.calls[0][0].data).toMatchObject({
+        beta_community_ids: [7],
+        beta_everywhere: true,
+      });
     });
   });
 

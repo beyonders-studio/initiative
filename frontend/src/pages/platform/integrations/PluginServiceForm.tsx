@@ -17,6 +17,7 @@ import { CopyButton } from "@/ui/copy-button";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
 import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 
@@ -37,6 +38,8 @@ export interface PluginServiceFormValues {
   mandatory: boolean;
   /** The communities a beta plug-in reaches; sent only while it is beta. */
   betaCommunities: PickedCommunity[];
+  /** A beta plug-in reaches every community instead; sent with them. */
+  betaEverywhere: boolean;
   /** Vendor values that were typed, by key. "" clears one; a key left out is kept. */
   vendorValues: Record<string, string>;
 }
@@ -50,6 +53,7 @@ interface FormState {
   jwksUri: string;
   mandatory: boolean;
   betaCommunities: PickedCommunity[];
+  betaEverywhere: boolean;
   vendorValues: Record<string, string>;
 }
 
@@ -62,6 +66,7 @@ const seed = (editing: PluginServiceRegistrationRead | null): FormState => ({
   jwksUri: editing?.jwks_uri ?? "",
   mandatory: editing?.mandatory ?? false,
   betaCommunities: editing?.beta_communities ?? [],
+  betaEverywhere: editing?.beta_everywhere ?? false,
   vendorValues: {},
 });
 
@@ -195,6 +200,7 @@ export const PluginServiceForm = ({
       jwksUri: form.jwksUri.trim(),
       mandatory: form.mandatory,
       betaCommunities: form.betaCommunities,
+      betaEverywhere: form.betaEverywhere,
       vendorValues: Object.fromEntries(
         Object.entries(form.vendorValues).map(([key, value]) => [key, value.trim()])
       ),
@@ -430,33 +436,61 @@ export const PluginServiceForm = ({
       )}
 
       <SettingsSection plain={plain} title={t("pluginServices.reachTitle")}>
-        {/* Who can use it is the plug-in's to say, in each release; the owner
-            picks the communities only of a beta. */}
+        {/* Who can use it is the plug-in's to say, in each release; only of a
+            beta does the owner pick the communities, or open it to them all. */}
         {editing && (
           <div className="space-y-2">
             {editing.availability === PluginAvailability.beta ? (
               <>
-                <p className="text-sm">{t("pluginServices.reachBeta")}</p>
-                <CommunityPicker
-                  multiple
-                  aria-label={t("pluginServices.betaCommunitiesLabel")}
-                  value={form.betaCommunities}
-                  onChange={(betaCommunities) => setForm((prev) => ({ ...prev, betaCommunities }))}
-                />
+                <p className="text-muted-foreground text-xs">{t("pluginServices.betaHelp")}</p>
+                <RadioGroup
+                  aria-label={t("pluginServices.reachTitle")}
+                  value={form.betaEverywhere ? "all" : "some"}
+                  onValueChange={(reach) =>
+                    setForm((prev) => ({ ...prev, betaEverywhere: reach === "all" }))
+                  }
+                >
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="all" id="plugin-service-beta-all" />
+                    <Label htmlFor="plugin-service-beta-all" className="font-normal">
+                      {t("pluginServices.reachEveryCommunity")}
+                    </Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="some" id="plugin-service-beta-some" />
+                    <Label htmlFor="plugin-service-beta-some" className="font-normal">
+                      {t("pluginServices.reachBeta")}
+                    </Label>
+                  </div>
+                </RadioGroup>
+                {!form.betaEverywhere && (
+                  <CommunityPicker
+                    multiple
+                    aria-label={t("pluginServices.betaCommunitiesLabel")}
+                    value={form.betaCommunities}
+                    onChange={(betaCommunities) =>
+                      setForm((prev) => ({ ...prev, betaCommunities }))
+                    }
+                  />
+                )}
                 <p className="text-muted-foreground text-xs">
-                  {form.betaCommunities.length > 0
-                    ? t("pluginServices.betaPickedHelp")
-                    : t("pluginServices.betaNoneHelp")}
+                  {form.betaEverywhere
+                    ? t("pluginServices.betaEverywhereHelp")
+                    : form.betaCommunities.length > 0
+                      ? t("pluginServices.betaPickedHelp")
+                      : t("pluginServices.betaNoneHelp")}
                 </p>
               </>
             ) : (
-              <p className="text-sm">
-                {editing.availability === PluginAvailability.operations
-                  ? t("pluginServices.reachOperations")
-                  : t("pluginServices.reachEveryCommunity")}
-              </p>
+              <>
+                <p className="text-sm">
+                  {editing.availability === PluginAvailability.operations
+                    ? t("pluginServices.reachOperations")
+                    : t("pluginServices.reachEveryCommunity")}
+                </p>
+                <p className="text-muted-foreground text-xs">{t("pluginServices.reachHelp")}</p>
+              </>
             )}
-            <p className="text-muted-foreground text-xs">{t("pluginServices.reachHelp")}</p>
           </div>
         )}
 

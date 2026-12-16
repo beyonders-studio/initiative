@@ -11209,6 +11209,7 @@ export interface PluginServiceRegistrationRead {
   mandatory: boolean;
   availability: PluginAvailability;
   beta_communities: PluginBetaCommunityRead[];
+  beta_everywhere: boolean;
   platform_connections: PluginPlatformConnectionRead[];
   suspended_at: string | null;
   source: string;
@@ -11264,6 +11265,7 @@ export interface PluginServiceRegistrationUpdate {
   mandatory?: boolean | null;
   suspended?: boolean | null;
   beta_community_ids?: number[] | null;
+  beta_everywhere?: boolean | null;
   vendor_values?: PluginServiceRegistrationUpdateVendorValues;
 }
 

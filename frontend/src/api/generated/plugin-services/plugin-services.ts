@@ -401,10 +401,10 @@ export function useReadPluginService<
 
 /**
  * Suspend everywhere or lift, repoint either address, replace the keys,
- * make it mandatory or not, set the vendor values, or replace a beta
- * plug-in's communities. A list of communities for a plug-in that is not
- * beta is refused (409); one naming a community that does not exist is
- * refused (400).
+ * make it mandatory or not, set the vendor values, or say whom a beta
+ * plug-in reaches: a list of communities, or every community. Either for a
+ * plug-in that is not beta is refused (409); a list naming a community that
+ * does not exist is refused (400).
  *
  * Vendor values the listing's vendor check reads are checked with the
  * vendor before anything is written (:mod:`~app.services.marketplace.vendor_check`):

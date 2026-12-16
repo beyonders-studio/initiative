@@ -2478,7 +2478,8 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     # Everything else is the system engine's. An installed plug-in's standing reads
     # the registration its token was issued to (its column grant is public_id,
     # listing_uid, suspended_at, publisher_id, jwks, jwks_uri, base_url,
-    # vendor_ready, kind and availability alone).
+    # vendor_ready, kind, availability, running_version_id and beta_everywhere
+    # alone).
     "plugin_service_registrations": SharedTable(
         rls=TableRls(
             policies=(
@@ -2490,8 +2491,9 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
                 ),
                 # A member's standing, and an installed plug-in's, reads whether
                 # a tool plug-in is suspended or out of reach (column grant:
-                # listing_uid, kind, suspended_at and availability; migration
-                # 20261118_0617, and the install's own).
+                # listing_uid, kind, suspended_at, availability and
+                # beta_everywhere; migrations 20261118_0617 and 20261215_0664,
+                # and the install's own).
                 Policy(
                     "community_reads_tool_registrations",
                     SELECT,
@@ -2499,8 +2501,9 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
                     using=f"kind = '{RegistrationKind.TOOL}'",
                 ),
                 # The change log's writer reads whether a plug-in is suspended
-                # (its column grant is listing_uid, suspended_at and
-                # availability; migrations 20261115_0609 and 20261115_0610).
+                # (its column grant is listing_uid, suspended_at, availability
+                # and beta_everywhere; migrations 20261115_0609, 20261115_0610
+                # and 20261215_0664).
                 Policy("billing_log_read", SELECT, ("app_billing_log",), using=OPEN),
             ),
         ),
@@ -2516,10 +2519,12 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             app_user=None,
             # No TABLE grant: a column-scoped SELECT on (public_id, listing_uid,
             # suspended_at, publisher_id, jwks, jwks_uri, base_url, vendor_ready,
-            # kind, availability), for the registration the install's token
+            # kind, availability, running_version_id, beta_everywhere), for the
+            # registration the install's token
             # names (install_reads_its_registration; migrations 20260924_0379,
             # 20260924_0387, 20260924_0388, 20260924_0390, 20260925_0393,
-            # 20261001_0437, 20261010_0482, 20261115_0609 and 20261115_0610).
+            # 20261001_0437, 20261010_0482, 20261115_0609, 20261115_0610,
+            # 20261211_0662 and 20261215_0664).
             # Asserted in install_standing_test beside the one on guilds.
             plugin_install_base=None,
         ),
