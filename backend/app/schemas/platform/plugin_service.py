@@ -127,11 +127,18 @@ class PluginServiceRegistrationRead(SanitizedBaseModel):
     public_id: str
     #: The catalog listing its plug-in facts come from. Null until it arrives.
     listing_uid: str | None = None
-    #: What its listing calls it, its art, and the version it is on. Null
-    #: until the listing arrives.
+    #: What its listing calls it and its art. Null until the listing arrives.
     name: str | None = None
     avatar_url: str | None = None
+    #: The release it runs: for a container, the one its service says it is,
+    #: null until it says one; otherwise its listing's latest.
     version: str | None = None
+    #: A container's listing's current release, while its service runs
+    #: another: what its next rollout moves it to.
+    update_version: str | None = None
+    #: This deployment holds the release it runs and can run it. A container
+    #: that runs one it does not hold, or says none, is not live.
+    version_held: bool = True
     #: This project publishes it: shipped in this build, or from the registry
     #: under this project's own publisher.
     first_party: bool = False
@@ -161,11 +168,14 @@ class PluginServiceRegistrationRead(SanitizedBaseModel):
     #: Installed into every guild and not removable by guild admins.
     mandatory: bool = False
     #: Which communities it reaches, as its manifest declares: ``none`` for
-    #: every one, ``beta`` for those on ``beta_communities``, ``operations``
-    #: for the operations community.
+    #: every one, ``beta`` for those on ``beta_communities`` or, with
+    #: ``beta_everywhere``, every one, ``operations`` for the operations
+    #: community.
     availability: PluginAvailability = PluginAvailability.none
     #: The communities the owner picked, while it is beta.
     beta_communities: list[PluginBetaCommunityRead] = []
+    #: The owner opened it to every community, while it is beta.
+    beta_everywhere: bool = False
     #: The community connections the platform can connect once for every
     #: community, each with what is connected.
     platform_connections: list[PluginPlatformConnectionRead] = []
@@ -276,6 +286,9 @@ class PluginServiceRegistrationUpdate(_DeploymentFacts):
     suspended: bool | None = None
     #: Replace a beta plug-in's list of communities.
     beta_community_ids: list[int] | None = None
+    #: Open a beta plug-in to every community, those made later included, or
+    #: hold it to its list again.
+    beta_everywhere: bool | None = None
     #: Set or clear vendor values, by key.
     vendor_values: dict[str, RawTextStr | None] | None = None
 

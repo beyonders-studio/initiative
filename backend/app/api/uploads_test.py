@@ -67,8 +67,9 @@ async def test_a_served_upload_is_cacheable_but_not_indefinitely(
     """A stored blob never changes under its name, so a browser may keep it —
     but the decision above it is read per request, and a long-lived entry
     would let a reader who lost access go on drawing what they fetched. So
-    the window is bounded, private to that browser, and not reusable once
-    stale."""
+    the window is bounded, private to that browser, and once it ends the
+    server is asked again: access first, then the bytes only if the browser
+    does not hold them."""
     from app.main import UPLOAD_CACHE_SECONDS
     from app.models.tenant.upload import Upload
 
@@ -101,6 +102,16 @@ async def test_a_served_upload_is_cacheable_but_not_indefinitely(
     # file is a fact about now.
     assert "immutable" not in cache
     assert UPLOAD_CACHE_SECONDS <= 3600
+
+    path = f"/uploads/{guild.id}/test_cache_header.txt"
+    held = {"If-None-Match": response.headers["etag"]}
+    again = await client.get(path, headers=get_auth_headers(user) | held)
+    assert again.status_code == 304
+    assert again.content == b""
+    assert again.headers["cache-control"] == cache
+    outsider = await create_user(session)
+    refused = await client.get(path, headers=get_auth_headers(outsider) | held)
+    assert refused.status_code == 404
 
 
 async def test_upload_session_jwt_rejected_in_query_param(
@@ -432,15 +443,19 @@ async def test_a_served_upload_is_typed_from_its_row(
     )
     await session.commit()
 
-    response = await client.get(
-        f"/uploads/{guild.id}/recorded_as_svg.png", headers=get_auth_headers(user)
-    )
+    path = f"/uploads/{guild.id}/recorded_as_svg.png"
+    response = await client.get(path, headers=get_auth_headers(user))
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("image/svg+xml")
-    assert response.headers["content-disposition"] == "attachment"
-    assert response.headers["content-security-policy"] == USER_CONTENT_CSP
-    assert response.headers["x-content-type-options"] == "nosniff"
+    # A browser updates the copy it holds from a 304, so that says it too.
+    held = {"If-None-Match": response.headers["etag"]}
+    again = await client.get(path, headers=get_auth_headers(user) | held)
+    assert again.status_code == 304
+    for answer in (response, again):
+        assert answer.headers["content-disposition"] == "attachment"
+        assert answer.headers["content-security-policy"] == USER_CONTENT_CSP
+        assert answer.headers["x-content-type-options"] == "nosniff"
 
 
 async def test_a_served_raster_stays_inline(

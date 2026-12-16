@@ -85,15 +85,13 @@ async def resolve_listing_install(
     # was offered it as an update can say which version cannot run here.
     version = await catalog_service.resolve_installable_version(session, listing)
     if version is None:
-        # Either it has published nothing, or its current version needs a newer
-        # plug-in. Silently installing an older one would be worse: the guild would
+        # Either it serves nothing here, or the version it serves needs a newer
+        # app. Silently installing an older one would be worse: the guild would
         # get something other than what the listing page showed them.
-        latest = await catalog_service.get_listing_version(
-            session, listing.latest_version_id
-        )
+        served = await catalog_service.served_version(session, listing)
         raise ListingInstallError(
             MarketplaceMessages.LISTING_VERSION_INCOMPATIBLE,
-            params={"version": latest.version} if latest is not None else None,
+            params={"version": served.version} if served is not None else None,
         )
     if listing.bundled_with_uid is not None:
         # A plug-in's dashboard is published with the plug-in version whose

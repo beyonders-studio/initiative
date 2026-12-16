@@ -23,6 +23,7 @@ export const useOpenTaskCount = (dueAfter: string | null, dueBefore: string) => 
       ],
       page: 1,
       page_size: 1,
+      slim: true,
       tz: browserTimezone(),
     }),
     [dueAfter, dueBefore]
@@ -35,7 +36,7 @@ export const useOpenTaskCount = (dueAfter: string | null, dueBefore: string) => 
 /** How many tasks the reader has made, in any state, across communities. */
 export const useCreatedTaskCount = (enabled = true) => {
   const params = useMemo<ListMyTasksParams>(
-    () => ({ created: true, include_archived: true, page: 1, page_size: 1 }),
+    () => ({ created: true, include_archived: true, page: 1, page_size: 1, slim: true }),
     []
   );
   return useListMyTasks(params, {
@@ -50,6 +51,7 @@ export const useFirstOpenTask = (enabled = true) => {
       conditions: [{ field: "status_category", op: "in_", value: OPEN }],
       page: 1,
       page_size: 1,
+      slim: true,
     }),
     []
   );
@@ -66,6 +68,7 @@ export const useFinishedTaskCount = (enabled = true) => {
       include_archived: true,
       page: 1,
       page_size: 1,
+      slim: true,
     }),
     []
   );

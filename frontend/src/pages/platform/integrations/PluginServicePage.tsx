@@ -112,9 +112,13 @@ export const PluginServicePage = () => {
         data: {
           ...placement,
           mandatory: values.mandatory,
-          // The whole list, replacing the one stored; only a beta has one.
+          // The whole list, replacing the one stored; only a beta has one, or
+          // is opened to every community.
           ...(registration.availability === PluginAvailability.beta
-            ? { beta_community_ids: values.betaCommunities.map((community) => community.id) }
+            ? {
+                beta_community_ids: values.betaCommunities.map((community) => community.id),
+                beta_everywhere: values.betaEverywhere,
+              }
             : {}),
           // Only the values that were typed; a secret left alone is kept.
           ...(Object.keys(values.vendorValues).length > 0
@@ -186,7 +190,13 @@ export const PluginServicePage = () => {
     { label: t("pluginServices.factPublisher"), value: registration.publisher_name },
     {
       label: t("pluginServices.factVersion"),
-      value: registration.version ?? t("pluginServices.noListing"),
+      value:
+        registration.version ??
+        t(
+          registration.listing_uid && registration.kind === "container"
+            ? "pluginServices.noRelease"
+            : "pluginServices.noListing"
+        ),
     },
     registration.listing_uid && {
       label: t("pluginServices.factListing"),

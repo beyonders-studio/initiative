@@ -102,6 +102,28 @@
 .EditorTheme__tableCell {
   border-style: inset;
 }
+/* The caret where no text can hold one: beside a block such as a widget or
+   a table, between two of them, or before one that starts the page. Lexical
+   puts this element there; typing there opens a paragraph. */
+.EditorTheme__blockCursor {
+  display: block;
+  pointer-events: none;
+  position: absolute;
+}
+.EditorTheme__blockCursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -1px;
+  width: 1.25rem;
+  border-top: 2px solid currentColor;
+  animation: EditorTheme__caretBlink 1.1s steps(2, start) infinite;
+}
+@keyframes EditorTheme__caretBlink {
+  to {
+    visibility: hidden;
+  }
+}
 .EditorTheme__tokenComment {
   color: slategray;
 }

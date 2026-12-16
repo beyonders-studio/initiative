@@ -28,6 +28,7 @@ import {
   type LexicalNode,
 } from "lexical";
 
+import { BlockCursorExtension } from "@/ui/editor/extensions/block-cursor-extension";
 import { CalloutExtension } from "@/ui/editor/extensions/callout-extension";
 import { EmojisExtension } from "@/ui/editor/extensions/emojis-extension";
 import { ExcalidrawExtension } from "@/ui/editor/extensions/excalidraw-extension";
@@ -145,6 +146,7 @@ export function documentExtension({
       TableCellFormatExtension,
       ParagraphSpacingExtension,
       TableCommandsExtension,
+      BlockCursorExtension,
       HeadingAnchorExtension,
       DocumentListExtension,
       MarkdownShortcutsExtension,

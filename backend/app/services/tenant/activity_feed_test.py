@@ -136,7 +136,15 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
         assigned.id,
         commented.id,
     }
-    assert elsewhere.id in ids(await _feed(reading_as, b))
+    assert {
+        e.entity_id: e.verbs
+        for e in await _feed(reading_as, b)
+        if e.entity_type == "task"
+    } == {
+        assigned.id: ["created", "edited"],
+        commented.id: ["commented", "created"],
+        elsewhere.id: ["created"],
+    }
 
     await _log(session, a.guild.id, "DELETE FROM event_outbox")
     older = await create_task(session, a.project)
@@ -166,8 +174,9 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
 async def test_an_entry_names_what_changed_since_a_moment(
     session, acting_user, reading_as
 ):
-    """The log says only that completion changed. One person reopens a done
-    task and another completes it again: the reopening reads as moved.
+    """The log says only that completion changed. One person reopens two done
+    tasks and another completes them again: each reopening reads as moved.
+    What the reader changed is theirs.
 
     An entry names what people edited, its text as ``body``, and not where
     a row sits in a list. Whether the reader can edit it is asked of the item.
@@ -178,20 +187,30 @@ async def test_an_entry_names_what_changed_since_a_moment(
     finished = await create_task(
         session, a.project, status_category=TaskStatusCategory.done
     )
+    also = await create_task(
+        session, a.project, status_category=TaskStatusCategory.done
+    )
     await _log(session, a.guild.id, "DELETE FROM event_outbox")
     for who, completed in ((a.user.id, "NULL"), (b.user.id, "now()")):
-        await _log(
-            session,
-            a.guild.id,
-            f"UPDATE tasks SET completed_at = {completed} WHERE id = :task",
-            task=finished.id,
-        )
+        for done in (finished, also):
+            await _log(
+                session,
+                a.guild.id,
+                f"UPDATE tasks SET completed_at = {completed} WHERE id = :task",
+                task=done.id,
+            )
         await _by(session, a.guild.id, who)
 
-    (entry,) = await _feed(reading_as, b)
-    assert entry.verbs == ["moved"]
-    (entry,) = await _feed(reading_as, a)
-    assert entry.verbs == ["completed"]
+    def verbs(entries: list[activity_feed.FeedEntry]) -> dict[int, list[str]]:
+        return {e.entity_id: e.verbs for e in entries}
+
+    moved = {finished.id: ["moved"], also.id: ["moved"]}
+    assert verbs(await _feed(reading_as, b)) == moved
+    assert verbs(await _feed(reading_as, b, view=FeedView.yours)) == moved
+    assert verbs(await _feed(reading_as, a)) == {
+        finished.id: ["completed"],
+        also.id: ["completed"],
+    }
 
     task = await create_task(session, a.project, title="Book the hall")
     await _log(session, a.guild.id, "DELETE FROM event_outbox")

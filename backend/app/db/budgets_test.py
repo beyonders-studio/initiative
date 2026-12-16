@@ -21,9 +21,10 @@ from sqlalchemy.engine import Connection, Engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import establish_guild_access
-from app.core.tool_set import BUILTIN_TOOLS
 from app.db.authorization import GUILD_FUNCTION_SIGNATURES, READ_FUNCTIONS
+from app.db.request_context import SystemGuild
 from app.db.schema_provisioning import guild_role_name, guild_schema_name
+from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import NotificationType
 from app.models.tenant.comment import Comment, in_thread, said_on
@@ -109,6 +110,34 @@ async def test_a_communitys_policies_fit_their_memory(
     )
 
 
+async def test_each_community_keeps_its_own_plans(session: AsyncSession):
+    """A statement read in one community, then another, then the first again,
+    is prepared once for each community's role and planned once, generically,
+    for every reader there: going back to a community plans nothing."""
+    one, two = await create_guild(session), await create_guild(session)
+    await session.commit()
+    read = select(Task.id).where(Task.title == "Nobody's")
+    for guild in (one, two, one, two, one):
+        await set_rls_context(session, SystemGuild(guild_id=guild.id))
+        await session.exec(read)
+        await session.commit()
+
+    rows = await session.exec(
+        text(
+            "SELECT statement, generic_plans, custom_plans FROM pg_prepared_statements"
+            " WHERE statement LIKE '%tasks.title = $1%'"
+        )
+    )
+    plans = {
+        statement.split(" */", 1)[0].removeprefix("/* "): (generic, custom)
+        for statement, generic, custom in rows
+    }
+    assert plans == {
+        guild_role_name(one.id): (3, 0),
+        guild_role_name(two.id): (2, 0),
+    }
+
+
 async def test_the_gates_that_read_the_standing_keep_their_plans(
     session: AsyncSession,
 ):
@@ -142,15 +171,17 @@ async def test_the_gates_that_read_the_standing_keep_their_plans(
 
 
 async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
-    """Every policy passes ``(SELECT current_standing())`` and reads each
-    field as ``(SELECT standing_<field>())``, which Postgres runs once for the
-    statement. Called bare, either would run once a row."""
+    """Every gate is passed ``(SELECT current_standing())`` and every other
+    policy reads a field as ``(SELECT standing_<field>())``, which Postgres
+    runs once for the statement. Called bare, either would run once a row.
+    Projects are read through the gates, initiatives through the fields."""
     owner = await create_user(session)
     guild = await create_guild(session, creator=owner)
-    initiative = await create_initiative(session, guild, owner)
     rows = 12
     for _ in range(rows):
-        await create_project(session, initiative, owner)
+        await create_project(
+            session, await create_initiative(session, guild, owner), owner
+        )
     await session.commit()
     schema = guild_schema_name(guild.id)
 
@@ -159,7 +190,8 @@ async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
         f'SET LOCAL ROLE "{guild_role_name(guild.id)}"',
     ):
         await session.exec(text(statement))
-    await session.exec(text(f'SELECT count(*) FROM "{schema}".projects'))
+    for table in ("projects", "initiatives"):
+        await session.exec(text(f'SELECT count(*) FROM "{schema}".{table}'))
     await session.exec(text("RESET ROLE"))
     calls = dict(
         (
@@ -404,8 +436,8 @@ async def test_a_property_filter_reads_only_the_listed_rows_values(
 async def test_a_list_reads_only_its_own_rows_edges(
     acting_user, session: AsyncSession, role_session
 ):
-    """Sorting three tasks by tag, counting which carry none, or counting what
-    still blocks them reads those tasks' own edges, not every edge in the
+    """Sorting three tasks by tag, counting which carry none, or finding what
+    they wait on reads those tasks' own edges, not every edge in the
     community. Each edge read is one the edge table's policies pass on, so a
     list that read them all would cost a small list as much as the busiest
     community."""
@@ -448,10 +480,8 @@ async def test_a_list_reads_only_its_own_rows_edges(
             .where(on_small, tags_service.untagged_clause(spec, Task.id)),
         ),
         (
-            "counting blockers",
-            select(task_queries._open_blocker_count_expression(BUILTIN_TOOLS)).where(
-                on_small
-            ),
+            "finding blockers",
+            select(task_queries._blocker_kinds_expression()).where(on_small),
         ),
     ):
         sql = str(

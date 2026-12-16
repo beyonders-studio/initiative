@@ -2,10 +2,11 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Initiative plug-in API",
-    "version": "11.6.0",
+    "version": "11.7.0",
     "x-initiative-source": {
-      "version": "0.82.0",
-      "commit": "99a70d302b923cdc6c147593f69a64d3af0980f2"
+      "version": "0.84.0",
+      "release": "v0.84.0",
+      "commit": "fddbf4aea2550cee7a304ac0a2d6dc719c17ba89"
     }
   },
   "servers": [
@@ -9969,6 +9970,72 @@
         ]
       }
     },
+    "/relationships/": {
+      "post": {
+        "tags": [
+          "relationships"
+        ],
+        "summary": "Create Relationship",
+        "description": "Record one edge. 409 if it is already there.",
+        "operationId": "create_relationship",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationshipCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "relationships:write",
+        "parameters": [
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
     "/tags/": {
       "get": {
         "tags": [
@@ -12999,6 +13066,7 @@
             "anyOf": [
               {
                 "type": "string",
+                "format": "binary",
                 "contentMediaType": "application/octet-stream"
               },
               {
@@ -13032,6 +13100,7 @@
             "anyOf": [
               {
                 "type": "string",
+                "format": "binary",
                 "contentMediaType": "application/octet-stream"
               },
               {
@@ -16877,6 +16946,25 @@
         ],
         "title": "DefaultFilter",
         "description": "One condition a new statement about this dataset starts with.\n\nShaped as the builder's own condition so a client seeds its filter rows\nwith it rather than translating: what comes back is an ordinary filter,\nshown like every other and removed the same way."
+      },
+      "EndpointRef": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "EndpointRef",
+        "description": "One end of an edge: what kind of thing, and which one. The kind is a\nbuilt-in one, a person (``user``), or a kind of a tool plug-in the\ncommunity has installed."
       },
       "FieldCatalogResponse": {
         "properties": {
@@ -23188,6 +23276,215 @@
         "title": "RecurrenceStrategy",
         "description": "How a repeating task's next date is counted."
       },
+      "RelatedEnd": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "initiative_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Id"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "tool_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Id"
+          },
+          "tool_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Title"
+          },
+          "image_urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Image Urls"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "file_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Type"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "original_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Filename"
+          },
+          "smart_link_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smart Link Url"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handle"
+          },
+          "is_open": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Open"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "title",
+          "initiative_id",
+          "updated_at",
+          "tool",
+          "tool_id",
+          "tool_title",
+          "image_urls",
+          "icon",
+          "color",
+          "file_type",
+          "mime_type",
+          "original_filename",
+          "smart_link_url",
+          "handle",
+          "is_open",
+          "starts_at"
+        ],
+        "title": "RelatedEnd",
+        "description": "The far end of an edge, as the caller's side sees it.\n\nEnough to draw the thing and link to it, because a list of edges is a list of\nmixed kinds and a reader should not have to fetch each one to find out what it\nis called, what it looks like or where it lives."
+      },
       "RelationDescription": {
         "properties": {
           "name": {
@@ -23206,6 +23503,106 @@
         ],
         "title": "RelationDescription",
         "description": "Another dataset this one can be read alongside.\n\nWhat a client needs to offer a related field is the name to prefix it with\nand the dataset to read that field's own description from — the hops in\nbetween are the server's business, and a client that knew them could write\na join the server did not declare."
+      },
+      "RelationshipCreate": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/EndpointRef"
+          },
+          "relationship_type": {
+            "$ref": "#/components/schemas/RelationshipType"
+          },
+          "target": {
+            "$ref": "#/components/schemas/EndpointRef"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "relationship_type",
+          "target"
+        ],
+        "title": "RelationshipCreate",
+        "description": "Make one edge. Provenance is not here — it is the code path's to state,\nnever a request's, because it is the weight any later scoring reads."
+      },
+      "RelationshipRead": {
+        "properties": {
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-identity": "person"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_by_kind": {
+            "$ref": "#/components/schemas/ActorKind"
+          },
+          "created_by_install": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Install"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "relationship_type": {
+            "$ref": "#/components/schemas/RelationshipType"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "other": {
+            "$ref": "#/components/schemas/RelatedEnd"
+          },
+          "provenance": {
+            "type": "string",
+            "title": "Provenance"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_by",
+          "created_by_kind",
+          "created_by_install",
+          "id",
+          "relationship_type",
+          "direction",
+          "other",
+          "provenance",
+          "confidence",
+          "created_at"
+        ],
+        "title": "RelationshipRead",
+        "description": "One edge, rendered from the asking entity's side.\n\n``direction`` is which way it runs relative to the entity asked about, so a\ncaller never has to know that a symmetric edge is stored in node-id order."
       },
       "RelationshipType": {
         "type": "string",

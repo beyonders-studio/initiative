@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Initiative API reference</title>
+  <!-- Links leave the frame; Scalar handles its own. -->
+  <base target="_top">
+  <style>body { margin: 0; }</style>
+</head>
+<body>
+  <div id="reference"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.88.1/dist/browser/standalone.js"
+          integrity="sha384-/+P8jAh6vXrxoFm7hw4aezGHEyd1vRk5Q6zlQPwIkx+pM359uX7HyU9Js/ZnaqQb"
+          crossorigin="anonymous"></script>
+  <script type="module">
+    // reference/<page>/ frames this page as viewer.html?spec=<name>. All of it
+    // is drawn from that spec: a new route needs nothing here.
+    const specs = {
+      rest: {
+        file: "openapi.json",
+        description:
+          "From this release's [`openapi.json`](openapi.json). " +
+          "Each server serves its own version at `/api/v1/docs` and `/api/v1/openapi.json`. " +
+          "Auth, pagination, errors: [Using the API](../api/).",
+      },
+      plugin: {
+        file: "plugin-api.json",
+        description:
+          "Routes callable with a plug-in installation token. " +
+          "From this release's [`plugin-api.json`](plugin-api.json). " +
+          "Each server serves its own version at `/api/v1/plugin-platform/docs`. " +
+          "SDK compatibility: [plug-in API contract](../plugins/contracts/#the-plug-in-api-contract).",
+      },
+    };
+    const { file, description } = specs[new URLSearchParams(location.search).get("spec")] ?? specs.rest;
+    const spec = await (await fetch(file)).json();
+    spec.info.description = description;
+    spec.servers ??= [{ url: "/" }];
+
+    // A tag's group is where most of its routes live, by the first step of
+    // their path after /api/v1. The plug-in API is one community's throughout.
+    const groups = { c: "Community", communities: "Community", me: "Account", users: "Account", auth: "Account" };
+    const counts = {};
+    for (const [path, item] of Object.entries(spec.paths)) {
+      const group = groups[path.split("/")[3]] ?? "Server";
+      for (const operation of Object.values(item)) {
+        // The browser's session cookie, which an API caller never sends.
+        operation.parameters = operation.parameters?.filter((p) => p.in !== "cookie");
+        for (const tag of operation.tags) {
+          counts[tag] ??= {};
+          counts[tag][group] = (counts[tag][group] ?? 0) + 1;
+        }
+      }
+    }
+    const tags = Object.keys(counts).sort();
+    spec.tags = tags.map((name) => ({
+      name,
+      "x-displayName": name
+        .replaceAll("-", " ")
+        .replace("plugin", "plug-in")
+        .replace(/^ai\b|^./, (start) => start.toUpperCase()),
+    }));
+    if (file === specs.rest.file) {
+      const groupOf = (tag) => Object.entries(counts[tag]).sort((a, b) => b[1] - a[1])[0][0];
+      spec["x-tagGroups"] = ["Community", "Account", "Server"].map((name) => ({
+        name,
+        tags: tags.filter((tag) => groupOf(tag) === name),
+      }));
+    }
+
+    // The framing page's address and color scheme are this one's.
+    const page = window.parent;
+    const isDark = () => page.document.body.dataset.mdColorScheme === "slate";
+    if (page.location.hash) history.replaceState(null, "", page.location.hash);
+    window.navigation?.addEventListener("currententrychange", () => {
+      if (page.location.hash !== location.hash) page.history.replaceState(null, "", location.hash);
+    });
+    new MutationObserver(() => {
+      document.body.classList.toggle("dark-mode", isDark());
+      document.body.classList.toggle("light-mode", !isDark());
+    }).observe(page.document.body, { attributeFilter: ["data-md-color-scheme"] });
+
+    Scalar.createApiReference("#reference", {
+      content: spec,
+      baseServerURL: "https://initiative.example.com",
+      darkMode: isDark(),
+      hideDarkModeToggle: true,
+      hideModels: true,
+      // The description links the spec as released, without the changes above.
+      documentDownloadType: "none",
+      // Its stand-in for an integer with no description: "Integer numbers."
+      localization: { translations: { schema: { typeInteger: "" } } },
+      // A static page has no server to send a request to.
+      hideTestRequestButton: true,
+      // Scalar's hosted extras.
+      agent: { disabled: true },
+      hideClientButton: true,
+      showDeveloperTools: "never",
+      telemetry: false,
+    });
+  </script>
+</body>
+</html>

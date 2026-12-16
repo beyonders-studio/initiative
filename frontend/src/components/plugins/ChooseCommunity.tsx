@@ -7,9 +7,9 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 /**
- * Where a plug-in goes: each community the person runs, as a button, and a
- * way to start one, which goes straight on to it. Somebody who runs none and
- * may start none is told to ask an admin.
+ * Where a plug-in goes: each community the person runs, as a button, and,
+ * given a `startLabel`, a way to start one, which goes straight on to it.
+ * Somebody who runs none and may start none here is told to ask an admin.
  */
 export const ChooseCommunity = ({
   exclude = [],
@@ -22,8 +22,8 @@ export const ChooseCommunity = ({
   exclude?: number[];
   /** What a community's button says. */
   label: (community: string) => string;
-  /** What the button starting one says. */
-  startLabel: string;
+  /** What the button starting one says. Without it, none is started here. */
+  startLabel?: string;
   /** What somebody who runs none and may start none is told. */
   askAnAdmin: string;
   onChoose: (communityId: number) => unknown;
@@ -62,7 +62,7 @@ export const ChooseCommunity = ({
           {label(community.name)}
         </Button>
       ))}
-      {canCreateCommunities ? (
+      {startLabel && canCreateCommunities ? (
         <form
           className="space-y-2"
           onSubmit={(event) => {

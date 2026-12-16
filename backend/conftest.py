@@ -48,6 +48,7 @@ from app.db.schema_provisioning import guild_schema_name
 from app.db.session import (
     get_session,
     get_system_session,
+    name_statements_by_role,
     prepare_query_engine,
     served_guild_id,
 )
@@ -785,8 +786,13 @@ def _worker_engines() -> _WorkerEngines:
     # Postgres memory from growing with the whole run (CI's pooler does the
     # same, backend/scripts/ci/pgbouncer.ini).
     def _make(role: str) -> AsyncEngine:
-        return create_async_engine(
-            _test_url_for_role(role), echo=False, pool_pre_ping=True, pool_recycle=120
+        return name_statements_by_role(
+            create_async_engine(
+                _test_url_for_role(role),
+                echo=False,
+                pool_pre_ping=True,
+                pool_recycle=120,
+            )
         )
 
     engines = _WorkerEngines(

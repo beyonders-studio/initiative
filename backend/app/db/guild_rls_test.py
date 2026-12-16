@@ -19,7 +19,7 @@ from sqlalchemy import text
 from app.core.reactions import ReactionTarget
 from app.core.relationships import PERSON
 from app.core.tool_set import BUILTIN_TOOLS
-from app.db.guild_ddl import _QUERY_TOMBSTONES
+from app.db.guild_ddl import _QUERY_TOMBSTONES, QUERY_FLOOR
 from app.db.initiative_rls import (
     COMMENT_PARENTS,
     CONTENT_KIND_TABLES,
@@ -669,12 +669,15 @@ async def test_soft_delete_tables_keep_the_trash_out_of_reader_written_sql(engin
         async with engine.connect() as conn:
             rows = await conn.execute(
                 text(
-                    "SELECT tablename, permissive, cmd, qual FROM pg_policies "
+                    "SELECT tablename, permissive, cmd, qual, roles FROM pg_policies "
                     "WHERE schemaname = :s AND policyname = 'query_excludes_trash'"
                 ),
                 {"s": schema},
             )
-            found = {tbl: (perm, cmd, qual) for tbl, perm, cmd, qual in rows}
+            found = {
+                tbl: (perm, cmd, qual, list(roles))
+                for tbl, perm, cmd, qual, roles in rows
+            }
 
         columns = dict.fromkeys(SOFT_DELETE_TABLES, "deleted_at") | _QUERY_TOMBSTONES
         missing = sorted(set(columns) - set(found))
@@ -683,11 +686,13 @@ async def test_soft_delete_tables_keep_the_trash_out_of_reader_written_sql(engin
         )
 
         for tbl, column in sorted(columns.items()):
-            permissive, cmd, qual = found[tbl]
+            permissive, cmd, qual, roles = found[tbl]
             assert (permissive, cmd) == ("RESTRICTIVE", "SELECT"), (
                 f"{tbl}.query_excludes_trash must be RESTRICTIVE FOR SELECT, got "
                 f"{permissive} FOR {cmd}."
             )
+            # Planned for the query surface alone.
+            assert roles == [QUERY_FLOOR], (tbl, roles)
             expected = _QUERY_TRASH_QUAL.format(column=column, schema=schema)
             assert qual == expected, (
                 f"{tbl}.query_excludes_trash does not say what it must.\n"

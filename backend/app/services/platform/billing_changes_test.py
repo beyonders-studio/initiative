@@ -230,7 +230,8 @@ async def test_a_plugin_suspended_everywhere_is_told_for_each_install(
 async def test_a_beta_list_that_moves_is_told_for_each_install_it_moves(
     session: AsyncSession,
 ):
-    """Replacing a beta plug-in's list, and its leaving beta, writes
+    """Replacing a beta plug-in's list, opening it to every community or
+    holding it to its list again, and its leaving beta, writes
     ``plugin.status`` for each install whose reach moved, where nothing else
     suspends it; each brought back in is stamped as back from a suspension."""
     from app.services.marketplace import registrations
@@ -264,6 +265,10 @@ async def test_a_beta_list_that_moves_is_told_for_each_install_it_moves(
             session, registration_id, beta_community_ids=[picked, staffed]
         )
         picked_resumed = await _resumed_at(session, listing_uid)
+        for everywhere in (True, False):
+            await registrations.update_registration(
+                session, registration_id, beta_everywhere=everywhere
+            )
         await registrations.apply_listing_registration(
             session,
             registrations.ListingRegistration(
@@ -278,7 +283,7 @@ async def test_a_beta_list_that_moves_is_told_for_each_install_it_moves(
         await session.commit()
         told = await _told(session, guild_ids)
 
-    assert told == [[True, False], [False], []]
+    assert told == [[True, False, True, False], [False], []]
     assert picked_resumed[picked] is not None and picked_resumed[dropped] is None
     assert (await _resumed_at(session, listing_uid))[dropped] is not None
 

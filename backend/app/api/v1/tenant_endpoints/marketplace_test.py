@@ -16,11 +16,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from sqlmodel import select
+from sqlmodel import col, select, update
 
 from app.core.messages import MarketplaceMessages
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
+from app.models.platform.plugin_service_registration import PluginServiceRegistration
 from app.models.platform.publisher import Publisher
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.wiki import Wiki, WikiPage
@@ -398,6 +399,24 @@ async def test_a_plugin_is_offered_only_in_its_reach(client, acting_user, sessio
         )
         assert install.status_code == 404, availability
         assert install.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+
+    # Opened to every community, it is out here: one made later has it too,
+    # and none reads it as a beta.
+    _, public_id, _ = reach["beta"]
+    await session.exec(
+        update(PluginServiceRegistration)
+        .where(col(PluginServiceRegistration.public_id) == public_id)
+        .values(beta_everywhere=True)
+    )
+    await session.commit()
+    invalidate_registrations()
+    later = await acting_user(guild_role=CommunityRole.superadmin)
+    for actor in (other, later):
+        assert public_id in await _shelf(client, actor, kind="plugin")
+        opened = await client.get(
+            actor.g(f"/marketplace/listings/{public_id}"), headers=actor.headers
+        )
+        assert opened.json()["beta"] is False
 
 
 async def test_a_listings_page_carries_what_would_be_installed(

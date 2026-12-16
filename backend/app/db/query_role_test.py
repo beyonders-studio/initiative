@@ -119,6 +119,15 @@ async def test_the_query_role_reads_its_own_community_and_writes_nothing(
                 ):
                     granted.append((verb, table))
         assert not granted, granted
+        # Nor ``set_config``, which would let a statement rewrite the
+        # request's identity; its floor, ``query_base``, holds nothing.
+        assert not await conn.scalar(
+            text(
+                "SELECT has_function_privilege(:r,"
+                " 'pg_catalog.set_config(text, text, boolean)', 'EXECUTE')"
+            ),
+            {"r": role},
+        )
 
         allowed = []
         for statement in [

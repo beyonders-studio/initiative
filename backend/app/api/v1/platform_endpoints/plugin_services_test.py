@@ -40,6 +40,7 @@ from app.testing.factories import (
     create_plugin_service_registration,
     create_user,
     get_auth_headers,
+    run_release,
     set_beta_communities,
 )
 from app.testing.fake_vendor import declarative_github
@@ -467,9 +468,10 @@ async def test_patch_sets_the_operator_only_fields_and_the_browser_address(
 async def test_patch_replaces_a_beta_plugins_communities(
     client: AsyncClient, session: AsyncSession, capfd
 ):
-    """The whole list at once, recorded as who was added and who removed.
-    Refused for a plug-in that is not beta, and for a community that does not
-    exist. Every community that connects an installation holds its route, and
+    """The whole list at once, recorded as who was added and who removed, and
+    kept while the plug-in is open to every community instead. Either is
+    refused for a plug-in that is not beta, and a list for a community that
+    does not exist. Every community that connects an installation holds its route, and
     the registration has no switch to say otherwise."""
     headers = await _owner_headers(session)
     row = await _seed(session, availability="beta")
@@ -509,11 +511,17 @@ async def test_patch_replaces_a_beta_plugins_communities(
     )
     assert unknown.status_code == 400
     assert unknown.json()["detail"] == GuildMessages.COMMUNITY_NOT_FOUND
-    not_beta = await client.patch(
-        f"{BASE}{plain.id}", headers=headers, json={"beta_community_ids": []}
+    for reach in ({"beta_community_ids": []}, {"beta_everywhere": True}):
+        not_beta = await client.patch(f"{BASE}{plain.id}", headers=headers, json=reach)
+        assert not_beta.status_code == 409
+        assert not_beta.json()["detail"] == PluginServiceMessages.NOT_BETA
+    assert body["beta_everywhere"] is False
+    opened = await client.patch(
+        f"{BASE}{row.id}", headers=headers, json={"beta_everywhere": True}
     )
-    assert not_beta.status_code == 409
-    assert not_beta.json()["detail"] == PluginServiceMessages.NOT_BETA
+    assert opened.json()["beta_everywhere"] is True
+    [record] = emitted(capfd, AuditEventType.PLUGIN_SERVICE_UPDATED)
+    assert record["detail"]["changed"] == ["beta_everywhere"]
     listed = await _listed(client, headers, row.id)
     assert [community["id"] for community in listed["beta_communities"]] == [
         added.id,
@@ -1031,7 +1039,8 @@ async def test_a_github_setup_that_does_not_finish_writes_nothing(
 
 async def _republish(session: AsyncSession, **setup_values: str) -> None:
     """A newer version of the listing, whose setup writes ``setup_values``
-    and whose vendor block declares only the fields it names."""
+    and whose vendor block declares only the fields it names, rolled out to
+    its service."""
     definition = copy.deepcopy(GITHUB_DEFINITION)
     vendor = definition["vendor"]
     vendor["fields"] = [f for f in vendor["fields"] if f["key"] in setup_values]
@@ -1044,6 +1053,7 @@ async def _republish(session: AsyncSession, **setup_values: str) -> None:
         version="1.1.0",
         definition=definition,
     )
+    await run_release(session, "acme.widgets", "1.1.0")
 
 
 async def test_a_setup_writes_by_the_mapping_it_started_with(

@@ -55,3 +55,8 @@ export const desktopInstallerUrl = (version: string, os: DesktopOs): string =>
  *  its releases. The same link the install guide carries. */
 export const OBTAINIUM_URL =
   "https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2Fbeyonders-studio%2Finitiative";
+
+/** The public demo: each visitor gets a copy of an example community of their
+ *  own to try things in, deleted a day later. */
+export const DEMO_URL =
+  "https://demo-plugins.initiativetasks.com/try?community=sunrise-bakery&role=admin";

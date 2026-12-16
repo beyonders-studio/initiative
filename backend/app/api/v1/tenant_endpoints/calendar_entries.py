@@ -223,6 +223,14 @@ async def list_my_calendar_entries(
     tz: str | None = Query(default=None),
     include_events: bool = Query(default=True),
     include_tasks: bool = Query(default=True),
+    slim: bool = Query(
+        default=False,
+        description=(
+            "Events and tasks without their tags and properties, and tasks "
+            "without their assignees, counts, progress and parent, as "
+            "GET /me/tasks reads them slim"
+        ),
+    ),
 ) -> CalendarEntriesResponse:
     """Cross-guild events + assigned-task markers for the My Calendar page.
 
@@ -241,6 +249,7 @@ async def list_my_calendar_entries(
         conditions=conditions,
         include_events=include_events,
         include_tasks=include_tasks,
+        slim=slim,
     )
 
     tasks_out, task_occurrences = [], []

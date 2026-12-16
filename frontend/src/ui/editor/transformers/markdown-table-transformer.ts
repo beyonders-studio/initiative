@@ -19,11 +19,20 @@ import {
   $isTableRowNode,
   TableCellHeaderStates,
   TableCellNode,
+  type TableMapType,
   TableNode,
   TableRowNode,
 } from "@lexical/table";
-import { $isParagraphNode, $isTextNode, type LexicalNode } from "lexical";
+import {
+  $isElementNode,
+  $isParagraphNode,
+  $isTextNode,
+  type ElementFormatType,
+  type LexicalNode,
+} from "lexical";
 
+import type { CellAlign } from "@/ui/cell-format";
+import { $getCellStyle, $setCellStyle } from "@/ui/editor/extensions/table-cell-format-extension";
 // import { EMOJI } from "@/ui/editor/transformers/markdown-emoji-transformer"
 import { HR } from "@/ui/editor/transformers/markdown-hr-transformer";
 import { IMAGE } from "@/ui/editor/transformers/markdown-image-transformer";
@@ -68,8 +77,51 @@ const parseRow = (textContent: string): ParsedCell[] | null => {
 
 const gridWidth = (cells: ParsedCell[]) => cells.reduce((sum, cell) => sum + cell.colSpan, 0);
 
+/** A block's own alignment, as a column's would be; justified text has no
+ *  column mark. */
+const ALIGNED: Partial<Record<ElementFormatType, string>> = {
+  left: "left",
+  start: "left",
+  center: "center",
+  right: "right",
+  end: "right",
+  justify: "justify",
+};
+const MARKS: Record<string, string> = { center: ":---:", right: "---:" };
+
+/** The line under a table's header: a column takes the alignment every
+ *  paragraph with words in its cells below the header has, its own or else
+ *  its cell's, as GFM aligns a column and never a cell. */
+function $divider(map: TableMapType, width: number): string {
+  const found = Array.from({ length: width }, () => new Set<string>());
+  map.forEach((line, row) => {
+    line.forEach(({ cell, startRow, startColumn }, column) => {
+      if (startRow !== row || startColumn !== column) return;
+      if (cell.hasHeaderState(TableCellHeaderStates.ROW)) return;
+      const own = $getCellStyle(cell).align ?? "left";
+      for (const block of cell.getChildren()) {
+        if ($isElementNode(block) && block.getTextContent().trim()) {
+          found[column].add(ALIGNED[block.getFormatType()] ?? own);
+        }
+      }
+    });
+  });
+  const marks = found.map((aligns) => (aligns.size === 1 && MARKS[[...aligns][0]]) || "---");
+  return `| ${marks.join(" | ")} |`;
+}
+
+/** Each column's alignment a divider line marks: `:---:` centered, `---:`
+ *  right; left is every cell's own. */
+const parseDivider = (line: string): (CellAlign | undefined)[] =>
+  line
+    .split("|")
+    .slice(1, -1)
+    .map((mark) => mark.trim())
+    .map((mark) => (mark.endsWith(":") ? (mark.startsWith(":") ? "center" : "right") : undefined));
+
 /** Append parsed rows to a table, reaching `^^` cells up into the row above
- * and padding a short row out to the table's width. */
+ * and padding a short row out to the table's width. A new cell takes the
+ * alignment of the one above it, which a header row has from the divider. */
 function $appendRows(
   table: TableNode,
   rows: ParsedCell[][],
@@ -89,6 +141,10 @@ function $appendRows(
         const created = $createTableCell(cell.up ? "" : cell.text, cellTransformers);
         if (cell.colSpan > 1) {
           created.setColSpan(cell.colSpan);
+        }
+        const align = above?.[column] && $getCellStyle(above[column].cell).align;
+        if (align) {
+          $setCellStyle(created, { align });
         }
         row.append(created);
       }
@@ -158,7 +214,7 @@ export const createTableTransformer = (inline: readonly Transformer[]): ElementT
         }
         output.push(`${parts.join("")}|`);
         if (isHeaderRow) {
-          output.push(`| ${Array.from({ length: width }, () => "---").join(" | ")} |`);
+          output.push($divider(map, width));
         }
       });
 
@@ -185,6 +241,16 @@ export const createTableTransformer = (inline: readonly Transformer[]): ElementT
             return;
           }
           cell.setHeaderStyles(TableCellHeaderStates.ROW, TableCellHeaderStates.ROW);
+        });
+
+        // And each column's alignment, which the rows below take from them.
+        const aligns = parseDivider(match[0]);
+        const [map] = $computeTableMapSkipCellCheck(table, null, null);
+        map[map.length - 1]?.forEach(({ cell, startColumn }, column) => {
+          const align = aligns[column];
+          if (startColumn === column && align) {
+            $setCellStyle(cell, { align });
+          }
         });
 
         // Remove line

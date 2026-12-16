@@ -12,8 +12,9 @@ splits the same way, whatever published its listing:
 * **Deployment facts** come from the operator, through ``PLUGIN_SERVICES_CONFIG``
   or the settings form: where the plug-in runs, the public keys its container signs
   with, its vendor values, the mandatory flag and the origins. Suspending it
-  everywhere is the owner's alone (``suspended_at``), and so is the list of
-  communities a beta plug-in reaches (``plugin_beta_communities``).
+  everywhere is the owner's alone (``suspended_at``), and so is whom a beta
+  plug-in reaches: a list of communities (``plugin_beta_communities``), or
+  every one (``beta_everywhere``).
 
 A registration holds no secret beyond its vendor values. Every call the plug-in
 makes to Initiative is a JWT it signs with a key published here (``jwks``, or
@@ -36,7 +37,8 @@ Some columns exist only because of that split:
   (``suspended_at``) still outranks it.
 * ``availability`` — which communities the plug-in reaches, as its manifest
   declares (:class:`PluginAvailability`): every one; for ``beta``, the communities
-  the owner picks (:class:`PluginBetaCommunity`); for ``operations``, the
+  the owner picks (:class:`PluginBetaCommunity`), or every one once they open
+  it to all (``beta_everywhere``); for ``operations``, the
   deployment's operations community (``app_settings.operations_guild_id``),
   and none while none is named. Out of reach, it is suspended: offered
   nowhere, installed by the mandatory sweep nowhere, and live nowhere.
@@ -76,7 +78,7 @@ boot reconciliation from ``PLUGIN_SERVICES_CONFIG``, and by listing applies.
 from collections.abc import Collection
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import ConfigDict
 from sqlalchemy import (
@@ -89,12 +91,14 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    case,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
 from app.core.encryption import FERNET_SALT, SALT_PLUGIN_VENDOR
+from app.models.platform.marketplace import MarketplaceListing
 from app.models.platform.plugin_install import PluginInstallStatus
 
 __all__ = [
@@ -111,6 +115,7 @@ __all__ = [
     "in_reach_sql",
     "reach",
     "registration_live_sql",
+    "served_version_id",
 ]
 
 #: The widest ``public_id`` a registration may carry. A plug-in id longer than
@@ -140,7 +145,7 @@ class PluginAvailability(str, Enum):
 
     #: Every community.
     none = "none"
-    #: The communities the owner picks, none until they do.
+    #: The communities the owner picks, none until they do, or every one.
     beta = "beta"
     #: The deployment's operations community.
     operations = "operations"
@@ -150,16 +155,17 @@ def reach(
     availability: str,
     *,
     operations_guild_id: int | None,
-    beta: Collection[int],
+    beta: Collection[int] | None,
 ) -> frozenset[int] | None:
     """The communities a plug-in of ``availability`` reaches, ``None`` for
     every one: the operations community ``operations_guild_id`` names, or the
-    owner's ``beta`` list. The Python spelling of the reach clause in
+    owner's ``beta`` list (``None``, opened to every one). The Python spelling
+    of the reach clause in
     :func:`registration_live_sql`."""
     if availability == PluginAvailability.operations.value:
         return frozenset(() if operations_guild_id is None else (operations_guild_id,))
     if availability == PluginAvailability.beta.value:
-        return frozenset(beta)
+        return None if beta is None else frozenset(beta)
     return None
 
 
@@ -194,9 +200,10 @@ def in_reach_sql(registration: str, community: str) -> str:
         f" AND {community} = (SELECT s.operations_guild_id"
         " FROM public.app_settings s WHERE s.id = 1))"
         f" OR ({registration}.availability = '{PluginAvailability.beta.value}'"
-        " AND EXISTS (SELECT 1 FROM public.plugin_beta_communities b"
+        f" AND ({registration}.beta_everywhere"
+        " OR EXISTS (SELECT 1 FROM public.plugin_beta_communities b"
         f" WHERE b.listing_uid = {registration}.listing_uid"
-        f" AND b.community_id = {community})))"
+        f" AND b.community_id = {community}))))"
     )
 
 
@@ -216,9 +223,10 @@ def registration_live_sql(
     limited to.
 
     Not suspended, its publisher enabled, and every required vendor value set; and
-    for a container, a location and a key set to verify against (a pasted set
-    with at least one key, or a key set address). ``-> 0`` reads the first key
-    and is null for an empty or absent set.
+    for a container, a location, a key set to verify against (a pasted set
+    with at least one key, or a key set address), and a release it runs that
+    this deployment holds and can run (``running_version_id``). ``-> 0`` reads
+    the first key and is null for an empty or absent set.
 
     A container's registration lacks both until the operator gives them: its
     listing names the plug-in, and the operator says where it runs and which keys
@@ -245,6 +253,7 @@ def registration_live_sql(
         f" AND ({registration}.kind IN ('{RegistrationKind.DECLARATIVE}',"
         f" '{RegistrationKind.TOOL}')"
         f" OR ({registration}.base_url IS NOT NULL"
+        f" AND {registration}.running_version_id IS NOT NULL"
         f" AND ({registration}.jwks_uri IS NOT NULL"
         f" OR {registration}.jwks -> 'keys' -> 0 IS NOT NULL))){reach})"
     )
@@ -293,6 +302,24 @@ class PluginServiceRegistration(SQLModel, table=True):
     base_url: str | None = Field(
         default=None, sa_column=Column(String(1000), nullable=True)
     )
+    # The release the service last said it is, in the document it serves at
+    # ``/.well-known/initiative-plugin.json`` on ``base_url``
+    # (``app.services.marketplace.running_versions``). NULL until it says one,
+    # and again when ``base_url`` moves.
+    running_version: str | None = Field(
+        default=None, sa_column=Column(String(32), nullable=True)
+    )
+    # That release among its listing's versions, while this deployment holds it
+    # and can run it. A container is live only while it is set, and is held to
+    # this version's manifest, never a newer one its listing has published.
+    running_version_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("marketplace_listing_versions.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
     # Base of the service's browser surface: the iframe a page opens in and the
     # page a member is sent to for an interactive connection. Unset means the
     # plug-in answers both surfaces at one address, which is the ordinary case and
@@ -335,6 +362,13 @@ class PluginServiceRegistration(SQLModel, table=True):
     availability: str = Field(
         default=PluginAvailability.none.value,
         sa_column=Column(Text, nullable=False, server_default="none"),
+    )
+    # The owner opened it, while it is beta, to every community, those made
+    # later included, in place of the ones on its list. Goes with the list
+    # when a release leaves beta.
+    beta_everywhere: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
     )
     # The community connections connected once for every community, by
     # connection id (``app.services.marketplace.platform_connections``).
@@ -411,6 +445,21 @@ class PluginServiceRegistration(SQLModel, table=True):
     )
 
 
+def served_version_id() -> Any:
+    """The version of a listing that a registration speaking for it is held
+    to, as SQL over ``MarketplaceListing`` and that ``PluginServiceRegistration``
+    (outer-joined on its ``listing_uid``): for a container, the release its
+    service runs, and none while it runs none this deployment holds; otherwise
+    the listing's latest, as it is with no registration at all."""
+    return case(
+        (
+            PluginServiceRegistration.kind == RegistrationKind.CONTAINER,
+            PluginServiceRegistration.running_version_id,
+        ),
+        else_=MarketplaceListing.latest_version_id,
+    )
+
+
 class BrowserAddressed(Protocol):
     """Anything carrying a registration's two addresses.
 
@@ -435,8 +484,9 @@ class PluginBetaCommunity(SQLModel, table=True):
     """A community the owner picked for a beta plug-in, by its listing.
 
     The list is the whole reach of a plug-in whose ``availability`` is
-    ``beta``, and goes when it stops being: the apply that moves it off
-    ``beta`` deletes its listing's rows.
+    ``beta`` until the owner opens it to every community
+    (``beta_everywhere``), and goes when it stops being: the apply that moves
+    it off ``beta`` deletes its listing's rows.
     """
 
     __tablename__ = "plugin_beta_communities"

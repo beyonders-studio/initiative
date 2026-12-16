@@ -1,8 +1,8 @@
 /**
  * The frame every front-door page sits in: a header that is always there,
  * with the same few places in it (Download, Pricing where plans are sold,
- * Suggestions on Initiative Cloud, the docs, signing in and up), and a footer that
- * lists the rest.
+ * Suggestions and the demo on Initiative Cloud, the docs, signing in and up),
+ * and a footer that lists the rest.
  *
  * On a phone the places fold into a menu under the header, and signing up
  * stays beside it as the one button.
@@ -16,10 +16,8 @@ import { useTranslation } from "react-i18next";
 import { LogoIcon } from "@/components/icons/LogoIcon";
 import { ModeToggle } from "@/components/navigation/ModeToggle";
 import { useLegalIndex } from "@/hooks/useLegalDocuments";
-import { useServer } from "@/hooks/useServer";
-import { isCloudOrigin } from "@/lib/cloud";
 import { reopenConsent } from "@/lib/consent";
-import { DOCS_URL, docsUrl, REPO_URL } from "@/lib/links";
+import { DEMO_URL, DOCS_URL, docsUrl, REPO_URL } from "@/lib/links";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/lib/utils";
 
@@ -33,8 +31,7 @@ const navLink =
 
 const Header = ({ current }: { current?: Place }) => {
   const { t } = useTranslation("landing");
-  const { registrationOpen, showsPricing } = useFrontDoor();
-  const onCloud = isCloudOrigin(useServer().getServerOrigin());
+  const { registrationOpen, showsPricing, onCloud, offersDemo } = useFrontDoor();
   const [open, setOpen] = useState(false);
   const here = useLocation({ select: (location) => location.href });
   // Signing in from one of the header's places comes back to it. The front
@@ -72,6 +69,11 @@ const Header = ({ current }: { current?: Place }) => {
                 {place.label}
               </Link>
             ))}
+            {offersDemo ? (
+              <a href={DEMO_URL} className={navLink}>
+                {t("nav.demo")}
+              </a>
+            ) : null}
             <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" className={navLink}>
               {t("nav.docs")}
             </a>
@@ -124,6 +126,15 @@ const Header = ({ current }: { current?: Place }) => {
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </Link>
           ))}
+          {offersDemo ? (
+            <a
+              href={DEMO_URL}
+              className="flex min-h-14 items-center justify-between border-b font-semibold text-lg"
+            >
+              {t("nav.demo")}
+              <ArrowRight className="h-5 w-5" aria-hidden="true" />
+            </a>
+          ) : null}
           <a
             href={DOCS_URL}
             target="_blank"

@@ -134,12 +134,20 @@ class RegistrationSnapshot:
     #: Initiative makes this plug-in's calls itself, from its manifest; it has no
     #: location and no keys.
     declarative: bool = False
+    #: Initiative calls this plug-in's service, which runs a release of its own.
+    container: bool = False
+    #: The version of its listing the service runs, while this deployment holds
+    #: it and can run it (``running_version_id``); what an install of a
+    #: container is pinned to.
+    running_version_id: int | None = None
     #: Which communities it reaches (:class:`PluginAvailability`).
     availability: str = PluginAvailability.none.value
     #: The deployment's operations community when the snapshot was loaded.
     operations_guild_id: int | None = None
     #: The communities the owner picked, for a beta plug-in.
     beta_communities: frozenset[int] = frozenset()
+    #: The owner opened a beta plug-in to every community instead.
+    beta_everywhere: bool = False
     #: The state of each install of its listing that is not plain active, by
     #: community: its status, or ``suspended`` where staff suspended it.
     install_states: Mapping[int, PluginState] = MappingProxyType({})
@@ -159,7 +167,7 @@ class RegistrationSnapshot:
         return reach(
             self.availability,
             operations_guild_id=self.operations_guild_id,
-            beta=self.beta_communities,
+            beta=None if self.beta_everywhere else self.beta_communities,
         )
 
     def suspends(self, guild_id: int | None) -> bool:
@@ -361,9 +369,12 @@ async def load_registrations(*, force: bool = False) -> dict[str, RegistrationSn
             scope_ceiling=tuple(sorted(row.scope_ceiling or [])),
             jwks_uri=row.jwks_uri,
             declarative=row.kind == RegistrationKind.DECLARATIVE,
+            container=row.kind == RegistrationKind.CONTAINER,
+            running_version_id=row.running_version_id,
             availability=row.availability,
             operations_guild_id=operations_guild_id,
             beta_communities=frozenset(beta.get(row.listing_uid or "", ())),
+            beta_everywhere=row.beta_everywhere,
             install_states=MappingProxyType(states.get(row.listing_uid or "", {})),
             platform_connections=held_connections(row.platform_connections),
         )
@@ -431,6 +442,16 @@ def service_public_id(
         return None
     public_id = service.get("public_id")
     return public_id if isinstance(public_id, str) and public_id else None
+
+
+async def betas_open_everywhere() -> frozenset[str]:
+    """The listings of the beta plug-ins the owner opened to every community
+    here, by uid."""
+    return frozenset(
+        snapshot.listing_uid
+        for snapshot in (await load_registrations()).values()
+        if snapshot.beta_everywhere and snapshot.listing_uid
+    )
 
 
 async def registration_for_definition(

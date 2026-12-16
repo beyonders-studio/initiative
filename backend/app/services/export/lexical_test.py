@@ -635,7 +635,17 @@ def test_markdown_takes_its_header_row_from_the_table():
         content = render_markdown({"title": "", "blocks": blocks}, lambda key: b"")[0]
         return content.decode().strip().splitlines()
 
-    assert lines(FORMATTED) == ["| Name | Amount |", "| --- | --- |", "| Tea | 3 |"]
+    # A column whose cells below the header are aligned alike keeps it, by
+    # the paragraphs that hold words: one left empty under them is no say.
+    assert lines(FORMATTED) == ["| Name | Amount |", "| :---: | --- |", "| Tea | 3 |"]
+    right = {"type": "paragraph", "format": "right", "children": [_text("4")]}
+    trailing = {**_cell(""), "children": [right, {"type": "paragraph", "children": []}]}
+    ragged = _state([{"type": "table", "children": [_row(trailing), _row(_cell("5"))]}])
+    assert lines(ragged)[1] == "| --- |"
+    ragged["root"]["children"][0]["children"][1] = _row(
+        {**_cell(""), "children": [right]}
+    )
+    assert lines(ragged)[1] == "| ---: |"
     plain = _state(
         [
             {
@@ -747,21 +757,29 @@ def test_a_chosen_font_reaches_word():
     assert runs["Body"] == "Verdana"
 
 
-def test_a_paragraphs_spacing_reaches_word():
+def test_a_paragraphs_spacing_and_alignment_reach_word():
     """A paragraph's line spacing and space before and after, kept as node
-    state, reach Word as a multiple and in points; a value no page could
-    hold is left out, and the paragraph keeps its style's."""
+    state, reach Word as a multiple and in points, and its alignment as
+    Word's; a value no page could hold is left out, and the paragraph keeps
+    its style's."""
     import docx
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
 
     spaced = {"lineSpacing": 1.5, "spaceBefore": 16, "spaceAfter": 0}
     state = _state(
         [
-            {"type": "paragraph", "children": [_text("Spaced")], "$": spaced},
+            {
+                "type": "paragraph",
+                "children": [_text("Spaced")],
+                "$": spaced,
+                "format": "center",
+            },
             {
                 "type": "heading",
                 "tag": "h2",
                 "children": [_text("Heading")],
                 "$": {"spaceAfter": 32},
+                "format": "justify",
             },
             {
                 "type": "list",
@@ -778,6 +796,7 @@ def test_a_paragraphs_spacing_reaches_word():
                 "type": "paragraph",
                 "children": [_text("Odd")],
                 "$": {"lineSpacing": "2", "spaceBefore": -4, "spaceAfter": True},
+                "format": "middle",
             },
             {
                 "type": "paragraph",
@@ -787,6 +806,7 @@ def test_a_paragraphs_spacing_reaches_word():
                     _text("Below"),
                 ],
                 "$": spaced,
+                "format": "right",
             },
             {
                 "type": "table",
@@ -803,6 +823,7 @@ def test_a_paragraphs_spacing_reaches_word():
                                         "type": "paragraph",
                                         "children": [_text("Two")],
                                         "$": {"spaceBefore": 8},
+                                        "format": "end",
                                     },
                                 ],
                             }
@@ -814,17 +835,21 @@ def test_a_paragraphs_spacing_reaches_word():
     )
     blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
     assert blocks[0]["spacing"] == {"line": 1.5, "before": 16, "after": 0}
+    assert blocks[0]["align"] == "center"
     assert blocks[2]["items"][0]["spacing"] == {"line": 2}
-    assert "spacing" not in blocks[3]
-    # An image splits a paragraph: each piece keeps its line spacing, the
-    # first its space before and the last its space after.
+    assert "spacing" not in blocks[3] and "align" not in blocks[3]
+    # An image splits a paragraph: each piece keeps its line spacing and its
+    # alignment, the first its space before and the last its space after.
     above, _, below = blocks[4:7]
     assert above["spacing"] == {"line": 1.5, "before": 16}
     assert below["spacing"] == {"line": 1.5, "after": 0}
+    assert above["align"] == below["align"] == "right"
     # A table cell's paragraphs keep theirs, the empty one before its words
     # part of its first.
     table = blocks[7]
-    assert table["cell_spacing"] == [[[{}, {"before": 8}]]]
+    assert table["cell_paragraphs"] == [
+        [[{}, {"spacing": {"before": 8}, "align": "right"}]]
+    ]
     assert [r["text"] for r in table["rows"][0][0]] == ["One", "\n", "Two"]
 
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
@@ -842,6 +867,12 @@ def test_a_paragraphs_spacing_reaches_word():
     assert formats["Item"].line_spacing == 2
     assert formats["Odd"].line_spacing is None
     assert formats["Odd"].space_before is None
+    assert formats["Spaced"].alignment == WD_ALIGN_PARAGRAPH.CENTER
+    assert formats["Heading"].alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
+    assert formats["Below"].alignment == WD_ALIGN_PARAGRAPH.RIGHT
+    assert formats["Two"].alignment == WD_ALIGN_PARAGRAPH.RIGHT
+    assert formats["One"].alignment is None
+    assert formats["Odd"].alignment is None
 
 
 def test_a_presets_color_reaches_word_as_its_hex():

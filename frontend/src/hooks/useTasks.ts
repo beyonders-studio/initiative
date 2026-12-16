@@ -49,7 +49,7 @@ import {
   updateTask,
   useReadTask,
 } from "@/api/generated/tasks/tasks";
-import { invalidate, q } from "@/api/query-keys";
+import { invalidate, invalidateWrite, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
 import { useAuth } from "@/hooks/useAuth";
@@ -107,6 +107,14 @@ export const useTasks = (params: ListTasksParams, options?: QueryOpts<TaskListRe
 };
 
 // ── Task Mutations ──────────────────────────────────────────────────────────
+
+/** Whether a change moves a task to another board column. */
+const movesColumn = (data: TaskUpdate) =>
+  data.task_status_id != null || data.status_category != null;
+
+/** The task reads a change makes stale: how full the columns are only where
+ *  it moves the task between them. */
+const taskListsFor = (data: TaskUpdate) => (movesColumn(data) ? q.allTasks() : q.taskLists());
 
 export const useCreateTask = (options?: MutationOpts<TaskRead, Parameters<typeof createTask>[1]>) =>
   useCommunityMutation<TaskRead, Parameters<typeof createTask>[1]>(
@@ -205,7 +213,8 @@ export const useUpdateTask = (
     {
       mutationFn: ({ taskId, data, params }) =>
         updateTask(communityId, taskId, withZone(data), params),
-      invalidate: (_updated, { taskId }) => invalidate(q.allTasks(), q.task(taskId)),
+      invalidate: (_updated, { taskId, data }) =>
+        invalidateWrite(taskListsFor(data), q.task(taskId)),
       errorKey,
     },
     {
@@ -267,7 +276,8 @@ export const TASK_SAVES: FieldSaveKind<TaskRead, TaskUpdate> = {
   readKey: (communityId, id) => getReadTaskQueryKey(communityId, id),
   patch: (communityId, id, patch) => updateTask(communityId, id, withZone(patch)),
   properties: ContentKind.task,
-  lists: (edit) => ("patch" in edit ? q.allTasks() : q.propertyHolder(ContentKind.task)),
+  lists: (edit) =>
+    "patch" in edit ? taskListsFor(edit.patch) : q.propertyHolder(ContentKind.task),
   itself: (id) => q.task(id),
 };
 
@@ -419,10 +429,10 @@ export const useUpdateTaskInCommunity = (
       mutationFn: ({ communityId, taskId, data }) =>
         updateTask(communityId, taskId, withZone(data)),
       invalidate: (_updated, vars) => {
-        void invalidate(q.allTasks(), q.task(vars.taskId));
+        invalidateWrite(q.taskLists(), q.task(vars.taskId));
         // The task's community needn't be the active one, which `invalidate`
         // keeps to, and how full its columns are changes with its status.
-        if (vars.data.task_status_id != null || vars.data.status_category != null) {
+        if (movesColumn(vars.data)) {
           void queryClient.invalidateQueries({
             queryKey: getListColumnLimitsQueryKey(vars.communityId),
           });
@@ -474,8 +484,8 @@ export const useMoveTaskToGroup = () =>
     // A new parent is a link, which the Gantt and a task's links read.
     invalidate: (_data, { taskId, move }) =>
       "patch" in move && "parent_task_id" in move.patch
-        ? invalidate(q.allTasks(), q.task(taskId), q.relationships())
-        : invalidate(q.allTasks(), q.task(taskId)),
+        ? invalidateWrite(q.taskLists(), q.task(taskId), q.relationships())
+        : invalidateWrite(q.taskLists(), q.task(taskId)),
     errorKey: "projects:table.moveError",
   });
 
@@ -498,7 +508,7 @@ export const useSkipTask = (options?: MutationOpts<TaskRead, number>) =>
   useCommunityMutation<TaskRead, number>(
     {
       mutationFn: (communityId, taskId) => skipTask(communityId, taskId),
-      invalidate: (_data, taskId) => invalidate(q.allTasks(), q.task(taskId)),
+      invalidate: (_data, taskId) => invalidateWrite(q.allTasks(), q.task(taskId)),
       errorKey: "tasks:edit.skipError",
     },
     options
@@ -566,7 +576,7 @@ export const useReorderTasks = (options?: MutationOpts<TaskRead[], TaskReorderRe
     {
       mutationFn: (payload) =>
         reorderTasks(communityId, payload as Parameters<typeof reorderTasks>[1]),
-      invalidate: () => invalidate(q.allTasks()),
+      invalidate: () => invalidateWrite(q.allTasks()),
       errorKey: "tasks:errors.reorder",
     },
     {
@@ -661,7 +671,7 @@ export const useToggleChecklistItem = (
           done,
         }),
       invalidate: (_data, { taskId }) => {
-        void invalidate(q.task(taskId), q.allTasks());
+        invalidateWrite(q.task(taskId), q.taskLists());
       },
       errorKey: "tasks:checklist.updateError",
     },

@@ -238,6 +238,15 @@ def _person_values(
     }
 
 
+def _check_query(shape: Member | ContentGrantee) -> None:
+    """The query flag routes only as the query role: the policies that keep a
+    reader's own statement to what it should count name that role alone."""
+    if shape.seat and shape.query:
+        raise ContextShapeError(
+            "the query surface runs as the query role, not the seat"
+        )
+
+
 @dataclass(frozen=True)
 class Member:
     """A member of the community, routed by the establishment seam.
@@ -273,6 +282,7 @@ class Member:
             )
         if self.standing.routes_as_guest and (self.seat or self.query):
             raise ContextShapeError("a guest holds no seat and no query surface")
+        _check_query(self)
 
     def route(self) -> Route:
         from app.db.schema_provisioning import GuildRoleKind
@@ -327,6 +337,7 @@ class ContentGrantee:
 
     def __post_init__(self) -> None:
         _check_tier(self.tier)
+        _check_query(self)
 
     def route(self) -> Route:
         from app.db.schema_provisioning import GuildRoleKind

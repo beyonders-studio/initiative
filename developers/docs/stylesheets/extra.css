@@ -1,11 +1,23 @@
-/* The API reference pages frame Swagger UI (reference/swagger.html), so its
-   styles and the theme's stay apart. */
+/* The API reference pages frame Scalar (reference/viewer.html), so its styles
+   and the theme's stay apart. It fills the window under the header and tabs. */
+body:has(.api-reference) {
+  height: 100dvh;
+
+  .md-main {
+    position: relative;
+    overflow: clip;
+  }
+
+  .md-footer,
+  .md-path {
+    display: none;
+  }
+}
+
 .md-typeset .api-reference {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: calc(100vh - 14rem);
-  min-height: 30rem;
+  height: 100%;
   border: 0;
-  border-radius: 0.2rem;
-  background: #fff;
 }

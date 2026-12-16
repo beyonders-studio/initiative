@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.1] - 2026-12-16
+
+### Fixed
+
+- **A store's events all arrive.** When a service sends several webhooks about one change, such as Shopify's order placed and order paid, Initiative keeps every one, not only the first.
+- **Plug-ins open in the Android app.** Update the app to open plug-in pages such as Hoard, which 0.84.0 answered with "This plug-in could not be opened".
+- **The desktop app stays on screen.** Its window no longer runs out of memory and turns white after reconnecting to the server. If its page ever stops, it reloads by itself and notes the reason in `page-gone.log` in the app's data folder.
+- **Efficiency fixes.** Opening Initiative, boards, task lists, **My Tasks**, Home, **My Stats**, the calendar, pinned tools and **Activity** all take less time, and the server does less work for each page.
+- **Files keep alignment and cell formatting.** PDF and Word exports keep centered, right-aligned and justified text, in table cells too, and Markdown tables keep their columns' alignment both ways. A document made from a Word or OpenDocument file also keeps its cells' fill, borders and vertical alignment.
+- **Room to write between widgets.** Click the space between two widgets or tables, or click a widget and press **Enter**, to start a line there (#3871).
+- **Table text sits at the top of its cell.** In documents, wiki pages and posts, a table cell's words start at its top unless you pick middle or bottom, as in Word and every export (#3871).
+- **Backlog trend across communities.** With all your communities shown, **My Stats** calls your backlog growing or shrinking from this week's tasks, as it does for one community.
+- **Connecting a store says what happened.** Connect a community to a service, such as a Shopify store, and Initiative says the connection is saved, not that your own account is linked.
+
 ## [0.84.0] - 2026-12-11
 
 ### Added
@@ -34,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A plug-in is held to the release it runs.** **Plug-in services** shows the release each plug-in's service runs, and **Update to** the newer one its listing has published until the service runs it. Communities are offered only the release that runs, and a plug-in whose service doesn't say which release it is, or runs one this server doesn't hold, isn't live. **Plug-in developers:** a plug-in names its release in `/.well-known/initiative-plugin.json` from plug-in SDK 11.7; a plug-in built with an earlier SDK stops until it is rebuilt.
 - **The Android app needs Android 8.0 or later.** A phone on Android 7 can't install this version or any after it.
 - **Sign-ins last 30 days.** Unless the server sets its own **Session length**, every browser, app and AI assistant asks you to sign in again after 30 days however much it's used, and an assistant also when the browser sign-in that connected it ends. Sessions open at the upgrade get 30 days from then. **Server operators:** set another length under **Settings › Platform › Security**.
 - **Prove it's you, any way you sign in.** Changing your password, addresses, passkeys or two-factor authentication, or deleting your account or a community, opens **Prove it's you** instead of a password field. It takes a passkey, your password, an authenticator or emailed code, or your work or school account, in the browser and the apps.

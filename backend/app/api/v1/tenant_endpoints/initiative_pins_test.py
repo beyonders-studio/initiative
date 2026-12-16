@@ -4,23 +4,33 @@ Covers ``GET /initiatives/pins``, pinning and unpinning one tool, setting what
 is pinned, each initiative's auto-pin, the project API's ``pinned``, which the
 pins now back, and each reader's own order of a tool (``POST
 /tools/{tool}/reorder``), which their pins follow. What a reader is shown is
-what they can open: a pin is read through the tool it names.
+what they can open: a pin is read through the tool it names, and says whether
+the reader may change it.
 """
 
+from datetime import UTC, datetime
+
 from httpx2 import AsyncClient
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import InitiativeMessages
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
+from app.models.platform.plugin_install import PluginInstall, PluginInstallStatus
 from app.models.tenant.initiative_pin import InitiativePin
 from app.models.tenant.project import Project
+from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.testing import (
+    COUNTERS_UID,
+    add_counter,
+    create_access_grant,
     create_initiative,
     create_project,
     create_resource_grant,
     create_wiki,
+    install_tool_plugin,
     route_session_to_guild,
 )
 
@@ -259,3 +269,83 @@ async def test_each_reader_keeps_their_own_order_of_a_tool_and_its_pins(
 
     unread = [tool for tool in READER_ORDERED if TOOL_LISTS[tool].refine is None]
     assert not unread, unread
+
+
+async def test_a_pin_says_whether_its_reader_may_change_the_tool(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """``can_edit`` asks what the tool's gate asks of someone writing about a
+    tool they read: their initiative at write standing, and for a tool
+    plug-in's tool, whether its install takes writes. The initiative's member,
+    the community's admin and a read-write grant's holder may change what
+    they read; a read grant's holder may not, nor anybody while the tool
+    plug-in's install is read only. A held tool is pinned for nobody."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    initiative_id = seat.initiative.id
+    member = await acting_user(
+        guild=seat.guild, initiative=seat.initiative, initiative_role="member"
+    )
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
+    reader, writer = await acting_user("support"), await acting_user("support")
+    for grantee, level in ((reader, "read"), (writer, "read_write")):
+        await create_access_grant(
+            session, user=grantee.user, guild=seat.guild, access_level=level
+        )
+    install = await install_tool_plugin(client, session, seat)
+    tools, group, _counter = await add_counter(session, seat.guild.id, initiative_id)
+    kind = tools.installed[0].kind
+    project, held = [
+        await create_project(session, seat.initiative, seat.user) for _ in range(2)
+    ]
+    await create_resource_grant(session, project, all_initiative_members=True)
+    session.add(
+        ResourceGrant(
+            resource_type=kind,
+            resource_id=group,
+            all_initiative_members=True,
+            level=ResourceAccessLevel.write,
+            initiative_id=initiative_id,
+        )
+    )
+    await session.commit()
+    everything = pinned, _, group_pin = (
+        (Tool.project.value, project.id),
+        (Tool.project.value, held.id),
+        (kind, group),
+    )
+    for pin_kind, entity_id in everything:
+        response = await _pin(client, seat, initiative_id, pin_kind, entity_id)
+        assert response.status_code == 200, response.text
+
+    async def can_edit(actor) -> dict[tuple[str, int], bool]:
+        response = await client.get(seat.g(PINS), headers=actor.headers)
+        assert response.status_code == 200, response.text
+        return {
+            (pin["entity_type"], pin["entity_id"]): pin["can_edit"]
+            for pin in response.json()
+        }
+
+    assert await can_edit(member) == {pinned: True, group_pin: True}
+    assert await can_edit(admin) == dict.fromkeys(everything, True)
+    assert await can_edit(reader) == dict.fromkeys(everything, False)
+    assert await can_edit(writer) == dict.fromkeys(everything, True)
+
+    await route_session_to_guild(session, seat.guild.id)
+    await session.exec(
+        update(Project)
+        .where(col(Project.id) == held.id)
+        .values(held_at=datetime.now(UTC))
+    )
+    await session.exec(
+        pg_insert(PluginInstall).values(
+            guild_id=seat.guild.id,
+            install_id=install["id"],
+            listing_uid=COUNTERS_UID,
+            enabled=True,
+            status=PluginInstallStatus.read_only.value,
+        )
+    )
+    await session.commit()
+    assert await can_edit(member) == {pinned: True, group_pin: False}
+    assert await can_edit(admin) == {pinned: True, group_pin: False}
+    assert await can_edit(writer) == {pinned: True, group_pin: False}

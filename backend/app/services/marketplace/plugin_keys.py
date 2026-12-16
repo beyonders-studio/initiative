@@ -174,9 +174,12 @@ def _parse(document: Any, source: str) -> Mapping[str, Any]:
 
 
 async def read_key_set(
-    url: str, *, transport: httpx2.AsyncBaseTransport | None = None
+    url: str,
+    *,
+    transport: httpx2.AsyncBaseTransport | None = None,
+    max_bytes: int = JWKS_MAX_BYTES,
 ) -> Any:
-    """The JSON document a plug-in serves at ``url``.
+    """The JSON document a plug-in serves at ``url``, of at most ``max_bytes``.
 
     Fetched the way Initiative calls the plug-in: a private address is allowed,
     and plain http only to one. Raises :class:`KeySetUnreadableError`.
@@ -189,7 +192,7 @@ async def read_key_set(
             timeout=_TIMEOUT,
             transport=transport,
             allow_private=True,
-            max_bytes=JWKS_MAX_BYTES,
+            max_bytes=max_bytes,
         )
     except (
         WebhookTargetUrlError,

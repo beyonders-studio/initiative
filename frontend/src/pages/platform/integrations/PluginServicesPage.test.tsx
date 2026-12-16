@@ -16,6 +16,8 @@ const buildRegistration = (
   name: null,
   avatar_url: null,
   version: "1.0.0",
+  update_version: null,
+  version_held: true,
   first_party: false,
   kind: "container",
   publisher_id: 1,
@@ -31,6 +33,7 @@ const buildRegistration = (
   mandatory: false,
   availability: "none",
   beta_communities: [],
+  beta_everywhere: false,
   platform_connections: [],
   suspended_at: null,
   source: "operator",
@@ -208,6 +211,39 @@ describe("PluginServicesPage", () => {
       expect(
         within(slack).getByText(`Suspended since ${formatDate("2026-11-15T12:00:00Z")}`)
       ).toBeInTheDocument();
+    });
+
+    it("shows the release a service runs, and the one its listing would move it to", async () => {
+      registrations = [
+        buildRegistration({
+          id: 1,
+          public_id: "core.auto",
+          version: "0.25.0",
+          update_version: "0.25.1",
+          live: true,
+        }),
+        buildRegistration({ id: 2, public_id: "core.hoard", version: null, live: false }),
+        buildRegistration({
+          id: 3,
+          public_id: "core.demo",
+          version: "0.9.0-dev.abc1234",
+          version_held: false,
+          live: false,
+        }),
+      ];
+      await renderAsOperator();
+
+      const auto = screen.getByRole("row", { name: /core\.auto/ });
+      expect(within(auto).getByText("0.25.0")).toBeInTheDocument();
+      expect(within(auto).getByText("Update to 0.25.1")).toBeInTheDocument();
+
+      const hoard = screen.getByRole("row", { name: /core\.hoard/ });
+      expect(within(hoard).getByText("No release reported")).toBeInTheDocument();
+      expect(within(hoard).queryByText(/Update to/)).toBeNull();
+
+      const demo = screen.getByRole("row", { name: /core\.demo/ });
+      expect(within(demo).getByText("0.9.0-dev.abc1234")).toBeInTheDocument();
+      expect(within(demo).getByText("Release not held here")).toBeInTheDocument();
     });
 
     it("leads a row with its listing's name and art, the identifier under it", async () => {
@@ -436,7 +472,31 @@ describe("PluginServicePage", () => {
       await user.click(screen.getByRole("button", { name: "Remove Riverside (#7)" }));
       await user.click(screen.getByRole("button", { name: "Save" }));
 
-      expect(updateMutate.mock.calls[0][0].data).toMatchObject({ beta_community_ids: [8] });
+      expect(updateMutate.mock.calls[0][0].data).toMatchObject({
+        beta_community_ids: [8],
+        beta_everywhere: false,
+      });
+    });
+
+    it("opens a beta plug-in to every community, keeping its list", async () => {
+      const user = userEvent.setup();
+      registrations = [
+        buildRegistration({
+          availability: "beta",
+          beta_communities: [{ id: 7, name: "Riverside" }],
+        }),
+      ];
+      await renderPluginPage();
+
+      expect(screen.getByRole("radio", { name: "The communities you pick" })).toBeChecked();
+      await user.click(screen.getByRole("radio", { name: "Every community" }));
+      expect(screen.queryByRole("combobox", { name: "Communities in the beta" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Save" }));
+
+      expect(updateMutate.mock.calls[0][0].data).toMatchObject({
+        beta_community_ids: [7],
+        beta_everywhere: true,
+      });
     });
   });
 

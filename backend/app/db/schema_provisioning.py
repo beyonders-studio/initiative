@@ -30,7 +30,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import func, literal, text
+from sqlalchemy import String, cast, func, literal, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -74,9 +74,10 @@ class GuildRoleKind(StrEnum):
     support = "_support"
     #: The SQL query surface: ``USAGE`` on the schema, ``SELECT`` on its
     #: tables, and in ``public`` only the routed community's members
-    #: (``current_guild_members``). No shared floor, so a statement reaches no
-    #: other community. Initiative RLS still applies, because the policies read
-    #: the request's identity rather than its role.
+    #: (``current_guild_members``). Its one floor, ``query_base``, holds
+    #: nothing, so a statement reaches no other community; it names the role
+    #: in the query surface's own policies. Initiative RLS still applies,
+    #: because the policies read the request's identity rather than its role.
     query = "_q"
     #: The seat: inherits the full role and ``app_superadmin``, the floor
     #: carrying the community's sign-in configuration. Assumed by a request
@@ -389,13 +390,16 @@ _community_bundles: OrderedDict[tuple[int, str | None], ProvisioningBundle] = (
 TOOLS_ITEM = "tools"
 
 
-def schema_stamp(guild_id: int) -> Any:
+def schema_stamp(guild_id: Any) -> Any:
     """``guild_id``'s schema stamp as a column, for a read that runs anyway:
-    a schema comment is a catalog row any role reads."""
-    return func.obj_description(
-        func.to_regnamespace(literal(guild_schema_name(guild_id))),
-        literal("pg_namespace"),
+    a schema comment is a catalog row any role reads. ``guild_id`` is an id,
+    or a column of them for a read across communities."""
+    name = (
+        literal(guild_schema_name(guild_id))
+        if isinstance(guild_id, int)
+        else literal("guild_") + cast(guild_id, String)
     )
+    return func.obj_description(func.to_regnamespace(name), literal("pg_namespace"))
 
 
 def stamp_tools(stamp: str | None) -> str | None:
@@ -794,7 +798,7 @@ def _plugin_role_grant_statements(
     The role's table grants are cleared first, so a re-provision leaves it
     holding what the registry says now.
     """
-    from app.db.plugin_rls import PluginTableKind, plugin_table_access
+    from app.db.plugin_rls import PLUGIN_FLOOR, PluginTableKind, plugin_table_access
 
     stmts = [
         f'REVOKE ALL ON ALL TABLES IN SCHEMA "{schema}" FROM "{plugin_role}"',
@@ -823,7 +827,7 @@ def _plugin_role_grant_statements(
     stmts += [
         # Ids of the rows it writes come from the schema's sequences.
         f'GRANT USAGE ON ALL SEQUENCES IN SCHEMA "{schema}" TO "{plugin_role}"',
-        f'GRANT plugin_install_base TO "{plugin_role}"',
+        f'GRANT {PLUGIN_FLOOR} TO "{plugin_role}"',
         (
             f'GRANT "{plugin_role}" TO "{APP_LOGIN_ROLE}", "{SYSTEM_LOGIN_ROLE}" '
             f"WITH INHERIT FALSE"
@@ -852,6 +856,8 @@ def _grant_statements(schema: str, guild_id: int, tools: ToolSet) -> list[str]:
     installed plug-in's requests) holds only what ``_plugin_role_grant_statements``
     renders, and the guest roles only what ``guest_role_grant_statements`` does.
     """
+    from app.db.guild_ddl import QUERY_FLOOR
+
     (
         role,
         ro_role,
@@ -937,11 +943,13 @@ def _grant_statements(schema: str, guild_id: int, tools: ToolSet) -> list[str]:
         # Query role: SELECT on the schema's tables and nothing else. No
         # sequences — a read names no sequence — and no DML at any level.
         #
-        # No shared floor: a query reads its own community and nothing in
-        # ``public`` but the routed community's members. ``USAGE`` on
-        # ``public`` names that view and the types the gates take, and holds
-        # no table.
+        # No shared floor that holds anything: a query reads its own
+        # community and nothing in ``public`` but the routed community's
+        # members. ``USAGE`` on ``public`` names that view and the types the
+        # gates take, and holds no table. ``query_base`` holds nothing at all;
+        # it is the name the query surface's own policies are granted to.
         f'GRANT USAGE ON SCHEMA "{schema}" TO "{query_role}"',
+        f'GRANT {QUERY_FLOOR} TO "{query_role}"',
         (
             f'ALTER DEFAULT PRIVILEGES IN SCHEMA "{schema}" '
             f'GRANT SELECT ON TABLES TO "{query_role}"'

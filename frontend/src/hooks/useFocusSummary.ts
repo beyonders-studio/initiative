@@ -308,6 +308,7 @@ export function useFocusSummary() {
       }),
       page: 1,
       page_size: FETCH_SIZE,
+      slim: true,
       sorting: [{ field: "due_date", dir: "asc" }],
       tz: timezone,
     }),
@@ -328,6 +329,7 @@ export function useFocusSummary() {
       conditions: [{ field: "id", op: "in_", value: pinnedIds }],
       page: 1,
       page_size: FETCH_SIZE,
+      slim: true,
       tz: timezone,
     }),
     [pinnedIds, timezone]

@@ -102,8 +102,10 @@ async def _sent(
 
 def _visits(sent: list[str]) -> int:
     """How many times a community was entered: each entry opens its own
-    read-only transaction."""
-    return sum(stmt == "SET TRANSACTION READ ONLY" for stmt in sent)
+    read-only transaction, in the routing that begins it."""
+    return sum(
+        stmt.startswith("SELECT set_config('transaction_read_only'") for stmt in sent
+    )
 
 
 def _standings(sent: list[str]) -> int:
@@ -178,17 +180,21 @@ async def test_a_value_is_read_with_its_definition(
     )
 
 
+@pytest.mark.parametrize(
+    ("slim", "ceiling"), [(False, 6 + 16 * COMMUNITIES), (True, 6 + 8 * COMMUNITIES)]
+)
 async def test_the_calendar_enters_each_community_once(
-    client: AsyncClient, session: AsyncSession
+    client: AsyncClient, session: AsyncSession, slim: bool, ceiling: int
 ) -> None:
     """Events and tasks are read on one visit to each community, the
-    communities named and the accounts read once for both."""
+    communities named and the accounts read once for both. Slim, neither
+    reads its tags or properties."""
     user = await _member_of_three(session)
     sent = await _sent(
         client,
         "/api/v1/me/calendar-entries",
         get_auth_headers(user),
-        params=WINDOW,
+        params={**WINDOW, "slim": slim},
     )
     assert _visits(sent) == COMMUNITIES
     assert _standings(sent) == COMMUNITIES
@@ -201,20 +207,44 @@ async def test_the_calendar_enters_each_community_once(
     assert not any("FROM guild_plugins" in s.split(" WHERE ")[0] for s in sent)
     # A value's definition comes with the value rather than in a read of its
     # own: what is left naming the table is the plug-in values' own read.
-    assert (
-        sum(s.startswith("SELECT metadata_definitions") for s in sent)
-        == 2 * COMMUNITIES
+    assert sum(s.startswith("SELECT metadata_definitions") for s in sent) == (
+        0 if slim else 2 * COMMUNITIES
     )
-    # 145 for four communities before (2026-12-04).
-    assert len(sent) <= 6 + 20 * COMMUNITIES, "\n".join(sent)
+    assert (
+        any(s.startswith(("SELECT tags", "SELECT task_assignees")) for s in sent)
+        != slim
+    )
+    # 145 for four communities before (2026-12-04); 66 and 39 for three
+    # before the lookup came with the list (2026-12-14).
+    assert len(sent) <= ceiling, "\n".join(sent)
 
 
+async def test_the_stats_read_the_tasks_once_in_each_community(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """Every figure comes from one read of the reader's tasks in each
+    community, and the communities' names from the list of them."""
+    user = await _member_of_three(session)
+    sent = await _sent(client, "/api/v1/me/stats", get_auth_headers(user))
+    assert _visits(sent) == COMMUNITIES
+    assert sum(s.startswith("SELECT tasks.created_at") for s in sent) == COMMUNITIES
+    assert not any(s.startswith("SELECT guilds.name") for s in sent)
+    # 117 for three communities before (2026-12-14), and 24 before the lookup
+    # came with the list.
+    assert len(sent) <= 6 + 3 * COMMUNITIES, "\n".join(sent)
+
+
+@pytest.mark.parametrize("slim", [False, True])
 async def test_the_calendar_reads_the_tasks_the_task_list_reads(
-    client: AsyncClient, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient,
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    slim: bool,
 ) -> None:
     """The calendar's one-visit task read answers with what ``/me/tasks``,
     fetching all, answers for the same window: the same rows in the same
-    order, cut at the same place when the window holds more than a fetch."""
+    order, cut at the same place when the window holds more than a fetch,
+    slim or not."""
     user = await _member_of_three(session)
     headers = get_auth_headers(user)
     window = [
@@ -226,12 +256,12 @@ async def test_the_calendar_reads_the_tasks_the_task_list_reads(
         calendar = await client.get(
             "/api/v1/me/calendar-entries",
             headers=headers,
-            params={**WINDOW, "include_events": "false"},
+            params={**WINDOW, "include_events": "false", "slim": slim},
         )
         listed = await client.get(
             "/api/v1/me/tasks",
             headers=headers,
-            params={"page_size": 0, "conditions": json.dumps(window)},
+            params={"page_size": 0, "conditions": json.dumps(window), "slim": slim},
         )
         assert calendar.status_code == 200, calendar.text
         assert listed.status_code == 200, listed.text
@@ -249,8 +279,9 @@ async def test_a_tool_list_counts_where_it_orders(
     sent = await _sent(client, "/api/v1/me/projects", get_auth_headers(user))
     assert COMMUNITIES < _visits(sent) <= 2 * COMMUNITIES
     assert not any(s.startswith("SELECT count(projects.id)") for s in sent)
-    # 66 with a count statement in each community (2026-12-04).
-    assert len(sent) <= 63, "\n".join(sent)
+    # 66 with a count statement in each community (2026-12-04), 63 before
+    # the lookup came with the list (2026-12-14).
+    assert len(sent) <= 45, "\n".join(sent)
 
 
 async def test_the_calendars_list_enters_each_community_once(
@@ -264,8 +295,9 @@ async def test_the_calendars_list_enters_each_community_once(
     assert _account_reads(sent) == 2
     # The order, the cut and the count are one statement.
     assert not any(s.startswith("SELECT count(calendars.id)") for s in sent)
-    # 76 for four communities before (2026-12-04).
-    assert len(sent) <= 6 + 11 * COMMUNITIES, "\n".join(sent)
+    # 76 for four communities before (2026-12-04), 39 for three before the
+    # lookup came with the list (2026-12-14).
+    assert len(sent) <= 6 + 7 * COMMUNITIES, "\n".join(sent)
 
 
 async def test_the_calendars_list_is_the_same_page_read_either_way(
@@ -290,25 +322,36 @@ async def test_the_calendars_list_is_the_same_page_read_either_way(
         assert whole.json() == paged.json()
 
 
-@pytest.mark.parametrize(("page_size", "ceiling"), [(1, 37), (20, 57)])
+@pytest.mark.parametrize(
+    ("page_size", "slim", "ceiling"),
+    [(1, False, 23), (20, False, 39), (1, True, 18), (20, True, 24)],
+)
 async def test_the_task_list_reads_the_accounts_once(
-    client: AsyncClient, session: AsyncSession, page_size: int, ceiling: int
+    client: AsyncClient,
+    session: AsyncSession,
+    page_size: int,
+    slim: bool,
+    ceiling: int,
 ) -> None:
     """A page across communities orders on one visit to each and loads on a
-    second to those it draws from; one reading of the accounts serves both."""
+    second to those it draws from; one reading of the accounts serves both.
+    Slim, the second visit reads the rows alone."""
     user = await _member_of_three(session)
     sent = await _sent(
         client,
         "/api/v1/me/tasks",
         get_auth_headers(user),
-        params={"page_size": page_size},
+        params={"page_size": page_size, "slim": slim},
     )
     assert COMMUNITIES < _visits(sent) <= 2 * COMMUNITIES
     assert _account_reads(sent) == 2
     assert not any(s.startswith("SELECT guilds.id, guilds.name") for s in sent)
     # The status rides on the task's own row.
     assert not any(s.startswith("SELECT task_statuses") for s in sent)
-    # 89 for four communities and a page of twenty before (2026-12-04).
+    beside = ("SELECT task_assignees", "SELECT tags", "SELECT metadata_")
+    assert any(s.startswith(beside) for s in sent) != slim
+    # 89 for four communities and a page of twenty before (2026-12-04); 37,
+    # 57, 28 and 36 before the lookup came with the list (2026-12-14).
     assert len(sent) <= ceiling, "\n".join(sent)
 
 

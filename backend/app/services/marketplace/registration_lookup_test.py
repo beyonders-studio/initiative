@@ -51,6 +51,7 @@ def _snapshot(
     status: PluginInstallStatus,
     availability: PluginAvailability | None = None,
     beta: frozenset[int] = frozenset({OPERATIONS}),
+    everywhere: bool = False,
 ) -> RegistrationSnapshot:
     held = (
         PluginState.suspended if suspension == "install" else PluginState(status.value)
@@ -70,6 +71,7 @@ def _snapshot(
         ).value,
         operations_guild_id=OPERATIONS,
         beta_communities=beta,
+        beta_everywhere=everywhere,
         install_states=MappingProxyType(
             {} if held is PluginState.active else {GUILD: held}
         ),
@@ -99,25 +101,30 @@ def test_a_suspension_wins_over_the_status_and_reach_follows_availability():
             ), case
 
     # Every community; the operations community; the beta list, nobody while
-    # it is empty.
-    for availability, beta, in_reach in [
-        (PluginAvailability.none, frozenset(), {GUILD, OPERATIONS}),
-        (PluginAvailability.operations, frozenset({GUILD}), {OPERATIONS}),
-        (PluginAvailability.beta, frozenset({GUILD}), {GUILD}),
-        (PluginAvailability.beta, frozenset(), set()),
+    # it is empty; a beta opened to every community, whatever its list.
+    everyone = {GUILD, OPERATIONS}
+    for availability, beta, everywhere, in_reach in [
+        (PluginAvailability.none, frozenset(), False, everyone),
+        (PluginAvailability.operations, frozenset({GUILD}), False, {OPERATIONS}),
+        (PluginAvailability.beta, frozenset({GUILD}), False, {GUILD}),
+        (PluginAvailability.beta, frozenset(), False, set()),
+        (PluginAvailability.beta, frozenset({GUILD}), True, everyone),
     ]:
         snapshot = _snapshot(
             suspension="none",
             status=PluginInstallStatus.active,
             availability=availability,
             beta=beta,
+            everywhere=everywhere,
         )
         for guild_id in (GUILD, OPERATIONS):
             assert snapshot.serves(guild_id) is (guild_id in in_reach), (
                 availability,
                 guild_id,
             )
-        assert snapshot.serves(None) is (availability is PluginAvailability.none)
+        assert snapshot.serves(None) is (
+            everywhere or availability is PluginAvailability.none
+        )
 
     # The contract declares each availability.
     assert contract.enum("availability") == {

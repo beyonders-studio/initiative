@@ -27,6 +27,7 @@ from app.testing import (
     create_guild,
     create_plugin_service_registration,
     create_user,
+    run_release,
     sample_plugin_jwks,
     set_beta_communities,
 )
@@ -204,6 +205,9 @@ async def test_a_registration_is_live_with_a_key_set_from_its_own_origin(session
         base_url=HTTPS_BASE_URL,
         jwks_uri=f"{HTTPS_BASE_URL}/.well-known/jwks.json",
     )
+    # Each one's service says which release it runs.
+    for public_id in ("acme.keyless", "acme.keyed", "acme.published"):
+        await run_release(session, public_id)
     snapshots = await load_registrations(force=True)
     assert snapshots["acme.keyless"].live is False
     assert snapshots["acme.keyed"].live is True
@@ -521,8 +525,8 @@ async def test_a_listing_states_the_plugin_facts(session):
     )
 
     # Its latest version's manifest decides: republished without a scope, the
-    # scope is taken away; a release that stays beta keeps the owner's list,
-    # and one that leaves it deletes the list.
+    # scope is taken away; a release that stays beta keeps the owner's list and
+    # its opening to every community, and one that leaves it drops both.
     uid = "K7M2QX8N4TVB9E"
     beta = {**service_plugin_definition("acme.operator"), "availability": "beta"}
 
@@ -551,14 +555,18 @@ async def test_a_listing_states_the_plugin_facts(session):
     await publish("1.2.0", beta)
     assert (await _registration(session, "acme.operator")).availability == "beta"
     owner = await create_user(session)
-    picked = await create_guild(session, creator=owner)
-    await set_beta_communities(session, uid, picked.id)
+    picked = (await create_guild(session, creator=owner)).id
+    await set_beta_communities(session, uid, picked)
+    row = await _registration(session, "acme.operator")
+    await service.update_registration(session, row.id, beta_everywhere=True)
 
     await publish("1.3.0", beta)
-    assert await service._beta_list(session, uid) == {picked.id}
+    assert await service._beta_list(session, uid) == {picked}
+    assert (await _registration(session, "acme.operator")).beta_everywhere
 
     await publish("1.4.0")
-    assert (await _registration(session, "acme.operator")).availability == "none"
+    row = await _registration(session, "acme.operator")
+    assert (row.availability, row.beta_everywhere) == ("none", False)
     assert await service._beta_list(session, uid) == set()
 
 

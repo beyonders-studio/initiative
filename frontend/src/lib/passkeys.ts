@@ -102,11 +102,13 @@ const refusals = (): Record<string, number> => {
 };
 
 /** Refusals that mean this server's prompts belong in the browser. The
- *  Android plug-in reports its own codes; the desktop plug-in passes on the
- *  browser's names for how a prompt ended. */
+ *  Android plug-in reports its own codes, `UNAVAILABLE` among them on a
+ *  phone too old for its credential manager; the desktop plug-in passes on
+ *  the browser's names for how a prompt ended. */
 const NEEDS_BROWSER = new Set([
   "DOMAIN_NOT_ASSOCIATED",
   "NOT_SUPPORTED",
+  "UNAVAILABLE",
   "SecurityError",
   "NotSupportedError",
 ]);

@@ -82,6 +82,8 @@ def _to_read(
         name=view.name,
         avatar_url=view.avatar_url,
         version=view.version,
+        update_version=view.update_version,
+        version_held=view.version_held,
         first_party=view.first_party,
         kind=row.kind,
         publisher_id=view.publisher.id,
@@ -100,6 +102,7 @@ def _to_read(
             PluginBetaCommunityRead(id=community_id, name=name)
             for community_id, name in view.beta_communities
         ],
+        beta_everywhere=row.beta_everywhere,
         platform_connections=[
             PluginPlatformConnectionRead(**view)
             for view in platform_connections_service.views(row, definition)
@@ -218,10 +221,10 @@ async def update_plugin_service(
     owner: PluginsManageDep,
 ) -> PluginServiceRegistrationRead:
     """Suspend everywhere or lift, repoint either address, replace the keys,
-    make it mandatory or not, set the vendor values, or replace a beta
-    plug-in's communities. A list of communities for a plug-in that is not
-    beta is refused (409); one naming a community that does not exist is
-    refused (400).
+    make it mandatory or not, set the vendor values, or say whom a beta
+    plug-in reaches: a list of communities, or every community. Either for a
+    plug-in that is not beta is refused (409); a list naming a community that
+    does not exist is refused (400).
 
     Vendor values the listing's vendor check reads are checked with the
     vendor before anything is written (:mod:`~app.services.marketplace.vendor_check`):
@@ -254,6 +257,7 @@ async def update_plugin_service(
         mandatory=payload.mandatory,
         suspended=payload.suspended,
         beta_community_ids=payload.beta_community_ids,
+        beta_everywhere=payload.beta_everywhere,
         vendor_values=payload.vendor_values,
         vendor_values_checked=held if checked is not None else None,
         actor_user_id=owner.id,

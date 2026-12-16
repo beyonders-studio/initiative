@@ -525,7 +525,7 @@ async def test_report_pdf_embeds_outfit_font():
 async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
     """A document's theme fonts, a run's font and a table cell's are drawn
     in the bundled fonts that stand in for them, with paragraphs in their own
-    spacing, a table cell's too; the page's band stays Outfit."""
+    spacing and alignment, a table cell's too; the page's band stays Outfit."""
     import re
 
     spacing = {"line": 2, "before": 16, "after": 8}
@@ -545,11 +545,17 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
                         "fonts": {"heading": "Georgia", "body": "Times New Roman"},
                     },
                     "blocks": [
-                        {"type": "heading", "level": 2, "runs": [{"text": "H"}]},
+                        {
+                            "type": "heading",
+                            "level": 2,
+                            "runs": [{"text": "H"}],
+                            "align": "center",
+                        },
                         {
                             "type": "paragraph",
                             "runs": [{"text": "Body"}],
                             "spacing": spacing,
+                            "align": "justify",
                         },
                         {
                             "type": "paragraph",
@@ -576,7 +582,9 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
                                 ]
                             ],
                             "styles": [[{"fontFamily": "Courier New"}]],
-                            "cell_spacing": [[[{}, spacing]]],
+                            "cell_paragraphs": [
+                                [[{}, {"spacing": spacing, "align": "right"}]]
+                            ],
                         },
                     ],
                 },

@@ -22,7 +22,7 @@ from app.models.tenant.post import Post
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
 from app.models.tenant.webhook_subscription import WebhookSubscription
 from app.models.tenant.wiki import WikiPage
-from app.services import notifications, sweep_timers
+from app.services import notifications, outbox_ledger, sweep_timers
 from app.services.guild_sweeps import Scan, Scope
 from app.services.platform.notification_prefs import DigestSchedule, digest_slot
 from app.services.tenant import (
@@ -469,19 +469,16 @@ async def test_a_community_arms_its_own_timers_and_reads_none(session: AsyncSess
             await route_system(routed, guild_id=community_id)
 
 
-async def _read_as_community(community_id: int, statement):
-    async with cohorts.system_session(community_id) as routed:
-        await route_system(routed, guild_id=community_id)
-        return (await routed.exec(statement)).first()
-
-
-async def test_a_webhook_backlog_keeps_the_drain_due(session: AsyncSession):
+async def test_a_webhook_backlog_keeps_the_drain_due(
+    session: AsyncSession, monkeypatch
+):
     """A change nobody has been sent yet is work, before any delivery row
-    names it."""
+    names it, and a refused one's is its retry. The log is read as the system
+    login: under the community's role its policy would run on every row."""
     author, initiative, community_id = await _community(session)
     await create_post(session, initiative, author)
     now = datetime.now(UTC)
-    assert await _read_as_community(community_id, outbox_poller.next_due(now)) is None
+    assert await outbox_poller.due_outside(community_id, now) is None
 
     session.add(
         WebhookSubscription(
@@ -497,8 +494,27 @@ async def test_a_webhook_backlog_keeps_the_drain_due(session: AsyncSession):
         )
     )
     await session.commit()
-    owed = await _read_as_community(community_id, outbox_poller.next_due(now))
-    assert owed is not None and owed <= datetime.now(UTC)
+    pending = outbox_poller._pending_transactions
+    as_login: list[bool] = []
+    accepted = False
+
+    async def read(routed, subscription_id, *, now):
+        as_login.append(await routed.scalar(text("SELECT current_user = session_user")))
+        return await pending(routed, subscription_id, now=now)
+
+    async def deliver(**_request) -> bool:
+        return accepted
+
+    monkeypatch.setattr(outbox_poller, "_pending_transactions", read)
+    monkeypatch.setattr(outbox_poller, "deliver", deliver)
+    assert await outbox_poller.due_outside(community_id, now) == now
+
+    async with cohorts.system_session(community_id) as routed:
+        retry = await outbox_poller.drain_guild(routed, community_id, now=now)
+        assert retry == now + timedelta(seconds=outbox_ledger.BACKOFF_SECONDS[0])
+        accepted = True
+        assert await outbox_poller.drain_guild(routed, community_id, now=retry) is None
+    assert as_login and all(as_login)
 
 
 async def test_a_kept_tab_is_not_work_but_an_old_view_is(session: AsyncSession):

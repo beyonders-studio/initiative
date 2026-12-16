@@ -2,6 +2,7 @@ package studio.beyonders.initiative;
 
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.CookieManager;
 import androidx.core.view.ViewCompat;
 import com.getcapacitor.BridgeActivity;
 
@@ -24,6 +25,11 @@ public class MainActivity extends BridgeActivity {
         View webViewParent = (View) getBridge().getWebView().getParent();
         ViewCompat.setOnApplyWindowInsetsListener(webViewParent, null);
         webViewParent.requestApplyInsets();
+
+        // A plug-in's page runs in a frame on its own origin and keeps its session in a cookie,
+        // which the WebView counts as third-party and drops unless told otherwise. Capacitor 8
+        // allowed them as a side effect of its Cordova layer; Capacitor 9 has none, so say it here.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(getBridge().getWebView(), true);
 
         // Create notification channels for push notifications
         NotificationChannelManager.createNotificationChannels(this);

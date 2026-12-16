@@ -81,6 +81,13 @@ def test_text_paragraphs_and_headings_come_across_as_written():
     (p,) = blocks("<p>before<div>inside</div>after</p>")
     assert texts(p) == "before\ninside\nafter"
 
+    # A paragraph or heading is aligned as its text-align says.
+    out = blocks(
+        '<p style="text-align: center;">Mid</p><h2 style="TEXT-ALIGN:justify">Even'
+        '</h2><p style="color: red; text-align: inherit">Plain</p>'
+    )
+    assert [b["format"] for b in out] == ["center", "justify", ""]
+
 
 def test_inline_extras_are_their_text():
     (p,) = blocks(
@@ -153,6 +160,27 @@ def test_a_table_keeps_its_header_row_and_spans_and_flattens_a_nested_one():
     assert [c["headerState"] for c in last["children"]] == [2, 0]
     # An empty cell still holds a paragraph for the cursor to land in.
     assert last["children"][1]["children"][0]["type"] == "paragraph"
+
+    # A cell's inline CSS is its format, but for the white fill other apps
+    # write on every cell.
+    (table,) = blocks(
+        '<table><tr><td style="background-color: #FFF2CC; vertical-align: middle;'
+        " border-top: 2.00px solid #000000; border-left: 0.67px dashed #ff0000;"
+        ' border-bottom: none">a</td>'
+        '<td style="background-color: #ffffff; vertical-align: top">b</td>'
+        "</tr></table>"
+    )
+    formatted, plain = table["children"][0]["children"]
+    assert formatted["backgroundColor"] == "#fff2cc"
+    assert formatted["verticalAlign"] == "middle"
+    assert formatted["$"] == {
+        "border": {
+            "top": {"style": "medium", "color": "#000000"},
+            "left": {"style": "dashed", "color": "#ff0000"},
+        }
+    }
+    assert plain["backgroundColor"] is None
+    assert "verticalAlign" not in plain and "$" not in plain
 
     # A table inside a table is kept as its text.
     result = storage_to_lexical(

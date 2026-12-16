@@ -93,38 +93,10 @@ async def test_csp_admits_the_stored_captcha_provider(
 # --- WebAssembly worker assets (WebAssembly is named on these responses only) ---
 
 
-def test_wasm_worker_match_names_only_those_files() -> None:
-    match = main_module._is_wasm_worker_asset
-    # The widget sandbox (QuickJS) and the direct message ratchet (vodozemac),
-    # bundled by Vite as classic scripts; pdf.js ships an ES module and is
-    # emitted under its own version rather than a content hash.
-    assert match("assets/workers/sandbox.worker-DQURGIoN.js")
-    assert match("assets/workers/ratchet.worker-DQURGIoN.js")
-    assert match("assets/workers/pdf.worker-6.3.289.mjs")
-
-    # Every other built file is an ordinary asset: a fourth worker, a worker
-    # whose name merely starts the same way, anything nested under a directory
-    # that starts with the name, the sourcemap, and the app's own chunks.
-    assert not match("assets/workers/other.worker-DQURGIoN.js")
-    assert not match("assets/workers/worker-DQURGIoN.js")
-    assert not match("assets/workers/sandbox.worker-DQURGIoN/payload.js")
-    assert not match("assets/workers/ratchet.worker-DQURGIoN/payload.js")
-    assert not match("assets/workers/pdf.worker-6.3.289/payload.mjs")
-    assert not match("assets/workers/sandbox.worker-DQURGIoN.js.map")
-    assert not match("assets/workers/pdf.worker-6.3.289.mjs.map")
-    assert not match("assets/index-lSaaosYz.js")
-    assert not match("assets/workers/")
-
-    # The WebAssembly modules the pdf.js worker fetches are data, not script —
-    # `script-src` never applies to them, and they take the app-wide policy.
-    assert not match("assets/pdfjs-wasm/6.3.289/jbig2.wasm")
-    assert not match("assets/pdfjs-wasm/6.3.289/jbig2_nowasm_fallback.js")
-
-
 async def test_only_the_wasm_worker_assets_carry_their_policy(
     client: AsyncClient,
 ) -> None:
-    # End-to-end through the SPA file route: the worker bundle answers with the
+    # End-to-end through the app: the worker bundle answers with the
     # WebAssembly policy, and the chunk next to it answers with the app-wide one.
     # Both filenames carry the stem: the static directory is shared with other
     # xdist workers, so a name common to two runs would be deleted out from
@@ -156,6 +128,18 @@ async def test_only_the_wasm_worker_assets_carry_their_policy(
         other_csp = other_resp.headers.get("content-security-policy", "")
         assert "'wasm-unsafe-eval'" not in other_csp, stem
         assert "script-src 'self'" in other_csp, stem
+
+
+@pytest.mark.always
+def test_every_route_but_the_pages_sits_under_a_reserved_path() -> None:
+    # The built files are answered before the routing, leaving the app only
+    # its reserved paths: a route outside them would lose to a file of its name.
+    outside = {
+        context.path
+        for context in iter_route_contexts(main_module.app.router.routes)
+        if not main_module._is_reserved_path(context.path.split("{")[0])
+    }
+    assert outside == {"/{full_path:path}"}
 
 
 # --- The registered plug-in frame origins (named on documents, and only there) ---
