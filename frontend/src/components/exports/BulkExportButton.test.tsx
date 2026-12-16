@@ -114,7 +114,7 @@ describe("BulkExportButton for a tool plug-in", () => {
     const kind = "counter_group.tsjvtcm0s7gv2x";
     let sent: { ids: string[]; format: string | null } | null = null;
     server.use(
-      communityHttp.get(`/plugin-tools/${kind}`, () =>
+      communityHttp.get(`/plugin-tools/${kind}/declaration`, () =>
         HttpResponse.json({
           kind,
           key: "counter_group",
