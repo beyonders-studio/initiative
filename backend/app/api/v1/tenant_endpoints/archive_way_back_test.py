@@ -42,11 +42,10 @@ def test_every_archivable_tool_has_somewhere_to_be_found():
     )
 
     offered = {
-        route.path.rsplit("/", 2)[-2]: {p.name for p in route.dependant.query_params}
+        route.path.rsplit("/", 1)[-1]: {p.name for p in route.dependant.query_params}
         for route in iter_route_contexts(app.routes)
-        if getattr(route, "path", "").startswith("/api/v1/c/{community_id}/")
+        if getattr(route, "path", "").rpartition("/")[0] == "/api/v1/c/{community_id}"
         and "GET" in (getattr(route, "methods", None) or set())
-        and getattr(route, "path", "").endswith("/")
     }
     missing = [
         segment

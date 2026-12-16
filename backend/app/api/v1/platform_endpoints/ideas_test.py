@@ -313,7 +313,7 @@ async def desk(client, session, acting_user, cloud):  # noqa: F811
         "Holiday calendars to subscribe to",
     ):
         made = await client.post(
-            f"{tasks}/",
+            tasks,
             json={
                 "project_id": boards["ideas"]["project_id"],
                 "title": title,
@@ -474,7 +474,7 @@ async def test_an_idea_joins_another(client, session, acting_user, desk):
 
     # Joined again, the first page follows both joins.
     made = await client.post(
-        f"{desk['tasks']}/",
+        desk["tasks"],
         json={
             "project_id": desk["boards"]["ideas"]["project_id"],
             "title": "Holidays everywhere",
@@ -501,7 +501,7 @@ async def test_an_idea_joins_another(client, session, acting_user, desk):
 
 async def _idea(client, desk, title: str, **body) -> int:
     made = await client.post(
-        f"{desk['tasks']}/",
+        desk["tasks"],
         json={
             "project_id": desk["boards"]["ideas"]["project_id"],
             "title": title,

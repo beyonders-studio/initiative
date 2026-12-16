@@ -286,7 +286,7 @@ def test_every_tool_mounts_its_routes():
 
     for tool in Tool:
         segment = tool.route_segment
-        listing = spec["paths"][f"/api/v1/c/{{community_id}}/{segment}/"]["get"]
+        listing = spec["paths"][f"/api/v1/c/{{community_id}}/{segment}"]["get"]
         assert listing["operationId"] == f"list_{tool.plural}", tool
         # Every tool is taggable, so every list narrows by tag.
         assert "tag_ids" in {p["name"] for p in listing["parameters"]}, tool

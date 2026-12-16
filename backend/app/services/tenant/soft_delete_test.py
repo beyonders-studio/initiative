@@ -394,7 +394,7 @@ async def test_the_trash_lists_each_tree_once_and_restores_it_whole(
     trash = f"/api/v1/c/{guild.id}/trash"
 
     async def listed(reader: dict[str, str] = headers) -> set[tuple[str, int]]:
-        response = await client.get(f"{trash}/", headers=reader)
+        response = await client.get(trash, headers=reader)
         assert response.status_code == 200, response.text
         return {(i["entity_type"], i["entity_id"]) for i in response.json()["items"]}
 

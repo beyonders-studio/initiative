@@ -116,7 +116,7 @@ async def test_the_read_scopes_read_what_is_open_to_its_initiative(
         headers = install_headers(installed, [f"{tool.plural}:read"])
 
         listed = await client.get(
-            guild_url(guild_id, f"/{tool.plural}/"), headers=headers
+            guild_url(guild_id, f"/{tool.plural}"), headers=headers
         )
         assert listed.status_code == 200, listed.text
         assert [row["name"] for row in listed.json()["items"]] == ["In A"]
@@ -152,7 +152,7 @@ async def test_the_read_scopes_read_what_is_open_to_its_initiative(
         attempts = [
             (
                 "POST",
-                f"/{tool.plural}/",
+                f"/{tool.plural}",
                 {"name": "New", "initiative_id": seat.initiative.id},
             ),
             ("PATCH", f"/{tool.plural}/{in_a.id}", tool.patch),
@@ -298,7 +298,7 @@ async def test_the_write_scopes_make_rows_the_install_owns(
 
         # It shares nothing: an explicit grant list is refused.
         shared = await client.post(
-            guild_url(guild_id, f"/{tool.plural}/"),
+            guild_url(guild_id, f"/{tool.plural}"),
             headers=headers,
             json={
                 **create,
@@ -309,7 +309,7 @@ async def test_the_write_scopes_make_rows_the_install_owns(
         assert shared.json()["code"] == PluginMessages.SHARING_NOT_AVAILABLE
 
         created = await client.post(
-            guild_url(guild_id, f"/{tool.plural}/"), headers=headers, json=create
+            guild_url(guild_id, f"/{tool.plural}"), headers=headers, json=create
         )
         assert created.status_code == 201, created.text
         body = created.json()
