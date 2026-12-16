@@ -35,6 +35,7 @@ from app.models.tenant._mixins import ArchiveMixin
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.tag import Tag
 from app.schemas.kinds import require_kind
+from app.schemas.query import ItemList
 from app.schemas.tenant.tag import (
     TagBulkEditRequest,
     TagBulkEditResponse,
@@ -92,19 +93,23 @@ def _require_install_tagging_scopes(actor: ActorContext, target: str) -> None:
         )
 
 
-@router.get("/", response_model=list[TagRead])
+@router.get("", response_model=ItemList[TagRead])
 async def list_tags(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: TagsRead,
-) -> list[TagRead]:
+) -> ItemList[TagRead]:
     """List all tags in the current guild."""
     stmt = select(Tag).order_by(Tag.name.asc())
     result = await session.exec(stmt)
-    return [serialize_tag(tag, guild_id=guild_context.guild_id) for tag in result.all()]
+    return ItemList(
+        items=[
+            serialize_tag(tag, guild_id=guild_context.guild_id) for tag in result.all()
+        ]
+    )
 
 
-@router.post("/", response_model=TagRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TagRead, status_code=status.HTTP_201_CREATED)
 async def create_tag(
     tag_in: TagCreate,
     session: ActorSessionDep,

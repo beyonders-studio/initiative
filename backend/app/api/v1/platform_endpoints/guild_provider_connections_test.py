@@ -80,7 +80,7 @@ async def test_the_seat_connects_narrows_and_disconnects(
     assert "client_id" not in body
 
     listed = await client.get(_base(guild.id), headers=headers)
-    assert [row["provider_slug"] for row in listed.json()] == ["google"]
+    assert [row["provider_slug"] for row in listed.json()["items"]] == ["google"]
 
     same = await client.patch(
         f"{_base(guild.id)}/{body['id']}",
@@ -99,7 +99,7 @@ async def test_the_seat_connects_narrows_and_disconnects(
 
     gone = await client.delete(f"{_base(guild.id)}/{body['id']}", headers=headers)
     assert gone.status_code == 204, gone.text
-    assert (await client.get(_base(guild.id), headers=headers)).json() == []
+    assert (await client.get(_base(guild.id), headers=headers)).json()["items"] == []
 
     written = emitted(capfd)
     target = {"type": "guild_provider_connection", "id": body["id"]}
@@ -133,11 +133,11 @@ async def test_the_seat_connects_narrows_and_disconnects(
     await create_guild_provider_connection(session, guild=guild, provider=theirs)
     available = await client.get(f"{_base(guild_id)}/available", headers=headers)
     assert available.status_code == 200, available.text
-    names = {row["display_name"] for row in available.json()}
+    names = {row["display_name"] for row in available.json()["items"]}
     assert {"Google", "Acme Okta"} <= names
-    assert provider_id in {row["id"] for row in available.json()}
+    assert provider_id in {row["id"] for row in available.json()["items"]}
     # A community picks by name. No issuer, no client, no secret.
-    row = next(r for r in available.json() if r["display_name"] == "Google")
+    row = next(r for r in available.json()["items"] if r["display_name"] == "Google")
     assert set(row) == {"id", "display_name", "icon", "login_ready"}
 
     # A narrowing is both halves or neither; half of one narrows nothing.
@@ -289,7 +289,7 @@ async def test_the_seat_orders_the_groups_that_give_custom_roles(
     await create_guild_provider_connection(session, guild=guild, provider=provider)
     await session.commit()
     headers = get_auth_headers(admin)
-    roles = f"/api/v1/c/{guild.id}/custom-roles/"
+    roles = f"/api/v1/c/{guild.id}/custom-roles"
     doors = (
         await client.post(
             roles,
@@ -320,7 +320,7 @@ async def test_the_seat_orders_the_groups_that_give_custom_roles(
         f"{url}/order", headers=headers, json={"rule_ids": list(reversed(ids))}
     )
     assert ordered.status_code == 200, ordered.text
-    assert [r["claim_value"] for r in ordered.json()] == ["crew", "staff"]
+    assert [r["claim_value"] for r in ordered.json()["items"]] == ["crew", "staff"]
 
     # A rule's group is changed in place, and still cannot repeat another's.
     renamed = await client.patch(

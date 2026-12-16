@@ -7,6 +7,7 @@ import { useListCommunityJoinRequests } from "@/api/generated/communities/commun
 import type { OwnedContentResponse, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { CommunityRole, type UserCommunityMember } from "@/api/generated/initiativeAPI.schemas";
 import { useListUnownedContent } from "@/api/generated/users/users";
+import { itemsOf } from "@/api/items";
 import { MemberInvites } from "@/components/communities/CommunityInvites";
 import { MemberDisplayNameDialog } from "@/components/communities/MemberDisplayNameDialog";
 import { RemoveCommunityMemberDialog } from "@/components/communities/RemoveCommunityMemberDialog";
@@ -191,7 +192,7 @@ export const UsersPage = () => {
   // reads does not list them.
   const answersRequests = held.writes && managesMembers;
   const joinRequests = useListCommunityJoinRequests(activeCommunityId ?? 0, {
-    query: { enabled: answersRequests && activeCommunityId != null },
+    query: { enabled: answersRequests && activeCommunityId != null, select: itemsOf },
   });
   const answerRequest = useAnswerCommunityJoinRequest({
     // Answered by somebody else, or refused on the way in: the queue says

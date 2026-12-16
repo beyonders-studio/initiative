@@ -36,6 +36,7 @@ from app.schemas.ai_settings import (
     AIModelsResponse,
     ResolvedAISettingsResponse,
 )
+from app.schemas.query import ItemList
 from app.services import ai_settings as ai_settings_service
 
 router = APIRouter()
@@ -62,16 +63,19 @@ GuildMemberContext = Annotated[GuildContext, Depends(get_guild_membership)]
 
 
 # --- The community's own connections (the seat) ------------------------------
-@router.get("/ai/connections", response_model=list[AIConnectionResponse])
+@router.get("/ai/connections", response_model=ItemList[AIConnectionResponse])
 async def list_community_connections(
     session: SettingsRLSSessionDep,
     _ctx: GuildSeatContext,
-) -> list[AIConnectionResponse]:
-    return await ai_settings_service.list_guild_connections(session)
+) -> ItemList[AIConnectionResponse]:
+    return ItemList(items=await ai_settings_service.list_guild_connections(session))
 
 
 @router.post(
-    "/ai/connections", response_model=AIConnectionResponse, dependencies=[_SURFACE_OPEN]
+    "/ai/connections",
+    response_model=AIConnectionResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[_SURFACE_OPEN],
 )
 async def create_community_connection(
     payload: AIConnectionCreate,
@@ -84,7 +88,7 @@ async def create_community_connection(
     )
 
 
-@router.put(
+@router.patch(
     "/ai/connections/{connection_id}",
     response_model=AIConnectionResponse,
     dependencies=[_SURFACE_OPEN],

@@ -106,7 +106,7 @@ async def _next(client, a) -> dict:
         [{"field": "project_id", "op": "eq", "value": a.project.id}]
     )
     response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+        a.g(f"/tasks?conditions={conditions}"), headers=a.headers
     )
     assert response.status_code == 200, response.text
     (current,) = [row for row in response.json()["items"] if row["recurrence"]]

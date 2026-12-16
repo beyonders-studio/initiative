@@ -47,8 +47,8 @@ async def _walk(client, url: str, headers: dict, created: set[int]) -> None:
 async def test_every_fetch_all_list_is_walked_in_windows(
     client, session, acting_user, monkeypatch
 ):
-    """Guild /tasks/ (the canonical DB-windowed path via paginated_query),
-    /files/ (hand-rolled SQL, on apply_pagination), /projects/ (in-memory
+    """Guild /tasks (the canonical DB-windowed path via paginated_query),
+    /files (hand-rolled SQL, on apply_pagination), /projects (in-memory
     DAC-filtered, on paginate_sequence; page_size=0 is its default, so the
     window protocol is what every project picker and board exercises) and
     /me/tasks (cross-guild in-memory merge, on paginate_sequence). A positive
@@ -68,15 +68,15 @@ async def test_every_fetch_all_list_is_walked_in_windows(
         projects.add((await create_project(session, a.initiative, a.user)).id)
 
     for url, created in (
-        (a.g("/tasks/"), tasks),
-        (a.g("/files/"), files),
-        (a.g("/projects/"), projects),
+        (a.g("/tasks"), tasks),
+        (a.g("/files"), files),
+        (a.g("/projects"), projects),
         ("/api/v1/me/tasks", tasks),
     ):
         await _walk(client, url, a.headers, created)
 
     # le=100 admits page_size=100; the window (3) must still bound the response.
-    response = await client.get(a.g("/tasks/?page_size=100"), headers=a.headers)
+    response = await client.get(a.g("/tasks?page_size=100"), headers=a.headers)
     assert response.status_code == 200
     body = response.json()
     assert len(body["items"]) == WINDOW

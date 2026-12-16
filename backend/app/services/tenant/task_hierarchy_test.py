@@ -39,7 +39,7 @@ async def _part_of(session, guild, part, whole):
 
 async def _list(client: AsyncClient, a) -> dict[int, dict]:
     response = await client.get(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         params={
             "conditions": f'[{{"field":"project_id","op":"eq","value":{a.project.id}}}]',
@@ -141,7 +141,7 @@ async def test_create_with_a_parent_links_it(client: AsyncClient, acting_user, s
     ]
 
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"title": "Edit", "project_id": a.project.id, "parent_task_id": post.id},
     )

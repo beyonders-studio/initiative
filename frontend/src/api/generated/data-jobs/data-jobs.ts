@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { DataJobRead, Problem } from "../initiativeAPI.schemas";
+import type { DataJobRead, ItemListDataJobRead, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -49,14 +49,14 @@ export const listDataJobs = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<DataJobRead[]>(
-    { url: `/api/v1/c/${communityId}/data-jobs/`, method: "GET", signal },
+  return apiMutator<ItemListDataJobRead>(
+    { url: `/api/v1/c/${communityId}/data-jobs`, method: "GET", signal },
     options
   );
 };
 
 export const getListDataJobsQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/data-jobs/`] as const;
+  return [`/api/v1/c/${communityId}/data-jobs`] as const;
 };
 
 export const getListDataJobsQueryOptions = <

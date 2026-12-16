@@ -34,6 +34,7 @@ import type {
   EmailOtpVerify,
   FinishPasskeySignUpParams,
   HeldChangeOutcome,
+  ItemListSignedInSessionInfo,
   LoginProvidersResponse,
   NativeSignInRedeem,
   PasskeyAuthenticationOptions,
@@ -65,7 +66,6 @@ import type {
   SecondFactorEnrolment,
   SecondFactorStatus,
   SecondFactorStepUpAnswer,
-  SignedInSessionInfo,
   SuggestUsernamesParams,
   Token,
   UploadTokenResponse,
@@ -4448,7 +4448,7 @@ export const listMySessions = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<SignedInSessionInfo[]>(
+  return apiMutator<ItemListSignedInSessionInfo>(
     { url: `/api/v1/auth/sessions`, method: "GET", signal },
     options
   );

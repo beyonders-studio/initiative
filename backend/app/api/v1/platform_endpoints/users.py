@@ -151,6 +151,7 @@ from app.schemas.platform.user import (
     UserSummary,
     UserSummaryListResponse,
 )
+from app.schemas.query import ItemList
 from app.schemas.tenant.ownership import (
     OwnedContentItem,
     OwnedContentResponse,
@@ -265,7 +266,7 @@ async def read_me(
     unmet, because every screen that could answer it is drawn from this."""
     # No initiative_roles enrichment: initiative membership is guild-schema
     # content, which a platform-path request cannot (and must not) read.
-    # Guild-scoped rosters (/c/{community_id}/users/) still serve it; clients
+    # Guild-scoped rosters (/c/{community_id}/users) still serve it; clients
     # derive per-guild manager state from guild-scoped initiative data.
     payload = await users_service.to_self_read(session, current_user)
     # The hosted deployment's terms. Short-circuits on the deployment switch
@@ -352,7 +353,7 @@ async def get_user_stats(
     return stats
 
 
-@guild_router.get("/", response_model=UserCommunityMemberListResponse)
+@guild_router.get("", response_model=UserCommunityMemberListResponse)
 async def list_users(
     session: SettingsRLSSessionDep,
     _current_user: Annotated[User, Depends(get_current_active_user)],
@@ -964,12 +965,12 @@ async def read_user_profile(
     )
 
 
-@router.get("/{handle}/communities", response_model=list[DirectoryCommunityRead])
+@router.get("/{handle}/communities", response_model=ItemList[DirectoryCommunityRead])
 async def read_user_communities(
     handle: str,
     system_session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
-) -> list[DirectoryCommunityRead]:
+) -> ItemList[DirectoryCommunityRead]:
     """The listed communities one person belongs to.
 
     A separate read from the profile on purpose: the profile is the public
@@ -1030,24 +1031,26 @@ async def read_user_communities(
         GuildImageVariant.icon,
         GuildImageVariant.card,
     )
-    return [
-        DirectoryCommunityRead(
-            id=guild.id,
-            name=guild.name,
-            description=guild.description,
-            icon_url=images.get(guild.id, {}).get(GuildImageVariant.icon),
-            banner=CommunityBannerRead(
-                image_url=images.get(guild.id, {}).get(GuildImageVariant.card),
-                **guild.banner,
-            ),
-            categories=[CommunityCategory(value) for value in guild.categories],
-            location=guild.location,
-            member_count=members.get(guild.id, 0),
-            online_count=online.get(guild.id, 0),
-            already_member=guild.id in mine,
-        )
-        for guild in guilds
-    ]
+    return ItemList(
+        items=[
+            DirectoryCommunityRead(
+                id=guild.id,
+                name=guild.name,
+                description=guild.description,
+                icon_url=images.get(guild.id, {}).get(GuildImageVariant.icon),
+                banner=CommunityBannerRead(
+                    image_url=images.get(guild.id, {}).get(GuildImageVariant.card),
+                    **guild.banner,
+                ),
+                categories=[CommunityCategory(value) for value in guild.categories],
+                location=guild.location,
+                member_count=members.get(guild.id, 0),
+                online_count=online.get(guild.id, 0),
+                already_member=guild.id in mine,
+            )
+            for guild in guilds
+        ]
+    )
 
 
 #: A guild exports what it knows about its own members. An account's platform
@@ -2128,18 +2131,22 @@ async def remove_member(
     await content_sockets.revoke_user(guild_context.guild_id, user_id)
 
 
-@guild_router.get("/bans", response_model=list[CommunityBanRead])
+@guild_router.get("/bans", response_model=ItemList[CommunityBanRead])
 async def list_bans(
     session: SessionDep,
     guild_context: MembersContext,
-) -> list[CommunityBanRead]:
+) -> ItemList[CommunityBanRead]:
     """Everybody this community has banned, the most recent first."""
-    return [
-        CommunityBanRead(user=UserSummary.model_validate(person), banned_at=banned_at)
-        for person, banned_at in await moderation_service.list_bans(
-            session, guild_id=guild_context.guild_id
-        )
-    ]
+    return ItemList(
+        items=[
+            CommunityBanRead(
+                user=UserSummary.model_validate(person), banned_at=banned_at
+            )
+            for person, banned_at in await moderation_service.list_bans(
+                session, guild_id=guild_context.guild_id
+            )
+        ]
+    )
 
 
 @guild_router.delete("/bans/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

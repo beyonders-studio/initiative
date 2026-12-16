@@ -32,7 +32,7 @@ async def test_jobs_list_both_directions_and_each_is_acted_on_by_its_own(
         session, a.guild, a.user, status=DataJobStatus.staged
     )
 
-    jobs = (await client.get(a.g("/data-jobs/"), headers=a.headers)).json()
+    jobs = (await client.get(a.g("/data-jobs"), headers=a.headers)).json()["items"]
     assert [(job["id"], job["direction"]) for job in jobs] == [
         (imported.id, "import"),
         (exported.id, "export"),

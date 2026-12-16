@@ -61,7 +61,7 @@ const writes = (answer: PropertySummary[] = []) => {
     communityHttp.put("/properties/:target/:entityId", async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>;
       sent.push({ ...body, at: `${params.target}/${params.entityId}` });
-      return HttpResponse.json(answer);
+      return HttpResponse.json({ items: answer });
     })
   );
   return sent;
@@ -135,8 +135,8 @@ describe("a row's properties, saved one at a time", () => {
 
   it("offers no retry of one row's failed addition once it shows another", async () => {
     server.use(
-      communityHttp.get("/property-definitions/", () =>
-        HttpResponse.json([buildPropertyDefinition({ id: 3, name: "Size" })])
+      communityHttp.get("/property-definitions", () =>
+        HttpResponse.json({ items: [buildPropertyDefinition({ id: 3, name: "Size" })] })
       ),
       communityHttp.put(
         "/properties/:target/:entityId",

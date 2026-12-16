@@ -16,6 +16,7 @@ import {
   useGetInitiativeDefaults,
   useListInitiativeRoles,
 } from "@/api/generated/initiatives/initiatives";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
@@ -25,7 +26,9 @@ import { TOOLS, toolCreatePermission, toolPascalPlural, toolViewPermission } fro
 
 export const useInitiativeRoles = (initiativeId: number | null) => {
   const communityId = useActiveCommunityId();
-  return useListInitiativeRoles(communityId, initiativeId!, { query: { enabled: !!initiativeId } });
+  return useListInitiativeRoles(communityId, initiativeId!, {
+    query: { enabled: !!initiativeId, select: itemsOf },
+  });
 };
 
 export const useCreateRole = (initiativeId: number) => {
@@ -85,7 +88,7 @@ export const useGrantToolToRoles = (initiativeId: number) =>
     {
       mutationFn: async (communityId: number, { tool }: { tool: string }) => {
         const key = toolViewPermission(tool);
-        const roles = await listInitiativeRoles(communityId, initiativeId);
+        const roles = itemsOf(await listInitiativeRoles(communityId, initiativeId));
         const needsGrant = roles.filter(
           (role) => !role.is_manager && !(role.permissions[key] ?? false)
         );
@@ -152,7 +155,7 @@ export const useGrantToolsToMembers = () =>
           permissions[toolViewPermission(tool)] = audience !== "managers";
           permissions[toolCreatePermission(tool)] = audience === "create";
         }
-        const roles = await listInitiativeRoles(communityId, initiativeId);
+        const roles = itemsOf(await listInitiativeRoles(communityId, initiativeId));
         const ordinary = roles.filter((role) => !role.is_manager);
         const results = await Promise.allSettled(
           ordinary.map((role) =>

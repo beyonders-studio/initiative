@@ -162,7 +162,7 @@ async def test_a_guest_makes_a_project_that_is_theirs_alone(
     await create_initiative_member(session, a.initiative, guest)
 
     response = await client.post(
-        a.g("/projects/"),
+        a.g("/projects"),
         headers=get_auth_headers(guest),
         json={"name": "Mine", "initiative_id": a.initiative.id},
     )

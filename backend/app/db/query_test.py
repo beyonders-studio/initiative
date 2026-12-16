@@ -22,20 +22,19 @@ from sqlalchemy import (
 from sqlmodel import select
 
 from app.core.errors import CodedError
+from app.core.messages import QueryMessages
 from app.db.query import (
     FETCH_ALL_WINDOW,
     apply_filters,
     apply_pagination,
-    apply_sorting,
     build_paginated_response,
     clamp_page,
     effective_page_size,
-    extract_condition_value,
-    iter_leaf_conditions,
     page_has_next,
     paginate_sequence,
     parse_conditions,
-    parse_sort_fields,
+    parse_sort,
+    sort_clauses,
 )
 from app.schemas.query import (
     FilterCondition,
@@ -43,8 +42,6 @@ from app.schemas.query import (
     FilterLinked,
     FilterNamedIn,
     FilterOp,
-    SortDir,
-    SortField,
 )
 
 _test_metadata = MetaData()
@@ -590,105 +587,31 @@ def test_a_join_goes_to_the_callers_compiler():
 
 
 # ---------------------------------------------------------------------------
-# apply_sorting
+# parse_sort, sort_clauses
 # ---------------------------------------------------------------------------
 
 
-def test_apply_sorting():
-    offenders = []
-    for case, kwargs, present, absent in [
-        (
-            "asc, id breaks ties",
-            {"sort_by": "name", "sort_dir": "asc"},
-            ["ORDER BY dummy_items.name ASC NULLS LAST, dummy_items.id ASC"],
-            [],
-        ),
-        (
-            "desc",
-            {"sort_by": "score", "sort_dir": "desc"},
-            ["ORDER BY", "DESC"],
-            [],
-        ),
-        (
-            "several",
-            {"sort_by": "name,score", "sort_dir": "asc,desc"},
-            ["ORDER BY", "name", "score"],
-            [],
-        ),
-        (
-            "structured",
-            {
-                "sort_fields": [
-                    SortField(field="name", dir=SortDir.asc),
-                    SortField(field="score", dir=SortDir.desc),
-                ]
-            },
-            ["ORDER BY", "name", "score"],
-            [],
-        ),
-        (
-            "default",
-            {"default_sort": [(_DummyModel.score, "desc"), (_DummyModel.id, "asc")]},
-            ["ORDER BY", "score"],
-            [],
-        ),
-        (
-            "default only without fields",
-            {
-                "sort_by": "name",
-                "sort_dir": "asc",
-                "default_sort": [(_DummyModel.score, "desc")],
-            },
-            ["name"],
-            ["score"],
-        ),
-        (
-            "unknown field falls back to the default",
-            {
-                "sort_by": _UNKNOWN,
-                "sort_dir": "asc",
-                "allowed_fields": _NAME_ONLY,
-                "default_sort": [(_DummyModel.id, "asc")],
-            },
-            ["ORDER BY"],
-            ["DROP TABLE"],
-        ),
-        (
-            "unknown field is dropped",
-            {"sort_by": _UNKNOWN, "allowed_fields": _NAME_ONLY},
-            [],
-            ["ORDER BY", "DROP TABLE"],
-        ),
-        # getattr(model, field) resolves an unknown attribute to None.
-        (
-            "unknown field without an allowlist",
-            {"sort_by": _UNKNOWN},
-            [],
-            ["DROP TABLE"],
-        ),
-        (
-            "known field beside an unknown one",
-            {
-                "sort_by": f"name,{_UNKNOWN}",
-                "sort_dir": "asc,asc",
-                "allowed_fields": _NAME_ONLY,
-            },
-            ["ORDER BY"],
-            ["DROP TABLE"],
-        ),
-        (
-            "nothing to sort by",
-            {},
-            [],
-            ["ORDER BY"],
-        ),
+def test_a_sort_is_read_and_orders():
+    """First to last, a minus for descending, empties last either way; one the
+    list does not take, or more than it takes, is refused."""
+    columns = {"name": _DummyModel.name, "score": _DummyModel.score}
+    for raw, order in [
+        (None, None),
+        ("", None),
+        ("name", "name ASC NULLS LAST"),
+        ("-score, name", "score DESC NULLS LAST, dummy_items.name ASC NULLS LAST"),
     ]:
-        tail = _tail(apply_sorting(select(_dummy_table), _DummyModel, **kwargs))
-        missing = [want for want in present if want not in tail]
-        found = [unwanted for unwanted in absent if unwanted in tail]
-        if missing or found:
-            offenders.append((case, missing, found, tail))
-    assert not offenders, offenders
+        clauses = sort_clauses(parse_sort(raw, columns), columns)
+        tail = _tail(select(_dummy_table).order_by(*clauses))
+        if order is None:
+            assert not clauses, raw
+        else:
+            assert tail.endswith(f"ORDER BY dummy_items.{order}"), (raw, tail)
+
+    for raw, most in [(_UNKNOWN, 10), (f"name,{_UNKNOWN}", 10), ("name,score", 1)]:
+        with pytest.raises(CodedError) as refused:
+            parse_sort(raw, columns, max_fields=most)
+        assert refused.value.code == QueryMessages.INVALID_SORT_FIELDS, raw
 
 
 # ---------------------------------------------------------------------------
@@ -737,8 +660,6 @@ def test_build_paginated_response(monkeypatch):
             total_count=total,
             page=page,
             page_size=page_size,
-            sort_by="name",
-            sort_dir="asc",
         )
         assert got == {
             "items": items,
@@ -747,8 +668,6 @@ def test_build_paginated_response(monkeypatch):
             "page_size": page_size,
             "has_next": has_next,
             "has_prev": has_prev,
-            "sort_by": "name",
-            "sort_dir": "asc",
         }, (total, page, page_size, window)
 
 
@@ -810,7 +729,7 @@ def test_a_window_walk_reassembles_the_complete_set(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# parse_conditions / parse_sort_fields
+# parse_conditions
 # ---------------------------------------------------------------------------
 
 
@@ -1005,130 +924,3 @@ def test_parse_conditions():
         else:
             offenders.append((case, "accepted"))
     assert not offenders, offenders
-
-
-def test_parse_sort_fields():
-    assert parse_sort_fields(None) == [] == parse_sort_fields("")
-    first, second = parse_sort_fields(
-        '[{"field": "date_group", "dir": "desc"}, {"field": "title"}]'
-    )
-    assert (first.field, first.dir) == ("date_group", SortDir.desc)
-    assert (second.field, second.dir) == ("title", SortDir.asc)
-    assert (
-        len(parse_sort_fields(json.dumps([{"field": f"f{i}"} for i in range(10)])))
-        == 10
-    )
-
-    offenders = []
-    for case, raw, kwargs, problem in [
-        (
-            "oversized",
-            "x" * 10_001,
-            {},
-            "size limit",
-        ),
-        (
-            "not JSON",
-            "{not json}",
-            {},
-            "not valid JSON",
-        ),
-        (
-            "not an array",
-            '{"field": "name"}',
-            {},
-            "must be a JSON array",
-        ),
-        (
-            "not a sort field",
-            '[{"bad_key": "value"}]',
-            {},
-            "invalid sort field structure",
-        ),
-        (
-            "a direction that is not one",
-            '[{"field": "name", "dir": "RANDOM"}]',
-            {},
-            "invalid sort field structure",
-        ),
-        (
-            "too many",
-            json.dumps([{"field": f"f{i}"} for i in range(11)]),
-            {},
-            "too many sort fields",
-        ),
-        (
-            "past a set count",
-            json.dumps([{"field": f"f{i}"} for i in range(3)]),
-            {"max_fields": 2},
-            "too many sort fields",
-        ),
-    ]:
-        try:
-            parse_sort_fields(raw, **kwargs)
-        except ValueError as exc:
-            if problem not in str(exc):
-                offenders.append((case, str(exc)))
-        else:
-            offenders.append((case, "accepted"))
-    assert not offenders, offenders
-
-
-# ---------------------------------------------------------------------------
-# extract_condition_value / iter_leaf_conditions
-# ---------------------------------------------------------------------------
-
-
-def test_extract_condition_value_and_iter_leaf_conditions():
-    for conditions, field, expected in [
-        (
-            [
-                C(field="status", value="active"),
-                C(field="priority", op=FilterOp.in_, value=["high"]),
-            ],
-            "priority",
-            ["high"],
-        ),
-        (
-            [C(field="name", value="first"), C(field="name", value="second")],
-            "name",
-            "first",
-        ),
-        ([C(field="name", value="test")], "missing", None),
-        ([], "anything", None),
-        # A grouped field doesn't hold for every row, so it is not read as a
-        # narrowing of the result set.
-        (
-            [G(logic="or", conditions=[C(field="project_id", value=7)])],
-            "project_id",
-            None,
-        ),
-        (
-            [G(conditions=[C(field="a", value=1)]), C(field="project_id", value=7)],
-            "project_id",
-            7,
-        ),
-    ]:
-        got = extract_condition_value(conditions, field)
-        assert got == expected, (conditions, field, got)
-
-    conditions = [
-        C(field="a", value=1),
-        G(
-            logic="or",
-            conditions=[C(field="b", value=2), G(conditions=[C(field="c", value=3)])],
-        ),
-    ]
-    assert [c.field for c in iter_leaf_conditions(conditions)] == ["a", "b", "c"]
-    assert list(iter_leaf_conditions([])) == []
-
-    # A join's conditions name another kind's fields: read only when asked.
-    joined = [
-        C(field="a", value=1),
-        FilterLinked(
-            linked={"kind": "task", "type": "part_of", "conditions": [C(field="b")]}
-        ),
-    ]
-    assert extract_condition_value(joined[::-1], "a") == 1
-    assert [c.field for c in iter_leaf_conditions(joined)] == ["a"]
-    assert [c.field for c in iter_leaf_conditions(joined, joined=True)] == ["a", "b"]

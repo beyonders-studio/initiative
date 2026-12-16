@@ -79,7 +79,7 @@ class UserCreate(SanitizedBaseModel):
     # Deliberately carries no ``role``. Platform role must
     # never be settable from a create payload: this schema backs both
     # self-registration (``/auth/register``) and guild-admin user creation
-    # (``POST /users/``), and neither caller is authorized to grant a
+    # (``POST /users``), and neither caller is authorized to grant a
     # platform role from the request body. Registration computes the role
     # itself (first user = owner, everyone else = member) and the guild-admin
     # endpoint forces ``member``; standing platform roles change only via

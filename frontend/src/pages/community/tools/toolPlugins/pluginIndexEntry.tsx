@@ -167,7 +167,7 @@ export const pluginIndexEntry = (tool: InstalledTool, table: ToolTable): ToolInd
       const query = usePluginToolRows(table, {
         initiative_id: initiative,
         ...filters.view,
-        ...filters.sort,
+        sort: filters.sort,
         search: filters.list.search,
         tag_ids: filters.list.tag_ids,
         page: filters.page,

@@ -51,8 +51,6 @@ from app.api.v1.tenant_endpoints.tool_lists import (
     page_param,
     page_size_param,
     search_param,
-    sort_by_param,
-    sort_dir_param,
 )
 from app.core.tools import Tool
 from app.db.query import build_paginated_response, ids_in
@@ -79,14 +77,6 @@ CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
 # ---------------------------------------------------------------------------
 
 
-_SORT_BY_DESCRIPTION = (
-    "Order by one of: name, updated_at, created_at. Omit for this tool's own "
-    "default order. There is no `initiative` here — a merged cross-guild list "
-    "is ordered by what the tool's own rows carry, and an initiative name is "
-    "not one of them."
-)
-
-
 def _params(tool: Tool, page_size: ListParam) -> tuple[ListParam, ...]:
     """The parameters a My Tools list publishes, in the order it publishes them.
 
@@ -103,8 +93,18 @@ def _params(tool: Tool, page_size: ListParam) -> tuple[ListParam, ...]:
             bool,
             Query(default=False, description=f"Narrow to {plural} the caller created."),
         ),
-        sort_by_param(_SORT_BY_DESCRIPTION, columns=False),
-        sort_dir_param(),
+        ListParam(
+            "sort",
+            str | None,
+            Query(
+                default=None,
+                description=(
+                    "What to order by: one of name, updated_at or created_at, with a "
+                    "minus for descending (`-updated_at`). Without it, the tool's "
+                    "own order."
+                ),
+            ),
+        ),
         page_param(),
         page_size,
     )
@@ -278,8 +278,7 @@ async def list_across_guilds(
     guild_ids: list[int] | None,
     search: str | None,
     created_by_me: bool,
-    sort_by: str | None,
-    sort_dir: str | None,
+    sort: str | None,
     page: int,
     page_size: int,
 ) -> tuple[list, int]:
@@ -306,8 +305,7 @@ async def list_across_guilds(
     model = tool_list.model
     key, descending = my_tools_service.sort_key(
         model,
-        sort_by,
-        sort_dir,
+        sort,
         default=spec.default_key,
         default_desc=spec.default_desc,
     )
@@ -465,8 +463,7 @@ def _mount(tool: Tool, spec: MyToolList) -> None:
             guild_ids=values["guild_ids"],
             search=values["search"],
             created_by_me=values["created_by_me"],
-            sort_by=values["sort_by"],
-            sort_dir=values["sort_dir"],
+            sort=values["sort"],
             page=page,
             page_size=page_size,
         )

@@ -181,7 +181,7 @@ describe("CommentContent", () => {
 
   it("links a tool plug-in's row by its kind, named as its tool names it", async () => {
     server.use(
-      communityHttp.get("/plugins/", () => HttpResponse.json({ items: [buildToolPlugin()] }))
+      communityHttp.get("/plugins", () => HttpResponse.json({ items: [buildToolPlugin()] }))
     );
     const kind = `book.${TOOL_PLUGIN_UID.toLowerCase()}`;
     renderLinkedContent(`see #${kind}[Dune](3)`);

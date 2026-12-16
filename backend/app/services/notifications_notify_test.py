@@ -43,7 +43,7 @@ async def _mentions(user_id: int) -> list[Notification]:
 
 async def _mention(client, actor, task_id: int, user) -> int:
     posted = await client.post(
-        actor.g("/comments/"),
+        actor.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": task_id,
@@ -83,7 +83,7 @@ async def test_a_mention_reaches_only_people_the_project_is_shared_with(
     mentioned = await _mention(client, owner, task.id, member.user)
     assert len(await _mentions(member.user.id)) == 1
     plain = await client.post(
-        owner.g("/comments/"),
+        owner.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": task.id,

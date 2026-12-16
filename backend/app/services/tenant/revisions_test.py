@@ -330,7 +330,7 @@ async def test_a_plans_window_is_the_communitys_own(client, session, acting_user
     assert windows.days(planned.id) == 365
     assert windows.days(unplanned.id) == 60
 
-    response = await client.put(
+    response = await client.patch(
         "/api/v1/settings/community",
         json={"community_directory_enabled": False, "history_days": 30},
         headers=owner.headers,

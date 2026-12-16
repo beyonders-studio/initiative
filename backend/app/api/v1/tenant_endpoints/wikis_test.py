@@ -50,7 +50,7 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
 
     response = await client.post(
-        a.g("/wikis/"),
+        a.g("/wikis"),
         headers=a.headers,
         json={
             "name": "Club handbook",
@@ -123,14 +123,14 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
 
     await strip_non_owner_grants(session, theirs, a.user.id)
     listing = await client.get(
-        a.g("/wikis/"), headers=b.headers, params={"initiative_id": a.initiative.id}
+        a.g("/wikis"), headers=b.headers, params={"initiative_id": a.initiative.id}
     )
     assert listing.status_code == 200
     assert {w["id"] for w in listing.json()["items"]} == {created_id, wiki.id}
 
     await switch_tools(session, a.initiative, {Tool.wiki: False})
     switched_off = await client.post(
-        a.g("/wikis/"),
+        a.g("/wikis"),
         headers=a.headers,
         json={"name": "Nope", "initiative_id": a.initiative.id},
     )
@@ -559,12 +559,12 @@ async def test_a_page_body_saved_over_rest_links_and_yields_to_a_live_session(
     assert stale.json()["code"] == "CONTENT_CHANGED"
 
     links = await client.get(
-        a.g("/relationships/"),
+        a.g("/relationships"),
         headers=a.headers,
         params={"entity": f"wiki_page:{target.id}"},
     )
     assert links.status_code == 200, links.text
-    [incoming] = links.json()
+    [incoming] = links.json()["items"]
     assert incoming["direction"] == "inbound"
     assert (incoming["other"]["type"], incoming["other"]["id"]) == (
         "wiki_page",

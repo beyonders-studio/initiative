@@ -78,7 +78,7 @@ async def test_the_smtp_password_is_kept_apart_and_a_failed_test_says_little(
         "username": "mailer",
         "from_address": "noreply@example.com",
     }
-    put = await client.put(
+    put = await client.patch(
         "/api/v1/settings/email",
         json={**email, "password": "smtp-pa55word"},
         headers=owner.headers,
@@ -94,7 +94,7 @@ async def test_the_smtp_password_is_kept_apart_and_a_failed_test_says_little(
         == "smtp-pa55word"
     )
 
-    kept = await client.put(
+    kept = await client.patch(
         "/api/v1/settings/email",
         json={**email, "host": "mail.example.com"},
         headers=owner.headers,
@@ -107,7 +107,7 @@ async def test_the_smtp_password_is_kept_apart_and_a_failed_test_says_little(
     assert get.status_code == 200
     assert get.json()["has_password"] is True
 
-    cleared = await client.put(
+    cleared = await client.patch(
         "/api/v1/settings/email",
         json={**email, "password": ""},
         headers=owner.headers,
@@ -435,7 +435,7 @@ async def test_storage_settings_round_trip_and_never_return_the_secret(
 
     for saved in (None, {**_S3_PAYLOAD, "backend": "local"}):
         if saved is not None:
-            put = await client.put(
+            put = await client.patch(
                 "/api/v1/settings/storage", json=saved, headers=owner.headers
             )
             assert put.status_code == 200, put.text
@@ -447,7 +447,7 @@ async def test_storage_settings_round_trip_and_never_return_the_secret(
 
     monkeypatch.setattr(app_config, "S3_BUCKET", "env-bucket", raising=False)
 
-    put = await client.put(
+    put = await client.patch(
         "/api/v1/settings/storage", json=_S3_PAYLOAD, headers=owner.headers
     )
     assert put.status_code == 200, put.text
@@ -477,7 +477,7 @@ async def test_storage_settings_round_trip_and_never_return_the_secret(
 
     no_secret = {k: v for k, v in _S3_PAYLOAD.items() if k != "s3_secret_access_key"}
     no_secret["s3_bucket"] = "renamed-bucket"
-    resp = await client.put(
+    resp = await client.patch(
         "/api/v1/settings/storage", json=no_secret, headers=owner.headers
     )
     assert resp.status_code == 200
@@ -494,7 +494,7 @@ async def test_storage_settings_round_trip_and_never_return_the_secret(
     )
 
     cleared = {**_S3_PAYLOAD, "s3_bucket": None}
-    resp = await client.put(
+    resp = await client.patch(
         "/api/v1/settings/storage", json=cleared, headers=owner.headers
     )
     assert resp.status_code == 200
@@ -576,7 +576,7 @@ async def test_the_billing_handoff_self_issues_one_grant_and_names_it(
     assert absent.json()["code"] == "COMMUNITY_NOT_FOUND"
 
     before = await client.get(
-        f"/api/v1/c/{guild.id}/initiatives/", headers=owner.headers
+        f"/api/v1/c/{guild.id}/initiatives", headers=owner.headers
     )
     assert before.status_code == 403
 
@@ -640,9 +640,7 @@ async def test_the_billing_handoff_self_issues_one_grant_and_names_it(
 
     # Still refused: the live grant is a billing one, so the guild resolver
     # does not accept it.
-    after = await client.get(
-        f"/api/v1/c/{guild.id}/initiatives/", headers=owner.headers
-    )
+    after = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=owner.headers)
     assert after.status_code == 403
 
     resp = await client.post(_handoff(member.guild.id), headers=member.headers)
@@ -743,7 +741,7 @@ async def test_an_owner_answers_the_community_switches(
     ] is False
 
     for wanted in (True, False):
-        resp = await client.put(
+        resp = await client.patch(
             "/api/v1/settings/community",
             json={"community_directory_enabled": wanted},
             headers=owner.headers,
@@ -765,7 +763,7 @@ async def test_an_owner_answers_the_community_switches(
     assert written.json()["allow_engagement_ranking"] is False
     assert written.json()["engagement_ranking_allowed_by_platform"] is True
 
-    resp = await client.put(
+    resp = await client.patch(
         "/api/v1/settings/community",
         json={
             "community_directory_enabled": False,
@@ -819,14 +817,14 @@ async def test_an_owner_sets_the_session_limit_and_the_cookie_banner(
     )
     assert cleared.json()["session_max_hours"] is None
 
-    refused = await client.put(
+    refused = await client.patch(
         INTERFACE,
         json={**_COLOURS, "cookie_consent_enabled": True},
         headers=operator.headers,
     )
     assert refused.status_code == 403
 
-    on = await client.put(
+    on = await client.patch(
         INTERFACE,
         json={**_COLOURS, "cookie_consent_enabled": True},
         headers=owner.headers,
@@ -834,17 +832,17 @@ async def test_an_owner_sets_the_session_limit_and_the_cookie_banner(
     assert on.status_code == 200, on.text
     assert on.json()["cookie_consent_enabled"] is True
 
-    colours = await client.put(INTERFACE, json=_COLOURS, headers=owner.headers)
+    colours = await client.patch(INTERFACE, json=_COLOURS, headers=owner.headers)
     assert colours.status_code == 200, colours.text
     assert colours.json()["cookie_consent_enabled"] is True
-    named = await client.put(
+    named = await client.patch(
         INTERFACE,
         json={**_COLOURS, "light_accent_color": "blue"},
         headers=owner.headers,
     )
     assert named.status_code == 422
 
-    off = await client.put(
+    off = await client.patch(
         INTERFACE,
         json={**_COLOURS, "cookie_consent_enabled": False},
         headers=owner.headers,
@@ -869,13 +867,13 @@ _GUILDS_READ = "communities.read"  # support and above
 #: (capability, method, path — ``{community_id}`` is filled in, json body or None)
 _ROUTES: list[tuple[str, str, str, dict | None]] = [
     (_CONFIG_MANAGE, "get", "/api/v1/settings/storage", None),
-    (_CONFIG_MANAGE, "put", "/api/v1/settings/storage", {"backend": "local"}),
+    (_CONFIG_MANAGE, "patch", "/api/v1/settings/storage", {"backend": "local"}),
     (_CONFIG_MANAGE, "post", "/api/v1/settings/storage/test", {"backend": "local"}),
     (_CONFIG_MANAGE, "post", "/api/v1/settings/storage/backfill", None),
     (_CONFIG_MANAGE, "get", "/api/v1/settings/storage/backfill", None),
     (
         _CONFIG_MANAGE,
-        "put",
+        "patch",
         "/api/v1/settings/community",
         {"community_directory_enabled": True},
     ),

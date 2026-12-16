@@ -51,6 +51,7 @@ from app.models.platform.guild import AdminSurface
 from app.models.platform.user import User
 from app.models.tenant._mixins import tool_models
 from app.models.tenant.initiative import Initiative
+from app.schemas.query import ItemList
 from app.schemas.tenant.tool_layout import (
     InitiativeToolLayoutsRead,
     LayoutWrite,
@@ -287,7 +288,7 @@ async def _configured(
     return resolved
 
 
-@router.get("/", response_model=ToolLayoutSetRead)
+@router.get("", response_model=ToolLayoutSetRead)
 async def get_layouts(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -304,13 +305,13 @@ async def get_layouts(
     return await _read(session, guild_context, resolved)
 
 
-@router.get("/initiative", response_model=list[InitiativeToolLayoutsRead])
+@router.get("/initiative", response_model=ItemList[InitiativeToolLayoutsRead])
 async def get_initiative_layouts(
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
     initiative_id: int = Query(),
-) -> list[InitiativeToolLayoutsRead]:
+) -> ItemList[InitiativeToolLayoutsRead]:
     """The layouts of every instance in the initiative the reader can open,
     of each tool whose instances lay out their own items (a project's), by
     tool and name, for the initiative's settings. A layout is changed on its
@@ -350,10 +351,10 @@ async def get_initiative_layouts(
             )
             for row in rows
         ]
-    return found
+    return ItemList(items=found)
 
 
-@router.put("/", response_model=ToolLayoutSetRead)
+@router.put("", response_model=ToolLayoutSetRead)
 async def put_layout(
     payload: Annotated[LayoutWrite, Body()],
     session: RLSSessionDep,

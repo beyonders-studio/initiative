@@ -44,7 +44,7 @@ let lastConditions: Condition[] = [];
 const captureTaskRequests = () => {
   lastConditions = [];
   server.use(
-    communityHttp.get("/tasks/", ({ request }) => {
+    communityHttp.get("/tasks", ({ request }) => {
       const raw = new URL(request.url).searchParams.get("conditions");
       if (raw) lastConditions = JSON.parse(raw) as Condition[];
       return HttpResponse.json(buildTaskListResponse([]));
@@ -81,8 +81,8 @@ const fieldsUsed = () => lastConditions.map((entry) => entry.field ?? `group:${e
 /** The community's tags, which the default handler leaves empty. */
 const withTags = (ids: number[]) => {
   server.use(
-    communityHttp.get("/tags/", () =>
-      HttpResponse.json(ids.map((id) => buildTag({ id, name: `Tag ${id}` })))
+    communityHttp.get("/tags", () =>
+      HttpResponse.json({ items: ids.map((id) => buildTag({ id, name: `Tag ${id}` })) })
     )
   );
 };
@@ -90,7 +90,7 @@ const withTags = (ids: number[]) => {
 /** A project's layouts, but for `overrides`. */
 const withLayouts = (overrides: Parameters<typeof buildToolLayoutSet>[0]) => {
   server.use(
-    communityHttp.get("/layouts/", () =>
+    communityHttp.get("/layouts", () =>
       HttpResponse.json<ToolLayoutSetRead>(buildToolLayoutSet(overrides))
     )
   );
@@ -269,10 +269,10 @@ describe("ProjectTasksSection layouts", () => {
     let fail = true;
     let taskRequests = 0;
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         fail ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(buildToolLayoutSet())
       ),
-      communityHttp.get("/tasks/", () => {
+      communityHttp.get("/tasks", () => {
         taskRequests += 1;
         return HttpResponse.json(buildTaskListResponse([]));
       })
@@ -523,7 +523,7 @@ describe("ProjectTasksSection a person's filters", () => {
     // An id that cannot be checked may be hiding every task in the project.
     [
       "cannot be checked, as the tag list fails",
-      () => server.use(communityHttp.get("/tags/", () => new HttpResponse(null, { status: 500 }))),
+      () => server.use(communityHttp.get("/tags", () => new HttpResponse(null, { status: 500 }))),
       7,
     ],
   ])("drops a remembered tag that %s rather than emptying the list", async (_, tags, tagId) => {
@@ -542,12 +542,12 @@ describe("ProjectTasksSection a person's filters", () => {
 });
 
 describe("ProjectTasksSection export", () => {
-  /** The `sorting` of the export request a PDF export sends. */
-  const exportSorting = async (layout: string) => {
-    let sorting: string | null = "unsent";
+  /** The `sort` of the export request a PDF export sends. */
+  const exportSort = async (layout: string) => {
+    let sort: string | null = "unsent";
     server.use(
       communityHttp.get("/exports/tasks", ({ request }) => {
-        sorting = new URL(request.url).searchParams.get("sorting");
+        sort = new URL(request.url).searchParams.get("sort");
         return new HttpResponse(new Uint8Array([0x25]), {
           headers: { "Content-Type": "application/pdf" },
         });
@@ -557,8 +557,8 @@ describe("ProjectTasksSection export", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^export$/i }));
     await user.click(await screen.findByRole("menuitem", { name: /pdf document/i }));
-    await waitFor(() => expect(sorting).not.toBe("unsent"));
-    return sorting;
+    await waitFor(() => expect(sort).not.toBe("unsent"));
+    return sort;
   };
 
   beforeEach(() => {
@@ -567,14 +567,11 @@ describe("ProjectTasksSection export", () => {
   });
 
   it("lists the tasks in the order the reader sorted the table", async () => {
-    expect(JSON.parse((await exportSorting("table")) ?? "null")).toEqual([
-      { field: "due_date", dir: "desc" },
-      { field: "position", dir: "asc" },
-    ]);
+    expect(await exportSort("table")).toBe("-due_date,position");
   });
 
   it("keeps the project's order from a layout the table's sort does not reach", async () => {
-    expect(await exportSorting("board")).toBeNull();
+    expect(await exportSort("board")).toBeNull();
   });
 });
 
@@ -604,7 +601,7 @@ describe("ProjectTasksSection ticking tasks off", () => {
       })
     );
     server.use(
-      communityHttp.get("/tasks/", () => HttpResponse.json(buildTaskListResponse(tasks))),
+      communityHttp.get("/tasks", () => HttpResponse.json(buildTaskListResponse(tasks))),
       communityHttp.patch(
         "/tasks/:taskId",
         () => new Promise<Response>((resolve) => replies.push(resolve))
@@ -701,9 +698,7 @@ describe("ProjectTasksSection table", () => {
       comment_count: 2,
       tags: [buildTagSummary({ id: 7, name: "Urgent" })],
     });
-    server.use(
-      communityHttp.get("/tasks/", () => HttpResponse.json(buildTaskListResponse([task])))
-    );
+    server.use(communityHttp.get("/tasks", () => HttpResponse.json(buildTaskListResponse([task]))));
     section({ routerSearch: { view: "table" } });
 
     const row = (await screen.findByRole("link", { name: "Chore 4" })).closest("tr");
@@ -718,7 +713,7 @@ describe("ProjectTasksSection table", () => {
 
   it("offers to export a selection first, and lets go of it when the layout changes", async () => {
     server.use(
-      communityHttp.get("/tasks/", () =>
+      communityHttp.get("/tasks", () =>
         HttpResponse.json(buildTaskListResponse([buildTask({ title: "Chore 1" })]))
       )
     );
@@ -747,7 +742,7 @@ describe("ProjectTasksSection table", () => {
         initiativeRead = true;
         return HttpResponse.json(buildInitiative({ id: 1, keep_content_in: true }));
       }),
-      communityHttp.get("/tasks/", () =>
+      communityHttp.get("/tasks", () =>
         HttpResponse.json(buildTaskListResponse([buildTask({ title: "Chore 1" })]))
       )
     );

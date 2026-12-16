@@ -16,6 +16,7 @@ from app.api.deps import (
 )
 from app.core.reactions import ReactionTarget
 from app.models.platform.user import User
+from app.schemas.query import ItemList
 from app.schemas.tenant.reaction import (
     SUGGESTED_EMOJI,
     ReactionSummary,
@@ -26,11 +27,11 @@ from app.services.tenant import reactions as reactions_service
 router = APIRouter()
 
 
-@router.get("/suggested", response_model=list[str])
+@router.get("/suggested", response_model=ItemList[str])
 async def suggested_reactions(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> list[str]:
+) -> ItemList[str]:
     """The emoji every reaction picker offers first.
 
     Served rather than hard-coded in the client so the set is one decision for
@@ -39,7 +40,7 @@ async def suggested_reactions(
     the same for every guild; the dependencies are the auth and path gates
     every route under here carries.
     """
-    return list(SUGGESTED_EMOJI)
+    return ItemList(items=list(SUGGESTED_EMOJI))
 
 
 @router.put(

@@ -1357,7 +1357,7 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
     resp = await _upload_backup(client, a, _make_backup_zip(_minimal_manifest()))
     assert resp.status_code == 413
     assert resp.json()["code"] == "IMPORT_TOO_LARGE"
-    jobs = (await client.get(a.g("/data-jobs/"), headers=a.headers)).json()
+    jobs = (await client.get(a.g("/data-jobs"), headers=a.headers)).json()["items"]
     assert jobs == []
 
 

@@ -21,6 +21,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ItemListPropertyDefinitionRead,
   ListPropertyDefinitionsByOwnerParams,
   ListPropertyDefinitionsParams,
   PreviewPropertyDeletionParams,
@@ -73,8 +74,8 @@ export const listPropertyDefinitions = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PropertyDefinitionRead[]>(
-    { url: `/api/v1/c/${communityId}/property-definitions/`, method: "GET", params, signal },
+  return apiMutator<ItemListPropertyDefinitionRead>(
+    { url: `/api/v1/c/${communityId}/property-definitions`, method: "GET", params, signal },
     options
   );
 };
@@ -83,7 +84,7 @@ export const getListPropertyDefinitionsQueryKey = (
   communityId: number,
   params?: ListPropertyDefinitionsParams
 ) => {
-  return [`/api/v1/c/${communityId}/property-definitions/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/property-definitions`, ...(params ? [params] : [])] as const;
 };
 
 export const getListPropertyDefinitionsQueryOptions = <
@@ -228,7 +229,7 @@ export const createPropertyDefinition = (
 ) => {
   return apiMutator<PropertyDefinitionRead>(
     {
-      url: `/api/v1/c/${communityId}/property-definitions/`,
+      url: `/api/v1/c/${communityId}/property-definitions`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: propertyDefinitionCreate,

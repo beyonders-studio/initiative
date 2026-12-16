@@ -145,7 +145,7 @@ describe("an embed of the tasks a filter matches", () => {
   it("asks the task list as the reader, inside the page's initiative", async () => {
     let asked: unknown;
     server.use(
-      communityHttp.get("/tasks/", ({ request }) => {
+      communityHttp.get("/tasks", ({ request }) => {
         asked = JSON.parse(new URL(request.url).searchParams.get("conditions") ?? "[]");
         return HttpResponse.json(
           buildTaskListResponse([
@@ -180,7 +180,7 @@ describe("an embed of the tasks a filter matches", () => {
 
   it("counts them", async () => {
     server.use(
-      communityHttp.get("/tasks/", () =>
+      communityHttp.get("/tasks", () =>
         HttpResponse.json({ ...buildTaskListResponse([buildTask()]), total_count: 12 })
       )
     );
@@ -199,7 +199,7 @@ describe("an embed of the tasks a filter matches", () => {
   });
 
   it("says it could not load them, rather than that none match", async () => {
-    server.use(communityHttp.get("/tasks/", () => HttpResponse.json({}, { status: 500 })));
+    server.use(communityHttp.get("/tasks", () => HttpResponse.json({}, { status: 500 })));
 
     renderPage(() => (
       <Editor

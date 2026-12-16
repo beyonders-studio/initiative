@@ -28,11 +28,13 @@ import type {
   CommunityProviderConnectionCreate,
   CommunityProviderConnectionRead,
   CommunityProviderConnectionUpdate,
-  ConnectableProviderRead,
   CustomRoleClaimRuleCreate,
   CustomRoleClaimRuleOrder,
   CustomRoleClaimRuleRead,
   CustomRoleClaimRuleUpdate,
+  ItemListCommunityProviderConnectionRead,
+  ItemListConnectableProviderRead,
+  ItemListCustomRoleClaimRuleRead,
   Problem,
 } from "../initiativeAPI.schemas";
 
@@ -64,7 +66,7 @@ export const listCommunityProviderConnections = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CommunityProviderConnectionRead[]>(
+  return apiMutator<ItemListCommunityProviderConnectionRead>(
     { url: `/api/v1/communities/${communityId}/auth/connections`, method: "GET", signal },
     options
   );
@@ -301,7 +303,7 @@ export const listConnectableProviders = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ConnectableProviderRead[]>(
+  return apiMutator<ItemListConnectableProviderRead>(
     { url: `/api/v1/communities/${communityId}/auth/connections/available`, method: "GET", signal },
     options
   );
@@ -1042,7 +1044,7 @@ export const listCustomRoleClaimRules = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CustomRoleClaimRuleRead[]>(
+  return apiMutator<ItemListCustomRoleClaimRuleRead>(
     { url: `/api/v1/communities/${communityId}/auth/role-rules`, method: "GET", signal },
     options
   );
@@ -1271,7 +1273,7 @@ export const orderCustomRoleClaimRules = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CustomRoleClaimRuleRead[]>(
+  return apiMutator<ItemListCustomRoleClaimRuleRead>(
     {
       url: `/api/v1/communities/${communityId}/auth/role-rules/order`,
       method: "PUT",

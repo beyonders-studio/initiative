@@ -21,6 +21,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ItemListShareRequestRead,
   ListShareRequestsParams,
   Problem,
   ReadShareStandingParams,
@@ -29,7 +30,6 @@ import type {
   ShareRequestAnswer,
   ShareRequestBatch,
   ShareRequestCreate,
-  ShareRequestRead,
   ShareStanding,
 } from "../initiativeAPI.schemas";
 
@@ -202,7 +202,7 @@ export const createShareRequest = (
 ) => {
   return apiMutator<ShareRequestBatch>(
     {
-      url: `/api/v1/c/${communityId}/share-requests/`,
+      url: `/api/v1/c/${communityId}/share-requests`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: shareRequestCreate,
@@ -293,8 +293,8 @@ export const listShareRequests = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ShareRequestRead[]>(
-    { url: `/api/v1/c/${communityId}/share-requests/`, method: "GET", params, signal },
+  return apiMutator<ItemListShareRequestRead>(
+    { url: `/api/v1/c/${communityId}/share-requests`, method: "GET", params, signal },
     options
   );
 };
@@ -303,7 +303,7 @@ export const getListShareRequestsQueryKey = (
   communityId: number,
   params?: ListShareRequestsParams
 ) => {
-  return [`/api/v1/c/${communityId}/share-requests/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/share-requests`, ...(params ? [params] : [])] as const;
 };
 
 export const getListShareRequestsQueryOptions = <
@@ -523,7 +523,7 @@ export const send = (
 ) => {
   return apiMutator<SendResult>(
     {
-      url: `/api/v1/c/${communityId}/sends/`,
+      url: `/api/v1/c/${communityId}/sends`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: sendCreate,

@@ -21,12 +21,13 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ItemListTaskTypeGalleryGroup,
+  ItemListTaskTypeRead,
   Problem,
   TaskTypeCopyRequest,
   TaskTypeCreate,
   TaskTypeCreated,
   TaskTypeDeleteRequest,
-  TaskTypeGalleryGroup,
   TaskTypeRead,
   TaskTypeReorderRequest,
   TaskTypeUpdate,
@@ -61,14 +62,14 @@ export const listTaskTypes = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TaskTypeRead[]>(
-    { url: `/api/v1/c/${communityId}/projects/${projectId}/task-types/`, method: "GET", signal },
+  return apiMutator<ItemListTaskTypeRead>(
+    { url: `/api/v1/c/${communityId}/projects/${projectId}/task-types`, method: "GET", signal },
     options
   );
 };
 
 export const getListTaskTypesQueryKey = (communityId: number, projectId: number) => {
-  return [`/api/v1/c/${communityId}/projects/${projectId}/task-types/`] as const;
+  return [`/api/v1/c/${communityId}/projects/${projectId}/task-types`] as const;
 };
 
 export const getListTaskTypesQueryOptions = <
@@ -201,7 +202,7 @@ export const createTaskType = (
 ) => {
   return apiMutator<TaskTypeCreated>(
     {
-      url: `/api/v1/c/${communityId}/projects/${projectId}/task-types/`,
+      url: `/api/v1/c/${communityId}/projects/${projectId}/task-types`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: taskTypeCreate,
@@ -291,7 +292,7 @@ export const listTaskTypeGallery = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TaskTypeGalleryGroup[]>(
+  return apiMutator<ItemListTaskTypeGalleryGroup>(
     {
       url: `/api/v1/c/${communityId}/projects/${projectId}/task-types/gallery`,
       method: "GET",
@@ -444,7 +445,7 @@ export const copyTaskTypes = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TaskTypeRead[]>(
+  return apiMutator<ItemListTaskTypeRead>(
     {
       url: `/api/v1/c/${communityId}/projects/${projectId}/task-types/copy`,
       method: "POST",
@@ -723,7 +724,7 @@ export const reorderTaskTypes = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TaskTypeRead[]>(
+  return apiMutator<ItemListTaskTypeRead>(
     {
       url: `/api/v1/c/${communityId}/projects/${projectId}/task-types/reorder`,
       method: "POST",

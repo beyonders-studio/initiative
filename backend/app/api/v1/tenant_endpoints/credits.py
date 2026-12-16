@@ -48,7 +48,7 @@ class CommunityCreditsRead(SanitizedBaseModel):
     spenders: list[CreditSpenderRead]
 
 
-@router.get("/", response_model=CommunityCreditsRead)
+@router.get("", response_model=CommunityCreditsRead)
 async def read_credits(
     guild_context: Annotated[
         GuildContext, Depends(require_surface(AdminSurface.usage, settings=True))

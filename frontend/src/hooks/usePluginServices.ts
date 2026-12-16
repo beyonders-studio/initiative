@@ -24,6 +24,7 @@ import {
   useListPluginServices,
   useReadPluginService,
 } from "@/api/generated/plugin-services/plugin-services";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { beginConnect } from "@/lib/appConnect";
@@ -95,7 +96,7 @@ export const useDeletePluginService = (options?: MutationOpts<void, number>) =>
 export const usePluginServiceKeys = (options?: MutationOpts<PluginServicePublishedKey[], number>) =>
   useApiMutation<PluginServicePublishedKey[], number>(
     {
-      mutationFn: (registrationId) => readPluginServiceKeys(registrationId),
+      mutationFn: (registrationId) => readPluginServiceKeys(registrationId).then(itemsOf),
     },
     options
   );

@@ -100,6 +100,7 @@ import {
   carriedCalendarView,
   EMPTY_CALENDAR_VIEW_FILTERS,
 } from "@/lib/filters/calendarFilters";
+import { propertyConditions } from "@/lib/filters/listParams";
 import { DEFAULT_COLOR } from "@/lib/initiativeColors";
 import { CALENDAR_PRESETS } from "@/lib/layouts/events";
 import { getProjectColor } from "@/lib/projectColor";
@@ -371,13 +372,6 @@ export const CalendarsView = ({
     enabled: !communityOnly,
   });
 
-  // Serialize property filters into the query-param shape the backend
-  // expects. Empty list drops the param entirely so the URL stays clean.
-  const propertyFiltersParam = useMemo(() => {
-    if (propertyFilters.length === 0) return undefined;
-    return JSON.stringify(propertyFilters);
-  }, [propertyFilters]);
-
   const userTimezone = useMemo(browserTimezone, []);
 
   // Task filter conditions (same JSON shape GET /tasks accepts). The date
@@ -393,19 +387,7 @@ export const CalendarsView = ({
     if (priorityFilters.length > 0) {
       conditions.push({ field: "priority", op: "in_", value: priorityFilters });
     }
-    // Translate the shared PropertyFilter conditions into the tasks endpoint's
-    // ``property_values`` virtual-field shape so the same filter row narrows
-    // both events and tasks on the calendar. PropertyFilterCondition.op is
-    // typed as string (runtime value matches FilterOp); cast here rather
-    // than re-enumerate.
-    for (const cond of propertyFilters) {
-      conditions.push({
-        field: "property_values",
-        op: cond.op as FilterCondition["op"],
-        value: { property_id: cond.property_id, value: cond.value },
-      });
-    }
-    return conditions;
+    return [...conditions, ...propertyConditions(propertyFilters)];
   }, [statusFilters, priorityFilters, propertyFilters]);
 
   // The real calendars backing the list panel, colors, and the create seams.
@@ -448,7 +430,7 @@ export const CalendarsView = ({
       ...(initiativeId ? { initiative_id: initiativeId } : {}),
       start_after: span.start.toISOString(),
       start_before: span.end.toISOString(),
-      ...(propertyFiltersParam ? { property_filters: propertyFiltersParam } : {}),
+      // The ones on properties narrow the events too.
       conditions: taskConditions,
       tz: userTimezone,
       include_events: true,
@@ -462,7 +444,6 @@ export const CalendarsView = ({
     initiativeId,
     entriesWindow,
     visibleRange,
-    propertyFiltersParam,
     taskConditions,
     tasksHidden,
     userTimezone,
@@ -497,7 +478,9 @@ export const CalendarsView = ({
             ? { initiative_id: initiativeId }
             : {}),
       ...(!solo && hidden.length > 0 ? { exclude_calendar_ids: hidden } : {}),
-      ...(!communityOnly && propertyFiltersParam ? { property_filters: propertyFiltersParam } : {}),
+      ...(!communityOnly && propertyFilters.length > 0
+        ? { conditions: propertyConditions(propertyFilters) }
+        : {}),
       ...dateRangeParams(dateRange),
     };
   }, [
@@ -511,7 +494,7 @@ export const CalendarsView = ({
     communityOnly,
     initiativeId,
     keepsContentIn,
-    propertyFiltersParam,
+    propertyFilters,
     dateRange,
   ]);
 

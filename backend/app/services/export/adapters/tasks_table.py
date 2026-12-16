@@ -6,7 +6,7 @@ session (that query IS the authorization) — then shapes rows into the
 backend-agnostic data payload the ``data-table`` template reads.
 
 ``params`` is the user's own filter selector, exactly what the list endpoint
-accepts: ``{"conditions", "sorting", "tz", "include_archived"}``, the field
+accepts: ``{"conditions", "sort", "tz", "include_archived"}``, the field
 their view of the list is grouped by (``group_by``), the layout fields its
 table shows (``columns``) and, for the detailed report, the parts of the task
 page in its order (``detail``). It is what an export job row persists, and what
@@ -469,7 +469,7 @@ def _selector(params: dict) -> dict[str, Any]:
     JSON, so never splat them into the query functions unfiltered."""
     return {
         "conditions": params.get("conditions"),
-        "sorting": params.get("sorting"),
+        "sort": params.get("sort"),
         "tz": params.get("tz"),
         "include_archived": bool(params.get("include_archived", False)),
     }

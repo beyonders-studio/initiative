@@ -17,7 +17,7 @@ describe("NotificationsPage", () => {
   it("files a line under its local day and downloads a finished export on click", async () => {
     const read = vi.fn();
     server.use(
-      http.get("/api/v1/notifications/", () =>
+      http.get("/api/v1/notifications", () =>
         HttpResponse.json({
           notifications: [
             buildNotification({

@@ -82,8 +82,8 @@ async def test_a_refusal_in_the_frameworks_words_has_no_code(
 async def test_a_request_past_a_limit_is_told_when_to_try_again(
     client: AsyncClient, rate_limit_of_one_per_minute: None
 ) -> None:
-    await client.get("/api/v1/communities/")
-    refused = await client.get("/api/v1/communities/")
+    await client.get("/api/v1/communities")
+    refused = await client.get("/api/v1/communities")
 
     assert refused.status_code == 429
     assert refused.json()["code"] == AuthMessages.RATE_LIMITED

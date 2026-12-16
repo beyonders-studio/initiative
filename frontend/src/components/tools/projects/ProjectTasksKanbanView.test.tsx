@@ -91,11 +91,13 @@ describe("a board grouped by type", () => {
           ],
         })
       ),
-      communityHttp.get("/projects/:id/task-types/", () =>
-        HttpResponse.json([
-          buildTaskType({ id: 1, name: "Task", project_id: 1, is_default: true }),
-          buildTaskType({ id: 9, name: "Idea", project_id: 1, position: 1 }),
-        ])
+      communityHttp.get("/projects/:id/task-types", () =>
+        HttpResponse.json({
+          items: [
+            buildTaskType({ id: 1, name: "Task", project_id: 1, is_default: true }),
+            buildTaskType({ id: 9, name: "Idea", project_id: 1, position: 1 }),
+          ],
+        })
       ),
       communityHttp.get("/tasks/groups", () =>
         HttpResponse.json({
@@ -107,8 +109,10 @@ describe("a board grouped by type", () => {
         })
       ),
       communityHttp.get("/tasks/:taskId", () => HttpResponse.json(TASK)),
-      communityHttp.get("/tags/", () => HttpResponse.json([buildTag({ id: 7, name: "Maps" })])),
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/tags", () =>
+        HttpResponse.json({ items: [buildTag({ id: 7, name: "Maps" })] })
+      ),
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [

@@ -12,6 +12,12 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, func
 
+from app.db.query import parse_sort
+from app.schemas.query import SortDir
+
+#: What a cross-guild list orders by.
+_SORTED = frozenset({"name", "updated_at", "created_at"})
+
 
 def name_key(model: Any) -> ColumnElement[Any]:
     """A row's name as it sorts: lower-cased and compared bytewise, so every
@@ -21,23 +27,20 @@ def name_key(model: Any) -> ColumnElement[Any]:
 
 def sort_key(
     model: Any,
-    sort_by: str | None,
-    sort_dir: str | None,
+    sort: str | None,
     *,
     default: Callable[[Any], ColumnElement[Any]],
     default_desc: bool = True,
 ) -> tuple[ColumnElement[Any], bool]:
     """The expression a cross-guild list orders by, and whether descending.
 
-    ``sort_by`` is ``name``, ``updated_at`` or ``created_at``; anything else
-    leaves the tool's own default order, which each caller states. Not the
-    initiative: a cross-guild list merges each guild's rows by a key the tool's
-    own row carries, and an initiative's name is not one. The row id is the
-    descending tiebreak either way (:func:`cross_guild.page_across_guilds`).
+    ``sort`` is one of :data:`_SORTED`; without one, the tool's own default
+    order, which each caller states. One, because the guilds' pages merge by a
+    single key. Not the initiative: the key is one the tool's own row carries,
+    and an initiative's name is not. The row id is the descending tiebreak
+    either way (:func:`cross_guild.page_across_guilds`).
     """
-    descending = sort_dir == "desc"
-    if sort_by == "name":
-        return name_key(model), descending
-    if sort_by in ("updated_at", "created_at"):
-        return getattr(model, sort_by), descending
+    for field in parse_sort(sort, _SORTED, max_fields=1):
+        key = name_key(model) if field.field == "name" else getattr(model, field.field)
+        return key, field.dir is SortDir.desc
     return default(model), default_desc

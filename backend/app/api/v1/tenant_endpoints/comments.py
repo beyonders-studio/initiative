@@ -15,6 +15,7 @@ from app.api.deps import (
 )
 from app.models.platform.user import User
 from app.models.tenant.comment import CommentAudience
+from app.schemas.query import ItemList
 from app.schemas.tenant.comment import (
     CommentCreate,
     CommentListResponse,
@@ -32,7 +33,7 @@ CommentsRead = Annotated[ActorContext, Depends(plugin_scope("comments:read"))]
 CommentsWrite = Annotated[ActorContext, Depends(plugin_scope("comments:write"))]
 
 
-@router.post("/", response_model=CommentRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CommentRead, status_code=status.HTTP_201_CREATED)
 async def create_comment(
     comment_in: CommentCreate,
     session: ActorSessionDep,
@@ -60,25 +61,27 @@ async def create_comment(
     return response
 
 
-@router.get("/recent", response_model=list[RecentActivityEntry])
+@router.get("/recent", response_model=ItemList[RecentActivityEntry])
 async def recent_comments(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
     limit: int = Query(default=10, ge=1, le=50),
-) -> list[RecentActivityEntry]:
+) -> ItemList[RecentActivityEntry]:
     """Return the most recent comments across the guild.
 
     Only returns comments on parents the current user has DAC permission to
     view (direct user permission or role-based). Initiative-level filtering is
     handled by RLS on the joined parent tables.
     """
-    return await comments_service.recent_activity(
-        session, viewer_id=current_user.id, limit=limit
+    return ItemList(
+        items=await comments_service.recent_activity(
+            session, viewer_id=current_user.id, limit=limit
+        )
     )
 
 
-@router.get("/", response_model=CommentListResponse)
+@router.get("", response_model=CommentListResponse)
 async def list_comments(
     session: ActorSessionDep,
     current_user: ActorUserDep,

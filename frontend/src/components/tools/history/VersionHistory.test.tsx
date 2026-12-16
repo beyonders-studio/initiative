@@ -52,7 +52,7 @@ const BODIES: Record<string, unknown> = { 20: doc("Second draft"), 10: doc("Firs
 const serve = (revisions: RevisionRead[] = REVISIONS) =>
   server.use(
     communityHttp.get(`/history/file/${FILE}`, () =>
-      HttpResponse.json({ items: revisions, next_before: null })
+      HttpResponse.json({ items: revisions, next_cursor: null })
     ),
     communityHttp.get(`/history/file/${FILE}/:revision/body`, ({ params }) =>
       HttpResponse.json({ content: BODIES[String(params.revision)] })
@@ -298,7 +298,9 @@ describe("version history of an uploaded file", () => {
 
   it("lists every upload the file keeps: shown, put back and deleted from there", async () => {
     serve(UPLOADS);
-    server.use(communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json(kept)));
+    server.use(
+      communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json({ items: kept }))
+    );
     const save = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
     renderWithProviders(<Page save={save} uploads={{ canDelete: true }} />);
@@ -322,7 +324,9 @@ describe("version history of an uploaded file", () => {
 
   it("offers deleting to nobody else, and putting back only an older upload", async () => {
     serve(UPLOADS);
-    server.use(communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json(kept)));
+    server.use(
+      communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json({ items: kept }))
+    );
     const user = userEvent.setup();
     renderWithProviders(<Page save={vi.fn()} uploads={{ canDelete: false }} />);
 

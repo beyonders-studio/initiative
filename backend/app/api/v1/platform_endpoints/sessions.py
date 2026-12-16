@@ -26,6 +26,7 @@ from app.core.messages import AuthMessages
 from app.core.user_agents import ClientKind, describe, kind_of
 from app.models.platform.auth_session import AuthSession
 from app.schemas.platform.auth import SignedInSessionInfo
+from app.schemas.query import ItemList
 from app.services import audit as audit_service
 from app.services.auth import sessions as session_service
 from app.services.content_sockets import sockets as content_sockets
@@ -38,13 +39,13 @@ router = APIRouter()
 FirstPartyOnly = Annotated[str, Depends(require_first_party_session)]
 
 
-@router.get("/sessions", response_model=list[SignedInSessionInfo])
+@router.get("/sessions", response_model=ItemList[SignedInSessionInfo])
 async def list_my_sessions(
     request: Request,
     system_session: SystemSessionDep,
     current_user: AccountHolder,
     _first_party: FirstPartyOnly,
-) -> list[SignedInSessionInfo]:
+) -> ItemList[SignedInSessionInfo]:
     """Every session this account can still use, newest activity first, each
     beside the message device that collects under it, then the message devices
     no live session names.
@@ -61,46 +62,50 @@ async def list_my_sessions(
     devices = await dm_transport.devices_of(system_session, current_user.id)
     by_session = {d.session_id: d.id for d in devices if d.session_id is not None}
     live = {row.id for row in rows}
-    return [
-        *(
-            SignedInSessionInfo(
-                id=row.id,
-                message_device_id=by_session.get(row.id),
-                device=row.device,
-                widgets=row.widgets,
-                # A device signs in with a name, and an assistant with the
-                # one it registered; a browser does not, so its name is read
-                # from what it said about itself.
-                label=row.client_name or row.device_name or describe(row.user_agent),
-                kind=(
-                    ClientKind.assistant
-                    if row.client_name is not None
-                    else kind_of(row.user_agent)
-                ),
-                ip=row.ip,
-                started_at=row.started_at,
-                last_used_at=row.last_used_at,
-                is_current=current is not None and row.id == current,
-            )
-            for row in rows
-        ),
-        *(
-            SignedInSessionInfo(
-                id=None,
-                message_device_id=d.id,
-                device=False,
-                widgets=False,
-                label=describe(d.label),
-                kind=kind_of(d.label),
-                ip=None,
-                started_at=d.created_at,
-                last_used_at=d.last_seen_at,
-                is_current=False,
-            )
-            for d in devices
-            if d.session_id not in live
-        ),
-    ]
+    return ItemList(
+        items=[
+            *(
+                SignedInSessionInfo(
+                    id=row.id,
+                    message_device_id=by_session.get(row.id),
+                    device=row.device,
+                    widgets=row.widgets,
+                    # A device signs in with a name, and an assistant with the
+                    # one it registered; a browser does not, so its name is read
+                    # from what it said about itself.
+                    label=row.client_name
+                    or row.device_name
+                    or describe(row.user_agent),
+                    kind=(
+                        ClientKind.assistant
+                        if row.client_name is not None
+                        else kind_of(row.user_agent)
+                    ),
+                    ip=row.ip,
+                    started_at=row.started_at,
+                    last_used_at=row.last_used_at,
+                    is_current=current is not None and row.id == current,
+                )
+                for row in rows
+            ),
+            *(
+                SignedInSessionInfo(
+                    id=None,
+                    message_device_id=d.id,
+                    device=False,
+                    widgets=False,
+                    label=describe(d.label),
+                    kind=kind_of(d.label),
+                    ip=None,
+                    started_at=d.created_at,
+                    last_used_at=d.last_seen_at,
+                    is_current=False,
+                )
+                for d in devices
+                if d.session_id not in live
+            ),
+        ]
+    )
 
 
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)

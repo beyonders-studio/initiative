@@ -73,7 +73,7 @@ export const listCalendarEntries = (
   signal?: AbortSignal
 ) => {
   return apiMutator<CalendarEntriesResponse>(
-    { url: `/api/v1/c/${communityId}/calendar-entries/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/calendar-entries`, method: "GET", params, signal },
     options
   );
 };
@@ -82,7 +82,7 @@ export const getListCalendarEntriesQueryKey = (
   communityId: number,
   params?: ListCalendarEntriesParams
 ) => {
-  return [`/api/v1/c/${communityId}/calendar-entries/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/calendar-entries`, ...(params ? [params] : [])] as const;
 };
 
 export const getListCalendarEntriesQueryOptions = <

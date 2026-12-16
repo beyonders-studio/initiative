@@ -48,13 +48,14 @@ from app.services.tenant import calendar_events as events_service
 from app.services.tenant import calendar_occurrences as occurrences_service
 from app.services.tenant import posts as posts_service
 from app.services.tenant import task_queries
+from app.services.tenant.list_conditions import on_properties, read_conditions
 
 router = APIRouter()
 # Cross-guild "my calendar" aggregate. Mounted under /api/v1/me.
 me_router = APIRouter()
 
 
-@router.get("/", response_model=CalendarEntriesResponse)
+@router.get("", response_model=CalendarEntriesResponse)
 async def list_calendar_entries(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -63,10 +64,12 @@ async def list_calendar_entries(
     initiative_id: int | None = Query(default=None),
     scope: Literal["community"] | None = Query(default=None),
     calendar_ids: list[int] | None = Query(default=None),
-    property_filters: str | None = Query(default=None),
     conditions: str | None = Query(
         default=None,
-        description="Task filter conditions (same JSON shape as GET /tasks).",
+        description=(
+            "The task list's conditions, for the tasks. Those on custom "
+            "properties, and groups of nothing else, narrow the events too."
+        ),
     ),
     tz: str | None = Query(default=None),
     include_events: bool = Query(default=True),
@@ -106,7 +109,7 @@ async def list_calendar_entries(
             start_after=window.start_after,
             start_before=window.start_before,
             tz=tz,
-            property_filters=property_filters,
+            conditions=on_properties(read_conditions(conditions)),
         )
         events_out = events_service.occurrences(
             [

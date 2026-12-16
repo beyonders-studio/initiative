@@ -15,7 +15,7 @@ describe("FilesView", () => {
     let created: unknown = null;
     const brief = buildFileSummary({ name: "Brief" });
     server.use(
-      communityHttp.get("/files/", () =>
+      communityHttp.get("/files", () =>
         HttpResponse.json({
           items: [brief],
           total_count: 1,
@@ -24,8 +24,8 @@ describe("FilesView", () => {
           has_next: false,
         })
       ),
-      communityHttp.get("/collections/shapes", () => HttpResponse.json([])),
-      communityHttp.post("/collections/", async ({ request }) => {
+      communityHttp.get("/collections/shapes", () => HttpResponse.json({ items: [] })),
+      communityHttp.post("/collections", async ({ request }) => {
         created = await request.json();
         return HttpResponse.json(buildCollection({ id: 9, name: "Round 4" }), { status: 201 });
       })

@@ -68,13 +68,13 @@ export const readPluginTool = (
   signal?: AbortSignal
 ) => {
   return apiMutator<PluginToolRead>(
-    { url: `/api/v1/c/${communityId}/plugin-tools/${kind}`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/plugin-tools/${kind}/declaration`, method: "GET", signal },
     options
   );
 };
 
 export const getReadPluginToolQueryKey = (communityId: number, kind: string) => {
-  return [`/api/v1/c/${communityId}/plugin-tools/${kind}`] as const;
+  return [`/api/v1/c/${communityId}/plugin-tools/${kind}/declaration`] as const;
 };
 
 export const getReadPluginToolQueryOptions = <
@@ -200,7 +200,7 @@ export const listPluginToolRows = (
   signal?: AbortSignal
 ) => {
   return apiMutator<PluginToolRowList>(
-    { url: `/api/v1/c/${communityId}/plugin-tools/${kind}/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/plugin-tools/${kind}`, method: "GET", params, signal },
     options
   );
 };
@@ -210,7 +210,7 @@ export const getListPluginToolRowsQueryKey = (
   kind: string,
   params?: ListPluginToolRowsParams
 ) => {
-  return [`/api/v1/c/${communityId}/plugin-tools/${kind}/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/plugin-tools/${kind}`, ...(params ? [params] : [])] as const;
 };
 
 export const getListPluginToolRowsQueryOptions = <
@@ -348,7 +348,7 @@ export const createPluginToolRow = (
 ) => {
   return apiMutator<PluginToolRowRead>(
     {
-      url: `/api/v1/c/${communityId}/plugin-tools/${kind}/`,
+      url: `/api/v1/c/${communityId}/plugin-tools/${kind}`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: pluginToolRowCreate,

@@ -64,13 +64,13 @@ export const listProjects = (
   signal?: AbortSignal
 ) => {
   return apiMutator<ProjectListResponse>(
-    { url: `/api/v1/c/${communityId}/projects/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/projects`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListProjectsQueryKey = (communityId: number, params?: ListProjectsParams) => {
-  return [`/api/v1/c/${communityId}/projects/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/projects`, ...(params ? [params] : [])] as const;
 };
 
 export const getListProjectsQueryOptions = <
@@ -192,7 +192,7 @@ export const createProject = (
 ) => {
   return apiMutator<ProjectRead>(
     {
-      url: `/api/v1/c/${communityId}/projects/`,
+      url: `/api/v1/c/${communityId}/projects`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: projectCreate,

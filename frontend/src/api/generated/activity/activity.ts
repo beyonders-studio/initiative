@@ -60,13 +60,13 @@ export const readActivity = (
   signal?: AbortSignal
 ) => {
   return apiMutator<ActivityFeedPage>(
-    { url: `/api/v1/c/${communityId}/activity/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/activity`, method: "GET", params, signal },
     options
   );
 };
 
 export const getReadActivityQueryKey = (communityId: number, params?: ReadActivityParams) => {
-  return [`/api/v1/c/${communityId}/activity/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/activity`, ...(params ? [params] : [])] as const;
 };
 
 export const getReadActivityQueryOptions = <

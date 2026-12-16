@@ -63,7 +63,7 @@ async def _move_to(session, task, project, category: TaskStatusCategory) -> None
 
 async def _chips(client, actor: Actor, *refs: str) -> dict[str, dict]:
     response = await client.post(
-        actor.g("/smart-chips/"), headers=actor.headers, json={"refs": list(refs)}
+        actor.g("/smart-chips"), headers=actor.headers, json={"refs": list(refs)}
     )
     assert response.status_code == 200, response.text
     return {item["ref"]: item for item in response.json()["items"]}
@@ -334,12 +334,12 @@ async def test_chips_and_embeds_read_every_kind_within_their_ceilings(
         f"task:{9000 + i}:status" for i in range(MAX_REFS - 1)
     ]
     response = await client.post(
-        a.g("/smart-chips/"), headers=a.headers, json={"refs": at_the_line}
+        a.g("/smart-chips"), headers=a.headers, json={"refs": at_the_line}
     )
     assert response.status_code == 200
     over = [*at_the_line, f"task:{9999}:status"]
     response = await client.post(
-        a.g("/smart-chips/"), headers=a.headers, json={"refs": over}
+        a.g("/smart-chips"), headers=a.headers, json={"refs": over}
     )
     assert response.status_code == 422
     # An embed answers with a whole body, so its ceiling is its own.

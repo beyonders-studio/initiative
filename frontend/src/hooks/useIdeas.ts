@@ -25,6 +25,7 @@ import type {
   IdeaRoadmapRead,
   ListIdeasParams,
 } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { queryClient } from "@/lib/queryClient";
 import type { MutationOpts } from "@/types/mutation";
@@ -70,9 +71,10 @@ export const useIdeaRoadmap = () =>
 /** The published ideas that shipped in `release`; nothing asked for while
  *  `enabled` is false. */
 export const useShippedIdeas = (release: string, enabled: boolean) =>
-  useQuery<IdeaRead[]>({
+  useQuery({
     queryKey: getListShippedQueryKey({ release }),
     queryFn: () => listShipped({ release }),
+    select: itemsOf<IdeaRead>,
     enabled,
     retry: false,
   });
@@ -80,9 +82,10 @@ export const useShippedIdeas = (release: string, enabled: boolean) =>
 /** The open published ideas close to `text`, closest first; nothing asked
  *  for while `text` is empty. */
 export const useSimilarIdeas = (text: string) =>
-  useQuery<IdeaRead[]>({
+  useQuery({
     queryKey: getSimilarIdeasQueryKey({ text }),
     queryFn: () => similarIdeas({ text }),
+    select: itemsOf<IdeaRead>,
     enabled: text.length > 0,
     placeholderData: keepPreviousData,
     retry: false,

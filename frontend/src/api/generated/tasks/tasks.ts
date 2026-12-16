@@ -23,14 +23,15 @@ import type {
 import type {
   ArchiveDoneResponse,
   ArchiveDoneTasksParams,
-  ChecklistItem,
   ChecklistItemToggle,
-  ColumnFillRead,
   DeleteTaskParams,
   GenerateChecklistResponse,
   GenerateDescriptionResponse,
   GroupsResponse,
   IdeaJoin,
+  ItemListChecklistItem,
+  ItemListColumnFillRead,
+  ItemListTaskRead,
   ListColumnLimitsParams,
   ListMyTasksParams,
   ListTaskGroupsParams,
@@ -76,13 +77,13 @@ export const listTasks = (
   signal?: AbortSignal
 ) => {
   return apiMutator<TaskListResponse>(
-    { url: `/api/v1/c/${communityId}/tasks/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/tasks`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListTasksQueryKey = (communityId: number, params?: ListTasksParams) => {
-  return [`/api/v1/c/${communityId}/tasks/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/tasks`, ...(params ? [params] : [])] as const;
 };
 
 export const getListTasksQueryOptions = <
@@ -204,7 +205,7 @@ export const createTask = (
 ) => {
   return apiMutator<TaskRead>(
     {
-      url: `/api/v1/c/${communityId}/tasks/`,
+      url: `/api/v1/c/${communityId}/tasks`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: taskCreate,
@@ -420,7 +421,7 @@ export const listColumnLimits = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ColumnFillRead[]>(
+  return apiMutator<ItemListColumnFillRead>(
     { url: `/api/v1/c/${communityId}/tasks/column-limits`, method: "GET", params, signal },
     options
   );
@@ -1610,7 +1611,7 @@ export const reorderTasks = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TaskRead[]>(
+  return apiMutator<ItemListTaskRead>(
     {
       url: `/api/v1/c/${communityId}/tasks/reorder`,
       method: "POST",
@@ -1794,7 +1795,7 @@ export const toggleChecklistItem = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ChecklistItem[]>(
+  return apiMutator<ItemListChecklistItem>(
     {
       url: `/api/v1/c/${communityId}/tasks/${taskId}/checklist/${itemId}`,
       method: "PATCH",

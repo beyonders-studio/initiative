@@ -24,7 +24,7 @@ import type {
   DetailLayoutWrite,
   GetInitiativeLayoutsParams,
   GetLayoutsParams,
-  InitiativeToolLayoutsRead,
+  ItemListInitiativeToolLayoutsRead,
   ListLayoutWrite,
   Problem,
   PutDefaultLayoutParams,
@@ -67,13 +67,13 @@ export const getLayouts = (
   signal?: AbortSignal
 ) => {
   return apiMutator<ToolLayoutSetRead>(
-    { url: `/api/v1/c/${communityId}/layouts/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/layouts`, method: "GET", params, signal },
     options
   );
 };
 
 export const getGetLayoutsQueryKey = (communityId: number, params?: GetLayoutsParams) => {
-  return [`/api/v1/c/${communityId}/layouts/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/layouts`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetLayoutsQueryOptions = <
@@ -199,7 +199,7 @@ export const putLayout = (
 ) => {
   return apiMutator<ToolLayoutSetRead>(
     {
-      url: `/api/v1/c/${communityId}/layouts/`,
+      url: `/api/v1/c/${communityId}/layouts`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       data: listLayoutWriteDetailLayoutWriteToolPluginLayoutWrite,
@@ -294,7 +294,7 @@ export const getInitiativeLayouts = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativeToolLayoutsRead[]>(
+  return apiMutator<ItemListInitiativeToolLayoutsRead>(
     { url: `/api/v1/c/${communityId}/layouts/initiative`, method: "GET", params, signal },
     options
   );

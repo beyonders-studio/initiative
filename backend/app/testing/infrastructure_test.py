@@ -25,7 +25,7 @@ async def test_acting_user_builds_guild_workspace(client: AsyncClient, acting_us
     assert a.user.role == UserRole.member
     assert a.guild is not None and a.initiative is not None and a.project is not None
 
-    response = await client.get(a.g("/projects/"), headers=a.headers)
+    response = await client.get(a.g("/projects"), headers=a.headers)
     assert response.status_code == 200
     assert any(p["id"] == a.project.id for p in response.json()["items"])
 
@@ -36,9 +36,9 @@ async def test_acting_user_builds_guild_workspace(client: AsyncClient, acting_us
         initiative=a.initiative,
         initiative_role="member",
     )
-    response = await client.get(b.g("/initiatives/"), headers=b.headers)
+    response = await client.get(b.g("/initiatives"), headers=b.headers)
     assert response.status_code == 200
-    assert any(i["id"] == a.initiative.id for i in response.json())
+    assert any(i["id"] == a.initiative.id for i in response.json()["items"])
 
 
 async def test_a_pooled_guild_schema_comes_back_as_built(session: AsyncSession, engine):

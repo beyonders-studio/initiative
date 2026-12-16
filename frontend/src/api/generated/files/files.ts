@@ -34,7 +34,6 @@ import type {
   CollectionListResponse,
   CollectionMetadataBulkSetRequest,
   CollectionRead,
-  CollectionShapeGroup,
   CollectionUpdate,
   FileCreate,
   FileListResponse,
@@ -42,11 +41,13 @@ import type {
   FileUpdate,
   FileVersionRead,
   GetCollectionFilesTimelineParams,
+  ItemListCollectionShapeGroup,
+  ItemListFileVersionRead,
+  ItemListPropertySummary,
   ListCollectionFilesParams,
   ListCollectionsParams,
   ListFilesParams,
   Problem,
-  PropertySummary,
   PropertyValuesSetRequest,
   ReadFileParams,
   RemoveCollectionFilesParams,
@@ -96,13 +97,13 @@ export const listFiles = (
   signal?: AbortSignal
 ) => {
   return apiMutator<FileListResponse>(
-    { url: `/api/v1/c/${communityId}/files/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/files`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListFilesQueryKey = (communityId: number, params?: ListFilesParams) => {
-  return [`/api/v1/c/${communityId}/files/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/files`, ...(params ? [params] : [])] as const;
 };
 
 export const getListFilesQueryOptions = <
@@ -224,7 +225,7 @@ export const createFile = (
 ) => {
   return apiMutator<FileRead>(
     {
-      url: `/api/v1/c/${communityId}/files/`,
+      url: `/api/v1/c/${communityId}/files`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: fileCreate,
@@ -1030,7 +1031,7 @@ export const listFileVersions = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<FileVersionRead[]>(
+  return apiMutator<ItemListFileVersionRead>(
     { url: `/api/v1/c/${communityId}/files/${fileId}/versions`, method: "GET", signal },
     options
   );
@@ -2030,7 +2031,7 @@ export const listCollectionShapes = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CollectionShapeGroup[]>(
+  return apiMutator<ItemListCollectionShapeGroup>(
     { url: `/api/v1/c/${communityId}/collections/shapes`, method: "GET", signal },
     options
   );
@@ -2168,13 +2169,13 @@ export const listCollections = (
   signal?: AbortSignal
 ) => {
   return apiMutator<CollectionListResponse>(
-    { url: `/api/v1/c/${communityId}/collections/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/collections`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListCollectionsQueryKey = (communityId: number, params?: ListCollectionsParams) => {
-  return [`/api/v1/c/${communityId}/collections/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/collections`, ...(params ? [params] : [])] as const;
 };
 
 export const getListCollectionsQueryOptions = <
@@ -2301,7 +2302,7 @@ export const createCollection = (
 ) => {
   return apiMutator<CollectionRead>(
     {
-      url: `/api/v1/c/${communityId}/collections/`,
+      url: `/api/v1/c/${communityId}/collections`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: collectionCreate,
@@ -2703,7 +2704,7 @@ export const getCollectionFileMetadata = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PropertySummary[]>(
+  return apiMutator<ItemListPropertySummary>(
     {
       url: `/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/metadata`,
       method: "GET",
@@ -2876,7 +2877,7 @@ export const setCollectionFileMetadata = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PropertySummary[]>(
+  return apiMutator<ItemListPropertySummary>(
     {
       url: `/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/metadata`,
       method: "PUT",

@@ -37,17 +37,17 @@ async def test_a_project_starts_with_its_categories_looks(
     icon."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     created = await client.post(
-        a.g("/projects/"),
+        a.g("/projects"),
         headers=a.headers,
         json={"name": "Seed Project", "initiative_id": a.initiative.id},
     )
     assert created.status_code == 201, created.text
-    url = a.g(f"/projects/{created.json()['id']}/task-statuses/")
+    url = a.g(f"/projects/{created.json()['id']}/task-statuses")
 
     seeded = await client.get(url, headers=a.headers)
     assert [
         (s["name"], s["category"], s["is_default"], s["color"], s["icon"])
-        for s in seeded.json()
+        for s in seeded.json()["items"]
     ] == [
         ("To Do", "todo", True, "#94A3B8", "circle"),
         ("In Progress", "in_progress", False, "#60A5FA", "circle-play"),
@@ -75,7 +75,7 @@ async def test_a_project_starts_with_its_categories_looks(
         )
         assert bad.status_code == 422, color
 
-    todo_url = f"{url}{seeded.json()[0]['id']}"
+    todo_url = f"{url}/{seeded.json()['items'][0]['id']}"
     first = await client.patch(
         todo_url, json={"color": "#ABCDEF", "icon": "flag"}, headers=a.headers
     )
@@ -92,7 +92,7 @@ async def test_a_project_starts_with_its_categories_looks(
 
 
 # ---------------------------------------------------------------------------
-# GET /initiatives/{initiative_id}/task-statuses/ — the columns an initiative
+# GET /initiatives/{initiative_id}/task-statuses — the columns an initiative
 # offers, aggregated over the projects the caller can read.
 # ---------------------------------------------------------------------------
 
@@ -128,12 +128,12 @@ async def test_an_initiatives_columns_collapse_over_its_readable_live_projects(
     )
 
     def url_of(initiative) -> str:
-        return owner.g(f"/initiatives/{initiative.id}/task-statuses/")
+        return owner.g(f"/initiatives/{initiative.id}/task-statuses")
 
     async def columns(actor, initiative) -> list[dict]:
         response = await client.get(url_of(initiative), headers=actor.headers)
         assert response.status_code == 200, response.text
-        return response.json()
+        return response.json()["items"]
 
     # Collapsing, in an initiative of two projects.
     collapsing = await create_initiative(session, owner.guild, owner.user)
@@ -234,7 +234,7 @@ async def test_an_initiatives_columns_collapse_over_its_readable_live_projects(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
     for initiative_id in (owner.initiative.id, 999999):
         response = await client.get(
-            outsider.g(f"/initiatives/{initiative_id}/task-statuses/"),
+            outsider.g(f"/initiatives/{initiative_id}/task-statuses"),
             headers=outsider.headers,
         )
         assert response.status_code == 404
@@ -317,7 +317,7 @@ async def test_deleting_a_column_moves_its_tasks_to_another(
 
     async def add_task(project, status, title: str) -> int:
         created = await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             headers=a.headers,
             json={
                 "project_id": project.id,
@@ -331,9 +331,9 @@ async def test_deleting_a_column_moves_its_tasks_to_another(
 
     async def remaining(project) -> list[dict]:
         response = await client.get(
-            a.g(f"/projects/{project.id}/task-statuses/"), headers=a.headers
+            a.g(f"/projects/{project.id}/task-statuses"), headers=a.headers
         )
-        return response.json()
+        return response.json()["items"]
 
     # No todo sibling to name as a fallback: the task goes to the default.
     project, statuses = await project_with_defaults()
@@ -442,7 +442,7 @@ async def test_deleting_a_column_moves_its_tasks_to_another(
             session, seeded_early, name=name, category=category, position=position
         )
     created = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"project_id": seeded_early.id, "title": "Where does it start"},
     )

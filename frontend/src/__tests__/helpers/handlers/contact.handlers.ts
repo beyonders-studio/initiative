@@ -5,7 +5,7 @@ import { buildContact } from "@/__tests__/factories";
 import { communityHttp } from "../communityHttp";
 
 export const contactHandlers = [
-  communityHttp.get("/contacts/", () =>
+  communityHttp.get("/contacts", () =>
     HttpResponse.json({
       items: [],
       total_count: 0,

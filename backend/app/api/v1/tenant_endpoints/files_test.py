@@ -75,18 +75,18 @@ async def test_a_switched_off_initiative_holds_and_lists_no_files(
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     doc = await create_file(session, a.initiative, a.user)
 
-    listed = await client.get(a.g("/files/"), headers=a.headers)
+    listed = await client.get(a.g("/files"), headers=a.headers)
     assert listed.status_code == 200
     assert doc.id in [d["id"] for d in listed.json()["items"]]
 
     await switch_tools(session, a.initiative, {Tool.file: False})
 
-    listed = await client.get(a.g("/files/"), headers=a.headers)
+    listed = await client.get(a.g("/files"), headers=a.headers)
     assert listed.status_code == 200
     assert listed.json()["items"] == []
 
     response = await client.post(
-        a.g("/files/"),
+        a.g("/files"),
         headers=a.headers,
         json={"name": "Nope", "initiative_id": a.initiative.id},
     )
@@ -122,7 +122,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
     ).one()
 
     response = await client.post(
-        admin.g("/files/"),
+        admin.g("/files"),
         headers=admin.headers,
         json={
             "name": "Doc With Permissions",
@@ -145,7 +145,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
     assert role_grants[0]["level"] == "read"
 
     response = await client.post(
-        admin.g("/files/"),
+        admin.g("/files"),
         headers=admin.headers,
         json={"name": "Doc Default Share", "initiative_id": initiative.id},
     )
@@ -160,7 +160,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
     shared_id = data["id"]
 
     response = await client.post(
-        admin.g("/files/"),
+        admin.g("/files"),
         headers=admin.headers,
         json={
             "name": "My Whiteboard",
@@ -175,7 +175,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
     assert "root" not in body["content"]
 
     response = await client.post(
-        admin.g("/files/"),
+        admin.g("/files"),
         headers=admin.headers,
         json={"name": "Not a file", "initiative_id": initiative.id, "file_type": "pdf"},
     )
@@ -183,7 +183,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
 
     url = "https://www.figma.com/design/abc/Example"
     response = await client.post(
-        admin.g("/files/"),
+        admin.g("/files"),
         headers=admin.headers,
         json={
             "name": "Design file",
@@ -199,7 +199,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
     assert body["content"] == {"url": url}
     assert body["smart_link_url"] == url
 
-    listed = await client.get(admin.g("/files/"), headers=admin.headers)
+    listed = await client.get(admin.g("/files"), headers=admin.headers)
     assert listed.status_code == 200, listed.text
     [row] = [item for item in listed.json()["items"] if item["id"] == body["id"]]
     assert row["smart_link_url"] == url
@@ -211,7 +211,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
         ({"url": "ftp://example.com/file"}, "FILE_SMART_LINK_URL_INVALID"),
     ):
         response = await client.post(
-            admin.g("/files/"),
+            admin.g("/files"),
             headers=admin.headers,
             json={
                 "name": "Bad link",
@@ -231,7 +231,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
     assert response.status_code == 200
     shared = member.g(f"/files/{shared_id}")
     assert (await client.get(shared, headers=member.headers)).status_code == 200
-    response = await client.get(member.g("/files/"), headers=member.headers)
+    response = await client.get(member.g("/files"), headers=member.headers)
     assert shared_id in {d["id"] for d in response.json()["items"]}
 
     response = await client.delete(
@@ -243,7 +243,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
     # Out of the initiative, its RLS hides the file entirely: open is 404 (not
     # 403), and the list no longer contains it. The admin is unaffected.
     assert (await client.get(shared, headers=member.headers)).status_code == 404
-    response = await client.get(member.g("/files/"), headers=member.headers)
+    response = await client.get(member.g("/files"), headers=member.headers)
     assert shared_id not in {d["id"] for d in response.json()["items"]}
     assert (await client.get(shared, headers=admin.headers)).status_code == 200
 
@@ -382,7 +382,7 @@ async def test_a_download_is_answered_by_access_and_served_safely(
         assert attached.headers.get("content-security-policy") == USER_CONTENT_CSP
 
     response = await client.post(
-        owner.g("/files/"),
+        owner.g("/files"),
         headers=owner.headers,
         json={"name": "Native Doc", "initiative_id": owner.initiative.id},
     )
@@ -607,7 +607,7 @@ async def test_the_list_and_tag_tree_narrow_by_template_and_type(
 
     async def listed_ids(**params) -> list[int]:
         response = await client.get(
-            actor.g("/files/"), headers=actor.headers, params=params
+            actor.g("/files"), headers=actor.headers, params=params
         )
         assert response.status_code == 200, (params, response.text)
         return [item["id"] for item in response.json()["items"]]
@@ -624,7 +624,7 @@ async def test_the_list_and_tag_tree_narrow_by_template_and_type(
     ]
     assert await listed_ids(is_template=False) == [plain.id]
     response = await client.get(
-        actor.g("/files/"),
+        actor.g("/files"),
         headers=actor.headers,
         params={"is_template": True, "file_type": "lexical"},
     )
@@ -653,7 +653,7 @@ async def test_the_list_and_tag_tree_narrow_by_template_and_type(
             file_url=f"/uploads/{guild_of(actor.initiative)}/{name}",
             original_filename=name,
         )
-    url = actor.g("/files/")
+    url = actor.g("/files")
     sent: list[str] = []
 
     def record(_conn, _cursor, statement, _params, _context, _many) -> None:

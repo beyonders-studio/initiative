@@ -61,7 +61,7 @@ async def test_only_the_owner_switches_messaging_off_and_back_on(
         UserRole.operator,
     ):
         user = await create_user(session, role=role)
-        response = await client.put(
+        response = await client.patch(
             "/api/v1/settings/community", json=off_body, headers=get_auth_headers(user)
         )
         assert response.status_code == 403, f"{role.value}: {response.status_code}"
@@ -74,14 +74,16 @@ async def test_only_the_owner_switches_messaging_off_and_back_on(
     )
     headers = get_auth_headers(owner)
 
-    off = await client.put("/api/v1/settings/community", json=off_body, headers=headers)
+    off = await client.patch(
+        "/api/v1/settings/community", json=off_body, headers=headers
+    )
     assert off.status_code == 200, off.text
     assert off.json()["direct_messages_enabled"] is False
     assert (await client.get("/api/v1/config")).json()[
         "direct_messages_enabled"
     ] is False
 
-    directory_only = await client.put(
+    directory_only = await client.patch(
         "/api/v1/settings/community",
         json={"community_directory_enabled": True},
         headers=headers,
@@ -89,7 +91,7 @@ async def test_only_the_owner_switches_messaging_off_and_back_on(
     assert directory_only.status_code == 200, directory_only.text
     assert directory_only.json()["direct_messages_enabled"] is False
 
-    on = await client.put(
+    on = await client.patch(
         "/api/v1/settings/community",
         json={"community_directory_enabled": False, "direct_messages_enabled": True},
         headers=headers,

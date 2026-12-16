@@ -431,7 +431,7 @@ async def test_the_tool_is_there_where_it_is_placed_and_switched_on(
     seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     install = await install_tool_plugin(client, session, seat)
     made = await client.post(
-        seat.g("/initiatives/"), headers=seat.headers, json={"name": "Later"}
+        seat.g("/initiatives"), headers=seat.headers, json={"name": "Later"}
     )
     assert made.status_code == 201, made.text
     later = made.json()["id"]
@@ -638,7 +638,7 @@ async def test_uninstalling_keeps_the_tool_until_its_window_ends_then_takes_it(
     )
     assert removed.status_code == 204, removed.text
     assert (await client.get(path, headers=seat.headers)).status_code == 404
-    listed = await client.get(seat.g("/plugins/"), headers=seat.headers)
+    listed = await client.get(seat.g("/plugins"), headers=seat.headers)
     assert install["id"] not in {plugin["id"] for plugin in listed.json()["items"]}
     schema = guild_schema_name(seat.guild.id)
     assert set(await _columns(session, schema)) == {_GROUP, _COUNTER}
@@ -653,14 +653,14 @@ async def test_uninstalling_keeps_the_tool_until_its_window_ends_then_takes_it(
     await session.commit()
 
     back = await client.post(
-        seat.g("/plugins/"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
+        seat.g("/plugins"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
     )
     assert back.status_code == 201, back.text
     assert back.json()["id"] == install["id"]
     row = await _index_row(session, seat.guild.id, install["id"])
     assert (row.status, row.uninstalled_at) == (PluginInstallStatus.active.value, None)
     again = await client.post(
-        seat.g("/plugins/"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
+        seat.g("/plugins"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
     )
     assert again.json()["code"] == GuildPluginMessages.ALREADY_INSTALLED
 
@@ -709,7 +709,7 @@ async def test_uninstalling_keeps_the_tool_until_its_window_ends_then_takes_it(
 
     # Installing it now is a new install, with new tables.
     again = await client.post(
-        seat.g("/plugins/"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
+        seat.g("/plugins"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
     )
     assert again.status_code == 201, again.text
     assert set(await _columns(session, schema)) == {_GROUP, _COUNTER}

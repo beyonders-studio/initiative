@@ -102,8 +102,8 @@ const serve = (collection: object, files: object[], layouts: object, ...more: Re
         has_prev: false,
       })
     ),
-    communityHttp.get("/layouts/", () => HttpResponse.json(layouts)),
-    communityHttp.get("/relationships/", () => HttpResponse.json([]))
+    communityHttp.get("/layouts", () => HttpResponse.json(layouts)),
+    communityHttp.get("/relationships", () => HttpResponse.json({ items: [] }))
   );
 
 /** Only the table, laid out with `columns`. */
@@ -193,7 +193,7 @@ describe("a collection's page", () => {
         }),
       ],
       tableOf(["name", "property:22", "size"]),
-      communityHttp.get("/property-definitions/", () => HttpResponse.json([]))
+      communityHttp.get("/property-definitions", () => HttpResponse.json({ items: [] }))
     );
     renderCollection();
 
@@ -250,9 +250,9 @@ describe("a collection's page", () => {
         }),
       ],
       tableOf(["name", "property:21"]),
-      communityHttp.get("/property-definitions/", () => {
+      communityHttp.get("/property-definitions", () => {
         propertiesServed = true;
-        return HttpResponse.json([]);
+        return HttpResponse.json({ items: [] });
       })
     );
     const user = userEvent.setup();

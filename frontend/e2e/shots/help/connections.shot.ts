@@ -19,20 +19,24 @@ interface Link {
 // wiki page; the shot attaches the Amber Temple maps to it once.
 test("connections", async ({ page }) => {
   await signInAs(page, "user1@example.com");
-  const initiatives = await api<{ id: number; name: string }[]>(page, "GET", "/c/1/initiatives/");
+  const { items: initiatives } = await api<{ items: { id: number; name: string }[] }>(
+    page,
+    "GET",
+    "/c/1/initiatives"
+  );
   const strahd = initiatives.find((initiative) => initiative.name === "Campaign: Curse of Strahd");
   if (!strahd) throw new Error("No Curse of Strahd initiative");
   const projects = await api<{ items: { id: number; name: string }[] }>(
     page,
     "GET",
-    `/c/1/projects/?initiative_id=${strahd.id}&page_size=100`
+    `/c/1/projects?initiative_id=${strahd.id}&page_size=100`
   );
   const barovia = projects.items.find((project) => project.name === "Barovia Arc");
   if (!barovia) throw new Error("No Barovia Arc project");
   const tasks = await api<{ items: { id: number; title: string }[] }>(
     page,
     "GET",
-    `/c/1/tasks/?project_id=${barovia.id}&page_size=100`
+    `/c/1/tasks?project_id=${barovia.id}&page_size=100`
   );
   const task = tasks.items.find((item) => item.title === TASK);
   if (!task) throw new Error(`No task "${TASK}"`);
@@ -40,9 +44,13 @@ test("connections", async ({ page }) => {
   const files = await api<{ items: { id: number; name: string }[] }>(
     page,
     "GET",
-    `/c/1/files/?initiative_id=${strahd.id}&page_size=100`
+    `/c/1/files?initiative_id=${strahd.id}&page_size=100`
   );
-  const links = await api<Link[]>(page, "GET", `/c/1/relationships/?entity=task:${task.id}`);
+  const { items: links } = await api<{ items: Link[] }>(
+    page,
+    "GET",
+    `/c/1/relationships?entity=task:${task.id}`
+  );
   for (const name of MAPS) {
     const file = files.items.find((item) => item.name === name);
     if (!file) throw new Error(`No file "${name}"`);
@@ -55,14 +63,18 @@ test("connections", async ({ page }) => {
     if (!linked) {
       // Read back below rather than trusted: the link can be made while the
       // reply fails.
-      await send(page, "POST", "/c/1/relationships/", {
+      await send(page, "POST", "/c/1/relationships", {
         source: { type: "task", id: task.id },
         relationship_type: "attached",
         target: { type: "file", id: file.id },
       });
     }
   }
-  const attached = await api<Link[]>(page, "GET", `/c/1/relationships/?entity=task:${task.id}`);
+  const { items: attached } = await api<{ items: Link[] }>(
+    page,
+    "GET",
+    `/c/1/relationships?entity=task:${task.id}`
+  );
   expect(attached.filter((link) => link.relationship_type === "attached")).toHaveLength(2);
 
   // Tall enough for every group at once, the floating buttons below them.

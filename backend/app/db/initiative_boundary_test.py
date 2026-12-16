@@ -1211,7 +1211,7 @@ async def test_nobody_outside_an_initiative_reaches_its_rows(
     assert removed.status_code == 204, removed.text
     await sweep_state("uninstalled", reads=False)
     back = await client.post(
-        seat.g("/plugins/"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
+        seat.g("/plugins"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
     )
     assert back.status_code == 201, back.text
     reader = await reading_as(people.moderator_a, guild.id)
@@ -1389,19 +1389,19 @@ async def _universal_routes(
                 )
                 assert response.status_code == 404, (route, kind, response.text)
             response = await client.post(
-                actor.g("/comments/"),
+                actor.g("/comments"),
                 headers=actor.headers,
                 json={"subject_type": kind, "subject_id": row_id, "content": "hi"},
             )
             assert response.status_code == 404, (kind, response.text)
             response = await client.get(
-                actor.g("/comments/"),
+                actor.g("/comments"),
                 headers=actor.headers,
                 params={"subject_type": kind, "subject_id": row_id},
             )
             assert response.status_code == 404, (kind, response.text)
             response = await client.get(
-                actor.g("/search/"),
+                actor.g("/search"),
                 headers=actor.headers,
                 params={"search": "boundary", "types": [kind]},
             )
@@ -1424,13 +1424,13 @@ async def _universal_routes(
             assert response.status_code == 200, (route, kind, response.text)
             assert response.json()["entity_type"] == kind
         response = await client.post(
-            a.moderator_a.g("/comments/"),
+            a.moderator_a.g("/comments"),
             headers=a.moderator_a.headers,
             json={"subject_type": kind, "subject_id": row_id, "content": "hi"},
         )
         assert response.status_code == 201, (kind, response.text)
         response = await client.get(
-            a.moderator_a.g("/search/"),
+            a.moderator_a.g("/search"),
             headers=a.moderator_a.headers,
             params={"search": "boundary", "types": [kind]},
         )
@@ -1451,7 +1451,7 @@ async def _universal_routes(
             headers=actor.headers,
         )
         assert response.status_code == 404, response.text
-    response = await client.get(a.admin.g("/trash/"), headers=a.admin.headers)
+    response = await client.get(a.admin.g("/trash"), headers=a.admin.headers)
     assert (a.item_kind, a.rows[a.item_kind]) in {
         (item["entity_type"], item["entity_id"]) for item in response.json()["items"]
     }, response.text
@@ -1489,14 +1489,14 @@ async def _tool_plugin_routes(
         ]
 
     under = [
-        ("GET", f"/plugin-tools/{a.item_kind}/?parent_id={tool_id}", None),
+        ("GET", f"/plugin-tools/{a.item_kind}?parent_id={tool_id}", None),
         (
             "POST",
-            f"/plugin-tools/{a.item_kind}/",
+            f"/plugin-tools/{a.item_kind}",
             {"parent_id": tool_id, "name": "X"},
         ),
     ]
-    in_a = f"/plugin-tools/{a.tool.kind}/?initiative_id={a.admin.initiative.id}"
+    in_a = f"/plugin-tools/{a.tool.kind}?initiative_id={a.admin.initiative.id}"
     new_in_a = {"initiative_id": a.admin.initiative.id, "name": "Mine"}
 
     for actor in (a.moderator_b, a.outsider):
@@ -1514,7 +1514,7 @@ async def _tool_plugin_routes(
         response = await client.get(actor.g(in_a), headers=actor.headers)
         assert response.status_code == 404, response.text
         response = await client.post(
-            actor.g(f"/plugin-tools/{a.tool.kind}/"),
+            actor.g(f"/plugin-tools/{a.tool.kind}"),
             headers=actor.headers,
             json=new_in_a,
         )
@@ -1550,7 +1550,7 @@ async def _tool_plugin_routes(
     response = await client.get(a.moderator_a.g(in_a), headers=a.moderator_a.headers)
     assert tool_id in {row["id"] for row in response.json()["items"]}, response.text
     response = await client.post(
-        a.moderator_a.g(f"/plugin-tools/{a.tool.kind}/"),
+        a.moderator_a.g(f"/plugin-tools/{a.tool.kind}"),
         headers=a.moderator_a.headers,
         json=new_in_a,
     )
@@ -1596,7 +1596,7 @@ async def _tags_and_links(
             ).status_code,
             (
                 await client.post(
-                    actor.g("/relationships/"), headers=actor.headers, json=link
+                    actor.g("/relationships"), headers=actor.headers, json=link
                 )
             ).status_code,
         ]
@@ -1619,7 +1619,7 @@ async def _tags_and_links(
 
     for actor in (a.moderator_b, a.outsider):
         for kind, row_id in a.rows.items():
-            for path in ("/relationships/", "/relationships/neighbourhood"):
+            for path in ("/relationships", "/relationships/neighbourhood"):
                 response = await client.get(
                     actor.g(path),
                     headers=actor.headers,
@@ -1627,7 +1627,7 @@ async def _tags_and_links(
                 )
                 assert response.status_code == 404, (path, kind, response.text)
             response = await client.put(
-                actor.g("/relationships/"),
+                actor.g("/relationships"),
                 headers=actor.headers,
                 params={
                     "entity": f"{kind}:{row_id}",
@@ -1650,11 +1650,11 @@ async def _tags_and_links(
 
     for kind, row_id in a.rows.items():
         response = await client.get(
-            a.moderator_a.g("/relationships/"),
+            a.moderator_a.g("/relationships"),
             headers=a.moderator_a.headers,
             params={"entity": f"{kind}:{row_id}", "relationship_type": "related_to"},
         )
-        assert [e["other"]["type"] for e in response.json()] == [
+        assert [e["other"]["type"] for e in response.json()["items"]] == [
             next(other for other in a.rows if other != kind)
         ], response.text
         response = await client.get(
@@ -1683,12 +1683,12 @@ async def _tags_and_links(
             params={"kind": stranger},
         ),
         await client.get(
-            a.moderator_a.g("/relationships/"),
+            a.moderator_a.g("/relationships"),
             headers=a.moderator_a.headers,
             params={"entity": f"{stranger}:1"},
         ),
         await client.post(
-            a.moderator_a.g("/relationships/"),
+            a.moderator_a.g("/relationships"),
             headers=a.moderator_a.headers,
             json={**link, "target": {"type": stranger, "id": 1}},
         ),
@@ -1724,7 +1724,7 @@ async def _references(
     async def resolved(actor: Actor) -> tuple[set[str], set[str]]:
         """The refs ``actor``'s chips and embeds answer for."""
         answers = []
-        for path in ("/smart-chips/", "/smart-chips/embeds"):
+        for path in ("/smart-chips", "/smart-chips/embeds"):
             response = await client.post(
                 actor.g(path), headers=actor.headers, json={"refs": refs}
             )
@@ -1751,7 +1751,7 @@ async def _references(
 
     for actor, task in ((a.moderator_a, task_a), (a.moderator_b, task_b)):
         response = await client.post(
-            actor.g("/comments/"),
+            actor.g("/comments"),
             headers=actor.headers,
             json={"subject_type": "task", "subject_id": task.id, "content": written},
         )
@@ -1998,7 +1998,7 @@ async def _sharing_holds_and_responses(
     comments: dict[str, int] = {}
     for kind, row_id in rows.items():
         response = await client.post(
-            a.moderator_a.g("/comments/"),
+            a.moderator_a.g("/comments"),
             headers=a.moderator_a.headers,
             json={"subject_type": kind, "subject_id": row_id, "content": "hi"},
         )
@@ -2050,14 +2050,14 @@ async def _sharing_holds_and_responses(
     await session.commit()
     for kind, row_id in rows.items():
         response = await client.get(
-            a.moderator_a.g("/comments/"),
+            a.moderator_a.g("/comments"),
             headers=a.moderator_a.headers,
             params={"subject_type": kind, "subject_id": row_id},
         )
         assert response.status_code == 200, (kind, response.text)
         assert [c["id"] for c in response.json()["comments"]] == [comments[kind]]
         response = await client.post(
-            a.moderator_a.g("/comments/"),
+            a.moderator_a.g("/comments"),
             headers=a.moderator_a.headers,
             json={"subject_type": kind, "subject_id": row_id, "content": "again"},
         )
@@ -2170,7 +2170,7 @@ async def _notices_and_marks(
     )
     assert [
         (item["entity_type"], item["entity_id"], item["initiative_id"])
-        for item in response.json()
+        for item in response.json()["items"]
     ] == [(a.tool.kind, a.rows[a.tool.kind], a.admin.initiative.id)], response.text
     response = await client.put(
         subscriber_a.g(
@@ -2183,7 +2183,7 @@ async def _notices_and_marks(
     for kind in a.rows:
         response = await properties(a.moderator_a, kind, written)
         assert response.status_code == 200, (kind, response.text)
-        assert [value["value"] for value in response.json()] == ["boundary"]
+        assert [value["value"] for value in response.json()["items"]] == ["boundary"]
         response = await properties(
             a.moderator_a,
             kind,
@@ -2192,7 +2192,7 @@ async def _notices_and_marks(
         assert response.status_code == 422, (kind, response.text)
 
     said = await client.post(
-        a.moderator_a.g("/comments/"),
+        a.moderator_a.g("/comments"),
         headers=a.moderator_a.headers,
         json={
             "subject_type": a.item_kind,
@@ -2206,7 +2206,7 @@ async def _notices_and_marks(
         for actor in (mentioned_a, a.moderator_b, a.outsider)
     )
     answered = await client.post(
-        a.admin.g("/comments/"),
+        a.admin.g("/comments"),
         headers=a.admin.headers,
         json={
             "subject_type": a.item_kind,
@@ -2235,7 +2235,7 @@ async def _notices_and_marks(
         mentioned_a.user.id: NotificationType.mention,
         subscriber_a.user.id: NotificationType.subscription_activity,
     }
-    response = await client.get("/api/v1/notifications/", headers=a.moderator_a.headers)
+    response = await client.get("/api/v1/notifications", headers=a.moderator_a.headers)
     (line,) = (
         line
         for line in response.json()["notifications"]
@@ -2327,13 +2327,13 @@ async def test_webhooks_tell_a_tool_plugins_changes_only_where_they_are_heard(
     group = (
         await call(
             "POST",
-            f"/plugin-tools/{tool.kind}/",
+            f"/plugin-tools/{tool.kind}",
             {"initiative_id": initiative_a, "name": "Scores"},
         )
     )["id"]
     counter = (
         await call(
-            "POST", f"/plugin-tools/{item.value}/", {"parent_id": group, "name": "Laps"}
+            "POST", f"/plugin-tools/{item.value}", {"parent_id": group, "name": "Laps"}
         )
     )["id"]
     under = [{"type": tool.kind, "id": group}]

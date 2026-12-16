@@ -404,7 +404,7 @@ describe("silent session renewal", () => {
     [
       "a community's step-up, naming the provider whose login flow serves it",
       {
-        path: "/c/1/projects/",
+        path: "/c/1/projects",
         status: 401,
         code: "COMMUNITY_AUTH_STEP_UP_REQUIRED",
         headers: { "X-Auth-Step-Up": "corp", "X-Auth-Step-Up-Community": "1" },
@@ -415,7 +415,7 @@ describe("silent session renewal", () => {
     [
       "COMMUNITY_AUTH_FACTOR_REQUIRED as a challenge naming the factor",
       {
-        path: "/c/7/projects/",
+        path: "/c/7/projects",
         status: 401,
         code: "COMMUNITY_AUTH_FACTOR_REQUIRED",
         headers: { "X-Auth-Step-Up-Community": "7" },
@@ -426,7 +426,7 @@ describe("silent session renewal", () => {
     [
       "COMMUNITY_AUTH_PASSKEY_REQUIRED as a challenge naming the factor",
       {
-        path: "/c/7/projects/",
+        path: "/c/7/projects",
         status: 401,
         code: "COMMUNITY_AUTH_PASSKEY_REQUIRED",
         headers: { "X-Auth-Step-Up-Community": "7" },
@@ -436,7 +436,7 @@ describe("silent session renewal", () => {
     ],
     [
       "the deployment's own ask, which names no community",
-      { path: "/communities/", status: 401, code: "PLATFORM_AUTH_FACTOR_REQUIRED" },
+      { path: "/communities", status: 401, code: "PLATFORM_AUTH_FACTOR_REQUIRED" },
       AUTH_FACTOR_REQUIRED_EVENT,
       { communityId: null, kind: "totp", platform: true },
     ],

@@ -1170,13 +1170,13 @@ export const listCommunityPlugins = (
   signal?: AbortSignal
 ) => {
   return apiMutator<CommunityPluginListResponse>(
-    { url: `/api/v1/c/${communityId}/plugins/`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/plugins`, method: "GET", signal },
     options
   );
 };
 
 export const getListCommunityPluginsQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/plugins/`] as const;
+  return [`/api/v1/c/${communityId}/plugins`] as const;
 };
 
 export const getListCommunityPluginsQueryOptions = <
@@ -1321,7 +1321,7 @@ export const installCommunityPlugin = (
 ) => {
   return apiMutator<CommunityPluginRead>(
     {
-      url: `/api/v1/c/${communityId}/plugins/`,
+      url: `/api/v1/c/${communityId}/plugins`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: communityPluginInstall,

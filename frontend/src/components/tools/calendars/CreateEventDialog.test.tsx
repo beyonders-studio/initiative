@@ -32,7 +32,7 @@ describe("adding an event", () => {
     vi.stubEnv("TZ", "Europe/Amsterdam");
     const sent: string[] = [];
     server.use(
-      communityHttp.get("/calendars/", () =>
+      communityHttp.get("/calendars", () =>
         HttpResponse.json({
           items: [CALENDAR],
           total_count: 1,
@@ -41,7 +41,7 @@ describe("adding an event", () => {
           has_next: false,
         })
       ),
-      communityHttp.post("/calendar-events/", async ({ request }) => {
+      communityHttp.post("/calendar-events", async ({ request }) => {
         sent.push(await request.text());
         return HttpResponse.json(buildCalendarEvent({ id: 9, calendar_id: 7 }));
       })
@@ -65,7 +65,7 @@ describe("adding an event", () => {
   it("shows an invalid initial time instead of hiding the creation dialog", async () => {
     vi.stubEnv("TZ", "Europe/Amsterdam");
     server.use(
-      communityHttp.get("/calendars/", () =>
+      communityHttp.get("/calendars", () =>
         HttpResponse.json({
           items: [CALENDAR],
           total_count: 1,
@@ -93,7 +93,7 @@ describe("adding an event", () => {
   it("counts whoever is invited and the repeat it is sent with as filled in", async () => {
     const sent: Record<string, unknown>[] = [];
     server.use(
-      communityHttp.get("/calendars/", () =>
+      communityHttp.get("/calendars", () =>
         HttpResponse.json({
           items: [CALENDAR],
           total_count: 1,
@@ -102,7 +102,7 @@ describe("adding an event", () => {
           has_next: false,
         })
       ),
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             tool: "calendar",
@@ -123,7 +123,7 @@ describe("adding an event", () => {
           })
         )
       ),
-      communityHttp.post("/calendar-events/", async ({ request }) => {
+      communityHttp.post("/calendar-events", async ({ request }) => {
         sent.push((await request.json()) as Record<string, unknown>);
         return HttpResponse.json(buildCalendarEvent({ id: 9, calendar_id: 7 }));
       })
@@ -162,7 +162,7 @@ describe("adding an event", () => {
     async (startTime) => {
       const sent: Record<string, unknown>[] = [];
       server.use(
-        communityHttp.get("/calendars/", () =>
+        communityHttp.get("/calendars", () =>
           HttpResponse.json({
             items: [CALENDAR],
             total_count: 1,
@@ -171,7 +171,7 @@ describe("adding an event", () => {
             has_next: false,
           })
         ),
-        communityHttp.post("/calendar-events/", async ({ request }) => {
+        communityHttp.post("/calendar-events", async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           sent.push(body);
           return HttpResponse.json(buildCalendarEvent({ id: 9, calendar_id: 7 }));

@@ -5,18 +5,18 @@ import { buildInitiative, buildInitiativeJoinRequest, buildPage } from "@/__test
 import { communityHttp } from "../communityHttp";
 
 export const initiativeHandlers = [
-  communityHttp.get("/initiatives/", () => {
-    return HttpResponse.json([buildInitiative()]);
+  communityHttp.get("/initiatives", () => {
+    return HttpResponse.json({ items: [buildInitiative()] });
   }),
 
-  communityHttp.post("/initiatives/", () => {
+  communityHttp.post("/initiatives", () => {
     return HttpResponse.json(buildInitiative());
   }),
 
   // Nothing on offer by default: every surface that reads the directory keeps
   // rendering as it did before this feature unless a test says otherwise.
   communityHttp.get("/initiatives/directory", () => {
-    return HttpResponse.json([]);
+    return HttpResponse.json({ items: [] });
   }),
 
   // MSW matches handlers in order, so this pattern is declared after the
@@ -41,7 +41,7 @@ export const initiativeHandlers = [
   // An empty queue by default — the members tab renders for plenty of tests
   // that have nothing to do with join requests.
   communityHttp.get("/initiatives/:id/join-requests", () => {
-    return HttpResponse.json([]);
+    return HttpResponse.json({ items: [] });
   }),
 
   communityHttp.post("/initiatives/:id/join-requests", ({ params }) => {

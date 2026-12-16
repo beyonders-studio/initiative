@@ -71,7 +71,7 @@ async def calendar_plugin(session: AsyncSession):
 
 async def _install(client: AsyncClient, actor) -> dict:
     response = await client.post(
-        actor.g("/plugins/"),
+        actor.g("/plugins"),
         headers=actor.headers,
         json={"listing_uid": CALENDAR_PLUGIN_UID},
     )
@@ -93,7 +93,7 @@ async def test_an_install_reaches_the_audit_log_without_what_was_typed(
     capfd.readouterr()
 
     response = await client.post(
-        member.g("/plugins/"),
+        member.g("/plugins"),
         headers=member.headers,
         json={"listing_uid": CALENDAR_PLUGIN_UID},
     )

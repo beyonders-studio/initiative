@@ -149,7 +149,7 @@ const renderSection = (
   canEdit = true,
   defaultLayout: Layout = "tiles"
 ) => {
-  server.use(communityHttp.get("/relationships/", () => HttpResponse.json(rows)));
+  server.use(communityHttp.get("/relationships", () => HttpResponse.json({ items: rows })));
   return mount(canEdit, defaultLayout);
 };
 
@@ -163,20 +163,22 @@ const mountUploader = ({ canCreateFiles = true, canViewFiles = true } = {}) => {
   uploadFile.mockReset();
   uploadFile.mockResolvedValue({ id: 77, name: "Floor plan" });
   server.use(
-    communityHttp.get("/relationships/", () => HttpResponse.json([])),
-    communityHttp.get("/initiatives/", () =>
-      HttpResponse.json([
-        buildInitiative({
-          id: 3,
-          can: initiativeCan({
-            view: canViewFiles ? [Tool.file] : [],
-            create: canCreateFiles ? [Tool.file] : [],
+    communityHttp.get("/relationships", () => HttpResponse.json({ items: [] })),
+    communityHttp.get("/initiatives", () =>
+      HttpResponse.json({
+        items: [
+          buildInitiative({
+            id: 3,
+            can: initiativeCan({
+              view: canViewFiles ? [Tool.file] : [],
+              create: canCreateFiles ? [Tool.file] : [],
+            }),
           }),
-        }),
-      ])
+        ],
+      })
     ),
     communityHttp.put("/files/:id/grants", () => HttpResponse.json({})),
-    communityHttp.post("/relationships/", async ({ request }) => {
+    communityHttp.post("/relationships", async ({ request }) => {
       const body = await request.json();
       writes.links.push(body);
       return HttpResponse.json({
@@ -319,9 +321,9 @@ describe("RelationsSection", () => {
     const walked: URLSearchParams[] = [];
     const near = row("attached", "outbound", "A brief");
     server.use(
-      communityHttp.get("/relationships/", ({ request }) => {
+      communityHttp.get("/relationships", ({ request }) => {
         listed.push(new URL(request.url).searchParams.get("entity") ?? "");
-        return HttpResponse.json([near]);
+        return HttpResponse.json({ items: [near] });
       }),
       communityHttp.get("/relationships/neighbourhood", ({ request }) => {
         walked.push(new URL(request.url).searchParams);
@@ -373,8 +375,8 @@ describe("RelationsSection", () => {
     // reason to draw nothing, nor to take away the way back to one hop.
     const user = userEvent.setup();
     server.use(
-      communityHttp.get("/relationships/", () =>
-        HttpResponse.json([row("attached", "outbound", "A brief")])
+      communityHttp.get("/relationships", () =>
+        HttpResponse.json({ items: [row("attached", "outbound", "A brief")] })
       ),
       communityHttp.get("/relationships/neighbourhood", () =>
         HttpResponse.json({ detail: "boom" }, { status: 500 })
@@ -434,7 +436,7 @@ describe("RelationsSection", () => {
       });
     server.use(
       communityHttp.get("/search/recent", () =>
-        HttpResponse.json([offered(11, 1, "Harvest"), offered(12, 2, "Winterhold")])
+        HttpResponse.json({ items: [offered(11, 1, "Harvest"), offered(12, 2, "Winterhold")] })
       )
     );
     renderSection([]);
@@ -466,7 +468,7 @@ describe("RelationsSection", () => {
       other: { ...built.other, type: SearchEntityType.project, id: 7 },
     };
     server.use(
-      communityHttp.post("/smart-chips/", () =>
+      communityHttp.post("/smart-chips", () =>
         HttpResponse.json({
           items: [
             {
@@ -502,14 +504,16 @@ describe("RelationsSection", () => {
     const user = userEvent.setup();
     server.use(
       communityHttp.get("/search/recent", () =>
-        HttpResponse.json([
-          buildSearchSuggestion({
-            entity_type: SearchEntityType.file,
-            entity_id: 11,
-            title: "Harvest",
-            initiative_id: 3,
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildSearchSuggestion({
+              entity_type: SearchEntityType.file,
+              entity_id: 11,
+              title: "Harvest",
+              initiative_id: 3,
+            }),
+          ],
+        })
       )
     );
     renderSection([]);
@@ -569,7 +573,7 @@ describe("RelationsSection", () => {
           has_prev: false,
         });
       }),
-      communityHttp.post("/relationships/", async ({ request }) => {
+      communityHttp.post("/relationships", async ({ request }) => {
         linked.push(await request.json());
         return HttpResponse.json(row("related_to", "outbound", "Jane Accountant"));
       })
@@ -688,7 +692,7 @@ describe("RelationsSection", () => {
       const writes = mountUploader();
       let refused = false;
       server.use(
-        communityHttp.post("/relationships/", async ({ request }) => {
+        communityHttp.post("/relationships", async ({ request }) => {
           if (!refused) {
             refused = true;
             return HttpResponse.json({ detail: "nope" }, { status: 500 });

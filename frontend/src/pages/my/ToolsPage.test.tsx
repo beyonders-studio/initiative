@@ -57,7 +57,7 @@ function stubMyTools({
     http.get("/api/v1/me/files", () => page(files)),
     http.get("/api/v1/me/calendars", () => page([])),
     http.get("/api/v1/me/dashboards", () => page([])),
-    communityHttp.get("/initiatives/", () => HttpResponse.json([]))
+    communityHttp.get("/initiatives", () => HttpResponse.json({ items: [] }))
   );
 }
 
@@ -140,12 +140,13 @@ describe("ToolsPage", () => {
         lastCommunityIds = new URL(request.url).searchParams.getAll("community_ids");
         return page([buildProject({ name: "Apollo", community_id: AWAY.id, initiative_id: 9 })]);
       }),
-      communityHttp.get("/initiatives/", ({ params }) =>
-        HttpResponse.json(
-          Number(params.communityId) === AWAY.id
-            ? [buildInitiative({ id: 9, name: "Mists", community_id: AWAY.id })]
-            : []
-        )
+      communityHttp.get("/initiatives", ({ params }) =>
+        HttpResponse.json({
+          items:
+            Number(params.communityId) === AWAY.id
+              ? [buildInitiative({ id: 9, name: "Mists", community_id: AWAY.id })]
+              : [],
+        })
       )
     );
 

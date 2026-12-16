@@ -241,7 +241,7 @@ async def test_support_read_write_grant_writes_guild_settings(
         headers=get_auth_headers(support),
         json={"label": "Team", "provider": "openai"},
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 201, resp.text
     assert resp.json()["label"] == "Team"
 
 

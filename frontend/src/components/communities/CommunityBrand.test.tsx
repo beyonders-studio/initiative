@@ -17,7 +17,7 @@ const Reader = () => {
 describe("CommunityBrand", () => {
   it("puts the brand on the page while the community is open, and takes it away after", async () => {
     server.use(
-      http.get("*/api/v1/c/:communityId/brand/", () =>
+      http.get("*/api/v1/c/:communityId/brand", () =>
         HttpResponse.json({
           colors: { accent: "#c8a24a", primary: "#1f6f43" },
           fonts: { body: { name: "Georgia" } },

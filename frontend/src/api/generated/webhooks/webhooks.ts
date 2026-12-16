@@ -21,6 +21,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ItemListWebhookSubscriptionRead,
   Problem,
   WebhookSubscriptionCreate,
   WebhookSubscriptionCreated,
@@ -166,7 +167,7 @@ export const listSubscriptions = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<WebhookSubscriptionRead[]>(
+  return apiMutator<ItemListWebhookSubscriptionRead>(
     { url: `/api/v1/c/${communityId}/webhooks/subscriptions`, method: "GET", signal },
     options
   );

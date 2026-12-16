@@ -26,6 +26,7 @@ import { usePostsFeed, usePostsTimeline } from "@/hooks/usePosts";
 import { useKnownTagIds } from "@/hooks/useTags";
 import { useToolCounts } from "@/hooks/useToolCounts";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { propertyConditions } from "@/lib/filters/listParams";
 import { postPeriod } from "@/lib/posts";
 import { type ToolView, toolDetailRoute, toolViewParams } from "@/lib/tools";
 import { Button } from "@/ui/button";
@@ -36,7 +37,6 @@ import { browserTimezone } from "@/ui/lib/timezones";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { LoadMore } from "@/ui/load-more";
 import { CardGridSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
-import { parsePropertyFilters } from "@/ui/properties/PropertyFilter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { StatusMessage } from "@/ui/status-message";
 import { useVirtualRows } from "@/ui/virtual-rows";
@@ -224,12 +224,13 @@ export const PostsView = ({ fixedInitiativeId, canCreate }: PostsViewProps) => {
   const countsQuery = useToolCounts(Tool.post, { initiative_id: fixedInitiativeId });
   const search = useDebouncedValue(listFilters.search ?? "", 300).trim();
 
+  const { properties = [] } = listFilters;
   const filters = {
     initiative_id: fixedInitiativeId,
     ...toolViewParams(Tool.post, view),
     ...(search ? { search } : {}),
     ...(tagIds.length > 0 ? { tag_ids: tagIds } : {}),
-    ...(listFilters.property_filters ? { property_filters: listFilters.property_filters } : {}),
+    ...(properties.length > 0 ? { conditions: propertyConditions(properties) } : {}),
     ...(readFilter === "unread" ? { unread: true } : {}),
   };
   const filtersKey = JSON.stringify(filters);
@@ -288,7 +289,7 @@ export const PostsView = ({ fixedInitiativeId, canCreate }: PostsViewProps) => {
   const activeFilterCount =
     (search ? 1 : 0) +
     (tagIds.length > 0 ? 1 : 0) +
-    parsePropertyFilters(listFilters.property_filters).length +
+    properties.length +
     (readFilter === "unread" ? 1 : 0);
   const clearFilters = useCallback(() => {
     setSearchText("");

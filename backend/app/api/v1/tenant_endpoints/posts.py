@@ -8,7 +8,7 @@ Two things here are the board's own rather than the generic tool shape:
 
 * **Order.** The default list order is the board — live pins on top, then
   newest first — rendered by ``posts_service.board_order()`` so nothing that
-  shows a board can disagree about it. Passing ``sort_by`` opts out into the
+  shows a board can disagree about it. Passing ``sort`` opts out into the
   ordinary tool sort, which is what the guild-wide table needs.
 * **Page size.** A board renders its notices, bodies and all, so the list
   returns whole posts and pages in fives rather than the hundreds every other
@@ -90,6 +90,11 @@ from app.services.tenant import post_polls as post_polls_service
 from app.services.tenant import posts as posts_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import timeline as timeline_service
+from app.services.tenant.list_conditions import (
+    condition_clauses,
+    condition_fields,
+    read_conditions,
+)
 from app.services.tenant.relationships import Endpoint
 
 #: How many notices a board hands over at once. A post carries its body and
@@ -219,9 +224,8 @@ def board_conditions(
     routes take them: the guild, the feature switch, sharing and the filters
     (:func:`tool_listing.base_conditions`), the archive state, then
     publication — a notice scheduled for later is on the board only for the
-    people who could edit it. Property filters are not among them: every list
-    applies those itself (``metadata_service.property_filter_clauses``), and
-    the timeline applies the same.
+    people who could edit it. The caller's own ``conditions`` are not among
+    them: every list applies those itself, and the timeline applies the same.
 
     An installed plug-in (``user_id`` ``None``) keeps no read markers, so ``unread``
     narrows nothing for it.
@@ -255,9 +259,8 @@ async def get_post_timeline(
     initiative_id: int | None = Query(default=None),
     search: str | None = Query(default=None),
     tag_ids: list[int] | None = Query(default=None),
-    property_filters: str | None = Query(
-        default=None,
-        description="The feed's property-value filters, JSON-encoded as it takes them.",
+    conditions: str | None = Query(
+        default=None, description="The feed's conditions, as it takes them."
     ),
     unread: bool = Query(default=False),
     archived: bool | None = Query(
@@ -292,9 +295,12 @@ async def get_post_timeline(
         unread=unread,
         archived=archived,
     )
-    # The feed's property filters, as every list applies them.
-    scope += await metadata_service.property_filter_clauses(
-        session, Tool.post.value, property_filters
+    scope += await condition_clauses(
+        session,
+        Tool.post.plural,
+        condition_fields(Tool.post.plural, PostRead.model_fields),
+        read_conditions(conditions),
+        guild_context,
     )
     return TimelineResponse(
         buckets=await timeline_service.month_buckets(
@@ -319,7 +325,7 @@ async def read_post(
     return await _post_read(session, post, guild_context)
 
 
-@router.post("/", response_model=PostRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=PostRead, status_code=status.HTTP_201_CREATED)
 async def create_post(
     post_in: PostCreate,
     session: ActorSessionDep,

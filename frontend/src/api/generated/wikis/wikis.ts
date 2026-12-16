@@ -69,13 +69,13 @@ export const listWikis = (
   signal?: AbortSignal
 ) => {
   return apiMutator<WikiListResponse>(
-    { url: `/api/v1/c/${communityId}/wikis/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/wikis`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListWikisQueryKey = (communityId: number, params?: ListWikisParams) => {
-  return [`/api/v1/c/${communityId}/wikis/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/wikis`, ...(params ? [params] : [])] as const;
 };
 
 export const getListWikisQueryOptions = <
@@ -199,7 +199,7 @@ export const createWiki = (
 ) => {
   return apiMutator<WikiRead>(
     {
-      url: `/api/v1/c/${communityId}/wikis/`,
+      url: `/api/v1/c/${communityId}/wikis`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: wikiCreate,

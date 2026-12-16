@@ -358,7 +358,7 @@ async def test_a_dashboards_controls_narrow_and_compare_what_follows_them(
         ]
     }
     created = await client.post(
-        admin.g("/dashboards/"),
+        admin.g("/dashboards"),
         json={
             "name": "Picks",
             "initiative_id": admin.initiative.id,

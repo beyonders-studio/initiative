@@ -30,19 +30,19 @@ async function addPrepCalendar() {
   });
   try {
     const communities: { id: number; name: string }[] = await (
-      await api.get("/api/v1/communities/")
+      await api.get("/api/v1/communities")
     ).json();
     const community = communities.find((c) => c.name === "Primary Community");
     const base = `/api/v1/c/${community?.id}`;
     const initiatives: { id: number; name: string }[] = await (
-      await api.get(`${base}/initiatives/`)
+      await api.get(`${base}/initiatives`)
     ).json();
     const campaign = initiatives.find((i) => i.name === "Campaign: Curse of Strahd");
     const { items } = await (
-      await api.get(`${base}/calendars/`, { params: { initiative_id: campaign?.id ?? 0 } })
+      await api.get(`${base}/calendars`, { params: { initiative_id: campaign?.id ?? 0 } })
     ).json();
     if (items.some((calendar: { name: string }) => calendar.name === PREP.name)) return;
-    const made = await api.post(`${base}/calendars/`, {
+    const made = await api.post(`${base}/calendars`, {
       data: { ...PREP, initiative_id: campaign?.id },
     });
     expect(made.ok(), await made.text()).toBe(true);
@@ -52,7 +52,7 @@ async function addPrepCalendar() {
       start.setUTCDate(start.getUTCDate() + days);
       start.setUTCHours(19, 0, 0, 0);
       const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
-      const event = await api.post(`${base}/calendar-events/`, {
+      const event = await api.post(`${base}/calendar-events`, {
         data: {
           title,
           calendar_id: calendar.id,

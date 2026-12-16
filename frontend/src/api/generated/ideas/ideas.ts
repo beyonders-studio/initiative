@@ -24,6 +24,7 @@ import type {
   IdeaListRead,
   IdeaRead,
   IdeaRoadmapRead,
+  ItemListIdeaRead,
   ListIdeasParams,
   ListShippedParams,
   Problem,
@@ -290,7 +291,7 @@ export const listShipped = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<IdeaRead[]>(
+  return apiMutator<ItemListIdeaRead>(
     { url: `/api/v1/ideas/shipped`, method: "GET", params, signal },
     options
   );
@@ -410,7 +411,7 @@ export const similarIdeas = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<IdeaRead[]>(
+  return apiMutator<ItemListIdeaRead>(
     { url: `/api/v1/ideas/similar`, method: "GET", params, signal },
     options
   );

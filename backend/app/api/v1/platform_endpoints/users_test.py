@@ -104,7 +104,7 @@ async def test_the_users_router_answers_only_to_the_standing_it_asks_for(
     for method, path, caller, detail in (
         ("GET", "/users/search", stranger, None),
         ("GET", "/users/roster", stranger, None),
-        ("GET", "/initiatives/", elsewhere, "COMMUNITY_ACCESS_DENIED"),
+        ("GET", "/initiatives", elsewhere, "COMMUNITY_ACCESS_DENIED"),
         ("GET", "/users/export.csv", member, None),
         ("DELETE", f"/users/{target_id}", member, None),
     ):
@@ -287,18 +287,18 @@ async def test_notification_preferences_keep_only_what_differs(
     a = await acting_user(guild_role=CommunityRole.member)
     prefs = "/api/v1/me/notification-preferences"
 
-    saved = await client.put(
+    saved = await client.patch(
         prefs,
         headers=a.headers,
         json={"quiet_hours": {"start": "22:00", "end": "07:00"}},
     )
     assert saved.json()["quiet_hours"] == {"start": "22:00", "end": "07:00"}
-    cleared = await client.put(
+    cleared = await client.patch(
         prefs, headers=a.headers, json={"clear_quiet_hours": True}
     )
     assert cleared.json()["quiet_hours"] is None
 
-    response = await client.put(
+    response = await client.patch(
         prefs,
         headers=a.headers,
         json={
@@ -309,7 +309,7 @@ async def test_notification_preferences_keep_only_what_differs(
     assert "in_app" not in response.json()["settings"].get("account", {})
 
     for enabled in (False, True):
-        response = await client.put(
+        response = await client.patch(
             prefs,
             headers=a.headers,
             json={
@@ -325,7 +325,7 @@ async def test_notification_preferences_keep_only_what_differs(
 
     await _queue_assignment_item(session, a.user, a.guild)
     for switched_off, still_queued in ((["email"], 1), (["email", "push"], 0)):
-        response = await client.put(
+        response = await client.patch(
             prefs,
             headers=a.headers,
             json={
@@ -340,7 +340,7 @@ async def test_notification_preferences_keep_only_what_differs(
         pending = await _pending_assignment_items(session, a.user, a.guild)
         assert pending == still_queued, switched_off
 
-    response = await client.put(
+    response = await client.patch(
         prefs,
         headers=a.headers,
         json={
@@ -359,7 +359,7 @@ async def test_notification_preferences_keep_only_what_differs(
         "off": ["news"],
     }
 
-    response = await client.put(
+    response = await client.patch(
         prefs,
         headers=a.headers,
         json={
@@ -380,7 +380,7 @@ async def test_notification_preferences_keep_only_what_differs(
     assert changes
     defaults = {row["category"]: row["defaults"] for row in registry}
 
-    response = await client.put(prefs, headers=a.headers, json={"channels": changes})
+    response = await client.patch(prefs, headers=a.headers, json={"channels": changes})
 
     assert response.status_code == 200
     settings = response.json()["settings"]
@@ -423,7 +423,7 @@ async def test_a_guild_finds_its_members_and_nobody_elses(client, acting_user):
     )
     search = caller.g("/users/search")
 
-    response = await client.get(caller.g("/users/"), headers=caller.headers)
+    response = await client.get(caller.g("/users"), headers=caller.headers)
     assert response.status_code == 200
     data = response.json()
     assert data["total_count"] == 3
@@ -443,7 +443,7 @@ async def test_a_guild_finds_its_members_and_nobody_elses(client, acting_user):
     pages = [
         (
             await client.get(
-                caller.g(f"/users/?page={page}&page_size=1"), headers=caller.headers
+                caller.g(f"/users?page={page}&page_size=1"), headers=caller.headers
             )
         ).json()
         for page in (1, 2, 3)
@@ -458,9 +458,7 @@ async def test_a_guild_finds_its_members_and_nobody_elses(client, acting_user):
         (True, True),
         (False, True),
     ]
-    searched = await client.get(
-        caller.g("/users/?search=jones"), headers=caller.headers
-    )
+    searched = await client.get(caller.g("/users?search=jones"), headers=caller.headers)
     assert [u["username"] for u in searched.json()["items"]] == ["bjones"]
 
     response = await client.get(

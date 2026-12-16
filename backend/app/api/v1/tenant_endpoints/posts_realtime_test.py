@@ -96,7 +96,7 @@ async def test_each_change_to_a_notice_tells_its_own_room_once_it_is_up(
 
     async with _Room(a.guild.id, a.initiative.id) as room:
         response = await client.post(
-            a.g("/posts/"),
+            a.g("/posts"),
             headers=a.headers,
             json={
                 "initiative_id": a.initiative.id,
@@ -124,7 +124,7 @@ async def test_each_change_to_a_notice_tells_its_own_room_once_it_is_up(
 
     async with _Room(a.guild.id, a.initiative.id) as room:
         created = await client.post(
-            a.g("/posts/"),
+            a.g("/posts"),
             headers=a.headers,
             json={
                 "initiative_id": a.initiative.id,
@@ -204,7 +204,7 @@ async def test_each_change_to_a_notice_tells_its_own_room_once_it_is_up(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     async with _Room(a.guild.id, elsewhere.id, user_id=outsider.user.id) as room:
         response = await client.post(
-            a.g("/posts/"),
+            a.g("/posts"),
             headers=a.headers,
             json={
                 "initiative_id": a.initiative.id,

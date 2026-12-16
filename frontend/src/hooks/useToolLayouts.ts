@@ -28,6 +28,7 @@ import {
   useGetInitiativeLayouts,
   useGetLayouts,
 } from "@/api/generated/layouts/layouts";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -86,7 +87,7 @@ export const useInitiativeLayouts = (initiativeId: number) => {
   return useGetInitiativeLayouts(communityId, params, {
     // Another initiative's projects, while this one's load, would be listed
     // under this one's addresses.
-    query: { placeholderData: undefined },
+    query: { placeholderData: undefined, select: itemsOf },
   });
 };
 

@@ -5,6 +5,7 @@
  */
 
 import type { TaskPriority, TaskStatusCategory } from "@/api/generated/initiativeAPI.schemas";
+import { keptProperties } from "@/lib/filters/listParams";
 import type { PropertyFilterCondition } from "@/ui/properties/PropertyFilter";
 
 export type CalendarFilters = {
@@ -28,11 +29,7 @@ export const calendarFiltersFromStored = (
 ): CalendarFilters => ({
   status_categories: strings<TaskStatusCategory>(raw?.status_categories),
   priorities: strings<TaskPriority>(raw?.priorities),
-  properties: Array.isArray(raw?.properties)
-    ? (raw.properties as PropertyFilterCondition[]).filter(
-        (entry) => typeof entry?.property_id === "number"
-      )
-    : [],
+  properties: keptProperties(raw?.properties),
 });
 
 /** The calendars, and the projects' tasks, a person has switched off on a

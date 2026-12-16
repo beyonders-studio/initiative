@@ -48,7 +48,7 @@ async def dashboards_on(session, initiative) -> None:
 
 async def make_dashboard(client, actor, sql: str = COUNT_TASKS) -> int:
     response = await client.post(
-        actor.g("/dashboards/"),
+        actor.g("/dashboards"),
         json={
             "name": "Status",
             "initiative_id": actor.initiative.id,
@@ -268,7 +268,7 @@ async def test_an_editor_needs_the_role_permission(client, session, acting_user)
         initiative_role="project_manager",
     )
     created = await client.post(
-        manager.g("/dashboards/"),
+        manager.g("/dashboards"),
         json={
             "name": "Status",
             "initiative_id": manager.initiative.id,

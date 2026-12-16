@@ -65,6 +65,7 @@ import {
   useUpdateTask,
 } from "@/hooks/useTasks";
 import { instanceTarget } from "@/hooks/useToolLayouts";
+import { sortParam } from "@/lib/filters/listParams";
 import {
   buildTaskConditions,
   buildTaskListParams,
@@ -268,7 +269,7 @@ export const ProjectTasksSection = ({
       catalogChoices(groupingCatalog, BOARD_COLUMNS)
     );
     return {
-      ...(fields.length > 0 && { sorting: fields }),
+      sort: sortParam(fields),
       ...(grouped && {
         group_by: grouped.field,
         bucket: grouped.bucket,

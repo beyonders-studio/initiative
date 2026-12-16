@@ -80,12 +80,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
 from app.core.errors import PluginChannelError
-from app.core.identity_boundary import current_install_boundary, filter_people
+from app.core.identity_boundary import current_install_boundary
 from app.core.messages import (
     PluginChannelMessages,
     PluginMessages,
     PropertyMessages,
-    QueryMessages,
 )
 from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import BUILTIN_TOOLS, ToolRecord, ToolSet
@@ -1787,46 +1786,6 @@ def unknown_property_clause() -> Any:
     return cast(null(), Boolean)
 
 
-def build_property_filter_clauses(
-    target: str,
-    conditions: Sequence[ParsedPropertyFilter],
-    defs_map: dict[int, MetadataDefinition],
-) -> list[Any]:
-    """The WHERE-clause list for a set of parsed property filters on
-    ``target`` rows, ALL-of. A condition on a property id ``defs_map`` lacks
-    (none such, or one the reader is not shown: the policies on the
-    definitions decided when ``defs_map`` was loaded) matches nothing
-    (:func:`unknown_property_clause`), so the list does too.
-    """
-    clauses: list[Any] = []
-    for cond in conditions:
-        defn = defs_map.get(cond.property_id)
-        if defn is None:
-            clauses.append(unknown_property_clause())
-            continue
-        clause = build_single_property_clause(
-            target, cond.property_id, cond.op, cond.value, defn
-        )
-        if clause is not None:
-            clauses.append(clause)
-    return clauses
-
-
-class ParsedPropertyFilter:
-    """A single decoded property filter condition.
-
-    Kept as a plain dataclass-like object to avoid pulling Pydantic into
-    the hot path — these are ephemeral parser outputs.
-    """
-
-    __slots__ = ("op", "property_id", "value")
-
-    def __init__(self, property_id: int, op: Any, value: Any) -> None:
-        self.property_id = property_id
-        self.op = op
-        self.value = value
-
-
 def normalize_is_null_value(raw: Any) -> bool:
     """Coerce an ``is_null`` filter's ``value`` into an explicit bool.
 
@@ -1847,61 +1806,13 @@ def normalize_is_null_value(raw: Any) -> bool:
     )
 
 
-def parse_property_filters(raw: str | None) -> list[ParsedPropertyFilter]:
-    """Parse the ``property_filters`` query param into validated conditions.
-
-    Raises :class:`ValueError` on malformed input (caller converts to 400).
-    Returns an empty list when ``raw`` is falsy. Caps the number of
-    predicates at :data:`MAX_PROPERTY_FILTERS`. For ``is_null`` entries
-    the ``value`` is normalized via :func:`normalize_is_null_value` so
-    the downstream predicate always sees an explicit bool.
-    """
-    import json
-
-    from app.schemas.query import FilterOp  # noqa: WPS433 - local to avoid cycles
-
-    if not raw:
-        return []
-
-    try:
-        payload = json.loads(raw)
-    except (json.JSONDecodeError, ValueError) as exc:
-        raise ValueError("property_filters is not valid JSON") from exc
-
-    if not isinstance(payload, list):
-        raise ValueError("property_filters must be a JSON array")
-
-    if len(payload) > MAX_PROPERTY_FILTERS:
-        raise ValueError(f"too many property filters (max {MAX_PROPERTY_FILTERS})")
-
-    parsed: list[ParsedPropertyFilter] = []
-    for entry in payload:
-        if not isinstance(entry, dict):
-            raise ValueError("each property filter must be an object")
-        pid_raw = entry.get("property_id")
-        op_raw = entry.get("op", "eq")
-        value = entry.get("value")
-        try:
-            pid = int(pid_raw)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("property_id must be an integer") from exc
-        try:
-            op = FilterOp(op_raw)
-        except ValueError as exc:
-            raise ValueError(f"unknown filter op: {op_raw!r}") from exc
-        if op == FilterOp.is_null:
-            value = normalize_is_null_value(value)
-        parsed.append(ParsedPropertyFilter(property_id=pid, op=op, value=value))
-    return parsed
-
-
 def condition_values(conditions: list) -> tuple[list[int], list[str]]:
     """The properties (``property_values``) and plug-in fields
     (``plugin_values``) a list's ``conditions`` filter by, wherever they sit,
     a linked or named_in condition's included, for
     :func:`load_definitions_by_ids` and :func:`filter_fields` to read once.
     Raises ``ValueError`` past :data:`MAX_PROPERTY_FILTERS`, as each compiles
-    to a lookup of its own."""
+    to a lookup of its own, and on an ``is_null`` whose value says neither."""
     leaves = [
         cond
         for cond in iter_leaf_conditions(conditions, joined=True)
@@ -1914,6 +1825,8 @@ def condition_values(conditions: list) -> tuple[list[int], list[str]]:
     for cond in leaves:
         if not isinstance(cond.value, dict):
             continue
+        if cond.op is FilterOp.is_null:
+            normalize_is_null_value(cond.value.get("value"))
         if cond.field == "plugin_values":
             plugin_fields.append(str(cond.value.get("field")))
             continue
@@ -1945,45 +1858,6 @@ async def load_definitions_by_ids(
     )
     result = await session.exec(stmt)
     return {defn.id: defn for defn in result.all() if defn.id is not None}
-
-
-async def property_filter_clauses(
-    session: AsyncSession, target: str, raw: str | None
-) -> list:
-    """WHERE clauses for the ``property_filters`` a list of ``target`` carries.
-
-    The one reading of the param, for every list and every view of one (a
-    tool's list, the event list, the posts timeline). A filter on a
-    person-valued property takes row ids from a person, and from an installed
-    plug-in the references it names people by, read as row ids as the task list
-    reads them.
-    """
-    from app.schemas.query import FilterOp  # noqa: WPS433 - local to avoid cycles
-
-    try:
-        parsed = parse_property_filters(raw)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=QueryMessages.INVALID_CONDITIONS,
-        )
-    if not parsed:
-        return []
-    definitions = await load_definitions_by_ids(
-        session, [condition.property_id for condition in parsed]
-    )
-    if current_install_boundary() is not None:
-        parsed = [
-            ParsedPropertyFilter(
-                condition.property_id, condition.op, filter_people(condition.value)
-            )
-            if condition.op is not FilterOp.is_null
-            and (definition := definitions.get(condition.property_id)) is not None
-            and definition.type in PERSON_TYPES
-            else condition
-            for condition in parsed
-        ]
-    return build_property_filter_clauses(target, parsed, definitions)
 
 
 # ---------------------------------------------------------------------------

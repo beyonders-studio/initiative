@@ -25,7 +25,7 @@ describe("FileChooserDialog", () => {
       buildFileSummary({ id: 4, name: "Already there", file_type: "excalidraw" }),
     ];
     server.use(
-      communityHttp.get("/files/", ({ request }) => {
+      communityHttp.get("/files", ({ request }) => {
         asked = new URL(request.url).searchParams;
         return HttpResponse.json({
           items,

@@ -289,7 +289,7 @@ async def _tasks(
     session: AsyncSession,
     user: User,
     conditions: list[Any],
-    sorting: str | None,
+    sort: str | None,
     tz: str,
     limit: int,
 ) -> tuple[list[Any], int]:
@@ -297,7 +297,7 @@ async def _tasks(
     match in all: the query ``/me/tasks`` runs, slim, as a card shows only the
     task, its status and its project."""
     query = await task_queries.parse_task_list_query(
-        session, json.dumps(conditions), sorting, tz, across_guilds_for=user
+        session, json.dumps(conditions), sort, tz, across_guilds_for=user
     )
     tasks, total, _ = await task_queries.list_global_tasks(
         session, user, query, page=1, page_size=limit, slim=True
@@ -380,7 +380,7 @@ async def _focus(
         session,
         user,
         rules,
-        json.dumps([{"field": "due_date", "dir": "asc"}]),
+        "due_date",
         tz,
         limit,
     )
@@ -453,8 +453,7 @@ async def _changed(
             guild_ids=None,
             search=None,
             created_by_me=False,
-            sort_by="updated_at",
-            sort_dir="desc",
+            sort="-updated_at",
             page=1,
             page_size=limit,
         )
@@ -583,7 +582,7 @@ async def read_phone_widget(
     tz: str | None = Query(default=None),
     days: int = Query(default=7),
     conditions: str | None = Query(default=None),
-    sorting: str | None = Query(default=None),
+    sort: str | None = Query(default=None),
     due: str | None = Query(default=None),
     horizons: str | None = Query(default=None),
     pins: list[str] = Query(default=[]),
@@ -619,7 +618,7 @@ async def read_phone_widget(
                 session,
                 user,
                 _json_list(conditions) + _due_conditions(due, _midnight(zone)),
-                sorting,
+                sort,
                 zone,
                 limit,
             )

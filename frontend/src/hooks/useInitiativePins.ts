@@ -4,6 +4,7 @@ import type {
   InitiativePinRead,
   InitiativePinRef,
   InitiativeRead,
+  ItemListInitiativePinRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import {
   pinTool,
@@ -11,6 +12,7 @@ import {
   unpinTool,
   useListInitiativePins,
 } from "@/api/generated/initiatives/initiatives";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -27,19 +29,19 @@ import type { QueryOpts } from "@/types/query";
  */
 export const useInitiativePins = (
   initiativeId?: number | null,
-  options?: QueryOpts<InitiativePinRead[]>
+  options?: QueryOpts<ItemListInitiativePinRead>
 ) => {
   const communityId = useActiveCommunityId();
   return useListInitiativePins(
     communityId,
     initiativeId ? { initiative_id: initiativeId } : undefined,
-    { query: options }
+    { query: { ...options, select: itemsOf } }
   );
 };
 
 /** Every initiative's pins, by initiative, each list in its order and without
  *  the archived ones, which the sidebar does not list. */
-export const usePinsByInitiative = (options?: QueryOpts<InitiativePinRead[]>) => {
+export const usePinsByInitiative = (options?: QueryOpts<ItemListInitiativePinRead>) => {
   const pins = useInitiativePins(null, options);
   return useMemo(() => {
     const map = new Map<number, InitiativePinRead[]>();
@@ -84,7 +86,7 @@ export const usePinTool = (options?: MutationOpts<InitiativePinRead[], PinTarget
   useCommunityMutation<InitiativePinRead[], PinTarget>(
     {
       mutationFn: (communityId, { initiativeId, kind, entityId }) =>
-        pinTool(communityId, initiativeId, kind, entityId),
+        pinTool(communityId, initiativeId, kind, entityId).then(itemsOf),
       invalidate: pinsChanged,
       errorKey: "initiatives:pins.pinError",
     },
@@ -96,7 +98,7 @@ export const useUnpinTool = (options?: MutationOpts<InitiativePinRead[], PinTarg
   useCommunityMutation<InitiativePinRead[], PinTarget>(
     {
       mutationFn: (communityId, { initiativeId, kind, entityId }) =>
-        unpinTool(communityId, initiativeId, kind, entityId),
+        unpinTool(communityId, initiativeId, kind, entityId).then(itemsOf),
       invalidate: pinsChanged,
       errorKey: "initiatives:pins.unpinError",
     },
@@ -113,7 +115,7 @@ export const useSetInitiativePins = (options?: MutationOpts<InitiativePinRead[],
   useCommunityMutation<InitiativePinRead[], PinsWrite>(
     {
       mutationFn: (communityId, { initiativeId, pins }) =>
-        setInitiativePins(communityId, initiativeId, { pins }),
+        setInitiativePins(communityId, initiativeId, { pins }).then(itemsOf),
       invalidate: pinsChanged,
       errorKey: "initiatives:pins.saveError",
     },

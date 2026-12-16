@@ -27,7 +27,7 @@ from app.services.tenant import activity_feed
 router = APIRouter()
 
 
-@router.get("/", response_model=ActivityFeedPage)
+@router.get("", response_model=ActivityFeedPage)
 async def read_activity(
     session: RLSSessionDep,
     guild_context: GuildContextDep,

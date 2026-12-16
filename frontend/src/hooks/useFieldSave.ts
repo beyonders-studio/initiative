@@ -22,6 +22,7 @@ import type {
   PropertyValuesSetRequest,
 } from "@/api/generated/initiativeAPI.schemas";
 import { setProperties } from "@/api/generated/properties/properties";
+import { itemsOf } from "@/api/items";
 import { describes, holdForFrame, type Spec } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
@@ -270,7 +271,7 @@ export const useItemFieldSave = <I, P>(
           ? setProperties(save.communityId, kind.properties, save.id, {
               ...edit.properties,
               merge: true,
-            })
+            }).then(itemsOf)
           : Promise.reject(new Error(`A ${kind.name} holds no properties`));
       // Every kind that has properties reads them as `properties`.
       return { properties: await set } as unknown as Partial<I>;

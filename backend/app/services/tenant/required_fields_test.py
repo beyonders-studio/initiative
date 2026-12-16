@@ -53,7 +53,7 @@ async def _require(
     if task_type_id is not None:
         payload["task_type_id"] = task_type_id
     saved = await client.put(
-        a.g("/layouts/"), params=params, json=payload, headers=a.headers
+        a.g("/layouts"), params=params, json=payload, headers=a.headers
     )
     assert saved.status_code == 200, saved.text
 
@@ -122,7 +122,7 @@ async def test_only_what_a_person_fills_in_and_items_carry_can_be_required(
     saved: dict[str, tuple[int, Any]] = {}
     for case, (part, detail) in cases.items():
         response = await client.put(
-            a.g("/layouts/"),
+            a.g("/layouts"),
             params={"tool": "project", "tool_id": a.project.id},
             json={
                 "kind": "task",
@@ -183,7 +183,7 @@ async def test_a_task_is_held_to_what_its_type_requires(
     size = await create_property_definition(session, a.initiative, name="Size")
     recurring = (
         await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             json={
                 "project_id": a.project.id,
                 "title": "Water the plants",
@@ -231,7 +231,7 @@ async def test_a_task_is_held_to_what_its_type_requires(
     )
     assert done.status_code == 200, done.text
     listed = await client.get(
-        a.g("/tasks/"), params={"project_id": a.project.id}, headers=a.headers
+        a.g("/tasks"), params={"project_id": a.project.id}, headers=a.headers
     )
     # The repeating task, the filled one, and the repeat's next one.
     assert len(listed.json()["items"]) == 3, listed.text
@@ -240,10 +240,10 @@ async def test_a_task_is_held_to_what_its_type_requires(
         client, session, a, *page, {"type": "dates", "props": {"required": True}}
     )
     task = {"project_id": a.project.id, "title": "Plan"}
-    refused = await client.post(a.g("/tasks/"), json=task, headers=a.headers)
+    refused = await client.post(a.g("/tasks"), json=task, headers=a.headers)
     _refused(refused, "description", "Size", "dates")
     added = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         json={
             **task,
             "description": "What and why",
@@ -257,11 +257,11 @@ async def test_a_task_is_held_to_what_its_type_requires(
     await _require_on_tasks(client, session, a, _required("checklist"))
     packing = {"project_id": a.project.id, "title": "Pack"}
     empty = await client.post(
-        a.g("/tasks/"), json={**packing, "checklist": []}, headers=a.headers
+        a.g("/tasks"), json={**packing, "checklist": []}, headers=a.headers
     )
     _refused(empty, "checklist")
     packed = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         json={**packing, "checklist": [{"text": "Tent"}]},
         headers=a.headers,
     )
@@ -287,7 +287,7 @@ async def test_a_task_is_held_to_what_its_type_requires(
         *page,
         task_type_id=type_id,
     )
-    refused = await client.post(a.g("/tasks/"), json=task, headers=a.headers)
+    refused = await client.post(a.g("/tasks"), json=task, headers=a.headers)
     _refused(refused, "description")
 
 
@@ -323,7 +323,7 @@ async def test_a_task_given_another_type_meets_its_page(
     )
     task = (
         await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             json={
                 "project_id": a.project.id,
                 "title": "Sort the shed",
@@ -355,7 +355,7 @@ async def test_a_task_given_another_type_meets_its_page(
 
     first = (
         await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             json={
                 "project_id": a.project.id,
                 "title": "Water the plants",
@@ -373,7 +373,7 @@ async def test_a_task_given_another_type_meets_its_page(
     )
     assert done.status_code == 200, done.text
     listed = await client.get(
-        a.g("/tasks/"), params={"project_id": a.project.id}, headers=a.headers
+        a.g("/tasks"), params={"project_id": a.project.id}, headers=a.headers
     )
     nxt = next(
         each
@@ -421,7 +421,7 @@ async def test_a_moved_task_meets_its_page_in_the_destination(
 
     async def made(**fields: Any) -> int:
         response = await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             json={"project_id": a.project.id, "title": "Haul", **fields},
             headers=a.headers,
         )
@@ -475,7 +475,7 @@ async def test_a_plugin_acting_as_itself_is_not_held_to_a_page(
 
     async def project(name: str) -> int:
         made = await client.post(
-            guild_url(installed.guild.id, "/projects/"),
+            guild_url(installed.guild.id, "/projects"),
             json={"name": name, "initiative_id": installed.placed.id},
             headers=headers,
         )
@@ -500,11 +500,11 @@ async def test_a_plugin_acting_as_itself_is_not_held_to_a_page(
     task = {"project_id": here, "title": "Made by the plug-in"}
 
     made = await client.post(
-        guild_url(installed.guild.id, "/tasks/"), json=task, headers=headers
+        guild_url(installed.guild.id, "/tasks"), json=task, headers=headers
     )
     assert made.status_code == 201, made.text
 
-    by_a_person = await client.post(seat.g("/tasks/"), json=task, headers=seat.headers)
+    by_a_person = await client.post(seat.g("/tasks"), json=task, headers=seat.headers)
     _refused(by_a_person, "description")
 
     retyped = await client.patch(
@@ -552,11 +552,11 @@ async def test_an_event_and_a_post_are_added_with_what_their_pages_require(
         "end_at": "2099-10-20T13:00:00Z",
     }
 
-    refused = await client.post(a.g("/calendar-events/"), json=event, headers=a.headers)
+    refused = await client.post(a.g("/calendar-events"), json=event, headers=a.headers)
     _refused(refused, "location", "attendees")
 
     added = await client.post(
-        a.g("/calendar-events/"),
+        a.g("/calendar-events"),
         json={**event, "location": "Room 4", "attendee_ids": [a.user.id]},
         headers=a.headers,
     )
@@ -604,11 +604,11 @@ async def test_an_event_and_a_post_are_added_with_what_their_pages_require(
     )
     post = {"name": "Hello", "initiative_id": a.initiative.id}
 
-    refused = await client.post(a.g("/posts/"), json=post, headers=a.headers)
+    refused = await client.post(a.g("/posts"), json=post, headers=a.headers)
     _refused(refused, "tags")
 
     posted = await client.post(
-        a.g("/posts/"), json={**post, "tag_ids": [tag.id]}, headers=a.headers
+        a.g("/posts"), json={**post, "tag_ids": [tag.id]}, headers=a.headers
     )
     assert posted.status_code == 201, posted.text
 

@@ -71,7 +71,7 @@ async def registration(session: AsyncSession):
 
 async def _install(client: AsyncClient, actor) -> int:
     response = await client.post(
-        actor.g("/plugins/"), headers=actor.headers, json={"listing_uid": SERVICE_UID}
+        actor.g("/plugins"), headers=actor.headers, json={"listing_uid": SERVICE_UID}
     )
     assert response.status_code == 201, response.text
     await post_commit.settle_all()
@@ -163,7 +163,7 @@ async def test_an_install_comes_and_goes_and_the_plugin_is_told(
         )
 
         refused = await client.post(
-            a.g("/plugins/"), headers=a.headers, json={"listing_uid": SERVICE_UID}
+            a.g("/plugins"), headers=a.headers, json={"listing_uid": SERVICE_UID}
         )
         assert refused.status_code == 409, refused.text
         assert refused.json()["code"] == GuildPluginMessages.ERASE_PENDING

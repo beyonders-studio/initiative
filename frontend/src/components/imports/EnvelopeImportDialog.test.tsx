@@ -90,7 +90,7 @@ describe("EnvelopeImportDialog", () => {
         )
       )
     );
-    const listKey = ["/api/v1/c/1/dashboards/", { initiative_id: 7 }];
+    const listKey = ["/api/v1/c/1/dashboards", { initiative_id: 7 }];
     queryClient.setQueryData(listKey, { items: [] });
 
     renderWithProviders(

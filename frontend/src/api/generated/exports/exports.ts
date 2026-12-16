@@ -51,7 +51,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 
 /**
  * Export the task list (the same visibility and filters as ``GET
- * /tasks/``) as a formatted file. Small results render inline and return
+ * /tasks``) as a formatted file. Small results render inline and return
  * the file directly; large results return ``202`` with a queued job to poll
  * and download.
  * @summary Export tasks
@@ -182,7 +182,7 @@ export function useExportTasks<
 
 /**
  * Export calendar events (the same visibility and filters as ``GET
- * /calendar-events/``) as one iCalendar file: every date, unless a range is
+ * /calendar-events``) as one iCalendar file: every date, unless a range is
  * given. A repeating event starting in the range travels whole, with its
  * changed occurrences. Small results return the file directly; large results
  * return ``202`` with a queued job to poll and download.

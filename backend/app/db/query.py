@@ -4,7 +4,7 @@ Provides composable functions that transform SQLAlchemy Select statements:
 - parse_conditions: safely parses a JSON string into a list of condition items
   (fields, groups, and the linked and named_in conditions on another kind)
 - apply_filters: adds WHERE clauses from those items
-- apply_sorting: adds ORDER BY clauses from SortField list or comma-separated strings
+- parse_sort, sort_clauses: read a list's ``sort``, and its ORDER BY clauses
 - apply_pagination: adds OFFSET/LIMIT
 - paginated_query: executes count + data queries, clamps page, returns (items, total, page)
 - ids_in: ``column = ANY(:ids)`` with the ids bound as one array
@@ -13,7 +13,7 @@ Provides composable functions that transform SQLAlchemy Select statements:
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -186,40 +186,23 @@ def parse_conditions(
     return parsed
 
 
-def parse_sort_fields(
-    raw: str | None,
-    *,
-    max_fields: int = _MAX_SORT_FIELDS,
-    max_length: int = _MAX_RAW_LENGTH,
+def parse_sort(
+    raw: str | None, allowed: Container[str], *, max_fields: int = _MAX_SORT_FIELDS
 ) -> list[SortField]:
-    """Safely parse a JSON-encoded list of sort fields.
-
-    Mirrors :func:`parse_conditions` with the same security hardening.
-    Returns an empty list when *raw* is ``None`` or empty.
-
-    Raises :class:`ValueError` on any validation failure.
-    """
-    if not raw:
-        return []
-
-    if len(raw) > max_length:
-        raise ValueError("sort fields payload exceeds size limit")
-
-    try:
-        items = json.loads(raw)
-    except (json.JSONDecodeError, ValueError) as exc:
-        raise ValueError("sorting is not valid JSON") from exc
-
-    if not isinstance(items, list):
-        raise ValueError("sorting must be a JSON array")
-
-    if len(items) > max_fields:
-        raise ValueError(f"too many sort fields (max {max_fields})")
-
-    try:
-        return [SortField(**item) for item in items]
-    except (ValidationError, TypeError) as exc:
-        raise ValueError("invalid sort field structure") from exc
+    """A list's ``sort``: the fields it orders by, first to last, separated by
+    commas, a minus for descending (``-due_date,title``). One not in
+    ``allowed``, or more than ``max_fields``, is refused."""
+    fields = [
+        SortField(
+            field=name.removeprefix("-"),
+            dir=SortDir.desc if name.startswith("-") else SortDir.asc,
+        )
+        for part in (raw or "").split(",")
+        if (name := part.strip())
+    ]
+    if len(fields) > max_fields or any(f.field not in allowed for f in fields):
+        raise CodedError(QueryMessages.INVALID_SORT_FIELDS)
+    return fields
 
 
 def extract_condition_value(
@@ -465,82 +448,13 @@ def build_filter_clause(col: Any, op: FilterOp, value: Any):
     return None
 
 
-def apply_sorting(
-    statement: Select,
-    model: Any,
-    sort_fields: list[SortField] | None = None,
-    allowed_fields: dict[str, Any] | None = None,
-    default_sort: list[tuple[Any, str]] | None = None,
-    *,
-    sort_by: str | None = None,
-    sort_dir: str | None = None,
-) -> Select:
-    """Apply ORDER BY clauses to a Select statement.
-
-    Accepts either structured ``sort_fields`` or comma-separated ``sort_by``/``sort_dir``
-    strings (the current endpoint convention). When both are provided, ``sort_fields`` wins.
-
-    ``allowed_fields`` maps field names to SA column expressions. If *None*, uses
-    ``getattr(model, field)`` directly.
-
-    ``default_sort`` is applied when no valid sort fields are found.
-    """
-    fields_to_apply = _resolve_sort_fields(sort_fields, sort_by, sort_dir)
-
-    has_valid = False
-    for sf in fields_to_apply:
-        if allowed_fields is not None:
-            col = allowed_fields.get(sf.field)
-        else:
-            col = getattr(model, sf.field, None)
-
-        if col is None:
-            continue
-
-        order = desc(col) if sf.dir == SortDir.desc else asc(col)
-        statement = statement.order_by(order.nulls_last())
-        has_valid = True
-
-    if not has_valid and default_sort:
-        for col, direction in default_sort:
-            order = desc(col) if direction == "desc" else asc(col)
-            statement = statement.order_by(order)
-        return statement
-
-    if has_valid:
-        # Add model PK as tiebreaker if model has an 'id' attribute
-        pk = getattr(model, "id", None)
-        if pk is not None:
-            statement = statement.order_by(asc(pk))
-
-    return statement
-
-
-def _resolve_sort_fields(
-    sort_fields: list[SortField] | None,
-    sort_by: str | None,
-    sort_dir: str | None,
-) -> list[SortField]:
-    """Convert comma-separated sort_by/sort_dir into SortField list, or use sort_fields."""
-    if sort_fields:
-        return sort_fields
-
-    if not sort_by:
-        return []
-
-    fields = [f.strip() for f in sort_by.split(",") if f.strip()]
-    dirs = [d.strip() for d in (sort_dir or "").split(",")]
-
-    result = []
-    for i, field_name in enumerate(fields):
-        direction = dirs[i] if i < len(dirs) else "asc"
-        try:
-            dir_enum = SortDir(direction)
-        except ValueError:
-            dir_enum = SortDir.asc
-        result.append(SortField(field=field_name, dir=dir_enum))
-
-    return result
+def sort_clauses(fields: list[SortField], columns: Mapping[str, Any]) -> list[Any]:
+    """The ORDER BY of ``fields``, each by its column. Empties go last, whichever
+    way it orders."""
+    return [
+        (desc if field.dir is SortDir.desc else asc)(columns[field.field]).nulls_last()
+        for field in fields
+    ]
 
 
 # Server-side window applied to a ``page_size<=0`` ("give me everything") list

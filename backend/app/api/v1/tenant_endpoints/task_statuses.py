@@ -1,6 +1,5 @@
-from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
@@ -27,6 +26,7 @@ from app.models.platform.user import User
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
+from app.schemas.query import ItemList
 from app.schemas.tenant.task_status import (
     InitiativeTaskStatusRead,
     TaskStatusCreate,
@@ -146,13 +146,13 @@ async def _pick_fallback_status(
     return task_statuses_service.first_by_category_preference(statuses) or statuses[0]
 
 
-@router.get("/", response_model=list[TaskStatusRead])
+@router.get("", response_model=ItemList[TaskStatusRead])
 async def list_task_statuses(
     project_id: int,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: ProjectsRead,
-) -> Sequence[TaskStatus]:
+) -> ItemList[Any]:
     await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),
@@ -160,10 +160,12 @@ async def list_task_statuses(
         current_user,
         guild_context,
     )
-    return await task_statuses_service.list_statuses(session, project_id)
+    return ItemList(
+        items=await task_statuses_service.list_statuses(session, project_id)
+    )
 
 
-@router.post("/", response_model=TaskStatusRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TaskStatusRead, status_code=status.HTTP_201_CREATED)
 async def create_task_status(
     project_id: int,
     status_in: TaskStatusCreate,
@@ -271,14 +273,14 @@ async def update_task_status(
     return target
 
 
-@router.post("/reorder", response_model=list[TaskStatusRead])
+@router.post("/reorder", response_model=ItemList[TaskStatusRead])
 async def reorder_task_statuses(
     project_id: int,
     reorder_in: TaskStatusReorderRequest,
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> Sequence[TaskStatus]:
+) -> ItemList[Any]:
     project = await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),
@@ -289,7 +291,9 @@ async def reorder_task_statuses(
     )
 
     if not reorder_in.items:
-        return await task_statuses_service.list_statuses(session, project.id)
+        return ItemList(
+            items=await task_statuses_service.list_statuses(session, project.id)
+        )
 
     statuses = await task_statuses_service.list_statuses(session, project.id)
     status_map = {status.id: status for status in statuses}
@@ -314,7 +318,9 @@ async def reorder_task_statuses(
     _resequence(combined)
     _ensure_default(combined)
     await session.commit()
-    return await task_statuses_service.list_statuses(session, project.id)
+    return ItemList(
+        items=await task_statuses_service.list_statuses(session, project.id)
+    )
 
 
 @router.delete("/{status_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -491,13 +497,13 @@ async def _require_initiative_reader(
         )
 
 
-@initiative_router.get("/", response_model=list[InitiativeTaskStatusRead])
+@initiative_router.get("", response_model=ItemList[InitiativeTaskStatusRead])
 async def list_initiative_task_statuses(
     initiative_id: int,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: ProjectsRead,
-) -> list[InitiativeTaskStatusRead]:
+) -> ItemList[InitiativeTaskStatusRead]:
     """The distinct status columns across the initiative's readable projects.
 
     One entry per ``(name, category)``, carrying how many of the caller's
@@ -506,9 +512,11 @@ async def list_initiative_task_statuses(
     await _require_initiative_reader(
         session, initiative_id, current_user, guild_context
     )
-    return await task_statuses_service.list_initiative_statuses(
-        session,
-        initiative_id=initiative_id,
-        user_id=guild_context.user_id,
-        guild_id=guild_context.guild_id,
+    return ItemList(
+        items=await task_statuses_service.list_initiative_statuses(
+            session,
+            initiative_id=initiative_id,
+            user_id=guild_context.user_id,
+            guild_id=guild_context.guild_id,
+        )
     )

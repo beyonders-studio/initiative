@@ -21,7 +21,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  InitiativeTaskStatusRead,
+  ItemListInitiativeTaskStatusRead,
+  ItemListTaskStatusRead,
   Problem,
   TaskStatusCreate,
   TaskStatusDeleteRequest,
@@ -59,14 +60,14 @@ export const listTaskStatuses = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TaskStatusRead[]>(
-    { url: `/api/v1/c/${communityId}/projects/${projectId}/task-statuses/`, method: "GET", signal },
+  return apiMutator<ItemListTaskStatusRead>(
+    { url: `/api/v1/c/${communityId}/projects/${projectId}/task-statuses`, method: "GET", signal },
     options
   );
 };
 
 export const getListTaskStatusesQueryKey = (communityId: number, projectId: number) => {
-  return [`/api/v1/c/${communityId}/projects/${projectId}/task-statuses/`] as const;
+  return [`/api/v1/c/${communityId}/projects/${projectId}/task-statuses`] as const;
 };
 
 export const getListTaskStatusesQueryOptions = <
@@ -193,7 +194,7 @@ export const createTaskStatus = (
 ) => {
   return apiMutator<TaskStatusRead>(
     {
-      url: `/api/v1/c/${communityId}/projects/${projectId}/task-statuses/`,
+      url: `/api/v1/c/${communityId}/projects/${projectId}/task-statuses`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: taskStatusCreate,
@@ -474,7 +475,7 @@ export const reorderTaskStatuses = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TaskStatusRead[]>(
+  return apiMutator<ItemListTaskStatusRead>(
     {
       url: `/api/v1/c/${communityId}/projects/${projectId}/task-statuses/reorder`,
       method: "POST",
@@ -570,9 +571,9 @@ export const listInitiativeTaskStatuses = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativeTaskStatusRead[]>(
+  return apiMutator<ItemListInitiativeTaskStatusRead>(
     {
-      url: `/api/v1/c/${communityId}/initiatives/${initiativeId}/task-statuses/`,
+      url: `/api/v1/c/${communityId}/initiatives/${initiativeId}/task-statuses`,
       method: "GET",
       signal,
     },
@@ -584,7 +585,7 @@ export const getListInitiativeTaskStatusesQueryKey = (
   communityId: number,
   initiativeId: number
 ) => {
-  return [`/api/v1/c/${communityId}/initiatives/${initiativeId}/task-statuses/`] as const;
+  return [`/api/v1/c/${communityId}/initiatives/${initiativeId}/task-statuses`] as const;
 };
 
 export const getListInitiativeTaskStatusesQueryOptions = <

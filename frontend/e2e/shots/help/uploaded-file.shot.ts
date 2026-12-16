@@ -51,7 +51,11 @@ async function sendPoster(page: Page, path: string, version: number, fields = {}
 // three versions.
 test("uploaded file", async ({ page }) => {
   await signInAs(page, "user1@example.com");
-  const initiatives = await api<{ id: number; name: string }[]>(page, "GET", "/c/1/initiatives/");
+  const { items: initiatives } = await api<{ items: { id: number; name: string }[] }>(
+    page,
+    "GET",
+    "/c/1/initiatives"
+  );
   const strahd = initiatives.find((initiative) => initiative.name === "Campaign: Curse of Strahd");
   if (!strahd) throw new Error("No Curse of Strahd initiative");
 
@@ -59,7 +63,7 @@ test("uploaded file", async ({ page }) => {
     const found = await api<Listed<{ id: number; name: string }>>(
       page,
       "GET",
-      `/c/1/files/?initiative_id=${strahd.id}&search=${encodeURIComponent(NAME)}`
+      `/c/1/files?initiative_id=${strahd.id}&search=${encodeURIComponent(NAME)}`
     );
     return found.items.find((file) => file.name === NAME);
   };
@@ -69,7 +73,8 @@ test("uploaded file", async ({ page }) => {
     poster = await find();
   }
   if (!poster) throw new Error("The poster did not upload");
-  const versions = () => api<unknown[]>(page, "GET", `/c/1/files/${poster.id}/versions`);
+  const versions = async () =>
+    (await api<{ items: unknown[] }>(page, "GET", `/c/1/files/${poster.id}/versions`)).items;
   for (let version = (await versions()).length + 1; version <= 3; version++) {
     await sendPoster(page, `/c/1/files/${poster.id}/versions`, version);
   }

@@ -455,7 +455,7 @@ describe("HomePage", () => {
     stubNoTasks();
     const created: unknown[] = [];
     server.use(
-      http.post("/api/v1/c/:communityId/tasks/", async ({ params, request }) => {
+      http.post("/api/v1/c/:communityId/tasks", async ({ params, request }) => {
         created.push({ community: params.communityId, body: await request.json() });
         return HttpResponse.json({ id: 1 });
       }),
@@ -516,20 +516,22 @@ describe("HomePage", () => {
   it("lists what the reader opened lately, each linking back into its community", async () => {
     server.use(
       http.get("/api/v1/me/personal-items", () =>
-        HttpResponse.json([
-          {
-            entity_type: "project",
-            entity_id: 5,
-            community_id: 3,
-            initiative_id: 2,
-            name: "Fete stalls",
-            viewed_at: new Date().toISOString(),
-            icon: "🎪",
-            file_type: null,
-            mime_type: null,
-            original_filename: null,
-          },
-        ])
+        HttpResponse.json({
+          items: [
+            {
+              entity_type: "project",
+              entity_id: 5,
+              community_id: 3,
+              initiative_id: 2,
+              name: "Fete stalls",
+              viewed_at: new Date().toISOString(),
+              icon: "🎪",
+              file_type: null,
+              mime_type: null,
+              original_filename: null,
+            },
+          ],
+        })
       )
     );
     keepLayout({
@@ -642,7 +644,7 @@ describe("HomePage", () => {
     ];
     const removed: string[] = [];
     server.use(
-      http.get("/api/v1/me/personal-items", () => HttpResponse.json(bookmarks)),
+      http.get("/api/v1/me/personal-items", () => HttpResponse.json({ items: bookmarks })),
       http.delete("/api/v1/c/:communityId/personal-items/bookmark/:tool/:id", ({ params }) => {
         removed.push(`${params.communityId}/${params.tool}/${params.id}`);
         bookmarks = bookmarks.filter((item) => item.entity_type !== params.tool);
@@ -736,7 +738,7 @@ describe("HomePage", () => {
         })
       ),
       http.get("/api/v1/c/:communityId/projects/:projectId/task-statuses", () =>
-        HttpResponse.json([todo])
+        HttpResponse.json({ items: [todo] })
       ),
       http.patch("/api/v1/c/:communityId/tasks/:taskId", async () => {
         await delay("infinite");

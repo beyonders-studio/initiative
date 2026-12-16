@@ -65,7 +65,7 @@ function stubInitiative(overrides: Partial<InitiativeRead> = {}, patchFails?: [n
 function stubRoles(roles: InitiativeRoleRead[]) {
   const patches: { roleId: string; body: unknown }[] = [];
   server.use(
-    communityHttp.get("/initiatives/:id/roles", () => HttpResponse.json(roles)),
+    communityHttp.get("/initiatives/:id/roles", () => HttpResponse.json({ items: roles })),
     communityHttp.patch("/initiatives/:id/roles/:roleId", async ({ request, params }) => {
       patches.push({ roleId: String(params.roleId), body: await request.json() });
       return HttpResponse.json(roles[0]);
@@ -244,7 +244,7 @@ describe("DetailsPage", () => {
       const patches = stubInitiative({ tools: { post: true, [shelf]: true } });
       stubRoles([managerRole(), memberRole({ [`${shelf}:enabled`]: true })]);
       server.use(
-        communityHttp.get("/plugins/", () =>
+        communityHttp.get("/plugins", () =>
           HttpResponse.json({
             items: [
               buildToolPlugin({ placed_initiative_ids: [INITIATIVE_ID] }),

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { getListDataJobsQueryKey, useListDataJobs } from "@/api/generated/data-jobs/data-jobs";
 import { cancelImportJob } from "@/api/generated/imports/imports";
 import type { DataJobRead } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { ImportReport } from "@/components/imports/ImportReport";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -61,12 +62,13 @@ export function DataJobsTable() {
   const jobsQuery = useListDataJobs(communityId, {
     query: {
       refetchInterval: (query) => {
-        const jobs = query.state.data ?? [];
+        const jobs = query.state.data?.items ?? [];
         if (jobs.some((job) => ACTIVE.has(job.status))) {
           return POLL_MS;
         }
         return jobs.some(awaitsPlugin) ? PART_POLL_MS : false;
       },
+      select: itemsOf,
     },
   });
   const cancel = useCommunityMutation(

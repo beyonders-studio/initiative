@@ -22,10 +22,10 @@ const LIST = { communityId: 3, initiativeId: 4, projectId: 5 };
 const stubAdd = () => {
   const sent: Record<string, unknown>[] = [];
   server.use(
-    communityHttp.get("/tags/", () =>
-      HttpResponse.json([buildTagSummary({ id: 21, name: "billing" })])
+    communityHttp.get("/tags", () =>
+      HttpResponse.json({ items: [buildTagSummary({ id: 21, name: "billing" })] })
     ),
-    communityHttp.post("/tasks/", async ({ request }) => {
+    communityHttp.post("/tasks", async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       sent.push(body);
       return HttpResponse.json(buildTask({ title: String(body.title) }));
@@ -68,8 +68,8 @@ describe("QuickAddTask", () => {
     const sent = stubAdd();
     const milestone = buildTaskType({ id: 61, name: "Milestone" });
     server.use(
-      communityHttp.get("/projects/:id/task-types/", () =>
-        HttpResponse.json([buildTaskType({ id: 60, name: "Task" }), milestone])
+      communityHttp.get("/projects/:id/task-types", () =>
+        HttpResponse.json({ items: [buildTaskType({ id: 60, name: "Task" }), milestone] })
       )
     );
     renderBox(true);

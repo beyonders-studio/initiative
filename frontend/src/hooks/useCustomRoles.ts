@@ -17,6 +17,7 @@ import {
   type CustomRoleUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
 import records from "@/api/generated/tools.json";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -44,7 +45,7 @@ const SETTINGS_GRANT_SURFACES: readonly AdminSurface[] = [
 export const useCustomRoles = (options?: { enabled?: boolean }) => {
   const communityId = useActiveCommunityId();
   return useListCustomRoles(communityId, {
-    query: { enabled: communityId > 0 && (options?.enabled ?? true) },
+    query: { enabled: communityId > 0 && (options?.enabled ?? true), select: itemsOf },
   });
 };
 
@@ -52,7 +53,7 @@ export const useCustomRoles = (options?: { enabled?: boolean }) => {
 export const useCustomRoleHolders = (options?: { enabled?: boolean }) => {
   const communityId = useActiveCommunityId();
   return useListCustomRoleHolders(communityId, {
-    query: { enabled: communityId > 0 && (options?.enabled ?? true) },
+    query: { enabled: communityId > 0 && (options?.enabled ?? true), select: itemsOf },
   });
 };
 

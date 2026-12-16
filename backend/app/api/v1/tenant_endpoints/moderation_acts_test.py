@@ -178,7 +178,7 @@ async def test_a_removed_comment_is_a_tombstone_and_its_words_are_in_the_log(
     assert again.status_code == 409
     assert again.json()["code"] == ModerationMessages.ALREADY_REMOVED
     replied = await client.post(
-        member.g("/comments/"),
+        member.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": scene["task"].id,
@@ -377,14 +377,14 @@ async def test_a_post_comes_back_reactions_clear_and_a_locked_thread_reads(
     # Nobody, the moderators included: reopening it is how anyone adds to it.
     for actor in (member, mod):
         refused = await client.post(
-            actor.g("/comments/"), json=body, headers=actor.headers
+            actor.g("/comments"), json=body, headers=actor.headers
         )
         assert refused.status_code == 403
         assert refused.json()["code"] == CommentMessages.LOCKED
     unlocked = await _act(client, mod, "unlock_comments", "task", task_id)
     assert unlocked.status_code == 201, unlocked.text
     reopened = await client.post(
-        member.g("/comments/"), json=body, headers=member.headers
+        member.g("/comments"), json=body, headers=member.headers
     )
     assert reopened.status_code == 201, reopened.text
     # Only what a thread hangs off takes a lock.
@@ -392,7 +392,7 @@ async def test_a_post_comes_back_reactions_clear_and_a_locked_thread_reads(
     assert not_taken.json()["code"] == ModerationMessages.ACT_NOT_TAKEN
 
     said = await client.post(
-        mod.g("/comments/"),
+        mod.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": task_id,

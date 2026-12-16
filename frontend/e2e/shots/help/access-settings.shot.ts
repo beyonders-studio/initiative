@@ -17,7 +17,11 @@ interface Member {
 // two players and the Project Manager role.
 test("access settings", async ({ page }) => {
   await signInAs(page, "user1@example.com");
-  const initiatives = await api<{ id: number; name: string }[]>(page, "GET", "/c/1/initiatives/");
+  const { items: initiatives } = await api<{ items: { id: number; name: string }[] }>(
+    page,
+    "GET",
+    "/c/1/initiatives"
+  );
   const strahd = initiatives.find((initiative) => initiative.name === "Campaign: Curse of Strahd");
   if (!strahd) throw new Error("No Curse of Strahd initiative");
 
@@ -25,7 +29,7 @@ test("access settings", async ({ page }) => {
     const found = await api<{ items: { id: number; name: string }[] }>(
       page,
       "GET",
-      `/c/1/projects/?initiative_id=${strahd.id}&search=${encodeURIComponent(NAME)}`
+      `/c/1/projects?initiative_id=${strahd.id}&search=${encodeURIComponent(NAME)}`
     );
     return found.items.find((project) => project.name === NAME);
   };
@@ -36,7 +40,7 @@ test("access settings", async ({ page }) => {
       "GET",
       `/c/1/initiatives/${strahd.id}/members`
     );
-    const roles = await api<{ id: number; name: string }[]>(
+    const { items: roles } = await api<{ items: { id: number; name: string }[] }>(
       page,
       "GET",
       `/c/1/initiatives/${strahd.id}/roles`
@@ -49,7 +53,7 @@ test("access settings", async ({ page }) => {
     const managers = roles.find((role) => role.name === "project_manager");
     // The answer is read back rather than trusted: the project can be made
     // while the reply fails.
-    await send(page, "POST", "/c/1/projects/", {
+    await send(page, "POST", "/c/1/projects", {
       name: NAME,
       icon: "🗺️",
       description: "Floor plans for the Amber Temple, one level at a time.",

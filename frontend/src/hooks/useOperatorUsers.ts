@@ -4,8 +4,8 @@ import { useEffect } from "react";
 import type {
   AccountDeletionResponse,
   ExportPlatformUsersCsvParams,
+  ItemListOperatorAccountCaseRead,
   ListAllUsersParams,
-  OperatorAccountCaseRead,
   OperatorUserDeleteRequest,
   OperatorUserListResponse,
   OperatorUserRead,
@@ -38,6 +38,7 @@ import {
   getCheckDeletionEligibilityQueryKey,
   useCheckDeletionEligibility,
 } from "@/api/generated/users/users";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { downloadBlob } from "@/lib/csv";
@@ -62,9 +63,9 @@ export const usePlatformUsers = (
  */
 export const useOperatorAccountCases = (
   userId: number,
-  options?: QueryOpts<OperatorAccountCaseRead[]>
+  options?: QueryOpts<ItemListOperatorAccountCaseRead>
 ) => {
-  return useListAccountCases(userId, { query: options });
+  return useListAccountCases(userId, { query: { ...options, select: itemsOf } });
 };
 
 /**

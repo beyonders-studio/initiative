@@ -133,7 +133,7 @@ async def test_a_held_comment_reads_as_absent_to_the_whole_community(
     with pytest.raises(HoldsInForce):
         await refuse_while_held(guild.id)
 
-    path = f"/api/v1/c/{guild.id}/comments/"
+    path = f"/api/v1/c/{guild.id}/comments"
     params = {"subject_type": "task", "subject_id": task.id}
     moderator = await _moderator(session, guild)
     seen = await client.get(path, params=params, headers=get_auth_headers(moderator))
@@ -141,7 +141,7 @@ async def test_a_held_comment_reads_as_absent_to_the_whole_community(
     holds = await client.get(
         f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(moderator)
     )
-    (listed,) = holds.json()
+    (listed,) = holds.json()["items"]
     assert listed["target_id"] == comment.id
     for level in ("read", "read_write"):
         other = await _moderator(session, guild, level, role="support")
@@ -338,7 +338,7 @@ async def _platform_hold(client, moderator, guild, target_type: str, target_id: 
     )
     return next(
         h
-        for h in holds.json()
+        for h in holds.json()["items"]
         if h["target_id"] == target_id and h["target_type"] == target_type
     )
 
@@ -432,7 +432,7 @@ async def test_the_platform_releases_a_hold(client, session, scene, operations):
                 await client.get(
                     f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(moderator)
                 )
-            ).json()
+            ).json()["items"]
             if h["target_type"] == "comment" and h["target_id"] == comment.id
         )
 
@@ -507,7 +507,7 @@ async def test_a_platform_hold_is_worked_on_a_case_about_its_community(
     # Without one named, the hold opens its own.
     response = await client.post(holds_url, json=body, headers=headers)
     assert response.status_code == 201, response.text
-    (listed,) = (await client.get(holds_url, headers=headers)).json()
+    (listed,) = (await client.get(holds_url, headers=headers)).json()["items"]
     assert listed["placed_via"] == "platform"
     assert listed["case_task_id"] is not None
     assert listed["note"] == "Ref 42/2026"
@@ -631,7 +631,7 @@ async def test_a_tool_plugins_row_is_held_listed_and_released(
     holds = await client.get(
         f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(moderator)
     )
-    (listed,) = holds.json()
+    (listed,) = holds.json()["items"]
     assert (listed["target_type"], listed["target_id"], listed["label"]) == (
         kind,
         group,

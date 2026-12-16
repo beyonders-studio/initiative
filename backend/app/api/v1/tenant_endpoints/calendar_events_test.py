@@ -135,7 +135,7 @@ AWARE = "2099-10-20T13:00:00Z"
 #: Every route that takes a time, given one without an offset.
 NAIVE_TIMES = [
     *(
-        ("POST", "/", {"title": "Timed", "start_at": s, "end_at": e}, None)
+        ("POST", "", {"title": "Timed", "start_at": s, "end_at": e}, None)
         for s, e in ((NAIVE, NAIVE), (AWARE, NAIVE), (NAIVE, AWARE))
     ),
     ("PATCH", "/{event}", {"start_at": NAIVE}, None),
@@ -161,7 +161,7 @@ async def test_a_time_is_taken_only_with_its_offset(client, session, acting_user
     offset is kept as the instant it names."""
     actor, _, _, calendar, event = await _setup_event(session, acting_user)
     for method, path, payload, params in NAIVE_TIMES:
-        if method == "POST" and path == "/":
+        if method == "POST" and not path:
             payload = {**payload, "calendar_id": calendar.id}
         response = await client.request(
             method,
@@ -174,7 +174,7 @@ async def test_a_time_is_taken_only_with_its_offset(client, session, acting_user
 
     for offset in ("Z", "+02:00"):
         response = await client.post(
-            actor.g("/calendar-events/"),
+            actor.g("/calendar-events"),
             headers=actor.headers,
             json={
                 "title": "Timed",
@@ -208,7 +208,7 @@ async def test_an_event_is_written_by_its_calendar_s_writers_and_checked(
     # The default all-members grant is read-only, so the member attendee has
     # read but not write.
     sneaky = await client.post(
-        attendee.g("/calendar-events/"),
+        attendee.g("/calendar-events"),
         headers=attendee.headers,
         json={
             "calendar_id": calendar.id,
@@ -222,7 +222,7 @@ async def test_an_event_is_written_by_its_calendar_s_writers_and_checked(
     assert sneaky.json() == refusal_body(Tool.calendar.write_required())
 
     backwards = await client.post(
-        organizer.g("/calendar-events/"),
+        organizer.g("/calendar-events"),
         headers=organizer.headers,
         json={
             "calendar_id": calendar.id,
@@ -258,7 +258,7 @@ async def test_an_event_is_written_by_its_calendar_s_writers_and_checked(
     )
     assert assign.status_code == 200
     response = await client.get(
-        organizer.g("/calendar-entries/"),
+        organizer.g("/calendar-entries"),
         headers=organizer.headers,
         params=_around_now(initiative_id=initiative.id),
     )
@@ -307,7 +307,7 @@ async def test_attendees_hear_of_their_events_and_the_organizer_of_answers(
     ) = await _setup_organizer_and_attendee(session, acting_user)
 
     response = await client.post(
-        organizer.g("/calendar-events/"),
+        organizer.g("/calendar-events"),
         headers=organizer.headers,
         json={
             "calendar_id": calendar.id,
@@ -440,7 +440,7 @@ async def test_attendees_hear_of_their_events_and_the_organizer_of_answers(
     # Twice, a week apart; the second has its own row and the attendee
     # declined it.
     created = await client.post(
-        organizer.g("/calendar-events/"),
+        organizer.g("/calendar-events"),
         headers=organizer.headers,
         json={
             "calendar_id": calendar.id,
@@ -499,14 +499,14 @@ async def test_one_occurrence_changes_alone(
     }
     # Every seventh day from a Monday is never a Tuesday.
     never = await client.post(
-        organizer.g("/calendar-events/"),
+        organizer.g("/calendar-events"),
         headers=organizer.headers,
         json={**standup, "recurrence": "FREQ=DAILY;INTERVAL=7;BYDAY=TU"},
     )
     assert never.status_code == 422
     assert never.json()["code"] == "RECURRENCE_INVALID"
     created = await client.post(
-        organizer.g("/calendar-events/"), headers=organizer.headers, json=standup
+        organizer.g("/calendar-events"), headers=organizer.headers, json=standup
     )
     assert created.status_code == 201, created.text
     series = created.json()["id"]
@@ -521,7 +521,7 @@ async def test_one_occurrence_changes_alone(
 
     async def month() -> list[tuple[str, str, str | None]]:
         entries = await client.get(
-            organizer.g("/calendar-entries/"),
+            organizer.g("/calendar-entries"),
             headers=organizer.headers,
             params={
                 "start_after": "2026-10-01T00:00:00Z",
@@ -691,7 +691,7 @@ async def test_a_repeat_is_stored_as_picked_and_a_copy_takes_its_series_changes(
         ),
     ):
         response = await client.post(
-            organizer.g("/calendar-events/"),
+            organizer.g("/calendar-events"),
             headers=organizer.headers,
             json={
                 "calendar_id": calendar.id,
@@ -734,7 +734,7 @@ async def test_a_repeat_is_stored_as_picked_and_a_copy_takes_its_series_changes(
     # midnight, and from Auckland it ends before noon UTC; either way the event
     # is Monday's.
     listing = await client.get(
-        organizer.g("/calendar-entries/"),
+        organizer.g("/calendar-entries"),
         headers=organizer.headers,
         params={
             "start_after": "2026-10-05T07:00:00Z",
@@ -744,7 +744,7 @@ async def test_a_repeat_is_stored_as_picked_and_a_copy_takes_its_series_changes(
     )
     assert "Market day" in {event["title"] for event in listing.json()["events"]}
     entries = await client.get(
-        organizer.g("/calendar-entries/"),
+        organizer.g("/calendar-entries"),
         headers=organizer.headers,
         params={
             "start_after": "2026-10-04T11:00:00Z",
@@ -993,7 +993,7 @@ async def test_answers_stay_with_their_occurrences_and_are_their_members_to_give
         initiative_role="member",
     )
     created = await client.post(
-        organizer.g("/calendar-events/"),
+        organizer.g("/calendar-events"),
         headers=organizer.headers,
         json={
             "calendar_id": calendar.id,
@@ -1122,7 +1122,7 @@ async def test_calendar_entries_follow_calendar_sharing(
     event = await create_calendar_event(session, calendar, admin.user, title="NoGrant")
     await _drop_all_members_grant(session, admin.guild, calendar)
 
-    path = admin.g("/calendar-entries/")
+    path = admin.g("/calendar-entries")
     resp = await client.get(
         path, params=_around_now(), headers=get_auth_headers(member.user)
     )
@@ -1198,7 +1198,7 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
 
     response = await client.get(
-        member.g("/calendar-entries/"), headers=member.headers, params=_around_now()
+        member.g("/calendar-entries"), headers=member.headers, params=_around_now()
     )
     assert response.status_code == 200, response.text
     assert [e["title"] for e in response.json()["events"]] == ["Club night"]
@@ -1208,7 +1208,7 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
         session, team_calendar, a.user, title="Sprint review"
     )
     response = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params=_around_now(initiative_id=a.initiative.id),
     )
@@ -1219,7 +1219,7 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
 
     async def invite(user_id: int):
         return await client.post(
-            a.g("/calendar-events/"),
+            a.g("/calendar-events"),
             headers=a.headers,
             json={
                 "calendar_id": guild_calendar.id,
@@ -1248,7 +1248,7 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
     assert response.json()["code"] == PropertyMessages.DEFINITION_NOT_FOUND
     cleared = await client.put(route, headers=a.headers, json={"values": []})
     assert cleared.status_code == 200, cleared.text
-    assert cleared.json() == []
+    assert cleared.json()["items"] == []
 
     for moving, into in ((guild_event, team_calendar), (team_event, guild_calendar)):
         crossed = await client.patch(

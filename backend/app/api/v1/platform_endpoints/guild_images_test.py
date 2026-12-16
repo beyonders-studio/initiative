@@ -161,9 +161,9 @@ async def test_an_admin_sets_replaces_and_clears_the_banner_and_the_icon(
     a = await acting_user(guild_role=CommunityRole.admin)
 
     async def entry() -> dict:
-        response = await client.get("/api/v1/communities/", headers=a.headers)
+        response = await client.get("/api/v1/communities", headers=a.headers)
         assert response.status_code == 200
-        return next(g for g in response.json() if g["id"] == a.guild.id)
+        return next(g for g in response.json()["items"] if g["id"] == a.guild.id)
 
     async def variants() -> list[str]:
         return sorted(

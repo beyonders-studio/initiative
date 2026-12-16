@@ -46,7 +46,7 @@ const NO_SELECTION = {
 
 /** The files the preview draws: the collection's first page, newest added
  *  first, as the collection opens on. */
-const NEWEST_ADDED = { sort_by: "added_at", sort_dir: "desc" };
+const NEWEST_ADDED = { sort: "-added_at" };
 
 export const LayoutEditorPage = () => {
   const { layout } = useSearch({ strict: false }) as { layout?: string };

@@ -55,12 +55,12 @@ export const CellHistoryDialog = ({
     list = <Skeleton className="h-24 w-full" />;
   } else if (changes.isError) {
     list = <StatusMessage title={t("cell.loadError")} onRetry={() => void changes.refetch()} />;
-  } else if (!changes.data.length) {
+  } else if (!changes.data.items.length) {
     list = <p className="text-muted-foreground text-sm">{t("cell.empty")}</p>;
   } else {
     list = (
       <ol className="flex flex-col gap-3">
-        {changes.data.map((change) => (
+        {changes.data.items.map((change) => (
           <li key={change.id} className="flex flex-col gap-0.5">
             <p className="text-muted-foreground text-xs">
               {formatDateTime(change.occurred_at)}

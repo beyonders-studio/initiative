@@ -16,7 +16,7 @@ Three things here are the wiki's own rather than the generic tool shape:
   pages rather than with what has been written on them.
 * **A page knows what points at it.** Saving a body records the ``[[ ]]``
   links it makes in ``relationships``, beside the connections people drew by
-  hand, so ``GET /relationships/?entity=wiki_page:{id}`` reads a page's links
+  hand, so ``GET /relationships?entity=wiki_page:{id}`` reads a page's links
   both ways — which is what makes a wiki a web rather than a folder.
 """
 
@@ -135,7 +135,7 @@ async def read_wiki(
     return read
 
 
-@router.post("/", response_model=WikiRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=WikiRead, status_code=status.HTTP_201_CREATED)
 async def create_wiki(
     wiki_in: WikiCreate,
     session: ActorSessionDep,

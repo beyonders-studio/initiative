@@ -18,11 +18,11 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ItemListSearchSuggestion,
   Problem,
   RecentCommunityParams,
   SearchCommunityParams,
   SearchResults,
-  SearchSuggestion,
   SuggestCommunityParams,
 } from "../initiativeAPI.schemas";
 
@@ -60,13 +60,13 @@ export const searchCommunity = (
   signal?: AbortSignal
 ) => {
   return apiMutator<SearchResults>(
-    { url: `/api/v1/c/${communityId}/search/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/search`, method: "GET", params, signal },
     options
   );
 };
 
 export const getSearchCommunityQueryKey = (communityId: number, params?: SearchCommunityParams) => {
-  return [`/api/v1/c/${communityId}/search/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/search`, ...(params ? [params] : [])] as const;
 };
 
 export const getSearchCommunityQueryOptions = <
@@ -191,7 +191,7 @@ export const recentCommunity = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<SearchSuggestion[]>(
+  return apiMutator<ItemListSearchSuggestion>(
     { url: `/api/v1/c/${communityId}/search/recent`, method: "GET", params, signal },
     options
   );
@@ -329,7 +329,7 @@ export const suggestCommunity = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<SearchSuggestion[]>(
+  return apiMutator<ItemListSearchSuggestion>(
     { url: `/api/v1/c/${communityId}/search/suggest`, method: "GET", params, signal },
     options
   );

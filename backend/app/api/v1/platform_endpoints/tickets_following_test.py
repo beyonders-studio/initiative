@@ -106,7 +106,7 @@ async def _file(
 async def _say(client, desk, task_id: int, content: str, audience="filer"):
     staff = desk["staff"]
     return await client.post(
-        staff.g("/comments/"),
+        staff.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": task_id,
@@ -321,7 +321,7 @@ async def test_a_filer_and_the_team_follow_a_case_until_it_closes(
     # A note among the team cannot hang under something said to the
     # requester, where neither the thread nor the conversation would show it.
     response = await client.post(
-        staff.g("/comments/"),
+        staff.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": mine,
@@ -400,7 +400,7 @@ async def test_only_a_filed_case_in_the_operations_community_is_a_case(
     asks. Taking also needs write."""
     staff = desk["staff"]
     created = await client.post(
-        staff.g("/tasks/"),
+        staff.g("/tasks"),
         json={"title": "Plain", "project_id": desk["project_id"]},
         headers=staff.headers,
     )
@@ -428,7 +428,7 @@ async def test_only_a_filed_case_in_the_operations_community_is_a_case(
         guild_role=CommunityRole.admin, initiative=True, project=True
     )
     created = await client.post(
-        member.g("/tasks/"),
+        member.g("/tasks"),
         json={"title": "Plain", "project_id": member.project.id},
         headers=member.headers,
     )

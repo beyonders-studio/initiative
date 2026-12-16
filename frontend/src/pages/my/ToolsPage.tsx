@@ -113,7 +113,7 @@ export function ToolsPage() {
     // `combine` rather than a `useMemo` over the results: the results array is
     // a fresh identity every render, so a memo keyed on it would never hit and
     // the table's columns would rebuild under it each time.
-    combine: (results): InitiativeRead[] => results.flatMap((result) => result.data ?? []),
+    combine: (results): InitiativeRead[] => results.flatMap((result) => result.data?.items ?? []),
   });
 
   const emptyDescription = createdByMe ? t("empty.descriptionMine") : t("empty.description");

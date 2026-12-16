@@ -5,12 +5,14 @@ import { useTranslation } from "react-i18next";
 import type {
   GetInitiativeMembersParams,
   InitiativeCreate,
-  InitiativeDirectoryEntry,
   InitiativeJoinRequestCreate,
   InitiativeJoinRequestRead,
   InitiativeMemberListResponse,
   InitiativeMemberRead,
   InitiativeRead,
+  ItemListInitiativeDirectoryEntry,
+  ItemListInitiativeJoinRequestRead,
+  ItemListInitiativeRead,
   JoinRequestStatus,
 } from "@/api/generated/initiativeAPI.schemas";
 import { InitiativeListScope } from "@/api/generated/initiativeAPI.schemas";
@@ -33,6 +35,7 @@ import {
   useListInitiatives,
   useListJoinRequests,
 } from "@/api/generated/initiatives/initiatives";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -50,9 +53,9 @@ import type { QueryOpts } from "@/types/query";
  * community, but their navigation is their own memberships. {@link useCommunityInitiatives}
  * is the community-wide listing.
  */
-export const useInitiatives = (options?: QueryOpts<InitiativeRead[]>) => {
+export const useInitiatives = (options?: QueryOpts<ItemListInitiativeRead>) => {
   const communityId = useActiveCommunityId();
-  return useListInitiatives(communityId, undefined, { query: options });
+  return useListInitiatives(communityId, undefined, { query: { ...options, select: itemsOf } });
 };
 
 const COMMUNITY_SCOPE = { scope: InitiativeListScope.community } as const;
@@ -61,9 +64,11 @@ const COMMUNITY_SCOPE = { scope: InitiativeListScope.community } as const;
  * Every initiative in the community, for the community-settings management table.
  * Community admins only — the endpoint answers 403 to anyone else.
  */
-export const useCommunityInitiatives = (options?: QueryOpts<InitiativeRead[]>) => {
+export const useCommunityInitiatives = (options?: QueryOpts<ItemListInitiativeRead>) => {
   const communityId = useActiveCommunityId();
-  return useListInitiatives(communityId, COMMUNITY_SCOPE, { query: options });
+  return useListInitiatives(communityId, COMMUNITY_SCOPE, {
+    query: { ...options, select: itemsOf },
+  });
 };
 
 /**
@@ -74,11 +79,11 @@ export const useCommunityInitiatives = (options?: QueryOpts<InitiativeRead[]>) =
  */
 export const useInitiativesForCommunity = (
   communityId: number | null,
-  options?: QueryOpts<InitiativeRead[]>
+  options?: QueryOpts<ItemListInitiativeRead>
 ) => {
   const { enabled: userEnabled = true, ...rest } = options ?? {};
   return useListInitiatives(communityId!, undefined, {
-    query: { enabled: !!communityId && userEnabled, ...rest },
+    query: { enabled: !!communityId && userEnabled, ...rest, select: itemsOf },
   });
 };
 
@@ -90,12 +95,12 @@ export const useInitiativesForCommunity = (
  * published about itself (name, colour, description, roster size) plus the
  * caller's own state, never its content. A guest has no directory to read.
  */
-export const useInitiativeDirectory = (options?: QueryOpts<InitiativeDirectoryEntry[]>) => {
+export const useInitiativeDirectory = (options?: QueryOpts<ItemListInitiativeDirectoryEntry>) => {
   const communityId = useActiveCommunityId();
   const communityWide = Boolean(useCommunities().activeCommunity?.can.community_wide);
   const { enabled: userEnabled = true, ...rest } = options ?? {};
   return useListInitiativeDirectory(communityId, {
-    query: { enabled: communityId > 0 && communityWide && userEnabled, ...rest },
+    query: { enabled: communityId > 0 && communityWide && userEnabled, ...rest, select: itemsOf },
   });
 };
 
@@ -114,12 +119,16 @@ export const useInitiativeDirectory = (options?: QueryOpts<InitiativeDirectoryEn
 export const useInitiativeJoinRequests = (
   initiativeId: number | null,
   params?: { status?: JoinRequestStatus },
-  options?: QueryOpts<InitiativeJoinRequestRead[]>
+  options?: QueryOpts<ItemListInitiativeJoinRequestRead>
 ) => {
   const communityId = useActiveCommunityId();
   const { enabled: userEnabled = true, ...rest } = options ?? {};
   return useListJoinRequests(communityId, initiativeId!, params, {
-    query: { enabled: communityId > 0 && initiativeId !== null && userEnabled, ...rest },
+    query: {
+      enabled: communityId > 0 && initiativeId !== null && userEnabled,
+      ...rest,
+      select: itemsOf,
+    },
   });
 };
 

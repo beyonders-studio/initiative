@@ -37,7 +37,7 @@ from app.testing import (
     make_operations_community,
 )
 
-GRANTS = "/api/v1/access-grants/"
+GRANTS = "/api/v1/access-grants"
 
 
 async def _statuses(session: AsyncSession, project_id: int) -> dict:
@@ -178,17 +178,17 @@ async def test_a_request_names_an_open_support_case_its_requester_reads(
     task_id = await _case()
     for term in ("open a project", f"#{task_id}", str(task_id)):
         response = await client.get(
-            f"{GRANTS}cases", params={"search": term}, headers=agent.headers
+            f"{GRANTS}/cases", params={"search": term}, headers=agent.headers
         )
         assert response.status_code == 200, response.text
         assert [c["task_id"] for c in response.json()["items"]] == [task_id], term
     response = await client.get(
-        f"{GRANTS}cases", params={"search": "nothing like it"}, headers=agent.headers
+        f"{GRANTS}/cases", params={"search": "nothing like it"}, headers=agent.headers
     )
     assert response.json()["items"] == []
 
     feedback_case = await _case(IntakeStream.feedback)
-    response = await client.get(f"{GRANTS}cases", headers=agent.headers)
+    response = await client.get(f"{GRANTS}/cases", headers=agent.headers)
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["required"] is True
@@ -197,7 +197,7 @@ async def test_a_request_names_an_open_support_case_its_requester_reads(
     assert feedback_case not in listed
 
     member = await create_user(session)
-    response = await client.get(f"{GRANTS}cases", headers=get_auth_headers(member))
+    response = await client.get(f"{GRANTS}/cases", headers=get_auth_headers(member))
     assert response.status_code == 403, response.text
 
     target = await create_guild(session)
@@ -321,7 +321,7 @@ async def test_a_request_for_a_case_tells_the_case_and_its_community(
     # Asked for is not yet given: nothing is said until it is.
     assert await _letters(session, seat_id) == []
     approved = await client.post(
-        f"{GRANTS}{grant_id}/approve", json={}, headers=owner.headers
+        f"{GRANTS}/{grant_id}/approve", json={}, headers=owner.headers
     )
     assert approved.status_code == 200, approved.text
 
@@ -627,7 +627,7 @@ async def test_the_community_is_told_where_telling_it_is_offered(
     operator = await acting_user("operator")
     elsewhere = await create_guild(session)
     response = await client.post(
-        f"{GRANTS}break-glass",
+        f"{GRANTS}/break-glass",
         json={
             "community_id": elsewhere.id,
             "reason": "an emergency",
@@ -685,7 +685,7 @@ async def test_the_community_is_told_where_telling_it_is_offered(
     security_case = await _case(IntakeStream.security)
 
     broke = await client.post(
-        f"{GRANTS}break-glass",
+        f"{GRANTS}/break-glass",
         json={
             "community_id": target.id,
             "reason": "an incident",

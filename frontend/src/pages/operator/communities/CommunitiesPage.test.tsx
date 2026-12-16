@@ -211,7 +211,7 @@ vi.mock("@/api/generated/settings/settings", () => ({
     `/api/v1/settings/communities/${communityId}/plugins`,
   ],
   useListCommunityPluginStates: (communityId: number) => ({
-    data: pluginStates[communityId] ?? [],
+    data: { items: pluginStates[communityId] ?? [] },
     isLoading: false,
     isError: false,
   }),

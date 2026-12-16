@@ -8,8 +8,7 @@ iCalendar file. Anyone who can see a calendar's events can export them, the
 way anyone who can see a project's tasks can export those.
 
 ``params`` is the calendar page's own selector: ``{"initiative_id", "scope",
-"calendar_ids", "exclude_calendar_ids", "property_filters", "start_after",
-"start_before"}``. It is what an export job row persists,
+"calendar_ids", "exclude_calendar_ids", "conditions", "start_after", "start_before"}``. It is what an export job row persists,
 and what the worker replays here at render time.
 """
 
@@ -32,6 +31,7 @@ from app.services.export.contract import RenderItem, RenderRequest
 from app.services.export.engine import ExportError
 from app.services.tenant import calendar_occurrences as occurrences_service
 from app.services.tenant.ical_service import event_export_dict, files_for_events
+from app.services.tenant.list_conditions import read_conditions
 
 
 class CalendarEventsAdapter:
@@ -113,7 +113,7 @@ def _filters(params: dict[str, Any]) -> dict[str, Any]:
         "guild_scope": params.get("scope") == "community",
         "calendar_ids": params.get("calendar_ids"),
         "exclude_calendar_ids": params.get("exclude_calendar_ids"),
-        "property_filters": params.get("property_filters"),
+        "conditions": read_conditions(params.get("conditions")),
         "start_after": _instant(params.get("start_after")),
         "start_before": _instant(params.get("start_before")),
         "tz": params.get("tz"),

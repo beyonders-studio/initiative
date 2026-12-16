@@ -79,18 +79,18 @@ async def test_the_rail_and_the_anchored_feed_agree(
     # "at or before this" starts with that month.
     february = next(b for b in buckets if b["period"] == "2026-02")
     feed = await client.get(
-        a.g("/posts/"), headers=a.headers, params={**scope, "until": february["anchor"]}
+        a.g("/posts"), headers=a.headers, params={**scope, "until": february["anchor"]}
     )
     assert feed.status_code == 200, feed.text
     assert [item["name"] for item in feed.json()["items"]] == ["feb", "jan"]
     inclusive = await client.get(
-        a.g("/posts/"),
+        a.g("/posts"),
         headers=a.headers,
         params={**scope, "until": _FEBRUARY.isoformat()},
     )
     assert next(p["name"] for p in inclusive.json()["items"]) == "feb"
     searched = await client.get(
-        a.g("/posts/"),
+        a.g("/posts"),
         headers=a.headers,
         params={**scope, "until": _MARCH.isoformat(), "search": "feb"},
     )
@@ -100,10 +100,10 @@ async def test_the_rail_and_the_anchored_feed_agree(
         a.g(f"/posts/{made['jan'].id}/pin"), headers=a.headers, json={"pinned": True}
     )
     assert pinned.status_code == 200, pinned.text
-    unanchored = await client.get(a.g("/posts/"), headers=a.headers, params=scope)
+    unanchored = await client.get(a.g("/posts"), headers=a.headers, params=scope)
     assert next(p["name"] for p in unanchored.json()["items"]) == "jan"
     anchored = await client.get(
-        a.g("/posts/"),
+        a.g("/posts"),
         headers=a.headers,
         params={**scope, "until": _FEBRUARY.isoformat()},
     )
@@ -126,8 +126,9 @@ async def test_the_rail_and_the_anchored_feed_agree(
     assert await periods(tag_ids=[tag.id]) == ["2026-02"]
     stage = await create_property_definition(session, a.initiative, name="Stage")
     await create_property_value(session, made["jan"], stage, value_text="live")
-    filters = [{"property_id": stage.id, "op": "eq", "value": "live"}]
-    assert await periods(property_filters=json.dumps(filters)) == ["2026-01"]
+    live = {"property_id": stage.id, "value": "live"}
+    filters = [{"field": "property_values", "op": "eq", "value": live}]
+    assert await periods(conditions=json.dumps(filters)) == ["2026-01"]
 
     made["jan"].archived_at = datetime.now(UTC)
     session.add(made["jan"])

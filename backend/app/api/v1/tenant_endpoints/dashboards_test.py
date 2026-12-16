@@ -63,7 +63,7 @@ async def test_an_initiative_dashboard_is_made_read_changed_and_deleted(
     await create_project(session, a.initiative, a.user)
     ops = await create_dashboard(session, a.initiative, a.user, name="Ops")
 
-    listing = await client.get(a.g("/dashboards/"), headers=a.headers)
+    listing = await client.get(a.g("/dashboards"), headers=a.headers)
     assert listing.status_code == 200
     assert [d["name"] for d in listing.json()["items"]] == ["Ops"]
     # The list omits the canvas body — only the detail read carries it.
@@ -72,7 +72,7 @@ async def test_an_initiative_dashboard_is_made_read_changed_and_deleted(
 
     # Asked for previews, the list carries each canvas for its card.
     previewed = await client.get(
-        a.g("/dashboards/"), headers=a.headers, params={"include_preview": True}
+        a.g("/dashboards"), headers=a.headers, params={"include_preview": True}
     )
     preview = previewed.json()["items"][0]["preview"]
     assert preview["definition"]["widgets"][0]["type"] == "stat"
@@ -85,7 +85,7 @@ async def test_an_initiative_dashboard_is_made_read_changed_and_deleted(
 
     # Creating stores a normalized definition and the creator may delete it.
     response = await client.post(
-        a.g("/dashboards/"),
+        a.g("/dashboards"),
         headers=a.headers,
         json={
             "name": "Delivery",
@@ -106,7 +106,7 @@ async def test_an_initiative_dashboard_is_made_read_changed_and_deleted(
 
     # A definition naming a widget we don't render is refused, not stored.
     unknown = await client.post(
-        a.g("/dashboards/"),
+        a.g("/dashboards"),
         headers=a.headers,
         json={
             "name": "Bad",
@@ -255,13 +255,13 @@ async def test_an_initiative_dashboard_is_made_read_changed_and_deleted(
             a.g(f"/dashboards/{dashboard_id}"), headers=a.headers
         )
         assert deleted.status_code == 204
-    listing = await client.get(a.g("/dashboards/"), headers=a.headers)
+    listing = await client.get(a.g("/dashboards"), headers=a.headers)
     assert listing.json()["items"] == []
 
     # The factory switches every tool on, so the tool being OFF is set here.
     await switch_tools(session, a.initiative, {Tool.dashboard: False})
     refused = await client.post(
-        a.g("/dashboards/"),
+        a.g("/dashboards"),
         headers=a.headers,
         json={"name": "Nope", "initiative_id": a.initiative.id},
     )
@@ -290,7 +290,7 @@ async def test_a_dashboard_reaches_only_whom_it_is_shared_with(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
 
     made = await client.post(
-        b.g("/dashboards/"),
+        b.g("/dashboards"),
         headers=b.headers,
         json={"name": "Mine", "initiative_id": a.initiative.id},
     )
@@ -298,7 +298,7 @@ async def test_a_dashboard_reaches_only_whom_it_is_shared_with(
 
     unshared = await create_dashboard(session, a.initiative, a.user)
     await strip_non_owner_grants(session, unshared, a.user.id)
-    listing = await client.get(b.g("/dashboards/"), headers=b.headers)
+    listing = await client.get(b.g("/dashboards"), headers=b.headers)
     assert listing.status_code == 200
     assert listing.json()["items"] == []
     detail = await client.get(b.g(f"/dashboards/{unshared.id}"), headers=b.headers)
@@ -381,7 +381,7 @@ async def install_dashboards_plugin(session: AsyncSession, guild, creator):
 
 async def _community_dashboard(client: AsyncClient, actor, name: str = "All") -> int:
     response = await client.post(
-        actor.g("/dashboards/"),
+        actor.g("/dashboards"),
         headers=actor.headers,
         json={"name": name, "definition": _stat_definition()},
     )
@@ -402,14 +402,14 @@ async def test_a_community_dashboard_is_made_by_whoever_holds_the_job(
     body = {"name": "Across the community", "definition": _stat_definition()}
 
     no_plugin = await client.post(
-        admin.g("/dashboards/"), headers=admin.headers, json=body
+        admin.g("/dashboards"), headers=admin.headers, json=body
     )
     assert no_plugin.status_code == 403
     assert no_plugin.json()["code"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
 
     plugin = await install_dashboards_plugin(session, admin.guild, admin.user)
     no_job = await client.post(
-        member.g("/dashboards/"), headers=member.headers, json=body
+        member.g("/dashboards"), headers=member.headers, json=body
     )
     assert no_job.status_code == 403
     assert no_job.json()["code"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
@@ -425,9 +425,7 @@ async def test_a_community_dashboard_is_made_by_whoever_holds_the_job(
     session.add(CustomRoleMember(user_id=member.user.id, role_id=role.id))
     await session.commit()
 
-    made = await client.post(
-        member.g("/dashboards/"), headers=member.headers, json=body
-    )
+    made = await client.post(member.g("/dashboards"), headers=member.headers, json=body)
     assert made.status_code == 201, made.text
     assert made.json()["initiative_id"] is None
     listed = await client.get(admin.g(f"/plugins/{plugin.id}"), headers=admin.headers)

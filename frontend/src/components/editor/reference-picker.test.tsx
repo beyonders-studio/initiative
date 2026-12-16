@@ -60,7 +60,7 @@ function type(text: string) {
 
 describe("probe: # in a document", () => {
   it("says so when nothing in the initiative matches", async () => {
-    server.use(communityHttp.get("/search/suggest", () => HttpResponse.json([])));
+    server.use(communityHttp.get("/search/suggest", () => HttpResponse.json({ items: [] })));
 
     renderPage(Harness);
     editor = await drawnEditor();
@@ -77,7 +77,7 @@ describe("probe: # in a document", () => {
   });
 
   it("does not answer for words it has not searched for yet", async () => {
-    server.use(communityHttp.get("/search/suggest", () => HttpResponse.json([])));
+    server.use(communityHttp.get("/search/suggest", () => HttpResponse.json({ items: [] })));
 
     renderPage(Harness);
     editor = await drawnEditor();
@@ -106,7 +106,7 @@ describe("a page does not point at itself", () => {
     server.use(
       communityHttp.get("/search/suggest", ({ request }) => {
         asked.push(new URL(request.url).searchParams.get("subject"));
-        return HttpResponse.json([]);
+        return HttpResponse.json({ items: [] });
       })
     );
 
@@ -122,7 +122,7 @@ describe("a page does not point at itself", () => {
     server.use(
       communityHttp.get("/search/suggest", ({ request }) => {
         asked.push(new URL(request.url).searchParams.get("subject"));
-        return HttpResponse.json([suggestion]);
+        return HttpResponse.json({ items: [suggestion] });
       })
     );
 

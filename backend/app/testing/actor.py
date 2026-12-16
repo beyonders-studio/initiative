@@ -21,7 +21,7 @@ Usage (via the ``acting_user`` fixture):
                           initiative=True, project=True)      # full workspace
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild,
                           initiative=a.initiative, initiative_role="member")
-    await client.get(a.g("/projects/"), headers=a.headers)
+    await client.get(a.g("/projects"), headers=a.headers)
 """
 
 from __future__ import annotations
@@ -49,15 +49,15 @@ API = "/api/v1"
 
 
 def guild_url(guild_id: int, path: str = "/") -> str:
-    """Guild-scoped API URL: ``guild_url(7, "/projects/")`` →
-    ``/api/v1/c/7/projects/``."""
+    """Guild-scoped API URL: ``guild_url(7, "/projects")`` →
+    ``/api/v1/c/7/projects``."""
     return f"{API}/c/{guild_id}{path}"
 
 
 def thread_path(kind: str, subject_id: int) -> str:
     """The guild-relative path that reads the thread on one subject:
-    ``thread_path("task", 4)`` → ``/comments/?subject_type=task&subject_id=4``."""
-    return f"/comments/?subject_type={kind}&subject_id={subject_id}"
+    ``thread_path("task", 4)`` → ``/comments?subject_type=task&subject_id=4``."""
+    return f"/comments?subject_type={kind}&subject_id={subject_id}"
 
 
 @dataclass

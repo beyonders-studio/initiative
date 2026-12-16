@@ -1307,7 +1307,7 @@ async def acting_user(session):
                               initiative=True, project=True)     # workspace
         b = await acting_user(guild_role=CommunityRole.member, guild=a.guild,
                               initiative=a.initiative, initiative_role="member")
-        await client.get(a.g("/projects/"), headers=a.headers)
+        await client.get(a.g("/projects"), headers=a.headers)
 
     With the real-role ``client`` fixture the request runs AS the actor's
     platform tier (public path) or guild role (``/c/{community_id}`` path) on a

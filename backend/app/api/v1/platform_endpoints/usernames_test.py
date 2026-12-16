@@ -189,7 +189,7 @@ async def test_a_guild_names_its_members_by_handle_and_finds_them_by_it(
         )
     headers = get_auth_headers(admin)
 
-    response = await client.get(f"/api/v1/c/{guild.id}/users/", headers=headers)
+    response = await client.get(f"/api/v1/c/{guild.id}/users", headers=headers)
 
     assert response.status_code == 200
     assert all("email" not in row for row in response.json()["items"])

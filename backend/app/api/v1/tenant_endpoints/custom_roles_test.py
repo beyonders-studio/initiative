@@ -9,9 +9,7 @@ from app.testing import create_guild_plugin
 
 
 async def _make(client, actor, **role) -> int:
-    made = await client.post(
-        actor.g("/custom-roles/"), headers=actor.headers, json=role
-    )
+    made = await client.post(actor.g("/custom-roles"), headers=actor.headers, json=role)
     assert made.status_code == 201, made.text
     return made.json()["id"]
 
@@ -44,7 +42,7 @@ async def test_a_member_role_opens_the_surfaces_it_names_until_roles_close(
     holders = await client.get(
         member.g("/custom-roles/holders"), headers=member.headers
     )
-    assert holders.json() == [{"user_id": member.user.id, "role_id": doors}]
+    assert holders.json()["items"] == [{"user_id": member.user.id, "role_id": doors}]
 
     issued = await client.post(invites, headers=member.headers, json={})
     assert issued.status_code == 201, issued.text
@@ -54,10 +52,10 @@ async def test_a_member_role_opens_the_surfaces_it_names_until_roles_close(
     )
     assert guest_invite.status_code == 403
     listed = await client.get(invites, headers=member.headers)
-    assert listed.status_code == 200 and len(listed.json()) == 1
+    assert listed.status_code == 200 and len(listed.json()["items"]) == 1
 
     refused = await client.post(
-        admin.g("/custom-roles/"),
+        admin.g("/custom-roles"),
         headers=admin.headers,
         json={"name": "Bins", "base_rung": "member", "surfaces": ["trash"]},
     )
@@ -69,7 +67,7 @@ async def test_a_member_role_opens_the_surfaces_it_names_until_roles_close(
     other = await _make(client, admin, name="Roll", base_rung="member", surfaces=[])
 
     made = await client.post(
-        admin.g("/custom-roles/"),
+        admin.g("/custom-roles"),
         headers=admin.headers,
         json={"name": "Doors", "base_rung": "member", "surfaces": []},
     )
@@ -119,7 +117,7 @@ async def test_a_narrowed_admin_hands_out_no_more_than_it_holds(
 
     async def make(actor, rung: str, permissions) -> int:
         made = await client.post(
-            actor.g("/custom-roles/"),
+            actor.g("/custom-roles"),
             headers=actor.headers,
             json={
                 "name": f"{rung} {len(permissions)}",
@@ -135,14 +133,14 @@ async def test_a_narrowed_admin_hands_out_no_more_than_it_holds(
     assert await make(admin, "member", console) == 400
     assert await make(admin, "admin", [{**console[0], "permission": "x"}]) == 422
     assert await make(admin, "admin", console) == 201
-    listed = await client.get(admin.g("/custom-roles/"), headers=admin.headers)
-    assert {r["name"]: r["plugin_permissions"] for r in listed.json()} == {
+    listed = await client.get(admin.g("/custom-roles"), headers=admin.headers)
+    assert {r["name"]: r["plugin_permissions"] for r in listed.json()["items"]} == {
         "Roster": [],
         "admin 1": console,
     }
 
     beyond = await client.post(
-        narrowed.g("/custom-roles/"),
+        narrowed.g("/custom-roles"),
         headers=narrowed.headers,
         json={"name": "Doors", "base_rung": "member", "surfaces": ["invites"]},
     )

@@ -71,7 +71,7 @@ describe("choosing what an embed shows", () => {
 
   it("offers one project's properties as columns, under whose it is", async () => {
     server.use(
-      communityHttp.get("/projects/", () =>
+      communityHttp.get("/projects", () =>
         HttpResponse.json({
           items: [buildProject({ id: 3, name: "Launch", initiative_id: 7 })],
           total_count: 1,

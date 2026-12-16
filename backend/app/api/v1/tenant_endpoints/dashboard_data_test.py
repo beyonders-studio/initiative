@@ -35,7 +35,7 @@ from app.testing import (
 
 async def _canvas(client, actor, *statements: str) -> int:
     response = await client.post(
-        actor.g("/dashboards/"),
+        actor.g("/dashboards"),
         json={
             "name": "Canvas",
             "initiative_id": actor.initiative.id,
@@ -293,7 +293,7 @@ async def test_a_community_dashboard_counts_what_each_viewer_reaches(
     )
     await install_dashboards_plugin(session, admin.guild, admin.user)
     response = await client.post(
-        admin.g("/dashboards/"),
+        admin.g("/dashboards"),
         json={"name": "Everyone", "definition": dashboard_body()},
         headers=admin.headers,
     )

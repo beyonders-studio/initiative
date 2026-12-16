@@ -22,13 +22,14 @@ import type {
 
 import type {
   ConnectPluginServiceForEveryCommunityParams,
+  ItemListPluginPublisherRead,
+  ItemListPluginServicePublishedKey,
   ListPluginServicesParams,
   PluginPlatformConnectStart,
   PluginPublisherCreate,
   PluginPublisherRead,
   PluginPublisherUpdate,
   PluginServiceConnect,
-  PluginServicePublishedKey,
   PluginServiceRegistrationCreate,
   PluginServiceRegistrationListResponse,
   PluginServiceRegistrationRead,
@@ -70,13 +71,13 @@ export const listPluginServices = (
   signal?: AbortSignal
 ) => {
   return apiMutator<PluginServiceRegistrationListResponse>(
-    { url: `/api/v1/plugin-services/`, method: "GET", params, signal },
+    { url: `/api/v1/plugin-services`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListPluginServicesQueryKey = (params?: ListPluginServicesParams) => {
-  return [`/api/v1/plugin-services/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/plugin-services`, ...(params ? [params] : [])] as const;
 };
 
 export const getListPluginServicesQueryOptions = <
@@ -196,7 +197,7 @@ export const createPluginService = (
 ) => {
   return apiMutator<PluginServiceRegistrationRead>(
     {
-      url: `/api/v1/plugin-services/`,
+      url: `/api/v1/plugin-services`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: pluginServiceRegistrationCreate,
@@ -592,7 +593,7 @@ export const readPluginServiceKeys = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PluginServicePublishedKey[]>(
+  return apiMutator<ItemListPluginServicePublishedKey>(
     { url: `/api/v1/plugin-services/${registrationId}/connect`, method: "GET", signal },
     options
   );
@@ -1215,14 +1216,14 @@ export const listPluginPublishers = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PluginPublisherRead[]>(
-    { url: `/api/v1/plugin-publishers/`, method: "GET", signal },
+  return apiMutator<ItemListPluginPublisherRead>(
+    { url: `/api/v1/plugin-publishers`, method: "GET", signal },
     options
   );
 };
 
 export const getListPluginPublishersQueryKey = () => {
-  return [`/api/v1/plugin-publishers/`] as const;
+  return [`/api/v1/plugin-publishers`] as const;
 };
 
 export const getListPluginPublishersQueryOptions = <
@@ -1340,7 +1341,7 @@ export const createPluginPublisher = (
 ) => {
   return apiMutator<PluginPublisherRead>(
     {
-      url: `/api/v1/plugin-publishers/`,
+      url: `/api/v1/plugin-publishers`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: pluginPublisherCreate,

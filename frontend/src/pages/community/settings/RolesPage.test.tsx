@@ -55,7 +55,7 @@ describe("RolesPage", () => {
   it("lists the built-in roles, and makes one for members holding only what a member may hold", async () => {
     const sent: CustomRoleCreate[] = [];
     server.use(
-      communityHttp.post("/custom-roles/", async ({ request }) => {
+      communityHttp.post("/custom-roles", async ({ request }) => {
         const body = (await request.json()) as CustomRoleCreate;
         sent.push(body);
         return HttpResponse.json({ id: 1, ...body }, { status: 201 });
@@ -96,7 +96,7 @@ describe("RolesPage", () => {
 
   it("says why the server refused a role beyond the reader's own", async () => {
     server.use(
-      communityHttp.post("/custom-roles/", () =>
+      communityHttp.post("/custom-roles", () =>
         HttpResponse.json({ code: "CUSTOM_ROLE_BEYOND_YOURS" }, { status: 403 })
       )
     );
@@ -119,11 +119,13 @@ describe("RolesPage", () => {
       communityHttp.get("/custom-roles/held", () =>
         HttpResponse.json({ surfaces: ["members", "roles"] })
       ),
-      communityHttp.get("/custom-roles/", () =>
-        HttpResponse.json([
-          { id: 1, name: "Doors", base_rung: "member", surfaces: ["invites"] },
-          { id: 2, name: "Roll", base_rung: "admin", surfaces: ["members"] },
-        ])
+      communityHttp.get("/custom-roles", () =>
+        HttpResponse.json({
+          items: [
+            { id: 1, name: "Doors", base_rung: "member", surfaces: ["invites"] },
+            { id: 2, name: "Roll", base_rung: "admin", surfaces: ["members"] },
+          ],
+        })
       )
     );
     setup();
@@ -153,7 +155,7 @@ describe("RolesPage", () => {
           ],
         })
       ),
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({
           items: [
             {
@@ -169,17 +171,19 @@ describe("RolesPage", () => {
           ],
         })
       ),
-      communityHttp.get("/custom-roles/", () =>
-        HttpResponse.json([
-          {
-            id: 2,
-            name: "Roll",
-            base_rung: "admin",
-            surfaces: [],
-            plugin_permissions: [{ install_id: 3, permission: "settings" }],
-            set_by: "community",
-          },
-        ])
+      communityHttp.get("/custom-roles", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: 2,
+              name: "Roll",
+              base_rung: "admin",
+              surfaces: [],
+              plugin_permissions: [{ install_id: 3, permission: "settings" }],
+              set_by: "community",
+            },
+          ],
+        })
       ),
       communityHttp.patch("/custom-roles/:roleId", async ({ request }) => {
         sent.push(await request.json());
@@ -216,11 +220,13 @@ describe("RolesPage", () => {
 
   it("offers no change to a role the deployment defines", async () => {
     server.use(
-      communityHttp.get("/custom-roles/", () =>
-        HttpResponse.json([
-          { id: 1, name: "Door", base_rung: "member", surfaces: [], set_by: "deployment" },
-          { id: 2, name: "Roll", base_rung: "member", surfaces: [], set_by: "community" },
-        ])
+      communityHttp.get("/custom-roles", () =>
+        HttpResponse.json({
+          items: [
+            { id: 1, name: "Door", base_rung: "member", surfaces: [], set_by: "deployment" },
+            { id: 2, name: "Roll", base_rung: "member", surfaces: [], set_by: "community" },
+          ],
+        })
       )
     );
     setup();

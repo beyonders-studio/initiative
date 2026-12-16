@@ -214,7 +214,7 @@ export function BulkEditAccessDialog({
       const query = roleQueries[i];
       const initiativeId = initiativeIds[i];
       if (!query.data) continue;
-      for (const role of query.data) {
+      for (const role of query.data.items) {
         roles.push({
           id: role.id,
           name: role.name,

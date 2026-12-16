@@ -14,8 +14,8 @@ import type {
 
 import type {
   BulkResponse,
+  ItemListPropertySummary,
   Problem,
-  PropertySummary,
   PropertyValuesBulkSetRequest,
   PropertyValuesSetRequest,
 } from "../initiativeAPI.schemas";
@@ -142,7 +142,7 @@ export const setProperties = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PropertySummary[]>(
+  return apiMutator<ItemListPropertySummary>(
     {
       url: `/api/v1/c/${communityId}/properties/${target}/${entityId}`,
       method: "PUT",

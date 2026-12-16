@@ -36,7 +36,7 @@ const COMMENTS: { email: string; target: Target; content: string }[] = [
 /** Primary Community's id, as the signed-in person's list has it. */
 async function primaryCommunity(page: Page) {
   const communities: { id: number; name: string }[] = await (
-    await page.request.get("/api/v1/communities/")
+    await page.request.get("/api/v1/communities")
   ).json();
   const primary = communities.find((community) => community.name === "Primary Community");
   if (!primary) throw new Error("Primary Community is not in the seed");
@@ -47,17 +47,17 @@ async function primaryCommunity(page: Page) {
 async function resolve(api: APIRequestContext, base: string, target: Target) {
   if ("task" in target) {
     const conditions = JSON.stringify([{ field: "title", op: "eq", value: target.task }]);
-    const { items } = await (await api.get(`${base}/tasks/`, { params: { conditions } })).json();
+    const { items } = await (await api.get(`${base}/tasks`, { params: { conditions } })).json();
     return { subject_type: "task", subject_id: items[0].id as number };
   }
   if ("post" in target) {
-    const { items } = await (await api.get(`${base}/posts/`)).json();
+    const { items } = await (await api.get(`${base}/posts`)).json();
     return {
       subject_type: "post",
       subject_id: items.find((post: { name: string }) => post.name === target.post).id,
     };
   }
-  const { items: wikis } = await (await api.get(`${base}/wikis/`)).json();
+  const { items: wikis } = await (await api.get(`${base}/wikis`)).json();
   for (const wiki of wikis) {
     const { items } = await (await api.get(`${base}/wikis/${wiki.id}/pages`)).json();
     const page = items.find((item: { title: string }) => item.title === target.wikiPage);
@@ -85,10 +85,10 @@ async function leaveComments(communityId: number) {
     try {
       const on = await resolve(api, base, target);
       const { comments } = await (
-        await api.get(`${base}/comments/`, { params: { ...on, limit: 100 } })
+        await api.get(`${base}/comments`, { params: { ...on, limit: 100 } })
       ).json();
       if (comments.some((comment: { content: string }) => comment.content === content)) continue;
-      const made = await api.post(`${base}/comments/`, { data: { ...on, content } });
+      const made = await api.post(`${base}/comments`, { data: { ...on, content } });
       expect(made.ok(), await made.text()).toBe(true);
     } finally {
       await api.dispose();

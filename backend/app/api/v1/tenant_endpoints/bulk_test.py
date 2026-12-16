@@ -254,10 +254,9 @@ async def test_a_tool_plugins_rows_are_edited_and_deleted_as_one_at_a_time(
         assert response.status_code == 201, (path, response.text)
         return response.json()["id"]
 
-    group = await made(f"{GROUP}/", {"initiative_id": a.initiative.id, "name": "G"})
+    group = await made(GROUP, {"initiative_id": a.initiative.id, "name": "G"})
     ids = [
-        await made(f"{COUNTER}/", {"parent_id": group, "name": name})
-        for name in ("HP", "MP")
+        await made(COUNTER, {"parent_id": group, "name": name}) for name in ("HP", "MP")
     ]
 
     edited = await client.post(

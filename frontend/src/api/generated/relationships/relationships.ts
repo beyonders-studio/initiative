@@ -22,6 +22,7 @@ import type {
 
 import type {
   GetRelationsNeighbourhoodParams,
+  ItemListRelationshipRead,
   ListRelationshipsParams,
   ListTaskEdgesParams,
   NeighbourhoodRead,
@@ -65,8 +66,8 @@ export const listRelationships = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<RelationshipRead[]>(
-    { url: `/api/v1/c/${communityId}/relationships/`, method: "GET", params, signal },
+  return apiMutator<ItemListRelationshipRead>(
+    { url: `/api/v1/c/${communityId}/relationships`, method: "GET", params, signal },
     options
   );
 };
@@ -75,7 +76,7 @@ export const getListRelationshipsQueryKey = (
   communityId: number,
   params?: ListRelationshipsParams
 ) => {
-  return [`/api/v1/c/${communityId}/relationships/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/relationships`, ...(params ? [params] : [])] as const;
 };
 
 export const getListRelationshipsQueryOptions = <
@@ -200,7 +201,7 @@ export const createRelationship = (
 ) => {
   return apiMutator<RelationshipRead>(
     {
-      url: `/api/v1/c/${communityId}/relationships/`,
+      url: `/api/v1/c/${communityId}/relationships`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: relationshipCreate,
@@ -296,9 +297,9 @@ export const replaceRelationshipSlice = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<RelationshipRead[]>(
+  return apiMutator<ItemListRelationshipRead>(
     {
-      url: `/api/v1/c/${communityId}/relationships/`,
+      url: `/api/v1/c/${communityId}/relationships`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       data: replaceRelationshipSliceBody,

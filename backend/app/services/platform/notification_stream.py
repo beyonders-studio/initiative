@@ -14,7 +14,7 @@ who sends them.
 
 Like every realtime channel here, a frame is a **content-free invalidation
 signal**: it says "your inbox changed", never what changed. The client refetches
-``GET /notifications/``, and that request — authenticated and scoped to
+``GET /notifications``, and that request — authenticated and scoped to
 ``current_user`` — is the authorization gate.
 """
 

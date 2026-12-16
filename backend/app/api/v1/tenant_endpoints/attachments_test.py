@@ -48,7 +48,7 @@ async def test_an_upload_is_stored_as_what_its_bytes_are(
 
     async def upload(named: str, contents: bytes, declared: str):
         return await client.post(
-            a.g("/attachments/"),
+            a.g("/attachments"),
             headers=a.headers,
             files={"file": (named, io.BytesIO(contents), declared)},
         )
@@ -206,7 +206,7 @@ async def test_a_pasted_picture_goes_once_no_description_or_comment_shows_it(
     assert not await _stored(session, guild_id, in_comment)
 
     response = await client.post(
-        a.g("/attachments/"),
+        a.g("/attachments"),
         headers=a.headers,
         files={"file": ("doc.png", io.BytesIO(TINY_PNG), "image/png")},
     )
@@ -716,7 +716,7 @@ async def test_a_plugin_copies_only_a_picture_it_reads_through_content(
     assert saved.status_code == 200, saved.text
 
     response = await client.post(
-        guild_url(installed.guild.id, "/files/"),
+        guild_url(installed.guild.id, "/files"),
         headers=install_headers(installed, scopes),
         json={
             "name": "Elsewhere",

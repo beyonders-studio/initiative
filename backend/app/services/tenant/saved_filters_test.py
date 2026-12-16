@@ -38,36 +38,22 @@ def test_a_deleted_or_merged_propertys_conditions_leave_a_filter():
             {"status_categories": ["todo"], "properties": [DUE]},
             {"status_categories": ["todo"], "properties": []},
         ),
-        # The same list as text, as a tool's list keeps it: rewritten as the
-        # app writes it, and dropped once it holds none.
-        (
-            {"property_filters": json.dumps([DUE, LASER])},
-            {"property_filters": json.dumps([LASER], separators=(",", ":"))},
-        ),
-        ({"property_filters": json.dumps([DUE]), "tag_ids": [3]}, {"tag_ids": [3]}),
         # Left exactly as it is when it names none of them.
         (
-            {"property_filters": json.dumps([LASER], indent=2)},
-            {"property_filters": json.dumps([LASER], indent=2)},
+            {"properties": [LASER], "tag_ids": [3]},
+            {"properties": [LASER], "tag_ids": [3]},
         ),
+        ({"tag_ids": [3]}, {"tag_ids": [3]}),
         # What is not a condition on a property id is not this to change.
-        (
-            {"properties": [{"op": "eq"}, "x", DUE], "property_filters": "not json"},
-            {"properties": [{"op": "eq"}, "x"], "property_filters": "not json"},
-        ),
+        ({"properties": [{"op": "eq"}, "x", DUE]}, {"properties": [{"op": "eq"}, "x"]}),
     ]
     for kept, left in cases:
         got = remapped_property_filters(kept, DELETED)
         assert got == left, (kept, got)
 
     merged = property_remap({SERVICE: 9})
-    assert remapped_property_filters(
-        {"properties": [DUE], "property_filters": json.dumps([LASER, DUE])}, merged
-    ) == {
-        "properties": [{**DUE, "property_id": 9}],
-        "property_filters": json.dumps(
-            [LASER, {**DUE, "property_id": 9}], separators=(",", ":")
-        ),
+    assert remapped_property_filters({"properties": [LASER, DUE]}, merged) == {
+        "properties": [LASER, {**DUE, "property_id": 9}]
     }
 
 
@@ -103,29 +89,27 @@ def test_an_embedded_task_list_and_a_view_are_rewritten_and_counted():
         "parts": {
             "board": {"filters": {"properties": [DUE]}, "sorting": []},
             "table": {"filters": {"properties": [LASER]}},
-            "gantt": {"filters": {"property_filters": json.dumps([DUE])}},
+            "gantt": {"layout": "weeks"},
         },
     }
     moved_view, parts = _moved_view(view, DELETED)
-    assert parts == 2
+    assert parts == 1
     assert moved_view == {
         "layout": "board",
         "parts": {
             "board": {"filters": {"properties": []}, "sorting": []},
             "table": {"filters": {"properties": [LASER]}},
-            "gantt": {"filters": {}},
+            "gantt": {"layout": "weeks"},
         },
     }
     assert _moved_view({"layout": "table"}, DELETED) == ({"layout": "table"}, 0)
 
 
-async def test_a_column_names_a_property_in_either_spelling(session: AsyncSession):
+async def test_a_column_names_a_property(session: AsyncSession):
     cases: list[tuple[dict[str, Any], list[int], bool, bool]] = [
         ({"properties": [DUE]}, [SERVICE], False, True),
         ({"properties": [LARGE]}, [DEVICE], False, False),
         ({"properties": [LASER]}, [SIZE], False, False),
-        ({"property_filters": json.dumps([LARGE])}, [SIZE], False, True),
-        ({"property_filters": json.dumps([LARGE])}, [DEVICE], False, False),
         ({"a": {"b": [{"property_id": SERVICE}]}}, [DEVICE, SERVICE], False, True),
         ({"columns": [f"property:{SERVICE}"]}, [SERVICE], False, False),
         ({"columns": [f"property:{SERVICE}"]}, [SERVICE], True, True),

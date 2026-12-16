@@ -42,7 +42,7 @@ JOIN_REQUEST_MESSAGE_MAX_LENGTH = 1000
 
 
 class InitiativeListScope(str, Enum):
-    """Which initiatives ``GET /initiatives/`` should return.
+    """Which initiatives ``GET /initiatives`` should return.
 
     ``member`` — the caller's own workspace: the initiatives they hold a
     membership in. This is what the sidebar and every initiative picker show.

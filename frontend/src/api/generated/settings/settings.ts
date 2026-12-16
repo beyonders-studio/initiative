@@ -40,6 +40,8 @@ import type {
   GetFcmConfigParams,
   InterfaceSettingsResponse,
   InterfaceSettingsUpdate,
+  ItemListCommunityNarrowingPending,
+  ItemListCommunityPluginStateRead,
   ListPlatformCommunityStorageParams,
   NotificationSettingsResponse,
   NotificationSettingsUpdate,
@@ -665,7 +667,7 @@ export const updateInterfaceSettings = (
   return apiMutator<InterfaceSettingsResponse>(
     {
       url: `/api/v1/settings/interface`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: interfaceSettingsUpdate,
       signal,
@@ -925,7 +927,7 @@ export const updateCommunitySettings = (
   return apiMutator<CommunitySettingsResponse>(
     {
       url: `/api/v1/settings/community`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: communitySettingsUpdate,
       signal,
@@ -1122,7 +1124,7 @@ export const updateEmailSettings = (
   return apiMutator<EmailSettingsResponse>(
     {
       url: `/api/v1/settings/email`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: emailSettingsUpdate,
       signal,
@@ -1408,7 +1410,7 @@ export const updateStorageSettings = (
   return apiMutator<StorageSettingsResponse>(
     {
       url: `/api/v1/settings/storage`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: storageSettingsUpdate,
       signal,
@@ -1891,7 +1893,7 @@ export const updateCaptchaSettings = (
   return apiMutator<CaptchaSettingsResponse>(
     {
       url: `/api/v1/settings/captcha`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: captchaSettingsUpdate,
       signal,
@@ -2088,7 +2090,7 @@ export const updatePushSettings = (
   return apiMutator<PushSettingsResponse>(
     {
       url: `/api/v1/settings/push`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: pushSettingsUpdate,
       signal,
@@ -2670,7 +2672,7 @@ export const listCommunityPluginStates = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CommunityPluginStateRead[]>(
+  return apiMutator<ItemListCommunityPluginStateRead>(
     { url: `/api/v1/settings/communities/${communityId}/plugins`, method: "GET", signal },
     options
   );
@@ -3008,7 +3010,7 @@ export const readCommunityNarrowings = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CommunityNarrowingPending[]>(
+  return apiMutator<ItemListCommunityNarrowingPending>(
     { url: `/api/v1/settings/communities/${communityId}/narrowings`, method: "GET", signal },
     options
   );

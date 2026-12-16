@@ -74,7 +74,7 @@ const show = (kind: string, overrides: Partial<PluginToolRowRead> = {}, tool: ob
   const declared = definition();
   Object.assign(declared.tool, tool);
   server.use(
-    communityHttp.get("/plugins/", () =>
+    communityHttp.get("/plugins", () =>
       HttpResponse.json({ items: [buildToolPlugin({ definition: declared })] })
     ),
     communityHttp.get(`/plugin-tools/${kind}/${rowId}`, () =>
@@ -89,7 +89,7 @@ const show = (kind: string, overrides: Partial<PluginToolRowRead> = {}, tool: ob
         })
       )
     ),
-    communityHttp.get(`/plugin-tools/${book}/`, () => HttpResponse.json(page([])))
+    communityHttp.get(`/plugin-tools/${book}`, () => HttpResponse.json(page([])))
   );
   return open(kind);
 };
@@ -110,7 +110,7 @@ describe("ToolPluginRowPage", () => {
   it("draws the row as every tool's page, and lists the items under it", async () => {
     show(shelf, { fields: { about: "Long ones" } });
     server.use(
-      communityHttp.get(`/plugin-tools/${book}/`, ({ request }) =>
+      communityHttp.get(`/plugin-tools/${book}`, ({ request }) =>
         HttpResponse.json(
           page(
             new URL(request.url).searchParams.get("parent_id") === "5"
@@ -144,8 +144,8 @@ describe("ToolPluginRowPage", () => {
     const name = field("name");
     show(shelf, { fields: { about: "Long ones" } });
     server.use(
-      communityHttp.get(`/plugin-tools/${book}/`, () => HttpResponse.json(page([middlemarch()]))),
-      communityHttp.get("/layouts/", ({ request }) => {
+      communityHttp.get(`/plugin-tools/${book}`, () => HttpResponse.json(page([middlemarch()]))),
+      communityHttp.get("/layouts", ({ request }) => {
         const params = new URL(request.url).searchParams;
         // The shelves' page, as their initiative changed it: its name alone.
         if (params.get("tool") === shelf && params.get("initiative_id") === "3") {
@@ -188,7 +188,7 @@ describe("ToolPluginRowPage", () => {
   it("offers a retry when the installs can't be read", async () => {
     let fail = true;
     server.use(
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         fail
           ? HttpResponse.json({ detail: "x" }, { status: 500 })
           : HttpResponse.json({ items: [buildToolPlugin()] })
@@ -219,7 +219,7 @@ describe("ToolPluginRowPage", () => {
   it("adds an item under it, sending only the fields the person set", async () => {
     let sent: unknown = null;
     server.use(
-      communityHttp.post(`/plugin-tools/${book}/`, async ({ request }) => {
+      communityHttp.post(`/plugin-tools/${book}`, async ({ request }) => {
         sent = await request.json();
         return HttpResponse.json(middlemarch({ id: 9, name: "Persuasion" }));
       })
@@ -249,7 +249,7 @@ describe("ToolPluginRowPage", () => {
     const sent: string[] = [];
     show(shelf, { can: ownerCan() });
     server.use(
-      communityHttp.get(`/plugin-tools/${book}/`, () =>
+      communityHttp.get(`/plugin-tools/${book}`, () =>
         HttpResponse.json(page([middlemarch({ can: ownerCan() })]))
       ),
       communityHttp.get(`/plugin-tools/${book}/8`, () =>
@@ -492,7 +492,7 @@ describe("a tool plug-in's row and its items", () => {
       buildToolRowRead({ kind: shelf, id: 5, initiative_id: 3, name: "Novels", tags });
     show(shelf, { can: ownerCan() });
     server.use(
-      communityHttp.get("/tags/", () => HttpResponse.json([CLASSICS])),
+      communityHttp.get("/tags", () => HttpResponse.json({ items: [CLASSICS] })),
       communityHttp.patch(`/plugin-tools/${shelf}/5`, async ({ request }) => {
         sent = await request.json();
         return HttpResponse.json(row([CLASSICS]));
@@ -523,7 +523,7 @@ describe("a counter on its row's page", () => {
   it("is drawn in its list's look, and full screen as its row, stepping to the rows beside it", async () => {
     const { router } = show(book, novel(8, "Middlemarch"));
     server.use(
-      communityHttp.get(`/plugin-tools/${book}/`, () =>
+      communityHttp.get(`/plugin-tools/${book}`, () =>
         HttpResponse.json(page([novel(7, "Emma"), novel(8, "Middlemarch"), novel(9, "Persuasion")]))
       ),
       communityHttp.get(`/plugin-tools/${book}/9`, () => HttpResponse.json(novel(9, "Persuasion")))

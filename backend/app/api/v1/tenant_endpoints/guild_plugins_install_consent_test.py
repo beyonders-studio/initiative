@@ -73,7 +73,7 @@ async def listing(session: AsyncSession):
 
 async def _install(client: AsyncClient, actor, **body):
     return await client.post(
-        actor.g("/plugins/"),
+        actor.g("/plugins"),
         headers=actor.headers,
         json={"listing_uid": SERVICE_UID, **body},
     )
@@ -331,14 +331,14 @@ async def test_the_seat_is_asked_when_the_plugin_it_uses_arrives(
     assert detail.json()["requested_scopes"] == ["tags:read"]
     assert detail.json()["grantable_scopes"] == ["tags:read"]
     refused = await client.post(
-        a.g("/plugins/"),
+        a.g("/plugins"),
         headers=a.headers,
         json={"listing_uid": caller_uid, "granted_scopes": ["plugins:tests.gitco"]},
     )
     assert refused.status_code == 422
     assert refused.json()["code"] == GuildPluginMessages.SCOPE_TARGET_NOT_INSTALLED
     installed = await client.post(
-        a.g("/plugins/"),
+        a.g("/plugins"),
         headers=a.headers,
         json={"listing_uid": caller_uid, "granted_scopes": ["tags:read"]},
     )
@@ -351,7 +351,7 @@ async def test_the_seat_is_asked_when_the_plugin_it_uses_arrives(
     )
     assert target.json()["callers"] == [{"id": caller_id, "name": "CallerCo"}]
     target_install = await client.post(
-        a.g("/plugins/"),
+        a.g("/plugins"),
         headers=a.headers,
         json={"listing_uid": target_uid, "callers": [caller_id]},
     )

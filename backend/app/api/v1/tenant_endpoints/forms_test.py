@@ -88,7 +88,7 @@ async def test_a_form_is_built_in_its_draft_and_published_as_numbered_versions(
     form's writers."""
     writer, first, second = await _team(session, acting_user)
     made = await client.post(
-        writer.g("/forms/"),
+        writer.g("/forms"),
         headers=writer.headers,
         json={"name": "Venue request", "initiative_id": writer.initiative.id},
     )
@@ -389,7 +389,7 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
 
     async def found(actor, search: str = "Intake") -> set[int]:
         searched = await client.get(
-            writer.g("/search/"),
+            writer.g("/search"),
             headers=actor.headers,
             params={"search": search, "types": "form_response"},
         )
@@ -736,7 +736,7 @@ async def test_community_forms_and_the_forms_an_initiative_asks_before_joining(
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
 
     no_plugin = await client.post(
-        admin.g("/forms/"), headers=admin.headers, json={"name": "IT request"}
+        admin.g("/forms"), headers=admin.headers, json={"name": "IT request"}
     )
     assert no_plugin.status_code == 403
     assert no_plugin.json()["code"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
@@ -749,11 +749,11 @@ async def test_community_forms_and_the_forms_an_initiative_asks_before_joining(
         plugin_kind="tool_instance",
     )
     not_theirs = await client.post(
-        member.g("/forms/"), headers=member.headers, json={"name": "IT request"}
+        member.g("/forms"), headers=member.headers, json={"name": "IT request"}
     )
     assert not_theirs.status_code == 403
     made = await client.post(
-        admin.g("/forms/"), headers=admin.headers, json={"name": "IT request"}
+        admin.g("/forms"), headers=admin.headers, json={"name": "IT request"}
     )
     assert made.status_code == 201, made.text
     form_id = made.json()["id"]
@@ -775,7 +775,7 @@ async def test_community_forms_and_the_forms_an_initiative_asks_before_joining(
     )
     assert [r["id"] for r in listed.json()["items"]] == [answered.json()["id"]]
     community = await client.get(
-        member.g("/forms/"), headers=member.headers, params={"scope": "community"}
+        member.g("/forms"), headers=member.headers, params={"scope": "community"}
     )
     assert [f["id"] for f in community.json()["items"]] == [form_id]
 
@@ -895,7 +895,7 @@ async def test_community_forms_and_the_forms_an_initiative_asks_before_joining(
     read = await client.get(initiative_url, headers=reviewer.headers)
     assert read.json()["can"]["answer_join_requests"] is True
     queue = await client.get(requests, headers=reviewer.headers)
-    assert [r["response"]["id"] for r in queue.json()] == [response_id]
+    assert [r["response"]["id"] for r in queue.json()["items"]] == [response_id]
     assert (await client.get(answer, headers=reviewer.headers)).status_code == 200
     approved = await client.post(
         f"{requests}/{asked.json()['id']}/approve", headers=reviewer.headers
@@ -915,7 +915,7 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     assert (
         await client.put(
-            member.g("/entry-form/"),
+            member.g("/entry-form"),
             headers=member.headers,
             json={"form_id": form.id},
         )
@@ -942,13 +942,13 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
     )
     await session.commit()
     refused = await client.put(
-        admin.g("/entry-form/"),
+        admin.g("/entry-form"),
         headers=admin.headers,
         json={"form_id": narrow.id, "window_hours": 1},
     )
     assert refused.json()["code"] == FormMessages.ASKED_FORM_INVALID
     set_form = await client.put(
-        admin.g("/entry-form/"),
+        admin.g("/entry-form"),
         headers=admin.headers,
         json={"form_id": form.id, "window_hours": 1},
     )
@@ -961,20 +961,20 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
     answered = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     await create_form_response(session, form, answered.user)
 
-    owed = await client.get(late.g("/entry-form/"), headers=late.headers)
+    owed = await client.get(late.g("/entry-form"), headers=late.headers)
     assert owed.json()["owed"]["form_id"] == form.id
     # Archived, it takes no answers and asks nothing.
     await route_session_to_guild(session, admin.guild.id)
     archive = update(Form).where(Form.id == form.id)
     await session.exec(archive.values(archived_at=datetime.now(UTC)))
     await session.commit()
-    closed = await client.get(late.g("/entry-form/"), headers=late.headers)
+    closed = await client.get(late.g("/entry-form"), headers=late.headers)
     assert closed.json()["owed"] is None
     await route_session_to_guild(session, admin.guild.id)
     await session.exec(archive.values(archived_at=None))
     await session.commit()
     for kept in (early, answered):
-        read = await client.get(kept.g("/entry-form/"), headers=kept.headers)
+        read = await client.get(kept.g("/entry-form"), headers=kept.headers)
         assert read.json()["owed"] is None
 
     # The window passes.

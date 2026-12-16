@@ -46,8 +46,8 @@ async def test_the_seat_switches_the_standard_and_a_member_is_not_told(
     read = await client.get(settings, headers=headers)
     assert read.json()["enforce_compliance_session"] is True
 
-    listed = await client.get("/api/v1/communities/", headers=member_headers)
-    assert all("enforce_compliance_session" not in g for g in listed.json())
+    listed = await client.get("/api/v1/communities", headers=member_headers)
+    assert all("enforce_compliance_session" not in g for g in listed.json()["items"])
     read = await client.get(settings, headers=member_headers)
     assert read.status_code == 403
 

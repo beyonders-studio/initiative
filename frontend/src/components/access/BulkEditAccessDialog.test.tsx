@@ -93,8 +93,10 @@ function captureGrantPuts() {
   const captured: ResourceGrantSchema[][] = [];
   memberSearches.length = 0;
   server.use(
-    communityHttp.get("/initiatives/", () => HttpResponse.json([initiative])),
-    communityHttp.get("/initiatives/:initiativeId/roles", () => HttpResponse.json(roles)),
+    communityHttp.get("/initiatives", () => HttpResponse.json({ items: [initiative] })),
+    communityHttp.get("/initiatives/:initiativeId/roles", () =>
+      HttpResponse.json({ items: roles })
+    ),
     // The initiative's member search: what was typed, or the ids asked for.
     communityHttp.get("/initiatives/:initiativeId/members/search", ({ request }) => {
       memberSearches.push(new URL(request.url).searchParams);

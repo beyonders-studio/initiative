@@ -35,7 +35,7 @@ const seedTask = (overrides: Record<string, unknown> = {}) => {
     task_status_id: STATUSES[0].id,
     ...overrides,
   });
-  server.use(communityHttp.get("/tasks/", () => HttpResponse.json(buildTaskListResponse([task]))));
+  server.use(communityHttp.get("/tasks", () => HttpResponse.json(buildTaskListResponse([task]))));
 };
 
 const board = () =>
@@ -74,8 +74,8 @@ describe("a board's card", () => {
       properties: [buildPropertySummary({ property_id: 12, name: "Effort", value: "large" })],
     });
     server.use(
-      communityHttp.get("/property-definitions/", () =>
-        HttpResponse.json([buildPropertyDefinition({ id: 12, name: "Effort" })])
+      communityHttp.get("/property-definitions", () =>
+        HttpResponse.json({ items: [buildPropertyDefinition({ id: 12, name: "Effort" })] })
       )
     );
     board();
@@ -85,7 +85,7 @@ describe("a board's card", () => {
 
   it("shows the shipped card for a board laid out with none", async () => {
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -110,7 +110,7 @@ describe("a board's card", () => {
   it("shows only what the board's card names", async () => {
     seedTask({ description_excerpt: "Start from the coast…", has_description: true });
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -196,7 +196,7 @@ describe("a grouped board", () => {
 
   it("starts in its layout's bands, one for every priority, holding a task or not", async () => {
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -225,7 +225,7 @@ describe("a grouped board", () => {
 
   it("folds a band and opens it again", async () => {
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -263,7 +263,7 @@ describe("a limited column", () => {
   it("counts its open tasks against its limit, whatever the board shows", async () => {
     const [todo] = STATUSES;
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -279,7 +279,9 @@ describe("a limited column", () => {
         )
       ),
       communityHttp.get("/tasks/column-limits", () =>
-        HttpResponse.json([{ project_id: todo.project_id, status_id: todo.id, limit: 3, count: 3 }])
+        HttpResponse.json({
+          items: [{ project_id: todo.project_id, status_id: todo.id, limit: 3, count: 3 }],
+        })
       )
     );
     board();

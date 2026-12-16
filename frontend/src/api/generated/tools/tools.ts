@@ -22,9 +22,9 @@ import type {
 
 import type {
   GetToolCountsParams,
+  ItemListTagSummary,
   Problem,
   TagSetRequest,
-  TagSummary,
   ToolCommentSettings,
   ToolCountsByInitiativeResponse,
   ToolCountsResponse,
@@ -449,7 +449,7 @@ export const setToolTags = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TagSummary[]>(
+  return apiMutator<ItemListTagSummary>(
     {
       url: `/api/v1/c/${communityId}/tools/${tool}/${toolId}/tags`,
       method: "PUT",

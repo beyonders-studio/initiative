@@ -73,7 +73,7 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
         headers=outsider.headers,
     )
     asked = await client.post(
-        outsider.g("/share-requests/"),
+        outsider.g("/share-requests"),
         json={"resource_type": "file", "resource_id": file_id},
         headers=outsider.headers,
     )
@@ -101,13 +101,13 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
     }
 
     asked = await client.post(
-        reader.g("/share-requests/"),
+        reader.g("/share-requests"),
         json={"resource_type": "file", "resource_id": file_id, "message": "For May"},
         headers=reader.headers,
     )
     assert asked.status_code == 201 and asked.json()["count"] == 1
     again = await client.post(
-        reader.g("/share-requests/"),
+        reader.g("/share-requests"),
         json={"resource_type": "file", "resource_id": file_id},
         headers=reader.headers,
     )
@@ -117,10 +117,10 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
     )
 
     waiting = await client.get(
-        owner.g(f"/share-requests/?batch_id={asked.json()['batch_id']}"),
+        owner.g(f"/share-requests?batch_id={asked.json()['batch_id']}"),
         headers=owner.headers,
     )
-    (request,) = waiting.json()
+    (request,) = waiting.json()["items"]
     assert (request["resource_name"], request["message"], request["level"]) == (
         "Budget",
         "For May",
@@ -152,16 +152,16 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
     declined = await create_file(session, owner.initiative, owner.user)
     declined_id = declined.id
     asked = await client.post(
-        reader.g("/share-requests/"),
+        reader.g("/share-requests"),
         json={"resource_type": "file", "resource_id": declined_id},
         headers=reader.headers,
     )
     (request,) = (
         await client.get(
-            owner.g(f"/share-requests/?batch_id={asked.json()['batch_id']}"),
+            owner.g(f"/share-requests?batch_id={asked.json()['batch_id']}"),
             headers=owner.headers,
         )
-    ).json()
+    ).json()["items"]
     await client.post(
         owner.g("/share-requests/answer"),
         json={"ids": [request["id"]], "approve": False},
@@ -194,7 +194,7 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
         await _told(session, owner.user.id, NotificationType.share_requested)
     )
     asked = await client.post(
-        reader.g("/share-requests/"),
+        reader.g("/share-requests"),
         json={
             "resource_type": "file",
             "collection_id": collection_id,
@@ -217,7 +217,7 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
     edited = await create_file(session, owner.initiative, owner.user, name="Plan")
     edited_id = edited.id
     await client.post(
-        reader.g("/share-requests/"),
+        reader.g("/share-requests"),
         json={"resource_type": "file", "resource_id": edited_id, "level": "write"},
         headers=reader.headers,
     )
@@ -274,7 +274,7 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
 
     left = await create_file(session, owner.initiative, owner.user)
     asked = await client.post(
-        reader.g("/share-requests/"),
+        reader.g("/share-requests"),
         json={"resource_type": "file", "resource_id": left.id},
         headers=reader.headers,
     )
@@ -286,9 +286,9 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
     assert removed.status_code == 204
     assert (
         await client.get(
-            owner.g(f"/share-requests/?batch_id={batch}"), headers=owner.headers
+            owner.g(f"/share-requests?batch_id={batch}"), headers=owner.headers
         )
-    ).json() == []
+    ).json()["items"] == []
 
 
 async def test_an_item_guest_asks_to_edit_and_a_share_with_everyone_reaches_them(
@@ -308,23 +308,23 @@ async def test_an_item_guest_asks_to_edit_and_a_share_with_everyone_reaches_them
     # Nothing beyond what was given is known to them.
     assert (
         await client.post(
-            owner.g("/share-requests/"),
+            owner.g("/share-requests"),
             json={"resource_type": "file", "resource_id": other_id},
             headers=headers,
         )
     ).status_code == 404
     asked = await client.post(
-        owner.g("/share-requests/"),
+        owner.g("/share-requests"),
         json={"resource_type": "file", "resource_id": given_id, "level": "write"},
         headers=headers,
     )
     assert asked.status_code == 201
     (request,) = (
         await client.get(
-            owner.g(f"/share-requests/?batch_id={asked.json()['batch_id']}"),
+            owner.g(f"/share-requests?batch_id={asked.json()['batch_id']}"),
             headers=owner.headers,
         )
-    ).json()
+    ).json()["items"]
     assert request["guest_until"] is not None
 
     await client.post(

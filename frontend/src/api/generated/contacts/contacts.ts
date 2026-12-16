@@ -66,13 +66,13 @@ export const listContacts = (
   signal?: AbortSignal
 ) => {
   return apiMutator<ContactListResponse>(
-    { url: `/api/v1/c/${communityId}/contacts/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/contacts`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListContactsQueryKey = (communityId: number, params?: ListContactsParams) => {
-  return [`/api/v1/c/${communityId}/contacts/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/contacts`, ...(params ? [params] : [])] as const;
 };
 
 export const getListContactsQueryOptions = <
@@ -205,7 +205,7 @@ export const createContact = (
 ) => {
   return apiMutator<ContactRead>(
     {
-      url: `/api/v1/c/${communityId}/contacts/`,
+      url: `/api/v1/c/${communityId}/contacts`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: contactCreate,

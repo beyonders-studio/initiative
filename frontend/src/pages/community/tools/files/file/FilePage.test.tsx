@@ -103,7 +103,7 @@ beforeEach(() => {
       return HttpResponse.json(stored);
     }),
     communityHttp.put("/personal-items/view/:kind/:id", () => HttpResponse.json({})),
-    communityHttp.get("/relationships/", () => HttpResponse.json([])),
+    communityHttp.get("/relationships", () => HttpResponse.json({ items: [] })),
     communityHttp.get("/properties/definitions", () => HttpResponse.json([]))
   );
 });

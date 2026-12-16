@@ -2,11 +2,7 @@ import { Download } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  ListAllUsersSortBy,
-  type OperatorUserRead,
-  type UserRole,
-} from "@/api/generated/initiativeAPI.schemas";
+import type { OperatorUserRead, UserRole } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { UserHandle } from "@/components/user/UserHandle";
 import { useAuth } from "@/hooks/useAuth";
@@ -30,7 +26,7 @@ import { sheetOffersSomething, UserOperatorSettingsSheet } from "./UserOperatorS
 /** The columns the server sorts the roster by. Status sorts by how much of the
  *  app is left to an account, which brings the ones needing attention together
  *  at one end. */
-const SORT_FIELDS = Object.values(ListAllUsersSortBy);
+const SORT_FIELDS = ["id", "username", "status"];
 
 export const UsersPage = () => {
   const { t } = useTranslation(["settings", "common"]);

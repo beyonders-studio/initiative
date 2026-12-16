@@ -114,7 +114,7 @@ async def test_reads_the_comments_on_what_it_can_read(
     assert without_parent.status_code == 404, without_parent.text
 
     posted = await client.post(
-        guild_url(guild_id, "/comments/"),
+        guild_url(guild_id, "/comments"),
         headers=headers,
         json={"subject_type": "file", "subject_id": in_a.id, "content": "Hello"},
     )
@@ -140,7 +140,7 @@ async def test_posts_as_itself_and_the_notices_name_the_plugin(
     guild_id = installed.guild.id
 
     posted = await client.post(
-        guild_url(guild_id, "/comments/"),
+        guild_url(guild_id, "/comments"),
         headers=headers,
         json={
             "subject_type": "file",
@@ -182,7 +182,7 @@ async def test_posts_as_itself_and_the_notices_name_the_plugin(
     ]
 
     elsewhere = await client.post(
-        guild_url(guild_id, "/comments/"),
+        guild_url(guild_id, "/comments"),
         headers=headers,
         json={"subject_type": "file", "subject_id": in_b.id, "content": "Not here"},
     )
@@ -208,14 +208,14 @@ async def test_lists_makes_and_applies_tags_under_the_scopes_it_holds(
         session, acting_user, role_session, granted=["tags:read", *full]
     )
     guild_id = installed.guild.id
-    url = guild_url(guild_id, "/tags/")
+    url = guild_url(guild_id, "/tags")
     await create_tag(session, installed.guild, name="alpha")
     await create_tag(session, installed.guild, name="beta")
 
     listed = await client.get(url, headers=install_headers(installed, ["tags:read"]))
     assert listed.status_code == 200, listed.text
-    assert [t["name"] for t in listed.json()] == ["alpha", "beta"]
-    assert all(isinstance(t["community_id"], str) for t in listed.json())
+    assert [t["name"] for t in listed.json()["items"]] == ["alpha", "beta"]
+    assert all(isinstance(t["community_id"], str) for t in listed.json()["items"])
     assert_names_nobody(listed.text, [installed.seat.user.id, guild_id])
 
     body = {"name": "v1.2.0", "color": "#2563eb"}
@@ -265,7 +265,7 @@ async def test_lists_makes_and_applies_tags_under_the_scopes_it_holds(
     assert elsewhere.status_code == 404, elsewhere.text
 
     created = await client.post(
-        guild_url(guild_id, "/files/"),
+        guild_url(guild_id, "/files"),
         headers=install_headers(installed, full),
         json={"name": "Its own", "initiative_id": installed.placed.id},
     )
@@ -306,19 +306,19 @@ async def test_links_two_items_under_the_scopes_it_holds(
     guild_id = installed.guild.id
     writing = install_headers(installed, full)
     doc = await client.post(
-        guild_url(guild_id, "/files/"),
+        guild_url(guild_id, "/files"),
         headers=writing,
         json={"name": "Its doc", "initiative_id": installed.placed.id},
     )
     assert doc.status_code == 201, doc.text
     project = await client.post(
-        guild_url(guild_id, "/projects/"),
+        guild_url(guild_id, "/projects"),
         headers=writing,
         json={"name": "Its work", "initiative_id": installed.placed.id},
     )
     assert project.status_code == 201, project.text
     task = await client.post(
-        guild_url(guild_id, "/tasks/"),
+        guild_url(guild_id, "/tasks"),
         headers=writing,
         json={"project_id": project.json()["id"], "title": "Its task"},
     )
@@ -327,7 +327,7 @@ async def test_links_two_items_under_the_scopes_it_holds(
 
     def link(scopes, target, relationship_type="attached"):
         return client.post(
-            guild_url(guild_id, "/relationships/"),
+            guild_url(guild_id, "/relationships"),
             headers=install_headers(installed, scopes),
             json={
                 "source": {"type": "file", "id": doc_id},
@@ -397,9 +397,9 @@ async def test_reads_the_initiatives_it_is_placed_in_and_their_properties(
     guild_id = installed.guild.id
     seat_id = installed.seat.user.id
 
-    listed = await client.get(guild_url(guild_id, "/initiatives/"), headers=headers)
+    listed = await client.get(guild_url(guild_id, "/initiatives"), headers=headers)
     assert listed.status_code == 200, listed.text
-    [only] = listed.json()
+    [only] = listed.json()["items"]
     assert only["id"] == installed.placed.id
     assert isinstance(only["community_id"], str)
     # Neither the list nor one initiative's read names a roster.
@@ -422,7 +422,7 @@ async def test_reads_the_initiatives_it_is_placed_in_and_their_properties(
     )
     assert other.status_code == 404, other.text
     whole_guild = await client.get(
-        guild_url(guild_id, "/initiatives/?scope=community"), headers=headers
+        guild_url(guild_id, "/initiatives?scope=community"), headers=headers
     )
     assert whole_guild.status_code == 403, whole_guild.text
 
@@ -441,7 +441,7 @@ async def test_reads_the_initiatives_it_is_placed_in_and_their_properties(
     assert_names_nobody(roster.text, [seat_id, guild_id])
 
     unscoped = await client.get(
-        guild_url(guild_id, "/initiatives/"),
+        guild_url(guild_id, "/initiatives"),
         headers=install_headers(installed, ["comments:read"]),
     )
     assert unscoped.status_code == 403, unscoped.text
@@ -449,15 +449,15 @@ async def test_reads_the_initiatives_it_is_placed_in_and_their_properties(
 
     properties = install_headers(installed, ["properties:read"])
     defined = await client.get(
-        guild_url(guild_id, "/property-definitions/"), headers=properties
+        guild_url(guild_id, "/property-definitions"), headers=properties
     )
     assert defined.status_code == 200, defined.text
-    assert [d["name"] for d in defined.json()] == ["Estimate"]
+    assert [d["name"] for d in defined.json()["items"]] == ["Estimate"]
     narrowed = await client.get(
         guild_url(
-            guild_id, f"/property-definitions/?initiative_id={installed.unplaced.id}"
+            guild_id, f"/property-definitions?initiative_id={installed.unplaced.id}"
         ),
         headers=properties,
     )
     assert narrowed.status_code == 200, narrowed.text
-    assert narrowed.json() == []
+    assert narrowed.json()["items"] == []

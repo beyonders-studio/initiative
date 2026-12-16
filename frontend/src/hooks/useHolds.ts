@@ -14,7 +14,9 @@ import type {
   HoldCreate,
   HoldPlaced,
   HoldRelease,
+  ItemListContentHoldRead,
 } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { queryClient } from "@/lib/queryClient";
 import type { MutationOpts } from "@/types/mutation";
@@ -44,7 +46,7 @@ export const usePlaceHold = (communityId: number, options?: MutationOpts<HoldPla
 export const useCaseHolds = (
   communityId: number | null | undefined,
   caseTaskId: number,
-  options?: QueryOpts<ContentHoldRead[]>
+  options?: QueryOpts<ItemListContentHoldRead>
 ) => {
   const params = { case_task_id: caseTaskId };
   return useListHolds(communityId ?? 0, params, {
@@ -54,6 +56,7 @@ export const useCaseHolds = (
       // the usual answer, not a failure.
       retry: false,
       ...options,
+      select: itemsOf,
     },
   });
 };

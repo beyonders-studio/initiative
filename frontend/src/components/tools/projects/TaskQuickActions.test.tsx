@@ -39,7 +39,7 @@ const seed = (task: Partial<TaskListRead>) => {
     ...task,
   });
   server.use(
-    communityHttp.get("/tasks/", () => HttpResponse.json(buildTaskListResponse([seeded]))),
+    communityHttp.get("/tasks", () => HttpResponse.json(buildTaskListResponse([seeded]))),
     communityHttp.patch("/tasks/:taskId", async ({ request }) => {
       const { tz: _tz, ...body } = (await request.json()) as Record<string, unknown>;
       patches.push(body);
@@ -50,7 +50,7 @@ const seed = (task: Partial<TaskListRead>) => {
 
 /** The section inside the app's scroller, which its table measures against. */
 const project = ({ layout, canEdit = true }: { layout: "table" | "board"; canEdit?: boolean }) => {
-  server.use(communityHttp.get("/layouts/", () => HttpResponse.json(buildToolLayoutSet())));
+  server.use(communityHttp.get("/layouts", () => HttpResponse.json(buildToolLayoutSet())));
   return renderPage(
     () => (
       <main data-app-scroll="">

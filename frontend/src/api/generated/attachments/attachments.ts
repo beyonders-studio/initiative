@@ -37,7 +37,7 @@ export const uploadAttachment = (
   const formData = toFormData(bodyUploadAttachment);
   return apiMutator<AttachmentUploadResponse>(
     {
-      url: `/api/v1/c/${communityId}/attachments/`,
+      url: `/api/v1/c/${communityId}/attachments`,
       method: "POST",
       headers: { "Content-Type": "multipart/form-data" },
       data: formData,

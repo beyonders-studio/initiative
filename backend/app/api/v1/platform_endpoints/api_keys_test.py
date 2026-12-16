@@ -242,18 +242,14 @@ async def test_guild_bound_key_is_pinned_to_its_guild(
     }
     key_headers = {"Authorization": f"Bearer {create.json()['secret']}"}
 
-    own = await client.get(f"/api/v1/c/{guild_a.id}/initiatives/", headers=key_headers)
+    own = await client.get(f"/api/v1/c/{guild_a.id}/initiatives", headers=key_headers)
     assert own.status_code == 200
-    other = await client.get(
-        f"/api/v1/c/{guild_b.id}/initiatives/", headers=key_headers
-    )
+    other = await client.get(f"/api/v1/c/{guild_b.id}/initiatives", headers=key_headers)
     assert other.status_code == 403
     assert other.json()["code"] == "COMMUNITY_ACCESS_DENIED"
     # The same user's session JWT reaches guild B — so the block was the key
     # pin, not a membership problem.
-    jwt_other = await client.get(
-        f"/api/v1/c/{guild_b.id}/initiatives/", headers=headers
-    )
+    jwt_other = await client.get(f"/api/v1/c/{guild_b.id}/initiatives", headers=headers)
     assert jwt_other.status_code == 200
 
     for community_id in (stranger_guild.id, 999999):
@@ -347,7 +343,7 @@ async def test_a_phone_keeps_one_key_for_its_widgets_while_it_is_signed_in(
     assert [(row.install_id, row.read_only) for row in rows] == [(install, True)]
 
     assert (await client.get("/api/v1/me/api-keys", headers=phone)).json()["keys"] == []
-    listed = (await client.get("/api/v1/auth/sessions", headers=phone)).json()
+    listed = (await client.get("/api/v1/auth/sessions", headers=phone)).json()["items"]
     devices = [row for row in listed if row["device"]]
     assert [row["widgets"] for row in listed] == [row["device"] for row in listed]
     assert len(devices) == 1

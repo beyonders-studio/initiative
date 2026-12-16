@@ -13,7 +13,7 @@ async def _lines(client, actor, entity_id: int | None = None) -> list[dict]:
     """The recipient's sent lines, as their bell reads them; those about
     ``entity_id`` when one is given."""
     await drain_notices()
-    response = await client.get("/api/v1/notifications/", headers=actor.headers)
+    response = await client.get("/api/v1/notifications", headers=actor.headers)
     assert response.status_code == 200, response.text
     return [
         n
@@ -52,7 +52,7 @@ async def test_who_is_sent_a_file_and_what_their_line_names(
     file_id = file.id
     await create_resource_grant(session, file, user=member.user)
     sent = await client.post(
-        owner.g("/sends/"),
+        owner.g("/sends"),
         json={
             "kind": "file",
             "entity_id": file_id,
@@ -68,7 +68,7 @@ async def test_who_is_sent_a_file_and_what_their_line_names(
     assert line["data"]["entity_name"] == "Budget"
 
     sent = await client.post(
-        member.g("/sends/"),
+        member.g("/sends"),
         json={
             "kind": "file",
             "entity_id": file_id,
@@ -83,7 +83,7 @@ async def test_who_is_sent_a_file_and_what_their_line_names(
     unopened = await create_file(session, owner.initiative, owner.user, name="Budget")
     unopened_id = unopened.id
     sent = await client.post(
-        owner.g("/sends/"),
+        owner.g("/sends"),
         json={"kind": "file", "entity_id": unopened_id, "user_ids": [member.user.id]},
         headers=owner.headers,
     )
@@ -99,12 +99,12 @@ async def test_who_is_sent_a_file_and_what_their_line_names(
     asked_for = await create_file(session, owner.initiative, owner.user, name="Budget")
     asked_id = asked_for.id
     await client.post(
-        member.g("/share-requests/"),
+        member.g("/share-requests"),
         json={"resource_type": "file", "resource_id": asked_id},
         headers=member.headers,
     )
     sent = await client.post(
-        owner.g("/sends/"),
+        owner.g("/sends"),
         json={
             "kind": "file",
             "entity_id": asked_id,
@@ -141,7 +141,7 @@ async def test_who_is_sent_a_file_and_what_their_line_names(
     ).all()
 
     sent = await client.post(
-        owner.g("/sends/"),
+        owner.g("/sends"),
         json={
             "kind": "file",
             "entity_id": file_id,

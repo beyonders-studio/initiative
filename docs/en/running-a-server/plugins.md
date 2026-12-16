@@ -167,7 +167,7 @@ By default each community connects its own account for a plug-in (its own GitHub
 
     ```bash
     # List the publishers this server knows, with their ids
-    curl https://initiative.example.com/api/v1/plugin-publishers/ \
+    curl https://initiative.example.com/api/v1/plugin-publishers \
       -H "Authorization: Bearer $TOKEN"
 
     # Switch publisher 3 off: every plug-in under its prefix stops being live

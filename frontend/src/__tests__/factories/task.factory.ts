@@ -114,7 +114,6 @@ export function buildTaskListResponse(
       page_size: 50,
       has_next: false,
       has_prev: false,
-      sorting: null,
     };
   }
   return {
@@ -124,7 +123,6 @@ export function buildTaskListResponse(
     page_size: 50,
     has_next: false,
     has_prev: false,
-    sorting: null,
     ...itemsOrOverrides,
   };
 }

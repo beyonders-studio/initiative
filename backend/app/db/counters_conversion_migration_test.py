@@ -418,7 +418,7 @@ async def test_a_converted_community_needs_no_listing(
     assert page.json()["listing"] is None
     assert page.json()["update_version"] is None
     made = await client.post(
-        admin.g(f"/plugin-tools/{GROUP}/"),
+        admin.g(f"/plugin-tools/{GROUP}"),
         headers=admin.headers,
         json={"initiative_id": admin.initiative.id, "name": "After"},
     )

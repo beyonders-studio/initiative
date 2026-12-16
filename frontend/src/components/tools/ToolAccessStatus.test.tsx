@@ -62,7 +62,7 @@ describe("ToolAccessStatus — something the reader may ask for", () => {
       communityHttp.get("/share-requests/standing", () =>
         HttpResponse.json(buildShareStanding({ resource_type: "project", resource_id: 4 }))
       ),
-      communityHttp.post("/share-requests/", async ({ request }) => {
+      communityHttp.post("/share-requests", async ({ request }) => {
         body = await request.json();
         return HttpResponse.json({ batch_id: "b", count: 1 }, { status: 201 });
       })

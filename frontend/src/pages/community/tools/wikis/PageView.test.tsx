@@ -84,7 +84,7 @@ beforeEach(() => {
     communityHttp.get("/wiki-pages/:pageId", ({ params }) =>
       HttpResponse.json(pages[params.pageId as string])
     ),
-    communityHttp.get("/relationships/", () => HttpResponse.json([])),
+    communityHttp.get("/relationships", () => HttpResponse.json({ items: [] })),
     communityHttp.get("/personal-items/wiki_page/:pageId", ({ params }) =>
       HttpResponse.json({ ...emptyItemState("wiki_page", Number(params.pageId)), mode: leftIn })
     ),

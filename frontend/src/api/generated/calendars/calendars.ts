@@ -69,13 +69,13 @@ export const listCalendars = (
   signal?: AbortSignal
 ) => {
   return apiMutator<CalendarListResponse>(
-    { url: `/api/v1/c/${communityId}/calendars/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/calendars`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListCalendarsQueryKey = (communityId: number, params?: ListCalendarsParams) => {
-  return [`/api/v1/c/${communityId}/calendars/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/calendars`, ...(params ? [params] : [])] as const;
 };
 
 export const getListCalendarsQueryOptions = <
@@ -210,7 +210,7 @@ export const createCalendar = (
 ) => {
   return apiMutator<CalendarRead>(
     {
-      url: `/api/v1/c/${communityId}/calendars/`,
+      url: `/api/v1/c/${communityId}/calendars`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: calendarCreate,

@@ -187,7 +187,7 @@ async def _tell_decided(
         await grant_cases.activate(case)
 
 
-@router.post("/", response_model=AccessGrantRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=AccessGrantRead, status_code=status.HTTP_201_CREATED)
 async def create_access_request(
     payload: AccessGrantCreate,
     session: SystemSessionDep,
@@ -402,7 +402,7 @@ async def break_glass_access(
     return read
 
 
-@router.get("/", response_model=AccessGrantListResponse)
+@router.get("", response_model=AccessGrantListResponse)
 async def list_access_grants(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],

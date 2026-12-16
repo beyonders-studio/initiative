@@ -39,6 +39,7 @@ from app.models.tenant.calendar_event import (
     CalendarEventAttendee,
     RSVPStatus,
 )
+from app.schemas.query import ItemList
 from app.schemas.recurrence import OccurrenceScope
 from app.schemas.tenant.calendar_event import (
     CalendarEventCreate,
@@ -300,7 +301,7 @@ async def read_calendar_event(
     )
 
 
-@router.get("/", response_model=list[CalendarEventSummary])
+@router.get("", response_model=ItemList[CalendarEventSummary])
 async def list_calendar_events(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -309,7 +310,7 @@ async def list_calendar_events(
     initiative_id: int | None = Query(default=None),
     calendar_ids: list[int] | None = Query(default=None),
     tz: str | None = Query(default=None),
-) -> list[CalendarEventSummary]:
+) -> ItemList[CalendarEventSummary]:
     """The events starting in the window, by start: a repeating one once for
     each of its occurrences there, ``original_start`` naming it, and one
     moved on its own at its new time. The calendar's entries list draws the
@@ -328,25 +329,27 @@ async def list_calendar_events(
         start_before=window.start_before,
         tz=tz,
     )
-    return events_service.occurrences(
-        [
-            serialize_calendar_event_summary(
-                event,
-                user_id=current_user.id if current_user is not None else None,
-                context=guild_context,
-            )
-            for event in events
-        ],
-        window.start_after,
-        window.start_before,
-        tz,
-        await occurrences_service.changed_starts(
-            session, [event.id for event in events if event.recurrence]
-        ),
+    return ItemList(
+        items=events_service.occurrences(
+            [
+                serialize_calendar_event_summary(
+                    event,
+                    user_id=current_user.id if current_user is not None else None,
+                    context=guild_context,
+                )
+                for event in events
+            ],
+            window.start_after,
+            window.start_before,
+            tz,
+            await occurrences_service.changed_starts(
+                session, [event.id for event in events if event.recurrence]
+            ),
+        )
     )
 
 
-@router.post("/", response_model=CalendarEventRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CalendarEventRead, status_code=status.HTTP_201_CREATED)
 async def create_calendar_event(
     event_in: CalendarEventCreate,
     session: ActorSessionDep,

@@ -1,6 +1,6 @@
 import type {
-  PlacementCommunityRead,
-  PlacementInitiativeRead,
+  ItemListPlacementCommunityRead,
+  ItemListPlacementInitiativeRead,
   ProviderPlacementRuleCreate,
   ProviderPlacementRuleUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -18,6 +18,7 @@ import {
   agreeCommunityNarrowing,
   getReadCommunityNarrowingsQueryKey,
 } from "@/api/generated/settings/settings";
+import { itemsOf } from "@/api/items";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { queryClient } from "@/lib/queryClient";
 import type { QueryOpts } from "@/types/query";
@@ -26,10 +27,10 @@ import type { QueryOpts } from "@/types/query";
 export const usePlacementCommunities = (
   providerId: number,
   query: string,
-  options?: QueryOpts<PlacementCommunityRead[]>
+  options?: QueryOpts<ItemListPlacementCommunityRead>
 ) => {
   const params = { provider_id: providerId, search: query.trim() || undefined };
-  return useListPlacementCommunities(params, { query: options });
+  return useListPlacementCommunities(params, { query: { ...options, select: itemsOf } });
 };
 
 /** The initiatives, and their roles, a rule naming this community may place
@@ -37,7 +38,7 @@ export const usePlacementCommunities = (
 export const usePlacementTargets = (
   providerId: number,
   communityId: number | null,
-  options?: QueryOpts<PlacementInitiativeRead[]>
+  options?: QueryOpts<ItemListPlacementInitiativeRead>
 ) => {
   return useListPlacementTargets(providerId, communityId ?? 0, {
     query: {
@@ -46,6 +47,7 @@ export const usePlacementTargets = (
       // again would not change that.
       retry: false,
       ...options,
+      select: itemsOf,
     },
   });
 };

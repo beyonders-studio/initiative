@@ -109,7 +109,7 @@ async def test_subscribers_hear_of_what_others_change(
     # A comment joins the line it is told on: the assignee's one line for the
     # task, beside its changes.
     commented = await client.post(
-        a.g("/comments/"),
+        a.g("/comments"),
         headers=a.headers,
         json={"subject_type": "task", "subject_id": task_id, "content": "Ok"},
     )

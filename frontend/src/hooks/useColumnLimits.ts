@@ -10,6 +10,7 @@ import {
 } from "@/api/generated/initiativeAPI.schemas";
 import { getListTaskStatusesQueryOptions } from "@/api/generated/task-statuses/task-statuses";
 import { getListColumnLimitsQueryOptions, useListColumnLimits } from "@/api/generated/tasks/tasks";
+import { itemsOf } from "@/api/items";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useInstanceLayouts } from "@/hooks/useToolLayouts";
 import { listLayouts } from "@/ui/layouts/layoutSet";
@@ -74,7 +75,7 @@ export const useColumnLimits = (projectId: number | null): ColumnLimits => {
   const fills = useListColumnLimits(
     communityId,
     { project_id: [projectId ?? 0] },
-    { query: { enabled: projectId !== null && limited } }
+    { query: { enabled: projectId !== null && limited, select: itemsOf } }
   ).data;
   return useMemo(() => (limited ? columnLimitsOf(fills) : NO_COLUMN_LIMITS), [limited, fills]);
 };
@@ -119,7 +120,8 @@ const landingStatus = (statuses: readonly TaskStatusRead[], category: TaskStatus
 /** Ids repeat across communities, so one is named with its community. */
 const scoped = (communityId: number | null | undefined, id: number) => `${communityId}:${id}`;
 
-const dataOf = <T>(results: { data: T | undefined }[]) => results.map((result) => result.data);
+const rowsOf = <T>(results: { data: { items: T[] } | undefined }[]) =>
+  results.map((result) => result.data?.items);
 
 /**
  * How full the board columns of `tasks`' projects are: one ask per
@@ -146,7 +148,7 @@ export const useTaskColumnLimits = (tasks: readonly TaskListRead[]): TaskColumnL
     queries: asks.map(({ communityId, projectIds }) =>
       getListColumnLimitsQueryOptions(communityId, { project_id: projectIds })
     ),
-    combine: dataOf,
+    combine: rowsOf,
   });
   const limited = useMemo(() => {
     const held = new Map<string, ColumnFillRead & { communityId: number }>();
@@ -167,7 +169,7 @@ export const useTaskColumnLimits = (tasks: readonly TaskListRead[]): TaskColumnL
     queries: limited.projects.map(({ communityId, projectId }) =>
       getListTaskStatusesQueryOptions(communityId, projectId)
     ),
-    combine: dataOf,
+    combine: rowsOf,
   });
   return useMemo(() => {
     const statusesOf = new Map(

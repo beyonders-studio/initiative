@@ -18,6 +18,7 @@ import {
   removeRelationship as removeRelationshipRequest,
   replaceRelationshipSlice,
 } from "@/api/generated/relationships/relationships";
+import { itemsOf } from "@/api/items";
 import type { EndpointKind } from "@/lib/relationships";
 
 /** A thing, as a reference names it: `task:12`. */
@@ -69,7 +70,7 @@ export const setRelated = (
     entity: ref(entity),
     relationship_type: relationshipType,
     other_type: otherType,
-  });
+  }).then(itemsOf);
 
 /** Remove a link by its own id. */
 export const removeRelationship = (communityId: number, relationshipId: number): Promise<void> =>

@@ -4,12 +4,13 @@ import type { SortingState } from "@tanstack/react-table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ListMyTasksParams, SortField } from "@/api/generated/initiativeAPI.schemas";
+import type { ListMyTasksParams } from "@/api/generated/initiativeAPI.schemas";
 import { getListMyTasksQueryOptions, useListMyTasks } from "@/api/generated/tasks/tasks";
 import { useTaskColumnLimits } from "@/hooks/useColumnLimits";
 import { useCommunities } from "@/hooks/useCommunities";
 import { deviceJSON, LIST, type ListViewSpec, useListView, viewKey } from "@/hooks/useListView";
 import { useMyTaskStatusChanges } from "@/hooks/useMyTaskStatusChanges";
+import { sortParam } from "@/lib/filters/listParams";
 import {
   EMPTY_TASK_FILTERS,
   type StoredTaskFilters,
@@ -20,6 +21,7 @@ import {
   taskSpecConditions,
   taskTableSorting,
 } from "@/lib/filters/taskFilters";
+import type { SortField } from "@/ui/layouts/layoutSet";
 import { browserTimezone } from "@/ui/lib/timezones";
 
 const SORT_DEFAULTS: SortField[] = [
@@ -197,7 +199,7 @@ export function useGlobalTasksTable(own?: OwnTaskFilters) {
       conditions: conditions.length > 0 ? conditions : undefined,
       page,
       page_size: pageSize,
-      sorting: sorting.length > 0 ? sorting : undefined,
+      sort: sortParam(sorting),
       tz: userTimezone,
     };
   }, [filters, page, pageSize, sorting, userTimezone]);

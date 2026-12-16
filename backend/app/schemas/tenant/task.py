@@ -365,7 +365,6 @@ class ColumnFillRead(SanitizedBaseModel):
 
 class TaskListResponse(PageMeta):
     items: list[TaskListRead]
-    sorting: str | None = None
 
 
 class TaskReorderItem(SanitizedBaseModel):

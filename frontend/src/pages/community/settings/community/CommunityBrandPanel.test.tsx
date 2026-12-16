@@ -20,8 +20,8 @@ const serve = (brandingEnabled: boolean) => {
     http.get("*/api/v1/communities/:communityId/entitlements", () =>
       HttpResponse.json({ community_id: 1, branding_enabled: brandingEnabled })
     ),
-    http.get("*/api/v1/c/:communityId/brand/", () => HttpResponse.json(brand)),
-    http.put("*/api/v1/c/:communityId/brand/", async ({ request }) => {
+    http.get("*/api/v1/c/:communityId/brand", () => HttpResponse.json(brand)),
+    http.put("*/api/v1/c/:communityId/brand", async ({ request }) => {
       const body = await request.json();
       saved.push(body);
       return HttpResponse.json(body);

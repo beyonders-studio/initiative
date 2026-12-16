@@ -28,7 +28,7 @@ const ACTION = "Set as the landing initiative";
 function stubInitiatives(initiatives: InitiativeRead[]) {
   const patches: { id: string; body: unknown }[] = [];
   server.use(
-    communityHttp.get("/initiatives/", () => HttpResponse.json(initiatives)),
+    communityHttp.get("/initiatives", () => HttpResponse.json({ items: initiatives })),
     communityHttp.patch("/initiatives/:id", async ({ params, request }) => {
       patches.push({ id: String(params.id), body: await request.json() });
       return HttpResponse.json(

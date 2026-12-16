@@ -14,6 +14,7 @@ import { type UseQueryOptions, useMutation, useQueryClient } from "@tanstack/rea
 import { useParams, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef } from "react";
 
+import type { ItemListPersonalItemRead } from "@/api/generated/initiativeAPI.schemas";
 import {
   ItemMode,
   ListedMark,
@@ -39,6 +40,7 @@ import {
   useListPersonalItems,
   useReadPersonalItem,
 } from "@/api/generated/personal-items/personal-items";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation } from "@/hooks/useApiMutation";
@@ -53,8 +55,8 @@ const BOOKMARKS = { mark: ListedMark.bookmark };
  * The header's tabs: the tools the reader opened, across every community, as
  * many as they keep, newest first, with what draws each one's icon.
  */
-export const useRecents = (options?: QueryOpts<PersonalItemRead[]>) => {
-  return useListMyPersonalItems(TABS, { query: options });
+export const useRecents = (options?: QueryOpts<ItemListPersonalItemRead>) => {
+  return useListMyPersonalItems(TABS, { query: { ...options, select: itemsOf } });
 };
 
 const TAB_KINDS = new Set<string>(Object.values(Tool));
@@ -87,7 +89,7 @@ export const useRecordRecentView = (
       // read again only for a tab it does not have yet — whose name and icon
       // nothing here knows. Reopening one already there moves it to the front.
       const key = getListMyPersonalItemsQueryKey(TABS);
-      const held = client.getQueryData<PersonalItemRead[]>(key);
+      const held = client.getQueryData<ItemListPersonalItemRead>(key)?.items;
       const opened = held?.find(
         (item) =>
           item.community_id === communityId &&
@@ -100,12 +102,11 @@ export const useRecordRecentView = (
       }
       // Ordered by when each was viewed, as the server orders them, rather
       // than by which answer arrived last.
-      client.setQueryData(
-        key,
-        held
+      client.setQueryData<ItemListPersonalItemRead>(key, {
+        items: held
           .map((item) => (item === opened ? { ...opened, viewed_at: written.viewed_at } : item))
-          .sort((a, b) => Date.parse(b.viewed_at ?? "") - Date.parse(a.viewed_at ?? ""))
-      );
+          .sort((a, b) => Date.parse(b.viewed_at ?? "") - Date.parse(a.viewed_at ?? "")),
+      });
     },
   });
 };
@@ -215,18 +216,18 @@ export const useClearRecentViews = () =>
 /** The reader's bookmarks in one community (the active one unless named), newest first. */
 export const useCommunityBookmarks = (
   communityId?: number | null,
-  options?: QueryOpts<PersonalItemRead[]>
+  options?: QueryOpts<ItemListPersonalItemRead>
 ) => {
   const active = useActiveCommunityId();
   const id = communityId ?? active;
   return useListPersonalItems(id, BOOKMARKS, {
-    query: { ...options, enabled: Boolean(id) && (options?.enabled ?? true) },
+    query: { ...options, enabled: Boolean(id) && (options?.enabled ?? true), select: itemsOf },
   });
 };
 
 /** The reader's bookmarks in every community they are in, newest first. */
-export const useMyBookmarks = (options?: QueryOpts<PersonalItemRead[]>) =>
-  useListMyPersonalItems(BOOKMARKS, { query: options });
+export const useMyBookmarks = (options?: QueryOpts<ItemListPersonalItemRead>) =>
+  useListMyPersonalItems(BOOKMARKS, { query: { ...options, select: itemsOf } });
 
 /** Whether the reader bookmarked this tool, in its community (the active one
  *  unless named). */
@@ -291,10 +292,10 @@ export const useToggleBookmark = () => {
         original_filename: null,
       };
       for (const queryKey of keys) {
-        qc.setQueryData<PersonalItemRead[]>(queryKey, (prev) => {
+        qc.setQueryData<ItemListPersonalItemRead>(queryKey, (prev) => {
           if (!prev) return prev;
-          const rest = prev.filter((item) => !sameItem(item, tool, entityId, id));
-          return next ? [placeholder, ...rest] : rest;
+          const rest = prev.items.filter((item) => !sameItem(item, tool, entityId, id));
+          return { items: next ? [placeholder, ...rest] : rest };
         });
       }
       return { before };

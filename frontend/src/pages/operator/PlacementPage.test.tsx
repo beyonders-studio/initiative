@@ -19,7 +19,7 @@ import { queryClient } from "@/lib/queryClient";
 
 import { PlacementPage } from "./PlacementPage";
 
-const PLACEMENT_URL = "/api/v1/settings/placement/";
+const PLACEMENT_URL = "/api/v1/settings/placement";
 const REQUESTS_URL = "/api/v1/settings/placement/requests";
 
 const rule = (overrides: Partial<ProviderPlacementRuleRead> = {}): ProviderPlacementRuleRead => ({
@@ -46,7 +46,7 @@ let placement: ProviderPlacementResponse;
 const servePlacement = () => {
   server.use(
     http.get(PLACEMENT_URL, () => HttpResponse.json(placement)),
-    http.get(REQUESTS_URL, () => HttpResponse.json([]))
+    http.get(REQUESTS_URL, () => HttpResponse.json({ items: [] }))
   );
 };
 
@@ -187,7 +187,7 @@ describe("PlacementPage", () => {
     ];
     let sent: { agreed: boolean } | null = null;
     server.use(
-      http.get(REQUESTS_URL, () => HttpResponse.json(waiting)),
+      http.get(REQUESTS_URL, () => HttpResponse.json({ items: waiting })),
       http.put<PathParams, { agreed: boolean }>(
         "/api/v1/settings/communities/7/narrowings/41",
         async ({ request }) => {

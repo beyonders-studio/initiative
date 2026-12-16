@@ -704,7 +704,7 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
     """Inject shared query filter/sort schemas into OpenAPI components.
 
     These schemas (FilterCondition, FilterOp, FilterGroup, FilterLinked,
-    FilterNamedIn, SortField, SortDir) are defined in ``app.schemas.query``
+    FilterNamedIn) are defined in ``app.schemas.query``
     and used by list endpoints that accept a ``conditions`` JSON query
     parameter.  Injecting them here lets Orval auto-generate TypeScript types
     so the frontend never hand-defines them.
@@ -714,15 +714,12 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
         FilterGroup,
         FilterLinked,
         FilterNamedIn,
-        FilterOp,
-        SortDir,
-        SortField,
     )
 
     schemas = openapi_schema.setdefault("components", {}).setdefault("schemas", {})
 
     items = (FilterCondition, FilterGroup, FilterLinked, FilterNamedIn)
-    for model in (*items, SortField):
+    for model in items:
         full = model.model_json_schema(
             ref_template="#/components/schemas/{model}",
         )
@@ -737,43 +734,25 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
         for name, sub_schema in defs.items():
             schemas.setdefault(name, sub_schema)
 
-    # Enums as standalone schemas (may already be added via $defs above)
-    for enum_cls in (FilterOp, SortDir):
-        schemas.setdefault(
-            enum_cls.__name__,
-            {
-                "title": enum_cls.__name__,
-                "type": "string",
-                "enum": [e.value for e in enum_cls],
-            },
-        )
-
-    # The ``conditions`` and ``sorting`` query parameters each carry one
-    # JSON-encoded value. Publishing them under ``content: application/json``
-    # gives the decoded type, and tells a client to send the whole list as a
-    # single JSON string rather than as repeated keys.
-    sf_ref = {"$ref": "#/components/schemas/SortField"}
-    json_params = {
-        # An item is a leaf comparison, an AND/OR group, or a condition on
-        # another kind's items.
-        "conditions": {
-            "type": "array",
-            "items": {
-                "anyOf": [
-                    {"$ref": f"#/components/schemas/{model.__name__}"}
-                    for model in items
-                ]
-            },
+    # The ``conditions`` query parameter carries one JSON-encoded value.
+    # Publishing it under ``content: application/json`` gives the decoded type,
+    # and tells a client to send the whole list as a single JSON string rather
+    # than as repeated keys. An item is a leaf comparison, an AND/OR group, or
+    # a condition on another kind's items.
+    schema = {
+        "type": "array",
+        "items": {
+            "anyOf": [
+                {"$ref": f"#/components/schemas/{model.__name__}"} for model in items
+            ]
         },
-        "sorting": {"type": "array", "items": sf_ref},
     }
     for path_item in openapi_schema.get("paths", {}).values():
         for operation in path_item.values():
             if not isinstance(operation, dict):
                 continue
             for param in operation.get("parameters", []):
-                schema = json_params.get(param.get("name"))
-                if schema is None or param.get("in") != "query":
+                if (param.get("name"), param.get("in")) != ("conditions", "query"):
                     continue
                 param.pop("schema", None)
                 param["content"] = {"application/json": {"schema": schema}}
@@ -835,7 +814,7 @@ def custom_openapi() -> dict:
 # ``build_mcp_server(app)`` calls ``app.openapi()`` to derive its tools; if the
 # override isn't in place yet, FastAPI's default generator runs and caches a spec
 # without the ``_inject_query_schemas`` upgrades, which then leaks into the frontend
-# type generation (conditions/sorting collapse back to ``string``). The SPA catch-all
+# type generation (``conditions`` collapses back to ``string``). The SPA catch-all
 # registered later is ``include_in_schema=False``, so the spec is already complete here.
 app.openapi = custom_openapi
 

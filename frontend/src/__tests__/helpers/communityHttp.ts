@@ -8,7 +8,7 @@ import { http } from "msw";
  * RESOURCE-RELATIVE path here and the `/api/v1/c/:communityId` base is applied in
  * one place. `:communityId` matches any community.
  *
- *   communityHttp.get("/tasks/", resolver)  ->  GET /api/v1/c/:communityId/tasks/
+ *   communityHttp.get("/tasks", resolver)  ->  GET /api/v1/c/:communityId/tasks/
  *
  * Non-community endpoints (/api/v1/me/*, /api/v1/me, /api/v1/auth/*, etc.)
  * keep using `http` directly.

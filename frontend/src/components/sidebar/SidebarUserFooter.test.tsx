@@ -121,7 +121,7 @@ describe("SidebarUserFooter", () => {
         sent = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(buildUser());
       }),
-      http.put("*/api/v1/me/notification-preferences", async ({ request }) => {
+      http.patch("*/api/v1/me/notification-preferences", async ({ request }) => {
         paused = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({});
       })

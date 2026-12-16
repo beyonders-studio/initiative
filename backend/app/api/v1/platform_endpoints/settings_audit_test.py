@@ -61,13 +61,13 @@ async def test_each_settings_change_is_recorded_once_and_never_copies_a_secret(
 
     # --- the settings singleton ---------------------------------------------
 
-    interface = await client.put(
+    interface = await client.patch(
         "/api/v1/settings/interface",
         headers=headers,
         json={"light_accent_color": "#123456", "dark_accent_color": "#abcdef"},
     )
     assert interface.status_code == 200, interface.text
-    community = await client.put(
+    community = await client.patch(
         "/api/v1/settings/community",
         headers=headers,
         json={"community_directory_enabled": True},
@@ -99,7 +99,7 @@ async def test_each_settings_change_is_recorded_once_and_never_copies_a_secret(
     assert hours["values"]["session_max_hours"] == {"from": None, "to": 72}
 
     # Writing the same colours again changed nothing, and records nothing.
-    unchanged = await client.put(
+    unchanged = await client.patch(
         "/api/v1/settings/interface",
         headers=headers,
         json={"light_accent_color": "#123456", "dark_accent_color": "#abcdef"},
@@ -107,7 +107,7 @@ async def test_each_settings_change_is_recorded_once_and_never_copies_a_secret(
     assert unchanged.status_code == 200, unchanged.text
     assert emitted(capfd, AuditEventType.PLATFORM_SETTINGS_CHANGED) == []
 
-    refused = await client.put(
+    refused = await client.patch(
         "/api/v1/settings/interface",
         headers=get_auth_headers(member),
         json={"light_accent_color": "#000000", "dark_accent_color": "#ffffff"},
@@ -115,14 +115,14 @@ async def test_each_settings_change_is_recorded_once_and_never_copies_a_secret(
     assert refused.status_code == 403
     assert emitted(capfd, AuditEventType.PLATFORM_SETTINGS_CHANGED) == []
 
-    first = await client.put(
+    first = await client.patch(
         "/api/v1/settings/email",
         headers=headers,
         json={**_EMAIL, "password": SMTP_PASSWORD},
     )
     assert first.status_code == 200, first.text
     # The same host again, with no password sent: nothing moves at all.
-    again = await client.put("/api/v1/settings/email", headers=headers, json=_EMAIL)
+    again = await client.patch("/api/v1/settings/email", headers=headers, json=_EMAIL)
     assert again.status_code == 200, again.text
 
     rows = emitted(capfd, AuditEventType.PLATFORM_SETTINGS_CHANGED)
@@ -137,7 +137,7 @@ async def test_each_settings_change_is_recorded_once_and_never_copies_a_secret(
     assert "smtp_host" not in detail["values"]
     assert SMTP_PASSWORD not in json.dumps(rows[0])
 
-    stored = await client.put(
+    stored = await client.patch(
         "/api/v1/settings/storage",
         headers=headers,
         json={

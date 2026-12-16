@@ -30,6 +30,7 @@ import type {
   TimelineResponse,
 } from "@/api/generated/initiativeAPI.schemas";
 import { ContentKind } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -63,6 +64,7 @@ export const useCollectionShapes = (enabled: boolean) => {
       queryKey: [...getListCollectionShapesQueryKey(communityId), i18n.language],
       staleTime: Number.POSITIVE_INFINITY,
       enabled,
+      select: itemsOf,
     },
   });
 };
@@ -140,7 +142,7 @@ export const collectionMetadataSaves = (collectionId: number) => {
       patch: () => Promise.reject(new Error("a file's collection metadata takes no patch")),
       properties: ContentKind.file,
       setProperties: (communityId, fileId, body) =>
-        setCollectionFileMetadata(communityId, collectionId, fileId, body),
+        setCollectionFileMetadata(communityId, collectionId, fileId, body).then(itemsOf),
       lists: () => q.allCollections(),
       itself: (fileId) => q.file(fileId),
     };

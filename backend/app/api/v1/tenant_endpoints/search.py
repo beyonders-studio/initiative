@@ -31,6 +31,7 @@ from app.db.plugin_rls import SEARCH_ENTRY_READ_SCOPE
 from app.db.search_index import entity_types
 from app.db.session import routed_tools
 from app.models.platform.user import User
+from app.schemas.query import ItemList
 from app.schemas.tenant.search import SearchResults, SearchSuggestion
 from app.services.tenant import search as search_service
 
@@ -70,7 +71,7 @@ _TYPE_DESCRIPTION = (
 )
 
 
-@router.get("/", response_model=SearchResults)
+@router.get("", response_model=SearchResults)
 async def search_community(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -105,7 +106,7 @@ async def search_community(
     )
 
 
-@router.get("/recent", response_model=list[SearchSuggestion])
+@router.get("/recent", response_model=ItemList[SearchSuggestion])
 async def recent_community(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -117,28 +118,30 @@ async def recent_community(
     is_template: bool | None = Query(default=None, description=_TEMPLATE_DESCRIPTION),
     subject: str | None = Query(default=None, description=_SUBJECT_DESCRIPTION),
     limit: int = Query(default=search_service.SUGGEST_LIMIT, ge=1),
-) -> list[SearchSuggestion]:
+) -> ItemList[SearchSuggestion]:
     """What a picker offers before anything has been typed.
 
     The most recently changed things the caller could name, taking the same
     ``types``, ``initiative_id`` and ``is_template`` narrowing as the search — so
     what a picker suggests and what it finds are the same set of things.
     """
-    return await search_service.recent(
-        session,
-        user_id=current_user.id,
-        filters=search_service.Filters(
-            types=types,
-            tools=routed_tools(session),
-            initiative_id=initiative_id,
-            template=is_template,
-            subject=parse_ref(subject) if subject else None,
-        ),
-        limit=limit,
+    return ItemList(
+        items=await search_service.recent(
+            session,
+            user_id=current_user.id,
+            filters=search_service.Filters(
+                types=types,
+                tools=routed_tools(session),
+                initiative_id=initiative_id,
+                template=is_template,
+                subject=parse_ref(subject) if subject else None,
+            ),
+            limit=limit,
+        )
     )
 
 
-@router.get("/suggest", response_model=list[SearchSuggestion])
+@router.get("/suggest", response_model=ItemList[SearchSuggestion])
 async def suggest_community(
     session: ActorSessionDep,
     guild_context: SuggestByEntityType,
@@ -150,7 +153,7 @@ async def suggest_community(
     is_template: bool | None = Query(default=None, description=_TEMPLATE_DESCRIPTION),
     subject: str | None = Query(default=None, description=_SUBJECT_DESCRIPTION),
     limit: int = Query(default=search_service.SUGGEST_LIMIT, ge=1),
-) -> list[SearchSuggestion]:
+) -> ItemList[SearchSuggestion]:
     """Titles for a picker — a way to name one thing quickly. Matches the
     title alone: a picker names a thing, and the search finds what is written
     inside it.
@@ -164,17 +167,19 @@ async def suggest_community(
     for kinds it holds no read scope for is 403 (``PLUGIN_SCOPE_REQUIRED``).
     """
     install = guild_context if isinstance(guild_context, InstallContext) else None
-    return await search_service.suggest(
-        session,
-        query=search,
-        user_id=guild_context.user_id,
-        filters=search_service.Filters(
-            types=types,
-            tools=routed_tools(session),
-            initiative_id=initiative_id,
-            template=is_template,
-            subject=parse_ref(subject) if subject else None,
-        ),
-        limit=limit,
-        install=install,
+    return ItemList(
+        items=await search_service.suggest(
+            session,
+            query=search,
+            user_id=guild_context.user_id,
+            filters=search_service.Filters(
+                types=types,
+                tools=routed_tools(session),
+                initiative_id=initiative_id,
+                template=is_template,
+                subject=parse_ref(subject) if subject else None,
+            ),
+            limit=limit,
+            install=install,
+        )
     )

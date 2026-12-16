@@ -30,11 +30,12 @@ import {
   useOwnedDefinitions,
 } from "@/hooks/useProperties";
 import { useSearchMembers } from "@/hooks/useUsers";
+import { keptProperties, propertyConditions } from "@/lib/filters/listParams";
 import { toolCamelPlural } from "@/lib/tools";
 import type { TranslateFn } from "@/types/i18n";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
-import { PropertyFilter, parsePropertyFilters } from "@/ui/properties/PropertyFilter";
+import { PropertyFilter, type PropertyFilterCondition } from "@/ui/properties/PropertyFilter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
 /** Each tool's list params, as its list route takes them. */
@@ -56,14 +57,33 @@ type NotAFilter =
   | "ids"
   | "page"
   | "page_size"
-  | "sort_by"
-  | "sort_dir"
+  | "sort"
+  | "conditions"
   | "scope"
   | "slim"
   | "writable";
 
-/** What a tool's list can be narrowed by. */
-export type ToolListFilters<T extends Tool = Tool> = Omit<ToolListParams[T], NotAFilter>;
+/** What a tool's list can be narrowed by: its params, with the conditions on
+ *  properties as they are kept. */
+export type ToolListFilters<T extends Tool = Tool> = Omit<ToolListParams[T], NotAFilter> & {
+  properties?: PropertyFilterCondition[];
+};
+
+/** Filters as the list's route takes them. */
+export const toolListParams = <T extends Tool>({ properties, ...rest }: ToolListFilters<T>) => ({
+  ...rest,
+  ...(properties?.length ? { conditions: propertyConditions(properties) } : {}),
+});
+
+/** Those params as a count or an export takes them, held in JSON: `conditions`
+ *  is text, as it is in a query string. */
+export const toolListFilterText = ({
+  conditions,
+  ...rest
+}: ReturnType<typeof toolListParams>): Record<string, unknown> => ({
+  ...rest,
+  ...(conditions ? { conditions: JSON.stringify(conditions) } : {}),
+});
 
 /** A tool list's filters as kept, with what has the wrong type dropped: a
  *  list of ids is numbers, everything else a switch, an id or a value. */
@@ -71,6 +91,7 @@ export const readToolListFilters = (raw: unknown): ToolListFilters => {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
   return Object.fromEntries(
     Object.entries(raw).flatMap(([key, value]): [string, unknown][] => {
+      if (key === "properties") return [[key, keptProperties(value)]];
       if (Array.isArray(value)) {
         return [[key, value.filter((id) => typeof id === "number")]];
       }
@@ -92,6 +113,8 @@ export type ToolFilterFieldsProps<T extends Tool = Tool> = {
   /** Controls only the page offers, in the same row as the shared fields. */
   children?: ReactNode;
 };
+
+const NO_PROPERTIES: PropertyFilterCondition[] = [];
 
 type SearchTagFieldsProps = ToolFilterFieldsProps & {
   /** The tool's own namespace, which holds `filters.searchLabel`. */
@@ -156,13 +179,8 @@ export const SearchTagFields = ({
       </div>
       {properties ? (
         <PropertyFilter
-          value={parsePropertyFilters(value.property_filters)}
-          onChange={(next) =>
-            onChange({
-              ...value,
-              property_filters: next.length > 0 ? JSON.stringify(next) : undefined,
-            })
-          }
+          value={value.properties ?? NO_PROPERTIES}
+          onChange={(properties) => onChange({ ...value, properties })}
           definitions={definitions}
           appendOption={appendOption}
           searchMembers={searchMembers}

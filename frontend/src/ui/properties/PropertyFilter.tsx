@@ -422,16 +422,3 @@ export const PropertyFilter = ({
     </div>
   );
 };
-
-/** A list's `property_filters` param, a JSON-encoded array, as conditions. */
-export const parsePropertyFilters = (
-  encoded: string | null | undefined
-): PropertyFilterCondition[] => {
-  if (!encoded) return [];
-  try {
-    const parsed: unknown = JSON.parse(encoded);
-    return Array.isArray(parsed) ? (parsed as PropertyFilterCondition[]) : [];
-  } catch {
-    return [];
-  }
-};
