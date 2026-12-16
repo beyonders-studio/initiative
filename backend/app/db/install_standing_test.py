@@ -426,8 +426,8 @@ async def test_an_install_acts_only_while_it_may(session, acting_user, role_sess
     assert gone[0] != guild_role_name(987_654_321, GuildRoleKind.plugin)
 
     # Each stop is undone by the step after it, and the install acts again
-    # in between: the operations community and a community on the beta list
-    # are in its reach.
+    # in between: the operations community, a community on the beta list and
+    # every community of a beta opened to them all are in its reach.
     for reason, stop, restore in [
         (
             "install disabled",
@@ -488,6 +488,11 @@ async def test_an_install_acts_only_while_it_may(session, acting_user, role_sess
         (
             "beta, off the list",
             lambda: set_beta_communities(session, LISTING, other.guild.id),
+            lambda: _set_registration(session, "beta_everywhere", True),
+        ),
+        (
+            "beta, held to its list again",
+            lambda: _set_registration(session, "beta_everywhere", False),
             lambda: _set_registration(
                 session, "availability", PluginAvailability.none.value
             ),
@@ -768,6 +773,7 @@ async def test_the_install_floor_reads_only_what_its_standing_needs(session):
                 "kind",
                 # Which communities it reaches.
                 "availability",
+                "beta_everywhere",
                 # Whether its service runs a release this deployment holds.
                 "running_version_id",
             },

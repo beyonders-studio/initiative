@@ -12,8 +12,9 @@ splits the same way, whatever published its listing:
 * **Deployment facts** come from the operator, through ``PLUGIN_SERVICES_CONFIG``
   or the settings form: where the plug-in runs, the public keys its container signs
   with, its vendor values, the mandatory flag and the origins. Suspending it
-  everywhere is the owner's alone (``suspended_at``), and so is the list of
-  communities a beta plug-in reaches (``plugin_beta_communities``).
+  everywhere is the owner's alone (``suspended_at``), and so is whom a beta
+  plug-in reaches: a list of communities (``plugin_beta_communities``), or
+  every one (``beta_everywhere``).
 
 A registration holds no secret beyond its vendor values. Every call the plug-in
 makes to Initiative is a JWT it signs with a key published here (``jwks``, or
@@ -36,7 +37,8 @@ Some columns exist only because of that split:
   (``suspended_at``) still outranks it.
 * ``availability`` — which communities the plug-in reaches, as its manifest
   declares (:class:`PluginAvailability`): every one; for ``beta``, the communities
-  the owner picks (:class:`PluginBetaCommunity`); for ``operations``, the
+  the owner picks (:class:`PluginBetaCommunity`), or every one once they open
+  it to all (``beta_everywhere``); for ``operations``, the
   deployment's operations community (``app_settings.operations_guild_id``),
   and none while none is named. Out of reach, it is suspended: offered
   nowhere, installed by the mandatory sweep nowhere, and live nowhere.
@@ -143,7 +145,7 @@ class PluginAvailability(str, Enum):
 
     #: Every community.
     none = "none"
-    #: The communities the owner picks, none until they do.
+    #: The communities the owner picks, none until they do, or every one.
     beta = "beta"
     #: The deployment's operations community.
     operations = "operations"
@@ -153,16 +155,17 @@ def reach(
     availability: str,
     *,
     operations_guild_id: int | None,
-    beta: Collection[int],
+    beta: Collection[int] | None,
 ) -> frozenset[int] | None:
     """The communities a plug-in of ``availability`` reaches, ``None`` for
     every one: the operations community ``operations_guild_id`` names, or the
-    owner's ``beta`` list. The Python spelling of the reach clause in
+    owner's ``beta`` list (``None``, opened to every one). The Python spelling
+    of the reach clause in
     :func:`registration_live_sql`."""
     if availability == PluginAvailability.operations.value:
         return frozenset(() if operations_guild_id is None else (operations_guild_id,))
     if availability == PluginAvailability.beta.value:
-        return frozenset(beta)
+        return None if beta is None else frozenset(beta)
     return None
 
 
@@ -197,9 +200,10 @@ def in_reach_sql(registration: str, community: str) -> str:
         f" AND {community} = (SELECT s.operations_guild_id"
         " FROM public.app_settings s WHERE s.id = 1))"
         f" OR ({registration}.availability = '{PluginAvailability.beta.value}'"
-        " AND EXISTS (SELECT 1 FROM public.plugin_beta_communities b"
+        f" AND ({registration}.beta_everywhere"
+        " OR EXISTS (SELECT 1 FROM public.plugin_beta_communities b"
         f" WHERE b.listing_uid = {registration}.listing_uid"
-        f" AND b.community_id = {community})))"
+        f" AND b.community_id = {community}))))"
     )
 
 
@@ -359,6 +363,13 @@ class PluginServiceRegistration(SQLModel, table=True):
         default=PluginAvailability.none.value,
         sa_column=Column(Text, nullable=False, server_default="none"),
     )
+    # The owner opened it, while it is beta, to every community, those made
+    # later included, in place of the ones on its list. Goes with the list
+    # when a release leaves beta.
+    beta_everywhere: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
     # The community connections connected once for every community, by
     # connection id (``app.services.marketplace.platform_connections``).
     platform_connections: dict = Field(
@@ -473,8 +484,9 @@ class PluginBetaCommunity(SQLModel, table=True):
     """A community the owner picked for a beta plug-in, by its listing.
 
     The list is the whole reach of a plug-in whose ``availability`` is
-    ``beta``, and goes when it stops being: the apply that moves it off
-    ``beta`` deletes its listing's rows.
+    ``beta`` until the owner opens it to every community
+    (``beta_everywhere``), and goes when it stops being: the apply that moves
+    it off ``beta`` deletes its listing's rows.
     """
 
     __tablename__ = "plugin_beta_communities"

@@ -146,10 +146,13 @@ async def list_marketplace_listings(
     # One query for the page's versions rather than one per card.
     versions = await catalog_service.served_versions(session, listings)
     gated = await plugin_entitlements.gated_listings(guild_context.guild_id, listings)
+    open_betas = await registration_lookup.betas_open_everywhere()
     return MarketplaceListingPage(
         **build_paginated_response(
             [
-                serialize_listing_summary(listing, versions.get(listing.id)).model_copy(
+                serialize_listing_summary(
+                    listing, versions.get(listing.id), open_betas=open_betas
+                ).model_copy(
                     update={
                         "unavailable": _unavailable(
                             guild_context.guild_id, listing.uid, gated
@@ -204,7 +207,11 @@ async def _detail(
     # service, the release it runs, not a newer one its listing published.
     version = await catalog_service.served_version(session, listing)
     guild_id = routed_guild_id(session)
-    summary = serialize_listing_summary(listing, version)
+    summary = serialize_listing_summary(
+        listing,
+        version,
+        open_betas=await registration_lookup.betas_open_everywhere(),
+    )
     summary.unavailable = _unavailable(
         guild_id,
         listing.uid,

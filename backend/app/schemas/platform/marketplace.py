@@ -10,6 +10,7 @@ it is served from, which is what keeps a card and the page it opens in
 agreement.
 """
 
+from collections.abc import Collection
 from datetime import date, datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -176,8 +177,8 @@ class MarketplaceListingSummary(SanitizedBaseModel):
     #: Set when the asking community cannot install it yet, and why. Absent on
     #: every surface that is not asked from a community.
     unavailable: ListingUnavailable | None = None
-    #: That version declares itself beta: the owner picks the
-    #: communities that may use it.
+    #: That version declares itself beta, and the owner picks the communities
+    #: that may use it. False once they open it to every community.
     beta: bool = False
     #: Its package terms sell it: a community installs it once it holds an
     #: entitlement, which billing sells.
@@ -386,9 +387,12 @@ def serialize_version(
 def serialize_listing_summary(
     listing: MarketplaceListing,
     latest: MarketplaceListingVersion | None,
+    *,
+    open_betas: Collection[str] = (),
 ) -> MarketplaceListingSummary:
     """One browse card. Shared by every surface that lists or reads a listing,
-    so a card and the page it opens describe the same thing."""
+    so a card and the page it opens describe the same thing. ``open_betas``
+    are the listings whose beta this deployment opened to every community."""
     version = serialize_version(latest)
     assert listing.id is not None
     return MarketplaceListingSummary(
@@ -413,6 +417,7 @@ def serialize_listing_summary(
         # still offered, has a version, and that version runs on this build.
         installable=bool(listing.available and version and version.compatible),
         beta=latest is not None
+        and listing.uid not in open_betas
         and (latest.definition or {}).get("availability")
         == PluginAvailability.beta.value,
         paid=listing.access == ACCESS_ENTITLED,

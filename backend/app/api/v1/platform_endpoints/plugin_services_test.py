@@ -468,9 +468,10 @@ async def test_patch_sets_the_operator_only_fields_and_the_browser_address(
 async def test_patch_replaces_a_beta_plugins_communities(
     client: AsyncClient, session: AsyncSession, capfd
 ):
-    """The whole list at once, recorded as who was added and who removed.
-    Refused for a plug-in that is not beta, and for a community that does not
-    exist. Every community that connects an installation holds its route, and
+    """The whole list at once, recorded as who was added and who removed, and
+    kept while the plug-in is open to every community instead. Either is
+    refused for a plug-in that is not beta, and a list for a community that
+    does not exist. Every community that connects an installation holds its route, and
     the registration has no switch to say otherwise."""
     headers = await _owner_headers(session)
     row = await _seed(session, availability="beta")
@@ -510,11 +511,17 @@ async def test_patch_replaces_a_beta_plugins_communities(
     )
     assert unknown.status_code == 400
     assert unknown.json()["detail"] == GuildMessages.COMMUNITY_NOT_FOUND
-    not_beta = await client.patch(
-        f"{BASE}{plain.id}", headers=headers, json={"beta_community_ids": []}
+    for reach in ({"beta_community_ids": []}, {"beta_everywhere": True}):
+        not_beta = await client.patch(f"{BASE}{plain.id}", headers=headers, json=reach)
+        assert not_beta.status_code == 409
+        assert not_beta.json()["detail"] == PluginServiceMessages.NOT_BETA
+    assert body["beta_everywhere"] is False
+    opened = await client.patch(
+        f"{BASE}{row.id}", headers=headers, json={"beta_everywhere": True}
     )
-    assert not_beta.status_code == 409
-    assert not_beta.json()["detail"] == PluginServiceMessages.NOT_BETA
+    assert opened.json()["beta_everywhere"] is True
+    [record] = emitted(capfd, AuditEventType.PLUGIN_SERVICE_UPDATED)
+    assert record["detail"]["changed"] == ["beta_everywhere"]
     listed = await _listed(client, headers, row.id)
     assert [community["id"] for community in listed["beta_communities"]] == [
         added.id,

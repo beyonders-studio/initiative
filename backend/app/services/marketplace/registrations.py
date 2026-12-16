@@ -122,6 +122,7 @@ AUDITED_FIELDS: tuple[str, ...] = (
     "scope_ceiling",
     "mandatory",
     "availability",
+    "beta_everywhere",
     "suspended_at",
     "source",
     "image_digest",
@@ -707,12 +708,14 @@ async def update_registration(
     mandatory: bool | None = None,
     suspended: bool | None = None,
     beta_community_ids: Iterable[int] | None = None,
+    beta_everywhere: bool | None = None,
     vendor_values: dict[str, str | None] | None = None,
     vendor_values_checked: Mapping[str, Any] | None = None,
     actor_user_id: int | None = None,
 ) -> PluginServiceRegistration:
-    """Edit a registration's deployment facts, suspend or lift it, or
-    replace a beta plug-in's list of communities.
+    """Edit a registration's deployment facts, suspend or lift it, or say whom
+    a beta plug-in reaches: a new list of communities, or every community. Its
+    list is kept while it is open to every one.
 
     ``vendor_values_checked`` is the stored vendor values a vendor check ran
     against, unlocked; when the row no longer holds them, the write is refused
@@ -721,8 +724,8 @@ async def update_registration(
     An empty ``page_origin`` clears it, putting both surfaces back on
     ``base_url``; an empty ``jwks_uri`` clears it. A ``jwks_uri`` kept while
     ``base_url`` moves is checked against the new origin. A suspension, its lift,
-    or a new beta list is told for each install (:func:`reach_moved`). A list
-    for a plug-in that is not beta is refused (409), and so is one naming a
+    or a new beta reach is told for each install (:func:`reach_moved`). One
+    for a plug-in that is not beta is refused (409), and so is a list naming a
     community that does not exist (400).
     """
     # Locked first: two saves reading the same list would otherwise each
@@ -735,13 +738,15 @@ async def update_registration(
             status_code=http_status.HTTP_409_CONFLICT,
             detail=PluginServiceMessages.VENDOR_VALUES_CHANGED,
         )
+    if (beta_community_ids is not None or beta_everywhere is not None) and (
+        row.availability != PluginAvailability.beta.value or row.listing_uid is None
+    ):
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail=PluginServiceMessages.NOT_BETA,
+        )
     beta: set[int] | None = None
     if beta_community_ids is not None:
-        if row.availability != PluginAvailability.beta.value or row.listing_uid is None:
-            raise HTTPException(
-                status_code=http_status.HTTP_409_CONFLICT,
-                detail=PluginServiceMessages.NOT_BETA,
-            )
         beta = set(beta_community_ids)
         found = (
             await session.exec(select(Guild.id).where(col(Guild.id).in_(beta)))
@@ -770,6 +775,8 @@ async def update_registration(
     )
     if mandatory is not None:
         row.mandatory = mandatory
+    if beta_everywhere is not None:
+        row.beta_everywhere = beta_everywhere
     if suspended is not None and suspended != was_suspended:
         row.suspended_at = utcnow() if suspended else None
         row.suspended_by = actor_user_id if suspended else None
@@ -1268,7 +1275,8 @@ async def apply_listing_registration(
     The one writer of plug-in facts, for every source. A registration that is not
     there yet is created, with the deployment facts ``PLUGIN_SERVICES_CONFIG``
     gives it, and is not live until it has a location and keys. Moving its
-    ``availability`` off ``beta`` deletes its beta list, and each install its
+    ``availability`` off ``beta`` deletes its beta list and closes it to every
+    community again, so a later beta starts with nobody, and each install its
     reach moves in or out of is told to billing. The caller commits.
     """
     row = await _by_public_id(session, registration.public_id, lock=True)
@@ -1305,6 +1313,7 @@ async def apply_listing_registration(
                 col(PluginBetaCommunity.listing_uid) == registration.listing_uid
             )
         )
+        row.beta_everywhere = False
     row.availability = registration.availability
     row.source = (
         RegistrationSource.REGISTRY
@@ -1368,7 +1377,9 @@ async def _reach(
     return reach(
         row.availability,
         operations_guild_id=operations.operations_guild_id if operations else None,
-        beta=(
+        beta=None
+        if row.beta_everywhere
+        else (
             await _beta_list(session, row.listing_uid)
             if row.availability == PluginAvailability.beta.value and row.listing_uid
             else ()

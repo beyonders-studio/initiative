@@ -168,11 +168,14 @@ class PluginServiceRegistrationRead(SanitizedBaseModel):
     #: Installed into every guild and not removable by guild admins.
     mandatory: bool = False
     #: Which communities it reaches, as its manifest declares: ``none`` for
-    #: every one, ``beta`` for those on ``beta_communities``, ``operations``
-    #: for the operations community.
+    #: every one, ``beta`` for those on ``beta_communities`` or, with
+    #: ``beta_everywhere``, every one, ``operations`` for the operations
+    #: community.
     availability: PluginAvailability = PluginAvailability.none
     #: The communities the owner picked, while it is beta.
     beta_communities: list[PluginBetaCommunityRead] = []
+    #: The owner opened it to every community, while it is beta.
+    beta_everywhere: bool = False
     #: The community connections the platform can connect once for every
     #: community, each with what is connected.
     platform_connections: list[PluginPlatformConnectionRead] = []
@@ -283,6 +286,9 @@ class PluginServiceRegistrationUpdate(_DeploymentFacts):
     suspended: bool | None = None
     #: Replace a beta plug-in's list of communities.
     beta_community_ids: list[int] | None = None
+    #: Open a beta plug-in to every community, those made later included, or
+    #: hold it to its list again.
+    beta_everywhere: bool | None = None
     #: Set or clear vendor values, by key.
     vendor_values: dict[str, RawTextStr | None] | None = None
 
