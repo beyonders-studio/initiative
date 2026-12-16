@@ -21,7 +21,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  Problem,
   ReactionSummary,
   ReactionTarget,
   ReactionToggle,
@@ -55,7 +55,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * instead of whatever each browser happened to pick last. The list itself is
  * the same for every guild; the dependencies are the auth and path gates
  * every route under here carries.
- * @summary Suggested Reactions
+ * @summary Suggested reactions
  */
 export const suggestedReactions = (
   communityId: number,
@@ -74,7 +74,7 @@ export const getSuggestedReactionsQueryKey = (communityId: number) => {
 
 export const getSuggestedReactionsQueryOptions = <
   TData = Awaited<ReturnType<typeof suggestedReactions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -102,11 +102,11 @@ export const getSuggestedReactionsQueryOptions = <
 export type SuggestedReactionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof suggestedReactions>>
 >;
-export type SuggestedReactionsQueryError = ErrorType<HTTPValidationError>;
+export type SuggestedReactionsQueryError = ErrorType<Problem>;
 
 export function useSuggestedReactions<
   TData = Awaited<ReturnType<typeof suggestedReactions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -125,7 +125,7 @@ export function useSuggestedReactions<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSuggestedReactions<
   TData = Awaited<ReturnType<typeof suggestedReactions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -146,7 +146,7 @@ export function useSuggestedReactions<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSuggestedReactions<
   TData = Awaited<ReturnType<typeof suggestedReactions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -156,12 +156,12 @@ export function useSuggestedReactions<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Suggested Reactions
+ * @summary Suggested reactions
  */
 
 export function useSuggestedReactions<
   TData = Awaited<ReturnType<typeof suggestedReactions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -185,7 +185,7 @@ export function useSuggestedReactions<
  * A toggle rather than separate add/remove routes: the client already knows
  * whether the chip is pressed, and one idempotent-per-intent call removes the
  * race where a double tap leaves a reaction it meant to clear.
- * @summary Toggle Reaction
+ * @summary Toggle reaction
  */
 export const toggleReaction = (
   communityId: number,
@@ -210,7 +210,7 @@ export const toggleReaction = (
 export const getToggleReactionMutationKey = () => ["toggleReaction"] as const;
 
 export const getToggleReactionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -247,7 +247,7 @@ export const getToggleReactionMutationOptions = <
 
 export type ToggleReactionMutationResult = NonNullable<Awaited<ReturnType<typeof toggleReaction>>>;
 export type ToggleReactionMutationBody = BodyType<ReactionToggle>;
-export type ToggleReactionMutationError = ErrorType<HTTPValidationError>;
+export type ToggleReactionMutationError = ErrorType<Problem>;
 export type ToggleReactionMutationVariables = {
   communityId: number;
   targetType: ReactionTarget;
@@ -256,9 +256,9 @@ export type ToggleReactionMutationVariables = {
 };
 
 /**
- * @summary Toggle Reaction
+ * @summary Toggle reaction
  */
-export const useToggleReaction = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useToggleReaction = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof toggleReaction>>,

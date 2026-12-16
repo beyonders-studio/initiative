@@ -512,7 +512,7 @@ async def test_the_gates_refuse_a_source_before_the_plugin_is_called(
         _url(editor, plugin, REVENUE, dashboard), headers=editor.headers
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == PluginDataMessages.PERMISSION_REQUIRED
+    assert response.json()["code"] == PluginDataMessages.PERMISSION_REQUIRED
     # A dashboard is not a key to every source: one the plug-in offers but the
     # dashboard does not display, and one the plug-in does not declare.
     for endpoint_id in (LIST_SHOPS, "made_up"):
@@ -520,14 +520,14 @@ async def test_the_gates_refuse_a_source_before_the_plugin_is_called(
             _url(a, plugin, endpoint_id, dashboard), headers=a.headers
         )
         assert response.status_code == 404, endpoint_id
-        assert response.json()["detail"] == PluginDataMessages.ENDPOINT_NOT_FOUND
+        assert response.json()["code"] == PluginDataMessages.ENDPOINT_NOT_FOUND
     for params in INVALID_PARAMS:
         response = await client.get(
             _url(a, plugin, ORDERS_SUMMARY, dashboard, params=params),
             headers=a.headers,
         )
         assert response.status_code == 400, params
-        assert response.json()["detail"] == PluginDataMessages.INVALID_PARAMS
+        assert response.json()["code"] == PluginDataMessages.INVALID_PARAMS
     assert upstream.count == 0
 
     # The admin holds the permission, and a source asking for no cache is
@@ -549,7 +549,7 @@ async def test_the_gates_refuse_a_source_before_the_plugin_is_called(
         _url(a, plugin, ORDERS_SUMMARY, dashboard), headers=a.headers
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == GuildPluginMessages.AGE_RESTRICTED
+    assert response.json()["code"] == GuildPluginMessages.AGE_RESTRICTED
     assert upstream.count == 2
 
 
@@ -608,9 +608,9 @@ async def test_a_plugin_that_cannot_be_called_yet_says_why(
     unconfigured = await client.get(url, headers=a.headers)
 
     assert unregistered.status_code == 404
-    assert unregistered.json()["detail"] == PluginDataMessages.SERVICE_NOT_REGISTERED
+    assert unregistered.json()["code"] == PluginDataMessages.SERVICE_NOT_REGISTERED
     assert unconfigured.status_code == 409
-    assert unconfigured.json()["detail"] == PluginDataMessages.NEEDS_CONFIGURATION
+    assert unconfigured.json()["code"] == PluginDataMessages.NEEDS_CONFIGURATION
     assert upstream.count == 0
 
 
@@ -741,7 +741,7 @@ async def test_a_source_is_read_through_the_cache_until_something_it_depends_on_
     limited = _url(a, plugin, ORDERS_SUMMARY, dashboard, params='{"limit":3}')
     failed = await client.get(limited, headers=a.headers)
     assert failed.status_code == 502
-    assert failed.json()["detail"] == PluginDataMessages.SERVICE_UNAVAILABLE
+    assert failed.json()["code"] == PluginDataMessages.SERVICE_UNAVAILABLE
     upstream.error = None
     upstream.rows = [{"id": 2}]
     recovered = await client.get(limited, headers=a.headers)
@@ -759,7 +759,7 @@ async def test_a_source_is_read_through_the_cache_until_something_it_depends_on_
     )
     plugin_data_service._inflight.clear()
     assert busy.status_code == 503
-    assert busy.json()["detail"] == PluginDataMessages.BUSY
+    assert busy.json()["code"] == PluginDataMessages.BUSY
     assert upstream.count == 6
 
     # The operator's switch is read before the response cache, so the entry
@@ -771,7 +771,7 @@ async def test_a_source_is_read_through_the_cache_until_something_it_depends_on_
     invalidate_registrations()
     killed = await client.get(limited, headers=a.headers)
     assert killed.status_code == 409
-    assert killed.json()["detail"] == PluginDataMessages.SERVICE_DISABLED
+    assert killed.json()["code"] == PluginDataMessages.SERVICE_DISABLED
     registration.suspended_at = None
     session.add(registration)
     await session.commit()
@@ -786,7 +786,7 @@ async def test_a_source_is_read_through_the_cache_until_something_it_depends_on_
         _url(a, plugin, ORDERS_SUMMARY, dashboard), headers=a.headers
     )
     assert disabled.status_code == 409
-    assert disabled.json()["detail"] == PluginDataMessages.PLUGIN_DISABLED
+    assert disabled.json()["code"] == PluginDataMessages.PLUGIN_DISABLED
     catalog = await client.get(a.g("/plugins/widget-catalog"), headers=a.headers)
     assert catalog.status_code == 200
     assert catalog.json()["items"] == []
@@ -824,12 +824,12 @@ async def test_a_source_on_each_members_own_connection_answers_for_them_alone(
         _url(a, plugin, MY_PRS, dashboard), headers=a.headers
     )
     assert unconnected.status_code == 409
-    assert unconnected.json()["detail"] == PluginDataMessages.CONNECTION_REQUIRED
+    assert unconnected.json()["code"] == PluginDataMessages.CONNECTION_REQUIRED
     refused = await client.get(
         _url(blocked, plugin, MY_PRS, dashboard), headers=blocked.headers
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == GuildPluginMessages.CONNECTION_BLOCKED
+    assert refused.json()["code"] == GuildPluginMessages.CONNECTION_BLOCKED
     assert upstream.count == 0
 
     await _connect(session, plugin=plugin, user=a.user, ref="cr_alice")
@@ -936,7 +936,7 @@ async def test_a_parameters_menu_is_filled_from_the_source_its_declaration_names
         _options_url(a, plugin, ORDERS_SUMMARY, "nonesuch"), headers=a.headers
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == PluginDataMessages.PARAM_NOT_FOUND
+    assert response.json()["code"] == PluginDataMessages.PARAM_NOT_FOUND
     # The source's own ``permission`` decides, exactly as it does for a tile: a
     # member gets the same answer as one whose plug-in is down, and fills in
     # no form for an endpoint they may not read.
@@ -949,7 +949,7 @@ async def test_a_parameters_menu_is_filled_from_the_source_its_declaration_names
         _options_url(member, plugin, REVENUE, "anything"), headers=member.headers
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == PluginDataMessages.PERMISSION_REQUIRED
+    assert response.json()["code"] == PluginDataMessages.PERMISSION_REQUIRED
     assert upstream.count == calls
 
     # An opaque value carries what a person reads, and the source is told
@@ -1088,7 +1088,7 @@ async def test_a_dashboards_widgets_read_the_plugin_together_with_what_they_stor
     )
     assert named.status_code == 403, named.text
     assert unnamed.status_code == 403, unnamed.text
-    assert unnamed.json()["detail"] == PluginDataMessages.PERMISSION_REQUIRED
+    assert unnamed.json()["code"] == PluginDataMessages.PERMISSION_REQUIRED
     assert upstream.count == calls
 
     upstream.rows = [{"days": "mon", "totals": 3}, {"days": "mon", "totals": 4}]
@@ -1227,7 +1227,7 @@ async def test_a_declarative_endpoint_answers_through_the_plugins_own_mapping(
     assert refused.json()["rows"] == []
     assert refused.json()["values"] == {"unavailable": "not-found"}
     assert failing.status_code == 502
-    assert failing.json()["detail"] == PluginDataMessages.SERVICE_UNAVAILABLE
+    assert failing.json()["code"] == PluginDataMessages.SERVICE_UNAVAILABLE
     request, _, _ = vendor.api_requests
     assert request["url"] == "https://api.github.test/repos/acme/web/issues"
     assert request["headers"]["authorization"] == "Bearer gho_community"
@@ -1326,7 +1326,7 @@ async def test_the_community_summary_is_read_by_who_reads_the_usage_tab(
     )
     response = await client.get(a.g(f"/plugins/{plugin.id}/summary"), headers=a.headers)
     assert response.status_code == 502
-    assert response.json()["detail"] == PluginDataMessages.SERVICE_UNAVAILABLE
+    assert response.json()["code"] == PluginDataMessages.SERVICE_UNAVAILABLE
 
 
 async def test_a_connections_summary_is_read_as_the_installation_by_the_seat(
@@ -1378,7 +1378,7 @@ async def test_a_connections_summary_is_read_as_the_installation_by_the_seat(
         assert all(c["summary_returns"] == [] for c in detail.json()["connections"])
         response = await client.get(summary(actor, "admin"), headers=actor.headers)
         assert response.status_code == 403
-        assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+        assert response.json()["code"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
     assert upstream.count == 0
 
     upstream.rows = []
@@ -1391,10 +1391,10 @@ async def test_a_connections_summary_is_read_as_the_installation_by_the_seat(
 
     mine = await client.get(summary(seat, "github"), headers=seat.headers)
     assert mine.status_code == 404
-    assert mine.json()["detail"] == PluginDataMessages.ENDPOINT_NOT_FOUND
+    assert mine.json()["code"] == PluginDataMessages.ENDPOINT_NOT_FOUND
     theirs = await client.get(summary(seat, "orders"), headers=seat.headers)
     assert theirs.status_code == 409
-    assert theirs.json()["detail"] == PluginDataMessages.CONNECTION_REQUIRED
+    assert theirs.json()["code"] == PluginDataMessages.CONNECTION_REQUIRED
     assert upstream.count == 1
 
 
@@ -1713,7 +1713,7 @@ async def test_an_action_calls_the_plugin_for_the_viewer_only_where_it_may(
         )
         assert response.status_code == status_code, (who, task, action, kind)
         if detail is not None:
-            assert response.json()["detail"] == getattr(PluginDataMessages, detail)
+            assert response.json()["code"] == getattr(PluginDataMessages, detail)
     assert plugin_write.calls == []
 
     # The plug-in is called for the viewer and answers fresh values.
@@ -1784,9 +1784,9 @@ async def test_an_action_calls_the_plugin_for_the_viewer_only_where_it_may(
     frozen = await client.post(_run(member, plugin), headers=member.headers, json=body)
 
     assert unmet.status_code == 409, unmet.text
-    assert unmet.json()["detail"] == PluginDataMessages.NEEDS_CONFIGURATION
+    assert unmet.json()["code"] == PluginDataMessages.NEEDS_CONFIGURATION
     assert frozen.status_code == 403, frozen.text
-    assert frozen.json()["detail"] == PluginDataMessages.ACTION_NOT_OFFERED
+    assert frozen.json()["code"] == PluginDataMessages.ACTION_NOT_OFFERED
     assert len(plugin_write.calls) == 1
 
 
@@ -1825,7 +1825,7 @@ async def test_a_declarative_action_keeps_what_the_vendor_answers_where_it_may_r
             json={"entity_type": "task", "entity_id": tasks[task]},
         )
         assert response.status_code == status_code, (action, response.text)
-        assert response.json()["detail"] == getattr(PluginDataMessages, detail)
+        assert response.json()["code"] == getattr(PluginDataMessages, detail)
     # What an action is given is held to what it asks, refused before anything
     # is called or kept.
     for action, given in (
@@ -1844,7 +1844,7 @@ async def test_a_declarative_action_keeps_what_the_vendor_answers_where_it_may_r
             _run(member, plugin, action), headers=member.headers, json=body | given
         )
         assert response.status_code == 400, (action, given, response.text)
-        assert response.json()["detail"] == PluginDataMessages.INVALID_PARAMS
+        assert response.json()["code"] == PluginDataMessages.INVALID_PARAMS
     assert vendor.api_requests == []
     await route_session_to_guild(session, admin.guild.id)
     assert await _kept(session) == {}

@@ -156,7 +156,7 @@ async def test_a_token_is_held_to_the_routes_scope_and_to_a_live_install(
         headers=_bearer(_install_token(installed, ["comments:read"])),
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     good = _install_token(installed, ["files:read"])
     flipped = "A" if good[-5] != "A" else "B"
@@ -178,9 +178,9 @@ async def test_a_token_is_held_to_the_routes_scope_and_to_a_live_install(
     ):
         response = await client.get(_url(installed.guild.id), headers=_bearer(token))
         assert response.status_code == 401, shape
-        assert (
-            response.json()["detail"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
-        ), shape
+        assert response.json()["code"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS, (
+            shape
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -211,7 +211,7 @@ async def test_a_person_route_refuses_an_installation_token(
     )
 
     assert response.status_code == 401
-    assert response.json()["detail"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
+    assert response.json()["code"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
 
 
 # ---------------------------------------------------------------------------

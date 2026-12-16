@@ -21,7 +21,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  Problem,
   UserViewPreferenceWrite,
   UserViewPreferencesMap,
 } from "../initiativeAPI.schemas";
@@ -48,7 +48,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 
 /**
  * Return every preference for the current user as a ``{scope_key: value}`` map.
- * @summary List View Preferences
+ * @summary List view preferences
  */
 export const listViewPreferences = (
   options?: SecondParameter<typeof apiMutator>,
@@ -66,7 +66,7 @@ export const getListViewPreferencesQueryKey = () => {
 
 export const getListViewPreferencesQueryOptions = <
   TData = Awaited<ReturnType<typeof listViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listViewPreferences>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -88,11 +88,11 @@ export const getListViewPreferencesQueryOptions = <
 export type ListViewPreferencesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listViewPreferences>>
 >;
-export type ListViewPreferencesQueryError = ErrorType<HTTPValidationError>;
+export type ListViewPreferencesQueryError = ErrorType<Problem>;
 
 export function useListViewPreferences<
   TData = Awaited<ReturnType<typeof listViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -112,7 +112,7 @@ export function useListViewPreferences<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListViewPreferences<
   TData = Awaited<ReturnType<typeof listViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -132,7 +132,7 @@ export function useListViewPreferences<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListViewPreferences<
   TData = Awaited<ReturnType<typeof listViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -143,12 +143,12 @@ export function useListViewPreferences<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List View Preferences
+ * @summary List view preferences
  */
 
 export function useListViewPreferences<
   TData = Awaited<ReturnType<typeof listViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -171,7 +171,7 @@ export function useListViewPreferences<
  * Upsert the preference for the given ``scope_key`` (last write wins).
  * A view of a community's list (``view:<community id>:…``) is refused: it
  * is kept in that community.
- * @summary Put View Preference
+ * @summary Put view preference
  */
 export const putViewPreference = (
   scopeKey: string,
@@ -194,7 +194,7 @@ export const putViewPreference = (
 export const getPutViewPreferenceMutationKey = () => ["putViewPreference"] as const;
 
 export const getPutViewPreferenceMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -233,16 +233,16 @@ export type PutViewPreferenceMutationResult = NonNullable<
   Awaited<ReturnType<typeof putViewPreference>>
 >;
 export type PutViewPreferenceMutationBody = BodyType<UserViewPreferenceWrite>;
-export type PutViewPreferenceMutationError = ErrorType<HTTPValidationError>;
+export type PutViewPreferenceMutationError = ErrorType<Problem>;
 export type PutViewPreferenceMutationVariables = {
   scopeKey: string;
   data: BodyType<UserViewPreferenceWrite>;
 };
 
 /**
- * @summary Put View Preference
+ * @summary Put view preference
  */
-export const usePutViewPreference = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const usePutViewPreference = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof putViewPreference>>,
@@ -264,7 +264,7 @@ export const usePutViewPreference = <TError = ErrorType<HTTPValidationError>, TC
 /**
  * Return the caller's views of this community's lists as a
  * ``{scope_key: value}`` map.
- * @summary List Community View Preferences
+ * @summary List community view preferences
  */
 export const listCommunityViewPreferences = (
   communityId: number,
@@ -283,7 +283,7 @@ export const getListCommunityViewPreferencesQueryKey = (communityId: number) => 
 
 export const getListCommunityViewPreferencesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -314,11 +314,11 @@ export const getListCommunityViewPreferencesQueryOptions = <
 export type ListCommunityViewPreferencesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityViewPreferences>>
 >;
-export type ListCommunityViewPreferencesQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityViewPreferencesQueryError = ErrorType<Problem>;
 
 export function useListCommunityViewPreferences<
   TData = Awaited<ReturnType<typeof listCommunityViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -339,7 +339,7 @@ export function useListCommunityViewPreferences<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityViewPreferences<
   TData = Awaited<ReturnType<typeof listCommunityViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -360,7 +360,7 @@ export function useListCommunityViewPreferences<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityViewPreferences<
   TData = Awaited<ReturnType<typeof listCommunityViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -372,12 +372,12 @@ export function useListCommunityViewPreferences<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community View Preferences
+ * @summary List community view preferences
  */
 
 export function useListCommunityViewPreferences<
   TData = Awaited<ReturnType<typeof listCommunityViewPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -401,7 +401,7 @@ export function useListCommunityViewPreferences<
  * Upsert the caller's view under ``scope_key`` (last write wins). A platform
  * grantee is not a member, and a ``read_only`` community takes no writes, so
  * nothing is kept for either.
- * @summary Put Community View Preference
+ * @summary Put community view preference
  */
 export const putCommunityViewPreference = (
   communityId: number,
@@ -426,7 +426,7 @@ export const getPutCommunityViewPreferenceMutationKey = () =>
   ["putCommunityViewPreference"] as const;
 
 export const getPutCommunityViewPreferenceMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -465,7 +465,7 @@ export type PutCommunityViewPreferenceMutationResult = NonNullable<
   Awaited<ReturnType<typeof putCommunityViewPreference>>
 >;
 export type PutCommunityViewPreferenceMutationBody = BodyType<UserViewPreferenceWrite>;
-export type PutCommunityViewPreferenceMutationError = ErrorType<HTTPValidationError>;
+export type PutCommunityViewPreferenceMutationError = ErrorType<Problem>;
 export type PutCommunityViewPreferenceMutationVariables = {
   communityId: number;
   scopeKey: string;
@@ -473,12 +473,9 @@ export type PutCommunityViewPreferenceMutationVariables = {
 };
 
 /**
- * @summary Put Community View Preference
+ * @summary Put community view preference
  */
-export const usePutCommunityViewPreference = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const usePutCommunityViewPreference = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof putCommunityViewPreference>>,

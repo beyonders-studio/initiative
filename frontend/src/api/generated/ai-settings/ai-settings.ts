@@ -26,8 +26,8 @@ import type {
   AIConnectionTestResponse,
   AIConnectionUpdate,
   AIModelsResponse,
-  HTTPValidationError,
   PlatformAISettings,
+  Problem,
   ResolvedAISettingsResponse,
 } from "../initiativeAPI.schemas";
 
@@ -54,7 +54,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * Whether AI features run on this deployment (``config.manage`` — owner
  * only).
- * @summary Get Platform Ai Settings
+ * @summary Get platform AI settings
  */
 export const getPlatformAiSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -72,7 +72,7 @@ export const getGetPlatformAiSettingsQueryKey = () => {
 
 export const getGetPlatformAiSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof getPlatformAiSettings>>, TError, TData>
@@ -96,11 +96,11 @@ export const getGetPlatformAiSettingsQueryOptions = <
 export type GetPlatformAiSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getPlatformAiSettings>>
 >;
-export type GetPlatformAiSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetPlatformAiSettingsQueryError = ErrorType<Problem>;
 
 export function useGetPlatformAiSettings<
   TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -120,7 +120,7 @@ export function useGetPlatformAiSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetPlatformAiSettings<
   TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -140,7 +140,7 @@ export function useGetPlatformAiSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetPlatformAiSettings<
   TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -151,12 +151,12 @@ export function useGetPlatformAiSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Platform Ai Settings
+ * @summary Get platform AI settings
  */
 
 export function useGetPlatformAiSettings<
   TData = Awaited<ReturnType<typeof getPlatformAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -178,7 +178,7 @@ export function useGetPlatformAiSettings<
 /**
  * Switch AI features on or off (``config.manage`` — owner only). Every
  * connection is kept either way.
- * @summary Update Platform Ai Settings
+ * @summary Update platform AI settings
  */
 export const updatePlatformAiSettings = (
   platformAISettings: BodyType<PlatformAISettings>,
@@ -200,7 +200,7 @@ export const updatePlatformAiSettings = (
 export const getUpdatePlatformAiSettingsMutationKey = () => ["updatePlatformAiSettings"] as const;
 
 export const getUpdatePlatformAiSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -239,16 +239,13 @@ export type UpdatePlatformAiSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updatePlatformAiSettings>>
 >;
 export type UpdatePlatformAiSettingsMutationBody = BodyType<PlatformAISettings>;
-export type UpdatePlatformAiSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePlatformAiSettingsMutationError = ErrorType<Problem>;
 export type UpdatePlatformAiSettingsMutationVariables = { data: BodyType<PlatformAISettings> };
 
 /**
- * @summary Update Platform Ai Settings
+ * @summary Update platform AI settings
  */
-export const useUpdatePlatformAiSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdatePlatformAiSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePlatformAiSettings>>,
@@ -268,7 +265,7 @@ export const useUpdatePlatformAiSettings = <
   return useMutation(getUpdatePlatformAiSettingsMutationOptions(options), queryClient);
 };
 /**
- * @summary List Platform Connections
+ * @summary List platform connections
  */
 export const listPlatformConnections = (
   options?: SecondParameter<typeof apiMutator>,
@@ -286,7 +283,7 @@ export const getListPlatformConnectionsQueryKey = () => {
 
 export const getListPlatformConnectionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPlatformConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof listPlatformConnections>>, TError, TData>
@@ -311,11 +308,11 @@ export const getListPlatformConnectionsQueryOptions = <
 export type ListPlatformConnectionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPlatformConnections>>
 >;
-export type ListPlatformConnectionsQueryError = ErrorType<HTTPValidationError>;
+export type ListPlatformConnectionsQueryError = ErrorType<Problem>;
 
 export function useListPlatformConnections<
   TData = Awaited<ReturnType<typeof listPlatformConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -335,7 +332,7 @@ export function useListPlatformConnections<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlatformConnections<
   TData = Awaited<ReturnType<typeof listPlatformConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -355,7 +352,7 @@ export function useListPlatformConnections<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlatformConnections<
   TData = Awaited<ReturnType<typeof listPlatformConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -366,12 +363,12 @@ export function useListPlatformConnections<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Platform Connections
+ * @summary List platform connections
  */
 
 export function useListPlatformConnections<
   TData = Awaited<ReturnType<typeof listPlatformConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -391,7 +388,7 @@ export function useListPlatformConnections<
 }
 
 /**
- * @summary Create Platform Connection
+ * @summary Create platform connection
  */
 export const createPlatformConnection = (
   aIConnectionCreate: BodyType<AIConnectionCreate>,
@@ -413,7 +410,7 @@ export const createPlatformConnection = (
 export const getCreatePlatformConnectionMutationKey = () => ["createPlatformConnection"] as const;
 
 export const getCreatePlatformConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -452,16 +449,13 @@ export type CreatePlatformConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof createPlatformConnection>>
 >;
 export type CreatePlatformConnectionMutationBody = BodyType<AIConnectionCreate>;
-export type CreatePlatformConnectionMutationError = ErrorType<HTTPValidationError>;
+export type CreatePlatformConnectionMutationError = ErrorType<Problem>;
 export type CreatePlatformConnectionMutationVariables = { data: BodyType<AIConnectionCreate> };
 
 /**
- * @summary Create Platform Connection
+ * @summary Create platform connection
  */
-export const useCreatePlatformConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreatePlatformConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createPlatformConnection>>,
@@ -481,7 +475,7 @@ export const useCreatePlatformConnection = <
   return useMutation(getCreatePlatformConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Update Platform Connection
+ * @summary Update platform connection
  */
 export const updatePlatformConnection = (
   connectionId: number,
@@ -504,7 +498,7 @@ export const updatePlatformConnection = (
 export const getUpdatePlatformConnectionMutationKey = () => ["updatePlatformConnection"] as const;
 
 export const getUpdatePlatformConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -543,19 +537,16 @@ export type UpdatePlatformConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof updatePlatformConnection>>
 >;
 export type UpdatePlatformConnectionMutationBody = BodyType<AIConnectionUpdate>;
-export type UpdatePlatformConnectionMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePlatformConnectionMutationError = ErrorType<Problem>;
 export type UpdatePlatformConnectionMutationVariables = {
   connectionId: number;
   data: BodyType<AIConnectionUpdate>;
 };
 
 /**
- * @summary Update Platform Connection
+ * @summary Update platform connection
  */
-export const useUpdatePlatformConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdatePlatformConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePlatformConnection>>,
@@ -575,7 +566,7 @@ export const useUpdatePlatformConnection = <
   return useMutation(getUpdatePlatformConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Delete Platform Connection
+ * @summary Delete platform connection
  */
 export const deletePlatformConnection = (
   connectionId: number,
@@ -591,7 +582,7 @@ export const deletePlatformConnection = (
 export const getDeletePlatformConnectionMutationKey = () => ["deletePlatformConnection"] as const;
 
 export const getDeletePlatformConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -630,16 +621,13 @@ export type DeletePlatformConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof deletePlatformConnection>>
 >;
 
-export type DeletePlatformConnectionMutationError = ErrorType<HTTPValidationError>;
+export type DeletePlatformConnectionMutationError = ErrorType<Problem>;
 export type DeletePlatformConnectionMutationVariables = { connectionId: number };
 
 /**
- * @summary Delete Platform Connection
+ * @summary Delete platform connection
  */
-export const useDeletePlatformConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeletePlatformConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deletePlatformConnection>>,
@@ -661,7 +649,7 @@ export const useDeletePlatformConnection = <
 /**
  * Test a stored operator connection (uses its stored key + destination —
  * never a request body destination).
- * @summary Test Platform Connection
+ * @summary Test platform connection
  */
 export const testPlatformConnection = (
   connectionId: number,
@@ -681,7 +669,7 @@ export const testPlatformConnection = (
 export const getTestPlatformConnectionMutationKey = () => ["testPlatformConnection"] as const;
 
 export const getTestPlatformConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -720,16 +708,13 @@ export type TestPlatformConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof testPlatformConnection>>
 >;
 
-export type TestPlatformConnectionMutationError = ErrorType<HTTPValidationError>;
+export type TestPlatformConnectionMutationError = ErrorType<Problem>;
 export type TestPlatformConnectionMutationVariables = { connectionId: number };
 
 /**
- * @summary Test Platform Connection
+ * @summary Test platform connection
  */
-export const useTestPlatformConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useTestPlatformConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof testPlatformConnection>>,
@@ -749,7 +734,7 @@ export const useTestPlatformConnection = <
   return useMutation(getTestPlatformConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Fetch Platform Connection Models
+ * @summary Fetch platform connection models
  */
 export const fetchPlatformConnectionModels = (
   connectionId: number,
@@ -770,7 +755,7 @@ export const getFetchPlatformConnectionModelsMutationKey = () =>
   ["fetchPlatformConnectionModels"] as const;
 
 export const getFetchPlatformConnectionModelsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -809,16 +794,13 @@ export type FetchPlatformConnectionModelsMutationResult = NonNullable<
   Awaited<ReturnType<typeof fetchPlatformConnectionModels>>
 >;
 
-export type FetchPlatformConnectionModelsMutationError = ErrorType<HTTPValidationError>;
+export type FetchPlatformConnectionModelsMutationError = ErrorType<Problem>;
 export type FetchPlatformConnectionModelsMutationVariables = { connectionId: number };
 
 /**
- * @summary Fetch Platform Connection Models
+ * @summary Fetch platform connection models
  */
-export const useFetchPlatformConnectionModels = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useFetchPlatformConnectionModels = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof fetchPlatformConnectionModels>>,
@@ -838,7 +820,7 @@ export const useFetchPlatformConnectionModels = <
   return useMutation(getFetchPlatformConnectionModelsMutationOptions(options), queryClient);
 };
 /**
- * @summary List Community Connections
+ * @summary List community connections
  */
 export const listCommunityConnections = (
   communityId: number,
@@ -857,7 +839,7 @@ export const getListCommunityConnectionsQueryKey = (communityId: number) => {
 
 export const getListCommunityConnectionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -888,11 +870,11 @@ export const getListCommunityConnectionsQueryOptions = <
 export type ListCommunityConnectionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityConnections>>
 >;
-export type ListCommunityConnectionsQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityConnectionsQueryError = ErrorType<Problem>;
 
 export function useListCommunityConnections<
   TData = Awaited<ReturnType<typeof listCommunityConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -913,7 +895,7 @@ export function useListCommunityConnections<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityConnections<
   TData = Awaited<ReturnType<typeof listCommunityConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -934,7 +916,7 @@ export function useListCommunityConnections<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityConnections<
   TData = Awaited<ReturnType<typeof listCommunityConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -946,12 +928,12 @@ export function useListCommunityConnections<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community Connections
+ * @summary List community connections
  */
 
 export function useListCommunityConnections<
   TData = Awaited<ReturnType<typeof listCommunityConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -972,7 +954,7 @@ export function useListCommunityConnections<
 }
 
 /**
- * @summary Create Community Connection
+ * @summary Create community connection
  */
 export const createCommunityConnection = (
   communityId: number,
@@ -995,7 +977,7 @@ export const createCommunityConnection = (
 export const getCreateCommunityConnectionMutationKey = () => ["createCommunityConnection"] as const;
 
 export const getCreateCommunityConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1034,19 +1016,16 @@ export type CreateCommunityConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof createCommunityConnection>>
 >;
 export type CreateCommunityConnectionMutationBody = BodyType<AIConnectionCreate>;
-export type CreateCommunityConnectionMutationError = ErrorType<HTTPValidationError>;
+export type CreateCommunityConnectionMutationError = ErrorType<Problem>;
 export type CreateCommunityConnectionMutationVariables = {
   communityId: number;
   data: BodyType<AIConnectionCreate>;
 };
 
 /**
- * @summary Create Community Connection
+ * @summary Create community connection
  */
-export const useCreateCommunityConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateCommunityConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCommunityConnection>>,
@@ -1066,7 +1045,7 @@ export const useCreateCommunityConnection = <
   return useMutation(getCreateCommunityConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Update Community Connection
+ * @summary Update community connection
  */
 export const updateCommunityConnection = (
   communityId: number,
@@ -1090,7 +1069,7 @@ export const updateCommunityConnection = (
 export const getUpdateCommunityConnectionMutationKey = () => ["updateCommunityConnection"] as const;
 
 export const getUpdateCommunityConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1129,7 +1108,7 @@ export type UpdateCommunityConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCommunityConnection>>
 >;
 export type UpdateCommunityConnectionMutationBody = BodyType<AIConnectionUpdate>;
-export type UpdateCommunityConnectionMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCommunityConnectionMutationError = ErrorType<Problem>;
 export type UpdateCommunityConnectionMutationVariables = {
   communityId: number;
   connectionId: number;
@@ -1137,12 +1116,9 @@ export type UpdateCommunityConnectionMutationVariables = {
 };
 
 /**
- * @summary Update Community Connection
+ * @summary Update community connection
  */
-export const useUpdateCommunityConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateCommunityConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCommunityConnection>>,
@@ -1162,7 +1138,7 @@ export const useUpdateCommunityConnection = <
   return useMutation(getUpdateCommunityConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Delete Community Connection
+ * @summary Delete community connection
  */
 export const deleteCommunityConnection = (
   communityId: number,
@@ -1183,7 +1159,7 @@ export const deleteCommunityConnection = (
 export const getDeleteCommunityConnectionMutationKey = () => ["deleteCommunityConnection"] as const;
 
 export const getDeleteCommunityConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1222,19 +1198,16 @@ export type DeleteCommunityConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteCommunityConnection>>
 >;
 
-export type DeleteCommunityConnectionMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCommunityConnectionMutationError = ErrorType<Problem>;
 export type DeleteCommunityConnectionMutationVariables = {
   communityId: number;
   connectionId: number;
 };
 
 /**
- * @summary Delete Community Connection
+ * @summary Delete community connection
  */
-export const useDeleteCommunityConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteCommunityConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteCommunityConnection>>,
@@ -1254,7 +1227,7 @@ export const useDeleteCommunityConnection = <
   return useMutation(getDeleteCommunityConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Test Community Connection
+ * @summary Test community connection
  */
 export const testCommunityConnection = (
   communityId: number,
@@ -1275,7 +1248,7 @@ export const testCommunityConnection = (
 export const getTestCommunityConnectionMutationKey = () => ["testCommunityConnection"] as const;
 
 export const getTestCommunityConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1314,19 +1287,16 @@ export type TestCommunityConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof testCommunityConnection>>
 >;
 
-export type TestCommunityConnectionMutationError = ErrorType<HTTPValidationError>;
+export type TestCommunityConnectionMutationError = ErrorType<Problem>;
 export type TestCommunityConnectionMutationVariables = {
   communityId: number;
   connectionId: number;
 };
 
 /**
- * @summary Test Community Connection
+ * @summary Test community connection
  */
-export const useTestCommunityConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useTestCommunityConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof testCommunityConnection>>,
@@ -1346,7 +1316,7 @@ export const useTestCommunityConnection = <
   return useMutation(getTestCommunityConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Fetch Community Connection Models
+ * @summary Fetch community connection models
  */
 export const fetchCommunityConnectionModels = (
   communityId: number,
@@ -1368,7 +1338,7 @@ export const getFetchCommunityConnectionModelsMutationKey = () =>
   ["fetchCommunityConnectionModels"] as const;
 
 export const getFetchCommunityConnectionModelsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1407,19 +1377,16 @@ export type FetchCommunityConnectionModelsMutationResult = NonNullable<
   Awaited<ReturnType<typeof fetchCommunityConnectionModels>>
 >;
 
-export type FetchCommunityConnectionModelsMutationError = ErrorType<HTTPValidationError>;
+export type FetchCommunityConnectionModelsMutationError = ErrorType<Problem>;
 export type FetchCommunityConnectionModelsMutationVariables = {
   communityId: number;
   connectionId: number;
 };
 
 /**
- * @summary Fetch Community Connection Models
+ * @summary Fetch community connection models
  */
-export const useFetchCommunityConnectionModels = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useFetchCommunityConnectionModels = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof fetchCommunityConnectionModels>>,
@@ -1440,7 +1407,7 @@ export const useFetchCommunityConnectionModels = <
 };
 /**
  * Resolved (effective) AI settings for the member, without the API key.
- * @summary Get Resolved Ai Settings
+ * @summary Get resolved AI settings
  */
 export const getResolvedAiSettings = (
   communityId: number,
@@ -1459,7 +1426,7 @@ export const getGetResolvedAiSettingsQueryKey = (communityId: number) => {
 
 export const getGetResolvedAiSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getResolvedAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1489,11 +1456,11 @@ export const getGetResolvedAiSettingsQueryOptions = <
 export type GetResolvedAiSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getResolvedAiSettings>>
 >;
-export type GetResolvedAiSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetResolvedAiSettingsQueryError = ErrorType<Problem>;
 
 export function useGetResolvedAiSettings<
   TData = Awaited<ReturnType<typeof getResolvedAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -1514,7 +1481,7 @@ export function useGetResolvedAiSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetResolvedAiSettings<
   TData = Awaited<ReturnType<typeof getResolvedAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1535,7 +1502,7 @@ export function useGetResolvedAiSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetResolvedAiSettings<
   TData = Awaited<ReturnType<typeof getResolvedAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1547,12 +1514,12 @@ export function useGetResolvedAiSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Resolved Ai Settings
+ * @summary Get resolved AI settings
  */
 
 export function useGetResolvedAiSettings<
   TData = Awaited<ReturnType<typeof getResolvedAiSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {

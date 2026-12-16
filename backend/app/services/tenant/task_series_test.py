@@ -218,7 +218,7 @@ async def test_a_consumed_count_is_kept_by_the_anchor_and_a_switch_to_rolling(
     )
     response = await client.post(a.g(f"/tasks/{task.id}/skip"), headers=a.headers)
     assert response.status_code == 422, response.text
-    assert response.json()["detail"] == TaskMessages.NO_LATER_OCCURRENCE
+    assert response.json()["code"] == TaskMessages.NO_LATER_OCCURRENCE
 
     # Fixed to rolling keeps the remaining series end.
     project = await create_project(session, a.initiative, a.user)
@@ -682,7 +682,7 @@ async def test_export_import_keeps_a_valid_hourly_series_and_refuses_others(
             json={"initiative_id": actor.initiative.id, "envelope": payload},
         )
         assert response.status_code == 400, (changes, response.text)
-        assert response.json()["detail"] == "IMPORT_INVALID_ENVELOPE"
+        assert response.json()["code"] == "IMPORT_INVALID_ENVELOPE"
 
     # A valid series keeps its rule, its limit and its real history.
     task.series_id = task.id

@@ -83,7 +83,7 @@ async def _require_on_tasks(
 
 def _refused(response: Any, *fields: str) -> None:
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == MISSING
+    assert response.json()["code"] == MISSING
     assert response.json()["params"]["fields"].split("\n") == list(fields)
 
 
@@ -132,7 +132,7 @@ async def test_only_what_a_person_fills_in_and_items_carry_can_be_required(
             headers=a.headers,
         )
         if response.status_code != 400 or (
-            detail is not None and response.json()["detail"] != detail
+            detail is not None and response.json()["code"] != detail
         ):
             saved[case] = (response.status_code, response.json())
     assert not saved, saved

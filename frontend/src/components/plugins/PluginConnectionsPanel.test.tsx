@@ -205,7 +205,7 @@ describe("a community credential that is typed", () => {
       error: new AxiosError("refused", "ERR_BAD_REQUEST", undefined, undefined, {
         status: 422,
         data: {
-          detail: "COMMUNITY_PLUGIN_CONNECTION_REFUSED",
+          code: "COMMUNITY_PLUGIN_CONNECTION_REFUSED",
           params: { message: JSON.stringify({ en: "Your app hasn't been granted read_orders." }) },
         },
       } as AxiosResponse),
@@ -372,7 +372,7 @@ describe("what follows a community connection", () => {
     answer(() =>
       HttpResponse.json(
         {
-          detail: "COMMUNITY_PLUGIN_SETUP_REFUSED",
+          code: "COMMUNITY_PLUGIN_SETUP_REFUSED",
           params: { message: JSON.stringify({ en: "Choose where the stock goes." }) },
         },
         { status: 422 }

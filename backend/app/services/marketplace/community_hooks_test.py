@@ -1052,7 +1052,7 @@ class TestPurging:
             json={"status": "active"},
         )
         assert response.status_code == 409, response.text
-        assert response.json()["detail"] == GuildMessages.COMMUNITY_PURGE_STARTED
+        assert response.json()["code"] == GuildMessages.COMMUNITY_PURGE_STARTED
         from app.services.platform import guilds as guilds_service
 
         await set_rls_context(session, Unattributed())

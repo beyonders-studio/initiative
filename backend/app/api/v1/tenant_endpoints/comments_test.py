@@ -107,7 +107,7 @@ async def test_every_tool_carries_one_comment_surface(client, session, acting_us
         # No grant: 403. Outside the initiative: 404. The guild admin: 200.
         denied = await client.get(thread, headers=b.headers)
         assert denied.status_code == 403, tool
-        assert denied.json()["detail"] == CommentMessages.PERMISSION_DENIED, tool
+        assert denied.json()["code"] == CommentMessages.PERMISSION_DENIED, tool
         assert (await post(b, tool, entity, "Hi")).status_code == 403, tool
         hidden = await client.get(thread, headers=outsider.headers)
         assert hidden.status_code == 404, tool
@@ -140,10 +140,10 @@ async def test_every_tool_carries_one_comment_surface(client, session, acting_us
 
         listed = await client.get(thread, headers=a.headers)
         assert listed.status_code == 403, tool
-        assert listed.json()["detail"] == CommentMessages.COMMENTS_DISABLED, tool
+        assert listed.json()["code"] == CommentMessages.COMMENTS_DISABLED, tool
         blocked = await post(a, tool, entity, "Later")
         assert blocked.status_code == 403, tool
-        assert blocked.json()["detail"] == CommentMessages.COMMENTS_DISABLED, tool
+        assert blocked.json()["code"] == CommentMessages.COMMENTS_DISABLED, tool
         recent = await client.get(a.g("/comments/recent"), headers=a.headers)
         assert recent.status_code == 200, tool
         assert not any(
@@ -201,7 +201,7 @@ async def test_a_comment_names_a_subject_and_parent_that_are_there(
         )
         assert reply.status_code == status_code, reply.text
         if status_code == 400:
-            assert reply.json()["detail"] == CommentMessages.PARENT_MISMATCH
+            assert reply.json()["code"] == CommentMessages.PARENT_MISMATCH
 
     missing = {"subject_type": "project", "subject_id": project.id + 10_000}
     posted = await client.post(
@@ -376,7 +376,7 @@ async def test_a_comment_is_its_authors_to_change(
         a.g(f"/comments/{comment.id}"), headers=other.headers, json={"content": "Yours"}
     )
     assert denied.status_code == 403
-    assert denied.json()["detail"] == CommentMessages.AUTHOR_ONLY_EDIT
+    assert denied.json()["code"] == CommentMessages.AUTHOR_ONLY_EDIT
 
     reacted = await client.put(
         a.g(f"/reactions/comment/{comment.id}"), headers=a.headers, json={"emoji": "🎉"}
@@ -480,7 +480,7 @@ async def test_a_wiki_thread_belongs_to_the_page(client, session, acting_user):
 
     denied = await client.get(rota_thread, headers=b.headers)
     assert denied.status_code == 403
-    assert denied.json()["detail"] == CommentMessages.PERMISSION_DENIED
+    assert denied.json()["code"] == CommentMessages.PERMISSION_DENIED
 
     for page, said in ((rota, "Who is on Tuesday?"), (rules, "Rule 3 is stale")):
         posted = await client.post(
@@ -532,7 +532,7 @@ async def test_a_wiki_thread_belongs_to_the_page(client, session, acting_user):
     assert off.status_code == 200, off.text
     listed = await client.get(rota_thread, headers=a.headers)
     assert listed.status_code == 403
-    assert listed.json()["detail"] == CommentMessages.COMMENTS_DISABLED
+    assert listed.json()["code"] == CommentMessages.COMMENTS_DISABLED
     posted = await client.post(
         a.g("/comments/"),
         headers=a.headers,
@@ -600,7 +600,7 @@ async def test_the_thread_says_who_may_delete_and_the_route_agrees(
             assert deleted.status_code == 204, (reader, deleted.text)
         else:
             assert deleted.status_code == 403, (reader, deleted.text)
-            assert deleted.json()["detail"] == CommentMessages.AUTHOR_ONLY_DELETE
+            assert deleted.json()["code"] == CommentMessages.AUTHOR_ONLY_DELETE
 
 
 class TestSuggestionConversations:
@@ -672,14 +672,14 @@ class TestSuggestionConversations:
 
         said = await client.get(a.g(self._conversations(file)), headers=reader.headers)
         assert said.status_code == 403
-        assert said.json()["detail"] == CommentMessages.PERMISSION_DENIED
+        assert said.json()["code"] == CommentMessages.PERMISSION_DENIED
         # Its row policy hides it however it is asked for: by id, the reader is
         # told only that something in their initiative refused them.
         one = await client.get(
             a.g(f"/comments/{posted.json()['id']}"), headers=reader.headers
         )
         assert one.status_code == 403
-        assert one.json() == {"detail": CommentMessages.PERMISSION_DENIED}
+        assert one.json()["code"] == CommentMessages.PERMISSION_DENIED
         refused = await client.post(
             a.g("/comments/"), headers=reader.headers, json=self._said(file)
         )
@@ -707,7 +707,7 @@ class TestSuggestionConversations:
         refused = await client.post(a.g("/comments/"), headers=a.headers, json=payload)
 
         assert refused.status_code == 400, refused.text
-        assert refused.json()["detail"] == CommentMessages.NOT_ON_A_SUGGESTION
+        assert refused.json()["code"] == CommentMessages.NOT_ON_A_SUGGESTION
         if change.get("subject_type") == "task":
             # Nor is there a conversation on a suggestion of a task to read.
             listed = await client.get(
@@ -720,4 +720,4 @@ class TestSuggestionConversations:
                 },
             )
             assert listed.status_code == 400, listed.text
-            assert listed.json()["detail"] == CommentMessages.NOT_ON_A_SUGGESTION
+            assert listed.json()["code"] == CommentMessages.NOT_ON_A_SUGGESTION

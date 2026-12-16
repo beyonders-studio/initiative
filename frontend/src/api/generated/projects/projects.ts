@@ -21,8 +21,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListProjectsParams,
+  Problem,
   ProjectCreate,
   ProjectListResponse,
   ProjectRead,
@@ -55,7 +55,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary List Projects
+ * @summary List projects
  */
 export const listProjects = (
   communityId: number,
@@ -75,7 +75,7 @@ export const getListProjectsQueryKey = (communityId: number, params?: ListProjec
 
 export const getListProjectsQueryOptions = <
   TData = Awaited<ReturnType<typeof listProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListProjectsParams,
@@ -102,11 +102,11 @@ export const getListProjectsQueryOptions = <
 };
 
 export type ListProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listProjects>>>;
-export type ListProjectsQueryError = ErrorType<HTTPValidationError>;
+export type ListProjectsQueryError = ErrorType<Problem>;
 
 export function useListProjects<
   TData = Awaited<ReturnType<typeof listProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListProjectsParams,
@@ -126,7 +126,7 @@ export function useListProjects<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListProjects<
   TData = Awaited<ReturnType<typeof listProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListProjectsParams,
@@ -146,7 +146,7 @@ export function useListProjects<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListProjects<
   TData = Awaited<ReturnType<typeof listProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListProjectsParams,
@@ -157,12 +157,12 @@ export function useListProjects<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Projects
+ * @summary List projects
  */
 
 export function useListProjects<
   TData = Awaited<ReturnType<typeof listProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListProjectsParams,
@@ -182,7 +182,7 @@ export function useListProjects<
 }
 
 /**
- * @summary Create Project
+ * @summary Create project
  */
 export const createProject = (
   communityId: number,
@@ -205,7 +205,7 @@ export const createProject = (
 export const getCreateProjectMutationKey = () => ["createProject"] as const;
 
 export const getCreateProjectMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -242,13 +242,13 @@ export const getCreateProjectMutationOptions = <
 
 export type CreateProjectMutationResult = NonNullable<Awaited<ReturnType<typeof createProject>>>;
 export type CreateProjectMutationBody = BodyType<ProjectCreate>;
-export type CreateProjectMutationError = ErrorType<HTTPValidationError>;
+export type CreateProjectMutationError = ErrorType<Problem>;
 export type CreateProjectMutationVariables = { communityId: number; data: BodyType<ProjectCreate> };
 
 /**
- * @summary Create Project
+ * @summary Create project
  */
-export const useCreateProject = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateProject = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createProject>>,
@@ -268,7 +268,7 @@ export const useCreateProject = <TError = ErrorType<HTTPValidationError>, TConte
   return useMutation(getCreateProjectMutationOptions(options), queryClient);
 };
 /**
- * @summary Read Project
+ * @summary Read project
  */
 export const readProject = (
   communityId: number,
@@ -293,7 +293,7 @@ export const getReadProjectQueryKey = (
 
 export const getReadProjectQueryOptions = <
   TData = Awaited<ReturnType<typeof readProject>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -325,11 +325,11 @@ export const getReadProjectQueryOptions = <
 };
 
 export type ReadProjectQueryResult = NonNullable<Awaited<ReturnType<typeof readProject>>>;
-export type ReadProjectQueryError = ErrorType<HTTPValidationError>;
+export type ReadProjectQueryError = ErrorType<Problem>;
 
 export function useReadProject<
   TData = Awaited<ReturnType<typeof readProject>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -350,7 +350,7 @@ export function useReadProject<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadProject<
   TData = Awaited<ReturnType<typeof readProject>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -371,7 +371,7 @@ export function useReadProject<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadProject<
   TData = Awaited<ReturnType<typeof readProject>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -383,12 +383,12 @@ export function useReadProject<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Project
+ * @summary Read project
  */
 
 export function useReadProject<
   TData = Awaited<ReturnType<typeof readProject>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -409,7 +409,7 @@ export function useReadProject<
 }
 
 /**
- * @summary Update Project
+ * @summary Update project
  */
 export const updateProject = (
   communityId: number,
@@ -433,7 +433,7 @@ export const updateProject = (
 export const getUpdateProjectMutationKey = () => ["updateProject"] as const;
 
 export const getUpdateProjectMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -470,7 +470,7 @@ export const getUpdateProjectMutationOptions = <
 
 export type UpdateProjectMutationResult = NonNullable<Awaited<ReturnType<typeof updateProject>>>;
 export type UpdateProjectMutationBody = BodyType<ProjectUpdate>;
-export type UpdateProjectMutationError = ErrorType<HTTPValidationError>;
+export type UpdateProjectMutationError = ErrorType<Problem>;
 export type UpdateProjectMutationVariables = {
   communityId: number;
   projectId: number;
@@ -478,9 +478,9 @@ export type UpdateProjectMutationVariables = {
 };
 
 /**
- * @summary Update Project
+ * @summary Update project
  */
-export const useUpdateProject = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateProject = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateProject>>,
@@ -503,7 +503,7 @@ export const useUpdateProject = <TError = ErrorType<HTTPValidationError>, TConte
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
  * Requires the delete right on it: its owner, or a guild admin.
- * @summary Delete Project
+ * @summary Delete project
  */
 export const deleteProject = (
   communityId: number,
@@ -520,7 +520,7 @@ export const deleteProject = (
 export const getDeleteProjectMutationKey = () => ["deleteProject"] as const;
 
 export const getDeleteProjectMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -557,13 +557,13 @@ export const getDeleteProjectMutationOptions = <
 
 export type DeleteProjectMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProject>>>;
 
-export type DeleteProjectMutationError = ErrorType<HTTPValidationError>;
+export type DeleteProjectMutationError = ErrorType<Problem>;
 export type DeleteProjectMutationVariables = { communityId: number; projectId: number };
 
 /**
- * @summary Delete Project
+ * @summary Delete project
  */
-export const useDeleteProject = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteProject = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteProject>>,
@@ -585,7 +585,7 @@ export const useDeleteProject = <TError = ErrorType<HTTPValidationError>, TConte
 /**
  * Put the reader's own projects in the order given. Ids the reader cannot
  * see are ignored, and those left out keep their place after the rest.
- * @summary Reorder Projects
+ * @summary Reorder projects
  */
 export const reorderProjects = (
   communityId: number,
@@ -608,7 +608,7 @@ export const reorderProjects = (
 export const getReorderProjectsMutationKey = () => ["reorderProjects"] as const;
 
 export const getReorderProjectsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -647,16 +647,16 @@ export type ReorderProjectsMutationResult = NonNullable<
   Awaited<ReturnType<typeof reorderProjects>>
 >;
 export type ReorderProjectsMutationBody = BodyType<ProjectReorderRequest>;
-export type ReorderProjectsMutationError = ErrorType<HTTPValidationError>;
+export type ReorderProjectsMutationError = ErrorType<Problem>;
 export type ReorderProjectsMutationVariables = {
   communityId: number;
   data: BodyType<ProjectReorderRequest>;
 };
 
 /**
- * @summary Reorder Projects
+ * @summary Reorder projects
  */
-export const useReorderProjects = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReorderProjects = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof reorderProjects>>,
@@ -682,7 +682,7 @@ export const useReorderProjects = <TError = ErrorType<HTTPValidationError>, TCon
  *
  * Anyone the new sharing no longer lets open the project is taken off
  * whatever in it names them.
- * @summary Set Project Grants
+ * @summary Set project grants
  */
 export const setProjectGrants = (
   communityId: number,
@@ -708,7 +708,7 @@ export const setProjectGrants = (
 export const getSetProjectGrantsMutationKey = () => ["setProjectGrants"] as const;
 
 export const getSetProjectGrantsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -747,7 +747,7 @@ export type SetProjectGrantsMutationResult = NonNullable<
   Awaited<ReturnType<typeof setProjectGrants>>
 >;
 export type SetProjectGrantsMutationBody = BodyType<ResourceGrantSchema[]>;
-export type SetProjectGrantsMutationError = ErrorType<HTTPValidationError>;
+export type SetProjectGrantsMutationError = ErrorType<Problem>;
 export type SetProjectGrantsMutationVariables = {
   communityId: number;
   projectId: number;
@@ -756,9 +756,9 @@ export type SetProjectGrantsMutationVariables = {
 };
 
 /**
- * @summary Set Project Grants
+ * @summary Set project grants
  */
-export const useSetProjectGrants = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetProjectGrants = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setProjectGrants>>,
@@ -779,7 +779,7 @@ export const useSetProjectGrants = <TError = ErrorType<HTTPValidationError>, TCo
 };
 /**
  * Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.
- * @summary Duplicate Project
+ * @summary Duplicate project
  */
 export const duplicateProject = (
   communityId: number,
@@ -803,7 +803,7 @@ export const duplicateProject = (
 export const getDuplicateProjectMutationKey = () => ["duplicateProject"] as const;
 
 export const getDuplicateProjectMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -842,7 +842,7 @@ export type DuplicateProjectMutationResult = NonNullable<
   Awaited<ReturnType<typeof duplicateProject>>
 >;
 export type DuplicateProjectMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicateProjectMutationError = ErrorType<HTTPValidationError>;
+export type DuplicateProjectMutationError = ErrorType<Problem>;
 export type DuplicateProjectMutationVariables = {
   communityId: number;
   projectId: number;
@@ -850,9 +850,9 @@ export type DuplicateProjectMutationVariables = {
 };
 
 /**
- * @summary Duplicate Project
+ * @summary Duplicate project
  */
-export const useDuplicateProject = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicateProject = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicateProject>>,

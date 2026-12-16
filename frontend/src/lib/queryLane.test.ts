@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { busyRetryDelay, inQueryLane, isQueryBusy, retryWhileBusy } from "./queryLane";
 
 /** An AxiosError carrying the body the API actually returns. */
-function apiError(status: number, detail?: string): AxiosError {
+function apiError(status: number, code?: string): AxiosError {
   const error = new AxiosError("request failed", "ERR_BAD_REQUEST");
   error.response = {
     status,
     statusText: "",
-    data: detail === undefined ? {} : { detail },
+    data: code === undefined ? {} : { code },
     headers: new AxiosHeaders(),
     config: { headers: new AxiosHeaders() },
   };

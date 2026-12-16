@@ -87,7 +87,7 @@ async def test_registering_rewriting_and_removing_record_the_host_alone(
             headers=a.headers,
         )
     assert response.status_code == 400
-    assert response.json()["detail"] == "WEBHOOK_UNKNOWN_EVENT_TYPE"
+    assert response.json()["code"] == "WEBHOOK_UNKNOWN_EVENT_TYPE"
     assert emitted(capfd, AuditEventType.WEBHOOK_CREATED) == []
 
     created = await _create(client, a)

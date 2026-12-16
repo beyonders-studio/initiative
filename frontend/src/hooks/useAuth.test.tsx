@@ -321,7 +321,7 @@ describe("useAuth identity ordering", () => {
 describe("useAuth second factor", () => {
   /** The 401 both sign-in routes answer with when a factor is outstanding. */
   const challengeRefusal = (challenge: string) => ({
-    response: { status: 401, data: { detail: "TOTP_REQUIRED", challenge } },
+    response: { status: 401, data: { code: "TOTP_REQUIRED", challenge } },
   });
 
   it("hands the page the challenge instead of an error message", async () => {
@@ -336,8 +336,8 @@ describe("useAuth second factor", () => {
   });
 
   it.each([
-    ["an ordinary refusal", { status: 400, data: { detail: "INCORRECT_CREDENTIALS" } }],
-    ["a 401 that carries no challenge", { status: 401, data: { detail: "TOTP_REQUIRED" } }],
+    ["an ordinary refusal", { status: 400, data: { code: "INCORRECT_CREDENTIALS" } }],
+    ["a 401 that carries no challenge", { status: 401, data: { code: "TOTP_REQUIRED" } }],
   ])("still reports %s as a refusal", async (_what, response) => {
     get.mockResolvedValue({ data: buildUser() });
     renderAuth();

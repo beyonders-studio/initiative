@@ -11,8 +11,9 @@
 #                 folder> previews an SDK checkout's pages instead.
 #   reference/    openapi.json and plugin-api.json, exported from this
 #                 checkout's backend (backend/scripts/export_openapi.py),
-#                 and from the same script the MCP server's tools and the
-#                 webhook fields, which api/ includes from generated/.
+#                 and from the same script the MCP server's tools, the
+#                 webhook fields and the error codes, which the pages
+#                 include from generated/.
 #
 # Needs zensical (see maintaining-these-docs.md), git, and uv with the
 # backend's dependencies.
@@ -44,6 +45,7 @@ fi
   mkdir -p "$site/generated"
   uv run --locked python scripts/export_openapi.py --mcp "$site/generated/mcp-tools.md"
   uv run --locked python scripts/export_openapi.py --webhooks "$site/generated/webhook-fields.md"
+  uv run --locked python scripts/export_openapi.py --errors "$site/generated/errors.md"
 )
 
 cd "$site"

@@ -33,7 +33,7 @@ import type {
   CustomRoleClaimRuleOrder,
   CustomRoleClaimRuleRead,
   CustomRoleClaimRuleUpdate,
-  HTTPValidationError,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -57,7 +57,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary List Community Provider Connections
+ * @summary List community provider connections
  */
 export const listCommunityProviderConnections = (
   communityId: number,
@@ -76,7 +76,7 @@ export const getListCommunityProviderConnectionsQueryKey = (communityId: number)
 
 export const getListCommunityProviderConnectionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityProviderConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -110,11 +110,11 @@ export const getListCommunityProviderConnectionsQueryOptions = <
 export type ListCommunityProviderConnectionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityProviderConnections>>
 >;
-export type ListCommunityProviderConnectionsQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityProviderConnectionsQueryError = ErrorType<Problem>;
 
 export function useListCommunityProviderConnections<
   TData = Awaited<ReturnType<typeof listCommunityProviderConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -135,7 +135,7 @@ export function useListCommunityProviderConnections<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityProviderConnections<
   TData = Awaited<ReturnType<typeof listCommunityProviderConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -156,7 +156,7 @@ export function useListCommunityProviderConnections<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityProviderConnections<
   TData = Awaited<ReturnType<typeof listCommunityProviderConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -168,12 +168,12 @@ export function useListCommunityProviderConnections<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community Provider Connections
+ * @summary List community provider connections
  */
 
 export function useListCommunityProviderConnections<
   TData = Awaited<ReturnType<typeof listCommunityProviderConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -194,7 +194,7 @@ export function useListCommunityProviderConnections<
 }
 
 /**
- * @summary Create Community Provider Connection
+ * @summary Create community provider connection
  */
 export const createCommunityProviderConnection = (
   communityId: number,
@@ -218,7 +218,7 @@ export const getCreateCommunityProviderConnectionMutationKey = () =>
   ["createCommunityProviderConnection"] as const;
 
 export const getCreateCommunityProviderConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -258,17 +258,17 @@ export type CreateCommunityProviderConnectionMutationResult = NonNullable<
 >;
 export type CreateCommunityProviderConnectionMutationBody =
   BodyType<CommunityProviderConnectionCreate>;
-export type CreateCommunityProviderConnectionMutationError = ErrorType<HTTPValidationError>;
+export type CreateCommunityProviderConnectionMutationError = ErrorType<Problem>;
 export type CreateCommunityProviderConnectionMutationVariables = {
   communityId: number;
   data: BodyType<CommunityProviderConnectionCreate>;
 };
 
 /**
- * @summary Create Community Provider Connection
+ * @summary Create community provider connection
  */
 export const useCreateCommunityProviderConnection = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(
   options?: {
@@ -294,7 +294,7 @@ export const useCreateCommunityProviderConnection = <
  * the ones it already connects to. Names only — a community picks a provider
  * by name, and one registered for a single customer is nobody else's to
  * see.
- * @summary List Connectable Providers
+ * @summary List connectable providers
  */
 export const listConnectableProviders = (
   communityId: number,
@@ -313,7 +313,7 @@ export const getListConnectableProvidersQueryKey = (communityId: number) => {
 
 export const getListConnectableProvidersQueryOptions = <
   TData = Awaited<ReturnType<typeof listConnectableProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -344,11 +344,11 @@ export const getListConnectableProvidersQueryOptions = <
 export type ListConnectableProvidersQueryResult = NonNullable<
   Awaited<ReturnType<typeof listConnectableProviders>>
 >;
-export type ListConnectableProvidersQueryError = ErrorType<HTTPValidationError>;
+export type ListConnectableProvidersQueryError = ErrorType<Problem>;
 
 export function useListConnectableProviders<
   TData = Awaited<ReturnType<typeof listConnectableProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -369,7 +369,7 @@ export function useListConnectableProviders<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConnectableProviders<
   TData = Awaited<ReturnType<typeof listConnectableProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -390,7 +390,7 @@ export function useListConnectableProviders<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConnectableProviders<
   TData = Awaited<ReturnType<typeof listConnectableProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -402,12 +402,12 @@ export function useListConnectableProviders<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Connectable Providers
+ * @summary List connectable providers
  */
 
 export function useListConnectableProviders<
   TData = Awaited<ReturnType<typeof listConnectableProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -428,7 +428,7 @@ export function useListConnectableProviders<
 }
 
 /**
- * @summary Update Community Provider Connection
+ * @summary Update community provider connection
  */
 export const updateCommunityProviderConnection = (
   communityId: number,
@@ -453,7 +453,7 @@ export const getUpdateCommunityProviderConnectionMutationKey = () =>
   ["updateCommunityProviderConnection"] as const;
 
 export const getUpdateCommunityProviderConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -493,7 +493,7 @@ export type UpdateCommunityProviderConnectionMutationResult = NonNullable<
 >;
 export type UpdateCommunityProviderConnectionMutationBody =
   BodyType<CommunityProviderConnectionUpdate>;
-export type UpdateCommunityProviderConnectionMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCommunityProviderConnectionMutationError = ErrorType<Problem>;
 export type UpdateCommunityProviderConnectionMutationVariables = {
   communityId: number;
   connectionId: number;
@@ -501,10 +501,10 @@ export type UpdateCommunityProviderConnectionMutationVariables = {
 };
 
 /**
- * @summary Update Community Provider Connection
+ * @summary Update community provider connection
  */
 export const useUpdateCommunityProviderConnection = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(
   options?: {
@@ -531,7 +531,7 @@ export const useUpdateCommunityProviderConnection = <
  * through that provider. Lift any sign-in requirement that depends on this
  * connection first: the gate reads the connections, so a requirement without
  * one has nothing left to satisfy it.
- * @summary Delete Community Provider Connection
+ * @summary Delete community provider connection
  */
 export const deleteCommunityProviderConnection = (
   communityId: number,
@@ -553,7 +553,7 @@ export const getDeleteCommunityProviderConnectionMutationKey = () =>
   ["deleteCommunityProviderConnection"] as const;
 
 export const getDeleteCommunityProviderConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -592,17 +592,17 @@ export type DeleteCommunityProviderConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteCommunityProviderConnection>>
 >;
 
-export type DeleteCommunityProviderConnectionMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCommunityProviderConnectionMutationError = ErrorType<Problem>;
 export type DeleteCommunityProviderConnectionMutationVariables = {
   communityId: number;
   connectionId: number;
 };
 
 /**
- * @summary Delete Community Provider Connection
+ * @summary Delete community provider connection
  */
 export const useDeleteCommunityProviderConnection = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(
   options?: {
@@ -625,7 +625,7 @@ export const useDeleteCommunityProviderConnection = <
 };
 /**
  * Where this community places the people its providers vouch for.
- * @summary List Community Claim Rules
+ * @summary List community claim rules
  */
 export const listCommunityClaimRules = (
   communityId: number,
@@ -644,7 +644,7 @@ export const getListCommunityClaimRulesQueryKey = (communityId: number) => {
 
 export const getListCommunityClaimRulesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -675,11 +675,11 @@ export const getListCommunityClaimRulesQueryOptions = <
 export type ListCommunityClaimRulesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityClaimRules>>
 >;
-export type ListCommunityClaimRulesQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityClaimRulesQueryError = ErrorType<Problem>;
 
 export function useListCommunityClaimRules<
   TData = Awaited<ReturnType<typeof listCommunityClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -700,7 +700,7 @@ export function useListCommunityClaimRules<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityClaimRules<
   TData = Awaited<ReturnType<typeof listCommunityClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -721,7 +721,7 @@ export function useListCommunityClaimRules<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityClaimRules<
   TData = Awaited<ReturnType<typeof listCommunityClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -733,12 +733,12 @@ export function useListCommunityClaimRules<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community Claim Rules
+ * @summary List community claim rules
  */
 
 export function useListCommunityClaimRules<
   TData = Awaited<ReturnType<typeof listCommunityClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -762,7 +762,7 @@ export function useListCommunityClaimRules<
  * Place the people carrying one group. The rule reads a provider this
  * community already counts as its own — saying what a group means is the
  * same sentence as saying whose people arrive through it.
- * @summary Create Community Claim Rule
+ * @summary Create community claim rule
  */
 export const createCommunityClaimRule = (
   communityId: number,
@@ -785,7 +785,7 @@ export const createCommunityClaimRule = (
 export const getCreateCommunityClaimRuleMutationKey = () => ["createCommunityClaimRule"] as const;
 
 export const getCreateCommunityClaimRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -824,19 +824,16 @@ export type CreateCommunityClaimRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof createCommunityClaimRule>>
 >;
 export type CreateCommunityClaimRuleMutationBody = BodyType<CommunityClaimRuleCreate>;
-export type CreateCommunityClaimRuleMutationError = ErrorType<HTTPValidationError>;
+export type CreateCommunityClaimRuleMutationError = ErrorType<Problem>;
 export type CreateCommunityClaimRuleMutationVariables = {
   communityId: number;
   data: BodyType<CommunityClaimRuleCreate>;
 };
 
 /**
- * @summary Create Community Claim Rule
+ * @summary Create community claim rule
  */
-export const useCreateCommunityClaimRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateCommunityClaimRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCommunityClaimRule>>,
@@ -857,7 +854,7 @@ export const useCreateCommunityClaimRule = <
 };
 /**
  * Change the group a rule reads or where it places people.
- * @summary Update Community Claim Rule
+ * @summary Update community claim rule
  */
 export const updateCommunityClaimRule = (
   communityId: number,
@@ -881,7 +878,7 @@ export const updateCommunityClaimRule = (
 export const getUpdateCommunityClaimRuleMutationKey = () => ["updateCommunityClaimRule"] as const;
 
 export const getUpdateCommunityClaimRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -920,7 +917,7 @@ export type UpdateCommunityClaimRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCommunityClaimRule>>
 >;
 export type UpdateCommunityClaimRuleMutationBody = BodyType<CommunityClaimRuleUpdate>;
-export type UpdateCommunityClaimRuleMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCommunityClaimRuleMutationError = ErrorType<Problem>;
 export type UpdateCommunityClaimRuleMutationVariables = {
   communityId: number;
   ruleId: number;
@@ -928,12 +925,9 @@ export type UpdateCommunityClaimRuleMutationVariables = {
 };
 
 /**
- * @summary Update Community Claim Rule
+ * @summary Update community claim rule
  */
-export const useUpdateCommunityClaimRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateCommunityClaimRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCommunityClaimRule>>,
@@ -956,7 +950,7 @@ export const useUpdateCommunityClaimRule = <
  * Stop placing the people carrying one group. Nobody loses a standing
  * they already hold until their next sign-in through that provider, which
  * reconciles against the rules as they stand then.
- * @summary Delete Community Claim Rule
+ * @summary Delete community claim rule
  */
 export const deleteCommunityClaimRule = (
   communityId: number,
@@ -973,7 +967,7 @@ export const deleteCommunityClaimRule = (
 export const getDeleteCommunityClaimRuleMutationKey = () => ["deleteCommunityClaimRule"] as const;
 
 export const getDeleteCommunityClaimRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1012,16 +1006,13 @@ export type DeleteCommunityClaimRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteCommunityClaimRule>>
 >;
 
-export type DeleteCommunityClaimRuleMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCommunityClaimRuleMutationError = ErrorType<Problem>;
 export type DeleteCommunityClaimRuleMutationVariables = { communityId: number; ruleId: number };
 
 /**
- * @summary Delete Community Claim Rule
+ * @summary Delete community claim rule
  */
-export const useDeleteCommunityClaimRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteCommunityClaimRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteCommunityClaimRule>>,
@@ -1044,7 +1035,7 @@ export const useDeleteCommunityClaimRule = <
  * Which custom role each group gives, in the order a sign-in reads them:
  * the first rule whose group it carries decides. Kept in the community's own
  * schema, beside the roles they name.
- * @summary List Custom Role Claim Rules
+ * @summary List custom role claim rules
  */
 export const listCustomRoleClaimRules = (
   communityId: number,
@@ -1063,7 +1054,7 @@ export const getListCustomRoleClaimRulesQueryKey = (communityId: number) => {
 
 export const getListCustomRoleClaimRulesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCustomRoleClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1094,11 +1085,11 @@ export const getListCustomRoleClaimRulesQueryOptions = <
 export type ListCustomRoleClaimRulesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCustomRoleClaimRules>>
 >;
-export type ListCustomRoleClaimRulesQueryError = ErrorType<HTTPValidationError>;
+export type ListCustomRoleClaimRulesQueryError = ErrorType<Problem>;
 
 export function useListCustomRoleClaimRules<
   TData = Awaited<ReturnType<typeof listCustomRoleClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -1119,7 +1110,7 @@ export function useListCustomRoleClaimRules<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomRoleClaimRules<
   TData = Awaited<ReturnType<typeof listCustomRoleClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1140,7 +1131,7 @@ export function useListCustomRoleClaimRules<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomRoleClaimRules<
   TData = Awaited<ReturnType<typeof listCustomRoleClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1152,12 +1143,12 @@ export function useListCustomRoleClaimRules<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Custom Role Claim Rules
+ * @summary List custom role claim rules
  */
 
 export function useListCustomRoleClaimRules<
   TData = Awaited<ReturnType<typeof listCustomRoleClaimRules>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1180,7 +1171,7 @@ export function useListCustomRoleClaimRules<
 /**
  * Give a custom role to whoever signs in through one of the community's
  * providers carrying a group, after every rule already there.
- * @summary Create Custom Role Claim Rule
+ * @summary Create custom role claim rule
  */
 export const createCustomRoleClaimRule = (
   communityId: number,
@@ -1203,7 +1194,7 @@ export const createCustomRoleClaimRule = (
 export const getCreateCustomRoleClaimRuleMutationKey = () => ["createCustomRoleClaimRule"] as const;
 
 export const getCreateCustomRoleClaimRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1242,19 +1233,16 @@ export type CreateCustomRoleClaimRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof createCustomRoleClaimRule>>
 >;
 export type CreateCustomRoleClaimRuleMutationBody = BodyType<CustomRoleClaimRuleCreate>;
-export type CreateCustomRoleClaimRuleMutationError = ErrorType<HTTPValidationError>;
+export type CreateCustomRoleClaimRuleMutationError = ErrorType<Problem>;
 export type CreateCustomRoleClaimRuleMutationVariables = {
   communityId: number;
   data: BodyType<CustomRoleClaimRuleCreate>;
 };
 
 /**
- * @summary Create Custom Role Claim Rule
+ * @summary Create custom role claim rule
  */
-export const useCreateCustomRoleClaimRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateCustomRoleClaimRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCustomRoleClaimRule>>,
@@ -1275,7 +1263,7 @@ export const useCreateCustomRoleClaimRule = <
 };
 /**
  * Put the rules in a new order; it names every rule once.
- * @summary Order Custom Role Claim Rules
+ * @summary Order custom role claim rules
  */
 export const orderCustomRoleClaimRules = (
   communityId: number,
@@ -1298,7 +1286,7 @@ export const orderCustomRoleClaimRules = (
 export const getOrderCustomRoleClaimRulesMutationKey = () => ["orderCustomRoleClaimRules"] as const;
 
 export const getOrderCustomRoleClaimRulesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1337,19 +1325,16 @@ export type OrderCustomRoleClaimRulesMutationResult = NonNullable<
   Awaited<ReturnType<typeof orderCustomRoleClaimRules>>
 >;
 export type OrderCustomRoleClaimRulesMutationBody = BodyType<CustomRoleClaimRuleOrder>;
-export type OrderCustomRoleClaimRulesMutationError = ErrorType<HTTPValidationError>;
+export type OrderCustomRoleClaimRulesMutationError = ErrorType<Problem>;
 export type OrderCustomRoleClaimRulesMutationVariables = {
   communityId: number;
   data: BodyType<CustomRoleClaimRuleOrder>;
 };
 
 /**
- * @summary Order Custom Role Claim Rules
+ * @summary Order custom role claim rules
  */
-export const useOrderCustomRoleClaimRules = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useOrderCustomRoleClaimRules = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof orderCustomRoleClaimRules>>,
@@ -1372,7 +1357,7 @@ export const useOrderCustomRoleClaimRules = <
  * Change the group a rule reads or the role it gives. Whoever holds a
  * role by it is given the new one at their next sign-in through that
  * provider.
- * @summary Update Custom Role Claim Rule
+ * @summary Update custom role claim rule
  */
 export const updateCustomRoleClaimRule = (
   communityId: number,
@@ -1396,7 +1381,7 @@ export const updateCustomRoleClaimRule = (
 export const getUpdateCustomRoleClaimRuleMutationKey = () => ["updateCustomRoleClaimRule"] as const;
 
 export const getUpdateCustomRoleClaimRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1435,7 +1420,7 @@ export type UpdateCustomRoleClaimRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCustomRoleClaimRule>>
 >;
 export type UpdateCustomRoleClaimRuleMutationBody = BodyType<CustomRoleClaimRuleUpdate>;
-export type UpdateCustomRoleClaimRuleMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCustomRoleClaimRuleMutationError = ErrorType<Problem>;
 export type UpdateCustomRoleClaimRuleMutationVariables = {
   communityId: number;
   ruleId: number;
@@ -1443,12 +1428,9 @@ export type UpdateCustomRoleClaimRuleMutationVariables = {
 };
 
 /**
- * @summary Update Custom Role Claim Rule
+ * @summary Update custom role claim rule
  */
-export const useUpdateCustomRoleClaimRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateCustomRoleClaimRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCustomRoleClaimRule>>,
@@ -1470,7 +1452,7 @@ export const useUpdateCustomRoleClaimRule = <
 /**
  * Stop giving a role for a group. Whoever holds it by this rule keeps it
  * until their next sign-in through that provider.
- * @summary Delete Custom Role Claim Rule
+ * @summary Delete custom role claim rule
  */
 export const deleteCustomRoleClaimRule = (
   communityId: number,
@@ -1491,7 +1473,7 @@ export const deleteCustomRoleClaimRule = (
 export const getDeleteCustomRoleClaimRuleMutationKey = () => ["deleteCustomRoleClaimRule"] as const;
 
 export const getDeleteCustomRoleClaimRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1530,16 +1512,13 @@ export type DeleteCustomRoleClaimRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteCustomRoleClaimRule>>
 >;
 
-export type DeleteCustomRoleClaimRuleMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCustomRoleClaimRuleMutationError = ErrorType<Problem>;
 export type DeleteCustomRoleClaimRuleMutationVariables = { communityId: number; ruleId: number };
 
 /**
- * @summary Delete Custom Role Claim Rule
+ * @summary Delete custom role claim rule
  */
-export const useDeleteCustomRoleClaimRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteCustomRoleClaimRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteCustomRoleClaimRule>>,

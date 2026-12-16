@@ -210,7 +210,7 @@ async def test_reads_the_files_open_to_its_initiative_and_writes_nothing(
     # A token that asks for the read scope only.
     refused = await client.patch(url, headers=headers, json={"name": "Renamed"})
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     # A token claiming a write scope the seat never granted is held to the
     # grant: the standing holds no write.
@@ -231,7 +231,7 @@ async def test_reads_the_files_open_to_its_initiative_and_writes_nothing(
         json={"name": "Nope", "initiative_id": installed.placed.id},
     )
     assert project.status_code == 403, project.text
-    assert project.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert project.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
 
 async def test_what_it_creates_is_its_own_and_names_nobody(
@@ -1008,7 +1008,7 @@ async def test_suggests_only_what_it_could_read(
         client, installed, headers, search="lantern", types=["file"]
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     task = await create_task(session, open_a, title="stage build")
     picture = f"/uploads/{installed.guild.id}/pasted-shot.png?size=small"

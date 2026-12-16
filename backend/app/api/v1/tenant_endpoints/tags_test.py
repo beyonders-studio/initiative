@@ -158,7 +158,7 @@ async def test_task_tags_are_set_and_bulk_edited_by_whoever_may_write(
             json={"tag_ids": [refused_id]},
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == "INVALID_TAG_IDS"
+        assert response.json()["code"] == "INVALID_TAG_IDS"
     response = await client.post(
         a.g("/tags/bulk"),
         headers=a.headers,
@@ -169,7 +169,7 @@ async def test_task_tags_are_set_and_bulk_edited_by_whoever_may_write(
         },
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "INVALID_TAG_IDS"
+    assert response.json()["code"] == "INVALID_TAG_IDS"
     assert await _task_tag_ids(session, a.guild.id, untagged.id) == set()
 
     reader = await acting_user(

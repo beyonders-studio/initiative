@@ -170,7 +170,7 @@ describe("a smart chip in a real document", () => {
     server.use(
       serveTheBox({ done: false }),
       communityHttp.patch("/tasks/12", () =>
-        HttpResponse.json({ detail: "TASK_STATUS_NOT_FOUND_FOR_PROJECT" }, { status: 400 })
+        HttpResponse.json({ code: "TASK_STATUS_NOT_FOUND_FOR_PROJECT" }, { status: 400 })
       )
     );
 

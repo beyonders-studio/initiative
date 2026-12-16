@@ -74,7 +74,7 @@ describe("confirming an age", () => {
     confirmMyAge.mockRejectedValue(
       new AxiosError("refused", "ERR_BAD_REQUEST", undefined, undefined, {
         status: 422,
-        data: { detail: "USER_AGE_BELOW_MINIMUM" },
+        data: { code: "USER_AGE_BELOW_MINIMUM" },
       } as AxiosResponse)
     );
     const { result } = renderHook(() => useAgeConfirmation());

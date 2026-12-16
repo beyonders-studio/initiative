@@ -406,7 +406,7 @@ describe("silent session renewal", () => {
       {
         path: "/c/1/projects/",
         status: 401,
-        detail: "COMMUNITY_AUTH_STEP_UP_REQUIRED",
+        code: "COMMUNITY_AUTH_STEP_UP_REQUIRED",
         headers: { "X-Auth-Step-Up": "corp", "X-Auth-Step-Up-Community": "1" },
       },
       AUTH_STEP_UP_EVENT,
@@ -417,7 +417,7 @@ describe("silent session renewal", () => {
       {
         path: "/c/7/projects/",
         status: 401,
-        detail: "COMMUNITY_AUTH_FACTOR_REQUIRED",
+        code: "COMMUNITY_AUTH_FACTOR_REQUIRED",
         headers: { "X-Auth-Step-Up-Community": "7" },
       },
       AUTH_FACTOR_REQUIRED_EVENT,
@@ -428,7 +428,7 @@ describe("silent session renewal", () => {
       {
         path: "/c/7/projects/",
         status: 401,
-        detail: "COMMUNITY_AUTH_PASSKEY_REQUIRED",
+        code: "COMMUNITY_AUTH_PASSKEY_REQUIRED",
         headers: { "X-Auth-Step-Up-Community": "7" },
       },
       AUTH_FACTOR_REQUIRED_EVENT,
@@ -436,7 +436,7 @@ describe("silent session renewal", () => {
     ],
     [
       "the deployment's own ask, which names no community",
-      { path: "/communities/", status: 401, detail: "PLATFORM_AUTH_FACTOR_REQUIRED" },
+      { path: "/communities/", status: 401, code: "PLATFORM_AUTH_FACTOR_REQUIRED" },
       AUTH_FACTOR_REQUIRED_EVENT,
       { communityId: null, kind: "totp", platform: true },
     ],
@@ -446,7 +446,7 @@ describe("silent session renewal", () => {
         path: "/auth/passkeys/register/options",
         method: "post",
         status: 403,
-        detail: "RECENT_PROOF_REQUIRED",
+        code: "RECENT_PROOF_REQUIRED",
       },
       AUTH_FACTOR_REQUIRED_EVENT,
       { communityId: null, kind: "proof" },
@@ -457,7 +457,7 @@ describe("silent session renewal", () => {
         path: "/access-grants/break-glass",
         method: "post",
         status: 403,
-        detail: "PROOF_FACTOR_REQUIRED",
+        code: "PROOF_FACTOR_REQUIRED",
       },
       AUTH_FACTOR_REQUIRED_EVENT,
       { communityId: null, kind: "proof", factorOnly: true },
@@ -468,7 +468,7 @@ describe("silent session renewal", () => {
     server.use(
       (posted ? http.post : http.get)(`/api/v1${challenge.path}`, () =>
         HttpResponse.json(
-          { detail: challenge.detail },
+          { code: challenge.code },
           { status: challenge.status, headers: challenge.headers }
         )
       ),
@@ -502,8 +502,8 @@ describe("silent session renewal", () => {
     server.use(
       http.post("/api/v1/me/emails", () => {
         calls += 1;
-        const [status, detail] = answers[Math.min(calls, answers.length) - 1];
-        return HttpResponse.json(detail ? { detail } : { id: 7 }, { status });
+        const [status, code] = answers[Math.min(calls, answers.length) - 1];
+        return HttpResponse.json(code ? { code } : { id: 7 }, { status });
       })
     );
     setHasActiveSession(true);
@@ -531,7 +531,7 @@ describe("silent session renewal", () => {
       http.post("/api/v1/me/emails", ({ request }) => {
         sent.push(request.headers.get("Authorization"));
         return sent.length === 1
-          ? HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+          ? HttpResponse.json({ code: "RECENT_PROOF_REQUIRED" }, { status: 403 })
           : HttpResponse.json({ id: 7 }, { status: 201 });
       })
     );

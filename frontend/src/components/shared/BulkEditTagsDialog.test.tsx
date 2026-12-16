@@ -124,7 +124,7 @@ describe("BulkEditTagsDialog", () => {
   it("surfaces a failed bulk call and leaves the dialog open", async () => {
     server.use(
       communityHttp.post("/tags/bulk", () =>
-        HttpResponse.json({ detail: "INVALID_TAG_IDS" }, { status: 400 })
+        HttpResponse.json({ code: "INVALID_TAG_IDS" }, { status: 400 })
       )
     );
     const onSuccess = vi.fn();

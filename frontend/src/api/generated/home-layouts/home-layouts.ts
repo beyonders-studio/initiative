@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HTTPValidationError, HomeLayoutListResponse } from "../initiativeAPI.schemas";
+import type { HomeLayoutListResponse, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -45,7 +45,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * The shelf is the marketplace catalog, so a layout that ships with the build
  * and one published to the deployment read the same here. Every one was held
  * to the widgets this build draws when it was published.
- * @summary List Home Layouts
+ * @summary List home layouts
  */
 export const listHomeLayouts = (
   options?: SecondParameter<typeof apiMutator>,
@@ -63,7 +63,7 @@ export const getListHomeLayoutsQueryKey = () => {
 
 export const getListHomeLayoutsQueryOptions = <
   TData = Awaited<ReturnType<typeof listHomeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHomeLayouts>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -83,11 +83,11 @@ export const getListHomeLayoutsQueryOptions = <
 };
 
 export type ListHomeLayoutsQueryResult = NonNullable<Awaited<ReturnType<typeof listHomeLayouts>>>;
-export type ListHomeLayoutsQueryError = ErrorType<HTTPValidationError>;
+export type ListHomeLayoutsQueryError = ErrorType<Problem>;
 
 export function useListHomeLayouts<
   TData = Awaited<ReturnType<typeof listHomeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHomeLayouts>>, TError, TData>> &
@@ -105,7 +105,7 @@ export function useListHomeLayouts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListHomeLayouts<
   TData = Awaited<ReturnType<typeof listHomeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHomeLayouts>>, TError, TData>> &
@@ -123,7 +123,7 @@ export function useListHomeLayouts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListHomeLayouts<
   TData = Awaited<ReturnType<typeof listHomeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHomeLayouts>>, TError, TData>>;
@@ -132,12 +132,12 @@ export function useListHomeLayouts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Home Layouts
+ * @summary List home layouts
  */
 
 export function useListHomeLayouts<
   TData = Awaited<ReturnType<typeof listHomeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listHomeLayouts>>, TError, TData>>;

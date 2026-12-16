@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   InitiativeSharingRead,
   ListReportsParams,
   ModerationActCreate,
@@ -30,6 +29,7 @@ import type {
   ModerationReportList,
   ModerationReportRead,
   ModerationRestore,
+  Problem,
   ReadModerationLogParams,
   ReportSettle,
 } from "../initiativeAPI.schemas";
@@ -61,7 +61,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * people who already see everything in the initiative, plus the guild admin.
  * A reader who is not one of them gets an empty list, the same way they get
  * 404 for any content they are not in.
- * @summary List Reports
+ * @summary List reports
  */
 export const listReports = (
   communityId: number,
@@ -94,7 +94,7 @@ export const getListReportsQueryKey = (
 
 export const getListReportsQueryOptions = <
   TData = Awaited<ReturnType<typeof listReports>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -127,11 +127,11 @@ export const getListReportsQueryOptions = <
 };
 
 export type ListReportsQueryResult = NonNullable<Awaited<ReturnType<typeof listReports>>>;
-export type ListReportsQueryError = ErrorType<HTTPValidationError>;
+export type ListReportsQueryError = ErrorType<Problem>;
 
 export function useListReports<
   TData = Awaited<ReturnType<typeof listReports>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -152,7 +152,7 @@ export function useListReports<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListReports<
   TData = Awaited<ReturnType<typeof listReports>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -173,7 +173,7 @@ export function useListReports<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListReports<
   TData = Awaited<ReturnType<typeof listReports>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -185,12 +185,12 @@ export function useListReports<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Reports
+ * @summary List reports
  */
 
 export function useListReports<
   TData = Awaited<ReturnType<typeof listReports>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -220,7 +220,7 @@ export function useListReports<
  * direction. ``held`` does the same and holds the reported thing where it
  * is, out of the whole community's sight, until the platform releases it;
  * ``hold`` says why.
- * @summary Settle Report
+ * @summary Settle report
  */
 export const settleReport = (
   communityId: number,
@@ -244,7 +244,7 @@ export const settleReport = (
 export const getSettleReportMutationKey = () => ["settleReport"] as const;
 
 export const getSettleReportMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -281,7 +281,7 @@ export const getSettleReportMutationOptions = <
 
 export type SettleReportMutationResult = NonNullable<Awaited<ReturnType<typeof settleReport>>>;
 export type SettleReportMutationBody = BodyType<ReportSettle>;
-export type SettleReportMutationError = ErrorType<HTTPValidationError>;
+export type SettleReportMutationError = ErrorType<Problem>;
 export type SettleReportMutationVariables = {
   communityId: number;
   reportId: number;
@@ -289,9 +289,9 @@ export type SettleReportMutationVariables = {
 };
 
 /**
- * @summary Settle Report
+ * @summary Settle report
  */
-export const useSettleReport = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSettleReport = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof settleReport>>,
@@ -319,7 +319,7 @@ export const useSettleReport = <TError = ErrorType<HTTPValidationError>, TContex
  * resource in the initiative. The standing required is the one the moderation
  * tables admit — "Full access", or guild admin — read from the standing the
  * seam computed for this request.
- * @summary Read Initiative Sharing
+ * @summary Read initiative sharing
  */
 export const readInitiativeSharing = (
   communityId: number,
@@ -339,7 +339,7 @@ export const getReadInitiativeSharingQueryKey = (communityId: number, initiative
 
 export const getReadInitiativeSharingQueryOptions = <
   TData = Awaited<ReturnType<typeof readInitiativeSharing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -375,11 +375,11 @@ export const getReadInitiativeSharingQueryOptions = <
 export type ReadInitiativeSharingQueryResult = NonNullable<
   Awaited<ReturnType<typeof readInitiativeSharing>>
 >;
-export type ReadInitiativeSharingQueryError = ErrorType<HTTPValidationError>;
+export type ReadInitiativeSharingQueryError = ErrorType<Problem>;
 
 export function useReadInitiativeSharing<
   TData = Awaited<ReturnType<typeof readInitiativeSharing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -401,7 +401,7 @@ export function useReadInitiativeSharing<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadInitiativeSharing<
   TData = Awaited<ReturnType<typeof readInitiativeSharing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -423,7 +423,7 @@ export function useReadInitiativeSharing<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadInitiativeSharing<
   TData = Awaited<ReturnType<typeof readInitiativeSharing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -436,12 +436,12 @@ export function useReadInitiativeSharing<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Initiative Sharing
+ * @summary Read initiative sharing
  */
 
 export function useReadInitiativeSharing<
   TData = Awaited<ReturnType<typeof readInitiativeSharing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -490,7 +490,7 @@ export const moderate = (
 export const getModerateMutationKey = () => ["moderate"] as const;
 
 export const getModerateMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -527,7 +527,7 @@ export const getModerateMutationOptions = <
 
 export type ModerateMutationResult = NonNullable<Awaited<ReturnType<typeof moderate>>>;
 export type ModerateMutationBody = BodyType<ModerationActCreate>;
-export type ModerateMutationError = ErrorType<HTTPValidationError>;
+export type ModerateMutationError = ErrorType<Problem>;
 export type ModerateMutationVariables = {
   communityId: number;
   data: BodyType<ModerationActCreate>;
@@ -536,7 +536,7 @@ export type ModerateMutationVariables = {
 /**
  * @summary Moderate
  */
-export const useModerate = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useModerate = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof moderate>>,
@@ -558,7 +558,7 @@ export const useModerate = <TError = ErrorType<HTTPValidationError>, TContext = 
 /**
  * Put back what removal ``action_id`` took down: a comment's words where
  * they were, anything else out of the trash.
- * @summary Restore Removal
+ * @summary Restore removal
  */
 export const restoreRemoval = (
   communityId: number,
@@ -582,7 +582,7 @@ export const restoreRemoval = (
 export const getRestoreRemovalMutationKey = () => ["restoreRemoval"] as const;
 
 export const getRestoreRemovalMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -619,7 +619,7 @@ export const getRestoreRemovalMutationOptions = <
 
 export type RestoreRemovalMutationResult = NonNullable<Awaited<ReturnType<typeof restoreRemoval>>>;
 export type RestoreRemovalMutationBody = BodyType<ModerationRestore>;
-export type RestoreRemovalMutationError = ErrorType<HTTPValidationError>;
+export type RestoreRemovalMutationError = ErrorType<Problem>;
 export type RestoreRemovalMutationVariables = {
   communityId: number;
   actionId: number;
@@ -627,9 +627,9 @@ export type RestoreRemovalMutationVariables = {
 };
 
 /**
- * @summary Restore Removal
+ * @summary Restore removal
  */
-export const useRestoreRemoval = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRestoreRemoval = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof restoreRemoval>>,
@@ -653,7 +653,7 @@ export const useRestoreRemoval = <TError = ErrorType<HTTPValidationError>, TCont
  *
  * Read through the log's own row policy, which admits the initiative's
  * moderation set: anyone else is told so rather than shown an empty log.
- * @summary Read Moderation Log
+ * @summary Read moderation log
  */
 export const readModerationLog = (
   communityId: number,
@@ -686,7 +686,7 @@ export const getReadModerationLogQueryKey = (
 
 export const getReadModerationLogQueryOptions = <
   TData = Awaited<ReturnType<typeof readModerationLog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -721,11 +721,11 @@ export const getReadModerationLogQueryOptions = <
 export type ReadModerationLogQueryResult = NonNullable<
   Awaited<ReturnType<typeof readModerationLog>>
 >;
-export type ReadModerationLogQueryError = ErrorType<HTTPValidationError>;
+export type ReadModerationLogQueryError = ErrorType<Problem>;
 
 export function useReadModerationLog<
   TData = Awaited<ReturnType<typeof readModerationLog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -746,7 +746,7 @@ export function useReadModerationLog<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadModerationLog<
   TData = Awaited<ReturnType<typeof readModerationLog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -767,7 +767,7 @@ export function useReadModerationLog<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadModerationLog<
   TData = Awaited<ReturnType<typeof readModerationLog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -779,12 +779,12 @@ export function useReadModerationLog<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Moderation Log
+ * @summary Read moderation log
  */
 
 export function useReadModerationLog<
   TData = Awaited<ReturnType<typeof readModerationLog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,

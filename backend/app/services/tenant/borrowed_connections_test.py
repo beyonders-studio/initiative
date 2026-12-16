@@ -278,7 +278,7 @@ async def test_a_borrowed_connection_acts_with_the_lent_account_only(
 
     refused = await client.post(token_route, headers=headers)
     assert refused.status_code == 409
-    assert refused.json()["detail"] == PluginChannelMessages.CONNECTION_NOT_LENT
+    assert refused.json()["code"] == PluginChannelMessages.CONNECTION_NOT_LENT
     assert (await _connection(client, seat, borrower))["borrow"]["state"] == "changed"
 
     vendor.after_connect_answer = {"values": {"shop": "shop-2.example"}}
@@ -336,7 +336,7 @@ async def test_a_lender_connected_again_is_checked_again(
     )
     raced = await client.post(token_route, headers=headers)
     assert raced.status_code == 409
-    assert raced.json()["detail"] == PluginChannelMessages.CONNECTION_NOT_LENT
+    assert raced.json()["code"] == PluginChannelMessages.CONNECTION_NOT_LENT
 
 
 async def test_a_borrowed_connection_waits_on_its_lender(
@@ -375,7 +375,7 @@ async def test_a_borrowed_connection_waits_on_its_lender(
 
     response = await client.post(borrow, headers=seat.headers)
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.CONNECTION_NOT_LENT
+    assert response.json()["code"] == GuildPluginMessages.CONNECTION_NOT_LENT
     assert vendor.hooks == []
 
     await session.delete(await _reload(session, seat.guild.id, lender.id))
@@ -391,7 +391,7 @@ async def test_a_borrowed_connection_waits_on_its_lender(
     vendor.after_connect_answer = {"refuse": True, "message": {"en": "Wrong store."}}
     response = await client.post(borrow, headers=seat.headers)
     assert response.status_code == 422
-    assert response.json()["detail"] == GuildPluginMessages.CONNECTION_REFUSED
+    assert response.json()["code"] == GuildPluginMessages.CONNECTION_REFUSED
     connection = await _connection(client, seat, borrower)
     assert connection["satisfied"] is False
     assert connection["borrow"]["state"] == "ready"

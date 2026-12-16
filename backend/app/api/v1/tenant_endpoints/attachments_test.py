@@ -56,19 +56,19 @@ async def test_an_upload_is_stored_as_what_its_bytes_are(
     oversized = b"\x89PNG\r\n\x1a\n" + b"X" * (11 * 1024 * 1024)
     response = await upload("big.png", oversized, "image/png")
     assert response.status_code == 413
-    assert response.json()["detail"] == "ATTACHMENT_TOO_LARGE"
+    assert response.json()["code"] == "ATTACHMENT_TOO_LARGE"
     assert requested == [MAX_IMAGE_BYTES + 1]
 
     # Its header says 10,000 by 10,000; nothing decodes it to find out.
     huge = TINY_PNG[:16] + (10_000).to_bytes(4, "big") * 2 + TINY_PNG[24:]
     response = await upload("huge.png", huge, "image/png")
     assert response.status_code == 413
-    assert response.json()["detail"] == "IMAGE_TOO_LARGE"
+    assert response.json()["code"] == "IMAGE_TOO_LARGE"
 
     program = b"MZ\x90\x00this is a program, not a picture"
     response = await upload("payload.png", program, "image/png")
     assert response.status_code == 400
-    assert response.json()["detail"] == "ATTACHMENT_INVALID_IMAGE"
+    assert response.json()["code"] == "ATTACHMENT_INVALID_IMAGE"
 
     svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>'
     for named, declared, contents, kind, extension in (
@@ -811,5 +811,5 @@ async def test_the_quota_counts_files_the_uploader_cannot_read(
     )
 
     assert response.status_code == 507
-    assert response.json()["detail"] == "ATTACHMENT_STORAGE_QUOTA_EXCEEDED"
+    assert response.json()["code"] == "ATTACHMENT_STORAGE_QUOTA_EXCEEDED"
     assert [path for path in tmp_path.rglob("*") if path.is_file()] == []

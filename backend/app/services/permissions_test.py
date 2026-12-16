@@ -272,22 +272,19 @@ async def test_every_tool_resolves_sharing_through_one_engine(
     await create_access_grant(session, user=grantee, guild=w.guild)
     row, context = await w.as_reader(grantee)
     require_access(resource, row, context=context, access="read")
-    assert (
-        refused(resource, row, context=context, access="write").body
-        == resource.name.write_required().body
+    assert vars(refused(resource, row, context=context, access="write")) == vars(
+        resource.name.write_required()
     )
 
     # Holding a read grant of their own is where the level check answers.
     await w.grant("read", user=w.co_member.user)
     row, context = await w.as_reader(w.co_member.user)
     require_access(resource, row, context=context, access="read")
-    assert (
-        refused(resource, row, context=context, access="write").body
-        == resource.name.write_required().body
+    assert vars(refused(resource, row, context=context, access="write")) == vars(
+        resource.name.write_required()
     )
-    assert (
-        refused(resource, row, context=context, action=Action.delete).body
-        == resource.name.owner_required().body
+    assert vars(refused(resource, row, context=context, action=Action.delete)) == vars(
+        resource.name.owner_required()
     )
 
     # A writer edits it; deleting it and changing who it is shared with are
@@ -475,9 +472,8 @@ async def test_a_frozen_guild_caps_everyone_at_read(session, role_session, actin
         "unarchive": False,
     }
     require_access(w.resource, row, context=context, access="read")
-    assert (
-        refused(w.resource, row, context=context, access="write").body
-        == w.resource.name.write_required().body
+    assert vars(refused(w.resource, row, context=context, access="write")) == vars(
+        w.resource.name.write_required()
     )
     refused(w.resource, row, context=context, action=Action.delete)
 

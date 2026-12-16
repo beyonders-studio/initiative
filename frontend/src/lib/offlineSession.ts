@@ -16,6 +16,7 @@
  */
 
 import type { UserRead } from "@/api/generated/initiativeAPI.schemas";
+import { getErrorCode } from "@/lib/errorMessage";
 import { OFFLINE_CACHE_MAX_AGE_MS } from "@/lib/offlineCache";
 import { getStoredServerUrl } from "@/lib/serverStorage";
 import { CREDENTIAL_KEYS, getItem, removeItem, setItem } from "@/lib/storage";
@@ -130,8 +131,7 @@ export const isSessionRejected = (error: unknown): boolean => {
   if (!response) return false;
   if (response.status === 401) return true;
   if (response.status !== 400 && response.status !== 404) return false;
-  const detail = (response.data as { detail?: unknown } | undefined)?.detail;
-  return typeof detail === "string" && TERMINAL_ACCOUNT_CODES.has(detail);
+  return TERMINAL_ACCOUNT_CODES.has(getErrorCode(error) ?? "");
 };
 
 export const isNoAnswerError = (error: unknown): boolean => {

@@ -99,12 +99,12 @@ async def test_a_filings_files_are_sealed_opened_through_their_row_and_rewrapped
         [("files", ("photo.png", b"PK\x03\x04" + b"\x00" * 60, "image/png"))],
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == EvidenceMessages.TYPE_NOT_ALLOWED
+    assert response.json()["code"] == EvidenceMessages.TYPE_NOT_ALLOWED
     response = await _ask(
         client, asker, asker.guild.id, [_jpeg(f"{n}.jpg") for n in range(6)]
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == EvidenceMessages.TOO_MANY
+    assert response.json()["code"] == EvidenceMessages.TOO_MANY
     assert await _evidence(session, desk["guild_id"]) == []
     await set_rls_context(session, SystemGuild(desk["guild_id"]))
     assert (await session.exec(select(IntakeCase))).all() == []
@@ -149,7 +149,7 @@ async def test_a_filings_files_are_sealed_opened_through_their_row_and_rewrapped
     stranger = await acting_user("member")
     response = await client.get(url, headers=stranger.headers)
     assert response.status_code == 404
-    assert response.json()["detail"] == EvidenceMessages.NOT_FOUND
+    assert response.json()["code"] == EvidenceMessages.NOT_FOUND
 
     staff = desk["staff"]
     response = await client.get(staff.g(f"/evidence/{row.id}"), headers=staff.headers)

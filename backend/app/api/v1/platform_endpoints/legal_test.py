@@ -40,7 +40,7 @@ async def test_the_index_names_what_the_portal_publishes(
     index = await client.get("/api/v1/legal")
     document = await client.get("/api/v1/legal/terms")
     assert index.status_code == 404
-    assert index.json()["detail"] == LegalMessages.NOT_CONFIGURED
+    assert index.json()["code"] == LegalMessages.NOT_CONFIGURED
     assert document.status_code == 404
 
     monkeypatch.setattr(settings, "BILLING_URL", PORTAL)
@@ -87,7 +87,7 @@ async def test_the_index_names_what_the_portal_publishes(
     monkeypatch.setattr(legal_service, "get_index", _down)
     response = await client.get("/api/v1/legal")
     assert response.status_code == 503
-    assert response.json()["detail"] == LegalMessages.PORTAL_UNAVAILABLE
+    assert response.json()["code"] == LegalMessages.PORTAL_UNAVAILABLE
 
 
 async def test_a_document_is_served_as_markdown_with_the_portal_etag(
@@ -119,7 +119,7 @@ async def test_a_document_is_served_as_markdown_with_the_portal_etag(
 
     response = await client.get("/api/v1/legal/teleportation")
     assert response.status_code == 404
-    assert response.json()["detail"] == LegalMessages.DOCUMENT_NOT_FOUND
+    assert response.json()["code"] == LegalMessages.DOCUMENT_NOT_FOUND
 
 
 def _index(documents):

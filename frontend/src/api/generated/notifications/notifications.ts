@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListNotificationsParams,
   MarkAllNotificationsReadParams,
   NotificationAlertRead,
@@ -30,6 +29,7 @@ import type {
   NotificationPreferencesRead,
   NotificationPreferencesUpdate,
   NotificationRead,
+  Problem,
   SubjectReadRequest,
   SubjectReadResponse,
   UnreadPlacesResponse,
@@ -62,7 +62,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * it shows everything still unread, which is what makes a number on the bell
  * unnecessary. The page takes the same list without the filter, as the
  * record.
- * @summary List Notifications
+ * @summary List notifications
  */
 export const listNotifications = (
   params?: ListNotificationsParams,
@@ -81,7 +81,7 @@ export const getListNotificationsQueryKey = (params?: ListNotificationsParams) =
 
 export const getListNotificationsQueryOptions = <
   TData = Awaited<ReturnType<typeof listNotifications>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListNotificationsParams,
   options?: {
@@ -106,11 +106,11 @@ export const getListNotificationsQueryOptions = <
 export type ListNotificationsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listNotifications>>
 >;
-export type ListNotificationsQueryError = ErrorType<HTTPValidationError>;
+export type ListNotificationsQueryError = ErrorType<Problem>;
 
 export function useListNotifications<
   TData = Awaited<ReturnType<typeof listNotifications>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListNotificationsParams,
   options: {
@@ -129,7 +129,7 @@ export function useListNotifications<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListNotifications<
   TData = Awaited<ReturnType<typeof listNotifications>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListNotificationsParams,
   options?: {
@@ -148,7 +148,7 @@ export function useListNotifications<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListNotifications<
   TData = Awaited<ReturnType<typeof listNotifications>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListNotificationsParams,
   options?: {
@@ -158,12 +158,12 @@ export function useListNotifications<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Notifications
+ * @summary List notifications
  */
 
 export function useListNotifications<
   TData = Awaited<ReturnType<typeof listNotifications>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListNotificationsParams,
   options?: {
@@ -186,7 +186,7 @@ export function useListNotifications<
  *
  * One distinct scan over the unread index. Nothing is counted: a dot says
  * "look here" and the popover says what.
- * @summary Unread Notification Places
+ * @summary Unread notification places
  */
 export const unreadNotificationPlaces = (
   options?: SecondParameter<typeof apiMutator>,
@@ -204,7 +204,7 @@ export const getUnreadNotificationPlacesQueryKey = () => {
 
 export const getUnreadNotificationPlacesQueryOptions = <
   TData = Awaited<ReturnType<typeof unreadNotificationPlaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof unreadNotificationPlaces>>, TError, TData>
@@ -229,11 +229,11 @@ export const getUnreadNotificationPlacesQueryOptions = <
 export type UnreadNotificationPlacesQueryResult = NonNullable<
   Awaited<ReturnType<typeof unreadNotificationPlaces>>
 >;
-export type UnreadNotificationPlacesQueryError = ErrorType<HTTPValidationError>;
+export type UnreadNotificationPlacesQueryError = ErrorType<Problem>;
 
 export function useUnreadNotificationPlaces<
   TData = Awaited<ReturnType<typeof unreadNotificationPlaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -253,7 +253,7 @@ export function useUnreadNotificationPlaces<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useUnreadNotificationPlaces<
   TData = Awaited<ReturnType<typeof unreadNotificationPlaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -273,7 +273,7 @@ export function useUnreadNotificationPlaces<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useUnreadNotificationPlaces<
   TData = Awaited<ReturnType<typeof unreadNotificationPlaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -284,12 +284,12 @@ export function useUnreadNotificationPlaces<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Unread Notification Places
+ * @summary Unread notification places
  */
 
 export function useUnreadNotificationPlaces<
   TData = Awaited<ReturnType<typeof unreadNotificationPlaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -311,7 +311,7 @@ export function useUnreadNotificationPlaces<
 /**
  * Mark every unread notification about one item read — its page calls
  * this when it opens — and say what was unread on it.
- * @summary Read Notification Subject
+ * @summary Read notification subject
  */
 export const readNotificationSubject = (
   subjectReadRequest: BodyType<SubjectReadRequest>,
@@ -333,7 +333,7 @@ export const readNotificationSubject = (
 export const getReadNotificationSubjectMutationKey = () => ["readNotificationSubject"] as const;
 
 export const getReadNotificationSubjectMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -372,16 +372,13 @@ export type ReadNotificationSubjectMutationResult = NonNullable<
   Awaited<ReturnType<typeof readNotificationSubject>>
 >;
 export type ReadNotificationSubjectMutationBody = BodyType<SubjectReadRequest>;
-export type ReadNotificationSubjectMutationError = ErrorType<HTTPValidationError>;
+export type ReadNotificationSubjectMutationError = ErrorType<Problem>;
 export type ReadNotificationSubjectMutationVariables = { data: BodyType<SubjectReadRequest> };
 
 /**
- * @summary Read Notification Subject
+ * @summary Read notification subject
  */
-export const useReadNotificationSubject = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useReadNotificationSubject = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof readNotificationSubject>>,
@@ -406,7 +403,7 @@ export const useReadNotificationSubject = <
  * The switches are read as they stand now: a community that has started
  * redacting since the frame went gets the kind of thing that happened, and
  * one that has switched push off gets no more than that.
- * @summary Read Notification Alert
+ * @summary Read notification alert
  */
 export const readNotificationAlert = (
   notificationId: number,
@@ -425,7 +422,7 @@ export const getReadNotificationAlertQueryKey = (notificationId: number) => {
 
 export const getReadNotificationAlertQueryOptions = <
   TData = Awaited<ReturnType<typeof readNotificationAlert>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   notificationId: number,
   options?: {
@@ -455,11 +452,11 @@ export const getReadNotificationAlertQueryOptions = <
 export type ReadNotificationAlertQueryResult = NonNullable<
   Awaited<ReturnType<typeof readNotificationAlert>>
 >;
-export type ReadNotificationAlertQueryError = ErrorType<HTTPValidationError>;
+export type ReadNotificationAlertQueryError = ErrorType<Problem>;
 
 export function useReadNotificationAlert<
   TData = Awaited<ReturnType<typeof readNotificationAlert>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   notificationId: number,
   options: {
@@ -480,7 +477,7 @@ export function useReadNotificationAlert<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadNotificationAlert<
   TData = Awaited<ReturnType<typeof readNotificationAlert>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   notificationId: number,
   options?: {
@@ -501,7 +498,7 @@ export function useReadNotificationAlert<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadNotificationAlert<
   TData = Awaited<ReturnType<typeof readNotificationAlert>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   notificationId: number,
   options?: {
@@ -513,12 +510,12 @@ export function useReadNotificationAlert<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Notification Alert
+ * @summary Read notification alert
  */
 
 export function useReadNotificationAlert<
   TData = Awaited<ReturnType<typeof readNotificationAlert>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   notificationId: number,
   options?: {
@@ -539,7 +536,7 @@ export function useReadNotificationAlert<
 }
 
 /**
- * @summary Mark Notification Read
+ * @summary Mark notification read
  */
 export const markNotificationRead = (
   notificationId: number,
@@ -555,7 +552,7 @@ export const markNotificationRead = (
 export const getMarkNotificationReadMutationKey = () => ["markNotificationRead"] as const;
 
 export const getMarkNotificationReadMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -594,16 +591,13 @@ export type MarkNotificationReadMutationResult = NonNullable<
   Awaited<ReturnType<typeof markNotificationRead>>
 >;
 
-export type MarkNotificationReadMutationError = ErrorType<HTTPValidationError>;
+export type MarkNotificationReadMutationError = ErrorType<Problem>;
 export type MarkNotificationReadMutationVariables = { notificationId: number };
 
 /**
- * @summary Mark Notification Read
+ * @summary Mark notification read
  */
-export const useMarkNotificationRead = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useMarkNotificationRead = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof markNotificationRead>>,
@@ -623,7 +617,7 @@ export const useMarkNotificationRead = <
   return useMutation(getMarkNotificationReadMutationOptions(options), queryClient);
 };
 /**
- * @summary Mark Notification Unread
+ * @summary Mark notification unread
  */
 export const markNotificationUnread = (
   notificationId: number,
@@ -639,7 +633,7 @@ export const markNotificationUnread = (
 export const getMarkNotificationUnreadMutationKey = () => ["markNotificationUnread"] as const;
 
 export const getMarkNotificationUnreadMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -678,16 +672,13 @@ export type MarkNotificationUnreadMutationResult = NonNullable<
   Awaited<ReturnType<typeof markNotificationUnread>>
 >;
 
-export type MarkNotificationUnreadMutationError = ErrorType<HTTPValidationError>;
+export type MarkNotificationUnreadMutationError = ErrorType<Problem>;
 export type MarkNotificationUnreadMutationVariables = { notificationId: number };
 
 /**
- * @summary Mark Notification Unread
+ * @summary Mark notification unread
  */
-export const useMarkNotificationUnread = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useMarkNotificationUnread = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof markNotificationUnread>>,
@@ -707,7 +698,7 @@ export const useMarkNotificationUnread = <
   return useMutation(getMarkNotificationUnreadMutationOptions(options), queryClient);
 };
 /**
- * @summary Dismiss Notification
+ * @summary Dismiss notification
  */
 export const dismissNotification = (
   notificationId: number,
@@ -723,7 +714,7 @@ export const dismissNotification = (
 export const getDismissNotificationMutationKey = () => ["dismissNotification"] as const;
 
 export const getDismissNotificationMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -762,13 +753,13 @@ export type DismissNotificationMutationResult = NonNullable<
   Awaited<ReturnType<typeof dismissNotification>>
 >;
 
-export type DismissNotificationMutationError = ErrorType<HTTPValidationError>;
+export type DismissNotificationMutationError = ErrorType<Problem>;
 export type DismissNotificationMutationVariables = { notificationId: number };
 
 /**
- * @summary Dismiss Notification
+ * @summary Dismiss notification
  */
-export const useDismissNotification = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDismissNotification = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof dismissNotification>>,
@@ -789,7 +780,7 @@ export const useDismissNotification = <TError = ErrorType<HTTPValidationError>, 
 };
 /**
  * Clear the unread set, or just one community's part of it.
- * @summary Mark All Notifications Read
+ * @summary Mark all notifications read
  */
 export const markAllNotificationsRead = (
   params?: MarkAllNotificationsReadParams,
@@ -805,7 +796,7 @@ export const markAllNotificationsRead = (
 export const getMarkAllNotificationsReadMutationKey = () => ["markAllNotificationsRead"] as const;
 
 export const getMarkAllNotificationsReadMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -844,16 +835,13 @@ export type MarkAllNotificationsReadMutationResult = NonNullable<
   Awaited<ReturnType<typeof markAllNotificationsRead>>
 >;
 
-export type MarkAllNotificationsReadMutationError = ErrorType<HTTPValidationError>;
+export type MarkAllNotificationsReadMutationError = ErrorType<Problem>;
 export type MarkAllNotificationsReadMutationVariables = { params?: MarkAllNotificationsReadParams };
 
 /**
- * @summary Mark All Notifications Read
+ * @summary Mark all notifications read
  */
-export const useMarkAllNotificationsRead = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useMarkAllNotificationsRead = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof markAllNotificationsRead>>,
@@ -878,7 +866,7 @@ export const useMarkAllNotificationsRead = <
  *
  * The registry travels with the response so the settings page renders the
  * categories this build has rather than a copy of the list.
- * @summary Read My Notification Preferences
+ * @summary Read my notification preferences
  */
 export const readMyNotificationPreferences = (
   options?: SecondParameter<typeof apiMutator>,
@@ -896,7 +884,7 @@ export const getReadMyNotificationPreferencesQueryKey = () => {
 
 export const getReadMyNotificationPreferencesQueryOptions = <
   TData = Awaited<ReturnType<typeof readMyNotificationPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof readMyNotificationPreferences>>, TError, TData>
@@ -921,11 +909,11 @@ export const getReadMyNotificationPreferencesQueryOptions = <
 export type ReadMyNotificationPreferencesQueryResult = NonNullable<
   Awaited<ReturnType<typeof readMyNotificationPreferences>>
 >;
-export type ReadMyNotificationPreferencesQueryError = ErrorType<HTTPValidationError>;
+export type ReadMyNotificationPreferencesQueryError = ErrorType<Problem>;
 
 export function useReadMyNotificationPreferences<
   TData = Awaited<ReturnType<typeof readMyNotificationPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -945,7 +933,7 @@ export function useReadMyNotificationPreferences<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadMyNotificationPreferences<
   TData = Awaited<ReturnType<typeof readMyNotificationPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -965,7 +953,7 @@ export function useReadMyNotificationPreferences<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadMyNotificationPreferences<
   TData = Awaited<ReturnType<typeof readMyNotificationPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -976,12 +964,12 @@ export function useReadMyNotificationPreferences<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read My Notification Preferences
+ * @summary Read my notification preferences
  */
 
 export function useReadMyNotificationPreferences<
   TData = Awaited<ReturnType<typeof readMyNotificationPreferences>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1005,7 +993,7 @@ export function useReadMyNotificationPreferences<
  *
  * A partial write, because that is what a settings page sends and because two
  * open tabs must not overwrite each other's unrelated rows.
- * @summary Update My Notification Preferences
+ * @summary Update my notification preferences
  */
 export const updateMyNotificationPreferences = (
   notificationPreferencesUpdate: BodyType<NotificationPreferencesUpdate>,
@@ -1028,7 +1016,7 @@ export const getUpdateMyNotificationPreferencesMutationKey = () =>
   ["updateMyNotificationPreferences"] as const;
 
 export const getUpdateMyNotificationPreferencesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1067,18 +1055,15 @@ export type UpdateMyNotificationPreferencesMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateMyNotificationPreferences>>
 >;
 export type UpdateMyNotificationPreferencesMutationBody = BodyType<NotificationPreferencesUpdate>;
-export type UpdateMyNotificationPreferencesMutationError = ErrorType<HTTPValidationError>;
+export type UpdateMyNotificationPreferencesMutationError = ErrorType<Problem>;
 export type UpdateMyNotificationPreferencesMutationVariables = {
   data: BodyType<NotificationPreferencesUpdate>;
 };
 
 /**
- * @summary Update My Notification Preferences
+ * @summary Update my notification preferences
  */
-export const useUpdateMyNotificationPreferences = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateMyNotificationPreferences = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateMyNotificationPreferences>>,

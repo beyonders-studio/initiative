@@ -26,9 +26,9 @@ import type {
   AuthProviderOwnerRead,
   AuthProviderProbeResult,
   AuthProviderUpdate,
-  HTTPValidationError,
   PlatformProviderDefaultRead,
   PlatformProviderDefaultUpdate,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -52,7 +52,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary List Auth Providers
+ * @summary List auth providers
  */
 export const listAuthProviders = (
   options?: SecondParameter<typeof apiMutator>,
@@ -70,7 +70,7 @@ export const getListAuthProvidersQueryKey = () => {
 
 export const getListAuthProvidersQueryOptions = <
   TData = Awaited<ReturnType<typeof listAuthProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuthProviders>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -92,11 +92,11 @@ export const getListAuthProvidersQueryOptions = <
 export type ListAuthProvidersQueryResult = NonNullable<
   Awaited<ReturnType<typeof listAuthProviders>>
 >;
-export type ListAuthProvidersQueryError = ErrorType<HTTPValidationError>;
+export type ListAuthProvidersQueryError = ErrorType<Problem>;
 
 export function useListAuthProviders<
   TData = Awaited<ReturnType<typeof listAuthProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuthProviders>>, TError, TData>> &
@@ -114,7 +114,7 @@ export function useListAuthProviders<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAuthProviders<
   TData = Awaited<ReturnType<typeof listAuthProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuthProviders>>, TError, TData>> &
@@ -132,7 +132,7 @@ export function useListAuthProviders<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAuthProviders<
   TData = Awaited<ReturnType<typeof listAuthProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuthProviders>>, TError, TData>>;
@@ -141,12 +141,12 @@ export function useListAuthProviders<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Auth Providers
+ * @summary List auth providers
  */
 
 export function useListAuthProviders<
   TData = Awaited<ReturnType<typeof listAuthProviders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuthProviders>>, TError, TData>>;
@@ -164,7 +164,7 @@ export function useListAuthProviders<
 }
 
 /**
- * @summary Create Auth Provider
+ * @summary Create auth provider
  */
 export const createAuthProvider = (
   authProviderCreate: BodyType<AuthProviderCreate>,
@@ -186,7 +186,7 @@ export const createAuthProvider = (
 export const getCreateAuthProviderMutationKey = () => ["createAuthProvider"] as const;
 
 export const getCreateAuthProviderMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -225,13 +225,13 @@ export type CreateAuthProviderMutationResult = NonNullable<
   Awaited<ReturnType<typeof createAuthProvider>>
 >;
 export type CreateAuthProviderMutationBody = BodyType<AuthProviderCreate>;
-export type CreateAuthProviderMutationError = ErrorType<HTTPValidationError>;
+export type CreateAuthProviderMutationError = ErrorType<Problem>;
 export type CreateAuthProviderMutationVariables = { data: BodyType<AuthProviderCreate> };
 
 /**
- * @summary Create Auth Provider
+ * @summary Create auth provider
  */
-export const useCreateAuthProvider = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateAuthProvider = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createAuthProvider>>,
@@ -251,7 +251,7 @@ export const useCreateAuthProvider = <TError = ErrorType<HTTPValidationError>, T
   return useMutation(getCreateAuthProviderMutationOptions(options), queryClient);
 };
 /**
- * @summary Update Auth Provider
+ * @summary Update auth provider
  */
 export const updateAuthProvider = (
   providerId: number,
@@ -274,7 +274,7 @@ export const updateAuthProvider = (
 export const getUpdateAuthProviderMutationKey = () => ["updateAuthProvider"] as const;
 
 export const getUpdateAuthProviderMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -313,16 +313,16 @@ export type UpdateAuthProviderMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateAuthProvider>>
 >;
 export type UpdateAuthProviderMutationBody = BodyType<AuthProviderUpdate>;
-export type UpdateAuthProviderMutationError = ErrorType<HTTPValidationError>;
+export type UpdateAuthProviderMutationError = ErrorType<Problem>;
 export type UpdateAuthProviderMutationVariables = {
   providerId: number;
   data: BodyType<AuthProviderUpdate>;
 };
 
 /**
- * @summary Update Auth Provider
+ * @summary Update auth provider
  */
-export const useUpdateAuthProvider = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateAuthProvider = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateAuthProvider>>,
@@ -346,7 +346,7 @@ export const useUpdateAuthProvider = <TError = ErrorType<HTTPValidationError>, T
  * tokens) go with it via cascade — users who signed in through it keep their
  * accounts and any other sign-in methods. A provider some guild's auth
  * policy requires is refused (409): drop or repoint the policy first.
- * @summary Delete Auth Provider
+ * @summary Delete auth provider
  */
 export const deleteAuthProvider = (
   providerId: number,
@@ -362,7 +362,7 @@ export const deleteAuthProvider = (
 export const getDeleteAuthProviderMutationKey = () => ["deleteAuthProvider"] as const;
 
 export const getDeleteAuthProviderMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -401,13 +401,13 @@ export type DeleteAuthProviderMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteAuthProvider>>
 >;
 
-export type DeleteAuthProviderMutationError = ErrorType<HTTPValidationError>;
+export type DeleteAuthProviderMutationError = ErrorType<Problem>;
 export type DeleteAuthProviderMutationVariables = { providerId: number };
 
 /**
- * @summary Delete Auth Provider
+ * @summary Delete auth provider
  */
-export const useDeleteAuthProvider = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteAuthProvider = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteAuthProvider>>,
@@ -432,7 +432,7 @@ export const useDeleteAuthProvider = <TError = ErrorType<HTTPValidationError>, T
  * Reaches only as far as signing in does — https, under the shared size cap
  * and timeout — so this never refuses an issuer a login would accept. What
  * comes back is parsed and named; a failure is one of the discovery codes.
- * @summary Discover Auth Provider
+ * @summary Discover auth provider
  */
 export const discoverAuthProvider = (
   authProviderDiscoverRequest: BodyType<AuthProviderDiscoverRequest>,
@@ -454,7 +454,7 @@ export const discoverAuthProvider = (
 export const getDiscoverAuthProviderMutationKey = () => ["discoverAuthProvider"] as const;
 
 export const getDiscoverAuthProviderMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -493,16 +493,13 @@ export type DiscoverAuthProviderMutationResult = NonNullable<
   Awaited<ReturnType<typeof discoverAuthProvider>>
 >;
 export type DiscoverAuthProviderMutationBody = BodyType<AuthProviderDiscoverRequest>;
-export type DiscoverAuthProviderMutationError = ErrorType<HTTPValidationError>;
+export type DiscoverAuthProviderMutationError = ErrorType<Problem>;
 export type DiscoverAuthProviderMutationVariables = { data: BodyType<AuthProviderDiscoverRequest> };
 
 /**
- * @summary Discover Auth Provider
+ * @summary Discover auth provider
  */
-export const useDiscoverAuthProvider = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDiscoverAuthProvider = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof discoverAuthProvider>>,
@@ -523,7 +520,7 @@ export const useDiscoverAuthProvider = <
 };
 /**
  * Look up a saved provider's own issuer. The address comes off the row.
- * @summary Test Auth Provider
+ * @summary Test auth provider
  */
 export const testAuthProvider = (
   providerId: number,
@@ -539,7 +536,7 @@ export const testAuthProvider = (
 export const getTestAuthProviderMutationKey = () => ["testAuthProvider"] as const;
 
 export const getTestAuthProviderMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -578,13 +575,13 @@ export type TestAuthProviderMutationResult = NonNullable<
   Awaited<ReturnType<typeof testAuthProvider>>
 >;
 
-export type TestAuthProviderMutationError = ErrorType<HTTPValidationError>;
+export type TestAuthProviderMutationError = ErrorType<Problem>;
 export type TestAuthProviderMutationVariables = { providerId: number };
 
 /**
- * @summary Test Auth Provider
+ * @summary Test auth provider
  */
-export const useTestAuthProvider = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useTestAuthProvider = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof testAuthProvider>>,
@@ -606,7 +603,7 @@ export const useTestAuthProvider = <TError = ErrorType<HTTPValidationError>, TCo
 /**
  * The deployment's own answer for this provider, or null where it has
  * made none and every community speaks for itself.
- * @summary Get Provider Default
+ * @summary Get provider default
  */
 export const getProviderDefault = (
   providerId: number,
@@ -625,7 +622,7 @@ export const getGetProviderDefaultQueryKey = (providerId: number) => {
 
 export const getGetProviderDefaultQueryOptions = <
   TData = Awaited<ReturnType<typeof getProviderDefault>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   options?: {
@@ -653,11 +650,11 @@ export const getGetProviderDefaultQueryOptions = <
 export type GetProviderDefaultQueryResult = NonNullable<
   Awaited<ReturnType<typeof getProviderDefault>>
 >;
-export type GetProviderDefaultQueryError = ErrorType<HTTPValidationError>;
+export type GetProviderDefaultQueryError = ErrorType<Problem>;
 
 export function useGetProviderDefault<
   TData = Awaited<ReturnType<typeof getProviderDefault>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   options: {
@@ -676,7 +673,7 @@ export function useGetProviderDefault<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetProviderDefault<
   TData = Awaited<ReturnType<typeof getProviderDefault>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   options?: {
@@ -697,7 +694,7 @@ export function useGetProviderDefault<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetProviderDefault<
   TData = Awaited<ReturnType<typeof getProviderDefault>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   options?: {
@@ -707,12 +704,12 @@ export function useGetProviderDefault<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Provider Default
+ * @summary Get provider default
  */
 
 export function useGetProviderDefault<
   TData = Awaited<ReturnType<typeof getProviderDefault>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   options?: {
@@ -736,7 +733,7 @@ export function useGetProviderDefault<
  * A community's own connection to this provider is untouched and goes on
  * overriding this outright. Nobody is signed out: the gate reads the
  * arrangement in force when it is asked, so this reaches the next request.
- * @summary Set Provider Default
+ * @summary Set provider default
  */
 export const setProviderDefault = (
   providerId: number,
@@ -759,7 +756,7 @@ export const setProviderDefault = (
 export const getSetProviderDefaultMutationKey = () => ["setProviderDefault"] as const;
 
 export const getSetProviderDefaultMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -798,16 +795,16 @@ export type SetProviderDefaultMutationResult = NonNullable<
   Awaited<ReturnType<typeof setProviderDefault>>
 >;
 export type SetProviderDefaultMutationBody = BodyType<PlatformProviderDefaultUpdate>;
-export type SetProviderDefaultMutationError = ErrorType<HTTPValidationError>;
+export type SetProviderDefaultMutationError = ErrorType<Problem>;
 export type SetProviderDefaultMutationVariables = {
   providerId: number;
   data: BodyType<PlatformProviderDefaultUpdate>;
 };
 
 /**
- * @summary Set Provider Default
+ * @summary Set provider default
  */
-export const useSetProviderDefault = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetProviderDefault = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setProviderDefault>>,
@@ -829,7 +826,7 @@ export const useSetProviderDefault = <TError = ErrorType<HTTPValidationError>, T
 /**
  * Withdraw the answer. Communities that wrote their own keep them; the
  * rest stop counting this provider as theirs.
- * @summary Clear Provider Default
+ * @summary Clear provider default
  */
 export const clearProviderDefault = (
   providerId: number,
@@ -845,7 +842,7 @@ export const clearProviderDefault = (
 export const getClearProviderDefaultMutationKey = () => ["clearProviderDefault"] as const;
 
 export const getClearProviderDefaultMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -884,16 +881,13 @@ export type ClearProviderDefaultMutationResult = NonNullable<
   Awaited<ReturnType<typeof clearProviderDefault>>
 >;
 
-export type ClearProviderDefaultMutationError = ErrorType<HTTPValidationError>;
+export type ClearProviderDefaultMutationError = ErrorType<Problem>;
 export type ClearProviderDefaultMutationVariables = { providerId: number };
 
 /**
- * @summary Clear Provider Default
+ * @summary Clear provider default
  */
-export const useClearProviderDefault = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useClearProviderDefault = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof clearProviderDefault>>,

@@ -24,7 +24,7 @@ import type {
   AIStreamEvent,
   CellChange,
   ChangeSummaryRequest,
-  HTTPValidationError,
+  Problem,
   ReadCellHistoryParams,
   ReadHistoryParams,
   RevisionBody,
@@ -56,7 +56,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * An item's history, newest first, a page at a time: ``before`` is the
  * page before's ``next_before``. For whoever can edit the item.
- * @summary Read History
+ * @summary Read history
  */
 export const readHistory = (
   communityId: number,
@@ -86,7 +86,7 @@ export const getReadHistoryQueryKey = (
 
 export const getReadHistoryQueryOptions = <
   TData = Awaited<ReturnType<typeof readHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -122,11 +122,11 @@ export const getReadHistoryQueryOptions = <
 };
 
 export type ReadHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof readHistory>>>;
-export type ReadHistoryQueryError = ErrorType<HTTPValidationError>;
+export type ReadHistoryQueryError = ErrorType<Problem>;
 
 export function useReadHistory<
   TData = Awaited<ReturnType<typeof readHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -148,7 +148,7 @@ export function useReadHistory<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadHistory<
   TData = Awaited<ReturnType<typeof readHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -170,7 +170,7 @@ export function useReadHistory<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadHistory<
   TData = Awaited<ReturnType<typeof readHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -183,12 +183,12 @@ export function useReadHistory<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read History
+ * @summary Read history
  */
 
 export function useReadHistory<
   TData = Awaited<ReturnType<typeof readHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -212,7 +212,7 @@ export function useReadHistory<
 /**
  * Each change to one cell of a spreadsheet, newest first, with what the
  * cell held after it. Nothing for an item that is no spreadsheet.
- * @summary Read Cell History
+ * @summary Read cell history
  */
 export const readCellHistory = (
   communityId: number,
@@ -247,7 +247,7 @@ export const getReadCellHistoryQueryKey = (
 
 export const getReadCellHistoryQueryOptions = <
   TData = Awaited<ReturnType<typeof readCellHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -283,11 +283,11 @@ export const getReadCellHistoryQueryOptions = <
 };
 
 export type ReadCellHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof readCellHistory>>>;
-export type ReadCellHistoryQueryError = ErrorType<HTTPValidationError>;
+export type ReadCellHistoryQueryError = ErrorType<Problem>;
 
 export function useReadCellHistory<
   TData = Awaited<ReturnType<typeof readCellHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -309,7 +309,7 @@ export function useReadCellHistory<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCellHistory<
   TData = Awaited<ReturnType<typeof readCellHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -331,7 +331,7 @@ export function useReadCellHistory<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCellHistory<
   TData = Awaited<ReturnType<typeof readCellHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -344,12 +344,12 @@ export function useReadCellHistory<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Cell History
+ * @summary Read cell history
  */
 
 export function useReadCellHistory<
   TData = Awaited<ReturnType<typeof readCellHistory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -373,7 +373,7 @@ export function useReadCellHistory<
 /**
  * The item's body as it was at ``revision_id``, one of its body's
  * revisions (``edited``).
- * @summary Read Version Body
+ * @summary Read version body
  */
 export const readVersionBody = (
   communityId: number,
@@ -404,7 +404,7 @@ export const getReadVersionBodyQueryKey = (
 
 export const getReadVersionBodyQueryOptions = <
   TData = Awaited<ReturnType<typeof readVersionBody>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -442,11 +442,11 @@ export const getReadVersionBodyQueryOptions = <
 };
 
 export type ReadVersionBodyQueryResult = NonNullable<Awaited<ReturnType<typeof readVersionBody>>>;
-export type ReadVersionBodyQueryError = ErrorType<HTTPValidationError>;
+export type ReadVersionBodyQueryError = ErrorType<Problem>;
 
 export function useReadVersionBody<
   TData = Awaited<ReturnType<typeof readVersionBody>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -468,7 +468,7 @@ export function useReadVersionBody<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadVersionBody<
   TData = Awaited<ReturnType<typeof readVersionBody>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -490,7 +490,7 @@ export function useReadVersionBody<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadVersionBody<
   TData = Awaited<ReturnType<typeof readVersionBody>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -503,12 +503,12 @@ export function useReadVersionBody<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Version Body
+ * @summary Read version body
  */
 
 export function useReadVersionBody<
   TData = Awaited<ReturnType<typeof readVersionBody>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -539,7 +539,7 @@ export function useReadVersionBody<
  * A summary of what changed in a document's body from its revision
  * ``since`` to ``until``, or to now, streamed as it is written. For whoever
  * can edit it, and only for a body the editor writes.
- * @summary Summarize Changes
+ * @summary Summarize changes
  */
 export const summarizeChanges = (
   communityId: number,
@@ -564,7 +564,7 @@ export const summarizeChanges = (
 export const getSummarizeChangesMutationKey = () => ["summarizeChanges"] as const;
 
 export const getSummarizeChangesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -603,7 +603,7 @@ export type SummarizeChangesMutationResult = NonNullable<
   Awaited<ReturnType<typeof summarizeChanges>>
 >;
 export type SummarizeChangesMutationBody = BodyType<ChangeSummaryRequest>;
-export type SummarizeChangesMutationError = ErrorType<HTTPValidationError>;
+export type SummarizeChangesMutationError = ErrorType<Problem>;
 export type SummarizeChangesMutationVariables = {
   communityId: number;
   kind: string;
@@ -612,9 +612,9 @@ export type SummarizeChangesMutationVariables = {
 };
 
 /**
- * @summary Summarize Changes
+ * @summary Summarize changes
  */
-export const useSummarizeChanges = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSummarizeChanges = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof summarizeChanges>>,
@@ -635,7 +635,7 @@ export const useSummarizeChanges = <TError = ErrorType<HTTPValidationError>, TCo
 };
 /**
  * Name the version ending at ``revision_id``, or clear its name.
- * @summary Name Version
+ * @summary Name version
  */
 export const nameVersion = (
   communityId: number,
@@ -661,7 +661,7 @@ export const nameVersion = (
 export const getNameVersionMutationKey = () => ["nameVersion"] as const;
 
 export const getNameVersionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -698,7 +698,7 @@ export const getNameVersionMutationOptions = <
 
 export type NameVersionMutationResult = NonNullable<Awaited<ReturnType<typeof nameVersion>>>;
 export type NameVersionMutationBody = BodyType<RevisionNameUpdate>;
-export type NameVersionMutationError = ErrorType<HTTPValidationError>;
+export type NameVersionMutationError = ErrorType<Problem>;
 export type NameVersionMutationVariables = {
   communityId: number;
   kind: string;
@@ -708,9 +708,9 @@ export type NameVersionMutationVariables = {
 };
 
 /**
- * @summary Name Version
+ * @summary Name version
  */
-export const useNameVersion = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useNameVersion = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof nameVersion>>,

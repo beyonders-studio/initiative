@@ -31,6 +31,7 @@ from app.testing import (
     drain_notices,
     grant_role_permission,
     lexical_body,
+    refusal_body,
     route_as,
     strip_non_owner_grants,
     switch_tools,
@@ -163,14 +164,14 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
             },
         )
         assert response.status_code == status, (length, response.text)
-        assert response.json().get("detail") == detail
+        assert response.json().get("code") == detail
     grown = await client.patch(
         board.g(f"/posts/{post_id}"),
         headers=board.headers,
         json={"body": lexical_body("x" * (MAX_POST_TEXT_CHARS + 1))},
     )
     assert grown.status_code == 422
-    assert grown.json()["detail"] == "POST_BODY_TOO_LONG"
+    assert grown.json()["code"] == "POST_BODY_TOO_LONG"
 
     naive = "2099-10-20T12:00:00"
     draft = await _draft(session, board)
@@ -223,7 +224,7 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
         json={"scheduled_for": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
     )
     assert rescheduled.status_code == 409
-    assert rescheduled.json()["detail"] == "POST_ALREADY_PUBLISHED"
+    assert rescheduled.json()["code"] == "POST_ALREADY_PUBLISHED"
 
     # The factory switches every tool on, so the board is switched off here.
     await switch_tools(session, board.initiative, {Tool.post: False})
@@ -233,7 +234,7 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
         json={"name": "Nope", "initiative_id": board.initiative.id},
     )
     assert switched_off.status_code == 403
-    assert switched_off.json() == Tool.post.disabled().body
+    assert switched_off.json() == refusal_body(Tool.post.disabled())
 
 
 async def test_the_board_lists_whole_signed_notices_with_their_talk(
@@ -400,7 +401,8 @@ async def test_a_plain_member_reads_and_reacts_but_cannot_post_pin_or_delete(
         json={"name": "Unauthorized", "initiative_id": board.initiative.id},
     )
     assert refused.status_code == 403
-    assert refused.json() == Tool.post.create_denied().body
+    denied, body = Tool.post.create_denied(), refused.json()
+    assert (body["code"], body["params"]) == (denied.code, denied.params)
 
     listing = await client.get(b.g("/posts/"), headers=b.headers)
     assert listing.status_code == 200
@@ -419,12 +421,12 @@ async def test_a_plain_member_reads_and_reacts_but_cannot_post_pin_or_delete(
         b.g(f"/posts/{own.id}/pin"), headers=b.headers, json={"pinned": True}
     )
     assert denied.status_code == 403
-    assert denied.json()["detail"] == "POST_PIN_MANAGER_REQUIRED"
+    assert denied.json()["code"] == "POST_PIN_MANAGER_REQUIRED"
     unreadable = await client.put(
         b.g(f"/posts/{hidden.id}/pin"), headers=b.headers, json={"pinned": True}
     )
     assert unreadable.status_code in (403, 404)
-    assert unreadable.json()["detail"] != "POST_PIN_MANAGER_REQUIRED"
+    assert unreadable.json()["code"] != "POST_PIN_MANAGER_REQUIRED"
 
     pinned = await client.put(
         board.g(f"/posts/{own.id}/pin"), headers=board.headers, json={"pinned": True}
@@ -453,7 +455,7 @@ async def test_a_plain_member_reads_and_reacts_but_cannot_post_pin_or_delete(
         },
     )
     assert past.status_code == 422
-    assert past.json()["detail"] == "POST_PIN_EXPIRY_IN_PAST"
+    assert past.json()["code"] == "POST_PIN_EXPIRY_IN_PAST"
     unpinned = await client.put(
         board.g(f"/posts/{own.id}/pin"), headers=board.headers, json={"pinned": False}
     )

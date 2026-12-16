@@ -181,7 +181,7 @@ async def test_an_upload_starts_at_version_one_for_any_author(
     assert taken.json()["file_size"] == cap
     refused = await upload("Too big", oversized)
     assert refused.status_code == 413
-    assert refused.json()["detail"] == "FILE_TOO_LARGE"
+    assert refused.json()["code"] == "FILE_TOO_LARGE"
     docs = (
         await session.exec(
             select(File).where(File.initiative_id == admin.initiative.id)
@@ -194,7 +194,7 @@ async def test_an_upload_starts_at_version_one_for_any_author(
     assert (taken.json()["version_number"], taken.json()["file_size"]) == (2, cap)
     refused = await version(oversized)
     assert refused.status_code == 413
-    assert refused.json()["detail"] == "FILE_TOO_LARGE"
+    assert refused.json()["code"] == "FILE_TOO_LARGE"
     versions = (
         await session.exec(
             select(FileVersion).where(FileVersion.file_id == capped["id"])
@@ -325,7 +325,7 @@ async def test_a_file_s_versions_from_upload_to_deletion(
         await client.delete(f"{native}/9999", headers=owner.headers),
     ):
         assert refused.status_code == 400
-        assert refused.json()["detail"] == "FILE_NOT_AN_UPLOADED_FILE"
+        assert refused.json()["code"] == "FILE_NOT_AN_UPLOADED_FILE"
 
     doc = await _upload_initial_file_doc(client, owner, initiative=owner.initiative)
     await _share(session, doc, writer, ResourceAccessLevel.write)
@@ -352,10 +352,10 @@ async def test_a_file_s_versions_from_upload_to_deletion(
     v1_id = v1["id"]
     resp = await client.delete(f"{versions_url}/{v1_id}", headers=owner.headers)
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "CANNOT_DELETE_LAST_VERSION"
+    assert resp.json()["code"] == "CANNOT_DELETE_LAST_VERSION"
     resp = await client.get(f"{versions_url}/99999/download", headers=owner.headers)
     assert resp.status_code == 404
-    assert resp.json()["detail"] == "VERSION_NOT_FOUND"
+    assert resp.json()["code"] == "VERSION_NOT_FOUND"
     resp = await client.get(
         f"{versions_url}/{v1_id}/download", headers=outsider.headers
     )
@@ -367,7 +367,7 @@ async def test_a_file_s_versions_from_upload_to_deletion(
         owner.headers, "notes.txt", b"plain text not a pdf", "text/plain"
     )
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "FILE_VERSION_TYPE_MISMATCH"
+    assert resp.json()["code"] == "FILE_VERSION_TYPE_MISMATCH"
     resp = await upload(
         owner.headers,
         "evil.exe",
@@ -375,7 +375,7 @@ async def test_a_file_s_versions_from_upload_to_deletion(
         "application/x-msdownload",
     )
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "FILE_TYPE_NOT_ALLOWED"
+    assert resp.json()["code"] == "FILE_TYPE_NOT_ALLOWED"
 
     resp = await upload(writer.headers, "v2.pdf", PDF_BYTES_V2, "application/pdf")
     assert resp.status_code == 201, resp.text
@@ -523,7 +523,7 @@ async def test_a_video_takes_one_frame_from_a_writer_as_its_thumbnail(
 
     resp = await _put_frame(client, owner, doc, version_id, b"<svg/>" * 10)
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "FILE_INVALID_FILE"
+    assert resp.json()["code"] == "FILE_INVALID_FILE"
 
     resp = await _put_frame(client, owner, doc, version_id, _frame())
     assert resp.status_code == 204, resp.text
@@ -533,7 +533,7 @@ async def test_a_video_takes_one_frame_from_a_writer_as_its_thumbnail(
     assert name.endswith(".webp")
     again = await _put_frame(client, owner, doc, version_id, _frame())
     assert again.status_code == 409
-    assert again.json()["detail"] == "FILE_THUMBNAIL_NOT_WANTED"
+    assert again.json()["code"] == "FILE_THUMBNAIL_NOT_WANTED"
 
     pdf = await _upload_initial_file_doc(
         client, owner, initiative=owner.initiative, name="Notes"
@@ -543,4 +543,4 @@ async def test_a_video_takes_one_frame_from_a_writer_as_its_thumbnail(
     ).one()
     resp = await _put_frame(client, owner, pdf, pdf_version.id, _frame())
     assert resp.status_code == 409
-    assert resp.json()["detail"] == "FILE_THUMBNAIL_NOT_WANTED"
+    assert resp.json()["code"] == "FILE_THUMBNAIL_NOT_WANTED"

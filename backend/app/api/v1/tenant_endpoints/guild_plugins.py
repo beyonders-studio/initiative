@@ -689,7 +689,7 @@ async def upgrade_community_plugin(
                     if payload is None
                     else GuildPluginMessages.UPGRADE_VERSION_MOVED
                 ),
-                **upgrade_asks_read(
+                "pending_update": upgrade_asks_read(
                     version.version,
                     asks,
                     declined=plugin.declined_version == version.version,

@@ -21,12 +21,12 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   IdeaListRead,
   IdeaRead,
   IdeaRoadmapRead,
   ListIdeasParams,
   ListShippedParams,
+  Problem,
   SimilarIdeasParams,
 } from "../initiativeAPI.schemas";
 
@@ -56,7 +56,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * voted for, as asked; most voted or newest first. With them, the statuses
  * they read as, and how many of them each category holds, the category
  * asked for aside.
- * @summary List Ideas
+ * @summary List ideas
  */
 export const listIdeas = (
   params?: ListIdeasParams,
@@ -72,7 +72,7 @@ export const getListIdeasQueryKey = (params?: ListIdeasParams) => {
 
 export const getListIdeasQueryOptions = <
   TData = Awaited<ReturnType<typeof listIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListIdeasParams,
   options?: {
@@ -95,11 +95,11 @@ export const getListIdeasQueryOptions = <
 };
 
 export type ListIdeasQueryResult = NonNullable<Awaited<ReturnType<typeof listIdeas>>>;
-export type ListIdeasQueryError = ErrorType<HTTPValidationError>;
+export type ListIdeasQueryError = ErrorType<Problem>;
 
 export function useListIdeas<
   TData = Awaited<ReturnType<typeof listIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListIdeasParams,
   options: {
@@ -118,7 +118,7 @@ export function useListIdeas<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListIdeas<
   TData = Awaited<ReturnType<typeof listIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListIdeasParams,
   options?: {
@@ -137,7 +137,7 @@ export function useListIdeas<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListIdeas<
   TData = Awaited<ReturnType<typeof listIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListIdeasParams,
   options?: {
@@ -147,12 +147,12 @@ export function useListIdeas<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Ideas
+ * @summary List ideas
  */
 
 export function useListIdeas<
   TData = Awaited<ReturnType<typeof listIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListIdeasParams,
   options?: {
@@ -174,7 +174,7 @@ export function useListIdeas<
  * The board's in-progress statuses in its order, then its shipped
  * status, each with the published ideas that read as it, most voted
  * first.
- * @summary Read Roadmap
+ * @summary Read roadmap
  */
 export const readRoadmap = (options?: SecondParameter<typeof apiMutator>, signal?: AbortSignal) => {
   return apiMutator<IdeaRoadmapRead>(
@@ -189,7 +189,7 @@ export const getReadRoadmapQueryKey = () => {
 
 export const getReadRoadmapQueryOptions = <
   TData = Awaited<ReturnType<typeof readRoadmap>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRoadmap>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -209,11 +209,11 @@ export const getReadRoadmapQueryOptions = <
 };
 
 export type ReadRoadmapQueryResult = NonNullable<Awaited<ReturnType<typeof readRoadmap>>>;
-export type ReadRoadmapQueryError = ErrorType<HTTPValidationError>;
+export type ReadRoadmapQueryError = ErrorType<Problem>;
 
 export function useReadRoadmap<
   TData = Awaited<ReturnType<typeof readRoadmap>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRoadmap>>, TError, TData>> &
@@ -231,7 +231,7 @@ export function useReadRoadmap<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadRoadmap<
   TData = Awaited<ReturnType<typeof readRoadmap>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRoadmap>>, TError, TData>> &
@@ -249,7 +249,7 @@ export function useReadRoadmap<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadRoadmap<
   TData = Awaited<ReturnType<typeof readRoadmap>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRoadmap>>, TError, TData>>;
@@ -258,12 +258,12 @@ export function useReadRoadmap<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Roadmap
+ * @summary Read roadmap
  */
 
 export function useReadRoadmap<
   TData = Awaited<ReturnType<typeof readRoadmap>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRoadmap>>, TError, TData>>;
@@ -283,7 +283,7 @@ export function useReadRoadmap<
 /**
  * The published ideas that shipped in ``release``, most voted first:
  * none for a release this server is not yet on.
- * @summary List Shipped
+ * @summary List shipped
  */
 export const listShipped = (
   params: ListShippedParams,
@@ -302,7 +302,7 @@ export const getListShippedQueryKey = (params?: ListShippedParams) => {
 
 export const getListShippedQueryOptions = <
   TData = Awaited<ReturnType<typeof listShipped>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListShippedParams,
   options?: {
@@ -325,11 +325,11 @@ export const getListShippedQueryOptions = <
 };
 
 export type ListShippedQueryResult = NonNullable<Awaited<ReturnType<typeof listShipped>>>;
-export type ListShippedQueryError = ErrorType<HTTPValidationError>;
+export type ListShippedQueryError = ErrorType<Problem>;
 
 export function useListShipped<
   TData = Awaited<ReturnType<typeof listShipped>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListShippedParams,
   options: {
@@ -348,7 +348,7 @@ export function useListShipped<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListShipped<
   TData = Awaited<ReturnType<typeof listShipped>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListShippedParams,
   options?: {
@@ -367,7 +367,7 @@ export function useListShipped<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListShipped<
   TData = Awaited<ReturnType<typeof listShipped>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListShippedParams,
   options?: {
@@ -377,12 +377,12 @@ export function useListShipped<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Shipped
+ * @summary List shipped
  */
 
 export function useListShipped<
   TData = Awaited<ReturnType<typeof listShipped>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListShippedParams,
   options?: {
@@ -403,7 +403,7 @@ export function useListShipped<
 /**
  * The open published ideas whose title is close to ``text``, closest
  * first: what somebody writing feedback may vote for instead.
- * @summary Similar Ideas
+ * @summary Similar ideas
  */
 export const similarIdeas = (
   params: SimilarIdeasParams,
@@ -422,7 +422,7 @@ export const getSimilarIdeasQueryKey = (params?: SimilarIdeasParams) => {
 
 export const getSimilarIdeasQueryOptions = <
   TData = Awaited<ReturnType<typeof similarIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: SimilarIdeasParams,
   options?: {
@@ -445,11 +445,11 @@ export const getSimilarIdeasQueryOptions = <
 };
 
 export type SimilarIdeasQueryResult = NonNullable<Awaited<ReturnType<typeof similarIdeas>>>;
-export type SimilarIdeasQueryError = ErrorType<HTTPValidationError>;
+export type SimilarIdeasQueryError = ErrorType<Problem>;
 
 export function useSimilarIdeas<
   TData = Awaited<ReturnType<typeof similarIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: SimilarIdeasParams,
   options: {
@@ -468,7 +468,7 @@ export function useSimilarIdeas<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSimilarIdeas<
   TData = Awaited<ReturnType<typeof similarIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: SimilarIdeasParams,
   options?: {
@@ -487,7 +487,7 @@ export function useSimilarIdeas<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSimilarIdeas<
   TData = Awaited<ReturnType<typeof similarIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: SimilarIdeasParams,
   options?: {
@@ -497,12 +497,12 @@ export function useSimilarIdeas<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Similar Ideas
+ * @summary Similar ideas
  */
 
 export function useSimilarIdeas<
   TData = Awaited<ReturnType<typeof similarIdeas>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: SimilarIdeasParams,
   options?: {
@@ -523,7 +523,7 @@ export function useSimilarIdeas<
 /**
  * One published idea, with its description. An idea joined into another
  * answers with the one it joined, which has another ``task_id``.
- * @summary Read Idea
+ * @summary Read idea
  */
 export const readIdea = (
   taskId: number,
@@ -539,7 +539,7 @@ export const getReadIdeaQueryKey = (taskId: number) => {
 
 export const getReadIdeaQueryOptions = <
   TData = Awaited<ReturnType<typeof readIdea>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options?: {
@@ -565,11 +565,11 @@ export const getReadIdeaQueryOptions = <
 };
 
 export type ReadIdeaQueryResult = NonNullable<Awaited<ReturnType<typeof readIdea>>>;
-export type ReadIdeaQueryError = ErrorType<HTTPValidationError>;
+export type ReadIdeaQueryError = ErrorType<Problem>;
 
 export function useReadIdea<
   TData = Awaited<ReturnType<typeof readIdea>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options: {
@@ -588,7 +588,7 @@ export function useReadIdea<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadIdea<
   TData = Awaited<ReturnType<typeof readIdea>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options?: {
@@ -607,7 +607,7 @@ export function useReadIdea<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadIdea<
   TData = Awaited<ReturnType<typeof readIdea>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options?: {
@@ -617,12 +617,12 @@ export function useReadIdea<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Idea
+ * @summary Read idea
  */
 
 export function useReadIdea<
   TData = Awaited<ReturnType<typeof readIdea>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options?: {
@@ -642,7 +642,7 @@ export function useReadIdea<
 
 /**
  * Vote for an open idea. Voting twice is one vote.
- * @summary Vote For Idea
+ * @summary Vote for idea
  */
 export const voteForIdea = (
   taskId: number,
@@ -658,7 +658,7 @@ export const voteForIdea = (
 export const getVoteForIdeaMutationKey = () => ["voteForIdea"] as const;
 
 export const getVoteForIdeaMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -695,13 +695,13 @@ export const getVoteForIdeaMutationOptions = <
 
 export type VoteForIdeaMutationResult = NonNullable<Awaited<ReturnType<typeof voteForIdea>>>;
 
-export type VoteForIdeaMutationError = ErrorType<HTTPValidationError>;
+export type VoteForIdeaMutationError = ErrorType<Problem>;
 export type VoteForIdeaMutationVariables = { taskId: number };
 
 /**
- * @summary Vote For Idea
+ * @summary Vote for idea
  */
-export const useVoteForIdea = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useVoteForIdea = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof voteForIdea>>,
@@ -722,7 +722,7 @@ export const useVoteForIdea = <TError = ErrorType<HTTPValidationError>, TContext
 };
 /**
  * Take a vote back from an open idea.
- * @summary Take Vote Back
+ * @summary Take vote back
  */
 export const takeVoteBack = (
   taskId: number,
@@ -738,7 +738,7 @@ export const takeVoteBack = (
 export const getTakeVoteBackMutationKey = () => ["takeVoteBack"] as const;
 
 export const getTakeVoteBackMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -775,13 +775,13 @@ export const getTakeVoteBackMutationOptions = <
 
 export type TakeVoteBackMutationResult = NonNullable<Awaited<ReturnType<typeof takeVoteBack>>>;
 
-export type TakeVoteBackMutationError = ErrorType<HTTPValidationError>;
+export type TakeVoteBackMutationError = ErrorType<Problem>;
 export type TakeVoteBackMutationVariables = { taskId: number };
 
 /**
- * @summary Take Vote Back
+ * @summary Take vote back
  */
-export const useTakeVoteBack = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useTakeVoteBack = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof takeVoteBack>>,

@@ -165,7 +165,7 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
     )
     assert taken.status_code == free.status_code == 400
     assert taken.json() == free.json()
-    assert free.json()["detail"] == "TOO_MANY_ADDRESSES"
+    assert free.json()["code"] == "TOO_MANY_ADDRESSES"
 
     taken = await client.post(
         "/api/v1/me/emails",
@@ -299,7 +299,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         await client.post(f"/api/v1/me/emails/{spare_id}/remove", headers=headers),
     ):
         assert response.status_code == 403, response.text
-        assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
+        assert response.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     for response in (
         await client.post(
@@ -312,7 +312,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         ),
     ):
         assert response.status_code == 404
-        assert response.json()["detail"] == "ADDRESS_NOT_FOUND"
+        assert response.json()["code"] == "ADDRESS_NOT_FOUND"
 
     # Nothing changed.
     held = {i["email"]: i["is_primary"] for i in await _listing(client, user)}
@@ -327,7 +327,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         headers=await _proved(session, user, amr=PASSKEY),
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "ADDRESS_NOT_VERIFIED"
+    assert refused.json()["code"] == "ADDRESS_NOT_VERIFIED"
 
     for _ in range(2):
         moved = await client.put(
@@ -360,7 +360,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         headers=await _proved(session, user, amr=PASSKEY),
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PRIMARY_ADDRESS"
+    assert refused.json()["code"] == "PRIMARY_ADDRESS"
 
 
 async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(
@@ -396,7 +396,7 @@ async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(
         f"/api/v1/me/emails/{spare_id}/remove", headers=await _proved(session, user)
     )
     assert second.status_code == 409, second.text
-    assert second.json()["detail"] == "ACCOUNT_CHANGE_PENDING"
+    assert second.json()["code"] == "ACCOUNT_CHANGE_PENDING"
 
     now = datetime.now(UTC)
     assert await held_changes.apply_due(session, now=now) == 0

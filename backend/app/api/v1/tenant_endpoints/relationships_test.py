@@ -101,7 +101,7 @@ async def test_a_link_is_made_read_from_either_side_taken_back_and_replaced(
     for again_body in (payload, reversed_payload):
         again = await client.post(_url(a), headers=a.headers, json=again_body)
         assert again.status_code == 409
-        assert again.json()["detail"] == RelationshipMessages.EXISTS
+        assert again.json()["code"] == RelationshipMessages.EXISTS
 
     removed = await client.delete(a.g(f"/relationships/{edge_id}"), headers=a.headers)
     assert removed.status_code == 204, removed.text
@@ -159,13 +159,13 @@ async def test_a_link_the_surface_does_not_make_is_refused(
     project = {"type": "project", "id": a.project.id}
     response = await post(a, project, "related_to", project)
     assert response.status_code == 400
-    assert response.json()["detail"] == RelationshipMessages.SELF
+    assert response.json()["code"] == RelationshipMessages.SELF
 
     elsewhere = await create_initiative(session, a.guild, a.user)
     far_doc = await create_file(session, elsewhere, a.user)
     response = await post(a, project, "attached", {"type": "file", "id": far_doc.id})
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == RelationshipMessages.CROSS_INITIATIVE
+    assert response.json()["code"] == RelationshipMessages.CROSS_INITIATIVE
 
     admin = await acting_user(
         guild_role=CommunityRole.admin, guild=a.guild, initiative=a.initiative
@@ -180,19 +180,19 @@ async def test_a_link_the_surface_does_not_make_is_refused(
         {"type": "file", "id": admin_file.id},
     )
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == RelationshipMessages.CROSS_INITIATIVE
+    assert response.json()["code"] == RelationshipMessages.CROSS_INITIATIVE
 
     for kind in ("comment", f"stranger.{'x' * 14}"):
         response = await client.get(
             _url(a), headers=a.headers, params={"entity": f"{kind}:1"}
         )
         assert response.status_code == 404, kind
-        assert response.json()["detail"] == KindMessages.NOT_FOUND
+        assert response.json()["code"] == KindMessages.NOT_FOUND
     response = await client.get(
         _url(a), headers=a.headers, params={"entity": f"user:{a.user.id}"}
     )
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == RelationshipMessages.BAD_ENDPOINT
+    assert response.json()["code"] == RelationshipMessages.BAD_ENDPOINT
     response = await client.put(
         _url(a),
         headers=a.headers,
@@ -212,7 +212,7 @@ async def test_a_link_the_surface_does_not_make_is_refused(
     await session.commit()
     response = await post(a, project, "attached", {"type": "file", "id": doc.id})
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == RelationshipMessages.ENDPOINT_ARCHIVED
+    assert response.json()["code"] == RelationshipMessages.ENDPOINT_ARCHIVED
 
 
 async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
@@ -239,7 +239,7 @@ async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
         },
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == RelationshipMessages.DERIVED
+    assert refused.json()["code"] == RelationshipMessages.DERIVED
     refused = await client.put(
         _url(a),
         headers=a.headers,
@@ -251,7 +251,7 @@ async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
         json=[],
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == RelationshipMessages.DERIVED
+    assert refused.json()["code"] == RelationshipMessages.DERIVED
 
     await route_session_to_guild(session, a.guild.id)
     await content_references.sync_for_entity(
@@ -290,7 +290,7 @@ async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
         a.g(f"/relationships/{edge['id']}"), headers=a.headers
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == RelationshipMessages.DERIVED
+    assert refused.json()["code"] == RelationshipMessages.DERIVED
 
 
 # ---------------------------------------------------------------------------
@@ -424,7 +424,7 @@ async def test_who_may_make_remove_and_read_a_link(
     hidden_doc = await create_file(session, hidden, a.user)
     response = await link(b, project, "attached", {"type": "file", "id": hidden_doc.id})
     assert response.status_code == 404
-    assert response.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+    assert response.json()["code"] == RelationshipMessages.ENDPOINT_NOT_FOUND
 
     # A replace is a bulk removal, so it answers the question a DELETE does:
     # anyone who can read both ends of an ``attached`` may make one, but not
@@ -444,7 +444,7 @@ async def test_who_may_make_remove_and_read_a_link(
         json=[],
     )
     assert wipe.status_code == 403, wipe.text
-    assert wipe.json()["detail"] == RelationshipMessages.REMOVE_DENIED
+    assert wipe.json()["code"] == RelationshipMessages.REMOVE_DENIED
     still = await client.get(
         _url(a), headers=a.headers, params={"entity": f"project:{a.project.id}"}
     )
@@ -465,7 +465,7 @@ async def test_who_may_make_remove_and_read_a_link(
         {"type": "task", "id": mine.id},
     )
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == RelationshipMessages.SOURCE_NOT_WRITABLE
+    assert response.json()["code"] == RelationshipMessages.SOURCE_NOT_WRITABLE
 
     # `attached` describes the pair rather than either end, so being able to
     # open both is the whole of what it asks.
@@ -494,13 +494,13 @@ async def test_who_may_make_remove_and_read_a_link(
     ):
         refused = await link(b, source, rtype, target)
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == RelationshipMessages.ITEM_NOT_WRITABLE
+        assert refused.json()["code"] == RelationshipMessages.ITEM_NOT_WRITABLE
     outside = await link(a, item, "related_to", {"type": "user", "id": stranger.id})
     assert outside.status_code == 404, outside.text
-    assert outside.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+    assert outside.json()["code"] == RelationshipMessages.ENDPOINT_NOT_FOUND
     between = await link(a, a_end, "related_to", b_end)
     assert between.status_code == 400, between.text
-    assert between.json()["detail"] == RelationshipMessages.BETWEEN_PEOPLE
+    assert between.json()["code"] == RelationshipMessages.BETWEEN_PEOPLE
 
     # A guest given the project reads the task's link to somebody, drawn as
     # the community shows them; a member who cannot open the task reads no row.
@@ -709,7 +709,7 @@ async def test_a_neighbourhood_walks_what_the_reader_may_open_as_far_as_asked(
         params={"entity": f"file:{hidden.id}"},
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+    assert response.json()["code"] == RelationshipMessages.ENDPOINT_NOT_FOUND
 
     # Past its reach it is refused.
     response = await client.get(

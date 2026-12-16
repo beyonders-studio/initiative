@@ -170,7 +170,7 @@ async def test_a_lent_seat_reaches_the_settings_and_none_of_the_work(
     await session.commit()
     entry = await client.get(f"/api/v1/communities/{guild.id}", headers=headers)
     assert entry.status_code == 403, entry.text
-    assert entry.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
+    assert entry.json()["code"] == "COMMUNITY_ADMIN_REQUIRED"
     content = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
     assert content.status_code == 200, content.text
 
@@ -234,14 +234,14 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
         json={"name": "Renamed By Support"},
     )
     assert renamed.status_code == 403, renamed.text
-    assert renamed.json()["detail"] == "ACCESS_GRANT_WRITE_REQUIRED"
+    assert renamed.json()["code"] == "ACCESS_GRANT_WRITE_REQUIRED"
 
     # Invites are handed out, not read: listing them takes the write too.
     invites = await client.get(
         f"/api/v1/communities/{guild.id}/invites", headers=headers
     )
     assert invites.status_code == 403, invites.text
-    assert invites.json()["detail"] == "ACCESS_GRANT_WRITE_REQUIRED"
+    assert invites.json()["code"] == "ACCESS_GRANT_WRITE_REQUIRED"
 
     named = await client.put(
         f"/api/v1/communities/{guild.id}/members/{owner.id}/display-name",
@@ -249,7 +249,7 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
         json={"display_name": "Named By Support"},
     )
     assert named.status_code == 403, named.text
-    assert named.json()["detail"] == "ACCESS_GRANT_WRITE_REQUIRED"
+    assert named.json()["code"] == "ACCESS_GRANT_WRITE_REQUIRED"
 
     roster = await client.get(f"/api/v1/c/{guild.id}/users/", headers=headers)
     assert roster.status_code == 200, roster.text
@@ -322,7 +322,7 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
         json={"code": minted.json()["code"]},
     )
     assert joined.status_code == 400, joined.text
-    assert joined.json()["detail"] == "INVITE_DURING_ACCESS_GRANT"
+    assert joined.json()["code"] == "INVITE_DURING_ACCESS_GRANT"
 
     lesser = await _request_and_approve(
         client, requester=operator, approver=owner, guild=guild, rung="admin"
@@ -373,7 +373,7 @@ async def test_a_lent_seat_reads_the_sign_in_rule_and_does_not_change_it(
         json={"auth_policy": {"policy": "open"}},
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == "ACCESS_GRANT_WRITE_REQUIRED"
+    assert refused.json()["code"] == "ACCESS_GRANT_WRITE_REQUIRED"
 
 
 async def test_the_pair_one_request_asks_for_reaches_both_axes(

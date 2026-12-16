@@ -23,7 +23,7 @@ import type {
 import type {
   GetTagEntitiesParams,
   GetTagParams,
-  HTTPValidationError,
+  Problem,
   TagBulkEditRequest,
   TagBulkEditResponse,
   TagCreate,
@@ -55,7 +55,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 
 /**
  * List all tags in the current guild.
- * @summary List Tags
+ * @summary List tags
  */
 export const listTags = (
   communityId: number,
@@ -74,7 +74,7 @@ export const getListTagsQueryKey = (communityId: number) => {
 
 export const getListTagsQueryOptions = <
   TData = Awaited<ReturnType<typeof listTags>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -100,11 +100,11 @@ export const getListTagsQueryOptions = <
 };
 
 export type ListTagsQueryResult = NonNullable<Awaited<ReturnType<typeof listTags>>>;
-export type ListTagsQueryError = ErrorType<HTTPValidationError>;
+export type ListTagsQueryError = ErrorType<Problem>;
 
 export function useListTags<
   TData = Awaited<ReturnType<typeof listTags>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -123,7 +123,7 @@ export function useListTags<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTags<
   TData = Awaited<ReturnType<typeof listTags>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -142,7 +142,7 @@ export function useListTags<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTags<
   TData = Awaited<ReturnType<typeof listTags>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -152,12 +152,12 @@ export function useListTags<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Tags
+ * @summary List tags
  */
 
 export function useListTags<
   TData = Awaited<ReturnType<typeof listTags>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -178,7 +178,7 @@ export function useListTags<
 /**
  * Create a new tag in the current guild. Its name is the community's
  * alone: one already taken is refused, whatever its case.
- * @summary Create Tag
+ * @summary Create tag
  */
 export const createTag = (
   communityId: number,
@@ -201,7 +201,7 @@ export const createTag = (
 export const getCreateTagMutationKey = () => ["createTag"] as const;
 
 export const getCreateTagMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -238,13 +238,13 @@ export const getCreateTagMutationOptions = <
 
 export type CreateTagMutationResult = NonNullable<Awaited<ReturnType<typeof createTag>>>;
 export type CreateTagMutationBody = BodyType<TagCreate>;
-export type CreateTagMutationError = ErrorType<HTTPValidationError>;
+export type CreateTagMutationError = ErrorType<Problem>;
 export type CreateTagMutationVariables = { communityId: number; data: BodyType<TagCreate> };
 
 /**
- * @summary Create Tag
+ * @summary Create tag
  */
-export const useCreateTag = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateTag = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createTag>>,
@@ -273,7 +273,7 @@ export const useCreateTag = <TError = ErrorType<HTTPValidationError>, TContext =
  * time. Nothing is applied unless every target passes — one transaction, and
  * a parent tool's ``updated_at`` moves once for all of its sub-resources
  * rather than once per row.
- * @summary Bulk Edit Tags
+ * @summary Bulk edit tags
  */
 export const bulkEditTags = (
   communityId: number,
@@ -296,7 +296,7 @@ export const bulkEditTags = (
 export const getBulkEditTagsMutationKey = () => ["bulkEditTags"] as const;
 
 export const getBulkEditTagsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -333,16 +333,16 @@ export const getBulkEditTagsMutationOptions = <
 
 export type BulkEditTagsMutationResult = NonNullable<Awaited<ReturnType<typeof bulkEditTags>>>;
 export type BulkEditTagsMutationBody = BodyType<TagBulkEditRequest>;
-export type BulkEditTagsMutationError = ErrorType<HTTPValidationError>;
+export type BulkEditTagsMutationError = ErrorType<Problem>;
 export type BulkEditTagsMutationVariables = {
   communityId: number;
   data: BodyType<TagBulkEditRequest>;
 };
 
 /**
- * @summary Bulk Edit Tags
+ * @summary Bulk edit tags
  */
-export const useBulkEditTags = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useBulkEditTags = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof bulkEditTags>>,
@@ -363,7 +363,7 @@ export const useBulkEditTags = <TError = ErrorType<HTTPValidationError>, TContex
 };
 /**
  * Get a specific tag by ID.
- * @summary Get Tag
+ * @summary Get tag
  */
 export const getTag = (
   communityId: number,
@@ -384,7 +384,7 @@ export const getGetTagQueryKey = (communityId: number, tagId: number, params?: G
 
 export const getGetTagQueryOptions = <
   TData = Awaited<ReturnType<typeof getTag>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -413,12 +413,9 @@ export const getGetTagQueryOptions = <
 };
 
 export type GetTagQueryResult = NonNullable<Awaited<ReturnType<typeof getTag>>>;
-export type GetTagQueryError = ErrorType<HTTPValidationError>;
+export type GetTagQueryError = ErrorType<Problem>;
 
-export function useGetTag<
-  TData = Awaited<ReturnType<typeof getTag>>,
-  TError = ErrorType<HTTPValidationError>,
->(
+export function useGetTag<TData = Awaited<ReturnType<typeof getTag>>, TError = ErrorType<Problem>>(
   communityId: number,
   tagId: number,
   params: undefined | GetTagParams,
@@ -436,10 +433,7 @@ export function useGetTag<
   },
   queryClient?: QueryClient
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useGetTag<
-  TData = Awaited<ReturnType<typeof getTag>>,
-  TError = ErrorType<HTTPValidationError>,
->(
+export function useGetTag<TData = Awaited<ReturnType<typeof getTag>>, TError = ErrorType<Problem>>(
   communityId: number,
   tagId: number,
   params?: GetTagParams,
@@ -457,10 +451,7 @@ export function useGetTag<
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useGetTag<
-  TData = Awaited<ReturnType<typeof getTag>>,
-  TError = ErrorType<HTTPValidationError>,
->(
+export function useGetTag<TData = Awaited<ReturnType<typeof getTag>>, TError = ErrorType<Problem>>(
   communityId: number,
   tagId: number,
   params?: GetTagParams,
@@ -471,13 +462,10 @@ export function useGetTag<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Tag
+ * @summary Get tag
  */
 
-export function useGetTag<
-  TData = Awaited<ReturnType<typeof getTag>>,
-  TError = ErrorType<HTTPValidationError>,
->(
+export function useGetTag<TData = Awaited<ReturnType<typeof getTag>>, TError = ErrorType<Problem>>(
   communityId: number,
   tagId: number,
   params?: GetTagParams,
@@ -498,7 +486,7 @@ export function useGetTag<
 
 /**
  * Update a tag's name or color.
- * @summary Update Tag
+ * @summary Update tag
  */
 export const updateTag = (
   communityId: number,
@@ -522,7 +510,7 @@ export const updateTag = (
 export const getUpdateTagMutationKey = () => ["updateTag"] as const;
 
 export const getUpdateTagMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -559,7 +547,7 @@ export const getUpdateTagMutationOptions = <
 
 export type UpdateTagMutationResult = NonNullable<Awaited<ReturnType<typeof updateTag>>>;
 export type UpdateTagMutationBody = BodyType<TagUpdate>;
-export type UpdateTagMutationError = ErrorType<HTTPValidationError>;
+export type UpdateTagMutationError = ErrorType<Problem>;
 export type UpdateTagMutationVariables = {
   communityId: number;
   tagId: number;
@@ -567,9 +555,9 @@ export type UpdateTagMutationVariables = {
 };
 
 /**
- * @summary Update Tag
+ * @summary Update tag
  */
-export const useUpdateTag = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateTag = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateTag>>,
@@ -592,7 +580,7 @@ export const useUpdateTag = <TError = ErrorType<HTTPValidationError>, TContext =
  * Soft-delete a tag. The tag moves to the guild's trash; junction rows
  * stay in place (reads hide them via the soft-delete filter) and fall with
  * the tag's ORM relationship cascade on hard purge.
- * @summary Delete Tag
+ * @summary Delete tag
  */
 export const deleteTag = (
   communityId: number,
@@ -609,7 +597,7 @@ export const deleteTag = (
 export const getDeleteTagMutationKey = () => ["deleteTag"] as const;
 
 export const getDeleteTagMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -646,13 +634,13 @@ export const getDeleteTagMutationOptions = <
 
 export type DeleteTagMutationResult = NonNullable<Awaited<ReturnType<typeof deleteTag>>>;
 
-export type DeleteTagMutationError = ErrorType<HTTPValidationError>;
+export type DeleteTagMutationError = ErrorType<Problem>;
 export type DeleteTagMutationVariables = { communityId: number; tagId: number };
 
 /**
- * @summary Delete Tag
+ * @summary Delete tag
  */
-export const useDeleteTag = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteTag = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteTag>>,
@@ -680,7 +668,7 @@ export const useDeleteTag = <TError = ErrorType<HTTPValidationError>, TContext =
  * any one initiative is unchanged; it is asked about by opening that
  * initiative, not by opening a tag. Each figure is the ``total_count`` of
  * the list the tag's page shows for that kind.
- * @summary Get Tag Counts
+ * @summary Get tag counts
  */
 export const getTagCounts = (
   communityId: number,
@@ -700,7 +688,7 @@ export const getGetTagCountsQueryKey = (communityId: number, tagId: number) => {
 
 export const getGetTagCountsQueryOptions = <
   TData = Awaited<ReturnType<typeof getTagCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -728,11 +716,11 @@ export const getGetTagCountsQueryOptions = <
 };
 
 export type GetTagCountsQueryResult = NonNullable<Awaited<ReturnType<typeof getTagCounts>>>;
-export type GetTagCountsQueryError = ErrorType<HTTPValidationError>;
+export type GetTagCountsQueryError = ErrorType<Problem>;
 
 export function useGetTagCounts<
   TData = Awaited<ReturnType<typeof getTagCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -752,7 +740,7 @@ export function useGetTagCounts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetTagCounts<
   TData = Awaited<ReturnType<typeof getTagCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -772,7 +760,7 @@ export function useGetTagCounts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetTagCounts<
   TData = Awaited<ReturnType<typeof getTagCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -783,12 +771,12 @@ export function useGetTagCounts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Tag Counts
+ * @summary Get tag counts
  */
 
 export function useGetTagCounts<
   TData = Awaited<ReturnType<typeof getTagCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -814,7 +802,7 @@ export function useGetTagCounts<
  * figure for ``kind`` is this list's ``total_count``. Each row names itself
  * and the tool it lives in, the way a search hit does, which is everything a
  * client needs to address it.
- * @summary Get Tag Entities
+ * @summary Get tag entities
  */
 export const getTagEntities = (
   communityId: number,
@@ -839,7 +827,7 @@ export const getGetTagEntitiesQueryKey = (
 
 export const getGetTagEntitiesQueryOptions = <
   TData = Awaited<ReturnType<typeof getTagEntities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -868,11 +856,11 @@ export const getGetTagEntitiesQueryOptions = <
 };
 
 export type GetTagEntitiesQueryResult = NonNullable<Awaited<ReturnType<typeof getTagEntities>>>;
-export type GetTagEntitiesQueryError = ErrorType<HTTPValidationError>;
+export type GetTagEntitiesQueryError = ErrorType<Problem>;
 
 export function useGetTagEntities<
   TData = Awaited<ReturnType<typeof getTagEntities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -893,7 +881,7 @@ export function useGetTagEntities<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetTagEntities<
   TData = Awaited<ReturnType<typeof getTagEntities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -914,7 +902,7 @@ export function useGetTagEntities<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetTagEntities<
   TData = Awaited<ReturnType<typeof getTagEntities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,
@@ -926,12 +914,12 @@ export function useGetTagEntities<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Tag Entities
+ * @summary Get tag entities
  */
 
 export function useGetTagEntities<
   TData = Awaited<ReturnType<typeof getTagEntities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tagId: number,

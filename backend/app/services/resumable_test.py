@@ -116,7 +116,7 @@ async def test_an_upload_is_refused_before_anything_is_stored(
     refused = await _create(client, owner, 10, **metadata)
 
     assert refused.status_code == status
-    assert refused.json()["detail"] == detail
+    assert refused.json()["code"] == detail
 
 
 async def test_only_somebody_who_may_add_a_file_may_upload_one(
@@ -165,7 +165,7 @@ async def test_bytes_past_the_length_are_refused_though_no_length_was_declared(
     )
 
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "RESUMABLE_PAST_LENGTH"
+    assert refused.json()["code"] == "RESUMABLE_PAST_LENGTH"
 
 
 async def test_a_size_past_what_can_be_kept_is_refused(
@@ -176,7 +176,7 @@ async def test_a_size_past_what_can_be_kept_is_refused(
     refused = await _create(client, owner, 2**63)
 
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "RESUMABLE_INVALID_REQUEST"
+    assert refused.json()["code"] == "RESUMABLE_INVALID_REQUEST"
 
 
 async def test_an_upload_held_by_one_request_refuses_another(
@@ -274,7 +274,7 @@ async def test_a_file_sent_in_pieces_is_kept_where_it_arrived(
         data={**form, "name": "Again", "upload_id": upload_id},
     )
     assert again.status_code == 404
-    assert again.json()["detail"] == "RESUMABLE_NOT_FOUND"
+    assert again.json()["code"] == "RESUMABLE_NOT_FOUND"
 
 
 async def test_a_new_version_can_arrive_in_pieces(client: AsyncClient, acting_user):
@@ -329,7 +329,7 @@ async def test_a_program_sent_in_pieces_is_refused_and_left_to_cancel(
     )
 
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "FILE_TYPE_NOT_ALLOWED"
+    assert refused.json()["code"] == "FILE_TYPE_NOT_ALLOWED"
     await route_session_to_guild(session, owner.guild.id)
     assert (await session.exec(select(PendingUpload))).one().id == upload_id
 

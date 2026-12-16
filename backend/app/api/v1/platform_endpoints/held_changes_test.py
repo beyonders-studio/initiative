@@ -57,7 +57,7 @@ async def test_the_waiting_change_is_read_cancelled_or_made_with_a_passkey(
     assert cancelled.status_code == 204, cancelled.text
     again = await client.post(f"{HELD}/{held['id']}/cancel", headers=headers)
     assert again.status_code == 404
-    assert again.json()["detail"] == "HELD_CHANGE_NOT_FOUND"
+    assert again.json()["code"] == "HELD_CHANGE_NOT_FOUND"
     assert (await client.get(HELD, headers=headers)).json() is None
 
     keyed, keyed_held = await _held_primary(client, session, "now@example.com")
@@ -66,7 +66,7 @@ async def test_the_waiting_change_is_read_cancelled_or_made_with_a_passkey(
 
     refused = await client.post(apply, headers=await signed_in_headers(session, keyed))
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "HELD_CHANGE_NEEDS_PASSKEY"
+    assert refused.json()["code"] == "HELD_CHANGE_NEEDS_PASSKEY"
 
     made = await client.post(
         apply, headers=await signed_in_headers(session, keyed, amr=["hwk"])

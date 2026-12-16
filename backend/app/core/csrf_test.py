@@ -226,7 +226,7 @@ def test_a_cookie_authenticated_write_must_come_from_the_served_origin(client):
             response = client.request(method, path, **kwargs)
             assert response.status_code == status, case
             if status == 403:
-                assert response.json()["detail"] == CSRF_ERROR_CODE, case
+                assert response.json()["code"] == CSRF_ERROR_CODE, case
         assert "csrf_burst" in security_signals._counts.rules
     finally:
         security_signals.discard()

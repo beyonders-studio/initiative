@@ -80,7 +80,7 @@ async def test_enrolling_takes_a_proof_and_hands_over_a_seed(
         "/api/v1/auth/totp/enroll", headers=await signed_in_headers(session, user)
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert refused.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     response = await client.post(
         "/api/v1/auth/totp/enroll",
@@ -166,21 +166,21 @@ async def test_signing_in_asks_for_the_code(client: AsyncClient, session: AsyncS
         json={"challenge": "not-a-challenge", "code": "000000"},
     )
     assert unknown.status_code == 400
-    assert unknown.json()["detail"] == "TOTP_CHALLENGE_INVALID"
+    assert unknown.json()["code"] == "TOTP_CHALLENGE_INVALID"
 
     _user, secret, _codes = await _enrol(client, session, "signin@example.com")
     response = await _sign_in(client, "signin@example.com")
 
     assert response.status_code == 401
     body = response.json()
-    assert body["detail"] == "TOTP_REQUIRED"
+    assert body["code"] == "TOTP_REQUIRED"
     assert body["challenge"]
     assert "access_token" not in body
     challenge = body["challenge"]
 
     refused = await _wrong_code(client, challenge)
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "TOTP_INVALID"
+    assert refused.json()["code"] == "TOTP_INVALID"
 
     code = _next_code(secret)
     accepted = await client.post(
@@ -195,7 +195,7 @@ async def test_signing_in_asks_for_the_code(client: AsyncClient, session: AsyncS
         "/api/v1/auth/token/totp", json={"challenge": challenge, "code": code}
     )
     assert again.status_code == 400
-    assert again.json()["detail"] == "TOTP_CHALLENGE_INVALID"
+    assert again.json()["code"] == "TOTP_CHALLENGE_INVALID"
 
     client.cookies.clear()
     _user, _secret, codes = await _enrol(client, session, "recover@example.com")
@@ -219,7 +219,7 @@ async def test_signing_in_asks_for_the_code(client: AsyncClient, session: AsyncS
         json={"challenge": challenge, "recovery_code": codes[0]},
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "INACTIVE_USER"
+    assert refused.json()["code"] == "INACTIVE_USER"
     assert (
         await totp_service.remaining_recovery_codes(session, user_id=gone.id)
         == totp_service.RECOVERY_CODE_COUNT
@@ -239,7 +239,7 @@ async def test_signing_in_asks_for_the_code(client: AsyncClient, session: AsyncS
     )
     assert response.status_code == 401, response.text
     body = response.json()
-    assert body["detail"] == "TOTP_REQUIRED"
+    assert body["code"] == "TOTP_REQUIRED"
     assert body["challenge"]
     assert "refresh_token" not in body
 
@@ -271,7 +271,7 @@ async def test_wrong_codes_lock_the_password_too(
 
     locked = await _sign_in(client, "fivecodes@example.com")
     assert locked.status_code == 429
-    assert locked.json() == {"detail": "SIGN_IN_LOCKED"}
+    assert locked.json()["code"] == "SIGN_IN_LOCKED"
 
     _user, secret, _codes = await _enrol(client, session, "halfway@example.com")
     first = (await _sign_in(client, "halfway@example.com")).json()["challenge"]
@@ -286,7 +286,7 @@ async def test_wrong_codes_lock_the_password_too(
         json={"challenge": second, "code": _next_code(secret)},
     )
     assert refused.status_code == 429
-    assert refused.json() == {"detail": "SIGN_IN_LOCKED"}
+    assert refused.json()["code"] == "SIGN_IN_LOCKED"
 
 
 async def test_removing_it_asks_for_the_factor_and_keeps_this_session(
@@ -307,7 +307,7 @@ async def test_removing_it_asks_for_the_factor_and_keeps_this_session(
         ),
     )
     assert no_factor.status_code == 400
-    assert no_factor.json()["detail"] == "TOTP_INVALID"
+    assert no_factor.json()["code"] == "TOTP_INVALID"
 
     mine = await session_service.create_session(
         session, user_id=user.id, amr=["hwk"], satisfied_providers=[]
@@ -358,7 +358,7 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
         "/api/v1/auth/recovery-codes/regenerate", headers=get_auth_headers(plain)
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "TOTP_NOT_ENROLLED"
+    assert response.json()["code"] == "TOTP_NOT_ENROLLED"
 
     passwordless = await _passwordless(session, "sf-regenerate@example.com")
     first = await totp_service.issue_recovery_codes(session, user_id=passwordless.id)
@@ -410,7 +410,7 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
         json={"challenge": challenge, "recovery_code": codes[0]},
     )
     assert stale.status_code == 400
-    assert stale.json()["detail"] == "RECOVERY_CODE_INVALID"
+    assert stale.json()["code"] == "RECOVERY_CODE_INVALID"
 
 
 async def test_support_can_clear_a_lost_factor(
@@ -484,7 +484,7 @@ async def test_withdrawing_it_stops_the_factor_being_asked_for(
     ] is False
     response = await client.post("/api/v1/auth/totp/enroll", headers=headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "TOTP_NOT_PERMITTED"
+    assert response.json()["code"] == "TOTP_NOT_PERMITTED"
 
     signed_in = await _sign_in(client, "stillenrolled@example.com")
     assert signed_in.status_code == 200
@@ -624,7 +624,7 @@ async def test_a_step_up_needs_a_factor_a_session_and_the_right_code(
         headers=await _session_headers(session, nofactor),
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "TOTP_NOT_ENROLLED"
+    assert response.json()["code"] == "TOTP_NOT_ENROLLED"
 
     keyed, secret, _codes = await _enrol(client, session, "apikey@example.com")
     response = await client.post(
@@ -633,7 +633,7 @@ async def test_a_step_up_needs_a_factor_a_session_and_the_right_code(
         headers=get_auth_headers(keyed),
     )
     assert response.status_code in (400, 403)
-    assert response.json()["detail"] in (
+    assert response.json()["code"] in (
         "SESSION_REQUIRED",
         "TOTP_INVALID",
     )
@@ -648,7 +648,7 @@ async def test_a_step_up_needs_a_factor_a_session_and_the_right_code(
                 "/api/v1/auth/step-up/totp", json={"code": "000000"}, headers=headers
             )
             assert response.status_code == 400
-            assert response.json()["detail"] == "TOTP_INVALID"
+            assert response.json()["code"] == "TOTP_INVALID"
 
     await wrong(4)
     stepped = await client.post(
@@ -671,7 +671,7 @@ async def test_a_step_up_needs_a_factor_a_session_and_the_right_code(
         headers=headers,
     )
     assert locked.status_code == 429
-    assert locked.json() == {"detail": "SIGN_IN_LOCKED"}
+    assert locked.json()["code"] == "SIGN_IN_LOCKED"
 
 
 # ---------------------------------------------------------------------------

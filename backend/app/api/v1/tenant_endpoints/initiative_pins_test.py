@@ -120,7 +120,7 @@ async def test_an_initiative_pins_what_it_makes_where_its_kind_pins(
         client, manager, manager.initiative.id, Tool.project.value, pinned
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == InitiativeMessages.PIN_TEMPLATE
+    assert response.json()["code"] == InitiativeMessages.PIN_TEMPLATE
 
 
 async def test_whoever_manages_the_initiative_arranges_its_pins_each_reader_sees_theirs(
@@ -147,7 +147,7 @@ async def test_whoever_manages_the_initiative_arranges_its_pins_each_reader_sees
 
     response = await _pin(client, member, initiative_id, project, theirs.id)
     assert response.status_code == 403
-    assert response.json()["detail"] == InitiativeMessages.MANAGER_REQUIRED
+    assert response.json()["code"] == InitiativeMessages.MANAGER_REQUIRED
     assert await _pins(client, member) == []
 
     for tool in (private, shared):
@@ -158,7 +158,7 @@ async def test_whoever_manages_the_initiative_arranges_its_pins_each_reader_sees
 
     response = await _pin(client, manager, initiative_id, project, away.id)
     assert response.status_code == 400
-    assert response.json()["detail"] == InitiativeMessages.PIN_OTHER_INITIATIVE
+    assert response.json()["code"] == InitiativeMessages.PIN_OTHER_INITIATIVE
 
     # Another manager who cannot read the private project clears what they see.
     response = await client.put(

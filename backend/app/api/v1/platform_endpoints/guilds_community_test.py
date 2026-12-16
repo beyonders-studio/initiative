@@ -272,7 +272,7 @@ async def test_switching_the_directory_off_closes_it_without_unpublishing_anybod
         ("listing itself", listing),
     ):
         assert response.status_code == 403, surface
-        assert response.json()["detail"] == "COMMUNITY_DIRECTORY_DISABLED", surface
+        assert response.json()["code"] == "COMMUNITY_DIRECTORY_DISABLED", surface
     assert await _membership_of(session, guild=guild, user_id=caller.user.id) is None
     await session.refresh(guild)
     await session.refresh(unlisted)
@@ -396,7 +396,7 @@ async def test_a_guild_the_directory_would_not_show_or_seat_cannot_be_joined(
             f"/api/v1/communities/directory/{guild.id}/join", headers=joiner.headers
         )
         assert response.status_code == 404, guild.name
-        assert response.json()["detail"] == "COMMUNITY_NOT_A_COMMUNITY", guild.name
+        assert response.json()["code"] == "COMMUNITY_NOT_A_COMMUNITY", guild.name
         assert (
             await _membership_of(session, guild=guild, user_id=joiner.user.id) is None
         )
@@ -404,7 +404,7 @@ async def test_a_guild_the_directory_would_not_show_or_seat_cannot_be_joined(
         "/api/v1/communities/directory/999999/join", headers=joiner.headers
     )
     assert missing.status_code == 404
-    assert missing.json()["detail"] == "COMMUNITY_NOT_FOUND"
+    assert missing.json()["code"] == "COMMUNITY_NOT_FOUND"
 
     # Two seats, both taken: listable (one seat could never admit anyone, so it
     # is refused as unlisted instead) but full today.
@@ -418,7 +418,7 @@ async def test_a_guild_the_directory_would_not_show_or_seat_cannot_be_joined(
     )
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_USER_LIMIT_REACHED"
+    assert response.json()["code"] == "COMMUNITY_USER_LIMIT_REACHED"
 
 
 async def _a_request_community(session: AsyncSession, acting_user):
@@ -458,7 +458,7 @@ async def test_a_request_community_lets_people_in_only_once_an_admin_says_yes(
             f"/api/v1/communities/directory/{guild.id}/join", headers=asker.headers
         )
         assert joined.status_code == 409
-        assert joined.json()["detail"] == "COMMUNITY_JOIN_BY_REQUEST"
+        assert joined.json()["code"] == "COMMUNITY_JOIN_BY_REQUEST"
 
         # Withdrawn and asked again; asking twice is one request.
         first = await client.post(ask, json={}, headers=asker.headers)
@@ -498,7 +498,7 @@ async def test_a_request_community_lets_people_in_only_once_an_admin_says_yes(
 
         assert answered.status_code == 204, answer
         assert again.status_code == 404, answer
-        assert again.json()["detail"] == "COMMUNITY_JOIN_REQUEST_NOT_FOUND"
+        assert again.json()["code"] == "COMMUNITY_JOIN_REQUEST_NOT_FOUND"
         assert (await client.get(queue, headers=admin.headers)).json() == []
         membership = await _membership_of(session, guild=guild, user_id=asker.user.id)
         assert (membership is not None) is (answer == "approve")
@@ -530,14 +530,14 @@ async def test_only_a_stranger_asks_and_only_the_communitys_admins_answer(
     await session.commit()
     while_open = await client.post(ask, json={}, headers=asker.headers)
     assert while_open.status_code == 409
-    assert while_open.json()["detail"] == "COMMUNITY_JOIN_NOT_BY_REQUEST"
+    assert while_open.json()["code"] == "COMMUNITY_JOIN_NOT_BY_REQUEST"
     guild.join_policy = "request"
     session.add(guild)
     await session.commit()
 
     already_in = await client.post(ask, json={}, headers=member.headers)
     assert already_in.status_code == 409
-    assert already_in.json()["detail"] == "COMMUNITY_ALREADY_A_MEMBER"
+    assert already_in.json()["code"] == "COMMUNITY_ALREADY_A_MEMBER"
 
     assert (await client.post(ask, json={}, headers=asker.headers)).status_code == 204
     request_id = (await client.get(queue, headers=admin.headers)).json()[0]["id"]
@@ -556,14 +556,14 @@ async def test_only_a_stranger_asks_and_only_the_communitys_admins_answer(
     assert banned.status_code == 204, banned.text
     asked = await client.post(ask, json={}, headers=member.headers)
     assert asked.status_code == 403, asked.text
-    assert asked.json()["detail"] == "BANNED_FROM_COMMUNITY"
+    assert asked.json()["code"] == "BANNED_FROM_COMMUNITY"
 
     # Two seats: the admin's and a member's who arrived after the ask.
     await guild_administration(session, guild, max_users=2)
     await acting_user(guild_role=CommunityRole.member, guild=guild)
     response = await client.post(f"{queue}/{request_id}/approve", headers=admin.headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_USER_LIMIT_REACHED"
+    assert response.json()["code"] == "COMMUNITY_USER_LIMIT_REACHED"
     assert [
         r["id"] for r in (await client.get(queue, headers=admin.headers)).json()
     ] == [request_id]
@@ -715,7 +715,7 @@ async def test_a_listing_patch_is_stored_as_it_reads_back_or_refused_whole(
         )
 
         assert response.status_code == 400, (case, response.text)
-        assert response.json()["detail"] == detail, case
+        assert response.json()["code"] == detail, case
         await session.refresh(guild)
         assert (
             guild.join_policy,
@@ -837,7 +837,7 @@ async def test_the_age_a_birthdate_states_is_what_the_answer_turns_on(
             assert row.age_confirmed_at is not None, case
             assert row.age_below_minimum_at is None, case
         else:
-            assert response.json()["detail"] == detail, case
+            assert response.json()["code"] == detail, case
             assert row.age_confirmed_at is None, case
             assert (row.age_below_minimum_at is not None) is (detail == below), case
         if detail == invalid:
@@ -854,7 +854,7 @@ async def test_the_age_a_birthdate_states_is_what_the_answer_turns_on(
             AGE, json={"birthdate": _birthdate_for_age(40)}, headers=a.headers
         )
         assert second.status_code == 409, case
-        assert second.json()["detail"] == "USER_AGE_ANSWER_STANDS", case
+        assert second.json()["code"] == "USER_AGE_ANSWER_STANDS", case
         row = await _row(session, user_id)
         assert (row.age_confirmed_at is None) is (detail is not None), case
         kept = (
@@ -940,7 +940,7 @@ async def test_support_lifts_an_answer_so_it_is_asked_again_from_scratch(
         headers=_from(subject.headers, "US"),
     )
     assert under.status_code == 422
-    assert under.json()["detail"] == "USER_AGE_BELOW_MINIMUM"
+    assert under.json()["code"] == "USER_AGE_BELOW_MINIMUM"
     row = await _row(session, subject_id)
     assert row.age_confirmed_at is None
     assert row.age_below_minimum_at is not None
@@ -949,7 +949,7 @@ async def test_support_lifts_an_answer_so_it_is_asked_again_from_scratch(
         f"/api/v1/operator/users/{untouched_id}/age-block", headers=support.headers
     )
     assert nothing.status_code == 400
-    assert nothing.json()["detail"] == "USER_AGE_NOT_BLOCKED"
+    assert nothing.json()["code"] == "USER_AGE_NOT_BLOCKED"
 
 
 # ---------------------------------------------------------------------------
@@ -981,7 +981,7 @@ async def test_every_way_into_a_listed_guild_asks_the_age_question(
     a = await acting_user("member", age_confirmed_at=None)
     refused = await client.post(join, headers=a.headers)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_AGE_CONFIRMATION_REQUIRED"
+    assert refused.json()["code"] == "COMMUNITY_AGE_CONFIRMATION_REQUIRED"
     assert await _membership_of(session, guild=guild, user_id=a.user.id) is None
     confirmed = await client.post(
         AGE, json={"birthdate": ADULT_BIRTHDATE}, headers=a.headers
@@ -1003,7 +1003,7 @@ async def test_every_way_into_a_listed_guild_asks_the_age_question(
     assert answered.status_code == 422, answered.text
     response = await client.post(join, headers=b.headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_AGE_BELOW_MINIMUM"
+    assert response.json()["code"] == "COMMUNITY_AGE_BELOW_MINIMUM"
     assert await _membership_of(session, guild=guild, user_id=b.user.id) is None
     await session.refresh(b.user)
     with pytest.raises(guilds_service.AgeConfirmationRequiredError):
@@ -1086,7 +1086,7 @@ async def test_a_listed_community_asks_its_own_members_and_holds_nothing_else_up
             at_door.text,
         )
         if detail is not None:
-            assert at_door.json()["detail"] == detail, answer
+            assert at_door.json()["code"] == detail, answer
         still_open = await client.get(
             f"/api/v1/c/{private.id}/initiatives/", headers=a.headers
         )
@@ -1123,7 +1123,7 @@ async def test_listing_a_guild_checks_its_members_answers_once_on_the_way_in(
         f"/api/v1/communities/{held.id}", headers=held_headers, json=listing
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == "COMMUNITY_COMMUNITY_UNDER_AGE_MEMBERS"
+    assert refused.json()["code"] == "COMMUNITY_COMMUNITY_UNDER_AGE_MEMBERS"
     await session.refresh(held)
     assert held.join_policy == "private"
 
@@ -1184,7 +1184,7 @@ async def test_an_answer_under_the_account_minimum_closes_the_account(
         )
 
         assert response.status_code == 403, (case, response.text)
-        assert response.json()["detail"] == "USER_AGE_BELOW_ACCOUNT_MINIMUM", case
+        assert response.json()["code"] == "USER_AGE_BELOW_ACCOUNT_MINIMUM", case
         row = await _row(session, user_id)
         assert row.status == UserStatus.deleted, case
         assert row.age_below_minimum_at is not None, case
@@ -1238,7 +1238,7 @@ async def test_signing_in_does_not_call_the_closure_off_but_the_ticket_does(
     # Coming back is refused, and the account stays where it was: closed.
     back = await sign_in()
     assert back.status_code == 400, back.text
-    assert back.json()["detail"] == "INACTIVE_USER"
+    assert back.json()["code"] == "INACTIVE_USER"
     row = await _row(session, user.id)
     assert row.status == UserStatus.deleted
     assert row.age_below_account_minimum_at is not None

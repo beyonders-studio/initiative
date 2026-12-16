@@ -166,7 +166,7 @@ async def test_an_address_is_taken_whichever_account_holds_it(
         },
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "EMAIL_ALREADY_REGISTERED"
+    assert response.json()["code"] == "EMAIL_ALREADY_REGISTERED"
 
 
 async def test_a_password_reset_finds_any_of_an_accounts_addresses(
@@ -261,7 +261,8 @@ async def test_a_password_reset_without_mail_is_refused_for_every_address(
     )
 
     assert held.status_code == unheld.status_code == 400
-    assert held.json() == unheld.json() == {"detail": "SMTP_NOT_CONFIGURED"}
+    assert held.json() == unheld.json()
+    assert held.json()["code"] == "SMTP_NOT_CONFIGURED"
 
 
 async def test_a_provider_asserting_a_new_address_adds_it(session: AsyncSession):

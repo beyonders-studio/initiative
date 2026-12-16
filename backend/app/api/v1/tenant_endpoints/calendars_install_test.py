@@ -220,7 +220,7 @@ async def test_a_read_scope_reads_what_its_initiative_holds_and_changes_nothing(
             method, guild_url(guild_id, path), headers=headers, json=payload
         )
         assert response.status_code == 403, (method, path, response.text)
-        assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+        assert response.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
 
 async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
@@ -313,14 +313,14 @@ async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
         },
     )
     assert shared.status_code == 403, shared.text
-    assert shared.json()["detail"] == PluginMessages.SHARING_NOT_AVAILABLE
+    assert shared.json()["code"] == PluginMessages.SHARING_NOT_AVAILABLE
     everyone = await client.post(
         guild_url(guild_id, "/calendars/"),
         headers=write_only,
         json={"name": "Everyone"},
     )
     assert everyone.status_code == 403, everyone.text
-    assert everyone.json()["detail"] == CalendarMessages.PLUGIN_INITIATIVE_REQUIRED
+    assert everyone.json()["code"] == CalendarMessages.PLUGIN_INITIATIVE_REQUIRED
 
     own = await client.post(
         guild_url(guild_id, "/calendars/"),
@@ -349,7 +349,7 @@ async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
         url, headers=read_only, json={"start": first.isoformat()}
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     skipped = await client.post(url, headers=headers, json={"start": first.isoformat()})
     assert skipped.status_code == 200, skipped.text
     assert [datetime.fromisoformat(s) for s in skipped.json()["skipped_starts"]] == [
@@ -565,7 +565,7 @@ async def test_it_invites_attendees_by_reference_in_its_own_name(
         )
         assert response.status_code == 422, (attendees, response.text)
         assert PluginMessages.REFERENCE_UNKNOWN in {
-            error["msg"] for error in response.json()["detail"]
+            error["msg"] for error in response.json()["code"]
         }
     by_row_id = await client.post(
         guild_url(guild_id, "/calendar-events/"),

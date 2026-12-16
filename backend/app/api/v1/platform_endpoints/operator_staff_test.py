@@ -93,7 +93,7 @@ async def test_staff_are_offered_what_their_rung_allows_and_never_their_own_acco
             json={"username": "renamed"} if method == "PATCH" else None,
         )
         assert response.status_code == 403, (path, response.text)
-        assert response.json()["detail"] == "OPERATOR_CANNOT_ACT_ON_SELF", path
+        assert response.json()["code"] == "OPERATOR_CANNOT_ACT_ON_SELF", path
 
 
 async def test_support_signs_an_account_out_everywhere(client, session, capfd):

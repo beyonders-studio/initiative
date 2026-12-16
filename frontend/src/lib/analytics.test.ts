@@ -115,7 +115,7 @@ describe("frontend measurement", () => {
         type: "AxiosError",
         value: "Request failed with status code 400",
         timestamp: "2026-10-16T00:00:00.000Z",
-        context: { cause: '{"detail":"INVALID_OR_EXPIRED_TOKEN"}' },
+        context: { cause: '{"code":"INVALID_OR_EXPIRED_TOKEN"}' },
         stacktrace,
       },
       meta: {},

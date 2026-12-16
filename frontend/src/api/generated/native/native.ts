@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { GetBundleManifest200 } from "../initiativeAPI.schemas";
+import type { GetBundleManifest200, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -48,7 +48,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * ``signature``, made with the project's release key when the image was built. The app
  * installs only a bundle whose statement verifies against a key it was built with, and
  * refuses one whose floor is above its installed app (prompting a store update).
- * @summary Get Bundle Manifest
+ * @summary Get bundle manifest
  */
 export const getBundleManifest = (
   options?: SecondParameter<typeof apiMutator>,
@@ -66,7 +66,7 @@ export const getGetBundleManifestQueryKey = () => {
 
 export const getGetBundleManifestQueryOptions = <
   TData = Awaited<ReturnType<typeof getBundleManifest>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBundleManifest>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -88,11 +88,11 @@ export const getGetBundleManifestQueryOptions = <
 export type GetBundleManifestQueryResult = NonNullable<
   Awaited<ReturnType<typeof getBundleManifest>>
 >;
-export type GetBundleManifestQueryError = ErrorType<unknown>;
+export type GetBundleManifestQueryError = ErrorType<Problem>;
 
 export function useGetBundleManifest<
   TData = Awaited<ReturnType<typeof getBundleManifest>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBundleManifest>>, TError, TData>> &
@@ -110,7 +110,7 @@ export function useGetBundleManifest<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetBundleManifest<
   TData = Awaited<ReturnType<typeof getBundleManifest>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBundleManifest>>, TError, TData>> &
@@ -128,7 +128,7 @@ export function useGetBundleManifest<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetBundleManifest<
   TData = Awaited<ReturnType<typeof getBundleManifest>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBundleManifest>>, TError, TData>>;
@@ -137,12 +137,12 @@ export function useGetBundleManifest<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Bundle Manifest
+ * @summary Get bundle manifest
  */
 
 export function useGetBundleManifest<
   TData = Awaited<ReturnType<typeof getBundleManifest>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getBundleManifest>>, TError, TData>>;
@@ -161,7 +161,7 @@ export function useGetBundleManifest<
 
 /**
  * Serve the Capacitor web bundle zip (immutable per version).
- * @summary Download Bundle
+ * @summary Download bundle
  */
 export const downloadBundle = (
   options?: SecondParameter<typeof apiMutator>,
@@ -179,7 +179,7 @@ export const getDownloadBundleQueryKey = () => {
 
 export const getDownloadBundleQueryOptions = <
   TData = Awaited<ReturnType<typeof downloadBundle>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBundle>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -199,11 +199,11 @@ export const getDownloadBundleQueryOptions = <
 };
 
 export type DownloadBundleQueryResult = NonNullable<Awaited<ReturnType<typeof downloadBundle>>>;
-export type DownloadBundleQueryError = ErrorType<unknown>;
+export type DownloadBundleQueryError = ErrorType<Problem>;
 
 export function useDownloadBundle<
   TData = Awaited<ReturnType<typeof downloadBundle>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBundle>>, TError, TData>> &
@@ -221,7 +221,7 @@ export function useDownloadBundle<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useDownloadBundle<
   TData = Awaited<ReturnType<typeof downloadBundle>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBundle>>, TError, TData>> &
@@ -239,7 +239,7 @@ export function useDownloadBundle<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useDownloadBundle<
   TData = Awaited<ReturnType<typeof downloadBundle>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBundle>>, TError, TData>>;
@@ -248,12 +248,12 @@ export function useDownloadBundle<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Download Bundle
+ * @summary Download bundle
  */
 
 export function useDownloadBundle<
   TData = Awaited<ReturnType<typeof downloadBundle>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBundle>>, TError, TData>>;

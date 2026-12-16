@@ -42,7 +42,7 @@ async def test_a_sign_in_registers_one_device_and_unregisters_only_its_own(
         json={"push_token": "key-push-token", "platform": "ios"},
     )
     assert keyed.status_code == 403
-    assert keyed.json()["detail"] == "SESSION_REQUIRED"
+    assert keyed.json()["code"] == "SESSION_REQUIRED"
     assert (
         await push_tokens_service.get_push_tokens_for_user(session, user_id=user.id)
         == []

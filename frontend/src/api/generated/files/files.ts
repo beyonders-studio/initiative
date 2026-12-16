@@ -42,10 +42,10 @@ import type {
   FileUpdate,
   FileVersionRead,
   GetCollectionFilesTimelineParams,
-  HTTPValidationError,
   ListCollectionFilesParams,
   ListCollectionsParams,
   ListFilesParams,
+  Problem,
   PropertySummary,
   PropertyValuesSetRequest,
   ReadFileParams,
@@ -87,7 +87,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * walk page=1,2,... until has_next is false.
  *
  * Cross-guild "my files" lives under /me/files (see list_my_files).
- * @summary List Files
+ * @summary List files
  */
 export const listFiles = (
   communityId: number,
@@ -107,7 +107,7 @@ export const getListFilesQueryKey = (communityId: number, params?: ListFilesPara
 
 export const getListFilesQueryOptions = <
   TData = Awaited<ReturnType<typeof listFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListFilesParams,
@@ -134,11 +134,11 @@ export const getListFilesQueryOptions = <
 };
 
 export type ListFilesQueryResult = NonNullable<Awaited<ReturnType<typeof listFiles>>>;
-export type ListFilesQueryError = ErrorType<HTTPValidationError>;
+export type ListFilesQueryError = ErrorType<Problem>;
 
 export function useListFiles<
   TData = Awaited<ReturnType<typeof listFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListFilesParams,
@@ -158,7 +158,7 @@ export function useListFiles<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFiles<
   TData = Awaited<ReturnType<typeof listFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListFilesParams,
@@ -178,7 +178,7 @@ export function useListFiles<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFiles<
   TData = Awaited<ReturnType<typeof listFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListFilesParams,
@@ -189,12 +189,12 @@ export function useListFiles<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Files
+ * @summary List files
  */
 
 export function useListFiles<
   TData = Awaited<ReturnType<typeof listFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListFilesParams,
@@ -214,7 +214,7 @@ export function useListFiles<
 }
 
 /**
- * @summary Create File
+ * @summary Create file
  */
 export const createFile = (
   communityId: number,
@@ -237,7 +237,7 @@ export const createFile = (
 export const getCreateFileMutationKey = () => ["createFile"] as const;
 
 export const getCreateFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -274,13 +274,13 @@ export const getCreateFileMutationOptions = <
 
 export type CreateFileMutationResult = NonNullable<Awaited<ReturnType<typeof createFile>>>;
 export type CreateFileMutationBody = BodyType<FileCreate>;
-export type CreateFileMutationError = ErrorType<HTTPValidationError>;
+export type CreateFileMutationError = ErrorType<Problem>;
 export type CreateFileMutationVariables = { communityId: number; data: BodyType<FileCreate> };
 
 /**
- * @summary Create File
+ * @summary Create file
  */
-export const useCreateFile = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createFile>>,
@@ -303,7 +303,7 @@ export const useCreateFile = <TError = ErrorType<HTTPValidationError>, TContext 
  * The files in one collection the reader can open: the Files list, with
  * its parameters, narrowed to the collection, each with when it was added
  * to it. A collection out of reach is a 404.
- * @summary List Collection Files
+ * @summary List collection files
  */
 export const listCollectionFiles = (
   communityId: number,
@@ -336,7 +336,7 @@ export const getListCollectionFilesQueryKey = (
 
 export const getListCollectionFilesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCollectionFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -373,11 +373,11 @@ export const getListCollectionFilesQueryOptions = <
 export type ListCollectionFilesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCollectionFiles>>
 >;
-export type ListCollectionFilesQueryError = ErrorType<HTTPValidationError>;
+export type ListCollectionFilesQueryError = ErrorType<Problem>;
 
 export function useListCollectionFiles<
   TData = Awaited<ReturnType<typeof listCollectionFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -400,7 +400,7 @@ export function useListCollectionFiles<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCollectionFiles<
   TData = Awaited<ReturnType<typeof listCollectionFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -423,7 +423,7 @@ export function useListCollectionFiles<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCollectionFiles<
   TData = Awaited<ReturnType<typeof listCollectionFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -437,12 +437,12 @@ export function useListCollectionFiles<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Collection Files
+ * @summary List collection files
  */
 
 export function useListCollectionFiles<
   TData = Awaited<ReturnType<typeof listCollectionFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -474,7 +474,7 @@ export function useListCollectionFiles<
  * open, starting with ``metadata``'s values of the collection's metadata.
  * One already in it stays as it is. A person gives each value the
  * collection's file page requires.
- * @summary Add Collection Files
+ * @summary Add collection files
  */
 export const addCollectionFiles = (
   communityId: number,
@@ -498,7 +498,7 @@ export const addCollectionFiles = (
 export const getAddCollectionFilesMutationKey = () => ["addCollectionFiles"] as const;
 
 export const getAddCollectionFilesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -537,7 +537,7 @@ export type AddCollectionFilesMutationResult = NonNullable<
   Awaited<ReturnType<typeof addCollectionFiles>>
 >;
 export type AddCollectionFilesMutationBody = BodyType<CollectionFilesAdd>;
-export type AddCollectionFilesMutationError = ErrorType<HTTPValidationError>;
+export type AddCollectionFilesMutationError = ErrorType<Problem>;
 export type AddCollectionFilesMutationVariables = {
   communityId: number;
   collectionId: number;
@@ -545,9 +545,9 @@ export type AddCollectionFilesMutationVariables = {
 };
 
 /**
- * @summary Add Collection Files
+ * @summary Add collection files
  */
-export const useAddCollectionFiles = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAddCollectionFiles = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof addCollectionFiles>>,
@@ -571,7 +571,7 @@ export const useAddCollectionFiles = <TError = ErrorType<HTTPValidationError>, T
  * collection left with no file goes to the trash, so an installed plug-in
  * may not take out the last file it can open: it archives the collection
  * instead.
- * @summary Remove Collection Files
+ * @summary Remove collection files
  */
 export const removeCollectionFiles = (
   communityId: number,
@@ -594,7 +594,7 @@ export const removeCollectionFiles = (
 export const getRemoveCollectionFilesMutationKey = () => ["removeCollectionFiles"] as const;
 
 export const getRemoveCollectionFilesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -633,7 +633,7 @@ export type RemoveCollectionFilesMutationResult = NonNullable<
   Awaited<ReturnType<typeof removeCollectionFiles>>
 >;
 
-export type RemoveCollectionFilesMutationError = ErrorType<HTTPValidationError>;
+export type RemoveCollectionFilesMutationError = ErrorType<Problem>;
 export type RemoveCollectionFilesMutationVariables = {
   communityId: number;
   collectionId: number;
@@ -641,12 +641,9 @@ export type RemoveCollectionFilesMutationVariables = {
 };
 
 /**
- * @summary Remove Collection Files
+ * @summary Remove collection files
  */
-export const useRemoveCollectionFiles = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useRemoveCollectionFiles = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof removeCollectionFiles>>,
@@ -670,7 +667,7 @@ export const useRemoveCollectionFiles = <
  * with how many of them the reader can open and the instants to jump to:
  * what the timeline rail is drawn from. Takes the same filters the list
  * does, so the rail is a picture of the list as it stands.
- * @summary Get Collection Files Timeline
+ * @summary Get collection files timeline
  */
 export const getCollectionFilesTimeline = (
   communityId: number,
@@ -703,7 +700,7 @@ export const getGetCollectionFilesTimelineQueryKey = (
 
 export const getGetCollectionFilesTimelineQueryOptions = <
   TData = Awaited<ReturnType<typeof getCollectionFilesTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -742,11 +739,11 @@ export const getGetCollectionFilesTimelineQueryOptions = <
 export type GetCollectionFilesTimelineQueryResult = NonNullable<
   Awaited<ReturnType<typeof getCollectionFilesTimeline>>
 >;
-export type GetCollectionFilesTimelineQueryError = ErrorType<HTTPValidationError>;
+export type GetCollectionFilesTimelineQueryError = ErrorType<Problem>;
 
 export function useGetCollectionFilesTimeline<
   TData = Awaited<ReturnType<typeof getCollectionFilesTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -769,7 +766,7 @@ export function useGetCollectionFilesTimeline<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCollectionFilesTimeline<
   TData = Awaited<ReturnType<typeof getCollectionFilesTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -792,7 +789,7 @@ export function useGetCollectionFilesTimeline<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCollectionFilesTimeline<
   TData = Awaited<ReturnType<typeof getCollectionFilesTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -806,12 +803,12 @@ export function useGetCollectionFilesTimeline<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Collection Files Timeline
+ * @summary Get collection files timeline
  */
 
 export function useGetCollectionFilesTimeline<
   TData = Awaited<ReturnType<typeof getCollectionFilesTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -841,7 +838,7 @@ export function useGetCollectionFilesTimeline<
 /**
  * Upload a file: sent with the request as ``file``, or sent in pieces
  * before it as a resumable upload, named by ``upload_id``.
- * @summary Upload File
+ * @summary Upload file
  */
 export const uploadFile = (
   communityId: number,
@@ -865,7 +862,7 @@ export const uploadFile = (
 export const getUploadFileMutationKey = () => ["uploadFile"] as const;
 
 export const getUploadFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -902,13 +899,13 @@ export const getUploadFileMutationOptions = <
 
 export type UploadFileMutationResult = NonNullable<Awaited<ReturnType<typeof uploadFile>>>;
 export type UploadFileMutationBody = BodyType<BodyUploadFile>;
-export type UploadFileMutationError = ErrorType<HTTPValidationError>;
+export type UploadFileMutationError = ErrorType<Problem>;
 export type UploadFileMutationVariables = { communityId: number; data: BodyType<BodyUploadFile> };
 
 /**
- * @summary Upload File
+ * @summary Upload file
  */
-export const useUploadFile = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUploadFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadFile>>,
@@ -930,7 +927,7 @@ export const useUploadFile = <TError = ErrorType<HTTPValidationError>, TContext 
 /**
  * Upload a new version of an uploaded file, sent as ``file`` or as a
  * resumable upload named by ``upload_id``. Requires write access.
- * @summary Upload File Version
+ * @summary Upload file version
  */
 export const uploadFileVersion = (
   communityId: number,
@@ -955,7 +952,7 @@ export const uploadFileVersion = (
 export const getUploadFileVersionMutationKey = () => ["uploadFileVersion"] as const;
 
 export const getUploadFileVersionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -994,7 +991,7 @@ export type UploadFileVersionMutationResult = NonNullable<
   Awaited<ReturnType<typeof uploadFileVersion>>
 >;
 export type UploadFileVersionMutationBody = BodyType<BodyUploadFileVersion> | undefined;
-export type UploadFileVersionMutationError = ErrorType<HTTPValidationError>;
+export type UploadFileVersionMutationError = ErrorType<Problem>;
 export type UploadFileVersionMutationVariables = {
   communityId: number;
   fileId: number;
@@ -1002,9 +999,9 @@ export type UploadFileVersionMutationVariables = {
 };
 
 /**
- * @summary Upload File Version
+ * @summary Upload file version
  */
-export const useUploadFileVersion = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUploadFileVersion = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadFileVersion>>,
@@ -1025,7 +1022,7 @@ export const useUploadFileVersion = <TError = ErrorType<HTTPValidationError>, TC
 };
 /**
  * List all stored versions of an uploaded file, newest first. Read access.
- * @summary List File Versions
+ * @summary List file versions
  */
 export const listFileVersions = (
   communityId: number,
@@ -1045,7 +1042,7 @@ export const getListFileVersionsQueryKey = (communityId: number, fileId: number)
 
 export const getListFileVersionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listFileVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1073,11 +1070,11 @@ export const getListFileVersionsQueryOptions = <
 };
 
 export type ListFileVersionsQueryResult = NonNullable<Awaited<ReturnType<typeof listFileVersions>>>;
-export type ListFileVersionsQueryError = ErrorType<HTTPValidationError>;
+export type ListFileVersionsQueryError = ErrorType<Problem>;
 
 export function useListFileVersions<
   TData = Awaited<ReturnType<typeof listFileVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1097,7 +1094,7 @@ export function useListFileVersions<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFileVersions<
   TData = Awaited<ReturnType<typeof listFileVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1117,7 +1114,7 @@ export function useListFileVersions<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFileVersions<
   TData = Awaited<ReturnType<typeof listFileVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1128,12 +1125,12 @@ export function useListFileVersions<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List File Versions
+ * @summary List file versions
  */
 
 export function useListFileVersions<
   TData = Awaited<ReturnType<typeof listFileVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1157,7 +1154,7 @@ export function useListFileVersions<
  * its type converts to (``converts_to``), keeping its id, name, sharing,
  * tags, comments and links, and its uploaded versions go. Requires write
  * access.
- * @summary Convert File
+ * @summary Convert file
  */
 export const convertFile = (
   communityId: number,
@@ -1174,7 +1171,7 @@ export const convertFile = (
 export const getConvertFileMutationKey = () => ["convertFile"] as const;
 
 export const getConvertFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1211,13 +1208,13 @@ export const getConvertFileMutationOptions = <
 
 export type ConvertFileMutationResult = NonNullable<Awaited<ReturnType<typeof convertFile>>>;
 
-export type ConvertFileMutationError = ErrorType<HTTPValidationError>;
+export type ConvertFileMutationError = ErrorType<Problem>;
 export type ConvertFileMutationVariables = { communityId: number; fileId: number };
 
 /**
- * @summary Convert File
+ * @summary Convert file
  */
-export const useConvertFile = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useConvertFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof convertFile>>,
@@ -1240,7 +1237,7 @@ export const useConvertFile = <TError = ErrorType<HTTPValidationError>, TContext
  * Give a video version its thumbnail: a frame the browser drew from it.
  * Requires write access. Taken once, for a video version that has none,
  * and drawn again on the server like any picture.
- * @summary Put Video Thumbnail
+ * @summary Put video thumbnail
  */
 export const putVideoThumbnail = (
   communityId: number,
@@ -1266,7 +1263,7 @@ export const putVideoThumbnail = (
 export const getPutVideoThumbnailMutationKey = () => ["putVideoThumbnail"] as const;
 
 export const getPutVideoThumbnailMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1305,7 +1302,7 @@ export type PutVideoThumbnailMutationResult = NonNullable<
   Awaited<ReturnType<typeof putVideoThumbnail>>
 >;
 export type PutVideoThumbnailMutationBody = BodyType<BodyPutVideoThumbnail>;
-export type PutVideoThumbnailMutationError = ErrorType<HTTPValidationError>;
+export type PutVideoThumbnailMutationError = ErrorType<Problem>;
 export type PutVideoThumbnailMutationVariables = {
   communityId: number;
   fileId: number;
@@ -1314,9 +1311,9 @@ export type PutVideoThumbnailMutationVariables = {
 };
 
 /**
- * @summary Put Video Thumbnail
+ * @summary Put video thumbnail
  */
-export const usePutVideoThumbnail = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const usePutVideoThumbnail = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof putVideoThumbnail>>,
@@ -1338,7 +1335,7 @@ export const usePutVideoThumbnail = <TError = ErrorType<HTTPValidationError>, TC
 /**
  * Delete a version of an uploaded file. Owner only. Deleting the current
  * version promotes the previous one; deleting the last version is blocked.
- * @summary Delete File Version
+ * @summary Delete file version
  */
 export const deleteFileVersion = (
   communityId: number,
@@ -1360,7 +1357,7 @@ export const deleteFileVersion = (
 export const getDeleteFileVersionMutationKey = () => ["deleteFileVersion"] as const;
 
 export const getDeleteFileVersionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1399,7 +1396,7 @@ export type DeleteFileVersionMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteFileVersion>>
 >;
 
-export type DeleteFileVersionMutationError = ErrorType<HTTPValidationError>;
+export type DeleteFileVersionMutationError = ErrorType<Problem>;
 export type DeleteFileVersionMutationVariables = {
   communityId: number;
   fileId: number;
@@ -1407,9 +1404,9 @@ export type DeleteFileVersionMutationVariables = {
 };
 
 /**
- * @summary Delete File Version
+ * @summary Delete file version
  */
-export const useDeleteFileVersion = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteFileVersion = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteFileVersion>>,
@@ -1429,7 +1426,7 @@ export const useDeleteFileVersion = <TError = ErrorType<HTTPValidationError>, TC
   return useMutation(getDeleteFileVersionMutationOptions(options), queryClient);
 };
 /**
- * @summary Read File
+ * @summary Read file
  */
 export const readFile = (
   communityId: number,
@@ -1454,7 +1451,7 @@ export const getReadFileQueryKey = (
 
 export const getReadFileQueryOptions = <
   TData = Awaited<ReturnType<typeof readFile>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1483,11 +1480,11 @@ export const getReadFileQueryOptions = <
 };
 
 export type ReadFileQueryResult = NonNullable<Awaited<ReturnType<typeof readFile>>>;
-export type ReadFileQueryError = ErrorType<HTTPValidationError>;
+export type ReadFileQueryError = ErrorType<Problem>;
 
 export function useReadFile<
   TData = Awaited<ReturnType<typeof readFile>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1508,7 +1505,7 @@ export function useReadFile<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadFile<
   TData = Awaited<ReturnType<typeof readFile>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1529,7 +1526,7 @@ export function useReadFile<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadFile<
   TData = Awaited<ReturnType<typeof readFile>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1541,12 +1538,12 @@ export function useReadFile<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read File
+ * @summary Read file
  */
 
 export function useReadFile<
   TData = Awaited<ReturnType<typeof readFile>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   fileId: number,
@@ -1567,7 +1564,7 @@ export function useReadFile<
 }
 
 /**
- * @summary Update File
+ * @summary Update file
  */
 export const updateFile = (
   communityId: number,
@@ -1591,7 +1588,7 @@ export const updateFile = (
 export const getUpdateFileMutationKey = () => ["updateFile"] as const;
 
 export const getUpdateFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1628,7 +1625,7 @@ export const getUpdateFileMutationOptions = <
 
 export type UpdateFileMutationResult = NonNullable<Awaited<ReturnType<typeof updateFile>>>;
 export type UpdateFileMutationBody = BodyType<FileUpdate>;
-export type UpdateFileMutationError = ErrorType<HTTPValidationError>;
+export type UpdateFileMutationError = ErrorType<Problem>;
 export type UpdateFileMutationVariables = {
   communityId: number;
   fileId: number;
@@ -1636,9 +1633,9 @@ export type UpdateFileMutationVariables = {
 };
 
 /**
- * @summary Update File
+ * @summary Update file
  */
-export const useUpdateFile = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateFile>>,
@@ -1661,7 +1658,7 @@ export const useUpdateFile = <TError = ErrorType<HTTPValidationError>, TContext 
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
  * Requires the delete right on it: its owner, or a guild admin.
- * @summary Delete File
+ * @summary Delete file
  */
 export const deleteFile = (
   communityId: number,
@@ -1678,7 +1675,7 @@ export const deleteFile = (
 export const getDeleteFileMutationKey = () => ["deleteFile"] as const;
 
 export const getDeleteFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1715,13 +1712,13 @@ export const getDeleteFileMutationOptions = <
 
 export type DeleteFileMutationResult = NonNullable<Awaited<ReturnType<typeof deleteFile>>>;
 
-export type DeleteFileMutationError = ErrorType<HTTPValidationError>;
+export type DeleteFileMutationError = ErrorType<Problem>;
 export type DeleteFileMutationVariables = { communityId: number; fileId: number };
 
 /**
- * @summary Delete File
+ * @summary Delete file
  */
-export const useDeleteFile = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteFile>>,
@@ -1742,7 +1739,7 @@ export const useDeleteFile = <TError = ErrorType<HTTPValidationError>, TContext 
 };
 /**
  * Notify users that they were mentioned in a file.
- * @summary Notify Mentions
+ * @summary Notify mentions
  */
 export const notifyMentions = (
   communityId: number,
@@ -1766,7 +1763,7 @@ export const notifyMentions = (
 export const getNotifyMentionsMutationKey = () => ["notifyMentions"] as const;
 
 export const getNotifyMentionsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1803,7 +1800,7 @@ export const getNotifyMentionsMutationOptions = <
 
 export type NotifyMentionsMutationResult = NonNullable<Awaited<ReturnType<typeof notifyMentions>>>;
 export type NotifyMentionsMutationBody = BodyType<BodyNotifyMentions>;
-export type NotifyMentionsMutationError = ErrorType<HTTPValidationError>;
+export type NotifyMentionsMutationError = ErrorType<Problem>;
 export type NotifyMentionsMutationVariables = {
   communityId: number;
   fileId: number;
@@ -1811,9 +1808,9 @@ export type NotifyMentionsMutationVariables = {
 };
 
 /**
- * @summary Notify Mentions
+ * @summary Notify mentions
  */
-export const useNotifyMentions = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useNotifyMentions = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof notifyMentions>>,
@@ -1837,7 +1834,7 @@ export const useNotifyMentions = <TError = ErrorType<HTTPValidationError>, TCont
  *
  * Requires read access to the file. Only works for files the editor
  * writes (``lexical``).
- * @summary Generate Summary
+ * @summary Generate summary
  */
 export const generateSummary = (
   communityId: number,
@@ -1854,7 +1851,7 @@ export const generateSummary = (
 export const getGenerateSummaryMutationKey = () => ["generateSummary"] as const;
 
 export const getGenerateSummaryMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1893,13 +1890,13 @@ export type GenerateSummaryMutationResult = NonNullable<
   Awaited<ReturnType<typeof generateSummary>>
 >;
 
-export type GenerateSummaryMutationError = ErrorType<HTTPValidationError>;
+export type GenerateSummaryMutationError = ErrorType<Problem>;
 export type GenerateSummaryMutationVariables = { communityId: number; fileId: number };
 
 /**
- * @summary Generate Summary
+ * @summary Generate summary
  */
-export const useGenerateSummary = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useGenerateSummary = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof generateSummary>>,
@@ -1930,7 +1927,7 @@ export const useGenerateSummary = <TError = ErrorType<HTTPValidationError>, TCon
  * libraries are here, and the result goes through the same normalizer a
  * created spreadsheet does, so an imported sheet is the same kind of object
  * as any other.
- * @summary Import Spreadsheet File
+ * @summary Import spreadsheet file
  */
 export const importSpreadsheetFile = (
   communityId: number,
@@ -1955,7 +1952,7 @@ export const importSpreadsheetFile = (
 export const getImportSpreadsheetFileMutationKey = () => ["importSpreadsheetFile"] as const;
 
 export const getImportSpreadsheetFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1994,7 +1991,7 @@ export type ImportSpreadsheetFileMutationResult = NonNullable<
   Awaited<ReturnType<typeof importSpreadsheetFile>>
 >;
 export type ImportSpreadsheetFileMutationBody = BodyType<BodyImportSpreadsheetFile>;
-export type ImportSpreadsheetFileMutationError = ErrorType<HTTPValidationError>;
+export type ImportSpreadsheetFileMutationError = ErrorType<Problem>;
 export type ImportSpreadsheetFileMutationVariables = {
   communityId: number;
   fileId: number;
@@ -2002,12 +1999,9 @@ export type ImportSpreadsheetFileMutationVariables = {
 };
 
 /**
- * @summary Import Spreadsheet File
+ * @summary Import spreadsheet file
  */
-export const useImportSpreadsheetFile = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useImportSpreadsheetFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof importSpreadsheetFile>>,
@@ -2029,7 +2023,7 @@ export const useImportSpreadsheetFile = <
 /**
  * The ready-made shapes a new collection can start as, grouped, in the
  * reader's language: the lists each shows and opens on, and its metadata.
- * @summary List Collection Shapes
+ * @summary List collection shapes
  */
 export const listCollectionShapes = (
   communityId: number,
@@ -2048,7 +2042,7 @@ export const getListCollectionShapesQueryKey = (communityId: number) => {
 
 export const getListCollectionShapesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCollectionShapes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2078,11 +2072,11 @@ export const getListCollectionShapesQueryOptions = <
 export type ListCollectionShapesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCollectionShapes>>
 >;
-export type ListCollectionShapesQueryError = ErrorType<HTTPValidationError>;
+export type ListCollectionShapesQueryError = ErrorType<Problem>;
 
 export function useListCollectionShapes<
   TData = Awaited<ReturnType<typeof listCollectionShapes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -2103,7 +2097,7 @@ export function useListCollectionShapes<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCollectionShapes<
   TData = Awaited<ReturnType<typeof listCollectionShapes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2124,7 +2118,7 @@ export function useListCollectionShapes<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCollectionShapes<
   TData = Awaited<ReturnType<typeof listCollectionShapes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2136,12 +2130,12 @@ export function useListCollectionShapes<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Collection Shapes
+ * @summary List collection shapes
  */
 
 export function useListCollectionShapes<
   TData = Awaited<ReturnType<typeof listCollectionShapes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2165,7 +2159,7 @@ export function useListCollectionShapes<
  * The initiative's collections the reader can see — those holding a file
  * they can open — most recently changed first, each with how many of its
  * files they can see and a cover they can open.
- * @summary List Collections
+ * @summary List collections
  */
 export const listCollections = (
   communityId: number,
@@ -2185,7 +2179,7 @@ export const getListCollectionsQueryKey = (communityId: number, params?: ListCol
 
 export const getListCollectionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listCollections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCollectionsParams,
@@ -2212,11 +2206,11 @@ export const getListCollectionsQueryOptions = <
 };
 
 export type ListCollectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listCollections>>>;
-export type ListCollectionsQueryError = ErrorType<HTTPValidationError>;
+export type ListCollectionsQueryError = ErrorType<Problem>;
 
 export function useListCollections<
   TData = Awaited<ReturnType<typeof listCollections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCollectionsParams,
@@ -2236,7 +2230,7 @@ export function useListCollections<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCollections<
   TData = Awaited<ReturnType<typeof listCollections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCollectionsParams,
@@ -2256,7 +2250,7 @@ export function useListCollections<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCollections<
   TData = Awaited<ReturnType<typeof listCollections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCollectionsParams,
@@ -2267,12 +2261,12 @@ export function useListCollections<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Collections
+ * @summary List collections
  */
 
 export function useListCollections<
   TData = Awaited<ReturnType<typeof listCollections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCollectionsParams,
@@ -2297,7 +2291,7 @@ export function useListCollections<
  * right to create files. It starts blank, as a ready-made ``shape`` with
  * its words in the maker's language, or with the metadata and lists of
  * ``shape_from``, a collection of the same initiative the maker sees.
- * @summary Create Collection
+ * @summary Create collection
  */
 export const createCollection = (
   communityId: number,
@@ -2320,7 +2314,7 @@ export const createCollection = (
 export const getCreateCollectionMutationKey = () => ["createCollection"] as const;
 
 export const getCreateCollectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2359,16 +2353,16 @@ export type CreateCollectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof createCollection>>
 >;
 export type CreateCollectionMutationBody = BodyType<CollectionCreate>;
-export type CreateCollectionMutationError = ErrorType<HTTPValidationError>;
+export type CreateCollectionMutationError = ErrorType<Problem>;
 export type CreateCollectionMutationVariables = {
   communityId: number;
   data: BodyType<CollectionCreate>;
 };
 
 /**
- * @summary Create Collection
+ * @summary Create collection
  */
-export const useCreateCollection = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateCollection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCollection>>,
@@ -2388,7 +2382,7 @@ export const useCreateCollection = <TError = ErrorType<HTTPValidationError>, TCo
   return useMutation(getCreateCollectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Read Collection
+ * @summary Read collection
  */
 export const readCollection = (
   communityId: number,
@@ -2408,7 +2402,7 @@ export const getReadCollectionQueryKey = (communityId: number, collectionId: num
 
 export const getReadCollectionQueryOptions = <
   TData = Awaited<ReturnType<typeof readCollection>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2439,11 +2433,11 @@ export const getReadCollectionQueryOptions = <
 };
 
 export type ReadCollectionQueryResult = NonNullable<Awaited<ReturnType<typeof readCollection>>>;
-export type ReadCollectionQueryError = ErrorType<HTTPValidationError>;
+export type ReadCollectionQueryError = ErrorType<Problem>;
 
 export function useReadCollection<
   TData = Awaited<ReturnType<typeof readCollection>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2463,7 +2457,7 @@ export function useReadCollection<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCollection<
   TData = Awaited<ReturnType<typeof readCollection>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2483,7 +2477,7 @@ export function useReadCollection<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCollection<
   TData = Awaited<ReturnType<typeof readCollection>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2494,12 +2488,12 @@ export function useReadCollection<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Collection
+ * @summary Read collection
  */
 
 export function useReadCollection<
   TData = Awaited<ReturnType<typeof readCollection>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2521,7 +2515,7 @@ export function useReadCollection<
 /**
  * Rename, describe, tag, set the cover of, or switch the comments of a
  * collection.
- * @summary Update Collection
+ * @summary Update collection
  */
 export const updateCollection = (
   communityId: number,
@@ -2545,7 +2539,7 @@ export const updateCollection = (
 export const getUpdateCollectionMutationKey = () => ["updateCollection"] as const;
 
 export const getUpdateCollectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2584,7 +2578,7 @@ export type UpdateCollectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCollection>>
 >;
 export type UpdateCollectionMutationBody = BodyType<CollectionUpdate>;
-export type UpdateCollectionMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCollectionMutationError = ErrorType<Problem>;
 export type UpdateCollectionMutationVariables = {
   communityId: number;
   collectionId: number;
@@ -2592,9 +2586,9 @@ export type UpdateCollectionMutationVariables = {
 };
 
 /**
- * @summary Update Collection
+ * @summary Update collection
  */
-export const useUpdateCollection = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateCollection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCollection>>,
@@ -2616,7 +2610,7 @@ export const useUpdateCollection = <TError = ErrorType<HTTPValidationError>, TCo
 /**
  * Send a collection to the trash. Its files stay where they are. A
  * person's to do: an installed plug-in archives one instead.
- * @summary Delete Collection
+ * @summary Delete collection
  */
 export const deleteCollection = (
   communityId: number,
@@ -2633,7 +2627,7 @@ export const deleteCollection = (
 export const getDeleteCollectionMutationKey = () => ["deleteCollection"] as const;
 
 export const getDeleteCollectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2672,13 +2666,13 @@ export type DeleteCollectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteCollection>>
 >;
 
-export type DeleteCollectionMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCollectionMutationError = ErrorType<Problem>;
 export type DeleteCollectionMutationVariables = { communityId: number; collectionId: number };
 
 /**
- * @summary Delete Collection
+ * @summary Delete collection
  */
-export const useDeleteCollection = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteCollection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteCollection>>,
@@ -2700,7 +2694,7 @@ export const useDeleteCollection = <TError = ErrorType<HTTPValidationError>, TCo
 /**
  * One file's values of the collection's metadata, for a file in the
  * collection the reader can open.
- * @summary Get Collection File Metadata
+ * @summary Get collection file metadata
  */
 export const getCollectionFileMetadata = (
   communityId: number,
@@ -2729,7 +2723,7 @@ export const getGetCollectionFileMetadataQueryKey = (
 
 export const getGetCollectionFileMetadataQueryOptions = <
   TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2770,11 +2764,11 @@ export const getGetCollectionFileMetadataQueryOptions = <
 export type GetCollectionFileMetadataQueryResult = NonNullable<
   Awaited<ReturnType<typeof getCollectionFileMetadata>>
 >;
-export type GetCollectionFileMetadataQueryError = ErrorType<HTTPValidationError>;
+export type GetCollectionFileMetadataQueryError = ErrorType<Problem>;
 
 export function useGetCollectionFileMetadata<
   TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2797,7 +2791,7 @@ export function useGetCollectionFileMetadata<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCollectionFileMetadata<
   TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2820,7 +2814,7 @@ export function useGetCollectionFileMetadata<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCollectionFileMetadata<
   TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2834,12 +2828,12 @@ export function useGetCollectionFileMetadata<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Collection File Metadata
+ * @summary Get collection file metadata
  */
 
 export function useGetCollectionFileMetadata<
   TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   collectionId: number,
@@ -2872,7 +2866,7 @@ export function useGetCollectionFileMetadata<
  * property. The file is one in the collection the reader can open, and the
  * values are the collection's: they take the right to change the
  * collection, not to edit the file. An empty list clears them all.
- * @summary Set Collection File Metadata
+ * @summary Set collection file metadata
  */
 export const setCollectionFileMetadata = (
   communityId: number,
@@ -2897,7 +2891,7 @@ export const setCollectionFileMetadata = (
 export const getSetCollectionFileMetadataMutationKey = () => ["setCollectionFileMetadata"] as const;
 
 export const getSetCollectionFileMetadataMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2936,7 +2930,7 @@ export type SetCollectionFileMetadataMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCollectionFileMetadata>>
 >;
 export type SetCollectionFileMetadataMutationBody = BodyType<PropertyValuesSetRequest>;
-export type SetCollectionFileMetadataMutationError = ErrorType<HTTPValidationError>;
+export type SetCollectionFileMetadataMutationError = ErrorType<Problem>;
 export type SetCollectionFileMetadataMutationVariables = {
   communityId: number;
   collectionId: number;
@@ -2945,12 +2939,9 @@ export type SetCollectionFileMetadataMutationVariables = {
 };
 
 /**
- * @summary Set Collection File Metadata
+ * @summary Set collection file metadata
  */
-export const useSetCollectionFileMetadata = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetCollectionFileMetadata = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCollectionFileMetadata>>,
@@ -2974,7 +2965,7 @@ export const useSetCollectionFileMetadata = <
  * to each of many files in the collection: every one of them, or none when
  * any one is refused. With ``merge``, each keeps the values the request
  * does not name.
- * @summary Set Collection Metadata In Bulk
+ * @summary Set collection metadata in bulk
  */
 export const setCollectionMetadataInBulk = (
   communityId: number,
@@ -2999,7 +2990,7 @@ export const getSetCollectionMetadataInBulkMutationKey = () =>
   ["setCollectionMetadataInBulk"] as const;
 
 export const getSetCollectionMetadataInBulkMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3038,7 +3029,7 @@ export type SetCollectionMetadataInBulkMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCollectionMetadataInBulk>>
 >;
 export type SetCollectionMetadataInBulkMutationBody = BodyType<CollectionMetadataBulkSetRequest>;
-export type SetCollectionMetadataInBulkMutationError = ErrorType<HTTPValidationError>;
+export type SetCollectionMetadataInBulkMutationError = ErrorType<Problem>;
 export type SetCollectionMetadataInBulkMutationVariables = {
   communityId: number;
   collectionId: number;
@@ -3046,12 +3037,9 @@ export type SetCollectionMetadataInBulkMutationVariables = {
 };
 
 /**
- * @summary Set Collection Metadata In Bulk
+ * @summary Set collection metadata in bulk
  */
-export const useSetCollectionMetadataInBulk = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetCollectionMetadataInBulk = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
@@ -3077,7 +3065,7 @@ export const useSetCollectionMetadataInBulk = <
  *
  * Anyone the new sharing no longer lets open the file is taken off
  * whatever in it names them.
- * @summary Set File Grants
+ * @summary Set file grants
  */
 export const setFileGrants = (
   communityId: number,
@@ -3103,7 +3091,7 @@ export const setFileGrants = (
 export const getSetFileGrantsMutationKey = () => ["setFileGrants"] as const;
 
 export const getSetFileGrantsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3140,7 +3128,7 @@ export const getSetFileGrantsMutationOptions = <
 
 export type SetFileGrantsMutationResult = NonNullable<Awaited<ReturnType<typeof setFileGrants>>>;
 export type SetFileGrantsMutationBody = BodyType<ResourceGrantSchema[]>;
-export type SetFileGrantsMutationError = ErrorType<HTTPValidationError>;
+export type SetFileGrantsMutationError = ErrorType<Problem>;
 export type SetFileGrantsMutationVariables = {
   communityId: number;
   fileId: number;
@@ -3149,9 +3137,9 @@ export type SetFileGrantsMutationVariables = {
 };
 
 /**
- * @summary Set File Grants
+ * @summary Set file grants
  */
-export const useSetFileGrants = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetFileGrants = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setFileGrants>>,
@@ -3172,7 +3160,7 @@ export const useSetFileGrants = <TError = ErrorType<HTTPValidationError>, TConte
 };
 /**
  * Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.
- * @summary Duplicate File
+ * @summary Duplicate file
  */
 export const duplicateFile = (
   communityId: number,
@@ -3196,7 +3184,7 @@ export const duplicateFile = (
 export const getDuplicateFileMutationKey = () => ["duplicateFile"] as const;
 
 export const getDuplicateFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3233,7 +3221,7 @@ export const getDuplicateFileMutationOptions = <
 
 export type DuplicateFileMutationResult = NonNullable<Awaited<ReturnType<typeof duplicateFile>>>;
 export type DuplicateFileMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicateFileMutationError = ErrorType<HTTPValidationError>;
+export type DuplicateFileMutationError = ErrorType<Problem>;
 export type DuplicateFileMutationVariables = {
   communityId: number;
   fileId: number;
@@ -3241,9 +3229,9 @@ export type DuplicateFileMutationVariables = {
 };
 
 /**
- * @summary Duplicate File
+ * @summary Duplicate file
  */
-export const useDuplicateFile = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicateFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicateFile>>,

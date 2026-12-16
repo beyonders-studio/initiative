@@ -238,7 +238,7 @@ async def test_an_initiatives_columns_collapse_over_its_readable_live_projects(
             headers=outsider.headers,
         )
         assert response.status_code == 404
-        assert response.json()["detail"] == "INITIATIVE_NOT_FOUND"
+        assert response.json()["code"] == "INITIATIVE_NOT_FOUND"
 
     admin = await acting_user(guild_role=CommunityRole.admin, guild=owner.guild)
     body = await columns(admin, owner.initiative)
@@ -428,7 +428,7 @@ async def test_deleting_a_column_moves_its_tasks_to_another(
     )
     response = await delete(lone, only, {})
     assert response.status_code == 400
-    assert response.json()["detail"] == "TASK_STATUS_CANNOT_REMOVE_LAST"
+    assert response.json()["code"] == "TASK_STATUS_CANNOT_REMOVE_LAST"
 
     # Backlog before a todo Blocked column is where work starts.
     seeded_early = await create_project(session, a.initiative, a.user)

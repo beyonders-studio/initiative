@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { AppConfig } from "../initiativeAPI.schemas";
+import type { AppConfig, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -40,7 +40,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary Get App Config
+ * @summary Get app config
  */
 export const getAppConfig = (
   options?: SecondParameter<typeof apiMutator>,
@@ -55,7 +55,7 @@ export const getGetAppConfigQueryKey = () => {
 
 export const getGetAppConfigQueryOptions = <
   TData = Awaited<ReturnType<typeof getAppConfig>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppConfig>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -75,11 +75,11 @@ export const getGetAppConfigQueryOptions = <
 };
 
 export type GetAppConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getAppConfig>>>;
-export type GetAppConfigQueryError = ErrorType<unknown>;
+export type GetAppConfigQueryError = ErrorType<Problem>;
 
 export function useGetAppConfig<
   TData = Awaited<ReturnType<typeof getAppConfig>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppConfig>>, TError, TData>> &
@@ -97,7 +97,7 @@ export function useGetAppConfig<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetAppConfig<
   TData = Awaited<ReturnType<typeof getAppConfig>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppConfig>>, TError, TData>> &
@@ -115,7 +115,7 @@ export function useGetAppConfig<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetAppConfig<
   TData = Awaited<ReturnType<typeof getAppConfig>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppConfig>>, TError, TData>>;
@@ -124,12 +124,12 @@ export function useGetAppConfig<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get App Config
+ * @summary Get app config
  */
 
 export function useGetAppConfig<
   TData = Awaited<ReturnType<typeof getAppConfig>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppConfig>>, TError, TData>>;

@@ -83,7 +83,7 @@ async def test_an_uploaded_font_is_the_communitys_until_it_is_replaced(
     ]
     moved = {"fonts": {"body": {"name": "Acme", "url": font["url"]}}}
     assert (await client.put(a.g("/brand/"), headers=a.headers, json=moved)).json()[
-        "detail"
+        "code"
     ] == "BRAND_FONT_INVALID"
 
     second = (await _upload(client, a, "heading", TTF, "Acme Two")).json()
@@ -97,10 +97,10 @@ async def test_a_brand_font_is_a_font_file_of_at_most_two_megabytes(
     a = await acting_user(guild_role=CommunityRole.admin)
 
     not_a_font = await _upload(client, a, "body", b"\x89PNG\r\n\x1a\n" + bytes(60), "x")
-    assert not_a_font.json()["detail"] == "BRAND_FONT_INVALID"
+    assert not_a_font.json()["code"] == "BRAND_FONT_INVALID"
     too_large = await _upload(client, a, "body", TTF + bytes(2 * 1024 * 1024), "x")
     assert too_large.status_code == 413
-    assert too_large.json()["detail"] == "BRAND_FONT_TOO_LARGE"
+    assert too_large.json()["code"] == "BRAND_FONT_TOO_LARGE"
 
 
 async def test_without_branding_a_brand_can_only_be_taken_back_to_its_defaults(
@@ -115,7 +115,7 @@ async def test_without_branding_a_brand_can_only_be_taken_back_to_its_defaults(
 
     added = {"colors": {**brand["colors"], "accent": "#c8a24a"}}
     refused = await client.put(a.g("/brand/"), headers=a.headers, json=added)
-    assert refused.json()["detail"] == "BRANDING_NOT_ENTITLED"
+    assert refused.json()["code"] == "BRANDING_NOT_ENTITLED"
     assert (await _upload(client, a, "heading", TTF, "Acme")).status_code == 403
     # Taking a color away puts its default back.
     removed = {"colors": {"primary": "#1f6f43"}}

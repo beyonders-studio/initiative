@@ -22,7 +22,6 @@ import type {
 
 import type {
   GetPostTimelineParams,
-  HTTPValidationError,
   ListPostsParams,
   PollVoteWrite,
   PollVoters,
@@ -36,6 +35,7 @@ import type {
   PostReadReceipt,
   PostReaders,
   PostUpdate,
+  Problem,
   ReadPostParams,
   ResourceGrantSchema,
   SetPostGrantsParams,
@@ -69,7 +69,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * Returns whole posts — a board shows notices, not headlines — which is why
  * it pages in fives. A scheduled notice is here only for the people who
  * could edit it; for everyone else the board starts when it goes up.
- * @summary List Posts
+ * @summary List posts
  */
 export const listPosts = (
   communityId: number,
@@ -89,7 +89,7 @@ export const getListPostsQueryKey = (communityId: number, params?: ListPostsPara
 
 export const getListPostsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListPostsParams,
@@ -116,11 +116,11 @@ export const getListPostsQueryOptions = <
 };
 
 export type ListPostsQueryResult = NonNullable<Awaited<ReturnType<typeof listPosts>>>;
-export type ListPostsQueryError = ErrorType<HTTPValidationError>;
+export type ListPostsQueryError = ErrorType<Problem>;
 
 export function useListPosts<
   TData = Awaited<ReturnType<typeof listPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListPostsParams,
@@ -140,7 +140,7 @@ export function useListPosts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPosts<
   TData = Awaited<ReturnType<typeof listPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListPostsParams,
@@ -160,7 +160,7 @@ export function useListPosts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPosts<
   TData = Awaited<ReturnType<typeof listPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListPostsParams,
@@ -171,12 +171,12 @@ export function useListPosts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Posts
+ * @summary List posts
  */
 
 export function useListPosts<
   TData = Awaited<ReturnType<typeof listPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListPostsParams,
@@ -198,7 +198,7 @@ export function useListPosts<
 /**
  * Post a notice to an initiative's board. Requires create_posts permission
  * on the initiative (or guild admin); the author gets the owner grant.
- * @summary Create Post
+ * @summary Create post
  */
 export const createPost = (
   communityId: number,
@@ -221,7 +221,7 @@ export const createPost = (
 export const getCreatePostMutationKey = () => ["createPost"] as const;
 
 export const getCreatePostMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -258,13 +258,13 @@ export const getCreatePostMutationOptions = <
 
 export type CreatePostMutationResult = NonNullable<Awaited<ReturnType<typeof createPost>>>;
 export type CreatePostMutationBody = BodyType<PostCreate>;
-export type CreatePostMutationError = ErrorType<HTTPValidationError>;
+export type CreatePostMutationError = ErrorType<Problem>;
 export type CreatePostMutationVariables = { communityId: number; data: BodyType<PostCreate> };
 
 /**
- * @summary Create Post
+ * @summary Create post
  */
-export const useCreatePost = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreatePost = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createPost>>,
@@ -294,7 +294,7 @@ export const useCreatePost = <TError = ErrorType<HTTPValidationError>, TContext 
  *
  * Scoped through :func:`board_conditions`, the same gates the list applies, so
  * the rail can never show a month whose notices the reader cannot open.
- * @summary Get Post Timeline
+ * @summary Get post timeline
  */
 export const getPostTimeline = (
   communityId: number,
@@ -314,7 +314,7 @@ export const getGetPostTimelineQueryKey = (communityId: number, params?: GetPost
 
 export const getGetPostTimelineQueryOptions = <
   TData = Awaited<ReturnType<typeof getPostTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: GetPostTimelineParams,
@@ -341,11 +341,11 @@ export const getGetPostTimelineQueryOptions = <
 };
 
 export type GetPostTimelineQueryResult = NonNullable<Awaited<ReturnType<typeof getPostTimeline>>>;
-export type GetPostTimelineQueryError = ErrorType<HTTPValidationError>;
+export type GetPostTimelineQueryError = ErrorType<Problem>;
 
 export function useGetPostTimeline<
   TData = Awaited<ReturnType<typeof getPostTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | GetPostTimelineParams,
@@ -365,7 +365,7 @@ export function useGetPostTimeline<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetPostTimeline<
   TData = Awaited<ReturnType<typeof getPostTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: GetPostTimelineParams,
@@ -385,7 +385,7 @@ export function useGetPostTimeline<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetPostTimeline<
   TData = Awaited<ReturnType<typeof getPostTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: GetPostTimelineParams,
@@ -396,12 +396,12 @@ export function useGetPostTimeline<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Post Timeline
+ * @summary Get post timeline
  */
 
 export function useGetPostTimeline<
   TData = Awaited<ReturnType<typeof getPostTimeline>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: GetPostTimelineParams,
@@ -423,7 +423,7 @@ export function useGetPostTimeline<
 /**
  * Read one notice. A scheduled one is its writers' until it goes up; to
  * anyone else it is not there (the posts read policy).
- * @summary Read Post
+ * @summary Read post
  */
 export const readPost = (
   communityId: number,
@@ -448,7 +448,7 @@ export const getReadPostQueryKey = (
 
 export const getReadPostQueryOptions = <
   TData = Awaited<ReturnType<typeof readPost>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -477,11 +477,11 @@ export const getReadPostQueryOptions = <
 };
 
 export type ReadPostQueryResult = NonNullable<Awaited<ReturnType<typeof readPost>>>;
-export type ReadPostQueryError = ErrorType<HTTPValidationError>;
+export type ReadPostQueryError = ErrorType<Problem>;
 
 export function useReadPost<
   TData = Awaited<ReturnType<typeof readPost>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -502,7 +502,7 @@ export function useReadPost<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadPost<
   TData = Awaited<ReturnType<typeof readPost>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -523,7 +523,7 @@ export function useReadPost<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadPost<
   TData = Awaited<ReturnType<typeof readPost>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -535,12 +535,12 @@ export function useReadPost<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Post
+ * @summary Read post
  */
 
 export function useReadPost<
   TData = Awaited<ReturnType<typeof readPost>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -571,7 +571,7 @@ export function useReadPost<
  *
  * Pinning is deliberately not here: it is a different authority, and lives on
  * its own route below.
- * @summary Update Post
+ * @summary Update post
  */
 export const updatePost = (
   communityId: number,
@@ -595,7 +595,7 @@ export const updatePost = (
 export const getUpdatePostMutationKey = () => ["updatePost"] as const;
 
 export const getUpdatePostMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -632,7 +632,7 @@ export const getUpdatePostMutationOptions = <
 
 export type UpdatePostMutationResult = NonNullable<Awaited<ReturnType<typeof updatePost>>>;
 export type UpdatePostMutationBody = BodyType<PostUpdate>;
-export type UpdatePostMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePostMutationError = ErrorType<Problem>;
 export type UpdatePostMutationVariables = {
   communityId: number;
   postId: number;
@@ -640,9 +640,9 @@ export type UpdatePostMutationVariables = {
 };
 
 /**
- * @summary Update Post
+ * @summary Update post
  */
-export const useUpdatePost = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdatePost = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePost>>,
@@ -665,7 +665,7 @@ export const useUpdatePost = <TError = ErrorType<HTTPValidationError>, TContext 
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
  * Requires the delete right on it: its owner, or a guild admin.
- * @summary Delete Post
+ * @summary Delete post
  */
 export const deletePost = (
   communityId: number,
@@ -682,7 +682,7 @@ export const deletePost = (
 export const getDeletePostMutationKey = () => ["deletePost"] as const;
 
 export const getDeletePostMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -719,13 +719,13 @@ export const getDeletePostMutationOptions = <
 
 export type DeletePostMutationResult = NonNullable<Awaited<ReturnType<typeof deletePost>>>;
 
-export type DeletePostMutationError = ErrorType<HTTPValidationError>;
+export type DeletePostMutationError = ErrorType<Problem>;
 export type DeletePostMutationVariables = { communityId: number; postId: number };
 
 /**
- * @summary Delete Post
+ * @summary Delete post
  */
-export const useDeletePost = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeletePost = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deletePost>>,
@@ -763,7 +763,7 @@ export const useDeletePost = <TError = ErrorType<HTTPValidationError>, TContext 
  *
  * An installed plug-in manages no initiative, so it pins the notices it may
  * write: its own, and the ones shared with it at write.
- * @summary Set Post Pin
+ * @summary Set post pin
  */
 export const setPostPin = (
   communityId: number,
@@ -787,7 +787,7 @@ export const setPostPin = (
 export const getSetPostPinMutationKey = () => ["setPostPin"] as const;
 
 export const getSetPostPinMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -824,7 +824,7 @@ export const getSetPostPinMutationOptions = <
 
 export type SetPostPinMutationResult = NonNullable<Awaited<ReturnType<typeof setPostPin>>>;
 export type SetPostPinMutationBody = BodyType<PostPinUpdate>;
-export type SetPostPinMutationError = ErrorType<HTTPValidationError>;
+export type SetPostPinMutationError = ErrorType<Problem>;
 export type SetPostPinMutationVariables = {
   communityId: number;
   postId: number;
@@ -832,9 +832,9 @@ export type SetPostPinMutationVariables = {
 };
 
 /**
- * @summary Set Post Pin
+ * @summary Set post pin
  */
-export const useSetPostPin = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetPostPin = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setPostPin>>,
@@ -865,7 +865,7 @@ export const useSetPostPin = <TError = ErrorType<HTTPValidationError>, TContext 
  * Turning it off keeps the reactions already there, the same way turning a
  * thread off keeps its comments: the board stops showing the bar and the API
  * stops serving or adding to it until the switch goes back on.
- * @summary Set Post Reaction Settings
+ * @summary Set post reaction settings
  */
 export const setPostReactionSettings = (
   communityId: number,
@@ -889,7 +889,7 @@ export const setPostReactionSettings = (
 export const getSetPostReactionSettingsMutationKey = () => ["setPostReactionSettings"] as const;
 
 export const getSetPostReactionSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -928,7 +928,7 @@ export type SetPostReactionSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof setPostReactionSettings>>
 >;
 export type SetPostReactionSettingsMutationBody = BodyType<PostReactionSettings>;
-export type SetPostReactionSettingsMutationError = ErrorType<HTTPValidationError>;
+export type SetPostReactionSettingsMutationError = ErrorType<Problem>;
 export type SetPostReactionSettingsMutationVariables = {
   communityId: number;
   postId: number;
@@ -936,12 +936,9 @@ export type SetPostReactionSettingsMutationVariables = {
 };
 
 /**
- * @summary Set Post Reaction Settings
+ * @summary Set post reaction settings
  */
-export const useSetPostReactionSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetPostReactionSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setPostReactionSettings>>,
@@ -971,7 +968,7 @@ export const useSetPostReactionSettings = <
  * A receipt is recorded for the notices among these the caller can see, and
  * the service applies the board's own sharing and publication conditions to
  * decide which those are.
- * @summary Mark Posts Read
+ * @summary Mark posts read
  */
 export const markPostsRead = (
   communityId: number,
@@ -994,7 +991,7 @@ export const markPostsRead = (
 export const getMarkPostsReadMutationKey = () => ["markPostsRead"] as const;
 
 export const getMarkPostsReadMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1031,13 +1028,13 @@ export const getMarkPostsReadMutationOptions = <
 
 export type MarkPostsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markPostsRead>>>;
 export type MarkPostsReadMutationBody = BodyType<PostReadMarks>;
-export type MarkPostsReadMutationError = ErrorType<HTTPValidationError>;
+export type MarkPostsReadMutationError = ErrorType<Problem>;
 export type MarkPostsReadMutationVariables = { communityId: number; data: BodyType<PostReadMarks> };
 
 /**
- * @summary Mark Posts Read
+ * @summary Mark posts read
  */
-export const useMarkPostsRead = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useMarkPostsRead = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof markPostsRead>>,
@@ -1062,7 +1059,7 @@ export const useMarkPostsRead = <TError = ErrorType<HTTPValidationError>, TConte
  * Read access, not write: this is the reader's own state, and it says nothing
  * about the notice. Silent when there was no receipt — asking for a state a
  * thing is already in is not an error.
- * @summary Mark Post Unread
+ * @summary Mark post unread
  */
 export const markPostUnread = (
   communityId: number,
@@ -1079,7 +1076,7 @@ export const markPostUnread = (
 export const getMarkPostUnreadMutationKey = () => ["markPostUnread"] as const;
 
 export const getMarkPostUnreadMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1116,13 +1113,13 @@ export const getMarkPostUnreadMutationOptions = <
 
 export type MarkPostUnreadMutationResult = NonNullable<Awaited<ReturnType<typeof markPostUnread>>>;
 
-export type MarkPostUnreadMutationError = ErrorType<HTTPValidationError>;
+export type MarkPostUnreadMutationError = ErrorType<Problem>;
 export type MarkPostUnreadMutationVariables = { communityId: number; postId: number };
 
 /**
- * @summary Mark Post Unread
+ * @summary Mark post unread
  */
-export const useMarkPostUnread = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useMarkPostUnread = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof markPostUnread>>,
@@ -1149,7 +1146,7 @@ export const useMarkPostUnread = <TError = ErrorType<HTTPValidationError>, TCont
  * point of saying it there. What it discloses is bounded by the sharing —
  * the roster is the people the notice went to, who already know of each other
  * through the initiative they share.
- * @summary List Post Readers
+ * @summary List post readers
  */
 export const listPostReaders = (
   communityId: number,
@@ -1169,7 +1166,7 @@ export const getListPostReadersQueryKey = (communityId: number, postId: number) 
 
 export const getListPostReadersQueryOptions = <
   TData = Awaited<ReturnType<typeof listPostReaders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1197,11 +1194,11 @@ export const getListPostReadersQueryOptions = <
 };
 
 export type ListPostReadersQueryResult = NonNullable<Awaited<ReturnType<typeof listPostReaders>>>;
-export type ListPostReadersQueryError = ErrorType<HTTPValidationError>;
+export type ListPostReadersQueryError = ErrorType<Problem>;
 
 export function useListPostReaders<
   TData = Awaited<ReturnType<typeof listPostReaders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1221,7 +1218,7 @@ export function useListPostReaders<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPostReaders<
   TData = Awaited<ReturnType<typeof listPostReaders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1241,7 +1238,7 @@ export function useListPostReaders<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPostReaders<
   TData = Awaited<ReturnType<typeof listPostReaders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1252,12 +1249,12 @@ export function useListPostReaders<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Post Readers
+ * @summary List post readers
  */
 
 export function useListPostReaders<
   TData = Awaited<ReturnType<typeof listPostReaders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1302,7 +1299,7 @@ export function useListPostReaders<
  * The poll's row is taken before any of that is asked and held until the edit
  * commits, so "has anybody answered?" and the write that acts on the answer
  * are one step.
- * @summary Set Post Poll
+ * @summary Set post poll
  */
 export const setPostPoll = (
   communityId: number,
@@ -1326,7 +1323,7 @@ export const setPostPoll = (
 export const getSetPostPollMutationKey = () => ["setPostPoll"] as const;
 
 export const getSetPostPollMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1363,7 +1360,7 @@ export const getSetPostPollMutationOptions = <
 
 export type SetPostPollMutationResult = NonNullable<Awaited<ReturnType<typeof setPostPoll>>>;
 export type SetPostPollMutationBody = BodyType<PollWrite>;
-export type SetPostPollMutationError = ErrorType<HTTPValidationError>;
+export type SetPostPollMutationError = ErrorType<Problem>;
 export type SetPostPollMutationVariables = {
   communityId: number;
   postId: number;
@@ -1371,9 +1368,9 @@ export type SetPostPollMutationVariables = {
 };
 
 /**
- * @summary Set Post Poll
+ * @summary Set post poll
  */
-export const useSetPostPoll = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetPostPoll = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setPostPoll>>,
@@ -1398,7 +1395,7 @@ export const useSetPostPoll = <TError = ErrorType<HTTPValidationError>, TContext
  * Write access, and it takes the answers with it — which is why it is a
  * deliberate act on its own route rather than a side effect of an edit. The
  * notice itself stays; only the question goes.
- * @summary Delete Post Poll
+ * @summary Delete post poll
  */
 export const deletePostPoll = (
   communityId: number,
@@ -1415,7 +1412,7 @@ export const deletePostPoll = (
 export const getDeletePostPollMutationKey = () => ["deletePostPoll"] as const;
 
 export const getDeletePostPollMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1452,13 +1449,13 @@ export const getDeletePostPollMutationOptions = <
 
 export type DeletePostPollMutationResult = NonNullable<Awaited<ReturnType<typeof deletePostPoll>>>;
 
-export type DeletePostPollMutationError = ErrorType<HTTPValidationError>;
+export type DeletePostPollMutationError = ErrorType<Problem>;
 export type DeletePostPollMutationVariables = { communityId: number; postId: number };
 
 /**
- * @summary Delete Post Poll
+ * @summary Delete post poll
  */
-export const useDeletePostPoll = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeletePostPoll = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deletePostPoll>>,
@@ -1487,7 +1484,7 @@ export const useDeletePostPoll = <TError = ErrorType<HTTPValidationError>, TCont
  *
  * Answers the whole post, so a card that has just voted re-renders from one
  * response with the new tallies in it.
- * @summary Vote On Post Poll
+ * @summary Vote on post poll
  */
 export const voteOnPostPoll = (
   communityId: number,
@@ -1511,7 +1508,7 @@ export const voteOnPostPoll = (
 export const getVoteOnPostPollMutationKey = () => ["voteOnPostPoll"] as const;
 
 export const getVoteOnPostPollMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1548,7 +1545,7 @@ export const getVoteOnPostPollMutationOptions = <
 
 export type VoteOnPostPollMutationResult = NonNullable<Awaited<ReturnType<typeof voteOnPostPoll>>>;
 export type VoteOnPostPollMutationBody = BodyType<PollVoteWrite>;
-export type VoteOnPostPollMutationError = ErrorType<HTTPValidationError>;
+export type VoteOnPostPollMutationError = ErrorType<Problem>;
 export type VoteOnPostPollMutationVariables = {
   communityId: number;
   postId: number;
@@ -1556,9 +1553,9 @@ export type VoteOnPostPollMutationVariables = {
 };
 
 /**
- * @summary Vote On Post Poll
+ * @summary Vote on post poll
  */
-export const useVoteOnPostPoll = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useVoteOnPostPoll = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof voteOnPostPoll>>,
@@ -1583,7 +1580,7 @@ export const useVoteOnPostPoll = <TError = ErrorType<HTTPValidationError>, TCont
  * Allowed while the poll is open, for the same reason changing it is: until
  * voting stops, an answer is what somebody currently thinks. Silent when
  * there was none.
- * @summary Retract Post Poll Vote
+ * @summary Retract post poll vote
  */
 export const retractPostPollVote = (
   communityId: number,
@@ -1600,7 +1597,7 @@ export const retractPostPollVote = (
 export const getRetractPostPollVoteMutationKey = () => ["retractPostPollVote"] as const;
 
 export const getRetractPostPollVoteMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1639,13 +1636,13 @@ export type RetractPostPollVoteMutationResult = NonNullable<
   Awaited<ReturnType<typeof retractPostPollVote>>
 >;
 
-export type RetractPostPollVoteMutationError = ErrorType<HTTPValidationError>;
+export type RetractPostPollVoteMutationError = ErrorType<Problem>;
 export type RetractPostPollVoteMutationVariables = { communityId: number; postId: number };
 
 /**
- * @summary Retract Post Poll Vote
+ * @summary Retract post poll vote
  */
-export const useRetractPostPollVote = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRetractPostPollVote = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof retractPostPollVote>>,
@@ -1674,7 +1671,7 @@ export const useRetractPostPollVote = <TError = ErrorType<HTTPValidationError>, 
  * Refused in the two cases where the poll itself says not to — an anonymous
  * poll, which has no roster by design, and one whose results are still
  * withheld from this reader.
- * @summary List Post Poll Voters
+ * @summary List post poll voters
  */
 export const listPostPollVoters = (
   communityId: number,
@@ -1694,7 +1691,7 @@ export const getListPostPollVotersQueryKey = (communityId: number, postId: numbe
 
 export const getListPostPollVotersQueryOptions = <
   TData = Awaited<ReturnType<typeof listPostPollVoters>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1724,11 +1721,11 @@ export const getListPostPollVotersQueryOptions = <
 export type ListPostPollVotersQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPostPollVoters>>
 >;
-export type ListPostPollVotersQueryError = ErrorType<HTTPValidationError>;
+export type ListPostPollVotersQueryError = ErrorType<Problem>;
 
 export function useListPostPollVoters<
   TData = Awaited<ReturnType<typeof listPostPollVoters>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1748,7 +1745,7 @@ export function useListPostPollVoters<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPostPollVoters<
   TData = Awaited<ReturnType<typeof listPostPollVoters>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1770,7 +1767,7 @@ export function useListPostPollVoters<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPostPollVoters<
   TData = Awaited<ReturnType<typeof listPostPollVoters>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1781,12 +1778,12 @@ export function useListPostPollVoters<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Post Poll Voters
+ * @summary List post poll voters
  */
 
 export function useListPostPollVoters<
   TData = Awaited<ReturnType<typeof listPostPollVoters>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   postId: number,
@@ -1812,7 +1809,7 @@ export function useListPostPollVoters<
  *
  * Anyone the new sharing no longer lets open the post is taken off
  * whatever in it names them.
- * @summary Set Post Grants
+ * @summary Set post grants
  */
 export const setPostGrants = (
   communityId: number,
@@ -1838,7 +1835,7 @@ export const setPostGrants = (
 export const getSetPostGrantsMutationKey = () => ["setPostGrants"] as const;
 
 export const getSetPostGrantsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1875,7 +1872,7 @@ export const getSetPostGrantsMutationOptions = <
 
 export type SetPostGrantsMutationResult = NonNullable<Awaited<ReturnType<typeof setPostGrants>>>;
 export type SetPostGrantsMutationBody = BodyType<ResourceGrantSchema[]>;
-export type SetPostGrantsMutationError = ErrorType<HTTPValidationError>;
+export type SetPostGrantsMutationError = ErrorType<Problem>;
 export type SetPostGrantsMutationVariables = {
   communityId: number;
   postId: number;
@@ -1884,9 +1881,9 @@ export type SetPostGrantsMutationVariables = {
 };
 
 /**
- * @summary Set Post Grants
+ * @summary Set post grants
  */
-export const useSetPostGrants = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetPostGrants = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setPostGrants>>,
@@ -1907,7 +1904,7 @@ export const useSetPostGrants = <TError = ErrorType<HTTPValidationError>, TConte
 };
 /**
  * Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.
- * @summary Duplicate Post
+ * @summary Duplicate post
  */
 export const duplicatePost = (
   communityId: number,
@@ -1931,7 +1928,7 @@ export const duplicatePost = (
 export const getDuplicatePostMutationKey = () => ["duplicatePost"] as const;
 
 export const getDuplicatePostMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1968,7 +1965,7 @@ export const getDuplicatePostMutationOptions = <
 
 export type DuplicatePostMutationResult = NonNullable<Awaited<ReturnType<typeof duplicatePost>>>;
 export type DuplicatePostMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicatePostMutationError = ErrorType<HTTPValidationError>;
+export type DuplicatePostMutationError = ErrorType<Problem>;
 export type DuplicatePostMutationVariables = {
   communityId: number;
   postId: number;
@@ -1976,9 +1973,9 @@ export type DuplicatePostMutationVariables = {
 };
 
 /**
- * @summary Duplicate Post
+ * @summary Duplicate post
  */
-export const useDuplicatePost = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicatePost = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicatePost>>,

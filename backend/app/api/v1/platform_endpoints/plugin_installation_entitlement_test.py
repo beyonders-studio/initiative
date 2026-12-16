@@ -62,7 +62,7 @@ async def test_the_statement_held_is_answered_when_it_names_the_community(
 
     none_held = await client.get(f"{BASE}/entitlement", headers=_headers(installed))
     assert none_held.status_code == 404
-    assert none_held.json()["detail"] == PluginChannelMessages.NO_ENTITLEMENT
+    assert none_held.json()["code"] == PluginChannelMessages.NO_ENTITLEMENT
 
     await create_listing_with_terms(
         session, uid=LISTING, public_id=CLIENT, access="entitled"
@@ -71,7 +71,7 @@ async def test_the_statement_held_is_answered_when_it_names_the_community(
     read = await client.get(f"{BASE}/credits", headers=_headers(installed))
     for response in (spend, read):
         assert response.status_code == 403
-        assert response.json()["detail"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
+        assert response.json()["code"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
 
     community_ref = await billing_guild_ref(installed.guild.id)
     values = {"active": True, "plan": "pro"}
@@ -200,7 +200,7 @@ async def test_the_pool_and_the_rates_are_answered_under_the_shipped_terms(
     response = await _spend(client, installed, key="spend-3")
 
     assert response.status_code == 403
-    assert response.json()["detail"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
+    assert response.json()["code"] == PluginChannelMessages.CREDITS_NOT_ALLOWED
 
 
 async def test_a_spend_is_priced_drawn_and_kept_once(
@@ -221,7 +221,7 @@ async def test_a_spend_is_priced_drawn_and_kept_once(
 
     unrated = await _spend(client, installed, step=1, seats=1)
     assert unrated.status_code == 403
-    assert unrated.json()["detail"] == PluginChannelMessages.METER_NOT_ALLOWED
+    assert unrated.json()["code"] == PluginChannelMessages.METER_NOT_ALLOWED
     for body in (
         {"key": "", "units": {"step": 1}},
         {"key": "k" * 129, "units": {"step": 1}},

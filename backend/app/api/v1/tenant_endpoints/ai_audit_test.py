@@ -71,7 +71,7 @@ async def test_each_request_records_what_carried_it_and_never_its_text(
         a.g(f"/tasks/{task.id}/ai/checklist"), headers=a.headers
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == AIMessages.NOT_ENABLED
+    assert response.json()["code"] == AIMessages.NOT_ENABLED
     assert emitted(capfd, AuditEventType.AI_REQUEST_SENT) == []
 
     _wire_ai(monkeypatch)
@@ -221,7 +221,7 @@ async def test_each_request_records_what_carried_it_and_never_its_text(
         json={"action": "fix", "text": "x" * 7000},
     )
     assert too_long.status_code == 400
-    assert too_long.json()["detail"] == AIMessages.SELECTION_TOO_LONG
+    assert too_long.json()["code"] == AIMessages.SELECTION_TOO_LONG
     assert emitted(capfd, AuditEventType.AI_REQUEST_SENT) == []
 
     # A query sends the datasets and the widget's shape and names nothing in

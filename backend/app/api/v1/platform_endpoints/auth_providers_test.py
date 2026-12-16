@@ -93,7 +93,7 @@ async def test_owner_creates_provider_secret_write_only(
 
     response = await client.post(BASE, headers=headers, json=_VALID_CREATE)
     assert response.status_code == 409
-    assert response.json()["detail"] == "AUTH_PROVIDER_SLUG_TAKEN"
+    assert response.json()["code"] == "AUTH_PROVIDER_SLUG_TAKEN"
 
     for refused in (
         {"slug": "other", "issuer": "http://idp.example.com"},
@@ -354,7 +354,7 @@ async def test_delete_refused_while_the_provider_is_an_accounts_only_way_in(
             )
         ).one_or_none() is not None
         if response.status_code == 409:
-            assert response.json()["detail"] == "AUTH_PROVIDER_SOLE_CREDENTIAL"
+            assert response.json()["code"] == "AUTH_PROVIDER_SOLE_CREDENTIAL"
         assert kept is (response.status_code == 409), slug
         return response.status_code
 

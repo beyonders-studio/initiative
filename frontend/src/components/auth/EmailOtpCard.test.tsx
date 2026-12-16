@@ -124,7 +124,7 @@ describe("EmailOtpCard", () => {
         HttpResponse.json({ status: "sent", challenge: "handle-3" })
       ),
       http.post("/api/v1/auth/email-otp/verify", () =>
-        HttpResponse.json({ detail: "EMAIL_OTP_INVALID" }, { status: 400 })
+        HttpResponse.json({ code: "EMAIL_OTP_INVALID" }, { status: 400 })
       )
     );
     const { onSignedIn } = await mount();
@@ -182,7 +182,7 @@ describe("EmailOtpCard", () => {
     mocks.captcha = { provider: "hcaptcha", site_key: "site" };
     server.use(
       http.post("/api/v1/auth/email-otp/send", () =>
-        HttpResponse.json({ detail: "CAPTCHA_INVALID" }, { status: 400 })
+        HttpResponse.json({ code: "CAPTCHA_INVALID" }, { status: 400 })
       )
     );
     await mount();

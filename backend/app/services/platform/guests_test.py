@@ -401,7 +401,7 @@ async def test_a_guest_invite_makes_a_guest_for_the_shortest_limit(
         headers=seat.headers,
     )
     assert off.status_code == 403, off.text
-    assert off.json()["detail"] == GuildMessages.COMMUNITY_GUESTS_DISABLED
+    assert off.json()["code"] == GuildMessages.COMMUNITY_GUESTS_DISABLED
 
     platform = await client.put(
         "/api/v1/settings/community",
@@ -471,7 +471,7 @@ async def test_an_admin_lists_extends_and_makes_a_guest_a_member(
         headers=seat.headers,
     )
     assert rung.status_code == 400
-    assert rung.json()["detail"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE
+    assert rung.json()["code"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE
 
     listed = await client.get(
         a.g("/users/"), params={"guests": True}, headers=a.headers
@@ -502,7 +502,7 @@ async def test_an_admin_lists_extends_and_makes_a_guest_a_member(
     assert after_joining.role == CommunityRole.member
     again = await client.patch(guests_url, json={"days": 5}, headers=a.headers)
     assert again.status_code == 404
-    assert again.json()["detail"] == GuildMessages.NOT_A_GUEST
+    assert again.json()["code"] == GuildMessages.NOT_A_GUEST
 
 
 async def test_bringing_back_an_ended_guest_takes_a_place(session):
@@ -547,7 +547,7 @@ async def test_an_ended_guest_spends_no_invite_before_the_sweep(
     )
 
     assert response.status_code == 409, response.text
-    assert response.json()["detail"] == GuildMessages.GUEST_TIME_ENDED
+    assert response.json()["code"] == GuildMessages.GUEST_TIME_ENDED
     session.expire_all()
     assert (await session.get(GuildInvite, invite_id)).uses == 0
 
@@ -580,7 +580,7 @@ async def test_a_guest_invite_gives_what_it_names_where_the_community_holds_it(
         headers=a.headers,
     )
     assert mismatched.status_code == 404, mismatched.text
-    assert mismatched.json()["detail"] == GuildMessages.GUEST_GRANT_NOT_FOUND
+    assert mismatched.json()["code"] == GuildMessages.GUEST_GRANT_NOT_FOUND
 
     made = await client.post(
         invites_url,
@@ -660,7 +660,7 @@ async def test_a_guest_invite_gives_a_tool_plugins_row(client, acting_user, sess
 
     unknown = await invite(f"stranger.{'x' * 14}")
     assert unknown.status_code == 404, unknown.text
-    assert unknown.json()["detail"] == GuildMessages.GUEST_GRANT_NOT_FOUND
+    assert unknown.json()["code"] == GuildMessages.GUEST_GRANT_NOT_FOUND
     made = await invite(kind)
     assert made.status_code == 201, made.text
     joined = await client.post(

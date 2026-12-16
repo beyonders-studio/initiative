@@ -102,7 +102,7 @@ async def test_a_form_is_built_in_its_draft_and_published_as_numbered_versions(
         writer.g(f"/forms/{form_id}/publish"), headers=writer.headers, json={}
     )
     assert nothing.status_code == 422
-    assert nothing.json()["detail"] == FormMessages.EMPTY_DRAFT
+    assert nothing.json()["code"] == FormMessages.EMPTY_DRAFT
 
     saved = await client.put(
         writer.g(f"/forms/{form_id}/draft"),
@@ -308,7 +308,7 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
         url, headers=member.headers, json={"submit": True, "answers": []}
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"] == FormMessages.REQUIRED_UNANSWERED
+    assert refused.json()["code"] == FormMessages.REQUIRED_UNANSWERED
     draft = await client.post(
         url,
         headers=member.headers,
@@ -323,7 +323,7 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
         json={"answers": [{"property_id": name, "value": "Ada"}], "submit": True},
     )
     assert shown.status_code == 422
-    assert shown.json()["detail"] == FormMessages.REQUIRED_UNANSWERED
+    assert shown.json()["code"] == FormMessages.REQUIRED_UNANSWERED
     # An answer in a section the answers then hide is taken away at submit.
     assert (
         await client.patch(
@@ -361,7 +361,7 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
     assert (await client.post(url, headers=member.headers, json={})).status_code == 201
     repeat = await client.post(url, headers=member.headers, json={})
     assert repeat.status_code == 409
-    assert repeat.json()["detail"] == FormMessages.ALREADY_ANSWERED
+    assert repeat.json()["code"] == FormMessages.ALREADY_ANSWERED
     await client.patch(
         writer.g(f"/forms/{once.id}"),
         headers=writer.headers,
@@ -431,14 +431,14 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
         json={"answers": [{"property_id": question, "value": "Theirs"}]},
     )
     assert changed.status_code == 403
-    assert changed.json()["detail"] == FormMessages.RESPONDENT_ONLY
+    assert changed.json()["code"] == FormMessages.RESPONDENT_ONLY
     not_theirs = await client.post(f"{one}/reopen", headers=member.headers)
     assert not_theirs.status_code == 403
     reopened = await client.post(f"{one}/reopen", headers=writer.headers)
     assert reopened.status_code == 200, reopened.text
     assert reopened.json()["submitted_at"] is None
     again = await client.post(f"{one}/reopen", headers=writer.headers)
-    assert again.json()["detail"] == FormMessages.NOT_SUBMITTED
+    assert again.json()["code"] == FormMessages.NOT_SUBMITTED
     edited = await client.patch(
         one,
         headers=member.headers,
@@ -454,7 +454,7 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
         json={"answers": [{"property_id": question, "value": "Again"}]},
     )
     assert locked.status_code == 409
-    assert locked.json()["detail"] == FormMessages.SUBMITTED
+    assert locked.json()["code"] == FormMessages.SUBMITTED
     # The database holds both to it: the writer writes no answer, and the
     # respondent neither changes one nor sends it back themselves.
     change = sa.text(
@@ -490,7 +490,7 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
     emptied = await client.patch(
         one, headers=member.headers, json={"removed": [question]}
     )
-    assert emptied.json()["detail"] == FormMessages.REQUIRED_UNANSWERED
+    assert emptied.json()["code"] == FormMessages.REQUIRED_UNANSWERED
 
     tagging = await create_form(session, writer.initiative, writer.user)
     await create_form_version(session, tagging, writer.user)
@@ -568,7 +568,7 @@ async def test_a_response_about_an_item_and_the_work_that_waits_on_one(
         json={"subject": {"kind": "task", "id": hidden.id}},
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"] == FormMessages.SUBJECT_INVALID
+    assert refused.json()["code"] == FormMessages.SUBJECT_INVALID
 
     calendar = await create_calendar(session, writer.initiative, writer.user)
     event = await create_calendar_event(session, calendar, writer.user)
@@ -589,7 +589,7 @@ async def test_a_response_about_an_item_and_the_work_that_waits_on_one(
         rsvp, headers=first.headers, json={"rsvp_status": "accepted"}
     )
     assert going.status_code == 409
-    assert going.json()["detail"] == FormMessages.REQUIRED_TO_RSVP
+    assert going.json()["code"] == FormMessages.REQUIRED_TO_RSVP
     declined = await client.patch(
         rsvp, headers=first.headers, json={"rsvp_status": "declined"}
     )
@@ -610,7 +610,7 @@ async def test_a_response_about_an_item_and_the_work_that_waits_on_one(
         await client.patch(
             rsvp, headers=second.headers, json={"rsvp_status": "accepted"}
         )
-    ).json()["detail"] == FormMessages.REQUIRED_TO_RSVP
+    ).json()["code"] == FormMessages.REQUIRED_TO_RSVP
 
     # A form one occurrence of a series needs is answered about that one.
     begins = datetime.now(UTC) + timedelta(days=1)
@@ -739,7 +739,7 @@ async def test_community_forms_and_the_forms_an_initiative_asks_before_joining(
         admin.g("/forms/"), headers=admin.headers, json={"name": "IT request"}
     )
     assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
+    assert no_plugin.json()["code"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
     await create_guild_plugin(
         session,
         admin.guild,
@@ -793,14 +793,14 @@ async def test_community_forms_and_the_forms_an_initiative_asks_before_joining(
         headers=admin.headers,
         json={"join_policy": "open", "join_form_id": unpublished.id},
     )
-    assert nothing_to_answer.json()["detail"] == FormMessages.ASKED_FORM_INVALID
+    assert nothing_to_answer.json()["code"] == FormMessages.ASKED_FORM_INVALID
     with_auto_join = await client.patch(
         admin.g(f"/initiatives/{initiative}"),
         headers=admin.headers,
         json={"join_policy": "open", "auto_join": True, "join_form_id": form.id},
     )
     assert with_auto_join.status_code == 400
-    assert with_auto_join.json()["detail"] == FormMessages.AUTO_JOIN_WITH_FORM
+    assert with_auto_join.json()["code"] == FormMessages.AUTO_JOIN_WITH_FORM
     set_form = await client.patch(
         admin.g(f"/initiatives/{initiative}"),
         headers=admin.headers,
@@ -812,7 +812,7 @@ async def test_community_forms_and_the_forms_an_initiative_asks_before_joining(
         admin.g(f"/initiatives/{initiative}/join"), headers=joiner.headers
     )
     assert refused.status_code == 409
-    assert refused.json()["detail"] == FormMessages.JOIN_FORM_UNANSWERED
+    assert refused.json()["code"] == FormMessages.JOIN_FORM_UNANSWERED
     assert refused.json()["params"] == {"form_id": form.id, "subject_id": initiative}
     # The database holds the membership to it too.
     joining = await reading_as(joiner.user.id, admin.guild.id)
@@ -861,7 +861,7 @@ async def test_community_forms_and_the_forms_an_initiative_asks_before_joining(
     )
     requests = manager.g(f"/initiatives/{asked_in}/join-requests")
     unanswered = await client.post(requests, headers=knocker.headers, json={})
-    assert unanswered.json()["detail"] == FormMessages.JOIN_FORM_UNANSWERED
+    assert unanswered.json()["code"] == FormMessages.JOIN_FORM_UNANSWERED
     response = await client.post(
         manager.g(f"/forms/{request_form.id}/responses"),
         headers=knocker.headers,
@@ -946,7 +946,7 @@ async def test_a_newcomer_who_leaves_the_entry_form_unanswered_is_removed(
         headers=admin.headers,
         json={"form_id": narrow.id, "window_hours": 1},
     )
-    assert refused.json()["detail"] == FormMessages.ASKED_FORM_INVALID
+    assert refused.json()["code"] == FormMessages.ASKED_FORM_INVALID
     set_form = await client.put(
         admin.g("/entry-form/"),
         headers=admin.headers,

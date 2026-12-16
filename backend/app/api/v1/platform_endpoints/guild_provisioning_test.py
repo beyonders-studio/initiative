@@ -142,7 +142,7 @@ async def test_a_failed_provisioning_or_deprovisioning_leaves_no_orphan(
         "/api/v1/communities/", headers=headers, json={"name": "Rollback Guild"}
     )
     assert resp.status_code == 500
-    assert resp.json()["detail"] == "COMMUNITY_PROVISION_FAILED"
+    assert resp.json()["code"] == "COMMUNITY_PROVISION_FAILED"
     remaining = (
         await session.exec(select(Guild).where(Guild.name == "Rollback Guild"))
     ).all()

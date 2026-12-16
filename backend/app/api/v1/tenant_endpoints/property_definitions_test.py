@@ -104,7 +104,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
             payload["options"] = options
         response = await client.post(url, headers=a.headers, json=payload)
         assert response.status_code == 422, code
-        assert any(code in str(err) for err in response.json()["detail"])
+        assert any(code in str(err) for err in response.json()["code"])
 
     await create_property_definition(session, a.initiative, name="Priority")
     priority = {"name": "priority", "type": "text"}
@@ -112,7 +112,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         url, headers=a.headers, json={**priority, "initiative_id": a.initiative.id}
     )
     assert taken.status_code == 409
-    assert taken.json()["detail"] == "PROPERTY_NAME_ALREADY_EXISTS"
+    assert taken.json()["code"] == "PROPERTY_NAME_ALREADY_EXISTS"
     elsewhere = await client.post(
         url, headers=a.headers, json={**priority, "initiative_id": init_b.id}
     )
@@ -121,7 +121,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     money = {"name": "Deal", "type": "currency", "initiative_id": a.initiative.id}
     unnamed = await client.post(url, headers=a.headers, json=money)
     assert unnamed.status_code == 422
-    assert "PROPERTY_CURRENCY_REQUIRED" in str(unnamed.json()["detail"])
+    assert "PROPERTY_CURRENCY_REQUIRED" in str(unnamed.json()["code"])
     created = await client.post(
         url, headers=a.headers, json={**money, "currency": "EUR"}
     )
@@ -152,7 +152,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         json={**counter, "name": "Laps", "counter": {"min": 5, "max": 1}},
     )
     assert inverted.status_code == 422
-    assert "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX" in str(inverted.json()["detail"])
+    assert "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX" in str(inverted.json()["code"])
     unknown_look = await client.post(
         url,
         headers=a.headers,
@@ -182,7 +182,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         a.g("/property-definitions/99999"), headers=a.headers, json={"name": "Gone"}
     )
     assert missing.status_code == 404
-    assert missing.json()["detail"] == "PROPERTY_DEFINITION_NOT_FOUND"
+    assert missing.json()["code"] == "PROPERTY_DEFINITION_NOT_FOUND"
 
     defn = await create_property_definition(
         session, a.initiative, name="Old Name", position=0.0
@@ -311,7 +311,7 @@ async def test_who_may_make_and_reshape_a_definition(
     )
     refused = await create(outsider, text("Foo"))
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "PROPERTY_NOT_INITIATIVE_MEMBER"
+    assert refused.json()["code"] == "PROPERTY_NOT_INITIATIVE_MEMBER"
     admin_made = await create(guild_admin, text("Admin Field"))
     assert admin_made.status_code == 201
     assert admin_made.json()["initiative_id"] == initiative.id
@@ -343,7 +343,7 @@ async def test_who_may_make_and_reshape_a_definition(
     assert response.json()["definition"]["options"][0]["label"] == "To do"
     response = await client.patch(route, headers=member.headers, json={"name": "New"})
     assert response.status_code == 403
-    assert response.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED"
+    assert response.json()["code"] == "INITIATIVE_MANAGER_REQUIRED"
     response = await client.delete(route, headers=member.headers)
     assert response.status_code == 403
     response = await client.patch(
@@ -663,7 +663,7 @@ async def test_promote_merges_properties_into_one_metadata_field(
             json={"initiative_id": initiative.id, "ids": ids, "name": name},
         )
         assert refused.status_code == status_code, refused.text
-        assert refused.json()["detail"] == detail
+        assert refused.json()["code"] == detail
 
     promoted = await client.post(
         f"{url}promote",
@@ -755,7 +755,7 @@ async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
             },
         )
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
+        assert refused.json()["code"] == "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
     kept = await session.exec(
         select(
             MetadataValue.property_id,

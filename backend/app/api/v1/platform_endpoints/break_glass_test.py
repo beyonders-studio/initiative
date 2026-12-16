@@ -126,7 +126,7 @@ async def test_admin_reaches_guild_only_after_clicking_through(
         client, a, guild, reason="too long", requested_duration_minutes=1440
     )
     assert capped.status_code == 400, capped.text
-    assert capped.json()["detail"] == "ACCESS_GRANT_DURATION_TOO_LONG"
+    assert capped.json()["code"] == "ACCESS_GRANT_DURATION_TOO_LONG"
 
     requested = await client.post(
         "/api/v1/access-grants/",
@@ -194,7 +194,7 @@ async def test_admin_reaches_guild_only_after_clicking_through(
     )
     redundant = await _break_glass(client, a, joined, reason="already in")
     assert redundant.status_code == 400, redundant.text
-    assert redundant.json()["detail"] == "ACCESS_GRANT_ALREADY_MEMBER"
+    assert redundant.json()["code"] == "ACCESS_GRANT_ALREADY_MEMBER"
 
 
 # ---------------------------------------------------------------------------
@@ -324,7 +324,7 @@ async def test_an_enrolled_holder_is_asked_for_their_own_factor(
         resp = await _break_glass(client, a, guild, reason="incident", headers=headers)
         assert resp.status_code == expected, (case, resp.text)
         if expected == 403:
-            assert resp.json()["detail"] == "PROOF_FACTOR_REQUIRED", case
+            assert resp.json()["code"] == "PROOF_FACTOR_REQUIRED", case
         else:
             assert resp.json()["status"] == "approved", case
 

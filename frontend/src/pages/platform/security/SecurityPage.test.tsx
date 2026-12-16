@@ -81,7 +81,7 @@ const selfUnsatisfied = (): AxiosError => {
   error.response = {
     status: 400,
     statusText: "Bad Request",
-    data: { detail: "AUTH_RULE_SELF_UNSATISFIED" },
+    data: { code: "AUTH_RULE_SELF_UNSATISFIED" },
     headers: new AxiosHeaders(),
     config: { headers: new AxiosHeaders() },
   };

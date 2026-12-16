@@ -28,9 +28,9 @@ import type {
   DashboardRead,
   DashboardUpdate,
   DashboardViewModeRequest,
-  HTTPValidationError,
   ListDashboardsParams,
   LoadDashboardDataParams,
+  Problem,
   ReadDashboardParams,
   ResourceGrantSchema,
   SetDashboardGrantsParams,
@@ -63,7 +63,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * ``scope=community`` narrows to the community's own dashboards, the ones the
  * dashboards plug-in holds, belonging to no initiative.
- * @summary List Dashboards
+ * @summary List dashboards
  */
 export const listDashboards = (
   communityId: number,
@@ -83,7 +83,7 @@ export const getListDashboardsQueryKey = (communityId: number, params?: ListDash
 
 export const getListDashboardsQueryOptions = <
   TData = Awaited<ReturnType<typeof listDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListDashboardsParams,
@@ -110,11 +110,11 @@ export const getListDashboardsQueryOptions = <
 };
 
 export type ListDashboardsQueryResult = NonNullable<Awaited<ReturnType<typeof listDashboards>>>;
-export type ListDashboardsQueryError = ErrorType<HTTPValidationError>;
+export type ListDashboardsQueryError = ErrorType<Problem>;
 
 export function useListDashboards<
   TData = Awaited<ReturnType<typeof listDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListDashboardsParams,
@@ -134,7 +134,7 @@ export function useListDashboards<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListDashboards<
   TData = Awaited<ReturnType<typeof listDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListDashboardsParams,
@@ -154,7 +154,7 @@ export function useListDashboards<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListDashboards<
   TData = Awaited<ReturnType<typeof listDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListDashboardsParams,
@@ -165,12 +165,12 @@ export function useListDashboards<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Dashboards
+ * @summary List dashboards
  */
 
 export function useListDashboards<
   TData = Awaited<ReturnType<typeof listDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListDashboardsParams,
@@ -194,7 +194,7 @@ export function useListDashboards<
  * (or guild admin), and the creator gets the owner grant. With no
  * initiative it belongs to the whole community: it takes the Community
  * dashboards job, and the community dashboards plug-in's install owns it.
- * @summary Create Dashboard
+ * @summary Create dashboard
  */
 export const createDashboard = (
   communityId: number,
@@ -217,7 +217,7 @@ export const createDashboard = (
 export const getCreateDashboardMutationKey = () => ["createDashboard"] as const;
 
 export const getCreateDashboardMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -256,16 +256,16 @@ export type CreateDashboardMutationResult = NonNullable<
   Awaited<ReturnType<typeof createDashboard>>
 >;
 export type CreateDashboardMutationBody = BodyType<DashboardCreate>;
-export type CreateDashboardMutationError = ErrorType<HTTPValidationError>;
+export type CreateDashboardMutationError = ErrorType<Problem>;
 export type CreateDashboardMutationVariables = {
   communityId: number;
   data: BodyType<DashboardCreate>;
 };
 
 /**
- * @summary Create Dashboard
+ * @summary Create dashboard
  */
-export const useCreateDashboard = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateDashboard = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createDashboard>>,
@@ -293,7 +293,7 @@ export const useCreateDashboard = <TError = ErrorType<HTTPValidationError>, TCon
  *
  * RLS-scoped like every other read here: it counts the dashboards the caller
  * can see.
- * @summary Read Installed Listings
+ * @summary Read installed listings
  */
 export const readInstalledListings = (
   communityId: number,
@@ -312,7 +312,7 @@ export const getReadInstalledListingsQueryKey = (communityId: number) => {
 
 export const getReadInstalledListingsQueryOptions = <
   TData = Awaited<ReturnType<typeof readInstalledListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -342,11 +342,11 @@ export const getReadInstalledListingsQueryOptions = <
 export type ReadInstalledListingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof readInstalledListings>>
 >;
-export type ReadInstalledListingsQueryError = ErrorType<HTTPValidationError>;
+export type ReadInstalledListingsQueryError = ErrorType<Problem>;
 
 export function useReadInstalledListings<
   TData = Awaited<ReturnType<typeof readInstalledListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -367,7 +367,7 @@ export function useReadInstalledListings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadInstalledListings<
   TData = Awaited<ReturnType<typeof readInstalledListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -388,7 +388,7 @@ export function useReadInstalledListings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadInstalledListings<
   TData = Awaited<ReturnType<typeof readInstalledListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -400,12 +400,12 @@ export function useReadInstalledListings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Installed Listings
+ * @summary Read installed listings
  */
 
 export function useReadInstalledListings<
   TData = Awaited<ReturnType<typeof readInstalledListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -434,7 +434,7 @@ export function useReadInstalledListings<
  * already inside a guild, and that keeps every dashboard route addressed the
  * same way. Serving it is what lets the editor's palette avoid carrying a
  * second copy of the registry.
- * @summary Read Widget Catalog
+ * @summary Read widget catalog
  */
 export const readWidgetCatalog = (
   communityId: number,
@@ -453,7 +453,7 @@ export const getReadWidgetCatalogQueryKey = (communityId: number) => {
 
 export const getReadWidgetCatalogQueryOptions = <
   TData = Awaited<ReturnType<typeof readWidgetCatalog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -481,11 +481,11 @@ export const getReadWidgetCatalogQueryOptions = <
 export type ReadWidgetCatalogQueryResult = NonNullable<
   Awaited<ReturnType<typeof readWidgetCatalog>>
 >;
-export type ReadWidgetCatalogQueryError = ErrorType<HTTPValidationError>;
+export type ReadWidgetCatalogQueryError = ErrorType<Problem>;
 
 export function useReadWidgetCatalog<
   TData = Awaited<ReturnType<typeof readWidgetCatalog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -504,7 +504,7 @@ export function useReadWidgetCatalog<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadWidgetCatalog<
   TData = Awaited<ReturnType<typeof readWidgetCatalog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -523,7 +523,7 @@ export function useReadWidgetCatalog<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadWidgetCatalog<
   TData = Awaited<ReturnType<typeof readWidgetCatalog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -533,12 +533,12 @@ export function useReadWidgetCatalog<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Widget Catalog
+ * @summary Read widget catalog
  */
 
 export function useReadWidgetCatalog<
   TData = Awaited<ReturnType<typeof readWidgetCatalog>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -557,7 +557,7 @@ export function useReadWidgetCatalog<
 }
 
 /**
- * @summary Read Dashboard
+ * @summary Read dashboard
  */
 export const readDashboard = (
   communityId: number,
@@ -585,7 +585,7 @@ export const getReadDashboardQueryKey = (
 
 export const getReadDashboardQueryOptions = <
   TData = Awaited<ReturnType<typeof readDashboard>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -618,11 +618,11 @@ export const getReadDashboardQueryOptions = <
 };
 
 export type ReadDashboardQueryResult = NonNullable<Awaited<ReturnType<typeof readDashboard>>>;
-export type ReadDashboardQueryError = ErrorType<HTTPValidationError>;
+export type ReadDashboardQueryError = ErrorType<Problem>;
 
 export function useReadDashboard<
   TData = Awaited<ReturnType<typeof readDashboard>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -643,7 +643,7 @@ export function useReadDashboard<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDashboard<
   TData = Awaited<ReturnType<typeof readDashboard>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -664,7 +664,7 @@ export function useReadDashboard<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDashboard<
   TData = Awaited<ReturnType<typeof readDashboard>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -676,12 +676,12 @@ export function useReadDashboard<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Dashboard
+ * @summary Read dashboard
  */
 
 export function useReadDashboard<
   TData = Awaited<ReturnType<typeof readDashboard>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -705,7 +705,7 @@ export function useReadDashboard<
  * Update a dashboard — rename, or re-author its canvas. Requires write
  * access. This is the only kind of write a dashboard has: authoring what it
  * hooks up to. It never writes the data it displays.
- * @summary Update Dashboard
+ * @summary Update dashboard
  */
 export const updateDashboard = (
   communityId: number,
@@ -729,7 +729,7 @@ export const updateDashboard = (
 export const getUpdateDashboardMutationKey = () => ["updateDashboard"] as const;
 
 export const getUpdateDashboardMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -768,7 +768,7 @@ export type UpdateDashboardMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateDashboard>>
 >;
 export type UpdateDashboardMutationBody = BodyType<DashboardUpdate>;
-export type UpdateDashboardMutationError = ErrorType<HTTPValidationError>;
+export type UpdateDashboardMutationError = ErrorType<Problem>;
 export type UpdateDashboardMutationVariables = {
   communityId: number;
   dashboardId: number;
@@ -776,9 +776,9 @@ export type UpdateDashboardMutationVariables = {
 };
 
 /**
- * @summary Update Dashboard
+ * @summary Update dashboard
  */
-export const useUpdateDashboard = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateDashboard = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateDashboard>>,
@@ -801,7 +801,7 @@ export const useUpdateDashboard = <TError = ErrorType<HTTPValidationError>, TCon
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
  * Requires the delete right on it: its owner, or a guild admin.
- * @summary Delete Dashboard
+ * @summary Delete dashboard
  */
 export const deleteDashboard = (
   communityId: number,
@@ -818,7 +818,7 @@ export const deleteDashboard = (
 export const getDeleteDashboardMutationKey = () => ["deleteDashboard"] as const;
 
 export const getDeleteDashboardMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -857,13 +857,13 @@ export type DeleteDashboardMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteDashboard>>
 >;
 
-export type DeleteDashboardMutationError = ErrorType<HTTPValidationError>;
+export type DeleteDashboardMutationError = ErrorType<Problem>;
 export type DeleteDashboardMutationVariables = { communityId: number; dashboardId: number };
 
 /**
- * @summary Delete Dashboard
+ * @summary Delete dashboard
  */
-export const useDeleteDashboard = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteDashboard = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteDashboard>>,
@@ -893,7 +893,7 @@ export const useDeleteDashboard = <TError = ErrorType<HTTPValidationError>, TCon
  * The instance's own config survives. A binding slot the new version dropped
  * takes its config key with it, which is the same normalization an edit does,
  * so config can never outlive the widget it configured.
- * @summary Upgrade Dashboard
+ * @summary Upgrade dashboard
  */
 export const upgradeDashboard = (
   communityId: number,
@@ -910,7 +910,7 @@ export const upgradeDashboard = (
 export const getUpgradeDashboardMutationKey = () => ["upgradeDashboard"] as const;
 
 export const getUpgradeDashboardMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -949,13 +949,13 @@ export type UpgradeDashboardMutationResult = NonNullable<
   Awaited<ReturnType<typeof upgradeDashboard>>
 >;
 
-export type UpgradeDashboardMutationError = ErrorType<HTTPValidationError>;
+export type UpgradeDashboardMutationError = ErrorType<Problem>;
 export type UpgradeDashboardMutationVariables = { communityId: number; dashboardId: number };
 
 /**
- * @summary Upgrade Dashboard
+ * @summary Upgrade dashboard
  */
-export const useUpgradeDashboard = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpgradeDashboard = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof upgradeDashboard>>,
@@ -984,7 +984,7 @@ export const useUpgradeDashboard = <TError = ErrorType<HTTPValidationError>, TCo
  * entry; the rest still answer. What runs is each widget's own stored
  * statement, never one the request supplies: a pick only sets the values
  * of the controls it follows.
- * @summary Load Dashboard Data
+ * @summary Load dashboard data
  */
 export const loadDashboardData = (
   communityId: number,
@@ -1017,7 +1017,7 @@ export const getLoadDashboardDataQueryKey = (
 
 export const getLoadDashboardDataQueryOptions = <
   TData = Awaited<ReturnType<typeof loadDashboardData>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -1052,11 +1052,11 @@ export const getLoadDashboardDataQueryOptions = <
 export type LoadDashboardDataQueryResult = NonNullable<
   Awaited<ReturnType<typeof loadDashboardData>>
 >;
-export type LoadDashboardDataQueryError = ErrorType<HTTPValidationError>;
+export type LoadDashboardDataQueryError = ErrorType<Problem>;
 
 export function useLoadDashboardData<
   TData = Awaited<ReturnType<typeof loadDashboardData>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -1077,7 +1077,7 @@ export function useLoadDashboardData<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useLoadDashboardData<
   TData = Awaited<ReturnType<typeof loadDashboardData>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -1098,7 +1098,7 @@ export function useLoadDashboardData<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useLoadDashboardData<
   TData = Awaited<ReturnType<typeof loadDashboardData>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -1110,12 +1110,12 @@ export function useLoadDashboardData<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Load Dashboard Data
+ * @summary Load dashboard data
  */
 
 export function useLoadDashboardData<
   TData = Awaited<ReturnType<typeof loadDashboardData>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   dashboardId: number,
@@ -1144,7 +1144,7 @@ export function useLoadDashboardData<
  * dashboard; turning ``initiative`` on also takes the initiative role
  * permission for it, which managers always hold. Choosing ``initiative``
  * saves the caller's zone, which its statements then read in for everyone.
- * @summary Set View Mode
+ * @summary Set view mode
  */
 export const setViewMode = (
   communityId: number,
@@ -1168,7 +1168,7 @@ export const setViewMode = (
 export const getSetViewModeMutationKey = () => ["setViewMode"] as const;
 
 export const getSetViewModeMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1205,7 +1205,7 @@ export const getSetViewModeMutationOptions = <
 
 export type SetViewModeMutationResult = NonNullable<Awaited<ReturnType<typeof setViewMode>>>;
 export type SetViewModeMutationBody = BodyType<DashboardViewModeRequest>;
-export type SetViewModeMutationError = ErrorType<HTTPValidationError>;
+export type SetViewModeMutationError = ErrorType<Problem>;
 export type SetViewModeMutationVariables = {
   communityId: number;
   dashboardId: number;
@@ -1213,9 +1213,9 @@ export type SetViewModeMutationVariables = {
 };
 
 /**
- * @summary Set View Mode
+ * @summary Set view mode
  */
-export const useSetViewMode = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetViewMode = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setViewMode>>,
@@ -1244,7 +1244,7 @@ export const useSetViewMode = <TError = ErrorType<HTTPValidationError>, TContext
  *
  * This shares the canvas, not its data: each widget still resolves against
  * the viewer's own access to the sources it binds.
- * @summary Set Dashboard Grants
+ * @summary Set dashboard grants
  */
 export const setDashboardGrants = (
   communityId: number,
@@ -1270,7 +1270,7 @@ export const setDashboardGrants = (
 export const getSetDashboardGrantsMutationKey = () => ["setDashboardGrants"] as const;
 
 export const getSetDashboardGrantsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1309,7 +1309,7 @@ export type SetDashboardGrantsMutationResult = NonNullable<
   Awaited<ReturnType<typeof setDashboardGrants>>
 >;
 export type SetDashboardGrantsMutationBody = BodyType<ResourceGrantSchema[]>;
-export type SetDashboardGrantsMutationError = ErrorType<HTTPValidationError>;
+export type SetDashboardGrantsMutationError = ErrorType<Problem>;
 export type SetDashboardGrantsMutationVariables = {
   communityId: number;
   dashboardId: number;
@@ -1318,9 +1318,9 @@ export type SetDashboardGrantsMutationVariables = {
 };
 
 /**
- * @summary Set Dashboard Grants
+ * @summary Set dashboard grants
  */
-export const useSetDashboardGrants = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetDashboardGrants = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setDashboardGrants>>,
@@ -1341,7 +1341,7 @@ export const useSetDashboardGrants = <TError = ErrorType<HTTPValidationError>, T
 };
 /**
  * Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.
- * @summary Duplicate Dashboard
+ * @summary Duplicate dashboard
  */
 export const duplicateDashboard = (
   communityId: number,
@@ -1365,7 +1365,7 @@ export const duplicateDashboard = (
 export const getDuplicateDashboardMutationKey = () => ["duplicateDashboard"] as const;
 
 export const getDuplicateDashboardMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1404,7 +1404,7 @@ export type DuplicateDashboardMutationResult = NonNullable<
   Awaited<ReturnType<typeof duplicateDashboard>>
 >;
 export type DuplicateDashboardMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicateDashboardMutationError = ErrorType<HTTPValidationError>;
+export type DuplicateDashboardMutationError = ErrorType<Problem>;
 export type DuplicateDashboardMutationVariables = {
   communityId: number;
   dashboardId: number;
@@ -1412,9 +1412,9 @@ export type DuplicateDashboardMutationVariables = {
 };
 
 /**
- * @summary Duplicate Dashboard
+ * @summary Duplicate dashboard
  */
-export const useDuplicateDashboard = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicateDashboard = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicateDashboard>>,

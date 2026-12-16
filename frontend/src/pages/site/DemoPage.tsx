@@ -1,5 +1,4 @@
 import { useNavigate } from "@tanstack/react-router";
-import { isAxiosError } from "axios";
 import { Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +12,7 @@ import { useAppConfig } from "@/hooks/useAppConfig";
 import { useAuth } from "@/hooks/useAuth";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useDemoCopy } from "@/hooks/useDemoCopy";
-import { getErrorMessage } from "@/lib/errorMessage";
+import { getErrorCode, getErrorMessage } from "@/lib/errorMessage";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card";
 import { Field } from "@/ui/field";
@@ -27,9 +26,6 @@ type Refusal = { busy: true } | { busy: false; message: string };
  *  waited for before saying so. */
 const READY_POLL_MS = 2_000;
 const READY_TIMEOUT_MS = 120_000;
-
-const detailOf = (error: unknown): unknown =>
-  isAxiosError<{ detail?: unknown }>(error) ? error.response?.data?.detail : undefined;
 
 /**
  * Where a demo link lands: `/demo#<token>`. The token is read from the
@@ -119,12 +115,12 @@ export const DemoPage = () => {
       await applySignIn(opened);
       setLanding(opened.community_id);
     } catch (error) {
-      const detail = detailOf(error);
-      if (detail === "DEMO_LINK_NOT_FOUND") {
+      const code = getErrorCode(error);
+      if (code === "DEMO_LINK_NOT_FOUND") {
         setDeadLink(true);
       } else {
         setRefusal(
-          detail === "DEMO_BUSY"
+          code === "DEMO_BUSY"
             ? { busy: true }
             : { busy: false, message: getErrorMessage(error, "auth:demo.failed") }
         );

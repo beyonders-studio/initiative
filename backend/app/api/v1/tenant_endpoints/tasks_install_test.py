@@ -218,7 +218,7 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
             guild_url(gid, "/tasks/"), headers=headers, params=_assigned_to(named)
         )
         assert refused.status_code == 422, (named, refused.text)
-        assert refused.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+        assert refused.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
 
     # Grouped by a person, each group is keyed by what the install calls them,
     # in the groups and in each task's alike.
@@ -288,7 +288,7 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
         headers, [{"field": "created_by", "op": "eq", "value": installed.seat.user.id}]
     )
     assert by_row_id.status_code == 422, by_row_id.text
-    assert by_row_id.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+    assert by_row_id.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
 
     # Inside a linked condition, the far kind's people are named by reference
     # too; reading links takes the relationships scope. ``project`` is the last
@@ -319,7 +319,7 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
     assert [p["name"] for p in linked.json()["items"]] == ["First"]
     refused = await ending(linking, linked_to_tasks_of(installed.seat.user.id))
     assert refused.status_code == 422, refused.text
-    assert refused.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+    assert refused.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
 
 
 # ---------------------------------------------------------------------------
@@ -384,7 +384,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
     for attempt in attempts:
         response = await attempt()
         assert response.status_code == 403, response.text
-        assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+        assert response.json()["code"] == PluginMessages.SCOPE_REQUIRED
     # With the scope, a task in a project it only reads is still not its to
     # change.
     response = await client.patch(

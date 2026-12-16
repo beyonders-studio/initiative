@@ -7,6 +7,7 @@ import {
   type FactorChallengeDetail,
 } from "@/api/client";
 import { useCommunityLoginProviders } from "@/hooks/useCommunityAuthPolicy";
+import { getErrorCode } from "@/lib/errorMessage";
 import { providerSignInHref } from "@/lib/returnPath";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Button } from "@/ui/button";
@@ -42,14 +43,10 @@ const FACTOR_COPY = {
  * name for, leaves the refusal its own line to stand on.
  */
 export const readUnmet = (err: unknown, provider?: EligibleProvider): Unmet | null => {
-  const response = (
-    err as {
-      response?: { data?: { detail?: string }; headers?: Record<string, unknown> };
-    }
-  ).response;
-  if (response?.data?.detail !== "AUTH_RULE_SELF_UNSATISFIED") return null;
+  if (getErrorCode(err) !== "AUTH_RULE_SELF_UNSATISFIED") return null;
+  const { headers } = (err as { response: { headers?: Record<string, unknown> } }).response;
   // Axios lower-cases header keys.
-  const method = response.headers?.["x-auth-policy-unmet"];
+  const method = headers?.["x-auth-policy-unmet"];
   if (method === "totp" || method === "passkey") return { kind: method };
   if ((method === "provider" || method === "sso") && provider) {
     return { kind: "provider", slug: provider.slug, name: provider.display_name };

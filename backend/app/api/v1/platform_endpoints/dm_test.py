@@ -69,7 +69,7 @@ async def test_settings_switch_communities_and_ask_an_age_only_where_checked(
         headers=a.headers,
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"] == "DM_NOT_A_MEMBER"
+    assert refused.json()["code"] == "DM_NOT_A_MEMBER"
 
     a.user.age_confirmed_at = None
     session.add(a.user)
@@ -78,7 +78,7 @@ async def test_settings_switch_communities_and_ask_an_age_only_where_checked(
         "/api/v1/me/dm-settings", json={"dm_policy": "community"}, headers=a.headers
     )
     assert response.status_code == 422
-    assert response.json()["detail"] == "DM_AGE_CONFIRMATION_REQUIRED"
+    assert response.json()["code"] == "DM_AGE_CONFIRMATION_REQUIRED"
     read = await client.get("/api/v1/me/dm-settings", headers=a.headers)
     assert read.json()["age_answer_required"] is True
     response = await client.patch(
@@ -144,7 +144,7 @@ async def test_the_ignore_list_is_ones_own_and_never_answers_the_other_direction
         headers=a.headers,
     )
     assert missing.status_code == 404
-    assert missing.json()["detail"] == "DM_USER_NOT_FOUND"
+    assert missing.json()["code"] == "DM_USER_NOT_FOUND"
 
     for refused in (
         await client.post(
@@ -153,7 +153,7 @@ async def test_the_ignore_list_is_ones_own_and_never_answers_the_other_direction
         await client.put(f"/api/v1/me/ignored/{a.user.id}", headers=a.headers),
     ):
         assert refused.status_code == 422
-        assert refused.json()["detail"] == "DM_CANNOT_IGNORE_SELF"
+        assert refused.json()["code"] == "DM_CANNOT_IGNORE_SELF"
 
 
 # -------------------------------------------------------------- permission ---

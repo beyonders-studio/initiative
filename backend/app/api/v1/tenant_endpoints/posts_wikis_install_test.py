@@ -166,7 +166,7 @@ async def test_the_read_scopes_read_what_is_open_to_its_initiative(
                 method, guild_url(guild_id, path), headers=headers, json=payload
             )
             assert response.status_code == 403, (method, path, response.text)
-            assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+            assert response.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     # Reactions, read markers and ballots are people's own rows, so a post an
     # installed plug-in reads carries the empty form of each.
@@ -202,7 +202,7 @@ async def test_the_read_scopes_read_what_is_open_to_its_initiative(
     assert_names_nobody(listed.text, [seat.user.id, guild_id])
     refused = await client.get(path, headers=post_headers)
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     read_wiki = await create_wiki(session, installed.placed, seat.user)
     content = lexical_body("Over to ", mentioning=seat.user.id, name="The Seat")
@@ -233,7 +233,7 @@ async def test_the_read_scopes_read_what_is_open_to_its_initiative(
     assert_names_nobody(read.text, [seat.user.id, guild_id])
     refused = await client.get(path, headers=post_headers)
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     pinned = await create_post(
         session,
@@ -306,7 +306,7 @@ async def test_the_write_scopes_make_rows_the_install_owns(
             },
         )
         assert shared.status_code == 403, shared.text
-        assert shared.json()["detail"] == PluginMessages.SHARING_NOT_AVAILABLE
+        assert shared.json()["code"] == PluginMessages.SHARING_NOT_AVAILABLE
 
         created = await client.post(
             guild_url(guild_id, f"/{tool.plural}/"), headers=headers, json=create
@@ -457,7 +457,7 @@ async def test_the_write_scopes_make_rows_the_install_owns(
         headers=install_headers(installed, ["wikis:read"]),
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     deleted = await client.delete(
         guild_url(guild_id, f"/collections/{collection_id}"), headers=headers
     )
@@ -468,7 +468,7 @@ async def test_the_write_scopes_make_rows_the_install_owns(
         params={"file_ids": [file_id]},
     )
     assert emptied.status_code == 409, emptied.text
-    assert emptied.json()["detail"] == CollectionMessages.LAST_FILE_STAYS
+    assert emptied.json()["code"] == CollectionMessages.LAST_FILE_STAYS
     archived = await client.post(
         guild_url(guild_id, f"/archive/collection/{collection_id}"), headers=headers
     )

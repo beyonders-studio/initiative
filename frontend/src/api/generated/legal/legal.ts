@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HTTPValidationError, LegalIndexRead } from "../initiativeAPI.schemas";
+import type { LegalIndexRead, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -40,7 +40,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary Read Legal Index
+ * @summary Read legal index
  */
 export const readLegalIndex = (
   options?: SecondParameter<typeof apiMutator>,
@@ -55,7 +55,7 @@ export const getReadLegalIndexQueryKey = () => {
 
 export const getReadLegalIndexQueryOptions = <
   TData = Awaited<ReturnType<typeof readLegalIndex>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLegalIndex>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -75,11 +75,11 @@ export const getReadLegalIndexQueryOptions = <
 };
 
 export type ReadLegalIndexQueryResult = NonNullable<Awaited<ReturnType<typeof readLegalIndex>>>;
-export type ReadLegalIndexQueryError = ErrorType<unknown>;
+export type ReadLegalIndexQueryError = ErrorType<Problem>;
 
 export function useReadLegalIndex<
   TData = Awaited<ReturnType<typeof readLegalIndex>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLegalIndex>>, TError, TData>> &
@@ -97,7 +97,7 @@ export function useReadLegalIndex<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadLegalIndex<
   TData = Awaited<ReturnType<typeof readLegalIndex>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLegalIndex>>, TError, TData>> &
@@ -115,7 +115,7 @@ export function useReadLegalIndex<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadLegalIndex<
   TData = Awaited<ReturnType<typeof readLegalIndex>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLegalIndex>>, TError, TData>>;
@@ -124,12 +124,12 @@ export function useReadLegalIndex<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Legal Index
+ * @summary Read legal index
  */
 
 export function useReadLegalIndex<
   TData = Awaited<ReturnType<typeof readLegalIndex>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readLegalIndex>>, TError, TData>>;
@@ -147,7 +147,7 @@ export function useReadLegalIndex<
 }
 
 /**
- * @summary Read Legal Document
+ * @summary Read legal document
  */
 export const readLegalDocument = (
   slug: string,
@@ -163,7 +163,7 @@ export const getReadLegalDocumentQueryKey = (slug: string) => {
 
 export const getReadLegalDocumentQueryOptions = <
   TData = Awaited<ReturnType<typeof readLegalDocument>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   slug: string,
   options?: {
@@ -191,11 +191,11 @@ export const getReadLegalDocumentQueryOptions = <
 export type ReadLegalDocumentQueryResult = NonNullable<
   Awaited<ReturnType<typeof readLegalDocument>>
 >;
-export type ReadLegalDocumentQueryError = ErrorType<HTTPValidationError>;
+export type ReadLegalDocumentQueryError = ErrorType<Problem>;
 
 export function useReadLegalDocument<
   TData = Awaited<ReturnType<typeof readLegalDocument>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   slug: string,
   options: {
@@ -214,7 +214,7 @@ export function useReadLegalDocument<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadLegalDocument<
   TData = Awaited<ReturnType<typeof readLegalDocument>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   slug: string,
   options?: {
@@ -233,7 +233,7 @@ export function useReadLegalDocument<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadLegalDocument<
   TData = Awaited<ReturnType<typeof readLegalDocument>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   slug: string,
   options?: {
@@ -243,12 +243,12 @@ export function useReadLegalDocument<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Legal Document
+ * @summary Read legal document
  */
 
 export function useReadLegalDocument<
   TData = Awaited<ReturnType<typeof readLegalDocument>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   slug: string,
   options?: {

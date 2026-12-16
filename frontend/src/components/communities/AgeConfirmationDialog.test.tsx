@@ -112,7 +112,7 @@ describe("AgeConfirmationDialog", () => {
   it("surfaces the server's answer when somebody is too young", async () => {
     confirmMyAge.mockRejectedValue({
       isAxiosError: true,
-      response: { status: 422, data: { detail: "USER_AGE_BELOW_MINIMUM" } },
+      response: { status: 422, data: { code: "USER_AGE_BELOW_MINIMUM" } },
     });
     renderDialog();
 

@@ -132,13 +132,13 @@ async def test_the_install_dialogs_answers_land_with_the_install_or_nothing_does
     ):
         response = await _install(client, a, **answer)
         assert response.status_code == 422, (answer, response.text)
-        assert response.json()["detail"] == code
+        assert response.json()["code"] == code
     assert await _installs(session, a.guild.id) == []
 
     admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
     response = await _install(client, admin, granted_scopes=["projects:read"])
     assert response.status_code == 403
-    assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+    assert response.json()["code"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
 
     response = await _install(client, a)
     assert response.status_code == 201, response.text
@@ -336,7 +336,7 @@ async def test_the_seat_is_asked_when_the_plugin_it_uses_arrives(
         json={"listing_uid": caller_uid, "granted_scopes": ["plugins:tests.gitco"]},
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"] == GuildPluginMessages.SCOPE_TARGET_NOT_INSTALLED
+    assert refused.json()["code"] == GuildPluginMessages.SCOPE_TARGET_NOT_INSTALLED
     installed = await client.post(
         a.g("/plugins/"),
         headers=a.headers,
@@ -476,7 +476,7 @@ async def test_an_upgrade_asking_for_more_applies_only_with_the_seats_consent(
 
     response = await client.post(upgrade, headers=a.headers)
     assert response.status_code == 409, response.text
-    assert response.json()["detail"] == {
+    assert response.json()["code"] == {
         "code": GuildPluginMessages.UPGRADE_NEEDS_CONSENT,
         "version": "1.1.0",
         "added_scopes": ["tags:read"],
@@ -496,16 +496,14 @@ async def test_an_upgrade_asking_for_more_applies_only_with_the_seats_consent(
         upgrade, headers=a.headers, json={"version": "1.0.5", "add_scopes": []}
     )
     assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == (
-        GuildPluginMessages.UPGRADE_VERSION_MOVED
-    )
+    assert response.json()["code"] == (GuildPluginMessages.UPGRADE_VERSION_MOVED)
     response = await client.post(
         upgrade,
         headers=a.headers,
         json={"version": "1.1.0", "add_scopes": ["projects:write"]},
     )
     assert response.status_code == 422, response.text
-    assert response.json()["detail"] == GuildPluginMessages.SCOPE_ABOVE_CEILING
+    assert response.json()["code"] == GuildPluginMessages.SCOPE_ABOVE_CEILING
 
     response = await client.post(
         upgrade,
@@ -534,4 +532,4 @@ async def test_an_upgrade_asking_for_more_applies_only_with_the_seats_consent(
     assert plugin.declined_version == "1.1.0"
     moved = await client.post(decline, headers=b.headers, json={"version": "1.0.9"})
     assert moved.status_code == 409
-    assert moved.json()["detail"] == GuildPluginMessages.UPGRADE_VERSION_MOVED
+    assert moved.json()["code"] == GuildPluginMessages.UPGRADE_VERSION_MOVED

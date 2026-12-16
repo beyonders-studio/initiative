@@ -36,9 +36,9 @@ import type {
   FormUpdate,
   FormVersionList,
   FormVersionRead,
-  HTTPValidationError,
   ListFormResponsesParams,
   ListFormsParams,
+  Problem,
   ResourceGrantSchema,
   SetFormGrantsParams,
   SummarizeFormParams,
@@ -70,7 +70,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * ``scope=community`` narrows to the community's own forms, the ones the
  * community forms plug-in holds, belonging to no initiative.
- * @summary List Forms
+ * @summary List forms
  */
 export const listForms = (
   communityId: number,
@@ -90,7 +90,7 @@ export const getListFormsQueryKey = (communityId: number, params?: ListFormsPara
 
 export const getListFormsQueryOptions = <
   TData = Awaited<ReturnType<typeof listForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListFormsParams,
@@ -117,11 +117,11 @@ export const getListFormsQueryOptions = <
 };
 
 export type ListFormsQueryResult = NonNullable<Awaited<ReturnType<typeof listForms>>>;
-export type ListFormsQueryError = ErrorType<HTTPValidationError>;
+export type ListFormsQueryError = ErrorType<Problem>;
 
 export function useListForms<
   TData = Awaited<ReturnType<typeof listForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListFormsParams,
@@ -141,7 +141,7 @@ export function useListForms<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListForms<
   TData = Awaited<ReturnType<typeof listForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListFormsParams,
@@ -161,7 +161,7 @@ export function useListForms<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListForms<
   TData = Awaited<ReturnType<typeof listForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListFormsParams,
@@ -172,12 +172,12 @@ export function useListForms<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Forms
+ * @summary List forms
  */
 
 export function useListForms<
   TData = Awaited<ReturnType<typeof listForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListFormsParams,
@@ -204,7 +204,7 @@ export function useListForms<
  * ``initiative_id`` omitted it is one of the community's forms: it needs the
  * ``community_forms`` surface and the community forms plug-in, whose install
  * owns it.
- * @summary Create Form
+ * @summary Create form
  */
 export const createForm = (
   communityId: number,
@@ -227,7 +227,7 @@ export const createForm = (
 export const getCreateFormMutationKey = () => ["createForm"] as const;
 
 export const getCreateFormMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -264,13 +264,13 @@ export const getCreateFormMutationOptions = <
 
 export type CreateFormMutationResult = NonNullable<Awaited<ReturnType<typeof createForm>>>;
 export type CreateFormMutationBody = BodyType<FormCreate>;
-export type CreateFormMutationError = ErrorType<HTTPValidationError>;
+export type CreateFormMutationError = ErrorType<Problem>;
 export type CreateFormMutationVariables = { communityId: number; data: BodyType<FormCreate> };
 
 /**
- * @summary Create Form
+ * @summary Create form
  */
-export const useCreateForm = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateForm = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createForm>>,
@@ -290,7 +290,7 @@ export const useCreateForm = <TError = ErrorType<HTTPValidationError>, TContext 
   return useMutation(getCreateFormMutationOptions(options), queryClient);
 };
 /**
- * @summary Read Form
+ * @summary Read form
  */
 export const readForm = (
   communityId: number,
@@ -310,7 +310,7 @@ export const getReadFormQueryKey = (communityId: number, formId: number) => {
 
 export const getReadFormQueryOptions = <
   TData = Awaited<ReturnType<typeof readForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -338,11 +338,11 @@ export const getReadFormQueryOptions = <
 };
 
 export type ReadFormQueryResult = NonNullable<Awaited<ReturnType<typeof readForm>>>;
-export type ReadFormQueryError = ErrorType<HTTPValidationError>;
+export type ReadFormQueryError = ErrorType<Problem>;
 
 export function useReadForm<
   TData = Awaited<ReturnType<typeof readForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -362,7 +362,7 @@ export function useReadForm<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadForm<
   TData = Awaited<ReturnType<typeof readForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -382,7 +382,7 @@ export function useReadForm<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadForm<
   TData = Awaited<ReturnType<typeof readForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -393,12 +393,12 @@ export function useReadForm<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Form
+ * @summary Read form
  */
 
 export function useReadForm<
   TData = Awaited<ReturnType<typeof readForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -419,7 +419,7 @@ export function useReadForm<
 
 /**
  * Change a form's name, introduction or how it takes its answers.
- * @summary Update Form
+ * @summary Update form
  */
 export const updateForm = (
   communityId: number,
@@ -443,7 +443,7 @@ export const updateForm = (
 export const getUpdateFormMutationKey = () => ["updateForm"] as const;
 
 export const getUpdateFormMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -480,7 +480,7 @@ export const getUpdateFormMutationOptions = <
 
 export type UpdateFormMutationResult = NonNullable<Awaited<ReturnType<typeof updateForm>>>;
 export type UpdateFormMutationBody = BodyType<FormUpdate>;
-export type UpdateFormMutationError = ErrorType<HTTPValidationError>;
+export type UpdateFormMutationError = ErrorType<Problem>;
 export type UpdateFormMutationVariables = {
   communityId: number;
   formId: number;
@@ -488,9 +488,9 @@ export type UpdateFormMutationVariables = {
 };
 
 /**
- * @summary Update Form
+ * @summary Update form
  */
-export const useUpdateForm = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateForm = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateForm>>,
@@ -513,7 +513,7 @@ export const useUpdateForm = <TError = ErrorType<HTTPValidationError>, TContext 
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
  * Requires the delete right on it: its owner, or a guild admin.
- * @summary Delete Form
+ * @summary Delete form
  */
 export const deleteForm = (
   communityId: number,
@@ -530,7 +530,7 @@ export const deleteForm = (
 export const getDeleteFormMutationKey = () => ["deleteForm"] as const;
 
 export const getDeleteFormMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -567,13 +567,13 @@ export const getDeleteFormMutationOptions = <
 
 export type DeleteFormMutationResult = NonNullable<Awaited<ReturnType<typeof deleteForm>>>;
 
-export type DeleteFormMutationError = ErrorType<HTTPValidationError>;
+export type DeleteFormMutationError = ErrorType<Problem>;
 export type DeleteFormMutationVariables = { communityId: number; formId: number };
 
 /**
- * @summary Delete Form
+ * @summary Delete form
  */
-export const useDeleteForm = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteForm = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteForm>>,
@@ -595,7 +595,7 @@ export const useDeleteForm = <TError = ErrorType<HTTPValidationError>, TContext 
 /**
  * Every published version, newest first, with who published it and
  * when; the draft above them for whoever may write the form.
- * @summary List Form Versions
+ * @summary List form versions
  */
 export const listFormVersions = (
   communityId: number,
@@ -615,7 +615,7 @@ export const getListFormVersionsQueryKey = (communityId: number, formId: number)
 
 export const getListFormVersionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listFormVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -643,11 +643,11 @@ export const getListFormVersionsQueryOptions = <
 };
 
 export type ListFormVersionsQueryResult = NonNullable<Awaited<ReturnType<typeof listFormVersions>>>;
-export type ListFormVersionsQueryError = ErrorType<HTTPValidationError>;
+export type ListFormVersionsQueryError = ErrorType<Problem>;
 
 export function useListFormVersions<
   TData = Awaited<ReturnType<typeof listFormVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -667,7 +667,7 @@ export function useListFormVersions<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFormVersions<
   TData = Awaited<ReturnType<typeof listFormVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -687,7 +687,7 @@ export function useListFormVersions<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFormVersions<
   TData = Awaited<ReturnType<typeof listFormVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -698,12 +698,12 @@ export function useListFormVersions<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Form Versions
+ * @summary List form versions
  */
 
 export function useListFormVersions<
   TData = Awaited<ReturnType<typeof listFormVersions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -724,7 +724,7 @@ export function useListFormVersions<
 
 /**
  * One version's questions, as they were asked.
- * @summary Read Form Version
+ * @summary Read form version
  */
 export const readFormVersion = (
   communityId: number,
@@ -753,7 +753,7 @@ export const getReadFormVersionQueryKey = (
 
 export const getReadFormVersionQueryOptions = <
   TData = Awaited<ReturnType<typeof readFormVersion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -788,11 +788,11 @@ export const getReadFormVersionQueryOptions = <
 };
 
 export type ReadFormVersionQueryResult = NonNullable<Awaited<ReturnType<typeof readFormVersion>>>;
-export type ReadFormVersionQueryError = ErrorType<HTTPValidationError>;
+export type ReadFormVersionQueryError = ErrorType<Problem>;
 
 export function useReadFormVersion<
   TData = Awaited<ReturnType<typeof readFormVersion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -813,7 +813,7 @@ export function useReadFormVersion<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadFormVersion<
   TData = Awaited<ReturnType<typeof readFormVersion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -834,7 +834,7 @@ export function useReadFormVersion<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadFormVersion<
   TData = Awaited<ReturnType<typeof readFormVersion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -846,12 +846,12 @@ export function useReadFormVersion<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Form Version
+ * @summary Read form version
  */
 
 export function useReadFormVersion<
   TData = Awaited<ReturnType<typeof readFormVersion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -874,7 +874,7 @@ export function useReadFormVersion<
 /**
  * Start the draft from a published version, in place of any draft the
  * form has: "Edit from this version".
- * @summary Start Form Draft
+ * @summary Start form draft
  */
 export const startFormDraft = (
   communityId: number,
@@ -898,7 +898,7 @@ export const startFormDraft = (
 export const getStartFormDraftMutationKey = () => ["startFormDraft"] as const;
 
 export const getStartFormDraftMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -935,7 +935,7 @@ export const getStartFormDraftMutationOptions = <
 
 export type StartFormDraftMutationResult = NonNullable<Awaited<ReturnType<typeof startFormDraft>>>;
 export type StartFormDraftMutationBody = BodyType<FormDraftStart>;
-export type StartFormDraftMutationError = ErrorType<HTTPValidationError>;
+export type StartFormDraftMutationError = ErrorType<Problem>;
 export type StartFormDraftMutationVariables = {
   communityId: number;
   formId: number;
@@ -943,9 +943,9 @@ export type StartFormDraftMutationVariables = {
 };
 
 /**
- * @summary Start Form Draft
+ * @summary Start form draft
  */
-export const useStartFormDraft = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useStartFormDraft = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof startFormDraft>>,
@@ -967,7 +967,7 @@ export const useStartFormDraft = <TError = ErrorType<HTTPValidationError>, TCont
 /**
  * Save the draft whole, as the builder holds it. The first edit after a
  * publish starts the draft from the current version.
- * @summary Save Form Draft
+ * @summary Save form draft
  */
 export const saveFormDraft = (
   communityId: number,
@@ -991,7 +991,7 @@ export const saveFormDraft = (
 export const getSaveFormDraftMutationKey = () => ["saveFormDraft"] as const;
 
 export const getSaveFormDraftMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1028,7 +1028,7 @@ export const getSaveFormDraftMutationOptions = <
 
 export type SaveFormDraftMutationResult = NonNullable<Awaited<ReturnType<typeof saveFormDraft>>>;
 export type SaveFormDraftMutationBody = BodyType<FormDraftUpdate>;
-export type SaveFormDraftMutationError = ErrorType<HTTPValidationError>;
+export type SaveFormDraftMutationError = ErrorType<Problem>;
 export type SaveFormDraftMutationVariables = {
   communityId: number;
   formId: number;
@@ -1036,9 +1036,9 @@ export type SaveFormDraftMutationVariables = {
 };
 
 /**
- * @summary Save Form Draft
+ * @summary Save form draft
  */
-export const useSaveFormDraft = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSaveFormDraft = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof saveFormDraft>>,
@@ -1059,7 +1059,7 @@ export const useSaveFormDraft = <TError = ErrorType<HTTPValidationError>, TConte
 };
 /**
  * Throw the draft away; the current version is untouched.
- * @summary Discard Form Draft
+ * @summary Discard form draft
  */
 export const discardFormDraft = (
   communityId: number,
@@ -1076,7 +1076,7 @@ export const discardFormDraft = (
 export const getDiscardFormDraftMutationKey = () => ["discardFormDraft"] as const;
 
 export const getDiscardFormDraftMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1115,13 +1115,13 @@ export type DiscardFormDraftMutationResult = NonNullable<
   Awaited<ReturnType<typeof discardFormDraft>>
 >;
 
-export type DiscardFormDraftMutationError = ErrorType<HTTPValidationError>;
+export type DiscardFormDraftMutationError = ErrorType<Problem>;
 export type DiscardFormDraftMutationVariables = { communityId: number; formId: number };
 
 /**
- * @summary Discard Form Draft
+ * @summary Discard form draft
  */
-export const useDiscardFormDraft = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDiscardFormDraft = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof discardFormDraft>>,
@@ -1143,7 +1143,7 @@ export const useDiscardFormDraft = <TError = ErrorType<HTTPValidationError>, TCo
 /**
  * Number the draft and make it the version people fill in. With
  * ``ask_again``, responses to earlier versions stop counting.
- * @summary Publish Form
+ * @summary Publish form
  */
 export const publishForm = (
   communityId: number,
@@ -1167,7 +1167,7 @@ export const publishForm = (
 export const getPublishFormMutationKey = () => ["publishForm"] as const;
 
 export const getPublishFormMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1204,7 +1204,7 @@ export const getPublishFormMutationOptions = <
 
 export type PublishFormMutationResult = NonNullable<Awaited<ReturnType<typeof publishForm>>>;
 export type PublishFormMutationBody = BodyType<FormPublish>;
-export type PublishFormMutationError = ErrorType<HTTPValidationError>;
+export type PublishFormMutationError = ErrorType<Problem>;
 export type PublishFormMutationVariables = {
   communityId: number;
   formId: number;
@@ -1212,9 +1212,9 @@ export type PublishFormMutationVariables = {
 };
 
 /**
- * @summary Publish Form
+ * @summary Publish form
  */
-export const usePublishForm = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const usePublishForm = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof publishForm>>,
@@ -1239,7 +1239,7 @@ export const usePublishForm = <TError = ErrorType<HTTPValidationError>, TContext
  * ``version_id`` narrows to one version's, ``mine`` to the reader's own,
  * and ``subject_kind`` with ``subject_id`` to those about one item (what
  * the item page's form part shows).
- * @summary List Form Responses
+ * @summary List form responses
  */
 export const listFormResponses = (
   communityId: number,
@@ -1267,7 +1267,7 @@ export const getListFormResponsesQueryKey = (
 
 export const getListFormResponsesQueryOptions = <
   TData = Awaited<ReturnType<typeof listFormResponses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1299,11 +1299,11 @@ export const getListFormResponsesQueryOptions = <
 export type ListFormResponsesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listFormResponses>>
 >;
-export type ListFormResponsesQueryError = ErrorType<HTTPValidationError>;
+export type ListFormResponsesQueryError = ErrorType<Problem>;
 
 export function useListFormResponses<
   TData = Awaited<ReturnType<typeof listFormResponses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1324,7 +1324,7 @@ export function useListFormResponses<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFormResponses<
   TData = Awaited<ReturnType<typeof listFormResponses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1345,7 +1345,7 @@ export function useListFormResponses<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFormResponses<
   TData = Awaited<ReturnType<typeof listFormResponses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1357,12 +1357,12 @@ export function useListFormResponses<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Form Responses
+ * @summary List form responses
  */
 
 export function useListFormResponses<
   TData = Awaited<ReturnType<typeof listFormResponses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1386,7 +1386,7 @@ export function useListFormResponses<
  * Answer the form's current version, as the person writing. A draft
  * saves whatever is filled in; ``submit`` is refused while a required
  * question is empty.
- * @summary Create Form Response
+ * @summary Create form response
  */
 export const createFormResponse = (
   communityId: number,
@@ -1410,7 +1410,7 @@ export const createFormResponse = (
 export const getCreateFormResponseMutationKey = () => ["createFormResponse"] as const;
 
 export const getCreateFormResponseMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1449,7 +1449,7 @@ export type CreateFormResponseMutationResult = NonNullable<
   Awaited<ReturnType<typeof createFormResponse>>
 >;
 export type CreateFormResponseMutationBody = BodyType<FormResponseWrite>;
-export type CreateFormResponseMutationError = ErrorType<HTTPValidationError>;
+export type CreateFormResponseMutationError = ErrorType<Problem>;
 export type CreateFormResponseMutationVariables = {
   communityId: number;
   formId: number;
@@ -1457,9 +1457,9 @@ export type CreateFormResponseMutationVariables = {
 };
 
 /**
- * @summary Create Form Response
+ * @summary Create form response
  */
-export const useCreateFormResponse = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateFormResponse = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createFormResponse>>,
@@ -1481,7 +1481,7 @@ export const useCreateFormResponse = <TError = ErrorType<HTTPValidationError>, T
 /**
  * How a version was answered across the submitted responses: the current
  * version unless ``version_id`` names another. Needs write on the form.
- * @summary Summarize Form
+ * @summary Summarize form
  */
 export const summarizeForm = (
   communityId: number,
@@ -1506,7 +1506,7 @@ export const getSummarizeFormQueryKey = (
 
 export const getSummarizeFormQueryOptions = <
   TData = Awaited<ReturnType<typeof summarizeForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1535,11 +1535,11 @@ export const getSummarizeFormQueryOptions = <
 };
 
 export type SummarizeFormQueryResult = NonNullable<Awaited<ReturnType<typeof summarizeForm>>>;
-export type SummarizeFormQueryError = ErrorType<HTTPValidationError>;
+export type SummarizeFormQueryError = ErrorType<Problem>;
 
 export function useSummarizeForm<
   TData = Awaited<ReturnType<typeof summarizeForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1560,7 +1560,7 @@ export function useSummarizeForm<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSummarizeForm<
   TData = Awaited<ReturnType<typeof summarizeForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1581,7 +1581,7 @@ export function useSummarizeForm<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSummarizeForm<
   TData = Awaited<ReturnType<typeof summarizeForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1593,12 +1593,12 @@ export function useSummarizeForm<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Summarize Form
+ * @summary Summarize form
  */
 
 export function useSummarizeForm<
   TData = Awaited<ReturnType<typeof summarizeForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   formId: number,
@@ -1621,7 +1621,7 @@ export function useSummarizeForm<
 /**
  * The community's entry form, and what the reader owes it: a newcomer
  * sees it before anything else until they answer.
- * @summary Read Entry Form
+ * @summary Read entry form
  */
 export const readEntryForm = (
   communityId: number,
@@ -1640,7 +1640,7 @@ export const getReadEntryFormQueryKey = (communityId: number) => {
 
 export const getReadEntryFormQueryOptions = <
   TData = Awaited<ReturnType<typeof readEntryForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1666,11 +1666,11 @@ export const getReadEntryFormQueryOptions = <
 };
 
 export type ReadEntryFormQueryResult = NonNullable<Awaited<ReturnType<typeof readEntryForm>>>;
-export type ReadEntryFormQueryError = ErrorType<HTTPValidationError>;
+export type ReadEntryFormQueryError = ErrorType<Problem>;
 
 export function useReadEntryForm<
   TData = Awaited<ReturnType<typeof readEntryForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -1689,7 +1689,7 @@ export function useReadEntryForm<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadEntryForm<
   TData = Awaited<ReturnType<typeof readEntryForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1708,7 +1708,7 @@ export function useReadEntryForm<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadEntryForm<
   TData = Awaited<ReturnType<typeof readEntryForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1718,12 +1718,12 @@ export function useReadEntryForm<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Entry Form
+ * @summary Read entry form
  */
 
 export function useReadEntryForm<
   TData = Awaited<ReturnType<typeof readEntryForm>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1744,7 +1744,7 @@ export function useReadEntryForm<
 /**
  * Set the community's entry form, or clear it, and the hours a newcomer
  * has to answer it. Only people who join after a form is set are asked.
- * @summary Set Entry Form
+ * @summary Set entry form
  */
 export const setEntryForm = (
   communityId: number,
@@ -1767,7 +1767,7 @@ export const setEntryForm = (
 export const getSetEntryFormMutationKey = () => ["setEntryForm"] as const;
 
 export const getSetEntryFormMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1804,16 +1804,16 @@ export const getSetEntryFormMutationOptions = <
 
 export type SetEntryFormMutationResult = NonNullable<Awaited<ReturnType<typeof setEntryForm>>>;
 export type SetEntryFormMutationBody = BodyType<EntryFormUpdate>;
-export type SetEntryFormMutationError = ErrorType<HTTPValidationError>;
+export type SetEntryFormMutationError = ErrorType<Problem>;
 export type SetEntryFormMutationVariables = {
   communityId: number;
   data: BodyType<EntryFormUpdate>;
 };
 
 /**
- * @summary Set Entry Form
+ * @summary Set entry form
  */
-export const useSetEntryForm = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetEntryForm = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setEntryForm>>,
@@ -1835,7 +1835,7 @@ export const useSetEntryForm = <TError = ErrorType<HTTPValidationError>, TContex
 /**
  * One response by its own id, which is all a link to it, a mention or a
  * stored notification names.
- * @summary Read Form Response
+ * @summary Read form response
  */
 export const readFormResponse = (
   communityId: number,
@@ -1855,7 +1855,7 @@ export const getReadFormResponseQueryKey = (communityId: number, responseId: num
 
 export const getReadFormResponseQueryOptions = <
   TData = Awaited<ReturnType<typeof readFormResponse>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   responseId: number,
@@ -1886,11 +1886,11 @@ export const getReadFormResponseQueryOptions = <
 };
 
 export type ReadFormResponseQueryResult = NonNullable<Awaited<ReturnType<typeof readFormResponse>>>;
-export type ReadFormResponseQueryError = ErrorType<HTTPValidationError>;
+export type ReadFormResponseQueryError = ErrorType<Problem>;
 
 export function useReadFormResponse<
   TData = Awaited<ReturnType<typeof readFormResponse>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   responseId: number,
@@ -1910,7 +1910,7 @@ export function useReadFormResponse<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadFormResponse<
   TData = Awaited<ReturnType<typeof readFormResponse>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   responseId: number,
@@ -1930,7 +1930,7 @@ export function useReadFormResponse<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadFormResponse<
   TData = Awaited<ReturnType<typeof readFormResponse>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   responseId: number,
@@ -1941,12 +1941,12 @@ export function useReadFormResponse<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Form Response
+ * @summary Read form response
  */
 
 export function useReadFormResponse<
   TData = Awaited<ReturnType<typeof readFormResponse>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   responseId: number,
@@ -1973,7 +1973,7 @@ export function useReadFormResponse<
  * or once a writer sends it back. What it is about never changes.
  *
  * ``tag_ids`` alone is the form's writers' to send, on anyone's response.
- * @summary Update Form Response
+ * @summary Update form response
  */
 export const updateFormResponse = (
   communityId: number,
@@ -1997,7 +1997,7 @@ export const updateFormResponse = (
 export const getUpdateFormResponseMutationKey = () => ["updateFormResponse"] as const;
 
 export const getUpdateFormResponseMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2036,7 +2036,7 @@ export type UpdateFormResponseMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateFormResponse>>
 >;
 export type UpdateFormResponseMutationBody = BodyType<FormResponseWrite>;
-export type UpdateFormResponseMutationError = ErrorType<HTTPValidationError>;
+export type UpdateFormResponseMutationError = ErrorType<Problem>;
 export type UpdateFormResponseMutationVariables = {
   communityId: number;
   responseId: number;
@@ -2044,9 +2044,9 @@ export type UpdateFormResponseMutationVariables = {
 };
 
 /**
- * @summary Update Form Response
+ * @summary Update form response
  */
-export const useUpdateFormResponse = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateFormResponse = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateFormResponse>>,
@@ -2068,7 +2068,7 @@ export const useUpdateFormResponse = <TError = ErrorType<HTTPValidationError>, T
 /**
  * Send a submitted response back to its respondent as a draft, to
  * correct it. Needs write on the form.
- * @summary Reopen Form Response
+ * @summary Reopen form response
  */
 export const reopenFormResponse = (
   communityId: number,
@@ -2085,7 +2085,7 @@ export const reopenFormResponse = (
 export const getReopenFormResponseMutationKey = () => ["reopenFormResponse"] as const;
 
 export const getReopenFormResponseMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2124,13 +2124,13 @@ export type ReopenFormResponseMutationResult = NonNullable<
   Awaited<ReturnType<typeof reopenFormResponse>>
 >;
 
-export type ReopenFormResponseMutationError = ErrorType<HTTPValidationError>;
+export type ReopenFormResponseMutationError = ErrorType<Problem>;
 export type ReopenFormResponseMutationVariables = { communityId: number; responseId: number };
 
 /**
- * @summary Reopen Form Response
+ * @summary Reopen form response
  */
-export const useReopenFormResponse = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReopenFormResponse = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof reopenFormResponse>>,
@@ -2156,7 +2156,7 @@ export const useReopenFormResponse = <TError = ErrorType<HTTPValidationError>, T
  *
  * Anyone the new sharing no longer lets open the form is taken off
  * whatever in it names them.
- * @summary Set Form Grants
+ * @summary Set form grants
  */
 export const setFormGrants = (
   communityId: number,
@@ -2182,7 +2182,7 @@ export const setFormGrants = (
 export const getSetFormGrantsMutationKey = () => ["setFormGrants"] as const;
 
 export const getSetFormGrantsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2219,7 +2219,7 @@ export const getSetFormGrantsMutationOptions = <
 
 export type SetFormGrantsMutationResult = NonNullable<Awaited<ReturnType<typeof setFormGrants>>>;
 export type SetFormGrantsMutationBody = BodyType<ResourceGrantSchema[]>;
-export type SetFormGrantsMutationError = ErrorType<HTTPValidationError>;
+export type SetFormGrantsMutationError = ErrorType<Problem>;
 export type SetFormGrantsMutationVariables = {
   communityId: number;
   formId: number;
@@ -2228,9 +2228,9 @@ export type SetFormGrantsMutationVariables = {
 };
 
 /**
- * @summary Set Form Grants
+ * @summary Set form grants
  */
-export const useSetFormGrants = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetFormGrants = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setFormGrants>>,
@@ -2251,7 +2251,7 @@ export const useSetFormGrants = <TError = ErrorType<HTTPValidationError>, TConte
 };
 /**
  * Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.
- * @summary Duplicate Form
+ * @summary Duplicate form
  */
 export const duplicateForm = (
   communityId: number,
@@ -2275,7 +2275,7 @@ export const duplicateForm = (
 export const getDuplicateFormMutationKey = () => ["duplicateForm"] as const;
 
 export const getDuplicateFormMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2312,7 +2312,7 @@ export const getDuplicateFormMutationOptions = <
 
 export type DuplicateFormMutationResult = NonNullable<Awaited<ReturnType<typeof duplicateForm>>>;
 export type DuplicateFormMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicateFormMutationError = ErrorType<HTTPValidationError>;
+export type DuplicateFormMutationError = ErrorType<Problem>;
 export type DuplicateFormMutationVariables = {
   communityId: number;
   formId: number;
@@ -2320,9 +2320,9 @@ export type DuplicateFormMutationVariables = {
 };
 
 /**
- * @summary Duplicate Form
+ * @summary Duplicate form
  */
-export const useDuplicateForm = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicateForm = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicateForm>>,

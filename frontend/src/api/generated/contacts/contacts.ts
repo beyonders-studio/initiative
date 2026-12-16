@@ -25,8 +25,8 @@ import type {
   ContactListResponse,
   ContactRead,
   ContactUpdate,
-  HTTPValidationError,
   ListContactsParams,
+  Problem,
   ResourceGrantSchema,
   SetContactGrantsParams,
   ToolDuplicateRequest,
@@ -57,7 +57,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * ``scope=community`` narrows to the community's own contacts, the ones the
  * community contacts plug-in holds, belonging to no initiative.
- * @summary List Contacts
+ * @summary List contacts
  */
 export const listContacts = (
   communityId: number,
@@ -77,7 +77,7 @@ export const getListContactsQueryKey = (communityId: number, params?: ListContac
 
 export const getListContactsQueryOptions = <
   TData = Awaited<ReturnType<typeof listContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListContactsParams,
@@ -104,11 +104,11 @@ export const getListContactsQueryOptions = <
 };
 
 export type ListContactsQueryResult = NonNullable<Awaited<ReturnType<typeof listContacts>>>;
-export type ListContactsQueryError = ErrorType<HTTPValidationError>;
+export type ListContactsQueryError = ErrorType<Problem>;
 
 export function useListContacts<
   TData = Awaited<ReturnType<typeof listContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListContactsParams,
@@ -128,7 +128,7 @@ export function useListContacts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListContacts<
   TData = Awaited<ReturnType<typeof listContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListContactsParams,
@@ -148,7 +148,7 @@ export function useListContacts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListContacts<
   TData = Awaited<ReturnType<typeof listContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListContactsParams,
@@ -159,12 +159,12 @@ export function useListContacts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Contacts
+ * @summary List contacts
  */
 
 export function useListContacts<
   TData = Awaited<ReturnType<typeof listContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListContactsParams,
@@ -195,7 +195,7 @@ export function useListContacts<
  * narrowed to one initiative, as itself or for a member holding the
  * surface, and the database gives that one to the
  * community contacts plug-in's install as it goes in.
- * @summary Create Contact
+ * @summary Create contact
  */
 export const createContact = (
   communityId: number,
@@ -218,7 +218,7 @@ export const createContact = (
 export const getCreateContactMutationKey = () => ["createContact"] as const;
 
 export const getCreateContactMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -255,13 +255,13 @@ export const getCreateContactMutationOptions = <
 
 export type CreateContactMutationResult = NonNullable<Awaited<ReturnType<typeof createContact>>>;
 export type CreateContactMutationBody = BodyType<ContactCreate>;
-export type CreateContactMutationError = ErrorType<HTTPValidationError>;
+export type CreateContactMutationError = ErrorType<Problem>;
 export type CreateContactMutationVariables = { communityId: number; data: BodyType<ContactCreate> };
 
 /**
- * @summary Create Contact
+ * @summary Create contact
  */
-export const useCreateContact = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateContact = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createContact>>,
@@ -281,7 +281,7 @@ export const useCreateContact = <TError = ErrorType<HTTPValidationError>, TConte
   return useMutation(getCreateContactMutationOptions(options), queryClient);
 };
 /**
- * @summary Read Contact
+ * @summary Read contact
  */
 export const readContact = (
   communityId: number,
@@ -301,7 +301,7 @@ export const getReadContactQueryKey = (communityId: number, contactId: number) =
 
 export const getReadContactQueryOptions = <
   TData = Awaited<ReturnType<typeof readContact>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   contactId: number,
@@ -332,11 +332,11 @@ export const getReadContactQueryOptions = <
 };
 
 export type ReadContactQueryResult = NonNullable<Awaited<ReturnType<typeof readContact>>>;
-export type ReadContactQueryError = ErrorType<HTTPValidationError>;
+export type ReadContactQueryError = ErrorType<Problem>;
 
 export function useReadContact<
   TData = Awaited<ReturnType<typeof readContact>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   contactId: number,
@@ -356,7 +356,7 @@ export function useReadContact<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadContact<
   TData = Awaited<ReturnType<typeof readContact>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   contactId: number,
@@ -376,7 +376,7 @@ export function useReadContact<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadContact<
   TData = Awaited<ReturnType<typeof readContact>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   contactId: number,
@@ -387,12 +387,12 @@ export function useReadContact<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Contact
+ * @summary Read contact
  */
 
 export function useReadContact<
   TData = Awaited<ReturnType<typeof readContact>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   contactId: number,
@@ -413,7 +413,7 @@ export function useReadContact<
 
 /**
  * Change a contact. A list sent replaces the one there.
- * @summary Update Contact
+ * @summary Update contact
  */
 export const updateContact = (
   communityId: number,
@@ -437,7 +437,7 @@ export const updateContact = (
 export const getUpdateContactMutationKey = () => ["updateContact"] as const;
 
 export const getUpdateContactMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -474,7 +474,7 @@ export const getUpdateContactMutationOptions = <
 
 export type UpdateContactMutationResult = NonNullable<Awaited<ReturnType<typeof updateContact>>>;
 export type UpdateContactMutationBody = BodyType<ContactUpdate>;
-export type UpdateContactMutationError = ErrorType<HTTPValidationError>;
+export type UpdateContactMutationError = ErrorType<Problem>;
 export type UpdateContactMutationVariables = {
   communityId: number;
   contactId: number;
@@ -482,9 +482,9 @@ export type UpdateContactMutationVariables = {
 };
 
 /**
- * @summary Update Contact
+ * @summary Update contact
  */
-export const useUpdateContact = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateContact = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateContact>>,
@@ -507,7 +507,7 @@ export const useUpdateContact = <TError = ErrorType<HTTPValidationError>, TConte
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
  * Requires the delete right on it: its owner, or a guild admin.
- * @summary Delete Contact
+ * @summary Delete contact
  */
 export const deleteContact = (
   communityId: number,
@@ -524,7 +524,7 @@ export const deleteContact = (
 export const getDeleteContactMutationKey = () => ["deleteContact"] as const;
 
 export const getDeleteContactMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -561,13 +561,13 @@ export const getDeleteContactMutationOptions = <
 
 export type DeleteContactMutationResult = NonNullable<Awaited<ReturnType<typeof deleteContact>>>;
 
-export type DeleteContactMutationError = ErrorType<HTTPValidationError>;
+export type DeleteContactMutationError = ErrorType<Problem>;
 export type DeleteContactMutationVariables = { communityId: number; contactId: number };
 
 /**
- * @summary Delete Contact
+ * @summary Delete contact
  */
-export const useDeleteContact = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteContact = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteContact>>,
@@ -596,7 +596,7 @@ export const useDeleteContact = <TError = ErrorType<HTTPValidationError>, TConte
  * values are dropped, since their definitions are the initiative's, and the
  * files its comments show are kept for the community. Its links stay,
  * now running from the initiative's side to the community's.
- * @summary Move Contact
+ * @summary Move contact
  */
 export const moveContact = (
   communityId: number,
@@ -613,7 +613,7 @@ export const moveContact = (
 export const getMoveContactMutationKey = () => ["moveContact"] as const;
 
 export const getMoveContactMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -650,13 +650,13 @@ export const getMoveContactMutationOptions = <
 
 export type MoveContactMutationResult = NonNullable<Awaited<ReturnType<typeof moveContact>>>;
 
-export type MoveContactMutationError = ErrorType<HTTPValidationError>;
+export type MoveContactMutationError = ErrorType<Problem>;
 export type MoveContactMutationVariables = { communityId: number; contactId: number };
 
 /**
- * @summary Move Contact
+ * @summary Move contact
  */
-export const useMoveContact = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useMoveContact = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof moveContact>>,
@@ -682,7 +682,7 @@ export const useMoveContact = <TError = ErrorType<HTTPValidationError>, TContext
  *
  * Anyone the new sharing no longer lets open the contact is taken off
  * whatever in it names them.
- * @summary Set Contact Grants
+ * @summary Set contact grants
  */
 export const setContactGrants = (
   communityId: number,
@@ -708,7 +708,7 @@ export const setContactGrants = (
 export const getSetContactGrantsMutationKey = () => ["setContactGrants"] as const;
 
 export const getSetContactGrantsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -747,7 +747,7 @@ export type SetContactGrantsMutationResult = NonNullable<
   Awaited<ReturnType<typeof setContactGrants>>
 >;
 export type SetContactGrantsMutationBody = BodyType<ResourceGrantSchema[]>;
-export type SetContactGrantsMutationError = ErrorType<HTTPValidationError>;
+export type SetContactGrantsMutationError = ErrorType<Problem>;
 export type SetContactGrantsMutationVariables = {
   communityId: number;
   contactId: number;
@@ -756,9 +756,9 @@ export type SetContactGrantsMutationVariables = {
 };
 
 /**
- * @summary Set Contact Grants
+ * @summary Set contact grants
  */
-export const useSetContactGrants = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetContactGrants = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setContactGrants>>,
@@ -779,7 +779,7 @@ export const useSetContactGrants = <TError = ErrorType<HTTPValidationError>, TCo
 };
 /**
  * Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.
- * @summary Duplicate Contact
+ * @summary Duplicate contact
  */
 export const duplicateContact = (
   communityId: number,
@@ -803,7 +803,7 @@ export const duplicateContact = (
 export const getDuplicateContactMutationKey = () => ["duplicateContact"] as const;
 
 export const getDuplicateContactMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -842,7 +842,7 @@ export type DuplicateContactMutationResult = NonNullable<
   Awaited<ReturnType<typeof duplicateContact>>
 >;
 export type DuplicateContactMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicateContactMutationError = ErrorType<HTTPValidationError>;
+export type DuplicateContactMutationError = ErrorType<Problem>;
 export type DuplicateContactMutationVariables = {
   communityId: number;
   contactId: number;
@@ -850,9 +850,9 @@ export type DuplicateContactMutationVariables = {
 };
 
 /**
- * @summary Duplicate Contact
+ * @summary Duplicate contact
  */
-export const useDuplicateContact = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicateContact = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicateContact>>,

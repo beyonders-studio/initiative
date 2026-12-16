@@ -52,8 +52,8 @@ function stubInitiative(overrides: Partial<InitiativeRead> = {}, patchFails?: [n
       const body = await request.json();
       patches.push(body);
       if (patchFails) {
-        const [status, detail] = patchFails;
-        return HttpResponse.json({ detail }, { status });
+        const [status, code] = patchFails;
+        return HttpResponse.json({ code }, { status });
       }
       return HttpResponse.json(buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }));
     })
@@ -200,7 +200,7 @@ describe("DetailsPage", () => {
       const initiativePatches = stubInitiative();
       server.use(
         communityHttp.get("/initiatives/:id/roles", () =>
-          HttpResponse.json({ detail: "BOOM" }, { status: 500 })
+          HttpResponse.json({ code: "BOOM" }, { status: 500 })
         )
       );
 

@@ -83,7 +83,7 @@ async def test_an_operator_writes_a_rule_for_a_community_that_accepts(
             json={"provider_id": provider_id, "community_id": guild_id, **match},
         )
         assert response.status_code == 422, match
-        assert response.json()["detail"] == code, match
+        assert response.json()["code"] == code, match
 
     response = await client.post(
         f"{BASE}/rules",
@@ -151,7 +151,7 @@ async def test_a_community_that_has_not_accepted_is_refused_until_everywhere(
 
     refused = await client.post(f"{BASE}/rules", headers=operator, json=rule)
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "AUTH_PROVIDER_PLACEMENT_NOT_ACCEPTED"
+    assert refused.json()["code"] == "AUTH_PROVIDER_PLACEMENT_NOT_ACCEPTED"
 
     assert (
         await client.put(f"{BASE}/everywhere", headers=operator, json={"enabled": True})

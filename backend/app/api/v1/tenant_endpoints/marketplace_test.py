@@ -226,7 +226,7 @@ async def test_a_bundled_dashboard_is_offered_only_where_its_plugin_is(
     ):
         response = await client.get(have_nots.g(url), headers=have_nots.headers)
         assert response.status_code == 404, url
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+        assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
     response = await client.post(
         have_nots.g("/dashboards/"),
         json={
@@ -237,7 +237,7 @@ async def test_a_bundled_dashboard_is_offered_only_where_its_plugin_is(
         headers=have_nots.headers,
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == MarketplaceMessages.LISTING_NEEDS_PLUGIN
+    assert response.json()["code"] == MarketplaceMessages.LISTING_NEEDS_PLUGIN
 
     by_uid = haves.g(f"/marketplace/listings/by-uid/{BUNDLED_UID}")
     shelf = await _shelf(client, haves, kind="dashboard")
@@ -306,7 +306,7 @@ async def test_a_plugin_is_offered_once_its_service_is_registered_and_live(
     ):
         response = await client.get(actor.g(url), headers=actor.headers)
         assert response.status_code == 404, url
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+        assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
 
     registration = await create_plugin_service_registration(
         session, public_id="tests.shop"
@@ -393,12 +393,12 @@ async def test_a_plugin_is_offered_only_in_its_reach(client, acting_user, sessio
             other.g(f"/marketplace/listings/{public_id}"), headers=other.headers
         )
         assert page.status_code == 404, availability
-        assert page.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+        assert page.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
         install = await client.post(
             other.g("/plugins/"), json={"listing_uid": uid}, headers=other.headers
         )
         assert install.status_code == 404, availability
-        assert install.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+        assert install.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
 
     # Opened to every community, it is out here: one made later has it too,
     # and none reads it as a beta.
@@ -466,7 +466,7 @@ async def test_a_listings_page_carries_what_would_be_installed(
     ):
         response = await client.get(actor.g(path), headers=actor.headers)
         assert response.status_code == 404, path
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+        assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
 
     await create_marketplace_listing(
         session,
@@ -564,7 +564,7 @@ async def test_a_tool_listing_installs_through_that_tools_importer(
 
     response = await client.post(install, json=blank, headers=member.headers)
     assert response.status_code == 400
-    assert response.json()["detail"] == "IMPORT_TOOL_DISABLED"
+    assert response.json()["code"] == "IMPORT_TOOL_DISABLED"
     await switch_tools(session, member.initiative, {Tool.wiki: True})
 
     response = await client.post(install, json=blank, headers=member.headers)
@@ -603,14 +603,14 @@ async def test_a_tool_listing_installs_through_that_tools_importer(
         headers=member.headers,
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == MarketplaceMessages.LISTING_HAS_NO_EXAMPLE
+    assert response.json()["code"] == MarketplaceMessages.LISTING_HAS_NO_EXAMPLE
 
     # A private initiative reads as absent to a member outside it.
     response = await client.post(
         install, json={"initiative_id": owner.initiative.id}, headers=member.headers
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == "IMPORT_INVALID_PARAMS"
+    assert response.json()["code"] == "IMPORT_INVALID_PARAMS"
 
     await catalog_service.upsert_listing(
         session, _tracker_manifest(with_dashboard=False), source="builtin"
@@ -622,7 +622,7 @@ async def test_a_tool_listing_installs_through_that_tools_importer(
         headers=owner.headers,
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+    assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
 
     dashboard_install = owner.g(f"/marketplace/listings/by-uid/{listing.uid}/install")
     response = await client.post(
@@ -631,7 +631,7 @@ async def test_a_tool_listing_installs_through_that_tools_importer(
         headers=owner.headers,
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == MarketplaceMessages.LISTING_HAS_NO_EXAMPLE
+    assert response.json()["code"] == MarketplaceMessages.LISTING_HAS_NO_EXAMPLE
 
     response = await client.post(
         dashboard_install,

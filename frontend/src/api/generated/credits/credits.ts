@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { CommunityCreditsRead, HTTPValidationError } from "../initiativeAPI.schemas";
+import type { CommunityCreditsRead, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -40,7 +40,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary Read Credits
+ * @summary Read credits
  */
 export const readCredits = (
   communityId: number,
@@ -59,7 +59,7 @@ export const getReadCreditsQueryKey = (communityId: number) => {
 
 export const getReadCreditsQueryOptions = <
   TData = Awaited<ReturnType<typeof readCredits>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -85,11 +85,11 @@ export const getReadCreditsQueryOptions = <
 };
 
 export type ReadCreditsQueryResult = NonNullable<Awaited<ReturnType<typeof readCredits>>>;
-export type ReadCreditsQueryError = ErrorType<HTTPValidationError>;
+export type ReadCreditsQueryError = ErrorType<Problem>;
 
 export function useReadCredits<
   TData = Awaited<ReturnType<typeof readCredits>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -108,7 +108,7 @@ export function useReadCredits<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCredits<
   TData = Awaited<ReturnType<typeof readCredits>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -127,7 +127,7 @@ export function useReadCredits<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCredits<
   TData = Awaited<ReturnType<typeof readCredits>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -137,12 +137,12 @@ export function useReadCredits<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Credits
+ * @summary Read credits
  */
 
 export function useReadCredits<
   TData = Awaited<ReturnType<typeof readCredits>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {

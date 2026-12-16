@@ -44,7 +44,7 @@ from app.api.v1.platform_endpoints.session_cookies import (
 from app.core import audit_context
 from app.core.audit_events import AuditEventType
 from app.core.config import install_id, is_device, settings
-from app.core.errors import CodedError
+from app.core.errors import CodedError, problem
 from app.core.login_methods import LoginMethod
 from app.core.messages import AuthMessages, SettingsMessages
 from app.core.rate_limit import SIGN_IN_FAILURES
@@ -529,10 +529,7 @@ async def second_factor_outstanding(
         purpose=leg.native_purpose if native else leg.purpose,
     )
     await system_session.commit()
-    return JSONResponse(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        content={"detail": AuthMessages.TOTP_REQUIRED, "challenge": issued.value},
-    )
+    return problem(401, AuthMessages.TOTP_REQUIRED, challenge=issued.value)
 
 
 @dataclass(frozen=True)

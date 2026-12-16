@@ -45,12 +45,12 @@ async def test_jobs_list_both_directions_and_each_is_acted_on_by_its_own(
     confirm = await client.post(
         a.g(f"/imports/jobs/{exported.id}/confirm"), headers=a.headers, json={}
     )
-    assert (download.status_code, download.json()["detail"]) == (
+    assert (download.status_code, download.json()["code"]) == (
         404,
         "EXPORT_JOB_NOT_FOUND",
     )
     for resp in (cancel, confirm):
-        assert (resp.status_code, resp.json()["detail"]) == (
+        assert (resp.status_code, resp.json()["code"]) == (
             404,
             "IMPORT_JOB_NOT_FOUND",
         )

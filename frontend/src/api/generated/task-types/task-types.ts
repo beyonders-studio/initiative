@@ -21,7 +21,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  Problem,
   TaskTypeCopyRequest,
   TaskTypeCreate,
   TaskTypeCreated,
@@ -53,7 +53,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary List Task Types
+ * @summary List task types
  */
 export const listTaskTypes = (
   communityId: number,
@@ -73,7 +73,7 @@ export const getListTaskTypesQueryKey = (communityId: number, projectId: number)
 
 export const getListTaskTypesQueryOptions = <
   TData = Awaited<ReturnType<typeof listTaskTypes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -104,11 +104,11 @@ export const getListTaskTypesQueryOptions = <
 };
 
 export type ListTaskTypesQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskTypes>>>;
-export type ListTaskTypesQueryError = ErrorType<HTTPValidationError>;
+export type ListTaskTypesQueryError = ErrorType<Problem>;
 
 export function useListTaskTypes<
   TData = Awaited<ReturnType<typeof listTaskTypes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -128,7 +128,7 @@ export function useListTaskTypes<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTaskTypes<
   TData = Awaited<ReturnType<typeof listTaskTypes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -148,7 +148,7 @@ export function useListTaskTypes<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTaskTypes<
   TData = Awaited<ReturnType<typeof listTaskTypes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -159,12 +159,12 @@ export function useListTaskTypes<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Task Types
+ * @summary List task types
  */
 
 export function useListTaskTypes<
   TData = Awaited<ReturnType<typeof listTaskTypes>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -190,7 +190,7 @@ export function useListTaskTypes<
  * from the gallery, it takes the gallery type's, and its fields: the
  * initiative's properties of those names, made where it has none, which its
  * page is then given (``field_ids``).
- * @summary Create Task Type
+ * @summary Create task type
  */
 export const createTaskType = (
   communityId: number,
@@ -214,7 +214,7 @@ export const createTaskType = (
 export const getCreateTaskTypeMutationKey = () => ["createTaskType"] as const;
 
 export const getCreateTaskTypeMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -251,7 +251,7 @@ export const getCreateTaskTypeMutationOptions = <
 
 export type CreateTaskTypeMutationResult = NonNullable<Awaited<ReturnType<typeof createTaskType>>>;
 export type CreateTaskTypeMutationBody = BodyType<TaskTypeCreate>;
-export type CreateTaskTypeMutationError = ErrorType<HTTPValidationError>;
+export type CreateTaskTypeMutationError = ErrorType<Problem>;
 export type CreateTaskTypeMutationVariables = {
   communityId: number;
   projectId: number;
@@ -259,9 +259,9 @@ export type CreateTaskTypeMutationVariables = {
 };
 
 /**
- * @summary Create Task Type
+ * @summary Create task type
  */
-export const useCreateTaskType = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateTaskType = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createTaskType>>,
@@ -283,7 +283,7 @@ export const useCreateTaskType = <TError = ErrorType<HTTPValidationError>, TCont
 /**
  * The ready-made types the project can add, grouped by what they are for,
  * in the reader's language.
- * @summary List Task Type Gallery
+ * @summary List task type gallery
  */
 export const listTaskTypeGallery = (
   communityId: number,
@@ -307,7 +307,7 @@ export const getListTaskTypeGalleryQueryKey = (communityId: number, projectId: n
 
 export const getListTaskTypeGalleryQueryOptions = <
   TData = Awaited<ReturnType<typeof listTaskTypeGallery>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -342,11 +342,11 @@ export const getListTaskTypeGalleryQueryOptions = <
 export type ListTaskTypeGalleryQueryResult = NonNullable<
   Awaited<ReturnType<typeof listTaskTypeGallery>>
 >;
-export type ListTaskTypeGalleryQueryError = ErrorType<HTTPValidationError>;
+export type ListTaskTypeGalleryQueryError = ErrorType<Problem>;
 
 export function useListTaskTypeGallery<
   TData = Awaited<ReturnType<typeof listTaskTypeGallery>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -368,7 +368,7 @@ export function useListTaskTypeGallery<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTaskTypeGallery<
   TData = Awaited<ReturnType<typeof listTaskTypeGallery>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -390,7 +390,7 @@ export function useListTaskTypeGallery<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTaskTypeGallery<
   TData = Awaited<ReturnType<typeof listTaskTypeGallery>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -403,12 +403,12 @@ export function useListTaskTypeGallery<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Task Type Gallery
+ * @summary List task type gallery
  */
 
 export function useListTaskTypeGallery<
   TData = Awaited<ReturnType<typeof listTaskTypeGallery>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -435,7 +435,7 @@ export function useListTaskTypeGallery<
  * whose name this project has is left out, and so is any past the limit;
  * the response is the copies made. A page from another initiative leaves out
  * the properties it placed, which are that initiative's.
- * @summary Copy Task Types
+ * @summary Copy task types
  */
 export const copyTaskTypes = (
   communityId: number,
@@ -459,7 +459,7 @@ export const copyTaskTypes = (
 export const getCopyTaskTypesMutationKey = () => ["copyTaskTypes"] as const;
 
 export const getCopyTaskTypesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -496,7 +496,7 @@ export const getCopyTaskTypesMutationOptions = <
 
 export type CopyTaskTypesMutationResult = NonNullable<Awaited<ReturnType<typeof copyTaskTypes>>>;
 export type CopyTaskTypesMutationBody = BodyType<TaskTypeCopyRequest>;
-export type CopyTaskTypesMutationError = ErrorType<HTTPValidationError>;
+export type CopyTaskTypesMutationError = ErrorType<Problem>;
 export type CopyTaskTypesMutationVariables = {
   communityId: number;
   projectId: number;
@@ -504,9 +504,9 @@ export type CopyTaskTypesMutationVariables = {
 };
 
 /**
- * @summary Copy Task Types
+ * @summary Copy task types
  */
-export const useCopyTaskTypes = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCopyTaskTypes = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof copyTaskTypes>>,
@@ -526,7 +526,7 @@ export const useCopyTaskTypes = <TError = ErrorType<HTTPValidationError>, TConte
   return useMutation(getCopyTaskTypesMutationOptions(options), queryClient);
 };
 /**
- * @summary Update Task Type
+ * @summary Update task type
  */
 export const updateTaskType = (
   communityId: number,
@@ -551,7 +551,7 @@ export const updateTaskType = (
 export const getUpdateTaskTypeMutationKey = () => ["updateTaskType"] as const;
 
 export const getUpdateTaskTypeMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -588,7 +588,7 @@ export const getUpdateTaskTypeMutationOptions = <
 
 export type UpdateTaskTypeMutationResult = NonNullable<Awaited<ReturnType<typeof updateTaskType>>>;
 export type UpdateTaskTypeMutationBody = BodyType<TaskTypeUpdate>;
-export type UpdateTaskTypeMutationError = ErrorType<HTTPValidationError>;
+export type UpdateTaskTypeMutationError = ErrorType<Problem>;
 export type UpdateTaskTypeMutationVariables = {
   communityId: number;
   projectId: number;
@@ -597,9 +597,9 @@ export type UpdateTaskTypeMutationVariables = {
 };
 
 /**
- * @summary Update Task Type
+ * @summary Update task type
  */
-export const useUpdateTaskType = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateTaskType = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateTaskType>>,
@@ -621,7 +621,7 @@ export const useUpdateTaskType = <TError = ErrorType<HTTPValidationError>, TCont
 /**
  * Delete a type, moving its tasks to another. Its page goes with it; the
  * tasks keep everything they hold, and show it as their new type does.
- * @summary Delete Task Type
+ * @summary Delete task type
  */
 export const deleteTaskType = (
   communityId: number,
@@ -646,7 +646,7 @@ export const deleteTaskType = (
 export const getDeleteTaskTypeMutationKey = () => ["deleteTaskType"] as const;
 
 export const getDeleteTaskTypeMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -683,7 +683,7 @@ export const getDeleteTaskTypeMutationOptions = <
 
 export type DeleteTaskTypeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteTaskType>>>;
 export type DeleteTaskTypeMutationBody = BodyType<TaskTypeDeleteRequest>;
-export type DeleteTaskTypeMutationError = ErrorType<HTTPValidationError>;
+export type DeleteTaskTypeMutationError = ErrorType<Problem>;
 export type DeleteTaskTypeMutationVariables = {
   communityId: number;
   projectId: number;
@@ -692,9 +692,9 @@ export type DeleteTaskTypeMutationVariables = {
 };
 
 /**
- * @summary Delete Task Type
+ * @summary Delete task type
  */
-export const useDeleteTaskType = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteTaskType = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteTaskType>>,
@@ -714,7 +714,7 @@ export const useDeleteTaskType = <TError = ErrorType<HTTPValidationError>, TCont
   return useMutation(getDeleteTaskTypeMutationOptions(options), queryClient);
 };
 /**
- * @summary Reorder Task Types
+ * @summary Reorder task types
  */
 export const reorderTaskTypes = (
   communityId: number,
@@ -738,7 +738,7 @@ export const reorderTaskTypes = (
 export const getReorderTaskTypesMutationKey = () => ["reorderTaskTypes"] as const;
 
 export const getReorderTaskTypesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -777,7 +777,7 @@ export type ReorderTaskTypesMutationResult = NonNullable<
   Awaited<ReturnType<typeof reorderTaskTypes>>
 >;
 export type ReorderTaskTypesMutationBody = BodyType<TaskTypeReorderRequest>;
-export type ReorderTaskTypesMutationError = ErrorType<HTTPValidationError>;
+export type ReorderTaskTypesMutationError = ErrorType<Problem>;
 export type ReorderTaskTypesMutationVariables = {
   communityId: number;
   projectId: number;
@@ -785,9 +785,9 @@ export type ReorderTaskTypesMutationVariables = {
 };
 
 /**
- * @summary Reorder Task Types
+ * @summary Reorder task types
  */
-export const useReorderTaskTypes = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReorderTaskTypes = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof reorderTaskTypes>>,

@@ -175,7 +175,7 @@ async def test_an_operator_can_call_it_off_too(
 
     response = await client.post(url, headers=operator.headers)
     assert response.status_code == 409
-    assert response.json()["detail"] == OperatorMessages.USER_NOT_DELETED
+    assert response.json()["code"] == OperatorMessages.USER_NOT_DELETED
 
 
 # ── The erasure ─────────────────────────────────────────────────────────────

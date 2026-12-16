@@ -20,6 +20,7 @@ from app.testing import (
     create_guild,
     create_project,
     create_wiki,
+    refusal_body,
 )
 
 GRANTS = "/api/v1/access-grants/"
@@ -98,7 +99,7 @@ async def test_support_requests_owner_approves_and_the_queue_names_handles(
         f"{GRANTS}{own.json()['id']}/approve", json={}, headers=operator.headers
     )
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "ACCESS_GRANT_CANNOT_APPROVE_OWN"
+    assert resp.json()["code"] == "ACCESS_GRANT_CANNOT_APPROVE_OWN"
 
     asked = await _request_access(
         client, support, await create_guild(session), reason="ticket"
@@ -113,7 +114,7 @@ async def test_support_requests_owner_approves_and_the_queue_names_handles(
         f"{GRANTS}{asked.json()['id']}/approve", json={}, headers=owner.headers
     )
     assert resp.status_code == 409
-    assert resp.json()["detail"] == "ACCESS_GRANT_GRANTEE_INELIGIBLE"
+    assert resp.json()["code"] == "ACCESS_GRANT_GRANTEE_INELIGIBLE"
 
 
 async def test_who_may_ask_for_what_and_for_how_long(
@@ -138,7 +139,7 @@ async def test_who_may_ask_for_what_and_for_how_long(
     ):
         refused = await _request_access(client, moderator, guild, **body)
         assert refused.status_code == 403, body
-        assert refused.json()["detail"] == "ACCESS_GRANT_ONLY_MODERATE"
+        assert refused.json()["code"] == "ACCESS_GRANT_ONLY_MODERATE"
 
     asked = await _request_access(client, moderator, guild, access_level="moderate")
     assert asked.status_code in (200, 201), asked.text
@@ -162,7 +163,7 @@ async def test_who_may_ask_for_what_and_for_how_long(
         if expected == 201:
             assert resp.json()["requested_duration_minutes"] == minutes, case
         else:
-            assert resp.json()["detail"] == "ACCESS_GRANT_DURATION_TOO_LONG", case
+            assert resp.json()["code"] == "ACCESS_GRANT_DURATION_TOO_LONG", case
 
     operator = await acting_user("operator")
     with pytest.raises(service.AccessGrantError) as self_issued:
@@ -390,7 +391,7 @@ async def test_a_grant_reaches_content_and_never_authors_or_shares_it(
             headers=writers["support"].headers,
         )
         assert resp.status_code == 403, (tool, resp.text)
-        assert resp.json() == tool.grant_cannot_manage_members().body, tool
+        assert resp.json() == refusal_body(tool.grant_cannot_manage_members()), tool
 
 
 async def test_a_grant_past_its_window_is_marked_expired(

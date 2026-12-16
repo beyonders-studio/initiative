@@ -178,7 +178,7 @@ async def test_a_share_is_versioned_by_its_member_and_names_nobody(
     theirs = await _wiki(session, other, 1)
     response = await _share(client, other, entity_id=theirs.id, listing_uid=uid)
     assert response.status_code == 404
-    assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+    assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
 
     await create_task(session, member.project, assignees=[member.user])
     response = await _share(client, member, kind="project", entity_id=member.project.id)
@@ -246,7 +246,7 @@ async def test_a_listing_shows_only_the_pictures_uploaded_for_it(
 
     shared = await _share(client, member, entity_id=wiki.id, images=[b"not a picture"])
     assert shared.status_code == 422
-    assert shared.json()["detail"] == MarketplaceMessages.SHARE_IMAGE_INVALID
+    assert shared.json()["code"] == MarketplaceMessages.SHARE_IMAGE_INVALID
 
     response = await client.post(
         "/api/v1/marketplace/local/media",

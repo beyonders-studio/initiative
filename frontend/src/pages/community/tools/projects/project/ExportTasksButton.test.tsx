@@ -153,7 +153,7 @@ describe("ExportTasksButton", () => {
   it("shows a localized error for a rejected export (too large)", async () => {
     server.use(
       communityHttp.get("/exports/tasks", () =>
-        HttpResponse.json({ detail: "EXPORT_TOO_LARGE" }, { status: 400 })
+        HttpResponse.json({ code: "EXPORT_TOO_LARGE" }, { status: 400 })
       )
     );
     renderWithProviders(<ExportTasksButton params={{ conditions: [] }} />);

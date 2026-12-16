@@ -21,8 +21,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListShareRequestsParams,
+  Problem,
   ReadShareStandingParams,
   SendCreate,
   SendResult,
@@ -58,7 +58,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * event or a wiki page, answered for the tool above it: the rung they hold,
  * and what they asked for that is unanswered. 404 for something they can
  * neither open nor know is there — the same answer as for nothing at all.
- * @summary Read Share Standing
+ * @summary Read share standing
  */
 export const readShareStanding = (
   communityId: number,
@@ -81,7 +81,7 @@ export const getReadShareStandingQueryKey = (
 
 export const getReadShareStandingQueryOptions = <
   TData = Awaited<ReturnType<typeof readShareStanding>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ReadShareStandingParams,
@@ -110,11 +110,11 @@ export const getReadShareStandingQueryOptions = <
 export type ReadShareStandingQueryResult = NonNullable<
   Awaited<ReturnType<typeof readShareStanding>>
 >;
-export type ReadShareStandingQueryError = ErrorType<HTTPValidationError>;
+export type ReadShareStandingQueryError = ErrorType<Problem>;
 
 export function useReadShareStanding<
   TData = Awaited<ReturnType<typeof readShareStanding>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ReadShareStandingParams,
@@ -134,7 +134,7 @@ export function useReadShareStanding<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadShareStanding<
   TData = Awaited<ReturnType<typeof readShareStanding>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ReadShareStandingParams,
@@ -154,7 +154,7 @@ export function useReadShareStanding<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadShareStanding<
   TData = Awaited<ReturnType<typeof readShareStanding>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ReadShareStandingParams,
@@ -165,12 +165,12 @@ export function useReadShareStanding<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Share Standing
+ * @summary Read share standing
  */
 
 export function useReadShareStanding<
   TData = Awaited<ReturnType<typeof readShareStanding>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ReadShareStandingParams,
@@ -192,7 +192,7 @@ export function useReadShareStanding<
 /**
  * Ask for one thing, or for the files of a collection or a wiki the
  * reader can't open, and tell whoever answers.
- * @summary Create Share Request
+ * @summary Create share request
  */
 export const createShareRequest = (
   communityId: number,
@@ -215,7 +215,7 @@ export const createShareRequest = (
 export const getCreateShareRequestMutationKey = () => ["createShareRequest"] as const;
 
 export const getCreateShareRequestMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -254,16 +254,16 @@ export type CreateShareRequestMutationResult = NonNullable<
   Awaited<ReturnType<typeof createShareRequest>>
 >;
 export type CreateShareRequestMutationBody = BodyType<ShareRequestCreate>;
-export type CreateShareRequestMutationError = ErrorType<HTTPValidationError>;
+export type CreateShareRequestMutationError = ErrorType<Problem>;
 export type CreateShareRequestMutationVariables = {
   communityId: number;
   data: BodyType<ShareRequestCreate>;
 };
 
 /**
- * @summary Create Share Request
+ * @summary Create share request
  */
-export const useCreateShareRequest = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateShareRequest = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createShareRequest>>,
@@ -285,7 +285,7 @@ export const useCreateShareRequest = <TError = ErrorType<HTTPValidationError>, T
 /**
  * The requests waiting on the reader's answer: from one ask, or on one
  * thing, oldest first.
- * @summary List Share Requests
+ * @summary List share requests
  */
 export const listShareRequests = (
   communityId: number,
@@ -308,7 +308,7 @@ export const getListShareRequestsQueryKey = (
 
 export const getListShareRequestsQueryOptions = <
   TData = Awaited<ReturnType<typeof listShareRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListShareRequestsParams,
@@ -337,11 +337,11 @@ export const getListShareRequestsQueryOptions = <
 export type ListShareRequestsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listShareRequests>>
 >;
-export type ListShareRequestsQueryError = ErrorType<HTTPValidationError>;
+export type ListShareRequestsQueryError = ErrorType<Problem>;
 
 export function useListShareRequests<
   TData = Awaited<ReturnType<typeof listShareRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListShareRequestsParams,
@@ -361,7 +361,7 @@ export function useListShareRequests<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListShareRequests<
   TData = Awaited<ReturnType<typeof listShareRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListShareRequestsParams,
@@ -381,7 +381,7 @@ export function useListShareRequests<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListShareRequests<
   TData = Awaited<ReturnType<typeof listShareRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListShareRequestsParams,
@@ -392,12 +392,12 @@ export function useListShareRequests<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Share Requests
+ * @summary List share requests
  */
 
 export function useListShareRequests<
   TData = Awaited<ReturnType<typeof listShareRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListShareRequestsParams,
@@ -418,7 +418,7 @@ export function useListShareRequests<
 
 /**
  * Say yes or no to requests the reader may answer.
- * @summary Answer Share Requests
+ * @summary Answer share requests
  */
 export const answerShareRequests = (
   communityId: number,
@@ -441,7 +441,7 @@ export const answerShareRequests = (
 export const getAnswerShareRequestsMutationKey = () => ["answerShareRequests"] as const;
 
 export const getAnswerShareRequestsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -480,16 +480,16 @@ export type AnswerShareRequestsMutationResult = NonNullable<
   Awaited<ReturnType<typeof answerShareRequests>>
 >;
 export type AnswerShareRequestsMutationBody = BodyType<ShareRequestAnswer>;
-export type AnswerShareRequestsMutationError = ErrorType<HTTPValidationError>;
+export type AnswerShareRequestsMutationError = ErrorType<Problem>;
 export type AnswerShareRequestsMutationVariables = {
   communityId: number;
   data: BodyType<ShareRequestAnswer>;
 };
 
 /**
- * @summary Answer Share Requests
+ * @summary Answer share requests
  */
-export const useAnswerShareRequests = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAnswerShareRequests = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof answerShareRequests>>,
@@ -535,10 +535,7 @@ export const send = (
 
 export const getSendMutationKey = () => ["send"] as const;
 
-export const getSendMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(options?: {
+export const getSendMutationOptions = <TError = ErrorType<Problem>, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof send>>,
     TError,
@@ -572,13 +569,13 @@ export const getSendMutationOptions = <
 
 export type SendMutationResult = NonNullable<Awaited<ReturnType<typeof send>>>;
 export type SendMutationBody = BodyType<SendCreate>;
-export type SendMutationError = ErrorType<HTTPValidationError>;
+export type SendMutationError = ErrorType<Problem>;
 export type SendMutationVariables = { communityId: number; data: BodyType<SendCreate> };
 
 /**
  * @summary Send
  */
-export const useSend = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSend = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof send>>,

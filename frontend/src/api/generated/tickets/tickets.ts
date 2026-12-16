@@ -25,7 +25,7 @@ import type {
   BodyReplyToFiledTicket,
   FiledTicketDetailRead,
   FiledTicketList,
-  HTTPValidationError,
+  Problem,
   ReadTicketAvailabilityParams,
   TicketAccepted,
   TicketAvailability,
@@ -58,7 +58,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * A form where there is somewhere to send it and they may; otherwise the
  * kind's contact address; otherwise nothing. Asked by every surface that
  * files one, so none of them decides it.
- * @summary Read Ticket Availability
+ * @summary Read ticket availability
  */
 export const readTicketAvailability = (
   params?: ReadTicketAvailabilityParams,
@@ -77,7 +77,7 @@ export const getReadTicketAvailabilityQueryKey = (params?: ReadTicketAvailabilit
 
 export const getReadTicketAvailabilityQueryOptions = <
   TData = Awaited<ReturnType<typeof readTicketAvailability>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ReadTicketAvailabilityParams,
   options?: {
@@ -104,11 +104,11 @@ export const getReadTicketAvailabilityQueryOptions = <
 export type ReadTicketAvailabilityQueryResult = NonNullable<
   Awaited<ReturnType<typeof readTicketAvailability>>
 >;
-export type ReadTicketAvailabilityQueryError = ErrorType<HTTPValidationError>;
+export type ReadTicketAvailabilityQueryError = ErrorType<Problem>;
 
 export function useReadTicketAvailability<
   TData = Awaited<ReturnType<typeof readTicketAvailability>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ReadTicketAvailabilityParams,
   options: {
@@ -129,7 +129,7 @@ export function useReadTicketAvailability<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadTicketAvailability<
   TData = Awaited<ReturnType<typeof readTicketAvailability>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ReadTicketAvailabilityParams,
   options?: {
@@ -150,7 +150,7 @@ export function useReadTicketAvailability<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadTicketAvailability<
   TData = Awaited<ReturnType<typeof readTicketAvailability>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ReadTicketAvailabilityParams,
   options?: {
@@ -162,12 +162,12 @@ export function useReadTicketAvailability<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Ticket Availability
+ * @summary Read ticket availability
  */
 
 export function useReadTicketAvailability<
   TData = Awaited<ReturnType<typeof readTicketAvailability>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ReadTicketAvailabilityParams,
   options?: {
@@ -195,7 +195,7 @@ export function useReadTicketAvailability<
  * how large and of which types). The reply says that it arrived and nothing
  * more: not who will read it, and for a report not whether one already
  * existed. A suspended account may file an appeal and nothing else.
- * @summary File Ticket
+ * @summary File ticket
  */
 export const fileTicket = (
   bodyFileTicket: BodyType<BodyFileTicket>,
@@ -218,7 +218,7 @@ export const fileTicket = (
 export const getFileTicketMutationKey = () => ["fileTicket"] as const;
 
 export const getFileTicketMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -255,13 +255,13 @@ export const getFileTicketMutationOptions = <
 
 export type FileTicketMutationResult = NonNullable<Awaited<ReturnType<typeof fileTicket>>>;
 export type FileTicketMutationBody = BodyType<BodyFileTicket>;
-export type FileTicketMutationError = ErrorType<HTTPValidationError>;
+export type FileTicketMutationError = ErrorType<Problem>;
 export type FileTicketMutationVariables = { data: BodyType<BodyFileTicket> };
 
 /**
- * @summary File Ticket
+ * @summary File ticket
  */
-export const useFileTicket = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useFileTicket = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof fileTicket>>,
@@ -282,7 +282,7 @@ export const useFileTicket = <TError = ErrorType<HTTPValidationError>, TContext 
 };
 /**
  * The cases the reader filed, most recently moved first.
- * @summary List Filed Tickets
+ * @summary List filed tickets
  */
 export const listFiledTickets = (
   options?: SecondParameter<typeof apiMutator>,
@@ -297,7 +297,7 @@ export const getListFiledTicketsQueryKey = () => {
 
 export const getListFiledTicketsQueryOptions = <
   TData = Awaited<ReturnType<typeof listFiledTickets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFiledTickets>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -317,11 +317,11 @@ export const getListFiledTicketsQueryOptions = <
 };
 
 export type ListFiledTicketsQueryResult = NonNullable<Awaited<ReturnType<typeof listFiledTickets>>>;
-export type ListFiledTicketsQueryError = ErrorType<HTTPValidationError>;
+export type ListFiledTicketsQueryError = ErrorType<Problem>;
 
 export function useListFiledTickets<
   TData = Awaited<ReturnType<typeof listFiledTickets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFiledTickets>>, TError, TData>> &
@@ -339,7 +339,7 @@ export function useListFiledTickets<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFiledTickets<
   TData = Awaited<ReturnType<typeof listFiledTickets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFiledTickets>>, TError, TData>> &
@@ -357,7 +357,7 @@ export function useListFiledTickets<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListFiledTickets<
   TData = Awaited<ReturnType<typeof listFiledTickets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFiledTickets>>, TError, TData>>;
@@ -366,12 +366,12 @@ export function useListFiledTickets<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Filed Tickets
+ * @summary List filed tickets
  */
 
 export function useListFiledTickets<
   TData = Awaited<ReturnType<typeof listFiledTickets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFiledTickets>>, TError, TData>>;
@@ -392,7 +392,7 @@ export function useListFiledTickets<
  * One case the reader filed, with what has been said to them about it.
  *
  * A case that is not theirs answers exactly as one that does not exist.
- * @summary Read Filed Ticket
+ * @summary Read filed ticket
  */
 export const readFiledTicket = (
   taskId: number,
@@ -411,7 +411,7 @@ export const getReadFiledTicketQueryKey = (taskId: number) => {
 
 export const getReadFiledTicketQueryOptions = <
   TData = Awaited<ReturnType<typeof readFiledTicket>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options?: {
@@ -437,11 +437,11 @@ export const getReadFiledTicketQueryOptions = <
 };
 
 export type ReadFiledTicketQueryResult = NonNullable<Awaited<ReturnType<typeof readFiledTicket>>>;
-export type ReadFiledTicketQueryError = ErrorType<HTTPValidationError>;
+export type ReadFiledTicketQueryError = ErrorType<Problem>;
 
 export function useReadFiledTicket<
   TData = Awaited<ReturnType<typeof readFiledTicket>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options: {
@@ -460,7 +460,7 @@ export function useReadFiledTicket<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadFiledTicket<
   TData = Awaited<ReturnType<typeof readFiledTicket>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options?: {
@@ -479,7 +479,7 @@ export function useReadFiledTicket<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadFiledTicket<
   TData = Awaited<ReturnType<typeof readFiledTicket>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options?: {
@@ -489,12 +489,12 @@ export function useReadFiledTicket<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Filed Ticket
+ * @summary Read filed ticket
  */
 
 export function useReadFiledTicket<
   TData = Awaited<ReturnType<typeof readFiledTicket>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   taskId: number,
   options?: {
@@ -519,7 +519,7 @@ export function useReadFiledTicket<
  * the stream takes. Paced like a filing into the case's stream: each answer
  * is something a person reads. A suspended account answers on its appeal
  * alone.
- * @summary Reply To Filed Ticket
+ * @summary Reply to filed ticket
  */
 export const replyToFiledTicket = (
   taskId: number,
@@ -543,7 +543,7 @@ export const replyToFiledTicket = (
 export const getReplyToFiledTicketMutationKey = () => ["replyToFiledTicket"] as const;
 
 export const getReplyToFiledTicketMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -582,16 +582,16 @@ export type ReplyToFiledTicketMutationResult = NonNullable<
   Awaited<ReturnType<typeof replyToFiledTicket>>
 >;
 export type ReplyToFiledTicketMutationBody = BodyType<BodyReplyToFiledTicket>;
-export type ReplyToFiledTicketMutationError = ErrorType<HTTPValidationError>;
+export type ReplyToFiledTicketMutationError = ErrorType<Problem>;
 export type ReplyToFiledTicketMutationVariables = {
   taskId: number;
   data: BodyType<BodyReplyToFiledTicket>;
 };
 
 /**
- * @summary Reply To Filed Ticket
+ * @summary Reply to filed ticket
  */
-export const useReplyToFiledTicket = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReplyToFiledTicket = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof replyToFiledTicket>>,

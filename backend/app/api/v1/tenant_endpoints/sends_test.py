@@ -151,5 +151,5 @@ async def test_who_is_sent_a_file_and_what_their_line_names(
         headers=owner.headers,
     )
     assert sent.status_code == 404
-    assert sent.json()["detail"] == "SEND_NOT_IN_INITIATIVE"
+    assert sent.json()["code"] == "SEND_NOT_IN_INITIATIVE"
     assert not await _lines(client, elsewhere)

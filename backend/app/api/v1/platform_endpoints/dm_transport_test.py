@@ -139,7 +139,7 @@ async def test_a_device_registers_only_signed_well_formed_public_keys(
         )
         assert response.status_code == 422
         if code:
-            assert response.json()["detail"] == code
+            assert response.json()["code"] == code
 
     # A signature must verify against the device's own key, and a device and
     # each key it publishes are signed.
@@ -150,7 +150,7 @@ async def test_a_device_registers_only_signed_well_formed_public_keys(
         "/api/v1/me/dm/devices", json=wrong_key, headers=a.headers
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == "DM_INVALID_SIGNATURE"
+    assert refused.json()["code"] == "DM_INVALID_SIGNATURE"
 
     unsigned_key = _signed_registration(a.user.id)
     unsigned_key.pop("_device")
@@ -240,7 +240,7 @@ async def test_keys_go_only_to_a_reachable_sender_and_never_spend_the_fallback(
         ),
     ):
         assert response.status_code == 409
-        assert response.json()["detail"] == "DM_NOT_REACHABLE"
+        assert response.json()["code"] == "DM_NOT_REACHABLE"
 
     directory = await client.get(
         f"/api/v1/users/{b.user.id}/dm/devices", headers=a.headers
@@ -318,10 +318,10 @@ async def test_a_pair_has_one_conversation_and_leaving_releases_it(
 
     refused = await opened(a, b)
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "DM_NOT_REACHABLE"
+    assert refused.json()["code"] == "DM_NOT_REACHABLE"
     yourself = await opened(a, a)
     assert yourself.status_code == 409
-    assert yourself.json()["detail"] == "DM_CANNOT_MESSAGE_SELF"
+    assert yourself.json()["code"] == "DM_CANNOT_MESSAGE_SELF"
 
     await _open_channel(session, a.user, b.user)
     first = await opened(a, b)
@@ -376,7 +376,7 @@ async def test_a_pair_has_one_conversation_and_leaving_releases_it(
     await _set_policy(session, b.user, DmPolicy.private)
     refused = await opened(a, b)
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "DM_NOT_REACHABLE"
+    assert refused.json()["code"] == "DM_NOT_REACHABLE"
 
 
 # ------------------------------------------------------------------- queue ---
@@ -428,7 +428,7 @@ async def test_a_message_is_queued_per_device_and_gone_once_collected(
 
     foreign = await client.get(url, headers=a.headers)
     assert foreign.status_code == 404
-    assert foreign.json()["detail"] == "DM_DEVICE_NOT_FOUND"
+    assert foreign.json()["code"] == "DM_DEVICE_NOT_FOUND"
 
     sent = await client.post(
         send,
@@ -630,7 +630,7 @@ class TestProposingAGroup:
             headers=b.headers,
         )
         assert deciding.status_code == 404
-        assert deciding.json()["detail"] == "DM_CONVERSATION_NOT_FOUND"
+        assert deciding.json()["code"] == "DM_CONVERSATION_NOT_FOUND"
         collected = await client.get(
             f"/api/v1/me/dm/queue?device_id={a_device}", headers=a.headers
         )
@@ -653,7 +653,7 @@ class TestProposingAGroup:
         assert len((await client.get(url, headers=b.headers)).json()["items"]) == 1
         again = await client.post(accept, headers=b.headers)
         assert again.status_code == 404
-        assert again.json()["detail"] == "DM_NO_INVITATION"
+        assert again.json()["code"] == "DM_NO_INVITATION"
 
         # C declines, which is the ordinary leave, and is asked again.
         left = await client.delete(
@@ -703,7 +703,7 @@ class TestProposingAGroup:
         # not answered, so A has no way to reach B's keys.
         directory = await client.get(devices, headers=a.headers)
         assert directory.status_code == 409
-        assert directory.json()["detail"] == "DM_NOT_REACHABLE"
+        assert directory.json()["code"] == "DM_NOT_REACHABLE"
         for actor in (b, c):
             answered = await client.post(
                 f"/api/v1/me/dm/conversations/{conversation_id}/accept",
@@ -727,7 +727,7 @@ class TestProposingAGroup:
 
         directory = await client.get(devices, headers=a.headers)
         assert directory.status_code == 409
-        assert directory.json()["detail"] == "DM_NOT_REACHABLE"
+        assert directory.json()["code"] == "DM_NOT_REACHABLE"
         sent = await client.post(
             send, json=_messages((b_device, 0, b"after leave")), headers=a.headers
         )
@@ -774,7 +774,7 @@ class TestProposingAGroup:
         # proposal itself is refused.
         made = await self._propose(client, a, [b, c])
         assert made.status_code == 409
-        assert made.json()["detail"] == "DM_ROSTER_NOT_REACHABLE"
+        assert made.json()["code"] == "DM_ROSTER_NOT_REACHABLE"
 
 
 class TestAGroupSend:
@@ -906,7 +906,7 @@ class TestAGroupSend:
             client, a, pair.json()["id"], [devices[b.user.id]]
         )
         assert refused.status_code == 507
-        assert refused.json()["detail"] == "DM_RECIPIENT_QUEUE_FULL"
+        assert refused.json()["code"] == "DM_RECIPIENT_QUEUE_FULL"
 
         sent = await self._send_to(
             client, a, conversation_id, [devices[b.user.id], devices[c.user.id]]
@@ -963,7 +963,7 @@ async def test_own_devices_claim_each_others_keys_and_verify_once(
     # Another account's device is not one of yours.
     refused = await send(b_device, '{"type":"start"}')
     assert refused.status_code == 404
-    assert refused.json()["detail"] == "DM_DEVICE_NOT_FOUND"
+    assert refused.json()["code"] == "DM_DEVICE_NOT_FOUND"
 
     # Past its ten minutes, a message is not delivered, and is cleared.
     await send(a_phone, '{"type":"stale"}')

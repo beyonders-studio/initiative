@@ -21,10 +21,10 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListPropertyDefinitionsByOwnerParams,
   ListPropertyDefinitionsParams,
   PreviewPropertyDeletionParams,
+  Problem,
   PropertyDefinitionBulkDelete,
   PropertyDefinitionCreate,
   PropertyDefinitionGroups,
@@ -65,7 +65,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * is listed only with its ``project_id``, and only to whoever can open the
  * project; a collection's only with its ``collection_id``, and only to
  * whoever sees the collection.
- * @summary List Property Definitions
+ * @summary List property definitions
  */
 export const listPropertyDefinitions = (
   communityId: number,
@@ -88,7 +88,7 @@ export const getListPropertyDefinitionsQueryKey = (
 
 export const getListPropertyDefinitionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPropertyDefinitions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListPropertyDefinitionsParams,
@@ -121,11 +121,11 @@ export const getListPropertyDefinitionsQueryOptions = <
 export type ListPropertyDefinitionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPropertyDefinitions>>
 >;
-export type ListPropertyDefinitionsQueryError = ErrorType<HTTPValidationError>;
+export type ListPropertyDefinitionsQueryError = ErrorType<Problem>;
 
 export function useListPropertyDefinitions<
   TData = Awaited<ReturnType<typeof listPropertyDefinitions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListPropertyDefinitionsParams,
@@ -147,7 +147,7 @@ export function useListPropertyDefinitions<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPropertyDefinitions<
   TData = Awaited<ReturnType<typeof listPropertyDefinitions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListPropertyDefinitionsParams,
@@ -169,7 +169,7 @@ export function useListPropertyDefinitions<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPropertyDefinitions<
   TData = Awaited<ReturnType<typeof listPropertyDefinitions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListPropertyDefinitionsParams,
@@ -182,12 +182,12 @@ export function useListPropertyDefinitions<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Property Definitions
+ * @summary List property definitions
  */
 
 export function useListPropertyDefinitions<
   TData = Awaited<ReturnType<typeof listPropertyDefinitions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListPropertyDefinitionsParams,
@@ -218,7 +218,7 @@ export function useListPropertyDefinitions<
  * metadata requires the right to write the project's tasks (and
  * ``projects:write`` of a plug-in); a collection's the right to change the
  * collection (and ``files:write`` of a plug-in).
- * @summary Create Property Definition
+ * @summary Create property definition
  */
 export const createPropertyDefinition = (
   communityId: number,
@@ -241,7 +241,7 @@ export const createPropertyDefinition = (
 export const getCreatePropertyDefinitionMutationKey = () => ["createPropertyDefinition"] as const;
 
 export const getCreatePropertyDefinitionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -280,19 +280,16 @@ export type CreatePropertyDefinitionMutationResult = NonNullable<
   Awaited<ReturnType<typeof createPropertyDefinition>>
 >;
 export type CreatePropertyDefinitionMutationBody = BodyType<PropertyDefinitionCreate>;
-export type CreatePropertyDefinitionMutationError = ErrorType<HTTPValidationError>;
+export type CreatePropertyDefinitionMutationError = ErrorType<Problem>;
 export type CreatePropertyDefinitionMutationVariables = {
   communityId: number;
   data: BodyType<PropertyDefinitionCreate>;
 };
 
 /**
- * @summary Create Property Definition
+ * @summary Create property definition
  */
-export const useCreatePropertyDefinition = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreatePropertyDefinition = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createPropertyDefinition>>,
@@ -321,7 +318,7 @@ export const useCreatePropertyDefinition = <
  * them all. ``can_edit`` says whether the reader may rename, reorder and
  * delete a group's: a project's and a collection's always, as listed, and
  * the initiative's for its managers and the community's admin.
- * @summary List Property Definitions By Owner
+ * @summary List property definitions by owner
  */
 export const listPropertyDefinitionsByOwner = (
   communityId: number,
@@ -352,7 +349,7 @@ export const getListPropertyDefinitionsByOwnerQueryKey = (
 
 export const getListPropertyDefinitionsByOwnerQueryOptions = <
   TData = Awaited<ReturnType<typeof listPropertyDefinitionsByOwner>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPropertyDefinitionsByOwnerParams,
@@ -387,11 +384,11 @@ export const getListPropertyDefinitionsByOwnerQueryOptions = <
 export type ListPropertyDefinitionsByOwnerQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPropertyDefinitionsByOwner>>
 >;
-export type ListPropertyDefinitionsByOwnerQueryError = ErrorType<HTTPValidationError>;
+export type ListPropertyDefinitionsByOwnerQueryError = ErrorType<Problem>;
 
 export function useListPropertyDefinitionsByOwner<
   TData = Awaited<ReturnType<typeof listPropertyDefinitionsByOwner>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPropertyDefinitionsByOwnerParams,
@@ -413,7 +410,7 @@ export function useListPropertyDefinitionsByOwner<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPropertyDefinitionsByOwner<
   TData = Awaited<ReturnType<typeof listPropertyDefinitionsByOwner>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPropertyDefinitionsByOwnerParams,
@@ -435,7 +432,7 @@ export function useListPropertyDefinitionsByOwner<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPropertyDefinitionsByOwner<
   TData = Awaited<ReturnType<typeof listPropertyDefinitionsByOwner>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPropertyDefinitionsByOwnerParams,
@@ -448,12 +445,12 @@ export function useListPropertyDefinitionsByOwner<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Property Definitions By Owner
+ * @summary List property definitions by owner
  */
 
 export function useListPropertyDefinitionsByOwner<
   TData = Awaited<ReturnType<typeof listPropertyDefinitionsByOwner>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPropertyDefinitionsByOwnerParams,
@@ -479,7 +476,7 @@ export function useListPropertyDefinitionsByOwner<
  * value of each and every saved filter's conditions on each: all of them,
  * or, when any may not be removed as deleting it alone asks, none. A
  * person's to do, as deleting one is.
- * @summary Delete Property Definitions
+ * @summary Delete property definitions
  */
 export const deletePropertyDefinitions = (
   communityId: number,
@@ -502,7 +499,7 @@ export const deletePropertyDefinitions = (
 export const getDeletePropertyDefinitionsMutationKey = () => ["deletePropertyDefinitions"] as const;
 
 export const getDeletePropertyDefinitionsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -541,19 +538,16 @@ export type DeletePropertyDefinitionsMutationResult = NonNullable<
   Awaited<ReturnType<typeof deletePropertyDefinitions>>
 >;
 export type DeletePropertyDefinitionsMutationBody = BodyType<PropertyDefinitionBulkDelete>;
-export type DeletePropertyDefinitionsMutationError = ErrorType<HTTPValidationError>;
+export type DeletePropertyDefinitionsMutationError = ErrorType<Problem>;
 export type DeletePropertyDefinitionsMutationVariables = {
   communityId: number;
   data: BodyType<PropertyDefinitionBulkDelete>;
 };
 
 /**
- * @summary Delete Property Definitions
+ * @summary Delete property definitions
  */
-export const useDeletePropertyDefinitions = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeletePropertyDefinitions = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deletePropertyDefinitions>>,
@@ -577,7 +571,7 @@ export const useDeletePropertyDefinitions = <
  * their values: how many saved views filter on them. Asked as deleting them
  * is, so only whoever may delete them is told; it counts other people's
  * views of the community's lists, and names none of them.
- * @summary Preview Property Deletion
+ * @summary Preview property deletion
  */
 export const previewPropertyDeletion = (
   communityId: number,
@@ -608,7 +602,7 @@ export const getPreviewPropertyDeletionQueryKey = (
 
 export const getPreviewPropertyDeletionQueryOptions = <
   TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: PreviewPropertyDeletionParams,
@@ -641,11 +635,11 @@ export const getPreviewPropertyDeletionQueryOptions = <
 export type PreviewPropertyDeletionQueryResult = NonNullable<
   Awaited<ReturnType<typeof previewPropertyDeletion>>
 >;
-export type PreviewPropertyDeletionQueryError = ErrorType<HTTPValidationError>;
+export type PreviewPropertyDeletionQueryError = ErrorType<Problem>;
 
 export function usePreviewPropertyDeletion<
   TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: PreviewPropertyDeletionParams,
@@ -667,7 +661,7 @@ export function usePreviewPropertyDeletion<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function usePreviewPropertyDeletion<
   TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: PreviewPropertyDeletionParams,
@@ -689,7 +683,7 @@ export function usePreviewPropertyDeletion<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function usePreviewPropertyDeletion<
   TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: PreviewPropertyDeletionParams,
@@ -702,12 +696,12 @@ export function usePreviewPropertyDeletion<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Preview Property Deletion
+ * @summary Preview property deletion
  */
 
 export function usePreviewPropertyDeletion<
   TData = Awaited<ReturnType<typeof previewPropertyDeletion>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: PreviewPropertyDeletionParams,
@@ -740,7 +734,7 @@ export function usePreviewPropertyDeletion<
  * follow once it commits, before it answers. It asks to remove each of them
  * as deleting it alone does, and to define the initiative's metadata, as
  * making one does; an installed plug-in also needs ``properties:write``.
- * @summary Promote Property Definitions
+ * @summary Promote property definitions
  */
 export const promotePropertyDefinitions = (
   communityId: number,
@@ -764,7 +758,7 @@ export const getPromotePropertyDefinitionsMutationKey = () =>
   ["promotePropertyDefinitions"] as const;
 
 export const getPromotePropertyDefinitionsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -803,19 +797,16 @@ export type PromotePropertyDefinitionsMutationResult = NonNullable<
   Awaited<ReturnType<typeof promotePropertyDefinitions>>
 >;
 export type PromotePropertyDefinitionsMutationBody = BodyType<PropertyDefinitionPromote>;
-export type PromotePropertyDefinitionsMutationError = ErrorType<HTTPValidationError>;
+export type PromotePropertyDefinitionsMutationError = ErrorType<Problem>;
 export type PromotePropertyDefinitionsMutationVariables = {
   communityId: number;
   data: BodyType<PropertyDefinitionPromote>;
 };
 
 /**
- * @summary Promote Property Definitions
+ * @summary Promote property definitions
  */
-export const usePromotePropertyDefinitions = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const usePromotePropertyDefinitions = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof promotePropertyDefinitions>>,
@@ -842,7 +833,7 @@ export const usePromotePropertyDefinitions = <
  * select / multi_select definition returns ``orphaned_value_count`` so
  * the SPA can warn about dangling values. A project's or a collection's
  * metadata is changed by whoever may define it.
- * @summary Update Property Definition
+ * @summary Update property definition
  */
 export const updatePropertyDefinition = (
   communityId: number,
@@ -866,7 +857,7 @@ export const updatePropertyDefinition = (
 export const getUpdatePropertyDefinitionMutationKey = () => ["updatePropertyDefinition"] as const;
 
 export const getUpdatePropertyDefinitionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -905,7 +896,7 @@ export type UpdatePropertyDefinitionMutationResult = NonNullable<
   Awaited<ReturnType<typeof updatePropertyDefinition>>
 >;
 export type UpdatePropertyDefinitionMutationBody = BodyType<PropertyDefinitionUpdate>;
-export type UpdatePropertyDefinitionMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePropertyDefinitionMutationError = ErrorType<Problem>;
 export type UpdatePropertyDefinitionMutationVariables = {
   communityId: number;
   definitionId: number;
@@ -913,12 +904,9 @@ export type UpdatePropertyDefinitionMutationVariables = {
 };
 
 /**
- * @summary Update Property Definition
+ * @summary Update property definition
  */
-export const useUpdatePropertyDefinition = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdatePropertyDefinition = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePropertyDefinition>>,
@@ -943,7 +931,7 @@ export const useUpdatePropertyDefinition = <
  * (``saved_filters.follow``). A project's or a collection's metadata is
  * removed by whoever may define it. A person's to do: an installed plug-in
  * deletes nothing.
- * @summary Delete Property Definition
+ * @summary Delete property definition
  */
 export const deletePropertyDefinition = (
   communityId: number,
@@ -964,7 +952,7 @@ export const deletePropertyDefinition = (
 export const getDeletePropertyDefinitionMutationKey = () => ["deletePropertyDefinition"] as const;
 
 export const getDeletePropertyDefinitionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1003,19 +991,16 @@ export type DeletePropertyDefinitionMutationResult = NonNullable<
   Awaited<ReturnType<typeof deletePropertyDefinition>>
 >;
 
-export type DeletePropertyDefinitionMutationError = ErrorType<HTTPValidationError>;
+export type DeletePropertyDefinitionMutationError = ErrorType<Problem>;
 export type DeletePropertyDefinitionMutationVariables = {
   communityId: number;
   definitionId: number;
 };
 
 /**
- * @summary Delete Property Definition
+ * @summary Delete property definition
  */
-export const useDeletePropertyDefinition = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeletePropertyDefinition = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deletePropertyDefinition>>,

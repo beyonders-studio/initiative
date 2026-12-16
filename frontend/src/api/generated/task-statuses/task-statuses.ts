@@ -21,8 +21,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   InitiativeTaskStatusRead,
+  Problem,
   TaskStatusCreate,
   TaskStatusDeleteRequest,
   TaskStatusRead,
@@ -51,7 +51,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary List Task Statuses
+ * @summary List task statuses
  */
 export const listTaskStatuses = (
   communityId: number,
@@ -71,7 +71,7 @@ export const getListTaskStatusesQueryKey = (communityId: number, projectId: numb
 
 export const getListTaskStatusesQueryOptions = <
   TData = Awaited<ReturnType<typeof listTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -102,11 +102,11 @@ export const getListTaskStatusesQueryOptions = <
 };
 
 export type ListTaskStatusesQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskStatuses>>>;
-export type ListTaskStatusesQueryError = ErrorType<HTTPValidationError>;
+export type ListTaskStatusesQueryError = ErrorType<Problem>;
 
 export function useListTaskStatuses<
   TData = Awaited<ReturnType<typeof listTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -126,7 +126,7 @@ export function useListTaskStatuses<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTaskStatuses<
   TData = Awaited<ReturnType<typeof listTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -146,7 +146,7 @@ export function useListTaskStatuses<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTaskStatuses<
   TData = Awaited<ReturnType<typeof listTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -157,12 +157,12 @@ export function useListTaskStatuses<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Task Statuses
+ * @summary List task statuses
  */
 
 export function useListTaskStatuses<
   TData = Awaited<ReturnType<typeof listTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   projectId: number,
@@ -182,7 +182,7 @@ export function useListTaskStatuses<
 }
 
 /**
- * @summary Create Task Status
+ * @summary Create task status
  */
 export const createTaskStatus = (
   communityId: number,
@@ -206,7 +206,7 @@ export const createTaskStatus = (
 export const getCreateTaskStatusMutationKey = () => ["createTaskStatus"] as const;
 
 export const getCreateTaskStatusMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -245,7 +245,7 @@ export type CreateTaskStatusMutationResult = NonNullable<
   Awaited<ReturnType<typeof createTaskStatus>>
 >;
 export type CreateTaskStatusMutationBody = BodyType<TaskStatusCreate>;
-export type CreateTaskStatusMutationError = ErrorType<HTTPValidationError>;
+export type CreateTaskStatusMutationError = ErrorType<Problem>;
 export type CreateTaskStatusMutationVariables = {
   communityId: number;
   projectId: number;
@@ -253,9 +253,9 @@ export type CreateTaskStatusMutationVariables = {
 };
 
 /**
- * @summary Create Task Status
+ * @summary Create task status
  */
-export const useCreateTaskStatus = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateTaskStatus = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createTaskStatus>>,
@@ -275,7 +275,7 @@ export const useCreateTaskStatus = <TError = ErrorType<HTTPValidationError>, TCo
   return useMutation(getCreateTaskStatusMutationOptions(options), queryClient);
 };
 /**
- * @summary Update Task Status
+ * @summary Update task status
  */
 export const updateTaskStatus = (
   communityId: number,
@@ -300,7 +300,7 @@ export const updateTaskStatus = (
 export const getUpdateTaskStatusMutationKey = () => ["updateTaskStatus"] as const;
 
 export const getUpdateTaskStatusMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -339,7 +339,7 @@ export type UpdateTaskStatusMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateTaskStatus>>
 >;
 export type UpdateTaskStatusMutationBody = BodyType<TaskStatusUpdate>;
-export type UpdateTaskStatusMutationError = ErrorType<HTTPValidationError>;
+export type UpdateTaskStatusMutationError = ErrorType<Problem>;
 export type UpdateTaskStatusMutationVariables = {
   communityId: number;
   projectId: number;
@@ -348,9 +348,9 @@ export type UpdateTaskStatusMutationVariables = {
 };
 
 /**
- * @summary Update Task Status
+ * @summary Update task status
  */
-export const useUpdateTaskStatus = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateTaskStatus = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateTaskStatus>>,
@@ -370,7 +370,7 @@ export const useUpdateTaskStatus = <TError = ErrorType<HTTPValidationError>, TCo
   return useMutation(getUpdateTaskStatusMutationOptions(options), queryClient);
 };
 /**
- * @summary Delete Task Status
+ * @summary Delete task status
  */
 export const deleteTaskStatus = (
   communityId: number,
@@ -395,7 +395,7 @@ export const deleteTaskStatus = (
 export const getDeleteTaskStatusMutationKey = () => ["deleteTaskStatus"] as const;
 
 export const getDeleteTaskStatusMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -434,7 +434,7 @@ export type DeleteTaskStatusMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteTaskStatus>>
 >;
 export type DeleteTaskStatusMutationBody = BodyType<TaskStatusDeleteRequest>;
-export type DeleteTaskStatusMutationError = ErrorType<HTTPValidationError>;
+export type DeleteTaskStatusMutationError = ErrorType<Problem>;
 export type DeleteTaskStatusMutationVariables = {
   communityId: number;
   projectId: number;
@@ -443,9 +443,9 @@ export type DeleteTaskStatusMutationVariables = {
 };
 
 /**
- * @summary Delete Task Status
+ * @summary Delete task status
  */
-export const useDeleteTaskStatus = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteTaskStatus = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteTaskStatus>>,
@@ -465,7 +465,7 @@ export const useDeleteTaskStatus = <TError = ErrorType<HTTPValidationError>, TCo
   return useMutation(getDeleteTaskStatusMutationOptions(options), queryClient);
 };
 /**
- * @summary Reorder Task Statuses
+ * @summary Reorder task statuses
  */
 export const reorderTaskStatuses = (
   communityId: number,
@@ -489,7 +489,7 @@ export const reorderTaskStatuses = (
 export const getReorderTaskStatusesMutationKey = () => ["reorderTaskStatuses"] as const;
 
 export const getReorderTaskStatusesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -528,7 +528,7 @@ export type ReorderTaskStatusesMutationResult = NonNullable<
   Awaited<ReturnType<typeof reorderTaskStatuses>>
 >;
 export type ReorderTaskStatusesMutationBody = BodyType<TaskStatusReorderRequest>;
-export type ReorderTaskStatusesMutationError = ErrorType<HTTPValidationError>;
+export type ReorderTaskStatusesMutationError = ErrorType<Problem>;
 export type ReorderTaskStatusesMutationVariables = {
   communityId: number;
   projectId: number;
@@ -536,9 +536,9 @@ export type ReorderTaskStatusesMutationVariables = {
 };
 
 /**
- * @summary Reorder Task Statuses
+ * @summary Reorder task statuses
  */
-export const useReorderTaskStatuses = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReorderTaskStatuses = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof reorderTaskStatuses>>,
@@ -562,7 +562,7 @@ export const useReorderTaskStatuses = <TError = ErrorType<HTTPValidationError>, 
  *
  * One entry per ``(name, category)``, carrying how many of the caller's
  * readable projects define it and how many such projects there are.
- * @summary List Initiative Task Statuses
+ * @summary List initiative task statuses
  */
 export const listInitiativeTaskStatuses = (
   communityId: number,
@@ -589,7 +589,7 @@ export const getListInitiativeTaskStatusesQueryKey = (
 
 export const getListInitiativeTaskStatusesQueryOptions = <
   TData = Awaited<ReturnType<typeof listInitiativeTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -626,11 +626,11 @@ export const getListInitiativeTaskStatusesQueryOptions = <
 export type ListInitiativeTaskStatusesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listInitiativeTaskStatuses>>
 >;
-export type ListInitiativeTaskStatusesQueryError = ErrorType<HTTPValidationError>;
+export type ListInitiativeTaskStatusesQueryError = ErrorType<Problem>;
 
 export function useListInitiativeTaskStatuses<
   TData = Awaited<ReturnType<typeof listInitiativeTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -652,7 +652,7 @@ export function useListInitiativeTaskStatuses<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListInitiativeTaskStatuses<
   TData = Awaited<ReturnType<typeof listInitiativeTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -674,7 +674,7 @@ export function useListInitiativeTaskStatuses<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListInitiativeTaskStatuses<
   TData = Awaited<ReturnType<typeof listInitiativeTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,
@@ -687,12 +687,12 @@ export function useListInitiativeTaskStatuses<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Initiative Task Statuses
+ * @summary List initiative task statuses
  */
 
 export function useListInitiativeTaskStatuses<
   TData = Awaited<ReturnType<typeof listInitiativeTaskStatuses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   initiativeId: number,

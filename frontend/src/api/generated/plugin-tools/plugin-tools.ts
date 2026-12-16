@@ -21,7 +21,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListPluginToolRowsParams,
   PluginToolActionRun,
   PluginToolRead,
@@ -30,6 +29,7 @@ import type {
   PluginToolRowRead,
   PluginToolRowUpdate,
   PluginToolStep,
+  Problem,
   ToolDuplicateRequest,
 } from "../initiativeAPI.schemas";
 
@@ -59,7 +59,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * kinds and options, which item sits under which, and its actions with the
  * fields they ask for. Not found where it is on in no initiative the
  * caller reaches.
- * @summary Read Plugin Tool
+ * @summary Read plug-in tool
  */
 export const readPluginTool = (
   communityId: number,
@@ -79,7 +79,7 @@ export const getReadPluginToolQueryKey = (communityId: number, kind: string) => 
 
 export const getReadPluginToolQueryOptions = <
   TData = Awaited<ReturnType<typeof readPluginTool>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -107,11 +107,11 @@ export const getReadPluginToolQueryOptions = <
 };
 
 export type ReadPluginToolQueryResult = NonNullable<Awaited<ReturnType<typeof readPluginTool>>>;
-export type ReadPluginToolQueryError = ErrorType<HTTPValidationError>;
+export type ReadPluginToolQueryError = ErrorType<Problem>;
 
 export function useReadPluginTool<
   TData = Awaited<ReturnType<typeof readPluginTool>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -131,7 +131,7 @@ export function useReadPluginTool<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadPluginTool<
   TData = Awaited<ReturnType<typeof readPluginTool>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -151,7 +151,7 @@ export function useReadPluginTool<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadPluginTool<
   TData = Awaited<ReturnType<typeof readPluginTool>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -162,12 +162,12 @@ export function useReadPluginTool<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Plugin Tool
+ * @summary Read plug-in tool
  */
 
 export function useReadPluginTool<
   TData = Awaited<ReturnType<typeof readPluginTool>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -190,7 +190,7 @@ export function useReadPluginTool<
  * A page of a tool plug-in's rows: its tool's in an initiative, or an
  * item's under the row it sits in, in their order, each with what its card
  * previews of its items where ``include_preview`` asks.
- * @summary List Plugin Tool Rows
+ * @summary List plug-in tool rows
  */
 export const listPluginToolRows = (
   communityId: number,
@@ -215,7 +215,7 @@ export const getListPluginToolRowsQueryKey = (
 
 export const getListPluginToolRowsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPluginToolRows>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -247,11 +247,11 @@ export const getListPluginToolRowsQueryOptions = <
 export type ListPluginToolRowsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPluginToolRows>>
 >;
-export type ListPluginToolRowsQueryError = ErrorType<HTTPValidationError>;
+export type ListPluginToolRowsQueryError = ErrorType<Problem>;
 
 export function useListPluginToolRows<
   TData = Awaited<ReturnType<typeof listPluginToolRows>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -272,7 +272,7 @@ export function useListPluginToolRows<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPluginToolRows<
   TData = Awaited<ReturnType<typeof listPluginToolRows>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -295,7 +295,7 @@ export function useListPluginToolRows<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPluginToolRows<
   TData = Awaited<ReturnType<typeof listPluginToolRows>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -307,12 +307,12 @@ export function useListPluginToolRows<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Plugin Tool Rows
+ * @summary List plug-in tool rows
  */
 
 export function useListPluginToolRows<
   TData = Awaited<ReturnType<typeof listPluginToolRows>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -337,7 +337,7 @@ export function useListPluginToolRows<
  * caller's role may create it, shared as ``grants`` says; or of an item,
  * under a row of the tool the caller may change, tagged with ``tag_ids``.
  * Fields left out start at their defaults.
- * @summary Create Plugin Tool Row
+ * @summary Create plug-in tool row
  */
 export const createPluginToolRow = (
   communityId: number,
@@ -361,7 +361,7 @@ export const createPluginToolRow = (
 export const getCreatePluginToolRowMutationKey = () => ["createPluginToolRow"] as const;
 
 export const getCreatePluginToolRowMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -400,7 +400,7 @@ export type CreatePluginToolRowMutationResult = NonNullable<
   Awaited<ReturnType<typeof createPluginToolRow>>
 >;
 export type CreatePluginToolRowMutationBody = BodyType<PluginToolRowCreate>;
-export type CreatePluginToolRowMutationError = ErrorType<HTTPValidationError>;
+export type CreatePluginToolRowMutationError = ErrorType<Problem>;
 export type CreatePluginToolRowMutationVariables = {
   communityId: number;
   kind: string;
@@ -408,9 +408,9 @@ export type CreatePluginToolRowMutationVariables = {
 };
 
 /**
- * @summary Create Plugin Tool Row
+ * @summary Create plug-in tool row
  */
-export const useCreatePluginToolRow = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreatePluginToolRow = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createPluginToolRow>>,
@@ -431,7 +431,7 @@ export const useCreatePluginToolRow = <TError = ErrorType<HTTPValidationError>, 
 };
 /**
  * One row of a tool plug-in's tool or of one of its items.
- * @summary Read Plugin Tool Row
+ * @summary Read plug-in tool row
  */
 export const readPluginToolRow = (
   communityId: number,
@@ -452,7 +452,7 @@ export const getReadPluginToolRowQueryKey = (communityId: number, kind: string, 
 
 export const getReadPluginToolRowQueryOptions = <
   TData = Awaited<ReturnType<typeof readPluginToolRow>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -488,11 +488,11 @@ export const getReadPluginToolRowQueryOptions = <
 export type ReadPluginToolRowQueryResult = NonNullable<
   Awaited<ReturnType<typeof readPluginToolRow>>
 >;
-export type ReadPluginToolRowQueryError = ErrorType<HTTPValidationError>;
+export type ReadPluginToolRowQueryError = ErrorType<Problem>;
 
 export function useReadPluginToolRow<
   TData = Awaited<ReturnType<typeof readPluginToolRow>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -513,7 +513,7 @@ export function useReadPluginToolRow<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadPluginToolRow<
   TData = Awaited<ReturnType<typeof readPluginToolRow>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -534,7 +534,7 @@ export function useReadPluginToolRow<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadPluginToolRow<
   TData = Awaited<ReturnType<typeof readPluginToolRow>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -546,12 +546,12 @@ export function useReadPluginToolRow<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Plugin Tool Row
+ * @summary Read plug-in tool row
  */
 
 export function useReadPluginToolRow<
   TData = Awaited<ReturnType<typeof readPluginToolRow>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -574,7 +574,7 @@ export function useReadPluginToolRow<
 /**
  * Change a row: its name, its place, its tags and the fields sent. A
  * counter is held to its bounds.
- * @summary Update Plugin Tool Row
+ * @summary Update plug-in tool row
  */
 export const updatePluginToolRow = (
   communityId: number,
@@ -599,7 +599,7 @@ export const updatePluginToolRow = (
 export const getUpdatePluginToolRowMutationKey = () => ["updatePluginToolRow"] as const;
 
 export const getUpdatePluginToolRowMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -638,7 +638,7 @@ export type UpdatePluginToolRowMutationResult = NonNullable<
   Awaited<ReturnType<typeof updatePluginToolRow>>
 >;
 export type UpdatePluginToolRowMutationBody = BodyType<PluginToolRowUpdate>;
-export type UpdatePluginToolRowMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePluginToolRowMutationError = ErrorType<Problem>;
 export type UpdatePluginToolRowMutationVariables = {
   communityId: number;
   kind: string;
@@ -647,9 +647,9 @@ export type UpdatePluginToolRowMutationVariables = {
 };
 
 /**
- * @summary Update Plugin Tool Row
+ * @summary Update plug-in tool row
  */
-export const useUpdatePluginToolRow = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdatePluginToolRow = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePluginToolRow>>,
@@ -672,7 +672,7 @@ export const useUpdatePluginToolRow = <TError = ErrorType<HTTPValidationError>, 
  * Move a row to the trash with the items under it, as a built-in tool's
  * delete does. A tool's row asks the delete right on it, and an item what
  * changing one asks of its tool, as a task asks of its project.
- * @summary Delete Plugin Tool Row
+ * @summary Delete plug-in tool row
  */
 export const deletePluginToolRow = (
   communityId: number,
@@ -690,7 +690,7 @@ export const deletePluginToolRow = (
 export const getDeletePluginToolRowMutationKey = () => ["deletePluginToolRow"] as const;
 
 export const getDeletePluginToolRowMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -729,7 +729,7 @@ export type DeletePluginToolRowMutationResult = NonNullable<
   Awaited<ReturnType<typeof deletePluginToolRow>>
 >;
 
-export type DeletePluginToolRowMutationError = ErrorType<HTTPValidationError>;
+export type DeletePluginToolRowMutationError = ErrorType<Problem>;
 export type DeletePluginToolRowMutationVariables = {
   communityId: number;
   kind: string;
@@ -737,9 +737,9 @@ export type DeletePluginToolRowMutationVariables = {
 };
 
 /**
- * @summary Delete Plugin Tool Row
+ * @summary Delete plug-in tool row
  */
-export const useDeletePluginToolRow = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeletePluginToolRow = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deletePluginToolRow>>,
@@ -764,7 +764,7 @@ export const useDeletePluginToolRow = <TError = ErrorType<HTTPValidationError>, 
  * another, shared as its source is while it stays there; an item beside
  * itself. Beside its source the copy is called "<name> (Copy)" unless the
  * body names it.
- * @summary Duplicate Plugin Tool Row
+ * @summary Duplicate plug-in tool row
  */
 export const duplicatePluginToolRow = (
   communityId: number,
@@ -789,7 +789,7 @@ export const duplicatePluginToolRow = (
 export const getDuplicatePluginToolRowMutationKey = () => ["duplicatePluginToolRow"] as const;
 
 export const getDuplicatePluginToolRowMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -828,7 +828,7 @@ export type DuplicatePluginToolRowMutationResult = NonNullable<
   Awaited<ReturnType<typeof duplicatePluginToolRow>>
 >;
 export type DuplicatePluginToolRowMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicatePluginToolRowMutationError = ErrorType<HTTPValidationError>;
+export type DuplicatePluginToolRowMutationError = ErrorType<Problem>;
 export type DuplicatePluginToolRowMutationVariables = {
   communityId: number;
   kind: string;
@@ -837,12 +837,9 @@ export type DuplicatePluginToolRowMutationVariables = {
 };
 
 /**
- * @summary Duplicate Plugin Tool Row
+ * @summary Duplicate plug-in tool row
  */
-export const useDuplicatePluginToolRow = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDuplicatePluginToolRow = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicatePluginToolRow>>,
@@ -865,7 +862,7 @@ export const useDuplicatePluginToolRow = <
  * Move one counter field of a row, named by its key: by ``by``, signed,
  * or by the field's own step, up or ``down``, held within its bounds. Two
  * steps landing together each count. Answers the row as it now stands.
- * @summary Step Plugin Tool Row
+ * @summary Step plug-in tool row
  */
 export const stepPluginToolRow = (
   communityId: number,
@@ -890,7 +887,7 @@ export const stepPluginToolRow = (
 export const getStepPluginToolRowMutationKey = () => ["stepPluginToolRow"] as const;
 
 export const getStepPluginToolRowMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -929,7 +926,7 @@ export type StepPluginToolRowMutationResult = NonNullable<
   Awaited<ReturnType<typeof stepPluginToolRow>>
 >;
 export type StepPluginToolRowMutationBody = BodyType<PluginToolStep>;
-export type StepPluginToolRowMutationError = ErrorType<HTTPValidationError>;
+export type StepPluginToolRowMutationError = ErrorType<Problem>;
 export type StepPluginToolRowMutationVariables = {
   communityId: number;
   kind: string;
@@ -938,9 +935,9 @@ export type StepPluginToolRowMutationVariables = {
 };
 
 /**
- * @summary Step Plugin Tool Row
+ * @summary Step plug-in tool row
  */
-export const useStepPluginToolRow = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useStepPluginToolRow = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof stepPluginToolRow>>,
@@ -963,7 +960,7 @@ export const useStepPluginToolRow = <TError = ErrorType<HTTPValidationError>, TC
  * Run one of the tool's actions on a row, with the answers to its
  * ``params``. Its change is made as the caller would make it by hand, all of
  * it or none, and the row is answered as it now stands.
- * @summary Run Plugin Tool Action
+ * @summary Run plug-in tool action
  */
 export const runPluginToolAction = (
   communityId: number,
@@ -989,7 +986,7 @@ export const runPluginToolAction = (
 export const getRunPluginToolActionMutationKey = () => ["runPluginToolAction"] as const;
 
 export const getRunPluginToolActionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1028,7 +1025,7 @@ export type RunPluginToolActionMutationResult = NonNullable<
   Awaited<ReturnType<typeof runPluginToolAction>>
 >;
 export type RunPluginToolActionMutationBody = BodyType<PluginToolActionRun | null> | undefined;
-export type RunPluginToolActionMutationError = ErrorType<HTTPValidationError>;
+export type RunPluginToolActionMutationError = ErrorType<Problem>;
 export type RunPluginToolActionMutationVariables = {
   communityId: number;
   kind: string;
@@ -1038,9 +1035,9 @@ export type RunPluginToolActionMutationVariables = {
 };
 
 /**
- * @summary Run Plugin Tool Action
+ * @summary Run plug-in tool action
  */
-export const useRunPluginToolAction = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRunPluginToolAction = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof runPluginToolAction>>,

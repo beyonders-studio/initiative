@@ -21,12 +21,12 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ItemModeSet,
   ListMyPersonalItemsParams,
   ListPersonalItemsParams,
   PersonalItemRead,
   PersonalItemState,
+  Problem,
   RecordViewParams,
   ReminderSet,
 } from "../initiativeAPI.schemas";
@@ -53,7 +53,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 
 /**
  * The tools the reader opened or bookmarked in this community, newest first.
- * @summary List Personal Items
+ * @summary List personal items
  */
 export const listPersonalItems = (
   communityId: number,
@@ -76,7 +76,7 @@ export const getListPersonalItemsQueryKey = (
 
 export const getListPersonalItemsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPersonalItemsParams,
@@ -105,11 +105,11 @@ export const getListPersonalItemsQueryOptions = <
 export type ListPersonalItemsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPersonalItems>>
 >;
-export type ListPersonalItemsQueryError = ErrorType<HTTPValidationError>;
+export type ListPersonalItemsQueryError = ErrorType<Problem>;
 
 export function useListPersonalItems<
   TData = Awaited<ReturnType<typeof listPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPersonalItemsParams,
@@ -129,7 +129,7 @@ export function useListPersonalItems<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPersonalItems<
   TData = Awaited<ReturnType<typeof listPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPersonalItemsParams,
@@ -149,7 +149,7 @@ export function useListPersonalItems<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPersonalItems<
   TData = Awaited<ReturnType<typeof listPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPersonalItemsParams,
@@ -160,12 +160,12 @@ export function useListPersonalItems<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Personal Items
+ * @summary List personal items
  */
 
 export function useListPersonalItems<
   TData = Awaited<ReturnType<typeof listPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListPersonalItemsParams,
@@ -186,7 +186,7 @@ export function useListPersonalItems<
 
 /**
  * What the reader keeps about one item: empty where they keep nothing.
- * @summary Read Personal Item
+ * @summary Read personal item
  */
 export const readPersonalItem = (
   communityId: number,
@@ -211,7 +211,7 @@ export const getReadPersonalItemQueryKey = (
 
 export const getReadPersonalItemQueryOptions = <
   TData = Awaited<ReturnType<typeof readPersonalItem>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -246,11 +246,11 @@ export const getReadPersonalItemQueryOptions = <
 };
 
 export type ReadPersonalItemQueryResult = NonNullable<Awaited<ReturnType<typeof readPersonalItem>>>;
-export type ReadPersonalItemQueryError = ErrorType<HTTPValidationError>;
+export type ReadPersonalItemQueryError = ErrorType<Problem>;
 
 export function useReadPersonalItem<
   TData = Awaited<ReturnType<typeof readPersonalItem>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -271,7 +271,7 @@ export function useReadPersonalItem<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadPersonalItem<
   TData = Awaited<ReturnType<typeof readPersonalItem>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -292,7 +292,7 @@ export function useReadPersonalItem<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadPersonalItem<
   TData = Awaited<ReturnType<typeof readPersonalItem>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -304,12 +304,12 @@ export function useReadPersonalItem<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Personal Item
+ * @summary Read personal item
  */
 
 export function useReadPersonalItem<
   TData = Awaited<ReturnType<typeof readPersonalItem>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   kind: string,
@@ -333,7 +333,7 @@ export function useReadPersonalItem<
  * Record that the reader opened this: a tool, which becomes a tab, or
  * something inside one, which does not. A platform grantee's browsing is
  * transient and is not kept.
- * @summary Record View
+ * @summary Record view
  */
 export const recordView = (
   communityId: number,
@@ -357,7 +357,7 @@ export const recordView = (
 export const getRecordViewMutationKey = () => ["recordView"] as const;
 
 export const getRecordViewMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -394,7 +394,7 @@ export const getRecordViewMutationOptions = <
 
 export type RecordViewMutationResult = NonNullable<Awaited<ReturnType<typeof recordView>>>;
 
-export type RecordViewMutationError = ErrorType<HTTPValidationError>;
+export type RecordViewMutationError = ErrorType<Problem>;
 export type RecordViewMutationVariables = {
   communityId: number;
   kind: string;
@@ -403,9 +403,9 @@ export type RecordViewMutationVariables = {
 };
 
 /**
- * @summary Record View
+ * @summary Record view
  */
-export const useRecordView = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRecordView = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof recordView>>,
@@ -426,7 +426,7 @@ export const useRecordView = <TError = ErrorType<HTTPValidationError>, TContext 
 };
 /**
  * Close a tab. Idempotent.
- * @summary Clear View
+ * @summary Clear view
  */
 export const clearView = (
   communityId: number,
@@ -448,7 +448,7 @@ export const clearView = (
 export const getClearViewMutationKey = () => ["clearView"] as const;
 
 export const getClearViewMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -485,13 +485,13 @@ export const getClearViewMutationOptions = <
 
 export type ClearViewMutationResult = NonNullable<Awaited<ReturnType<typeof clearView>>>;
 
-export type ClearViewMutationError = ErrorType<HTTPValidationError>;
+export type ClearViewMutationError = ErrorType<Problem>;
 export type ClearViewMutationVariables = { communityId: number; kind: string; entityId: number };
 
 /**
- * @summary Clear View
+ * @summary Clear view
  */
-export const useClearView = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useClearView = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof clearView>>,
@@ -512,7 +512,7 @@ export const useClearView = <TError = ErrorType<HTTPValidationError>, TContext =
 };
 /**
  * Bookmark a tool. Bookmarking one already bookmarked keeps the first time.
- * @summary Bookmark Item
+ * @summary Bookmark item
  */
 export const bookmarkItem = (
   communityId: number,
@@ -534,7 +534,7 @@ export const bookmarkItem = (
 export const getBookmarkItemMutationKey = () => ["bookmarkItem"] as const;
 
 export const getBookmarkItemMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -571,13 +571,13 @@ export const getBookmarkItemMutationOptions = <
 
 export type BookmarkItemMutationResult = NonNullable<Awaited<ReturnType<typeof bookmarkItem>>>;
 
-export type BookmarkItemMutationError = ErrorType<HTTPValidationError>;
+export type BookmarkItemMutationError = ErrorType<Problem>;
 export type BookmarkItemMutationVariables = { communityId: number; tool: string; entityId: number };
 
 /**
- * @summary Bookmark Item
+ * @summary Bookmark item
  */
-export const useBookmarkItem = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useBookmarkItem = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof bookmarkItem>>,
@@ -598,7 +598,7 @@ export const useBookmarkItem = <TError = ErrorType<HTTPValidationError>, TContex
 };
 /**
  * Remove a bookmark. Idempotent.
- * @summary Unbookmark Item
+ * @summary Unbookmark item
  */
 export const unbookmarkItem = (
   communityId: number,
@@ -620,7 +620,7 @@ export const unbookmarkItem = (
 export const getUnbookmarkItemMutationKey = () => ["unbookmarkItem"] as const;
 
 export const getUnbookmarkItemMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -657,7 +657,7 @@ export const getUnbookmarkItemMutationOptions = <
 
 export type UnbookmarkItemMutationResult = NonNullable<Awaited<ReturnType<typeof unbookmarkItem>>>;
 
-export type UnbookmarkItemMutationError = ErrorType<HTTPValidationError>;
+export type UnbookmarkItemMutationError = ErrorType<Problem>;
 export type UnbookmarkItemMutationVariables = {
   communityId: number;
   tool: string;
@@ -665,9 +665,9 @@ export type UnbookmarkItemMutationVariables = {
 };
 
 /**
- * @summary Unbookmark Item
+ * @summary Unbookmark item
  */
-export const useUnbookmarkItem = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUnbookmarkItem = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unbookmarkItem>>,
@@ -689,7 +689,7 @@ export const useUnbookmarkItem = <TError = ErrorType<HTTPValidationError>, TCont
 /**
  * Subscribe to a tool or anything inside one: its changes, and those of what is
  * inside it, rise in the reader's feed and notify them.
- * @summary Subscribe Item
+ * @summary Subscribe item
  */
 export const subscribeItem = (
   communityId: number,
@@ -711,7 +711,7 @@ export const subscribeItem = (
 export const getSubscribeItemMutationKey = () => ["subscribeItem"] as const;
 
 export const getSubscribeItemMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -748,7 +748,7 @@ export const getSubscribeItemMutationOptions = <
 
 export type SubscribeItemMutationResult = NonNullable<Awaited<ReturnType<typeof subscribeItem>>>;
 
-export type SubscribeItemMutationError = ErrorType<HTTPValidationError>;
+export type SubscribeItemMutationError = ErrorType<Problem>;
 export type SubscribeItemMutationVariables = {
   communityId: number;
   kind: string;
@@ -756,9 +756,9 @@ export type SubscribeItemMutationVariables = {
 };
 
 /**
- * @summary Subscribe Item
+ * @summary Subscribe item
  */
-export const useSubscribeItem = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSubscribeItem = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof subscribeItem>>,
@@ -783,7 +783,7 @@ export const useSubscribeItem = <TError = ErrorType<HTTPValidationError>, TConte
  * comes off something the reader has lost too; where they keep nothing about
  * it yet, the item is loaded as its page does. A platform grantee is not a
  * member, so nothing is kept.
- * @summary Unsubscribe Item
+ * @summary Unsubscribe item
  */
 export const unsubscribeItem = (
   communityId: number,
@@ -805,7 +805,7 @@ export const unsubscribeItem = (
 export const getUnsubscribeItemMutationKey = () => ["unsubscribeItem"] as const;
 
 export const getUnsubscribeItemMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -844,7 +844,7 @@ export type UnsubscribeItemMutationResult = NonNullable<
   Awaited<ReturnType<typeof unsubscribeItem>>
 >;
 
-export type UnsubscribeItemMutationError = ErrorType<HTTPValidationError>;
+export type UnsubscribeItemMutationError = ErrorType<Problem>;
 export type UnsubscribeItemMutationVariables = {
   communityId: number;
   kind: string;
@@ -852,9 +852,9 @@ export type UnsubscribeItemMutationVariables = {
 };
 
 /**
- * @summary Unsubscribe Item
+ * @summary Unsubscribe item
  */
-export const useUnsubscribeItem = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUnsubscribeItem = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unsubscribeItem>>,
@@ -877,7 +877,7 @@ export const useUnsubscribeItem = <TError = ErrorType<HTTPValidationError>, TCon
  * Remind the reader of a task at a time of their choosing. Setting it again
  * moves it, and arms one already sent. A platform grantee is not a member, so
  * nothing is kept for them.
- * @summary Set Task Reminder
+ * @summary Set task reminder
  */
 export const setTaskReminder = (
   communityId: number,
@@ -901,7 +901,7 @@ export const setTaskReminder = (
 export const getSetTaskReminderMutationKey = () => ["setTaskReminder"] as const;
 
 export const getSetTaskReminderMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -940,7 +940,7 @@ export type SetTaskReminderMutationResult = NonNullable<
   Awaited<ReturnType<typeof setTaskReminder>>
 >;
 export type SetTaskReminderMutationBody = BodyType<ReminderSet>;
-export type SetTaskReminderMutationError = ErrorType<HTTPValidationError>;
+export type SetTaskReminderMutationError = ErrorType<Problem>;
 export type SetTaskReminderMutationVariables = {
   communityId: number;
   taskId: number;
@@ -948,9 +948,9 @@ export type SetTaskReminderMutationVariables = {
 };
 
 /**
- * @summary Set Task Reminder
+ * @summary Set task reminder
  */
-export const useSetTaskReminder = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetTaskReminder = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setTaskReminder>>,
@@ -971,7 +971,7 @@ export const useSetTaskReminder = <TError = ErrorType<HTTPValidationError>, TCon
 };
 /**
  * Take the reader's reminder of a task off. Idempotent.
- * @summary Clear Task Reminder
+ * @summary Clear task reminder
  */
 export const clearTaskReminder = (
   communityId: number,
@@ -992,7 +992,7 @@ export const clearTaskReminder = (
 export const getClearTaskReminderMutationKey = () => ["clearTaskReminder"] as const;
 
 export const getClearTaskReminderMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1031,13 +1031,13 @@ export type ClearTaskReminderMutationResult = NonNullable<
   Awaited<ReturnType<typeof clearTaskReminder>>
 >;
 
-export type ClearTaskReminderMutationError = ErrorType<HTTPValidationError>;
+export type ClearTaskReminderMutationError = ErrorType<Problem>;
 export type ClearTaskReminderMutationVariables = { communityId: number; taskId: number };
 
 /**
- * @summary Clear Task Reminder
+ * @summary Clear task reminder
  */
-export const useClearTaskReminder = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useClearTaskReminder = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof clearTaskReminder>>,
@@ -1061,7 +1061,7 @@ export const useClearTaskReminder = <TError = ErrorType<HTTPValidationError>, TC
  * again. The item is loaded as its page does. A platform grantee is not a
  * member, so nothing is kept for them: the answer carries their mode for the
  * page they are on.
- * @summary Set Item Mode
+ * @summary Set item mode
  */
 export const setItemMode = (
   communityId: number,
@@ -1086,7 +1086,7 @@ export const setItemMode = (
 export const getSetItemModeMutationKey = () => ["setItemMode"] as const;
 
 export const getSetItemModeMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1123,7 +1123,7 @@ export const getSetItemModeMutationOptions = <
 
 export type SetItemModeMutationResult = NonNullable<Awaited<ReturnType<typeof setItemMode>>>;
 export type SetItemModeMutationBody = BodyType<ItemModeSet>;
-export type SetItemModeMutationError = ErrorType<HTTPValidationError>;
+export type SetItemModeMutationError = ErrorType<Problem>;
 export type SetItemModeMutationVariables = {
   communityId: number;
   kind: string;
@@ -1132,9 +1132,9 @@ export type SetItemModeMutationVariables = {
 };
 
 /**
- * @summary Set Item Mode
+ * @summary Set item mode
  */
-export const useSetItemMode = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetItemMode = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setItemMode>>,
@@ -1156,7 +1156,7 @@ export const useSetItemMode = <TError = ErrorType<HTTPValidationError>, TContext
 /**
  * The tools the reader opened or bookmarked in every community they may
  * read, newest first. Opens are the tabs: as many as the reader keeps.
- * @summary List My Personal Items
+ * @summary List my personal items
  */
 export const listMyPersonalItems = (
   params: ListMyPersonalItemsParams,
@@ -1175,7 +1175,7 @@ export const getListMyPersonalItemsQueryKey = (params?: ListMyPersonalItemsParam
 
 export const getListMyPersonalItemsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyPersonalItemsParams,
   options?: {
@@ -1202,11 +1202,11 @@ export const getListMyPersonalItemsQueryOptions = <
 export type ListMyPersonalItemsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listMyPersonalItems>>
 >;
-export type ListMyPersonalItemsQueryError = ErrorType<HTTPValidationError>;
+export type ListMyPersonalItemsQueryError = ErrorType<Problem>;
 
 export function useListMyPersonalItems<
   TData = Awaited<ReturnType<typeof listMyPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyPersonalItemsParams,
   options: {
@@ -1227,7 +1227,7 @@ export function useListMyPersonalItems<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyPersonalItems<
   TData = Awaited<ReturnType<typeof listMyPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyPersonalItemsParams,
   options?: {
@@ -1248,7 +1248,7 @@ export function useListMyPersonalItems<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyPersonalItems<
   TData = Awaited<ReturnType<typeof listMyPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyPersonalItemsParams,
   options?: {
@@ -1260,12 +1260,12 @@ export function useListMyPersonalItems<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Personal Items
+ * @summary List my personal items
  */
 
 export function useListMyPersonalItems<
   TData = Awaited<ReturnType<typeof listMyPersonalItems>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyPersonalItemsParams,
   options?: {

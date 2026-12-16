@@ -229,7 +229,7 @@ async def test_an_editor_needs_the_role_permission(client, session, acting_user)
     assert detail.json()["can_run_as_initiative"] is False
     refused = await set_mode(client, editor, dashboard_id, "initiative")
     assert refused.status_code == 403
-    assert refused.json()["detail"] == DashboardMessages.VIEW_MODE_NOT_ALLOWED
+    assert refused.json()["code"] == DashboardMessages.VIEW_MODE_NOT_ALLOWED
 
     # Once it runs as the initiative, its widgets change only with the
     # permission.
@@ -240,7 +240,7 @@ async def test_an_editor_needs_the_role_permission(client, session, acting_user)
         headers=editor.headers,
     )
     assert edit.status_code == 403
-    assert edit.json()["detail"] == DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED
+    assert edit.json()["code"] == DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED
 
     # A rename is not what the widgets ask, and is allowed.
     rename = await client.patch(

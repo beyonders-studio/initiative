@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { CommunityStorageUsageRead, HTTPValidationError } from "../initiativeAPI.schemas";
+import type { CommunityStorageUsageRead, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -40,7 +40,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * @summary Read Storage Usage
+ * @summary Read storage usage
  */
 export const readStorageUsage = (
   communityId: number,
@@ -59,7 +59,7 @@ export const getReadStorageUsageQueryKey = (communityId: number) => {
 
 export const getReadStorageUsageQueryOptions = <
   TData = Awaited<ReturnType<typeof readStorageUsage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -85,11 +85,11 @@ export const getReadStorageUsageQueryOptions = <
 };
 
 export type ReadStorageUsageQueryResult = NonNullable<Awaited<ReturnType<typeof readStorageUsage>>>;
-export type ReadStorageUsageQueryError = ErrorType<HTTPValidationError>;
+export type ReadStorageUsageQueryError = ErrorType<Problem>;
 
 export function useReadStorageUsage<
   TData = Awaited<ReturnType<typeof readStorageUsage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -108,7 +108,7 @@ export function useReadStorageUsage<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadStorageUsage<
   TData = Awaited<ReturnType<typeof readStorageUsage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -127,7 +127,7 @@ export function useReadStorageUsage<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadStorageUsage<
   TData = Awaited<ReturnType<typeof readStorageUsage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -137,12 +137,12 @@ export function useReadStorageUsage<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Storage Usage
+ * @summary Read storage usage
  */
 
 export function useReadStorageUsage<
   TData = Awaited<ReturnType<typeof readStorageUsage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {

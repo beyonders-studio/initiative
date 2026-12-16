@@ -20,7 +20,7 @@ Keys are created under **My Settings › Security › API keys** ([help](https:/
 | Community access | One community; others return `403` |
 | Expiration | Rejected after this time |
 
-| Status | `detail` | Cause |
+| Status | `code` | Cause |
 |---|---|---|
 | `401` | `NOT_AUTHENTICATED` | No credential |
 | `401` | `COULD_NOT_VALIDATE_CREDENTIALS` | Unknown, expired or disabled key |
@@ -51,9 +51,11 @@ Query: `page` (from 1), `page_size`. Default and maximum vary by route, usually 
 
 ## Errors
 
-`detail` is a machine-readable code, e.g. `{"detail": "USER_API_KEY_READ_ONLY"}`. All codes: [`messages.py`](https://github.com/beyonders-studio/initiative/blob/main/backend/app/core/messages.py).
+`application/problem+json`. Read `code`; `detail` is for people. Fields and all codes: [Errors](../reference/errors.md).
 
-`422`: `detail` is a list of `{loc, msg, type}`.
+```json
+{"title": "Forbidden", "status": 403, "detail": "This API key is read-only and can't make changes.", "code": "USER_API_KEY_READ_ONLY"}
+```
 
 ## Rate limits
 
@@ -62,7 +64,7 @@ Query: `page` (from 1), `page_size`. Default and maximum vary by route, usually 
 | Default | 100/minute, set by `RATE_LIMIT_DEFAULT` |
 | Counted by | Client address, for API-key requests |
 | Calendar feed | 30/minute |
-| Exceeded | `429`, `{"error": "Rate limit exceeded: 100 per 1 minute"}` |
+| Exceeded | `429`, `RATE_LIMITED`; `Retry-After` has the seconds to wait |
 
 Some other routes set their own limits.
 

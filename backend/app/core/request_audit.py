@@ -41,11 +41,12 @@ from typing import Any
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import HTTPConnection, Request
-from starlette.responses import PlainTextResponse, Response
+from starlette.responses import Response
 
 from app.core import audit_context, cloudflare, metrics
 from app.core.audit_events import AuditEventType
 from app.core.config import settings
+from app.core.errors import problem
 from app.core.security_rules import Signal
 from app.services import audit as audit_service
 from app.services.platform import security_signals
@@ -219,7 +220,7 @@ async def server_error(_request: Request, _exc: Exception) -> Response:
     """
     context = audit_context.current()
     headers = {REQUEST_ID_HEADER: context.request_id} if context is not None else None
-    return PlainTextResponse("Internal Server Error", status_code=500, headers=headers)
+    return problem(500, headers=headers)
 
 
 class RequestAuditMiddleware:

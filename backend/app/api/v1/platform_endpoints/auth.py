@@ -62,7 +62,7 @@ from app.core.encryption import (
     decrypt_field,
     normalize_email,
 )
-from app.core.errors import CodedError
+from app.core.errors import CodedError, problem
 from app.core.identify import identify
 from app.core.login_methods import LoginMethod
 from app.core.messages import (
@@ -178,7 +178,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def _refresh_rejected(detail: str) -> JSONResponse:
+def _refresh_rejected(code: str) -> JSONResponse:
     """A 401 for a failed refresh that also clears the stale auth cookies.
 
     The clearing must ride on the *returned* response: mutating the injected
@@ -186,11 +186,7 @@ def _refresh_rejected(detail: str) -> JSONResponse:
     headers (FastAPI builds a fresh response for the exception), so the browser
     would keep resending a dead refresh token. Returning the response directly is
     the only way the delete-cookie headers reach the client."""
-    response = JSONResponse(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        content={"detail": detail},
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    response = problem(401, code, headers={"WWW-Authenticate": "Bearer"})
     clear_refresh_cookie(response)
     clear_session_cookie(response)
     return response

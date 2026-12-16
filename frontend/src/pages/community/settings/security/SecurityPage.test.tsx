@@ -196,14 +196,14 @@ const change = (user: ReturnType<typeof userEvent.setup>, rule: string) =>
   user.click(screen.getByRole("button", { name: `Change ${rule}` }));
 
 /** The save's refusal, as the server names what is missing. */
-const refuse = (unmet?: string, detail = "AUTH_RULE_SELF_UNSATISFIED") => {
+const refuse = (unmet?: string, code = "AUTH_RULE_SELF_UNSATISFIED") => {
   // Lower-cased, as axios hands a response's headers back.
   const headers = new AxiosHeaders(unmet ? { "x-auth-policy-unmet": unmet } : {});
   const error = new AxiosError("refused", "ERR_BAD_REQUEST");
   error.response = {
     status: 400,
     statusText: "",
-    data: { detail },
+    data: { code },
     headers,
     config: { headers: new AxiosHeaders() },
   };

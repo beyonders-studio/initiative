@@ -81,13 +81,13 @@ vi.mock("@/lib/offlineSession", () => ({
   isNoAnswerError: (error: unknown) =>
     typeof error === "object" && error !== null && !("response" in error),
   isSessionRejected: (error: unknown) => {
-    const response = (error as { response?: { status?: number; data?: { detail?: string } } })
+    const response = (error as { response?: { status?: number; data?: { code?: string } } })
       ?.response;
     if (!response) return false;
     if (response.status === 401) return true;
     return (
       (response.status === 400 || response.status === 404) &&
-      ["INACTIVE_USER", "USER_NOT_FOUND"].includes(response.data?.detail ?? "")
+      ["INACTIVE_USER", "USER_NOT_FOUND"].includes(response.data?.code ?? "")
     );
   },
 }));
@@ -175,7 +175,7 @@ describe("bootstrapping when the server does answer", () => {
     ],
     [
       "a deactivated account",
-      { request: {}, response: { status: 400, data: { detail: "INACTIVE_USER" } } },
+      { request: {}, response: { status: 400, data: { code: "INACTIVE_USER" } } },
       true,
     ],
     ["a refused session", { request: {}, response: { status: 401 } }, true],

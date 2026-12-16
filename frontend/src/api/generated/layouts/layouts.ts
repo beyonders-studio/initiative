@@ -24,9 +24,9 @@ import type {
   DetailLayoutWrite,
   GetInitiativeLayoutsParams,
   GetLayoutsParams,
-  HTTPValidationError,
   InitiativeToolLayoutsRead,
   ListLayoutWrite,
+  Problem,
   PutDefaultLayoutParams,
   PutLayoutParams,
   ResetLayoutParams,
@@ -58,7 +58,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * The target's layouts, each as it changed it or as shipped
  * (``updated_at`` null).
- * @summary Get Layouts
+ * @summary Get layouts
  */
 export const getLayouts = (
   communityId: number,
@@ -78,7 +78,7 @@ export const getGetLayoutsQueryKey = (communityId: number, params?: GetLayoutsPa
 
 export const getGetLayoutsQueryOptions = <
   TData = Awaited<ReturnType<typeof getLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetLayoutsParams,
@@ -105,11 +105,11 @@ export const getGetLayoutsQueryOptions = <
 };
 
 export type GetLayoutsQueryResult = NonNullable<Awaited<ReturnType<typeof getLayouts>>>;
-export type GetLayoutsQueryError = ErrorType<HTTPValidationError>;
+export type GetLayoutsQueryError = ErrorType<Problem>;
 
 export function useGetLayouts<
   TData = Awaited<ReturnType<typeof getLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetLayoutsParams,
@@ -129,7 +129,7 @@ export function useGetLayouts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetLayouts<
   TData = Awaited<ReturnType<typeof getLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetLayoutsParams,
@@ -149,7 +149,7 @@ export function useGetLayouts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetLayouts<
   TData = Awaited<ReturnType<typeof getLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetLayoutsParams,
@@ -160,12 +160,12 @@ export function useGetLayouts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Layouts
+ * @summary Get layouts
  */
 
 export function useGetLayouts<
   TData = Awaited<ReturnType<typeof getLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetLayoutsParams,
@@ -186,7 +186,7 @@ export function useGetLayouts<
 
 /**
  * Change one of the target's layouts, leaving the others as they are.
- * @summary Put Layout
+ * @summary Put layout
  */
 export const putLayout = (
   communityId: number,
@@ -213,7 +213,7 @@ export const putLayout = (
 export const getPutLayoutMutationKey = () => ["putLayout"] as const;
 
 export const getPutLayoutMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -252,7 +252,7 @@ export type PutLayoutMutationResult = NonNullable<Awaited<ReturnType<typeof putL
 export type PutLayoutMutationBody = BodyType<
   ListLayoutWrite | DetailLayoutWrite | ToolPluginLayoutWrite
 >;
-export type PutLayoutMutationError = ErrorType<HTTPValidationError>;
+export type PutLayoutMutationError = ErrorType<Problem>;
 export type PutLayoutMutationVariables = {
   communityId: number;
   data: BodyType<ListLayoutWrite | DetailLayoutWrite | ToolPluginLayoutWrite>;
@@ -260,9 +260,9 @@ export type PutLayoutMutationVariables = {
 };
 
 /**
- * @summary Put Layout
+ * @summary Put layout
  */
-export const usePutLayout = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const usePutLayout = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof putLayout>>,
@@ -286,7 +286,7 @@ export const usePutLayout = <TError = ErrorType<HTTPValidationError>, TContext =
  * of each tool whose instances lay out their own items (a project's), by
  * tool and name, for the initiative's settings. A layout is changed on its
  * own target.
- * @summary Get Initiative Layouts
+ * @summary Get initiative layouts
  */
 export const getInitiativeLayouts = (
   communityId: number,
@@ -309,7 +309,7 @@ export const getGetInitiativeLayoutsQueryKey = (
 
 export const getGetInitiativeLayoutsQueryOptions = <
   TData = Awaited<ReturnType<typeof getInitiativeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetInitiativeLayoutsParams,
@@ -340,11 +340,11 @@ export const getGetInitiativeLayoutsQueryOptions = <
 export type GetInitiativeLayoutsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getInitiativeLayouts>>
 >;
-export type GetInitiativeLayoutsQueryError = ErrorType<HTTPValidationError>;
+export type GetInitiativeLayoutsQueryError = ErrorType<Problem>;
 
 export function useGetInitiativeLayouts<
   TData = Awaited<ReturnType<typeof getInitiativeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetInitiativeLayoutsParams,
@@ -366,7 +366,7 @@ export function useGetInitiativeLayouts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetInitiativeLayouts<
   TData = Awaited<ReturnType<typeof getInitiativeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetInitiativeLayoutsParams,
@@ -388,7 +388,7 @@ export function useGetInitiativeLayouts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetInitiativeLayouts<
   TData = Awaited<ReturnType<typeof getInitiativeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetInitiativeLayoutsParams,
@@ -401,12 +401,12 @@ export function useGetInitiativeLayouts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Initiative Layouts
+ * @summary Get initiative layouts
  */
 
 export function useGetInitiativeLayouts<
   TData = Awaited<ReturnType<typeof getInitiativeLayouts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetInitiativeLayoutsParams,
@@ -429,7 +429,7 @@ export function useGetInitiativeLayouts<
 
 /**
  * Open the target on one of its lists.
- * @summary Put Default Layout
+ * @summary Put default layout
  */
 export const putDefaultLayout = (
   communityId: number,
@@ -454,7 +454,7 @@ export const putDefaultLayout = (
 export const getPutDefaultLayoutMutationKey = () => ["putDefaultLayout"] as const;
 
 export const getPutDefaultLayoutMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -493,7 +493,7 @@ export type PutDefaultLayoutMutationResult = NonNullable<
   Awaited<ReturnType<typeof putDefaultLayout>>
 >;
 export type PutDefaultLayoutMutationBody = BodyType<ToolLayoutDefaultWrite>;
-export type PutDefaultLayoutMutationError = ErrorType<HTTPValidationError>;
+export type PutDefaultLayoutMutationError = ErrorType<Problem>;
 export type PutDefaultLayoutMutationVariables = {
   communityId: number;
   data: BodyType<ToolLayoutDefaultWrite>;
@@ -501,9 +501,9 @@ export type PutDefaultLayoutMutationVariables = {
 };
 
 /**
- * @summary Put Default Layout
+ * @summary Put default layout
  */
-export const usePutDefaultLayout = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const usePutDefaultLayout = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof putDefaultLayout>>,
@@ -525,7 +525,7 @@ export const usePutDefaultLayout = <TError = ErrorType<HTTPValidationError>, TCo
 /**
  * Draw one of the target's layouts as shipped again: a project's task
  * page names the type of task it is for.
- * @summary Reset Layout
+ * @summary Reset layout
  */
 export const resetLayout = (
   communityId: number,
@@ -543,7 +543,7 @@ export const resetLayout = (
 export const getResetLayoutMutationKey = () => ["resetLayout"] as const;
 
 export const getResetLayoutMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -580,7 +580,7 @@ export const getResetLayoutMutationOptions = <
 
 export type ResetLayoutMutationResult = NonNullable<Awaited<ReturnType<typeof resetLayout>>>;
 
-export type ResetLayoutMutationError = ErrorType<HTTPValidationError>;
+export type ResetLayoutMutationError = ErrorType<Problem>;
 export type ResetLayoutMutationVariables = {
   communityId: number;
   kind: string;
@@ -588,9 +588,9 @@ export type ResetLayoutMutationVariables = {
 };
 
 /**
- * @summary Reset Layout
+ * @summary Reset layout
  */
-export const useResetLayout = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useResetLayout = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof resetLayout>>,

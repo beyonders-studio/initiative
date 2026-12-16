@@ -433,7 +433,7 @@ async def test_a_task_export_renders_each_format_layout_and_language(
         ({"format": "md", "group_by": "title"}, "EXPORT_INVALID_PARAMS"),
     ):
         resp = await _export(client, a, "tasks", **params)
-        assert (resp.status_code, resp.json()["detail"]) == (400, detail), params
+        assert (resp.status_code, resp.json()["code"]) == (400, detail), params
 
     a.membership.display_name = "Ada Lovelace"
     session.add(a.membership)
@@ -487,7 +487,7 @@ async def test_a_task_export_renders_each_format_layout_and_language(
 
     monkeypatch.setattr(export_limits, "EXPORT_MAX_ROWS", 1)
     resp = await _export(client, a, "tasks")
-    assert (resp.status_code, resp.json()["detail"]) == (400, "EXPORT_TOO_LARGE")
+    assert (resp.status_code, resp.json()["code"]) == (400, "EXPORT_TOO_LARGE")
 
 
 def _grouped_rows(resp: Response) -> list[tuple[str, ...]]:
@@ -759,7 +759,7 @@ async def test_a_task_export_carries_what_its_view_shows(
     resp = await _export(
         client, a, "tasks", format="md", group_by="tag_ids", conditions=tagged
     )
-    assert (resp.status_code, resp.json()["detail"]) == (400, "EXPORT_TOO_LARGE")
+    assert (resp.status_code, resp.json()["code"]) == (400, "EXPORT_TOO_LARGE")
 
 
 async def test_a_pdf_render_the_workers_stop_refuses_an_export_and_fails_a_job(
@@ -779,7 +779,7 @@ async def test_a_pdf_render_the_workers_stop_refuses_an_export_and_fails_a_job(
     monkeypatch.setattr(typst_pool, "_the_pool", _Stopping)
     a = await _actor_with_tasks(acting_user, session)
     resp = await _export(client, a, "tasks", format="pdf")
-    assert (resp.status_code, resp.json()["detail"]) == (503, "EXPORT_RENDER_FAILED")
+    assert (resp.status_code, resp.json()["code"]) == (503, "EXPORT_RENDER_FAILED")
 
     monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
     resp = await _export(client, a, "tasks", format="pdf")
@@ -823,10 +823,10 @@ async def test_a_large_export_is_a_job_only_its_creator_downloads(
     # Not rendered yet: download must refuse, not serve a partial artifact.
     dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
     assert dl.status_code == 409
-    assert dl.json()["detail"] == "EXPORT_NOT_READY"
+    assert dl.json()["code"] == "EXPORT_NOT_READY"
     second = await _export(client, a, "tasks")
     assert second.status_code == 429
-    assert second.json()["detail"] == "EXPORT_JOB_LIMIT_REACHED"
+    assert second.json()["code"] == "EXPORT_JOB_LIMIT_REACHED"
 
     other = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
@@ -871,7 +871,7 @@ async def test_a_large_export_is_a_job_only_its_creator_downloads(
     session.add(initiative)
     await session.commit()
     dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
-    assert dl.json()["detail"] == "EXPORT_OUT_OF_REACH"
+    assert dl.json()["code"] == "EXPORT_OUT_OF_REACH"
     initiative.deleted_at = None
     session.add(initiative)
     await session.commit()
@@ -880,7 +880,7 @@ async def test_a_large_export_is_a_job_only_its_creator_downloads(
     session.add(job)
     await session.commit()
     dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
-    assert dl.json()["detail"] == "EXPORT_OUT_OF_REACH"
+    assert dl.json()["code"] == "EXPORT_OUT_OF_REACH"
     job.initiative_ids = [initiative_id]
     session.add(job)
     await session.commit()
@@ -892,7 +892,7 @@ async def test_a_large_export_is_a_job_only_its_creator_downloads(
     session.add(initiative)
     await session.commit()
     dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
-    assert dl.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN"
+    assert dl.json()["code"] == "INITIATIVE_CONTENT_KEPT_IN"
     refused_id = (await _export(client, a, "tasks")).json()["id"]
     await _run_worker()
     assert (await _job(client, a, refused_id))["error"] == "INITIATIVE_CONTENT_KEPT_IN"
@@ -909,7 +909,7 @@ async def test_a_large_export_is_a_job_only_its_creator_downloads(
     await session.commit()
     dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
     assert dl.status_code == 403
-    assert dl.json()["detail"] == "EXPORT_OUT_OF_REACH"
+    assert dl.json()["code"] == "EXPORT_OUT_OF_REACH"
 
 
 # ---------------------------------------------------------------------------
@@ -966,7 +966,7 @@ async def test_an_export_for_ai_holds_what_ai_reaches(
     assert held == [seat.initiative.id]
     assert await download(for_ai) == 200
     backup = await _export(client, seat, "community", headers=ai)
-    assert (backup.status_code, backup.json()["detail"]) == (
+    assert (backup.status_code, backup.json()["code"]) == (
         403,
         "EXPORT_OUT_OF_REACH",
     )
@@ -1287,7 +1287,7 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
         ("url", "pdf"),
     ):
         resp = await _export(client, a, "file", ids=[files[kind].id], format=fmt)
-        assert (resp.status_code, resp.json()["detail"]) == (
+        assert (resp.status_code, resp.json()["code"]) == (
             400,
             "EXPORT_INVALID_FORMAT",
         ), (kind, fmt)
@@ -1582,7 +1582,7 @@ async def test_a_selection_of_files_exports_as_one_zip(
     ids = [native.id, board.id]
     resp = await _export(client, a, "file", ids=ids, format="pdf")
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_INVALID_FORMAT"
+    assert resp.json()["code"] == "EXPORT_INVALID_FORMAT"
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     denied = await _export(
         client, a, "file", headers=outsider.headers, ids=ids, format="json"
@@ -1591,7 +1591,7 @@ async def test_a_selection_of_files_exports_as_one_zip(
 
     resp = await _export(client, a, "file", ids=list(range(1, 103)), format="json")
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_INVALID_PARAMS"
+    assert resp.json()["code"] == "EXPORT_INVALID_PARAMS"
 
 
 # ---------------------------------------------------------------------------
@@ -1649,7 +1649,7 @@ async def test_an_export_past_its_expiry_is_refused_and_swept(
             a.g(f"/exports/jobs/{job.id}/download"), headers=a.headers
         )
         assert dl.status_code == 410, job.status
-        assert dl.json()["detail"] == "EXPORT_EXPIRED"
+        assert dl.json()["code"] == "EXPORT_EXPIRED"
     for job in (due, swept):
         assert (await _job(client, a, job.id))["status"] == (
             DataJobStatus.expired.value
@@ -1741,7 +1741,7 @@ async def test_exporting_a_tool_takes_the_rung_that_may_delete_it(
         ):
             resp = await _export(client, a, tool.value, headers=who.headers, **params)
             if resp.status_code != status or (
-                detail is not None and resp.json()["detail"] != detail
+                detail is not None and resp.json()["code"] != detail
             ):
                 offenders.append((tool.value, who.user.id, resp.status_code, resp.text))
     assert not offenders, offenders
@@ -1761,7 +1761,7 @@ async def test_exporting_a_tool_takes_the_rung_that_may_delete_it(
         params = {"ids": [entity.id], "format": "json"}
         for who in (a, admin):
             resp = await _export(client, a, tool.value, headers=who.headers, **params)
-            if resp.json().get("detail") != "INITIATIVE_CONTENT_KEPT_IN":
+            if resp.json().get("code") != "INITIATIVE_CONTENT_KEPT_IN":
                 offenders.append((tool.value, who.user.id, resp.text))
     assert not offenders, offenders
     backup = await _export(client, a, "initiative", initiative_id=a.initiative.id)
@@ -2429,7 +2429,7 @@ async def test_an_initiative_backup_is_one_importable_zip(
             client, a, "initiative", initiative_id=a.initiative.id, **params
         )
         assert resp.status_code == 400, params
-        assert resp.json()["detail"] == detail, params
+        assert resp.json()["code"] == detail, params
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     hidden = await _export(
         client, a, "initiative", headers=outsider.headers, initiative_id=a.initiative.id
@@ -2639,7 +2639,7 @@ async def test_initiative_backup_includes_read_only_projects(
     refused = await _export(
         client, member, "initiative", initiative_id=owner.initiative.id
     )
-    assert refused.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED", refused.text
+    assert refused.json()["code"] == "INITIATIVE_MANAGER_REQUIRED", refused.text
     # Standalone export of the same project: still write-gated.
     denied = await _export(client, exporter, "project", ids=[theirs.id], format="json")
     assert denied.status_code == 403
@@ -2667,7 +2667,7 @@ async def test_initiative_backup_includes_read_only_projects(
         exporter.g(f"/exports/jobs/{resp.json()['id']}/download"),
         headers=exporter.headers,
     )
-    assert dl.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED", dl.text
+    assert dl.json()["code"] == "INITIATIVE_MANAGER_REQUIRED", dl.text
 
 
 async def test_backup_uploads_toggle_and_asset_bundling(
@@ -2778,7 +2778,7 @@ async def test_the_backup_upload_byte_cap_holds_at_build_and_at_request(
     )
     resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_TOO_LARGE"
+    assert resp.json()["code"] == "EXPORT_TOO_LARGE"
     ok = await _export(
         client, a, "initiative", initiative_id=a.initiative.id, include_uploads=False
     )
@@ -3051,7 +3051,7 @@ async def test_the_community_export_is_the_seats_and_waits_between_runs(
                 client, caller, source, headers=caller.headers, **params
             )
             assert resp.status_code == 403, (caller.membership.role, source)
-            assert resp.json()["detail"] == "EXPORT_SUPERADMIN_REQUIRED"
+            assert resp.json()["code"] == "EXPORT_SUPERADMIN_REQUIRED"
     assert emitted(capfd, AuditEventType.GUILD_EXPORTED) == []
 
     quiet = await client.get(a.g("/exports/community/status"), headers=a.headers)
@@ -3097,7 +3097,7 @@ async def test_the_community_export_is_the_seats_and_waits_between_runs(
     )
     refused = await _export(client, a, "community")
     assert refused.status_code == 429
-    assert refused.json()["detail"] == "EXPORT_COOLDOWN_ACTIVE"
+    assert refused.json()["code"] == "EXPORT_COOLDOWN_ACTIVE"
     left = (available_at - datetime.now(UTC)).total_seconds()
     assert abs(int(refused.headers["Retry-After"]) - left) <= 5
     # The wait is the community's: a second holder of the seat shares it.
@@ -3257,7 +3257,7 @@ async def test_a_community_backup_carries_the_community_and_every_initiative(
     # Nothing to download, and the job says why rather than reading as unready.
     dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
     assert dl.status_code == 409
-    assert dl.json()["detail"] == "EXPORT_DELIVERED"
+    assert dl.json()["code"] == "EXPORT_DELIVERED"
 
     resp = await _export(client, a, "community")
     assert resp.status_code == 202
@@ -3297,7 +3297,7 @@ async def test_a_dashboard_exports_unless_a_third_party_plugin_made_it(
     await session.commit()
     resp = await _export(client, a, "dashboard", ids=[dashboard.id])
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_THIRD_PARTY_PLUGIN"
+    assert resp.json()["code"] == "EXPORT_THIRD_PARTY_PLUGIN"
 
 
 async def test_a_tool_plugins_tool_exports_and_backs_up_from_its_declaration(
@@ -3404,7 +3404,7 @@ async def test_a_tool_plugins_tool_exports_and_backs_up_from_its_declaration(
     await session.commit()
     resp = await _export(client, reader, tool.kind, ids=[group_id], format="json")
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == "EXPORT_OWNER_REQUIRED"
+    assert resp.json()["code"] == "EXPORT_OWNER_REQUIRED"
 
     resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
     archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
