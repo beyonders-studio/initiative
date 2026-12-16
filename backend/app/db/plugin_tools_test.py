@@ -922,7 +922,7 @@ async def test_a_major_drops_what_the_seat_confirms_and_keeps_the_rest(
             f"{path}/upgrade", headers=seat.headers, json=partial
         )
         assert unconfirmed.status_code == 409, unconfirmed.text
-    asks = unconfirmed.json()["code"]
+    asks = unconfirmed.json()["pending_update"]
     assert asks["dropped_fields"] == ["counter.color"]
     assert asks["dropped_options"] == ["counter.view_mode.clock"]
     columns = await _columns(session, guild_schema_name(seat.guild.id))
