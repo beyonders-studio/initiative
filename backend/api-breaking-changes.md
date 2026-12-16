@@ -16,8 +16,6 @@ A refusal is answered as RFC 9457 describes: `application/problem+json`, with
 `errors`. The code that used to be `detail` is now `code`, and `detail` is its
 wording in English.
 
-- GET /api/v1/access-grants/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/access-grants/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/access-grants/break-glass response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/access-grants/break-glass response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/access-grants/cases response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -81,21 +79,14 @@ wording in English.
 - POST /api/v1/auth/verification/confirm response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/auth/{provider_slug}/callback response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/auth/{provider_slug}/login response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/activity/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/activity/catch-up response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/ai/query response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/ai/write response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/archive/{entity_type}/bulk response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/archive/{entity_type}/{entity_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/attachments/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/attachments/pasted response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/attachments/pasted/{filename} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/brand/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/c/{community_id}/brand/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/brand/fonts/{role} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/calendar-entries/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/calendar-events/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/calendar-events/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/calendar-events/import response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/calendar-events/import/parse response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/calendar-events/{event_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -109,8 +100,6 @@ wording in English.
 - POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/restore response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/skip response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/calendar-events/{event_id}/rsvp response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/calendars/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/calendars/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/calendars/{calendar_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/calendars/{calendar_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/calendars/{calendar_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -118,8 +107,6 @@ wording in English.
 - PUT /api/v1/c/{community_id}/calendars/{calendar_id}/grants response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/collaboration/files/{file_id}/collaborate response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/collaboration/wiki-pages/{page_id}/collaborate response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/collections/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/collections/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/collections/shapes response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/collections/{collection_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/collections/{collection_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -131,30 +118,21 @@ wording in English.
 - GET /api/v1/c/{community_id}/collections/{collection_id}/files/timeline response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/comments/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/comments/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/comments/recent response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/comments/{comment_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/comments/{comment_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/comments/{comment_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/contacts/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/contacts/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/contacts/{contact_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/contacts/{contact_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/contacts/{contact_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/contacts/{contact_id}/duplicate response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/contacts/{contact_id}/grants response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/contacts/{contact_id}/move response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/credits/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/custom-roles/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/custom-roles/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/custom-roles/held response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/custom-roles/holders response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/custom-roles/holders/{user_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/custom-roles/{role_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/custom-roles/{role_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/dashboards/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/dashboards/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/dashboards/installed-listings response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/dashboards/widget-catalog response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/dashboards/{dashboard_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -165,18 +143,13 @@ wording in English.
 - PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/grants response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/upgrade response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/view-mode response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/data-jobs/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/data-jobs/{job_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/delete/{entity_type}/bulk response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/demo/pitch response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/demo/publish response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/edit/{entity_type}/bulk response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/email/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/c/{community_id}/email/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/email/addresses response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/email/addresses response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/entry-form/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/c/{community_id}/entry-form/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/exports/community response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/exports/community/status response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/exports/estimate response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -186,8 +159,6 @@ wording in English.
 - GET /api/v1/c/{community_id}/exports/tasks response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/exports/{tool} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/fields/{dataset} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/files/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/files/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/files/upload response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/files/{file_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/files/{file_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -205,8 +176,6 @@ wording in English.
 - GET /api/v1/c/{community_id}/form-responses/{response_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/form-responses/{response_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/form-responses/{response_id}/reopen response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/forms/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/forms/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/forms/{form_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/forms/{form_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/forms/{form_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -241,8 +210,6 @@ wording in English.
 - POST /api/v1/c/{community_id}/imports/foreign/{source}/preview response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/imports/jobs/{job_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/imports/jobs/{job_id}/confirm response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/initiatives/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/initiatives/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/initiatives/defaults response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/initiatives/defaults response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/initiatives/directory response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -271,9 +238,6 @@ wording in English.
 - DELETE /api/v1/c/{community_id}/initiatives/{initiative_id}/roles/{role_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/initiatives/{initiative_id}/roles/{role_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/initiatives/{initiative_id}/sharing response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/task-statuses/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/layouts/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/c/{community_id}/layouts/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/layouts/default response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/layouts/initiative response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/layouts/{kind} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -297,16 +261,12 @@ wording in English.
 - PUT /api/v1/c/{community_id}/personal-items/view/{kind}/{entity_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/personal-items/{kind}/{entity_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/plugin-tools/{kind} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/plugin-tools/{kind}/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/plugin-tools/{kind}/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/actions/{action_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/duplicate response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/step response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/plugins/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/plugins/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/plugins/summaries response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/plugins/widget-catalog response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/plugins/{plugin_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -339,8 +299,6 @@ wording in English.
 - GET /api/v1/c/{community_id}/plugins/{plugin_id}/uninstall-notice response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/plugins/{plugin_id}/upgrade response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/plugins/{plugin_id}/upgrade/decline response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/posts/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/posts/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/posts/read response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/posts/timeline response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/posts/{post_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -357,21 +315,15 @@ wording in English.
 - PUT /api/v1/c/{community_id}/posts/{post_id}/reactions response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/posts/{post_id}/read response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/posts/{post_id}/reads response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/projects/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/projects/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/projects/reorder response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/projects/{project_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/projects/{project_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/projects/{project_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/projects/{project_id}/duplicate response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/projects/{project_id}/grants response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/reorder response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/projects/{project_id}/task-statuses/{status_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/projects/{project_id}/task-statuses/{status_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/projects/{project_id}/task-types/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/projects/{project_id}/task-types/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/projects/{project_id}/task-types/copy response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/projects/{project_id}/task-types/gallery response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/projects/{project_id}/task-types/reorder response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -379,8 +331,6 @@ wording in English.
 - PATCH /api/v1/c/{community_id}/projects/{project_id}/task-types/{type_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/properties/{target}/bulk response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/properties/{target}/{entity_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/property-definitions/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/property-definitions/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/property-definitions/bulk-delete response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/property-definitions/by-owner response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/property-definitions/delete-preview response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -394,42 +344,29 @@ wording in English.
 - GET /api/v1/c/{community_id}/query/vocabulary response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/reactions/suggested response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/reactions/{target_type}/{target_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/relationships/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/relationships/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/c/{community_id}/relationships/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/relationships/neighbourhood response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/relationships/tasks response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/relationships/{relationship_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/reports/{report_id}/settle response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/resource-grants/bulk response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/search/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/search/recent response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/search/suggest response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/sends/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/settings/ai/connections response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/settings/ai/connections response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/settings/ai/connections/{connection_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/c/{community_id}/settings/ai/connections/{connection_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/settings/ai/connections/{connection_id}/models response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/settings/ai/connections/{connection_id}/test response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/settings/ai/resolved response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/share-requests/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/share-requests/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/share-requests/answer response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/share-requests/standing response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/smart-chips/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/smart-chips/embeds response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/storage/usage response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/tags/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/tags/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/tags/bulk response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/tags/{tag_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/tags/{tag_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/tags/{tag_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/tags/{tag_id}/counts response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/tags/{tag_id}/entities response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/tasks/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/tasks/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/tasks/archive-done response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/tasks/column-limits response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/tasks/groups response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -454,12 +391,10 @@ wording in English.
 - POST /api/v1/c/{community_id}/tools/{tool}/reorder response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/tools/{tool}/{tool_id}/comments response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/tools/{tool}/{tool_id}/tags response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/trash/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/trash/{entity_type}/{entity_id}/purge response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/trash/{entity_type}/{entity_id}/restore response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/unarchive/{entity_type}/bulk response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/unarchive/{entity_type}/{entity_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/users/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/users/bans response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/users/bans/{user_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/users/export.csv response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -486,8 +421,6 @@ wording in English.
 - POST /api/v1/c/{community_id}/wiki-pages/{page_id}/ai/summary response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/wiki-pages/{page_id}/duplicate response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/wiki-pages/{page_id}/move response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/wikis/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/c/{community_id}/wikis/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/wikis/{wiki_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/wikis/{wiki_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/c/{community_id}/wikis/{wiki_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -499,8 +432,6 @@ wording in English.
 - GET /api/v1/c/{community_id}/wikis/{wiki_id}/pages response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/wikis/{wiki_id}/pages response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/changelog response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/communities/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/communities/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/communities/directory response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/communities/directory/{community_id}/join response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/communities/directory/{community_id}/join-requests response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -638,7 +569,6 @@ wording in English.
 - DELETE /api/v1/me/message-requests/{user_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/me/message-requests/{user_id}/accept response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/me/notification-preferences response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/me/notification-preferences response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/me/people response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/me/personal-items response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/me/posts response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -659,7 +589,6 @@ wording in English.
 - GET /api/v1/me/trash response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/me/username response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/me/wikis response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/notifications/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/notifications/read-all response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/notifications/read-subject response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/notifications/unread response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -695,11 +624,7 @@ wording in English.
 - POST /api/v1/plugin-platform/oauth/authorize response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/plugin-platform/oauth/authorize/client response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/plugin-platform/oauth/authorize/places response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/plugin-publishers/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/plugin-publishers/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/plugin-publishers/{publisher_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/plugin-services/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/plugin-services/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/plugin-services/{registration_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/plugin-services/{registration_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/plugin-services/{registration_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -715,7 +640,6 @@ wording in English.
 - GET /api/v1/settings/ai/platform/connections response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/ai/platform/connections response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/settings/ai/platform/connections/{connection_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/settings/ai/platform/connections/{connection_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/ai/platform/connections/{connection_id}/models response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/ai/platform/connections/{connection_id}/test response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/ai/platform/settings response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -723,8 +647,6 @@ wording in English.
 - GET /api/v1/settings/auth response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/auth/platform response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/settings/auth/platform response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/settings/auth/providers/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- POST /api/v1/settings/auth/providers/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/auth/providers/discover response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/settings/auth/providers/{provider_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/settings/auth/providers/{provider_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -733,7 +655,6 @@ wording in English.
 - PUT /api/v1/settings/auth/providers/{provider_id}/default response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/auth/providers/{provider_id}/test response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/captcha response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/settings/captcha response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/communities response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/settings/communities/{community_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/communities/{community_id}/billing/service-handoff response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -747,9 +668,7 @@ wording in English.
 - POST /api/v1/settings/communities/{community_id}/restore response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/communities/{community_id}/suspension response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/community response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/settings/community response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/email response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/settings/email response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/email/test response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/fcm-config response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/intake response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -761,10 +680,8 @@ wording in English.
 - PUT /api/v1/settings/intake/{stream} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/intake/{stream}/blueprint response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/settings/intake/{stream}/contact response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/settings/interface response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/notifications response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/settings/notifications response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/settings/placement/ response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/placement/communities response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/settings/placement/everywhere response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/placement/providers/{provider_id}/communities/{community_id}/initiatives response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -773,9 +690,7 @@ wording in English.
 - DELETE /api/v1/settings/placement/rules/{rule_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PATCH /api/v1/settings/placement/rules/{rule_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/push response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/settings/push response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/storage response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- PUT /api/v1/settings/storage response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/settings/storage/backfill response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/storage/backfill response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/settings/storage/test response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -785,6 +700,185 @@ wording in English.
 - GET /api/v1/users/{handle}/profile response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/users/{user_id}/dm/devices response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/users/{user_id}/dm/session-keys response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
+
+### One shape for every list
+
+A list that came as a bare array is in `items`, so it can gain a field later.
+A collection's and a file's metadata, and a tool plug-in's rows, come the same
+way. The description of a plug-in's tool moved from `GET /plugin-tools/{kind}`,
+which now lists its rows, to `GET /plugin-tools/{kind}/declaration`. The
+history's `next_before` is `next_cursor`.
+
+- GET /api/v1/auth/sessions the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/collections/shapes the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata the response's body `type` changed from `array<object>` to `object` for status `200`
+- PUT /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/comments/recent the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/custom-roles/holders the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/email/addresses the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/files/{file_id}/versions the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/history/{kind}/{item_id} removed the required property `next_before` from the response with the `200` status
+- GET /api/v1/c/{community_id}/history/{kind}/{item_id}/cell the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/holds the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/initiatives/directory the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/initiatives/pins the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests the response's body `type` changed from `array<object>` to `object` for status `200`
+- PUT /api/v1/c/{community_id}/initiatives/{initiative_id}/pins the response's body `type` changed from `array<object>` to `object` for status `200`
+- DELETE /api/v1/c/{community_id}/initiatives/{initiative_id}/pins/{kind}/{entity_id} the response's body `type` changed from `array<object>` to `object` for status `200`
+- PUT /api/v1/c/{community_id}/initiatives/{initiative_id}/pins/{kind}/{entity_id} the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/roles the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/layouts/initiative the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/personal-items the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `actions` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `export_formats` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `fields` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `icon` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `instance_name` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `items/items/key` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `items/items/parent` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `key` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `kind` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `name` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} the `items/items/fields` response's property `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} the `items/items/name` response's property `type` changed from `object` to `string` for status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/reorder the response's body `type` changed from `array<object>` to `object` for status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-types/copy the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-types/gallery the response's body `type` changed from `array<object>` to `object` for status `200`
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-types/reorder the response's body `type` changed from `array<object>` to `object` for status `200`
+- PUT /api/v1/c/{community_id}/properties/{target}/{entity_id} the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/reactions/suggested the response's body `type` changed from `array<string>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/search/recent the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/search/suggest the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/settings/ai/connections the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/tasks/column-limits the response's body `type` changed from `array<object>` to `object` for status `200`
+- POST /api/v1/c/{community_id}/tasks/reorder the response's body `type` changed from `array<object>` to `object` for status `200`
+- PATCH /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id} the response's body `type` changed from `array<object>` to `object` for status `200`
+- PUT /api/v1/c/{community_id}/tools/{tool}/{tool_id}/tags the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/users/bans the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/c/{community_id}/webhooks/subscriptions the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/communities/{community_id}/auth/connections the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/communities/{community_id}/auth/connections/available the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/communities/{community_id}/auth/role-rules the response's body `type` changed from `array<object>` to `object` for status `200`
+- PUT /api/v1/communities/{community_id}/auth/role-rules/order the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/communities/{community_id}/invites the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/communities/{community_id}/join-requests the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/ideas/shipped the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/ideas/similar the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/marketplace/local/mine the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/marketplace/local/pending the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/me/personal-items the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/me/tasks removed the required property `sorting` from the response with the `200` status
+- GET /api/v1/operator/users/{user_id}/cases the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/plugin-platform/installations the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/plugin-services/{registration_id}/connect the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/settings/ai/platform/connections the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/settings/communities/{community_id}/narrowings the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/settings/communities/{community_id}/plugins the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/settings/placement/communities the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/settings/placement/providers/{provider_id}/communities/{community_id}/initiatives the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/settings/placement/requests the response's body `type` changed from `array<object>` to `object` for status `200`
+- GET /api/v1/users/{handle}/communities the response's body `type` changed from `array<object>` to `object` for status `200`
+
+### No path ends in a slash
+
+`GET /projects/` is `GET /projects`, and so on for every route that had one.
+Lists also lose parameters, which the check only warns about: `sort_by`,
+`sort_dir` and the JSON `sorting` are `sort` (`due_date,-priority`), and
+`property_filters` goes in `conditions`.
+
+- GET /api/v1/access-grants/ api path removed without deprecation
+- POST /api/v1/access-grants/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/activity/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/attachments/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/brand/ api path removed without deprecation
+- PUT /api/v1/c/{community_id}/brand/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/calendar-entries/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/calendar-events/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/calendar-events/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/calendars/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/calendars/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/collections/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/collections/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/comments/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/comments/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/contacts/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/contacts/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/credits/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/custom-roles/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/custom-roles/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/dashboards/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/dashboards/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/data-jobs/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/email/ api path removed without deprecation
+- PUT /api/v1/c/{community_id}/email/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/entry-form/ api path removed without deprecation
+- PUT /api/v1/c/{community_id}/entry-form/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/files/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/files/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/forms/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/forms/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/initiatives/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/initiatives/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/task-statuses/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/layouts/ api path removed without deprecation
+- PUT /api/v1/c/{community_id}/layouts/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/plugin-tools/{kind}/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/plugins/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/plugins/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/posts/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/posts/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/projects/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/projects/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-statuses/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/projects/{project_id}/task-types/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-types/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/property-definitions/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/property-definitions/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/relationships/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/relationships/ api path removed without deprecation
+- PUT /api/v1/c/{community_id}/relationships/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/search/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/sends/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/share-requests/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/share-requests/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/smart-chips/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/tags/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/tags/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/tasks/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/tasks/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/trash/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/users/ api path removed without deprecation
+- GET /api/v1/c/{community_id}/wikis/ api path removed without deprecation
+- POST /api/v1/c/{community_id}/wikis/ api path removed without deprecation
+- GET /api/v1/communities/ api path removed without deprecation
+- POST /api/v1/communities/ api path removed without deprecation
+- GET /api/v1/notifications/ api path removed without deprecation
+- GET /api/v1/plugin-publishers/ api path removed without deprecation
+- POST /api/v1/plugin-publishers/ api path removed without deprecation
+- GET /api/v1/plugin-services/ api path removed without deprecation
+- POST /api/v1/plugin-services/ api path removed without deprecation
+- GET /api/v1/settings/auth/providers/ api path removed without deprecation
+- POST /api/v1/settings/auth/providers/ api path removed without deprecation
+- GET /api/v1/settings/placement/ api path removed without deprecation
+
+### PATCH where a body leaves things out
+
+These kept what a body left out, so they are `PATCH`. Making an AI connection
+answers 201.
+
+- POST /api/v1/c/{community_id}/settings/ai/connections removed the success response with the status `200`
+- PUT /api/v1/c/{community_id}/settings/ai/connections/{connection_id} api removed without deprecation
+- PUT /api/v1/me/notification-preferences api removed without deprecation
+- POST /api/v1/settings/ai/platform/connections removed the success response with the status `200`
+- PUT /api/v1/settings/ai/platform/connections/{connection_id} api removed without deprecation
+- PUT /api/v1/settings/captcha api removed without deprecation
+- PUT /api/v1/settings/community api removed without deprecation
+- PUT /api/v1/settings/email api removed without deprecation
+- PUT /api/v1/settings/interface api removed without deprecation
+- PUT /api/v1/settings/push api removed without deprecation
+- PUT /api/v1/settings/storage api removed without deprecation
 
 ### API keys on routes that take none
 

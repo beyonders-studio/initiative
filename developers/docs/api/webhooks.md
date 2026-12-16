@@ -12,10 +12,10 @@ Initiative `POST`s a signed notice to your URL after each transaction. A notice 
 
 | Request | Body | Response |
 |---|---|---|
-| `POST /` | `target_url`\*, `event_types`\* (≥ 1), `fields` (≥ 1 if set), `initiative_id` | `201`, subscription + `hmac_secret` |
-| `GET /` | | Subscriptions the caller can reach |
-| `PATCH /{id}` | Any of `target_url`, `event_types`, `fields`, `active` | Subscription |
-| `DELETE /{id}` | | `204` |
+| `POST` | `target_url`\*, `event_types`\* (≥ 1), `fields` (≥ 1 if set), `initiative_id` | `201`, subscription + `hmac_secret` |
+| `GET` | | `items`: subscriptions the caller can reach |
+| `PATCH …/{id}` | Any of `target_url`, `event_types`, `fields`, `active` | Subscription |
+| `DELETE …/{id}` | | `204` |
 
 Subscription fields: `id`, `community_ref`, `initiative_id`, `created_by_ref`, `target_url`, `event_types`, `fields`, `active`, `dead_letter_count`, `created_at`, `updated_at`. `hmac_secret` (64 chars) is returned on create only.
 
