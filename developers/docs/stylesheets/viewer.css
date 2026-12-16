@@ -1,0 +1,122 @@
+/* Scalar, inside reference/viewer.html, in the developer site's type and
+   colors. The class names are those of the version viewer.html pins. */
+body {
+  margin: 0;
+}
+
+.light-mode,
+.dark-mode {
+  --scalar-font: "Inter", system-ui, sans-serif;
+  --scalar-font-code: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.light-mode {
+  --scalar-background-1: #fff;
+  --scalar-background-2: #f6f6f8;
+  --scalar-background-3: #ececf0;
+  --scalar-color-accent: #7e56c2;
+  /* The methods' colors, dark enough to read on a tint of themselves. */
+  --scalar-color-blue: #0a5ca8;
+  --scalar-color-green: #0b6b41;
+  --scalar-color-red: #ad1818;
+  --scalar-color-orange: #993b00;
+  --scalar-color-yellow: #855000;
+  --scalar-sidebar-color-active: #6a3fb5;
+}
+
+.dark-mode {
+  --scalar-background-1: #0b0c0f;
+  --scalar-background-2: #15171c;
+  --scalar-background-3: #22252c;
+  --scalar-color-accent: #a47bea;
+  --scalar-color-red: #ff7070;
+  --scalar-sidebar-color-active: #bb9bf0;
+}
+
+.light-mode,
+.dark-mode {
+  --scalar-sidebar-item-active-background: color-mix(in srgb, var(--scalar-color-accent) 12%, transparent);
+}
+
+/* As wide as the header above the frame (extra.css). */
+#reference {
+  max-width: 1600px;
+  margin-inline: auto;
+}
+
+/* One route fills the page, so it needs no space or line around it. */
+main.references-rendered {
+  .section-container {
+    border: 0;
+  }
+
+  .section.section {
+    border: 0 !important;
+    padding-block: 32px 64px;
+  }
+
+  .show-more {
+    display: none;
+  }
+
+  /* A tag's routes, over the whole width: the tag has no text beside them. */
+  .section-column:has(> .markdown:empty) {
+    display: none;
+  }
+
+  .endpoints-card > * {
+    max-height: none;
+  }
+
+  /* Fields in a box, a line between each. The box draws the heading's line. */
+  .operation-details :is(.section-header-label--rule, .request-body-header) {
+    border: 0;
+    padding-bottom: 0;
+  }
+
+  .operation-details .mt-6 > ul,
+  .request-body-schema > .schema-card > .schema-properties {
+    border: 1px solid var(--scalar-border-color) !important;
+    border-radius: 8px !important;
+    margin-block: 12px !important;
+  }
+
+  .operation-details .mt-6 > ul > li,
+  .request-body-schema > .schema-card > .schema-properties > ul > li {
+    padding: 8px 16px !important;
+
+    & + li {
+      border-top: 1px solid var(--scalar-border-color) !important;
+    }
+
+    > .parameter-item-container,
+    > .parameter-item-container > .property {
+      padding-block: 0 !important;
+    }
+  }
+
+  /* The button that opens a field or a response is inside the box too. */
+  .operation-details .mt-6 > ul:has(> li > .parameter-item-trigger) > li,
+  .request-body-schema > .schema-card > .schema-properties > ul:has(> li > .property-toggle) > li {
+    padding-inline-start: 36px !important;
+  }
+
+  .endpoint-method.endpoint-method {
+    justify-content: center;
+    min-width: 60px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+  }
+}
+
+/* Methods as filled labels: in the menu, on a tag's page and before a route's
+   path. */
+.sidebar-heading-type,
+.endpoint-method,
+.operation-request-bar-method {
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-family: var(--scalar-font) !important;
+  padding-inline: 8px;
+}
