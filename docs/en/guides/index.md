@@ -6,7 +6,7 @@ icon: lucide/book-open
 
 These are the how-to guides. Dip in wherever you need to: there's no required order, and you don't need any of them to get started.
 
-If you're not sure how the pieces fit together yet, [How Initiative is organized](../concepts/index.md) draws the map in about four minutes.
+If you're not sure how the pieces fit together yet, [How Initiative is organized](../concepts/index.md) draws the map in about four minutes, and [Deciding what goes where](../concepts/deciding-what-goes-where.md) helps you set up your own work.
 
 ## Communities and initiatives
 
@@ -29,6 +29,18 @@ If you're not sure how the pieces fit together yet, [How Initiative is organized
     Make one, bring people in, and decide how others join.
 
     [:octicons-arrow-right-24: Initiatives](initiatives.md)
+
+-   :material-import: __Bringing work in__
+
+    Import from Jira, Confluence, Todoist, TickTick or Vikunja, or restore a backup.
+
+    [:octicons-arrow-right-24: Bringing work in](importing.md)
+
+-   :material-flag-outline: __Moderation__
+
+    Report something, and deal with what gets reported.
+
+    [:octicons-arrow-right-24: Moderation](moderation.md)
 
 </div>
 
@@ -54,11 +66,29 @@ If you're not sure how the pieces fit together yet, [How Initiative is organized
 
     [:octicons-arrow-right-24: Projects & tasks](projects-and-tasks.md)
 
+-   :material-view-column-outline: __Project views__
+
+    See the same tasks as a table, a board, a Gantt chart or a calendar.
+
+    [:octicons-arrow-right-24: Project views](project-views.md)
+
+-   :material-tune: __Setting up a project__
+
+    Your own statuses, kinds of task, fields and templates.
+
+    [:octicons-arrow-right-24: Setting up a project](project-setup.md)
+
 -   :material-file-document-edit-outline: __Files__
 
     Documents, spreadsheets and whiteboards you write together, and everything you've been sent.
 
     [:octicons-arrow-right-24: Files](files.md)
+
+-   :material-folder-star-outline: __Collections__
+
+    Keep a handful of files together without moving them.
+
+    [:octicons-arrow-right-24: Collections](collections.md)
 
 -   :material-calendar-month-outline: __Calendar & events__
 
@@ -95,6 +125,12 @@ If you're not sure how the pieces fit together yet, [How Initiative is organized
     An address book of the people and places your work involves.
 
     [:octicons-arrow-right-24: Contacts](contacts.md)
+
+-   :material-clipboard-list-outline: __Forms__
+
+    Ask people for something, and keep every answer in one place.
+
+    [:octicons-arrow-right-24: Forms](forms.md)
 
 </div>
 
@@ -150,16 +186,34 @@ If you're not sure how the pieces fit together yet, [How Initiative is organized
 
     [:octicons-arrow-right-24: Search & shortcuts](search-and-shortcuts.md)
 
+-   :material-format-text: __Writing & formatting__
+
+    Headings, tables, pictures and suggestions, in anything you write.
+
+    [:octicons-arrow-right-24: Writing & formatting](editor.md)
+
 -   :material-at: __Mentions & links__
 
     Point at people and other work from anything you write.
 
     [:octicons-arrow-right-24: Mentions & links](mentions-and-links.md)
 
+-   :material-comment-text-outline: __Comments & reactions__
+
+    Talk about a thing on the thing itself.
+
+    [:octicons-arrow-right-24: Comments & reactions](comments.md)
+
 -   :material-bell-outline: __Notifications__
 
     Choose what you hear about, and where.
 
     [:octicons-arrow-right-24: Notifications](notifications.md)
+
+-   :material-lifebuoy: __Getting help__
+
+    Search these pages from the app, or ask the people who run your server.
+
+    [:octicons-arrow-right-24: Getting help](help-and-feedback.md)
 
 </div>

@@ -30,6 +30,12 @@ The import runs in the background, so you can close the window. You get a notifi
 !!! note "Todoist leaves out what you finished"
     Todoist's export holds outstanding work only, so completed tasks won't come across. The import window says so before you upload, rather than after.
 
+### If your app isn't on the list
+
+A plain list of tasks can still save you some typing. Paste it into one task's checklist and each line becomes its own item, then [make the ones that matter into tasks](projects-and-tasks.md#subtasks). For a long list, somebody comfortable with scripts can add the tasks through the [API](../account/api-keys-and-integrations.md).
+
+If the words here are different from the ones you're used to, the glossary has [what each one is called in Initiative](../reference/glossary.md#words-from-other-apps).
+
 ## Import from Jira and Confluence
 
 Jira and Confluence have no file to drop in, so the import reads your Atlassian site directly: Jira projects, Confluence spaces, or both in one go. You'll need an API token from your Atlassian account; the import window links to where you make one.

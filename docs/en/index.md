@@ -4,7 +4,7 @@ icon: lucide/compass
 
 # Welcome to Initiative
 
-Initiative is where your group keeps its projects, tasks, files and plans, all in one place.
+Initiative is where your team keeps its projects, tasks, files and plans, all in one place. It's built for small businesses, and it suits a club, an event or a family just as well.
 
 Right now they're probably spread across a group chat, two spreadsheets, an email thread from March, and the head of whoever has been doing this the longest. We know about the spreadsheet. We know somebody color-coded it in 2019 and nobody remembers what green means. It's going to be okay.
 
@@ -14,7 +14,12 @@ One project with a few tasks on it is a complete setup. If you never touch anoth
 
 Everything else is already here and waiting: files, calendars, dashboards and the rest. None of it will interrupt you, and none of it will email you to ask whether you've considered optimizing your workflow.
 
-[Start with Getting started](getting-started/index.md){ .md-button .md-button--primary }
+| You're here because | Start with |
+|---|---|
+| Somebody invited you | [Your first day after an invite](getting-started/your-first-day.md) |
+| You're setting it up for your team | [Your first community](getting-started/your-first-community.md), then [Deciding what goes where](concepts/deciding-what-goes-where.md) |
+| You're the one installing it | [Running a server](running-a-server/index.md) |
+| You're only looking | [A quick tour](getting-started/a-quick-tour.md) |
 
 ## You cannot break this
 
@@ -104,8 +109,8 @@ That means there's no pipe running from your work to anybody's model. The AI fea
 
 Initiative gives two ordinary words particular meanings, and we're sorry in advance.
 
-- A **community** is one group's whole workspace. Your book club and your rec league team would be two separate communities.
-- An **initiative** is a folder for one big effort inside a community, like this season's tournament.
+- A **community** is one group's whole workspace. Your business would be one community, and your rec league team would be another.
+- An **initiative** is a folder for one big effort inside a community, like wholesale orders or opening the second shop.
 
 And yes, the app is called Initiative too. The [glossary](reference/glossary.md) has the other words we've bent to our own purposes.
 

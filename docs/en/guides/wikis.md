@@ -58,10 +58,10 @@ A new page lands at the end of the list. To file it under another page, [drag it
 
 Writing in a wiki needs edit access to it.
 
-1. Open the page.
-2. Select **Edit this page** (the pencil) above it.
+1. Open the page. The button above it says which mode you're in.
+2. If it says **Viewing**, select it, and it changes to **Editing**.
 3. Make your changes.
-4. Select **View as a reader** to go back to reading.
+4. Select **Editing** to go back to **Viewing**, which reads the page with typing off.
 
 On a computer you can also hover the page in the list, open **Page actions** and choose **Edit this page**.
 
@@ -69,7 +69,7 @@ On a computer you can also hover the page in the list, open **Page actions** and
 
 Your edits can wait for somebody else's say-so instead of landing straight away.
 
-1. Open the page and select **Edit this page**.
+1. Open the page in [**Editing**](#edit-a-page).
 2. Select **Editing** at the start of the toolbar, then **Suggesting**.
 3. Edit.
 

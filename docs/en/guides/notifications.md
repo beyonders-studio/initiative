@@ -199,6 +199,32 @@ The bell always carries the whole notification, wherever those land, because it 
 
 Whoever runs the server sets these in **Platform Settings → Security**, and community admins in **Community Settings → Security**.
 
+## Find out why you weren't notified
+
+Start with the bell, then select **See all** to include what you've already read. Whether it's there tells you where to look next.
+
+**It isn't in the bell at all:**
+
+| Check | Because |
+|---|---|
+| Was it your own change? | You're never notified about what you did yourself. |
+| Can you open the thing it's about? | You only hear about things that are [shared with you](../sharing/sharing-projects-and-files.md). |
+| Were you on it? | You hear about what you made, what you're assigned or invited to, and what you [subscribe to](your-space.md#subscribing). Being in the initiative isn't enough. |
+| Is the community muted? | Look under **Per community**. **Mute** covers everything from it, including your name. |
+| Is the row off? | Look under **What you hear about**, then at the same row under **Per community**. |
+
+**It's in the bell, but it never reached your email or your phone:**
+
+| Check | Because |
+|---|---|
+| Were you using Initiative at the time? | Your phone stays quiet and email waits, unless you've turned off **Don't interrupt me while I'm using Initiative**. |
+| Was it during **Quiet hours** or a pause? | It arrives in the summary when that ends. |
+| Is **Email arrives** set to once an hour, a day or a week? | It's waiting for the next one. |
+| Does **Push notifications** say **Not enabled** or **Blocked**? | See [Get notifications on your phone](#get-notifications-on-your-phone). On an iPhone or iPad, notifications stay in the bell. |
+| Is the email in your spam folder? | It's always worth a look. |
+
+If none of that explains it, your server or your community may keep notifications out of email or off phones. The section above says who decides that.
+
 ## Read an announcement again
 
 Notifications are about your work. An **announcement** is about the app or your server: a release that changed something you use, a setting that moved, a maintenance window on Sunday.
