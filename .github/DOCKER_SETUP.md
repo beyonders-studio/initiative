@@ -33,7 +33,7 @@ lookup, the upgrade walk, the browser journeys) fail.
 | `dev` | Dev Build | the tip of `dev` |
 | `unchecked-<tree>`, `candidate-<tree>` | Release Candidate | a release branch's build, before and after its walk |
 | `X.Y.Z`, `X.Y`, `X`, `latest` | Build and Release | the release |
-| `stable` | Promote Stable | a release that has soaked |
+| `stable` | Promote Stable; Build and Release for a patch to the line it is on | a release that has soaked, or a patch to it |
 
 ```bash
 docker pull ghcr.io/beyonders-studio/initiative:latest
