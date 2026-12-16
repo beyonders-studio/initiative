@@ -125,9 +125,9 @@ class Wiki(
             String(length=16), nullable=False, server_default=WikiPageOrder.manual.value
         ),
     )
-    #: Where the files borrowed into this wiki sit in its list, as
-    #: ``{"<file id>": position}`` on the same scale a page's ``position``
-    #: uses. A file is not the wiki's to own — it belongs to whatever else
+    #: Where the files and other wikis' pages borrowed into this wiki sit in
+    #: its list, as ``{"<file id>": position}`` or ``{"wiki_page:<page id>":
+    #: position}`` on the same scale a page's ``position`` uses. A file is not the wiki's to own — it belongs to whatever else
     #: it is in too — so where it sits is a fact about THIS wiki and is kept
     #: here, rather than on the file or on the edge that put it in. A
     #: file nobody has placed yet sorts to the end, which is where it

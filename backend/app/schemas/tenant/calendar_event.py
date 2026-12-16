@@ -227,6 +227,8 @@ class CalendarEventFields(CalendarEventBase, CreatedByRead):
 class CalendarEventSummary(CalendarEventFields):
     attendee_previews: list[CalendarEventAttendeePreview] = Field(default_factory=list)
     """The first few people asked."""
+    part_of_calendar_ids: list[int] = Field(default_factory=list)
+    """The other calendars it is part of, which show it too."""
 
 
 class CalendarEventRead(CalendarEventFields):

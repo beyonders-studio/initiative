@@ -25,10 +25,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 
 from app.core.references import REFERENCEABLE_TYPES
 from app.core.search import SearchEntityType
 from app.core.tools import KINDS, Kind
+
+#: Which way an edge runs relative to the thing being asked about. ``inbound``
+#: is the "what links here" question a backlinks panel asks.
+Direction = Literal["inbound", "outbound", "both"]
 
 
 # The primitives: small, stable, and each one carries a rule or a weight.

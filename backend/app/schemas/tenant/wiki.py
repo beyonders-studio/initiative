@@ -157,6 +157,8 @@ class WikiPageMove(SanitizedBaseModel):
     """The page to file it under. Omitted, the top of the wiki."""
     position: int = Field(default=0, ge=0)
     """Its place among the pages filed there, from 0. One past the end puts it last."""
+    wiki_id: int | None = None
+    """The wiki to place it in, where that is another it is part of. Omitted, its own."""
 
 
 class WikiPageKind(str, Enum):
@@ -205,7 +207,8 @@ class WikiPageSummary(CreatedByRead):
 
     id: int
     wiki_id: int
-    """The wiki it is in."""
+    """The wiki it is in, which is not the one listed where the page is only part of
+    that one."""
     community_id: GuildId = Field(
         validation_alias=AliasChoices("community_id", "guild_id")
     )
@@ -261,10 +264,15 @@ class WikiPageTree(SanitizedBaseModel):
 
 
 def serialize_wiki_page_summary(
-    page: Any, *, context: ActorContext, heading_nodes: list | None = None
+    page: Any,
+    *,
+    context: ActorContext,
+    heading_nodes: list | None = None,
+    **placed: int | None,
 ) -> WikiPageSummary:
     """A page as a row. ``heading_nodes`` are its headings as the tree read
-    them (``wikis.heading_nodes``), in place of its body."""
+    them (``wikis.heading_nodes``), in place of its body, and ``placed`` where
+    a wiki it is part of files it, in place of its own wiki's."""
     from app.services.tenant.wikis import page_headings
 
     headings = page_headings(page.content if heading_nodes is None else heading_nodes)
@@ -275,6 +283,7 @@ def serialize_wiki_page_summary(
         headings=[WikiPageHeading(**h) for h in headings],
         tags=annotated_tags(page),
         properties=annotated_properties(page),
+        **placed,
     )
 
 

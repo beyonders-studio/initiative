@@ -18,7 +18,7 @@ from app.core.identity_boundary import (
     names_withheld,
     responding_to_install,
 )
-from app.core.relationships import RelationshipType
+from app.core.relationships import Direction, RelationshipType
 from app.core.tools import CONTENT_KINDS
 from app.models.platform.identity_ref import IdentityEntity
 from app.schemas.base import SanitizedBaseModel
@@ -197,13 +197,16 @@ class LinkedItems(SanitizedBaseModel):
     """The kind of the linked items."""
     type: RelationshipType
     """The kind of link."""
+    direction: Direction = "both"
+    """Which end the row is at: ``outbound`` where the link runs from it (the
+    row is part of the item), ``inbound`` where it runs to it, or either."""
     conditions: list[FilterCondition | FilterGroup] = []
     """What the linked items have to match, all of it."""
 
 
 class FilterLinked(SanitizedBaseModel):
-    """A row with a live link of ``type``, at either end, to an item that
-    matches its own conditions::
+    """A row with a live link of ``type``, at either end unless a
+    ``direction`` says which, to an item that matches its own conditions::
 
         # depends on, or is depended on by, a task in project 4
         FilterLinked(
@@ -279,7 +282,9 @@ CONDITION_FORMS = (
     'A date value may be {"relative": <days>}: whole days from now, negative '
     'for the past. {"linked": {"kind": <kind>, "type": <link type>, '
     '"conditions": [...]}} matches a row with a live link of that type, at '
-    "either end, to an item of that kind matching those conditions; "
+    "either end, to an item of that kind matching those conditions, and "
+    '"direction": "outbound" beside "type" only where the link runs from the '
+    'row (it is part_of the item), "inbound" only where it runs to it; '
     '{"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} '
     "matches a row whose id is that number property's value on an item of that "
     'kind matching them. Both take "negate"; their conditions name the other '

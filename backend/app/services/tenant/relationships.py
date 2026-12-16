@@ -21,7 +21,6 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import union_all
@@ -37,6 +36,7 @@ from app.core.relationships import (
     NODE_ID_SHIFT,
     PERSON,
     SPECS,
+    Direction,
     Provenance,
     Related,
     RelationshipType,
@@ -50,10 +50,6 @@ from app.db.session import install_context, require_actor_context, routed_tools
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.relationship import EntityRelationship
 from app.services.tenant import named_people
-
-#: Which way an edge runs relative to the thing being asked about. ``inbound``
-#: is the "what links here" question a backlinks panel asks.
-Direction = Literal["inbound", "outbound", "both"]
 
 
 @dataclass(frozen=True)
@@ -576,6 +572,7 @@ async def related_for_many(
     relationship_type: RelationshipType,
     other_kind: str,
     model: type | None = None,
+    direction: Direction = "both",
 ) -> dict[int, list[Related]]:
     """The far ends of one relation, for many entities at once.
 
@@ -589,6 +586,8 @@ async def related_for_many(
     comes back if the reader clears the far end as well; the entity query then
     passes through that kind's own policies. A far end the reader cannot open
     yields ``Related.entity is None`` and the caller renders nothing for it.
+
+    ``direction`` narrows to the edges one way, as :func:`list_for_entity`'s.
     """
     code = routed_tools(session).endpoint_codes[kind]
     nodes = [node_of(code, entity_id) for entity_id in entity_ids]
@@ -611,14 +610,12 @@ async def related_for_many(
             EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
         )
 
-    rows = (
-        await session.exec(
-            union_all(
-                arm(EntityRelationship.source_node, EntityRelationship.target_type),
-                arm(EntityRelationship.target_node, EntityRelationship.source_type),
-            )
-        )
-    ).all()
+    arms = []
+    if direction in ("outbound", "both"):
+        arms.append(arm(EntityRelationship.source_node, EntityRelationship.target_type))
+    if direction in ("inbound", "both"):
+        arms.append(arm(EntityRelationship.target_node, EntityRelationship.source_type))
+    rows = (await session.exec(union_all(*arms))).all()
 
     ours = set(nodes)
     edges: list[tuple[int, int, datetime]] = []

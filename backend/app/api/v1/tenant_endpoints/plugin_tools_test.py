@@ -497,7 +497,8 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
     """A tool reads as its declaration, by its kind and by an item's, to the
     members of an initiative it is in. Its rows and items are made, changed,
     listed, previewed and acted on as declared, and copied with their tags and
-    links; a row's values and its place are held to that declaration."""
+    links; a row's values and its place are held to that declaration. An item
+    that is part of another row is listed there too, after that row's own."""
     a, member = await _counters(client, session, acting_user)
 
     response = await client.get(
@@ -665,6 +666,20 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
         assert [
             (e["other"]["type"], e["other"]["id"]) for e in links.json()["items"]
         ] == [(GROUP, other["id"])], (kind, links.text)
+
+    link = {
+        "source": {"type": COUNTER, "id": counter["id"]},
+        "relationship_type": "part_of",
+        "target": {"type": GROUP, "id": other["id"]},
+    }
+    linked = await client.post(a.g("/relationships"), headers=a.headers, json=link)
+    assert linked.status_code == 201, linked.text
+    own = await call("POST", COUNTER, {"parent_id": other["id"], "name": "AC"})
+    listed = await call("GET", f"{COUNTER}?parent_id={other['id']}")
+    assert [(row["id"], row["parent_id"]) for row in listed["items"]] == [
+        (own["id"], other["id"]),
+        (counter["id"], group["id"]),
+    ]
 
     async def refused(method: str, path: str, body: Any = None) -> tuple[int, Any]:
         response = await client.request(

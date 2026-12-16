@@ -189,7 +189,8 @@ export function useReadPluginTool<
 /**
  * A page of a tool plug-in's rows: its tool's in an initiative, or an
  * item's under the row it sits in, in their order, each with what its card
- * previews of its items where ``include_preview`` asks.
+ * previews of its items where ``include_preview`` asks. After a row's own items
+ * come those part of it, whose ``parent_id`` names the row they sit in.
  * @summary List plug-in tool rows
  */
 export const listPluginToolRows = (

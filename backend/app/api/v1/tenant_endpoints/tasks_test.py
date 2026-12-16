@@ -332,8 +332,9 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
 async def test_conditions_reach_linked_and_naming_items(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """``linked`` matches a task with a live link of its type, at either end,
-    to an item matching that item's own conditions; ``named_in`` a task whose
+    """``linked`` matches a task with a live link of its type, at either end
+    or the one its direction names, to an item matching that item's own
+    conditions, whatever project the task is in; ``named_in`` a task whose
     id is a number field's value on one, from another initiative too. The far
     item is read as the reader reads it, so one they cannot read matches
     nothing. A relative date is counted from now, on a timestamp and on a date
@@ -380,9 +381,11 @@ async def test_conditions_reach_linked_and_naming_items(
         assert response.status_code == 200, response.text
         return {t["id"] for t in response.json()["items"]}
 
-    def linked(link: str, *conditions: dict, negate: bool = False) -> dict:
+    def linked(
+        link: str, *conditions: dict, negate: bool = False, **reads: str
+    ) -> dict:
         other = {"kind": "task", "type": link, "conditions": list(conditions)}
-        return {"linked": other, "negate": negate}
+        return {"linked": {**other, **reads}, "negate": negate}
 
     is_done = {"field": "status_category", "op": "in_", "value": ["done"]}
     assert await listed(reader, linked("depends_on", is_done)) == {blocked.id}
@@ -399,6 +402,35 @@ async def test_conditions_reach_linked_and_naming_items(
         done.id,
         beside_hidden.id,
     }
+
+    assert await listed(reader, linked("depends_on", direction="outbound")) == {
+        blocked.id
+    }
+    assert await listed(reader, linked("depends_on", direction="inbound")) == {done.id}
+
+    # Every task that is part of a project, from the projects shared with the
+    # reader.
+    for task in (hidden, related):
+        await create_relationship(
+            session,
+            owner.guild,
+            source=("task", task.id),
+            target=("project", owner.project.id),
+            relationship_type=RelationshipType.part_of,
+        )
+    part_of_project = linked(
+        "part_of",
+        {"field": "id", "op": "eq", "value": owner.project.id},
+        kind="project",
+        direction="outbound",
+    )
+    for actor, expected in ((owner, {hidden.id}), (reader, set())):
+        response = await client.get(
+            owner.g("/tasks"),
+            params={"conditions": json.dumps([part_of_project])},
+            headers=actor.headers,
+        )
+        assert {t["id"] for t in response.json()["items"]} == expected
 
     # An engineering task in another initiative names the idea it builds.
     engineering = await create_initiative(session, owner.guild, admin.user)
