@@ -305,9 +305,9 @@ describe("a community's members page", () => {
     // Custom roles are switched off here, and another page has already read
     // this community's into the cache, which keeps them.
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(getListCustomRolesQueryKey(7), [
-      { id: 1, name: "Doors", base_rung: "member", surfaces: ["invites"] },
-    ]);
+    queryClient.setQueryData(getListCustomRolesQueryKey(7), {
+      items: [{ id: 1, name: "Doors", base_rung: "member", surfaces: ["invites"] }],
+    });
     await settled(setup(null, "admin", { closedSurfaces: ["custom_roles"], queryClient }));
 
     await userEvent.click(await screen.findByRole("button", { name: /actions for ada/i }));

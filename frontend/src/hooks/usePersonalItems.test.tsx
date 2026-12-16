@@ -18,9 +18,9 @@ import { emptyItemState } from "@/__tests__/helpers/handlers/personalItem.handle
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage, renderWithProviders } from "@/__tests__/helpers/render";
 import {
+  type ItemListPersonalItemRead,
   ItemMode,
   ListedMark,
-  type PersonalItemRead,
   ViewSource,
 } from "@/api/generated/initiativeAPI.schemas";
 import { getListMyPersonalItemsQueryKey } from "@/api/generated/personal-items/personal-items";
@@ -61,7 +61,7 @@ describe("useRecordRecentView", () => {
       buildRecentItem({ viewed_at: "2026-09-30T11:00:00.000Z" }),
       buildRecentItem({ viewed_at: "2026-09-30T10:00:00.000Z" }),
     ];
-    queryClient.setQueryData<PersonalItemRead[]>(key, [first, reopened]);
+    queryClient.setQueryData<ItemListPersonalItemRead>(key, { items: [first, reopened] });
     server.use(
       communityHttp.put("/personal-items/view/:entityType/:entityId", ({ params }) =>
         HttpResponse.json({
@@ -78,7 +78,9 @@ describe("useRecordRecentView", () => {
     result.current.mutate(reopened.entity_id);
 
     await waitFor(() =>
-      expect(queryClient.getQueryData(key)).toEqual([{ ...reopened, viewed_at: VIEWED_AT }, first])
+      expect(queryClient.getQueryData(key)).toEqual({
+        items: [{ ...reopened, viewed_at: VIEWED_AT }, first],
+      })
     );
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
 
@@ -95,10 +97,12 @@ describe("useRecordRecentView", () => {
     result.current.mutate(first.entity_id);
 
     await waitFor(() =>
-      expect(queryClient.getQueryData(key)).toEqual([
-        { ...reopened, viewed_at: VIEWED_AT },
-        { ...first, viewed_at: "2026-09-30T11:30:00.000Z" },
-      ])
+      expect(queryClient.getQueryData(key)).toEqual({
+        items: [
+          { ...reopened, viewed_at: VIEWED_AT },
+          { ...first, viewed_at: "2026-09-30T11:30:00.000Z" },
+        ],
+      })
     );
 
     result.current.mutate(reopened.entity_id + 100);

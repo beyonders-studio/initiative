@@ -188,7 +188,8 @@ def _invalid(error: Mapping[str, Any]) -> InvalidField:
     raised = error.get("ctx", {}).get("error")
     said = str(raised) if isinstance(raised, ValueError) else error["msg"]
     code = said if is_code(said) else None
-    where, *path = error["loc"]
+    # A body that is not JSON at all is at fault nowhere in particular.
+    where, *path = error["loc"] or ("body",)
     if where in ("query", "path", "header", "cookie"):
         place = {"parameter": str(path[0]) if path else where}
     else:

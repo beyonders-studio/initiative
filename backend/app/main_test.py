@@ -251,6 +251,7 @@ def test_a_validators_own_code_is_the_answers_code() -> None:
                 "msg": "Value error, FIELD_CANNOT_BE_NULL",
                 "ctx": {"error": ValueError("FIELD_CANNOT_BE_NULL")},
             },
+            {"loc": (), "msg": "Invalid JSON"},
         ]
     )
 
@@ -263,6 +264,7 @@ def test_a_validators_own_code_is_the_answers_code() -> None:
             "pointer": "#/a~1b/0",
             "code": "FIELD_CANNOT_BE_NULL",
         },
+        {"detail": "Invalid JSON", "pointer": "#"},
     ]
 
 

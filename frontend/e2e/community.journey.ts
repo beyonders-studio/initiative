@@ -103,7 +103,7 @@ test("the first owner builds a community and finds it again", async ({ page }) =
   await project.getByRole("button", { name: "Create project" }).click();
   // Made, and opened.
   await expect(page.getByRole("heading", { name: "Cake stall", level: 1 })).toBeVisible();
-  made.projectId = page.url().split("/projects")[1];
+  made.projectId = page.url().split("/projects/")[1];
 
   await page.getByRole("main").getByRole("button", { name: "Add task" }).click();
   const task = page.getByRole("dialog", { name: "Create task" });
