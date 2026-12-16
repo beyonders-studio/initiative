@@ -152,6 +152,8 @@ The `scripts/promote.sh` script handles the full release lifecycle. It validates
 
 When a `release/v*` PR merges to `main`, **tag-release.yml** creates the `vX.Y.Z` tag. The tag push triggers **docker-publish.yml**, which publishes the image `release-candidate.yml` built and checked for that tree (building and checking one if there is none), attaches the Android APK or desktop installers when `MIN_NATIVE_VERSION` or `MIN_DESKTOP_VERSION` moved, creates the GitHub Release and sends a Discord notification. No manual tagging is required.
 
+**The `stable` tag.** A patch moves `stable` by itself when `stable` is already on that line (0.84.1 while `stable` is 0.84.0), and servers that follow `stable`, the official one included, take it at once. So a patch holds fixes only: work that should soak first goes out as a minor. A minor or major, or a patch to a line `stable` isn't on, waits for **Actions → Promote Stable**.
+
 **Retiring the app update key.** The owners hold a backup key offline, which every installed app already trusts. To retire the release key, set `OTA_SIGNING_KEY` in the `ota-release` environment to the backup private key, then ship an app update whose `frontend/src/lib/otaTrust.ts` replaces the retired public key with a new backup. No APK is needed, and servers do nothing.
 
 ## Mobile App Development

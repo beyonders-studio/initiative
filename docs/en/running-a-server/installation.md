@@ -136,7 +136,7 @@ Images are published for `linux/amd64` and `linux/arm64`. Pick a tag by how you 
 | Tag | Moves to | Suits you if |
 |---|---|---|
 | `latest` | Every release, the day it ships | You like new things and will say something when one bites |
-| `stable` | A release we've promoted by hand, at least 72 hours after it shipped and with no open regression reported against it | You'd rather somebody else found it first |
+| `stable` | A release we've promoted by hand, at least 72 hours after it shipped and with no open regression reported against it, and then each patch to it, the day it ships | You'd rather somebody else found it first |
 | `0.78`, `0` | The newest release in that line | You want fixes without choosing each one |
 | `0.78.0` | Nowhere, ever | You upgrade when you decide to, and not a minute before |
 
@@ -146,7 +146,7 @@ The compose file uses `latest`. To follow `stable`, change its `image:` line to 
 docker compose pull && docker compose up -d
 ```
 
-The 72 hours are a minimum, not a timer. `stable` moves when we promote the next release that qualifies, so it can sit on one version for a while, and a release carrying a security fix can reach it sooner. It works because people run `latest`: a bug report with the **Version** filled in is exactly what holds a release back.
+The 72 hours are a minimum, not a timer. `stable` moves when we promote the next release that qualifies, so it can sit on one version for a while, and a release carrying a security fix can reach it sooner. Patches don't wait: while `stable` is on 0.78.0, 0.78.1 moves it as soon as it's published, because a patch is there to fix the release you're running. A patch to a newer line, such as 0.79.1, waits until we promote that line. It works because people run `latest`: a bug report with the **Version** filled in is exactly what holds a release back.
 
 ### Checking an image is ours
 

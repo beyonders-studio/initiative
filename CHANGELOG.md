@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Patches reach `stable` at once.** If your server follows the `stable` image tag, a patch to the version it's on arrives the day it ships instead of after three days. New minor versions still wait.
+
 ## [0.84.1] - 2026-12-16
 
 ### Fixed
