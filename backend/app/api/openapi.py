@@ -44,7 +44,7 @@ _REFUSALS = {
 _FIELDS = {
     "archived_at": "When it was archived; `null` while it is live.",
     "can": "What the caller may do to it.",
-    "color": "Its color, as a hex color.",
+    "color": "Its color: a hex color, or the name of a preset such as `red`.",
     "comment_count": "How many comments it has.",
     "community_id": "The community it is in.",
     "community_name": "What its community is called.",

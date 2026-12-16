@@ -143,7 +143,7 @@ class PluginToolOptionRead(SanitizedBaseModel):
     label: LocalizedText
     """What people read, by language."""
     color: str | None = None
-    """Its colour, a hex ``#rrggbb``, where it declares one."""
+    """Its color, a hex ``#rrggbb``, where it declares one."""
 
 
 class PluginToolCounterRead(SanitizedBaseModel):

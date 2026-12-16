@@ -1775,7 +1775,7 @@ export interface CalendarCreate {
   /** Its description. */
   description?: string | null;
   /**
-   * Its color, as a hex color.
+   * Its color: a hex color, or the name of a preset such as `red`.
    * @maxLength 32
    */
   color?: string;
@@ -1839,7 +1839,7 @@ export interface PropertyOption {
    * @maxLength 100
    */
   label: string;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
 }
 
@@ -2077,7 +2077,7 @@ export interface TagSummary {
   id: number;
   /** Its name. */
   name: string;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string;
 }
 
@@ -2214,7 +2214,7 @@ export interface TaskStatusRead {
   /** Whether new tasks start in it. */
   is_default: boolean;
   /**
-   * Its color, as a hex color.
+   * Its color: a hex color, or the name of a preset such as `red`.
    * @minLength 3
    * @maxLength 9
    */
@@ -2272,7 +2272,7 @@ export interface TaskTypeRead {
   position: number;
   /** Whether new tasks are of it. */
   is_default: boolean;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string;
   /** Its icon's name. */
   icon: string;
@@ -2467,7 +2467,7 @@ export interface InitiativeSummary {
   id: number;
   /** Its name. */
   name: string;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string | null;
 }
 
@@ -3172,7 +3172,7 @@ export interface CalendarUpdate {
   name?: string | null;
   /** Its description. */
   description?: string | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
 }
 
@@ -3968,7 +3968,7 @@ export interface PropertyDefinitionRead {
   type: MetadataType;
   /** Where it goes: lower comes first. */
   position: number;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string | null;
   /** For a select or multi-select, its options. */
   options: PropertyOption[] | null;
@@ -4679,7 +4679,7 @@ export interface CommunityBanRead {
  */
 export interface CommunityBannerRead {
   image_url: string | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string;
   text_color: string;
   text_align: BannerTextAlign;
@@ -4700,7 +4700,7 @@ export interface CommunityBannerRead {
  * are text here and normalized in the service.
  */
 export interface CommunityBannerWrite {
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string;
   text_color: string;
   text_align: BannerTextAlign;
@@ -10031,7 +10031,7 @@ export interface PropertyDefinitionBase {
   type: MetadataType;
   /** Where it goes: lower comes first. */
   position?: number;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   /** For a select or multi-select, its options. */
   options?: PropertyOption[] | null;
@@ -10228,7 +10228,7 @@ export interface FormQuestionDefinition {
   type: MetadataType;
   /** Where it goes: lower comes first. */
   position?: number;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   /** For a select or multi-select, its options. */
   options?: PropertyOption[] | null;
@@ -10779,7 +10779,7 @@ export interface IdeaStatusRead {
   id: number;
   /** Its name. */
   name: string;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   /** The status's icon, by name. */
   icon?: string | null;
@@ -10963,7 +10963,7 @@ export interface InitiativeCreate {
   name: string;
   /** Its description. */
   description?: string | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   /**
    * Each tool's switch, by kind. A tool left out starts on or off as it does by
@@ -11094,7 +11094,7 @@ export interface InitiativeDirectoryEntry {
   name: string;
   /** Its description. */
   description: string | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string | null;
   join_policy: InitiativeJoinPolicy;
   /** Whether new members of the community join it on arrival. */
@@ -11296,7 +11296,7 @@ export interface InitiativeRead {
   name: string;
   /** Its description. */
   description: string | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string | null;
   /** Its id. */
   id: number;
@@ -11451,7 +11451,7 @@ export interface InitiativeTaskStatusRead {
   name: string;
   /** Where it stands in the work, from backlog to done. */
   category: TaskStatusCategory;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string;
   /** Its icon's name. */
   icon: string;
@@ -12509,7 +12509,7 @@ export interface RelatedEnd {
   image_urls: string[];
   /** Its icon. */
   icon: string | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string | null;
   /** For a file, what kind of file it is. */
   file_type: string | null;
@@ -12666,7 +12666,7 @@ export interface TagRead {
    * @maxLength 100
    */
   name: string;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string;
   /** Its id. */
   id: number;
@@ -12826,7 +12826,7 @@ export interface TaskTypeGalleryEntry {
   hint: string;
   /** Its icon's name. */
   icon: string;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string;
   /** The layout its tasks' page starts with. */
   layout_preset: string;
@@ -15821,7 +15821,7 @@ export interface PluginToolOptionRead {
   value: string;
   /** What people read, by language. */
   label: PluginToolOptionReadLabel;
-  /** Its colour, a hex ``#rrggbb``, where it declares one. */
+  /** Its color, a hex ``#rrggbb``, where it declares one. */
   color?: string | null;
 }
 
@@ -16475,7 +16475,7 @@ export interface PropertyDefinitionCreate {
   type: MetadataType;
   /** Where it goes: lower comes first. */
   position?: number;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   /** For a select or multi-select, its options. */
   options?: PropertyOption[] | null;
@@ -16561,7 +16561,7 @@ export interface PropertyDefinitionUpdate {
   name?: string | null;
   /** Where it goes: lower comes first. */
   position?: number | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   /** For a select or multi-select, its options, replacing the ones it has. */
   options?: PropertyOption[] | null;
@@ -17953,7 +17953,7 @@ export interface TagCreate {
    * @maxLength 100
    */
   name: string;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string;
 }
 
@@ -17981,7 +17981,7 @@ export interface TagSetRequest {
 export interface TagUpdate {
   /** Its name. */
   name?: string | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
 }
 
@@ -18276,7 +18276,7 @@ export interface TaskStatusCreate {
   /** Where it goes: lower comes first. */
   position?: number | null;
   is_default?: boolean;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   icon?: string | null;
 }
@@ -18304,7 +18304,7 @@ export interface TaskStatusUpdate {
   /** Where it goes: lower comes first. */
   position?: number | null;
   is_default?: boolean | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   icon?: string | null;
 }
@@ -18330,7 +18330,7 @@ export interface TaskTypeCreate {
   /** Where it goes: lower comes first. */
   position?: number | null;
   is_default?: boolean;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   icon?: string | null;
   /**
@@ -18362,7 +18362,7 @@ export interface TaskTypeCreated {
   position: number;
   /** Whether new tasks are of it. */
   is_default: boolean;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color: string;
   /** Its icon's name. */
   icon: string;
@@ -18399,7 +18399,7 @@ export interface TaskTypeUpdate {
   /** Where it goes: lower comes first. */
   position?: number | null;
   is_default?: boolean | null;
-  /** Its color, as a hex color. */
+  /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
   icon?: string | null;
   layout_preset?: string | null;
