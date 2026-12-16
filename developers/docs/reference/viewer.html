@@ -6,7 +6,9 @@
   <title>Initiative API reference</title>
   <!-- Links leave the frame; Scalar handles its own. -->
   <base target="_top">
-  <style>body { margin: 0; }</style>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:400,500,600,700%7CJetBrains+Mono:400,700&amp;display=fallback">
+  <link rel="stylesheet" href="../stylesheets/viewer.css">
 </head>
 <body>
   <div id="reference"></div>
@@ -69,13 +71,31 @@
       }));
     }
 
+    // Scalar draws every route in one long page. This shows the one the
+    // address names, or a tag's list of routes, and leaves out the rest.
+    const only = document.head.appendChild(document.createElement("style"));
+    let shown = "description/introduction";
+    const show = () => {
+      // A field's address is its route's, then ".body.title" or the like.
+      const [id] = decodeURIComponent(location.hash.slice(1)).split(/\.(?:body|path|query|header|responses)\./);
+      // A group only opens in the menu: it has no page of its own.
+      if (id && !id.startsWith("tag-group/")) shown = id;
+      const target = `[id="${CSS.escape(`api-1/${shown}`)}"]`;
+      only.textContent = `main :is(section, [data-testid="lazy-container"]):not(${target}, :has(${target})) { display: none; }`;
+    };
+
     // The framing page's address and color scheme are this one's.
     const page = window.parent;
     const isDark = () => page.document.body.dataset.mdColorScheme === "slate";
     if (page.location.hash) history.replaceState(null, "", page.location.hash);
-    window.navigation?.addEventListener("currententrychange", () => {
-      if (page.location.hash !== location.hash) page.history.replaceState(null, "", location.hash);
-    });
+    // A browser without this event keeps the long page.
+    if (window.navigation) {
+      show();
+      window.navigation.addEventListener("currententrychange", () => {
+        if (page.location.hash !== location.hash) page.history.replaceState(null, "", location.hash);
+        show();
+      });
+    }
     new MutationObserver(() => {
       document.body.classList.toggle("dark-mode", isDark());
       document.body.classList.toggle("light-mode", !isDark());
@@ -87,6 +107,8 @@
       darkMode: isDark(),
       hideDarkModeToggle: true,
       hideModels: true,
+      // All of a body's fields, not the first 12.
+      maxVisibleRequestBodyProperties: 0,
       // The description links the spec as released, without the changes above.
       documentDownloadType: "none",
       // Its stand-in for an integer with no description: "Integer numbers."
@@ -98,6 +120,8 @@
       hideClientButton: true,
       showDeveloperTools: "never",
       telemetry: false,
+      // An address from outside may name a route far down the menu.
+      onLoaded: () => document.querySelector(`aside a[href="${CSS.escape(`#${shown}`)}"]`)?.scrollIntoView({ block: "center" }),
     });
   </script>
 </body>
