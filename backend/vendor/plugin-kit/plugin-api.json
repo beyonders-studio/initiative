@@ -5,7 +5,7 @@
     "version": "11.7.0",
     "x-initiative-source": {
       "version": "0.84.1",
-      "commit": "112d9a397e71fa3a5291cc5b9800de4dffbb3cce"
+      "commit": "08bfbba7a9027197cd2c6711058fa0bbac57d066"
     }
   },
   "servers": [
@@ -15932,7 +15932,7 @@
             "maxLength": 32,
             "title": "Color",
             "default": "#6366f1",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "initiative_id": {
             "anyOf": [
@@ -17309,7 +17309,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           }
         },
         "type": "object",
@@ -21780,7 +21780,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "options": {
             "anyOf": [
@@ -23267,7 +23267,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "id": {
             "type": "integer",
@@ -23432,7 +23432,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           }
         },
         "type": "object",
@@ -23458,7 +23458,7 @@
           "color": {
             "type": "string",
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "icon": {
             "type": "string",
@@ -24349,7 +24349,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its colour, a hex ``#rrggbb``, where it declares one."
+            "description": "Its color, a hex ``#rrggbb``, where it declares one."
           }
         },
         "type": "object",
@@ -26462,7 +26462,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "options": {
             "anyOf": [
@@ -26538,7 +26538,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "options": {
             "anyOf": [
@@ -26751,7 +26751,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "options": {
             "anyOf": [
@@ -26893,7 +26893,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "options": {
             "anyOf": [
@@ -26985,7 +26985,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           }
         },
         "type": "object",
@@ -27472,7 +27472,7 @@
               }
             ],
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "file_type": {
             "anyOf": [
@@ -27989,7 +27989,7 @@
             "type": "string",
             "title": "Color",
             "default": "#6366F1",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           }
         },
         "type": "object",
@@ -28011,7 +28011,7 @@
             "type": "string",
             "title": "Color",
             "default": "#6366F1",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "id": {
             "type": "integer",
@@ -28063,7 +28063,7 @@
           "color": {
             "type": "string",
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           }
         },
         "type": "object",
@@ -29308,7 +29308,7 @@
             "maxLength": 9,
             "minLength": 3,
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "icon": {
             "type": "string",
@@ -29366,7 +29366,7 @@
           "color": {
             "type": "string",
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "layout_preset": {
             "type": "string",
@@ -29485,7 +29485,7 @@
           "color": {
             "type": "string",
             "title": "Color",
-            "description": "Its color, as a hex color."
+            "description": "Its color: a hex color, or the name of a preset such as `red`."
           },
           "icon": {
             "type": "string",
