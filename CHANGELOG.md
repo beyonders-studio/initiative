@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- **Open a beta plug-in to every community.** For a plug-in in beta, **Who can use it** on its **Plug-in services** page offers **Every community** beside the communities you pick. New communities get it too, and none of them see it marked as a beta, so a plug-in can be in beta on one server and out on another.
-
 ### Fixed
 
 - **A store's events all arrive.** When a service sends several webhooks about one change, such as Shopify's order placed and order paid, Initiative keeps every one, not only the first.
