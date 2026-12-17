@@ -179,18 +179,31 @@ You can also drag one task onto another on the [Gantt](project-views.md#gantt), 
 
 ## Say what a task is waiting on
 
-A task that can't start until another one is finished is **blocked by** it.
+A task that can't start until another one is finished is **blocked by** it. You say so in a sentence.
 
 1. Open the task that has to wait.
 2. Under **Connections**, select **Add link**.
 3. Search for the task it's waiting on and pick it.
-4. Under **How the two relate**, choose **is blocked by**.
+4. Under **How the two relate**, choose **starts after**. The sentence already ends in **finishes**.
 5. Select **Add link**.
 
-![The Add a link dialog with a task picked, and is blocked by chosen under How the two relate](../images/projects/add-link.webp#only-light)
-![The Add a link dialog with a task picked, and is blocked by chosen under How the two relate](../images/projects/add-link.dark.webp#only-dark)
+![The Add a link dialog with a task picked and the sentence This task starts after Order more delivery crates finishes](../images/projects/add-link.webp#only-light)
+![The Add a link dialog with a task picked and the sentence This task starts after Order more delivery crates finishes](../images/projects/add-link.dark.webp#only-dark)
 
-The waiting task shows how many open tasks are holding it up, and the count drops as each one gets done. Nothing stops anybody finishing a blocked task anyway, because sometimes the thing it was waiting on turns out not to matter. On the Gantt, an arrow runs from each task to the ones waiting on it. More on links in [Mentions & links](mentions-and-links.md#connections).
+That covers most waiting. For the rest, change either half of the sentence:
+
+| The sentence | For when |
+|---|---|
+| **starts after** … **finishes** | The cake has to cool before anybody frosts it |
+| **starts after** … **starts** | Photos can begin as soon as somebody starts decorating |
+| **finishes after** … **finishes** | The invoice can't be closed until the last delivery is |
+| **finishes after** … **starts** | The old oven stays on until the new one is running |
+
+**starts before** and **finishes before** say the same things from the other task's side. An event or a project can be waited on in all four ways too. To change a link, add it again with the new wording and it replaces the old one.
+
+A task has started once it's in a column of the **In Progress** stage, and finished once it's in one of the **Done** stage ([how stages work](project-setup.md#statuses)).
+
+The waiting task shows how many things are holding it up, and the count drops as each one stops. Nothing stops anybody finishing a blocked task anyway, because sometimes the thing it was waiting on turns out not to matter. On the Gantt, an arrow runs from each task to the ones waiting on it. More on links in [Mentions & links](mentions-and-links.md#connections).
 
 ## Make a task repeat
 

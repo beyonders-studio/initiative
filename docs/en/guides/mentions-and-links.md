@@ -105,10 +105,12 @@ A link records how two things relate: what a task is waiting on, which file expl
 2. Select **Add link**.
 3. Search for the other thing under **Tools**, or for a person under **Members**.
 4. Pick it.
-5. Under **How the two relate**, pick the wording: **is attached to**, **is blocked by**, **is blocking**, **is part of**, **is made up of** or **is related to**.
+5. Under **How the two relate**, pick the wording, such as **is attached to**, **is part of** or **is related to**. For two tasks, **starts after** and the three under it say [which one waits for the other](projects-and-tasks.md#say-what-a-task-is-waiting-on).
 6. Select **Add link**.
 
-You get a sentence with both names in it, like **This task** *is blocked by* **Order the bounce house**, and both things list it under **Connections**. You find the thing first and pick the wording second, so nobody has to learn the vocabulary before they start typing.
+You get a sentence with both names in it, like **This task** *starts after* **Order the bounce house** *finishes*, and both things list it under **Connections**. You find the thing first and pick the wording second, so nobody has to learn the vocabulary before they start typing.
+
+The wordings on offer fit the two things you're linking. Nothing can be blocked by a file or a wiki page, for example, because neither one is ever finished.
 
 Some wordings change the other thing too, so they need edit access on both ends. When you can only read the other thing, the dialog says "Some links can only be made from something you can change, and you can only read that." and offers the wordings you can use.
 
@@ -148,12 +150,12 @@ A task waiting on something says so on the board and in the list, with a count o
 
 | A blocker that's | Stops blocking when |
 |---|---|
-| A task | It reaches a done column |
-| A project | Every task in it is done (an empty project hasn't finished anything yet, so it counts) |
-| An event | It's over |
+| A task | It reaches a done column, or an in progress one if you're only waiting for it to start |
+| A project | Every task in it is done (an empty project hasn't finished anything yet, so it counts), or one has started if that's all you're waiting for |
+| An event | It's over, or has begun if you're waiting for it to start |
 | A counter | It reaches its target |
 
-Archived tasks sit out, so shelving a task doesn't keep its project open forever. A repeating event, a counter with no target, a file, a collection or a wiki page can sit under **Blocked by** if that's what you said, but nothing about them says when they're done, so they never add to the count.
+Archived tasks sit out, so shelving a task doesn't keep its project open forever. A repeating event or a counter with no target can sit under **Blocked by** if that's what you said, but nothing about them says when they're done, so they never add to the count.
 
 ## Look at connections another way
 
