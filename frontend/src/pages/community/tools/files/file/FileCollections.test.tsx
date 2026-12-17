@@ -72,4 +72,52 @@ describe("FileCollections", () => {
       expect(sent).toEqual({ values: [{ property_id: 21, value: "Copper lamp" }], merge: true })
     );
   });
+
+  it("takes the file out of a collection, asking first when it holds values there", async () => {
+    const removed: string[] = [];
+    server.use(
+      communityHttp.get("/collections", () =>
+        HttpResponse.json({
+          items: [
+            buildCollection({ id: 5, name: "Shop" }),
+            buildCollection({ id: 6, name: "Plain" }),
+            buildCollection({ id: 7, name: "Theirs", can: { edit: false, unarchive: false } }),
+          ],
+        })
+      ),
+      communityHttp.delete("/collections/:id/files", ({ params, request }) => {
+        removed.push(`${params.id}:${new URL(request.url).searchParams.getAll("file_ids")}`);
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const user = userEvent.setup();
+    renderPage(
+      () => (
+        <FileCollections
+          file={{
+            id: 4,
+            initiative_id: 1,
+            collection_ids: [5, 6, 7],
+            properties: [
+              buildPropertySummary({ property_id: 21, collection_id: 5, value: "Brass lamp" }),
+              buildPropertySummary({ property_id: 22, collection_id: 6, value: null }),
+            ],
+          }}
+        />
+      ),
+      { initialRoute: "/c/1" }
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Remove from Plain" }));
+    await waitFor(() => expect(removed).toEqual(["6:4"]));
+
+    await user.click(screen.getByRole("button", { name: "Remove from Shop" }));
+    expect(await screen.findByText("Remove this file from Shop?")).toBeInTheDocument();
+    expect(removed).toEqual(["6:4"]);
+    await user.click(screen.getByRole("button", { name: "Remove from collection" }));
+    await waitFor(() => expect(removed).toEqual(["6:4", "5:4"]));
+
+    expect(screen.getByRole("link", { name: "Theirs" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove from Theirs" })).not.toBeInTheDocument();
+  });
 });

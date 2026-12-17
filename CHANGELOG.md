@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.
 - **Layout menu in documents.** **Layout** holds **Columns**, alignment, spacing and text wrapping. Pick a column layout there without a dialog, and pick another to change the columns you're in; **Insert** offers callouts and smart chips the same way (#3923).
 - **Tidier cell formatting.** A table cell's **Format cells** panel and a spreadsheet's **Borders** fit on fewer rows, with a picture for each border.
+- **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.
 
 ### Security
 

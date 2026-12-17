@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { ListPlus } from "lucide-react";
-import { useMemo } from "react";
+import { ListPlus, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -9,21 +9,29 @@ import type {
   PropertySummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { AddToCollectionButton } from "@/components/tools/files/collections/AddToCollectionButton";
-import { collectionMetadataSaves, useCollections } from "@/hooks/useCollections";
+import {
+  collectionMetadataSaves,
+  useCollections,
+  useRemoveCollectionFiles,
+} from "@/hooks/useCollections";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { toast } from "@/lib/mascotToast";
 import { collectionRoute } from "@/lib/tools";
 import { badgeVariants } from "@/ui/badge";
 import { Button } from "@/ui/button";
+import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { PlacedPropertyField } from "@/ui/layouts/fieldEditors";
+import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { isEmptyPropertyValue } from "@/ui/properties/propertyHelpers";
 
 /**
- * The collections a file is in, each a way to it, and the way to put it in
- * another. Only the collections the reader can see are named. Beside each
- * with metadata of its own, the file's values of it, which whoever may
- * change the collection edits.
+ * The collections a file is in, each a way to it and, for whoever may change
+ * it, the way to take the file out, and the way to put it in another. Only the
+ * collections the reader can see are named. Beside each with metadata of its
+ * own, the file's values of it, which whoever may change the collection edits.
  */
 export const FileCollections = ({
   file,
@@ -31,7 +39,6 @@ export const FileCollections = ({
   file: Pick<FileRead, "id" | "initiative_id" | "collection_ids" | "properties">;
 }) => {
   const { t } = useTranslation("common");
-  const gp = useCommunityPath();
   const collections = useCollections(file.collection_ids.length > 0 ? file.initiative_id : null);
   const named = (collections.data?.items ?? []).filter((collection) =>
     file.collection_ids.includes(collection.id)
@@ -43,12 +50,7 @@ export const FileCollections = ({
         <span className="flex gap-1">
           {named.map((collection) => (
             <span key={collection.id} className="inline-flex items-center">
-              <Link
-                to={gp(collectionRoute(collection.initiative_id, collection.id))}
-                className={badgeVariants({ variant: "secondary" })}
-              >
-                {collection.name}
-              </Link>
+              <CollectionBadge collection={collection} file={file} />
               {collection.metadata.length > 0 ? (
                 <MetadataInCollection collection={collection} file={file} />
               ) : null}
@@ -60,6 +62,67 @@ export const FileCollections = ({
       )}
       <AddToCollectionButton initiativeId={file.initiative_id} fileIds={[file.id]} />
     </>
+  );
+};
+
+/** A collection's name, and the button that takes the file out of it: beside
+ *  the name on a touch screen, and over its end under the pointer or the focus
+ *  elsewhere. Taking it out deletes the file's values of the collection's
+ *  metadata, so a file that holds any is asked about first. */
+const CollectionBadge = ({
+  collection,
+  file,
+}: {
+  collection: CollectionRead;
+  file: Pick<FileRead, "id" | "properties">;
+}) => {
+  const { t } = useTranslation("files");
+  const gp = useCommunityPath();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useRemoveCollectionFiles(collection.id, {
+    onSuccess: () =>
+      toast.success(
+        collection.file_count <= 1
+          ? t("collections.emptied")
+          : t("collections.removed", { count: 1 })
+      ),
+  });
+  const holdsValues = file.properties.some(
+    (each) => each.collection_id === collection.id && !isEmptyPropertyValue(each.value)
+  );
+
+  return (
+    <span
+      className={cn(
+        badgeVariants({ variant: "secondary" }),
+        collection.can.edit && "group/collection relative gap-1 pointer-fine:pr-2.5 pr-1"
+      )}
+    >
+      <Link to={gp(collectionRoute(collection.initiative_id, collection.id))}>
+        {collection.name}
+      </Link>
+      {collection.can.edit ? (
+        <button
+          type="button"
+          disabled={remove.isPending}
+          onClick={() => (holdsValues ? setConfirming(true) : remove.mutate([file.id]))}
+          aria-label={t("collections.removeFromNamed", { name: collection.name })}
+          title={t("collections.removeFrom")}
+          className="pointer-fine:absolute pointer-fine:right-0.5 rounded-sm pointer-fine:bg-secondary p-0.5 text-muted-foreground pointer-fine:opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:group-hover/collection:opacity-100"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      ) : null}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t("collections.removeTitle", { name: collection.name })}
+        description={t("collections.removeDescription")}
+        confirmLabel={t("collections.removeFrom")}
+        onConfirm={() => remove.mutate([file.id])}
+        destructive
+      />
+    </span>
   );
 };
 
