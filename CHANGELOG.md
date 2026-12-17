@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.
 - **Linked tasks load faster.** Lists of tasks that wait on others, and a Gantt with many links, take about half the time.
+- **Paste into documents on Android.** Press and hold in a document, wiki page or post for your phone's own menu, where **Paste** works. Press and hold a picture or shape for the editor's menu.
 - **iPhone asks before sharing the camera.** A page shown inside the iPhone app, such as a plug-in's, asks before it uses your camera. Install the app's new version to get this.
 - **The Android app reaches a server at home.** On Android 17, your phone asks before Initiative can use your own network. Install the app's new version, then choose **Allow**.
 - **Plug-ins stay on while they update.** A plug-in such as Hoard no longer turns off for up to 15 minutes after its service is updated.

@@ -5,6 +5,7 @@ import {
   NodeContextMenuPlugin,
   NodeContextMenuSeparator,
 } from "@lexical/react/LexicalNodeContextMenuPlugin";
+import { IS_ANDROID } from "@lexical/utils";
 import {
   $createTextNode,
   $getNearestNodeFromDOMNode,
@@ -152,6 +153,17 @@ export function ContextMenuPlugin(): JSX.Element {
     if (!rootElement) return;
 
     const handler = (event: MouseEvent) => {
+      // Android's own menu opens on text: its Paste works, and this menu's
+      // can't, as an Android web view lets no page read the clipboard. What
+      // isn't text, such as a picture, is marked as not editable.
+      if (
+        IS_ANDROID &&
+        event.target instanceof Element &&
+        event.target.closest("[contenteditable]")?.getAttribute("contenteditable") !== "false"
+      ) {
+        event.stopPropagation();
+        return;
+      }
       editor.read(() => {
         updateSpellData();
         const node = event.target instanceof Node ? $getNearestNodeFromDOMNode(event.target) : null;
