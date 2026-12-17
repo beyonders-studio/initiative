@@ -198,5 +198,6 @@
   "news": {
     "changed": "<who></who> changed it since you last opened it on {{time}}.",
     "see": "See changes"
-  }
+  },
+  "all": "See all versions"
 }

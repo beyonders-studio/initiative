@@ -701,6 +701,8 @@ class UserRead(SanitizedBaseModel):
     week_starts_on: int = 0
     time_format: str = "system"
     """``system`` to follow the browser, ``12`` or ``24``."""
+    metric_units: bool = False
+    """Centimeters and A4 paper, rather than inches and US Letter."""
     recent_tabs_limit: int = 20
     count_toward_engagement_ranking: bool = True
     timezone: str = "UTC"
@@ -881,6 +883,7 @@ class UserSelfUpdate(SanitizedBaseModel):
     """Everything they wear, replaced as a whole."""
     week_starts_on: int | None = None
     time_format: str | None = None
+    metric_units: bool | None = None
     recent_tabs_limit: int | None = Field(default=None, ge=1, le=100)
     count_toward_engagement_ranking: bool | None = None
     timezone: str | None = None

@@ -414,21 +414,39 @@
     "alignMiddle": "Align middle",
     "alignBottom": "Align bottom",
     "borders": "Borders",
-    "borderStyle": "Border style",
-    "borderColor": "Border color",
-    "borderAll": "All borders",
-    "borderOuter": "Outer border",
-    "borderTop": "Top border",
-    "borderRight": "Right border",
-    "borderBottom": "Bottom border",
-    "borderLeft": "Left border",
-    "borderNone": "No border",
-    "borderThin": "Thin",
-    "borderMedium": "Medium",
-    "borderThick": "Thick",
-    "borderDashed": "Dashed",
-    "borderDotted": "Dotted",
-    "borderDouble": "Double"
+    "borderStyle": "Line style",
+    "borderColor": "Pen color",
+    "lines": {
+      "thin": "Thin",
+      "medium": "Medium",
+      "thick": "Thick",
+      "dashed": "Dashed",
+      "dotted": "Dotted",
+      "double": "Double"
+    },
+    "border": {
+      "bottom": "Bottom border",
+      "top": "Top border",
+      "left": "Left border",
+      "right": "Right border",
+      "none": "No border",
+      "all": "All borders",
+      "outer": "Outer border",
+      "inside": "Inside borders",
+      "insideHorizontal": "Inside horizontal border",
+      "insideVertical": "Inside vertical border"
+    },
+    "places": {
+      "top-left": "Top left",
+      "top-center": "Top center",
+      "top-right": "Top right",
+      "middle-left": "Middle left",
+      "middle-center": "Center",
+      "middle-right": "Middle right",
+      "bottom-left": "Bottom left",
+      "bottom-center": "Bottom center",
+      "bottom-right": "Bottom right"
+    }
   },
   "fontSize": {
     "label": "Font size",
@@ -685,20 +703,7 @@
       "actionButtonBlank": "Action Button: Blank"
     }
   },
-  "menuBar": {
-    "label": "Menus",
-    "file": "File",
-    "edit": "Edit",
-    "view": "View",
-    "insert": "Insert",
-    "format": "Format",
-    "layout": "Layout",
-    "tools": "Tools",
-    "import": "Import…",
-    "text": "Text"
-  },
   "find": {
-    "menu": "Find and replace",
     "searchPlaceholder": "Find",
     "replacePlaceholder": "Replace with",
     "next": "Next match",
@@ -707,6 +712,19 @@
     "replaceAll": "Replace all",
     "matchCase": "Match case",
     "noMatches": "No matches",
-    "position": "{{index}} of {{count}}"
+    "position": "{{index}} of {{count}}",
+    "options": "Find options",
+    "closeReplace": "Close Replace"
+  },
+  "ribbon": {
+    "menus": "Menus",
+    "file": "File",
+    "view": "View",
+    "tabs": "Ribbon tabs",
+    "commands": "{{tab}} commands",
+    "more": "More commands",
+    "all": "All: {{name}}",
+    "increase": "{{name}}: more",
+    "decrease": "{{name}}: less"
   }
 }

@@ -282,6 +282,10 @@
         "24": "24 horas (13:30)"
       }
     },
+    "metricUnits": {
+      "label": "Unidades métricas",
+      "description": "Centímetros y papel A4 en los documentos, en lugar de pulgadas y carta."
+    },
     "recentTabsLimit": "Elementos recientes en la barra de pestañas",
     "recentTabsLimitDescription": "Cuántos elementos abiertos recientemente mantener en la barra de pestañas del encabezado (1–100).",
     "language": "Idioma",

@@ -1,5 +1,4 @@
 import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
-import { PanelTop, RectangleEllipsis } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
@@ -11,32 +10,28 @@ import {
   EditorSubjectContext,
 } from "@/components/editor/context/editor-initiative-context";
 import { DocumentSuggestions } from "@/components/editor/DocumentSuggestions";
+import { insertActions, pictureActions, useLinkActions } from "@/components/editor/host-actions";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
-import { AIWritingMenu, AIWritingPlugin } from "@/components/editor/plugins/ai-writing-plugin";
+import {
+  AIWritingMenu,
+  AIWritingPlugin,
+  useWritingActions,
+} from "@/components/editor/plugins/ai-writing-plugin";
 import { EntityMentionsPlugin } from "@/components/editor/plugins/entity-mentions-plugin";
-import { LazyEmbedDialog } from "@/components/editor/plugins/lazy-embed-dialog";
 import { MentionsPlugin } from "@/components/editor/plugins/mentions-plugin";
 import { ContinueWritingPickerPlugin } from "@/components/editor/plugins/picker/continue-writing-picker-plugin";
 import {
   EmbedPickerPlugin,
   SmartChipPickerPlugins,
 } from "@/components/editor/plugins/picker/smart-chip-picker-plugin";
-import { SmartChipInsertDialog } from "@/components/editor/plugins/smart-chip-insert-dialog";
-import { SMART_CHIP_MENU } from "@/components/editor/plugins/smart-chip-menu";
-import {
-  WidgetPickerPlugin,
-  WidgetPlugin,
-  widgetInsertAction,
-} from "@/components/editor/plugins/widget-plugin";
+import { WidgetPickerPlugin, WidgetPlugin } from "@/components/editor/plugins/widget-plugin";
 import { WikilinksPlugin } from "@/components/editor/plugins/wikilinks-plugin";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useSelfInCommunity } from "@/hooks/useCommunities";
-import { SMART_CHIP_KINDS } from "@/lib/smartChips";
 import { getUserDisplayName } from "@/lib/userDisplay";
 import type { CollaborationProvider } from "@/lib/yjs/CollaborationProvider";
 import { Editor as CoreEditor, type EditorProps as CoreEditorProps } from "@/ui/editor/editor";
-import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import type { EditorSuggestions } from "@/ui/editor/suggestions/suggestions-plugin";
 import { getUserColorHsl } from "@/ui/lib/userColor";
@@ -49,6 +44,9 @@ export interface EditorProps
     | "plugins"
     | "pickerOptions"
     | "insertActions"
+    | "pictureActions"
+    | "linkActions"
+    | "aiActions"
     | "selectionActions"
     | "readImport"
     | "suggestions"
@@ -127,48 +125,9 @@ export function Editor({
   // Writing help is for writing: offered where AI is on and the body is editable.
   const aiWriting = aiEnabled && !readOnly && communityId > 0;
 
-  const insertActions: InsertAction[] = supportsEntityMentions
-    ? [
-        {
-          id: "smart-chip",
-          label: t("smartChips.insert"),
-          icon: <RectangleEllipsis className="size-4" />,
-          run: () => undefined,
-          choices: SMART_CHIP_KINDS.map((kind) => {
-            const { icon, labelKey } = SMART_CHIP_MENU[kind];
-            const label = t(labelKey as never) as string;
-            return {
-              id: kind,
-              label,
-              icon,
-              run: (editor, showModal) =>
-                showModal(label, (onClose) => (
-                  <SmartChipInsertDialog
-                    chipKind={kind}
-                    initiativeId={initiativeId}
-                    activeEditor={editor}
-                    onClose={onClose}
-                  />
-                )),
-            };
-          }),
-        },
-        // A thing shown in full, or the tasks a filter matches — what `![[ ]]`
-        // and the `/` menu's Embed make, for whoever reaches for the toolbar.
-        {
-          id: "reference-embed",
-          label: t("embeds.insert"),
-          icon: <PanelTop className="size-4" />,
-          run: (editor, showModal) =>
-            showModal(t("embeds.insert"), (onClose) => (
-              <LazyEmbedDialog activeEditor={editor} onClose={onClose} />
-            )),
-        },
-        // A dashboard widget, set up with the dashboard's own picker and
-        // settings.
-        widgetInsertAction(t),
-      ]
-    : [];
+  const writingActions = useWritingActions();
+  const linkActions = useLinkActions(initiativeId, subject ?? null);
+  const writes = supportsEntityMentions && !readOnly;
 
   return (
     // Outside the composer on purpose: embeds render as Lexical decorators,
@@ -253,7 +212,10 @@ export function Editor({
               : []),
             ...(aiWriting ? [ContinueWritingPickerPlugin(t)] : []),
           ]}
-          insertActions={insertActions}
+          insertActions={writes ? insertActions(t, initiativeId) : []}
+          pictureActions={readOnly ? [] : pictureActions(t, initiativeId)}
+          linkActions={writes ? linkActions : []}
+          aiActions={aiWriting ? writingActions : []}
           selectionActions={aiWriting ? <AIWritingMenu /> : null}
           readImport={readExport}
         />

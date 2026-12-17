@@ -30,10 +30,11 @@ import {
   borderAfterPreset,
   type CellBorder,
   type CellStyle,
+  clearedSides,
   cssColorToHex,
-  hasLine,
   NO_LINE,
   portableStyle,
+  presetDraws,
   sanitizeStyle,
   styleFromCss,
   styleToCss,
@@ -154,36 +155,31 @@ const FACING: Record<BorderSide, BorderSide> = {
 };
 
 /** Draw a border preset over cells, as the block they make on their table's
- *  grid; a single side goes the way the first cell says. The line between two
- *  cells is both's, so one taken off a cell comes off the cell across it, as
- *  it does in Word. */
+ *  grid. The line between two cells is both's, so one taken off a cell comes
+ *  off the cell across it, as it does in Word. */
 export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge: BorderEdge) {
   const [first] = cells;
   if (!first) return;
-  const side = preset === "all" || preset === "outer" || preset === "none" ? null : preset;
-  const turnOn = side !== null && !hasLine($getCellStyle(first).border, side);
   const { spans, top, left, bottom, right } = $cellBlock(cells);
-  const cleared: BorderSide[] =
-    preset === "none" ? ["top", "right", "bottom", "left"] : side && !turnOn ? [side] : [];
-  const [map] = cleared.length
-    ? $computeTableMapSkipCellCheck($getTableNodeFromLexicalNodeOrThrow(first), null, null)
-    : [[]];
-  for (const span of spans) {
-    const onEdge = {
+  const block = spans.map((span) => ({
+    ...span,
+    border: $getCellStyle(span.cell).border,
+    onEdge: {
       top: span.top === top,
       left: span.left === left,
       bottom: span.bottom === bottom,
       right: span.right === right,
-    };
+    },
+  }));
+  const draws = presetDraws(preset, block);
+  const [map] = draws
+    ? [[]]
+    : $computeTableMapSkipCellCheck($getTableNodeFromLexicalNodeOrThrow(first), null, null);
+  for (const span of block) {
+    // Read again: the cell before it may have taken a line they share.
+    const border = $getCellStyle(span.cell).border;
     $setCellStyle(span.cell, {
-      border: borderAfterPreset(
-        preset,
-        edge,
-        $getCellStyle(span.cell).border,
-        onEdge,
-        turnOn,
-        NO_LINE
-      ),
+      border: borderAfterPreset(preset, edge, { ...span, border }, draws, NO_LINE),
     });
     const rows = map.slice(span.top, span.bottom + 1);
     const across = {
@@ -192,10 +188,11 @@ export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge:
       bottom: map[span.bottom + 1]?.slice(span.left, span.right + 1) ?? [],
       left: rows.map((row) => row[span.left - 1]),
     };
-    for (const clearedSide of cleared) {
-      for (const { cell } of across[clearedSide].filter(Boolean)) {
-        const border = { ...$getCellStyle(cell).border, [FACING[clearedSide]]: NO_LINE };
-        $setCellStyle(cell, { border });
+    for (const cleared of clearedSides(preset, span.onEdge, draws)) {
+      for (const { cell } of across[cleared].filter(Boolean)) {
+        $setCellStyle(cell, {
+          border: { ...$getCellStyle(cell).border, [FACING[cleared]]: NO_LINE },
+        });
       }
     }
   }
@@ -275,10 +272,16 @@ const withVariables = (value: string, page: CSSStyleDeclaration): string =>
 /** The CSS last drawn on each cell, so a format taken off is undrawn. */
 const drawn = new WeakMap<HTMLElement, CSSProperties>();
 
-function drawCell(dom: HTMLElement, css: CSSProperties) {
+/** Draw a cell's format on it. A side with its line taken off is marked, for
+ *  the gridlines an editor may show there (`editor-theme.css`). */
+function drawCell(dom: HTMLElement, style: CellStyle) {
+  const css = styleToCss(style);
   const undrawn = Object.fromEntries(Object.keys(drawn.get(dom) ?? {}).map((key) => [key, ""]));
   Object.assign(dom.style, undrawn, css);
   drawn.set(dom, css);
+  const bare = Object.entries(style.border ?? {}).filter(([, edge]) => edge.style === "none");
+  if (bare.length) dom.dataset.noLine = bare.map(([side]) => side).join(" ");
+  else delete dom.dataset.noLine;
 }
 
 /** Draw the selected cells as `patch` would leave them, writing nothing to
@@ -287,7 +290,7 @@ export function previewCellStyle(editor: LexicalEditor, patch: Partial<CellStyle
   editor.getEditorState().read(() => {
     for (const cell of $selectedCells()) {
       const dom = editor.getElementByKey(cell.getKey());
-      if (dom) drawCell(dom, styleToCss({ ...$stateStyle(cell), fill: $fill(cell), ...patch }));
+      if (dom) drawCell(dom, { ...$stateStyle(cell), fill: $fill(cell), ...patch });
     }
   });
 }
@@ -311,7 +314,7 @@ export const TableCellFormatExtension = defineExtension({
             if (mutation !== "destroyed" && $isTableCellNode(cell) && dom) {
               // The fill too: Lexical draws its field as written, and a
               // preset is drawn in the theme's color for it.
-              drawCell(dom, styleToCss({ ...$stateStyle(cell), fill: $fill(cell) }));
+              drawCell(dom, { ...$stateStyle(cell), fill: $fill(cell) });
             }
           }
         });

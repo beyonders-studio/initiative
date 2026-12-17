@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import type { SerializedEditorState } from "lexical";
-import { ListTree, Loader2, Maximize2, Minimize2, Save, Sparkles } from "lucide-react";
+import { ListTree, Loader2, Maximize2, Minimize2, Save } from "lucide-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,6 +19,7 @@ import { type AISummary, SummarySheet, useSummarySheet } from "@/components/ai/S
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { useExportAsMenu } from "@/components/exports/ItemExportButton";
+import { CollaborationStatusBadge } from "@/components/tools/CollaborationStatusBadge";
 import { fileBody } from "@/components/tools/files/detail/fileBodies";
 import { ReadOnlyFileBody } from "@/components/tools/files/detail/ReadOnlyFileBody";
 import { clearWhiteboardSceneCache } from "@/components/tools/files/whiteboardSceneCache";
@@ -60,11 +61,13 @@ import { isStoredFileType } from "@/ui/lib/fileTypes";
 import { useRelativeTime } from "@/ui/lib/useRelativeTime";
 import { cn } from "@/ui/lib/utils";
 import { FileDetailSkeleton } from "@/ui/page-skeletons";
+import { RibbonButton } from "@/ui/ribbon";
+import { RibbonIcon } from "@/ui/ribbon-icons";
 import { FileThemeProvider } from "@/ui/theme";
 
-import { CollaborationStatusBadge } from "./CollaborationStatusBadge";
 import { FileCollections } from "./FileCollections";
 import { FileFeaturedImage } from "./FileFeaturedImage";
+import { useLightOrDark } from "./LightOrDark";
 import { useThemeMenu } from "./ThemeMenu";
 
 export const FilePage = () => {
@@ -288,6 +291,7 @@ export const FilePage = () => {
   });
   const exportAs = useExportAsMenu(Tool.file, file);
   const theme = useThemeMenu(file);
+  const lightOrDark = useLightOrDark(communityId, fileId ?? 0);
   const saveFile = useUpdateFile(fileId ?? 0, {
     onSuccess: (_updated, sent) => {
       // Only if the field still holds the name this save carried: an autosave
@@ -638,52 +642,45 @@ export const FilePage = () => {
       {menus ? null : fullscreenLabel}
     </Button>
   );
-  // A body with menus takes the frame's controls into them, where a word
-  // processor keeps each: export and history under File, the contents and
-  // full screen under View, the theme under Format, the summary under Tools.
-  // Full screen is at their end too, where it is one press both ways.
+  // A body with a ribbon takes the frame's controls into it, where a word
+  // processor keeps each: export and history under File, the contents, light
+  // or dark and full screen under View, and the summary with the writing help.
+  // Full screen is at its end too, where it is one press both ways.
   const pageMenus = menus
     ? {
         file: [exportAs, history.item],
-        view: [
-          prose ? (
-            <DropdownMenuCheckboxItem
-              key="outline"
-              checked={outline.isOpen}
-              onCheckedChange={outline.setIsOpen}
-            >
-              <ListTree />
-              {t("outline.show")}
+        show: prose ? (
+          <DropdownMenuCheckboxItem checked={outline.isOpen} onCheckedChange={outline.setIsOpen}>
+            <ListTree className="size-4" />
+            {t("outline.show")}
+          </DropdownMenuCheckboxItem>
+        ) : null,
+        view: (
+          <>
+            {prose ? lightOrDark.item : null}
+            <DropdownMenuCheckboxItem checked={isFullscreen} onCheckedChange={setIsFullscreen}>
+              <Maximize2 className="size-4" />
+              {t("detail.enterFullscreen")}
             </DropdownMenuCheckboxItem>
-          ) : null,
-          <DropdownMenuCheckboxItem
-            key="fullscreen"
-            checked={isFullscreen}
-            onCheckedChange={setIsFullscreen}
-          >
-            <Maximize2 />
-            {t("detail.enterFullscreen")}
-          </DropdownMenuCheckboxItem>,
-        ],
-        format: themed ? [theme.item] : [],
-        tools: showSummaryTab
-          ? [
-              <DropdownMenuCheckboxItem
-                key="summary"
-                checked={sidePanel.isOpen}
-                onCheckedChange={sidePanel.setIsOpen}
-              >
-                <Sparkles />
-                {t("editor:summary.title")}
-              </DropdownMenuCheckboxItem>,
-            ]
-          : [],
+          </>
+        ),
+        design: themed ? theme.design : [],
+        ai: showSummaryTab ? (
+          <RibbonButton
+            icon={<RibbonIcon name="summary" />}
+            label={t("editor:summary.title")}
+            title={t("editor:summary.generateDescription")}
+            pressed={sidePanel.isOpen}
+            onClick={() => sidePanel.setIsOpen(!sidePanel.isOpen)}
+          />
+        ) : null,
         end: (
           <>
             {collaborationStatus}
             {fullscreenButton}
           </>
         ),
+        paper: prose ? lightOrDark.paper : undefined,
       }
     : undefined;
   const body = (
@@ -844,7 +841,7 @@ export const FilePage = () => {
                 {/* Collaboration status - shown between featured image and editor.
                   Also shown when offline even in non-collaborative mode, so the
                   user sees an explicit offline indicator at the top of the editor.
-                  A body with menus shows it at their end instead. */}
+                  A body with a ribbon shows it at the ribbon's end instead. */}
                 {menus ? null : (
                   <div className="flex flex-wrap items-center gap-2">
                     {collaborationStatus}

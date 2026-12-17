@@ -1,4 +1,5 @@
 import { $isHeadingNode } from "@lexical/rich-text";
+import { calculateZoomLevel } from "@lexical/utils";
 import {
   $getState,
   $isParagraphNode,
@@ -171,10 +172,11 @@ export const $canWrap = (node: LexicalNode): boolean => {
   return ($isParagraphNode(block) || $isHeadingNode(block)) && $isRootNode(block.getParent());
 };
 
-/** Where the text column starts on the page, inside the editor's padding. */
-export const columnLeft = (root: HTMLElement): number =>
-  root.getBoundingClientRect().left +
-  root.clientLeft +
+/** How far a place on the screen is from where the text column starts, inside
+ *  the editor's padding, in px of the page whatever it is zoomed to. */
+export const fromColumn = (root: HTMLElement, x: number): number =>
+  (x - root.getBoundingClientRect().left) / calculateZoomLevel(root, true) -
+  root.clientLeft -
   Number.parseFloat(getComputedStyle(root).paddingLeft);
 
 /** Lay `node` out as `mode`, where it is now: going behind or in front of the
@@ -187,7 +189,7 @@ export function $setWrap(editor: LexicalEditor, node: LexicalNode, mode: WrapMod
   } else if (mode !== "inline") {
     const own = editor.getElementByKey(node.getKey());
     const root = editor.getRootElement();
-    const x = own && root ? Math.round(own.getBoundingClientRect().left - columnLeft(root)) : 0;
+    const x = own && root ? Math.round(fromColumn(root, own.getBoundingClientRect().left)) : 0;
     wrap =
       now && "x" in now ? { ...now, mode } : { mode, x: Math.min(Math.max(x, 0), 10_000), y: 0 };
   }

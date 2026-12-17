@@ -93,14 +93,77 @@
   width: 100%;
   margin: 0px 0px 30px 0px;
 }
+/* Where a new page starts: a dashed line, with its name in the middle in the
+   reader's language. */
+.EditorTheme__pageBreak {
+  position: relative;
+  height: 1.25rem;
+  margin: 1.5rem 0;
+  border: 0;
+  border-radius: 0.125rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  user-select: none;
+}
+.EditorTheme__pageBreak::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed currentColor;
+}
+.EditorTheme__pageBreak::after {
+  content: var(--page-break-label, none);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 0.5rem;
+  background-color: var(--background);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.EditorTheme__pageBreak[data-selected="true"] {
+  outline: 2px solid var(--primary);
+}
 /* A table whose columns have been resized is as wide as they say. */
 .EditorTheme__table:has(> colgroup) {
   width: fit-content;
+}
+/* One that fills the page takes its columns as shares of it, and one fitted to
+   its contents is as wide as its words. */
+.EditorTheme__table[data-autofit="window"]:has(> colgroup) {
+  width: 100%;
+}
+.EditorTheme__table[data-autofit="contents"] {
+  table-layout: auto;
+  width: auto;
+  & > tr > :is(td, th),
+  & > tbody > tr > :is(td, th) {
+    min-width: 0;
+  }
 }
 /* The grid gives way to a border a cell sets: in a collapsed table the
    lowest-ranked line style loses every tie, and at 1px it draws as solid. */
 .EditorTheme__tableCell {
   border-style: inset;
+}
+/* Gridlines, while the table can be edited: dots where a cell's line was taken
+   off, so its edge can still be found. They are the reader's, never the
+   document's, and a line the cell beside it draws there covers them. */
+[data-gridlines] .ContentEditable__root[contenteditable="true"] [data-no-line] {
+  --gridline: 1px dotted color-mix(in oklab, var(--foreground) 35%, transparent);
+  &[data-no-line~="top"] {
+    border-top: var(--gridline) !important;
+  }
+  &[data-no-line~="right"] {
+    border-right: var(--gridline) !important;
+  }
+  &[data-no-line~="bottom"] {
+    border-bottom: var(--gridline) !important;
+  }
+  &[data-no-line~="left"] {
+    border-left: var(--gridline) !important;
+  }
 }
 /* The caret where no text can hold one: beside a block such as a widget or
    a table, between two of them, or before one that starts the page. Lexical
@@ -262,46 +325,46 @@
 .EditorTheme__callout[data-collapsed] > .callout-body > :not(:first-child) {
   display: none;
 }
-.EditorTheme__callout[data-callout="info"] {
+[data-callout="info"] {
   --callout-color: #2563eb;
   --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%2210%22/%3E%3Cpath d=%22M12 16v-4%22/%3E%3Cpath d=%22M12 8h.01%22/%3E%3C/svg%3E");
 }
-.dark .EditorTheme__callout[data-callout="info"] {
+.dark [data-callout="info"] {
   --callout-color: #60a5fa;
 }
-.EditorTheme__callout[data-callout="note"] {
+[data-callout="note"] {
   --callout-color: #64748b;
   --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z%22/%3E%3Cpath d=%22m15 5 4 4%22/%3E%3C/svg%3E");
 }
-.dark .EditorTheme__callout[data-callout="note"] {
+.dark [data-callout="note"] {
   --callout-color: #94a3b8;
 }
-.EditorTheme__callout[data-callout="tip"] {
+[data-callout="tip"] {
   --callout-color: #0d9488;
   --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5%22/%3E%3Cpath d=%22M9 18h6%22/%3E%3Cpath d=%22M10 22h4%22/%3E%3C/svg%3E");
 }
-.dark .EditorTheme__callout[data-callout="tip"] {
+.dark [data-callout="tip"] {
   --callout-color: #2dd4bf;
 }
-.EditorTheme__callout[data-callout="success"] {
+[data-callout="success"] {
   --callout-color: #16a34a;
   --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%2210%22/%3E%3Cpath d=%22m9 12 2 2 4-4%22/%3E%3C/svg%3E");
 }
-.dark .EditorTheme__callout[data-callout="success"] {
+.dark [data-callout="success"] {
   --callout-color: #4ade80;
 }
-.EditorTheme__callout[data-callout="warning"] {
+[data-callout="warning"] {
   --callout-color: #d97706;
   --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3%22/%3E%3Cpath d=%22M12 9v4%22/%3E%3Cpath d=%22M12 17h.01%22/%3E%3C/svg%3E");
 }
-.dark .EditorTheme__callout[data-callout="warning"] {
+.dark [data-callout="warning"] {
   --callout-color: #fbbf24;
 }
-.EditorTheme__callout[data-callout="error"] {
+[data-callout="error"] {
   --callout-color: #dc2626;
   --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m15 9-6 6%22/%3E%3Cpath d=%22M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z%22/%3E%3Cpath d=%22m9 9 6 6%22/%3E%3C/svg%3E");
 }
-.dark .EditorTheme__callout[data-callout="error"] {
+.dark [data-callout="error"] {
   --callout-color: #f87171;
 }
 
@@ -423,7 +486,7 @@
 }
 
 /* Find and replace: every match, and the one the find is on, painted over the
-   text by `find-replace-plugin` rather than marked in the document. */
+   text by `use-find-replace` rather than marked in the document. */
 ::highlight(editor-find) {
   background-color: var(--preset-yellow-soft);
 }

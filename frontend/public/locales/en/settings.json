@@ -282,6 +282,10 @@
         "24": "24-hour (13:30)"
       }
     },
+    "metricUnits": {
+      "label": "Metric units",
+      "description": "Centimeters and A4 paper in documents, in place of inches and US Letter."
+    },
     "recentTabsLimit": "Recent items in tab bar",
     "recentTabsLimitDescription": "How many recently-opened items to keep in the header tab bar (1–100).",
     "language": "Language",

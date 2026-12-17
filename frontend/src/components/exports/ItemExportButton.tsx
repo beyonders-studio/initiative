@@ -150,7 +150,7 @@ export function useExportAsMenu(tool: Tool, item: ExportableItem | undefined): R
   if (!item?.can.export || named.length === 0) return null;
 
   return (
-    <DropdownMenuSub>
+    <DropdownMenuSub key="export">
       <DropdownMenuSubTrigger disabled={busy}>
         <FileDown />
         {t("export.as")}

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
@@ -54,8 +55,8 @@ export function SuggestionsPlugin({
 const MODES = Object.keys(MODE_ICONS) as SuggestionMode[];
 
 /** The toolbar's switch between Editing, Suggesting and Viewing, with
- *  accepting or rejecting every suggestion at once. It names the mode at
- *  every width, since it is what shows the mode. */
+ *  accepting or rejecting every suggestion at once. It names the mode but on a
+ *  phone, where its icon shows it. */
 export function SuggestionModeMenu({ onChange }: { onChange: (mode: SuggestionMode) => void }) {
   const { t } = useTranslation("editor");
   const { mode, setMode, canSuggest, canSettle, list, acceptAll, rejectAll } = useSuggestions();
@@ -70,7 +71,7 @@ export function SuggestionModeMenu({ onChange }: { onChange: (mode: SuggestionMo
           aria-label={t("suggestions.mode", { mode: t(`suggestions.modes.${mode}`) })}
         >
           <Current className="size-4" />
-          {t(`suggestions.modes.${mode}`)}
+          <span className="hidden sm:inline">{t(`suggestions.modes.${mode}`)}</span>
           <ChevronDownIcon className="size-3 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
@@ -137,6 +138,18 @@ export function ShowSuggestionsToggle() {
       <PencilLineIcon />
       {t("suggestions.show")}
     </Toggle>
+  );
+}
+
+/** {@link ShowSuggestionsToggle} as an entry of the View menu. */
+export function ShowSuggestionsItem() {
+  const { t } = useTranslation("editor");
+  const [shown, setShown] = useShown();
+  return (
+    <DropdownMenuCheckboxItem checked={shown} onCheckedChange={setShown}>
+      <PencilLineIcon className="size-4" />
+      {t("suggestions.margin")}
+    </DropdownMenuCheckboxItem>
   );
 }
 

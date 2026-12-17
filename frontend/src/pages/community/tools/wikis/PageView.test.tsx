@@ -35,16 +35,18 @@ vi.mock("@/hooks/useCollaboration", () => ({
 
 const editedBody = { root: { children: [{ type: "text", text: "just typed" }] } };
 
-// Stands in for Lexical, exposing the two things these tests drive: a body
-// edit, reported back the way the real editor reports one, and — as the real
+// Stands in for Lexical, exposing what these tests drive: a body edit,
+// reported back the way the real editor reports one, leaving it, and — as the real
 // one does — the state it was BUILT with, read once and never again.
 vi.mock("@/components/editor/editor", () => ({
   Editor: ({
     onSerializedChange,
     editorSerializedState,
+    suggestable,
   }: {
     onSerializedChange: (state: unknown) => void;
     editorSerializedState?: unknown;
+    suggestable: { onModeChange: (mode: string) => void };
   }) => {
     // Read ONCE, at mount, as Lexical reads it — so a test can tell an editor
     // that was rebuilt for a new body from one that was merely re-rendered.
@@ -54,6 +56,9 @@ vi.mock("@/components/editor/editor", () => ({
         <output aria-label="built with">{JSON.stringify(built)}</output>
         <button type="button" onClick={() => onSerializedChange(editedBody)}>
           edit the body
+        </button>
+        <button type="button" onClick={() => suggestable.onModeChange("viewing")}>
+          stop writing
         </button>
       </div>
     );
@@ -190,7 +195,7 @@ describe("putting the eye back on", () => {
     await user.click(screen.getByRole("button", { name: "edit the body" }));
 
     // Straight back to Viewing, well inside the pause that would have saved it.
-    await user.click(screen.getByRole("button", { name: "Mode: Editing. Switch to Viewing" }));
+    await user.click(screen.getByRole("button", { name: "stop writing" }));
 
     await waitFor(() => expect(shownBody()).toContain("just typed"));
     // Before the pause that would have sent it anyway, rather than dropping it.

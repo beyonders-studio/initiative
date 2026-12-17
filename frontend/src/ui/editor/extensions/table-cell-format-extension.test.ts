@@ -34,6 +34,9 @@ import {
 } from "@/ui/editor/extensions/table-cell-format-extension";
 import {
   $distributeColumns,
+  $getAutoFit,
+  $setAutoFit,
+  $setColumnWidth,
   $sortTable,
   TableCommandsExtension,
 } from "@/ui/editor/extensions/table-commands-extension";
@@ -228,18 +231,10 @@ describe("drawing a border over cells", () => {
       expect($getCellStyle(grid[1][1]).border).toEqual({ right: edge, bottom: edge });
       expect($getCellStyle(grid[2][2]).border).toBeUndefined();
 
-      // One side goes the way the first cell says, for every cell.
+      // One side is the block's own, taken off where it has its line.
       $borderCells([grid[1][0], grid[1][1]], "left", edge);
-      expect($getCellStyle(grid[1][0]).border).toEqual({
-        left: NO_LINE,
-        right: NO_LINE,
-        bottom: edge,
-      });
-      expect($getCellStyle(grid[1][1]).border).toEqual({
-        left: NO_LINE,
-        right: edge,
-        bottom: edge,
-      });
+      expect($getCellStyle(grid[1][0]).border).toEqual({ left: NO_LINE, bottom: edge });
+      expect($getCellStyle(grid[1][1]).border).toEqual({ right: edge, bottom: edge });
     });
   });
 
@@ -266,6 +261,19 @@ describe("drawing a border over cells", () => {
 
 describe("the table's commands", () => {
   const $firstTable = () => $getRoot().getFirstChildOrThrow() as TableNode;
+
+  it("keep a column's width once set, where the table filled the page", () => {
+    const editor = makeEditor();
+    update(editor, () => {
+      $table(2, 2);
+      $firstTable().setColWidths([100, 100]);
+      $setAutoFit(editor, $firstTable(), "window");
+      expect($getAutoFit($firstTable())).toBe("window");
+      $setColumnWidth(editor, $firstTable(), 1, 1, 150);
+      expect($getAutoFit($firstTable())).toBe("fixed");
+      expect($firstTable().getColWidths()?.[1]).toBe(150);
+    });
+  });
 
   it("sort the rows under the header by a column, as the host orders them", () => {
     const editor = makeEditor();

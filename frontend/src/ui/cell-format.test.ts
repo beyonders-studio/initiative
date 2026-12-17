@@ -7,6 +7,7 @@ import {
   NO_LINE,
   pickCellStyle,
   portableStyle,
+  presetDraws,
   sanitizeStyle,
   styleFromCss,
   styleToCss,
@@ -223,30 +224,46 @@ describe("borderAfterPreset", () => {
   const old = { style: "thick", color: "#000000" } as const;
   const inside = { top: false, right: false, bottom: false, left: false };
   const corner = { top: true, right: false, bottom: false, left: true };
+  const only = { top: true, right: true, bottom: true, left: true };
 
   it("sets or clears every side", () => {
-    expect(borderAfterPreset("all", edge, { top: old }, inside, true)).toEqual({
+    const cell = { border: { top: old }, onEdge: corner };
+    expect(borderAfterPreset("all", edge, cell, true)).toEqual({
       top: edge,
       right: edge,
       bottom: edge,
       left: edge,
     });
-    expect(borderAfterPreset("none", edge, { top: old }, corner, true)).toBeUndefined();
+    expect(borderAfterPreset("none", edge, cell, false)).toBeUndefined();
   });
 
   it("draws the box round the block and clears inside it", () => {
-    expect(borderAfterPreset("outer", edge, { right: old }, corner, true)).toEqual({
+    const border = { right: old };
+    expect(borderAfterPreset("outer", edge, { border, onEdge: corner }, true)).toEqual({
       top: edge,
       left: edge,
     });
-    expect(borderAfterPreset("outer", edge, { right: old }, inside, true)).toBeUndefined();
+    expect(borderAfterPreset("outer", edge, { border, onEdge: inside }, true)).toBeUndefined();
+  });
+
+  it("draws the lines inside the block, and not round it", () => {
+    const cell = { border: { top: old }, onEdge: corner };
+    expect(borderAfterPreset("inside", edge, cell, true)).toEqual({
+      top: old,
+      right: edge,
+      bottom: edge,
+    });
+    expect(borderAfterPreset("insideVertical", edge, cell, true)).toEqual({
+      top: old,
+      right: edge,
+    });
   });
 
   it("turns one side on or off and keeps the others", () => {
-    expect(borderAfterPreset("bottom", edge, { top: old }, inside, true)).toEqual({
-      top: old,
-      bottom: edge,
-    });
-    expect(borderAfterPreset("top", edge, { top: old }, inside, false)).toBeUndefined();
+    const cell = { border: { top: old }, onEdge: only };
+    expect(presetDraws("bottom", [cell])).toBe(true);
+    expect(borderAfterPreset("bottom", edge, cell, true)).toEqual({ top: old, bottom: edge });
+    expect(presetDraws("top", [cell])).toBe(false);
+    expect(borderAfterPreset("top", edge, cell, false)).toBeUndefined();
   });
 });

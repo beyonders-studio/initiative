@@ -5,31 +5,104 @@ import {
   $getTableNodeFromLexicalNodeOrThrow,
   $insertTableRowAtSelection,
   $isTableCellNode,
+  $isTableNode,
   $isTableRowNode,
   TableCellHeaderStates,
-  type TableNode,
+  TableNode,
 } from "@lexical/table";
+import { mergeRegister } from "@lexical/utils";
 import {
+  $getNodeByKey,
   $getSelection,
+  $getState,
   $isElementNode,
   $isRangeSelection,
+  $setState,
   COMMAND_PRIORITY_CRITICAL,
+  createState,
   defineExtension,
   KEY_TAB_COMMAND,
   type LexicalEditor,
+  type NodeKey,
 } from "lexical";
 
 import { $cellBlock, $selectedCells } from "@/ui/editor/extensions/table-cell-format-extension";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { host } from "@/ui/host";
 
+/**
+ * How a table's columns take their widths, under Word's names: as wide as
+ * their words (`contents`), as wide as the page between them (`window`), or
+ * at widths of their own (`fixed`). The first two are node state; without it a
+ * table is fixed once it has widths, and until then fills the page.
+ */
+export const AUTO_FITS = ["contents", "window", "fixed"] as const;
+export type AutoFit = (typeof AUTO_FITS)[number];
+
+const autoFitState = createState("autoFit", {
+  parse: (value): "contents" | "window" | undefined =>
+    value === "contents" || value === "window" ? value : undefined,
+});
+
+export const $getAutoFit = (table: TableNode): AutoFit =>
+  $getState(table, autoFitState) ?? (table.getColWidths() ? "fixed" : "window");
+
+export function $setAutoFit(editor: LexicalEditor, table: TableNode, fit: AutoFit) {
+  if (fit === "fixed") table.setColWidths($columnWidths(editor, table));
+  else if (fit === "contents") table.setColWidths(undefined);
+  // Filling the page, the widths it has are its columns' shares of it.
+  const kept = fit === "contents" || (fit === "window" && table.getColWidths());
+  $setState(table, autoFitState, kept ? (fit as "contents" | "window") : undefined);
+}
+
+/** The narrowest a column is set to, in the editor's pixels. */
+const MIN_COLUMN_WIDTH = 32;
+
+/** Set columns `left` to `right` to one width, in the editor's pixels; the
+ *  table's columns then keep the widths they have. */
+export function $setColumnWidth(
+  editor: LexicalEditor,
+  table: TableNode,
+  left: number,
+  right: number,
+  px: number
+) {
+  const widths = $columnWidths(editor, table);
+  table.setColWidths(
+    widths.map((width, index) =>
+      index >= left && index <= right ? Math.max(MIN_COLUMN_WIDTH, Math.round(px)) : width
+    )
+  );
+  $setState(table, autoFitState, undefined);
+}
+
+/** Draw how a table's columns take their widths. Lexical writes each width
+ *  it keeps in pixels; filling the page, each is a share of them all. */
+function drawAutoFit(editor: LexicalEditor, key: NodeKey) {
+  const table = $getNodeByKey(key);
+  const dom = editor.getElementByKey(key);
+  if (!$isTableNode(table) || !dom) return;
+  const element = dom instanceof HTMLTableElement ? dom : dom.querySelector("table");
+  if (!element) return;
+  const fit = $getState(table, autoFitState);
+  if (fit) element.dataset.autofit = fit;
+  else delete element.dataset.autofit;
+  const widths = table.getColWidths();
+  if (!widths) return;
+  const all = widths.reduce((sum, width) => sum + width, 0);
+  element.querySelectorAll<HTMLElement>(":scope > colgroup > col").forEach((col, index) => {
+    const width = widths[index];
+    if (width) col.style.width = fit === "window" ? `${(width / all) * 100}%` : `${width}px`;
+  });
+}
+
 /** A column nothing measures on its own, under one merged cell. */
 const DEFAULT_COLUMN_WIDTH = 92;
 
 /** A table's column widths as it keeps them, or as they are drawn where it
- *  keeps none yet. */
+ *  keeps none or only their shares of the page. */
 export function $columnWidths(editor: LexicalEditor, table: TableNode): number[] {
-  const kept = table.getColWidths();
+  const kept = $getState(table, autoFitState) === "window" ? undefined : table.getColWidths();
   if (kept) return [...kept];
   const [map] = $computeTableMapSkipCellCheck(table, null, null);
   return (map[0] ?? []).map((_, index) => {
@@ -100,15 +173,16 @@ export function $distributeRows(
   if (height > 0) for (const row of rows) row.setHeight(height);
 }
 
-/** Tab in a table's last cell adds a row and moves into it, as a word
- *  processor does; anywhere else Lexical's own Tab moves between cells. A
- *  row is structure, which is edited, never suggested. */
+/** How a table's columns take their widths, drawn on it. And Tab in its last
+ *  cell adds a row and moves into it, as a word processor does; anywhere else
+ *  Lexical's own Tab moves between cells. A row is structure, which is edited,
+ *  never suggested. */
 export const TableCommandsExtension = defineExtension({
   name: "@initiative/table-commands",
   dependencies: [SuggestionsExtension],
   register: (editor, _config, state) => {
     const { mode } = state.getDependency(SuggestionsExtension).output;
-    return effect(() =>
+    const tab = effect(() =>
       mode.value !== "editing"
         ? undefined
         : editor.registerCommand(
@@ -133,6 +207,25 @@ export const TableCommandsExtension = defineExtension({
             },
             COMMAND_PRIORITY_CRITICAL
           )
+    );
+    return mergeRegister(
+      tab,
+      // Dragged wider, a column no longer takes its width from its words.
+      editor.registerNodeTransform(TableNode, (table) => {
+        if (table.getColWidths() && $getState(table, autoFitState) === "contents") {
+          $setState(table, autoFitState, undefined);
+        }
+      }),
+      editor.registerMutationListener(
+        TableNode,
+        (mutations) =>
+          editor.getEditorState().read(() => {
+            for (const [key, mutation] of mutations) {
+              if (mutation !== "destroyed") drawAutoFit(editor, key);
+            }
+          }),
+        { skipInitialization: false }
+      )
     );
   },
 });

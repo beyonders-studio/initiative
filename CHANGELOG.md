@@ -15,15 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Say how one task waits for another.** **Add link** reads as a sentence: this task **starts after** another **finishes**. Change either half when a task can start once the other starts, or only has to finish after it. The Gantt draws each kind of arrow and has a dot at both ends of a bar to make them, and selecting an arrow changes it.
 - **Put a collection's files in order.** Drag a file where you want it on **Grid**, **Masonry** or **Table**, and everybody sees the collection in that order. New files go at the top, and **Filters › Order** still shows them by date.
+- **Set up a document's page.** **Layout** picks a document's paper, margins, orientation and page breaks. Sizes are in inches; turn on **Metric units** in **My Settings › Preferences** for centimeters.
+
+  ![A document on a Letter page, and the Margins menu open on Normal, Narrow, Moderate and Wide](docs/images/releases/editor-page.webp)
+
+- **Zoom, rulers and light or dark for a document.** **View** changes how a document looks to you alone: bigger or smaller, with a ruler, or dark while the rest of Initiative is light.
+- **Insert pictures and links you already have.** **Insert › Picture** takes one from **This initiative** as well as your computer or the web, and **Link** offers what you opened lately.
 
 ### Changed
 
-- **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.
-- **Layout menu in documents.** **Layout** holds **Columns**, alignment, spacing and text wrapping. Pick a column layout there without a dialog, and pick another to change the columns you're in; **Insert** offers callouts and smart chips the same way (#3923).
-- **Only things that can be finished block.** **is blocked by** isn't offered for files, wiki pages, contacts and people, which are never done. Links you already have stay.
-- **Tidier cell formatting.** A table cell's **Format cells** panel and a spreadsheet's **Borders** fit on fewer rows, with a picture for each border.
-- **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.
+- **Tabs in documents, wiki pages and spreadsheets.** Commands sit in **Home**, **Insert**, **Layout** and **Tools** tabs instead of menus, with the theme in **Design** and a table's own tabs while you're in one. Find, undo, your editing mode and full screen stay in the top row (#3923).
 
+  ![A document's Home tab, with the fonts, lists, alignment and styles above the text](docs/images/releases/editor-tabs.webp)
+  ![A document's Table design tab, with its cell styles and borders, while the cursor is in a table](docs/images/releases/editor-table-tabs.webp)
+  ![A document's Design tab, each theme drawn in its own colors and fonts, with Typewriter picked](docs/images/releases/editor-design.webp)
+
+- **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.
+- **Only things that can be finished block.** **is blocked by** isn't offered for files, wiki pages, contacts and people, which are never done. Links you already have stay.
+- **Version history lists the latest.** **Version history** in an item's menu shows its last five versions, with **See all versions** under them.
+- **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.
 - **Agree to new terms.** Where a server has its own terms, a new version asks you to agree the next time you open Initiative, and shows which version.
 
 ### Security
@@ -43,7 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Markdown source keeps your formatting.** Switch a page to **Markdown source** and back, and everything you didn't change there keeps its colors, cell borders, picture sizes and widgets (#3923).
 - **Tables without borders.** **No border** removes a document table's lines on the page and in PDF and Word files, and a table you paste, or import from Word, OpenDocument or Confluence, comes in without the lines it didn't have. Where a table still shows them, choose **No border** again (#3923).
 - **Tables fill the page in a PDF.** A document's table is as wide in its PDF as in the editor, unless you've set its columns' widths by dragging their edges (#3923).
-- **Full screen is one click.** The arrows at the end of a document's or spreadsheet's menus open it full screen, as well as **View › Fullscreen** (#3923).
+- **Submenus fit on a phone.** A list that opens from a menu, such as **Export as**, stays on the screen.
+- **Headings you can read in dark mode.** The **Typewriter** and **Classic** themes' headings are lighter on a dark page.
 - **Plug-in updates your server can't run.** When a plug-in's newest release needs a newer Initiative, **Plug-in services** says so instead of **Update to**, so updating its container no longer turns the plug-in off.
 
 ## [0.84.1] - 2026-12-16

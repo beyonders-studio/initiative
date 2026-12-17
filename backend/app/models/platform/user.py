@@ -305,6 +305,12 @@ class User(SQLModel, table=True):
         default="system",
         sa_column=Column(String(16), nullable=False, server_default="system"),
     )
+    #: Measurements read in centimeters and new pages are A4, rather than
+    #: inches and US Letter.
+    metric_units: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
     # How many recently-opened items the header tabs bar keeps and shows for
     # this user, across all entity types and guilds. Drives both the display
     # count and how many each guild keeps (app.services.tenant.personal_items).

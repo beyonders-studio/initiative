@@ -31,7 +31,7 @@ import { Button } from "@/ui/button";
 import { type EditorFileType, isStoredFileType } from "@/ui/lib/fileTypes";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
 import { cn } from "@/ui/lib/utils";
-import type { PageMenus } from "@/ui/menu-bar";
+import type { PageMenus } from "@/ui/ribbon";
 
 const Editor = lazy(() =>
   import("@/components/editor/editor").then((m) => ({ default: m.Editor }))
@@ -84,7 +84,7 @@ export interface FileBodyProps {
   /** A spreadsheet's cells tinted where they changed, in the colour of
    *  whoever changed them: a version of it, as its history shows it. */
   marks?: CellTints | null;
-  /** What the page adds to the body's menus, for a type that has them. */
+  /** What the page adds to the body's ribbon, for a type that has one. */
   menus?: PageMenus;
 }
 
@@ -96,12 +96,11 @@ export interface FileTypeBody {
   saved: (file: FileRead) => unknown;
   /** Controls of its own in the editor's toolbar row, before fullscreen. */
   Actions?: ComponentType<{ file: FileRead }>;
-  /** Has menus of its own, File, View and the rest, which take what the
-   *  frame's row would hold. */
+  /** Has a ribbon of its own, which takes what the frame's row would hold. */
   menus?: boolean;
   /** Sits in the editor frame: toolbar and fullscreen. */
   framed?: boolean;
-  /** Drawn in a theme of its own, which Format › Theme picks. */
+  /** Drawn in a theme of its own, which the Design tab picks. */
   themed?: boolean;
   /** Edited on this page, so the frame carries the save bar. */
   editable?: boolean;

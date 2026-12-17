@@ -1,6 +1,6 @@
 /**
  * Placing a dashboard widget in a document: the `/` menu's and the Insert
- * menu's Widget open the dashboard's own picker, and the widget lands at the
+ * tab's Widget open the dashboard's own picker, and the widget lands at the
  * caret with its settings open, as one added to a dashboard asks to be set up.
  */
 
@@ -11,7 +11,8 @@ import { BarChart3 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { ComponentPickerOption } from "@/ui/editor/plugins/picker/component-picker-option";
-import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import type { HostAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { RibbonIcon } from "@/ui/ribbon-icons";
 
 export const INSERT_WIDGET_COMMAND: LexicalCommand<void> = createCommand("INSERT_WIDGET_COMMAND");
 
@@ -43,21 +44,19 @@ export function WidgetPlugin() {
   ) : null;
 }
 
-const icon = <BarChart3 className="size-4" />;
-
 /** The `/` menu's Widget. */
 export function WidgetPickerPlugin(t: TFunction<"editor">): ComponentPickerOption {
   return new ComponentPickerOption(t("widgets.insert"), {
-    icon,
+    icon: <BarChart3 className="size-4" />,
     keywords: ["widget", "chart", "graph", "stat", "table", "dashboard"],
     onSelect: (_, editor) => editor.dispatchCommand(INSERT_WIDGET_COMMAND, undefined),
   });
 }
 
-/** The Insert menu's Widget. */
-export const widgetInsertAction = (t: TFunction<"editor">): InsertAction => ({
+/** The Insert tab's Widget. */
+export const widgetInsertAction = (t: TFunction<"editor">): HostAction => ({
   id: "widget",
   label: t("widgets.insert"),
-  icon,
+  icon: <RibbonIcon name="widget" />,
   run: (editor) => editor.dispatchCommand(INSERT_WIDGET_COMMAND, undefined),
 });

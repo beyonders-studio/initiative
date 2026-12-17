@@ -1578,6 +1578,8 @@ async def update_me(
         normalized_time_format = normalize_time_format(update_data["time_format"])
         if normalized_time_format is not None:
             current_user.time_format = normalized_time_format
+    if update_data.get("metric_units") is not None:
+        current_user.metric_units = update_data["metric_units"]
     if "recent_tabs_limit" in update_data:
         current_user.recent_tabs_limit = personal_items_service.clamp_recent_limit(
             update_data["recent_tabs_limit"]
