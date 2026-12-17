@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { SortingState } from "@tanstack/react-table";
 import { ExternalLink, LayoutList as LayoutsIcon, Plus, Tags, Trash2, Upload } from "lucide-react";
 import {
   forwardRef,
@@ -57,6 +56,7 @@ import {
   useCollectionFilesFeed,
   useCollectionFilesTimeline,
   useDeleteCollection,
+  useMoveCollectionFile,
   useRemoveCollectionFiles,
   useUpdateCollection,
 } from "@/hooks/useCollections";
@@ -170,10 +170,6 @@ type FileRow = CollectionFileSummary & { card: null };
 
 /** What the Files list is narrowed by, which a collection's files are too. */
 type FileFilters = ToolListFilters<typeof Tool.file>;
-
-/** Oldest added first, as the walls' order; newest first is the order with
- *  none. */
-const OLDEST_FIRST: SortingState = [{ id: "added_at", desc: false }];
 
 /**
  * Where one person's view of a collection is kept: the list they were last
@@ -291,16 +287,21 @@ export function CollectionPage() {
   const search = useDebouncedValue(filters.search ?? "", 300).trim();
   const tagIds = useKnownTagIds(filters.tag_ids ?? []);
 
-  // The walls read newest or oldest first by when each file was added; the
-  // table by its own columns, newest added first until one is picked.
+  // The collection's own order, until this person picks another: by when each
+  // file was added on a wall, by its columns in the table. The timeline goes
+  // by when they were added, newest first until they pick.
   const [sorted] = view.sorting;
-  const oldestFirst = sorted?.id === "added_at" && !sorted.desc;
-  const sort =
-    !wall && sorted && (TABLE_SORT_FIELDS.has(sorted.id) || COLLECTION_SORT_FIELDS.has(sorted.id))
-      ? sortParam([{ field: sorted.id, dir: sorted.desc ? "desc" : "asc" }])
-      : oldestFirst
-        ? "added_at"
-        : "-added_at";
+  const picked =
+    sorted &&
+    (sorted.id === "added_at" ||
+      (!wall && (TABLE_SORT_FIELDS.has(sorted.id) || COLLECTION_SORT_FIELDS.has(sorted.id))))
+      ? sorted
+      : undefined;
+  const unpicked = list === "timeline" ? "-added_at" : "position";
+  const sort = picked
+    ? sortParam([{ field: picked.id, dir: picked.desc ? "desc" : "asc" }])
+    : unpicked;
+  const oldestFirst = sort === "added_at";
 
   // Where the timeline has been jumped to, if anywhere. Setting it re-anchors
   // the list: a new query, so the reader lands at that month rather than
@@ -314,11 +315,9 @@ export function CollectionPage() {
     ...(search ? { search } : {}),
     ...(tagIds.length > 0 ? { tag_ids: tagIds } : {}),
   };
-  const feed = useCollectionFilesFeed(collectionId, {
-    ...narrowed,
-    sort,
-    ...(anchored ? { until: anchored.at } : {}),
-  });
+  const feedParams = { ...narrowed, sort, ...(anchored ? { until: anchored.at } : {}) };
+  const feed = useCollectionFilesFeed(collectionId, feedParams);
+  const moveFile = useMoveCollectionFile(collectionId ?? 0, feedParams);
   // The rail is drawn without the anchor: it is the map.
   const timelineQuery = useCollectionFilesTimeline(
     collectionId,
@@ -382,6 +381,14 @@ export function CollectionPage() {
   const selection = useGridSelection<ToolIndexRow>(rows);
   const selecting = selection.active;
   const { selectedIds } = selection;
+  // Files are dragged into the collection's order while it is the one shown. A
+  // wall grouped by tag shows a file once under each, so it has no one place.
+  const movable =
+    canEdit &&
+    sort === "position" &&
+    !selecting &&
+    !(wall && groupByTags) &&
+    !feed.isPlaceholderData;
   const isSelected = useCallback((file: FileSummary) => selectedIds.has(file.id), [selectedIds]);
 
   const remove = useRemoveCollectionFiles(collectionId ?? 0, {
@@ -502,7 +509,7 @@ export function CollectionPage() {
           : value != null
     ).length +
     conditions.length +
-    (oldestFirst ? 1 : 0);
+    (wall && sort !== unpicked ? 1 : 0);
 
   if (collectionId === null || collectionQuery.isError) {
     return (
@@ -642,9 +649,11 @@ export function CollectionPage() {
                 {t("collections.order")}
               </Label>
               <Select
-                value={oldestFirst ? "oldest" : "newest"}
+                value={sort}
                 onValueChange={(next) => {
-                  setSorting(next === "oldest" ? OLDEST_FIRST : []);
+                  setSorting(
+                    next === unpicked ? [] : [{ id: "added_at", desc: next === "-added_at" }]
+                  );
                   // An anchor names one end of a month, and which end depends
                   // on the direction: turning the list around releases it.
                   setAnchor(null);
@@ -654,8 +663,11 @@ export function CollectionPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="newest">{t("collections.newestFirst")}</SelectItem>
-                  <SelectItem value="oldest">{t("collections.oldestFirst")}</SelectItem>
+                  {unpicked === "position" ? (
+                    <SelectItem value="position">{t("collections.ownOrder")}</SelectItem>
+                  ) : null}
+                  <SelectItem value="-added_at">{t("collections.newestFirst")}</SelectItem>
+                  <SelectItem value="added_at">{t("collections.oldestFirst")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -749,6 +761,12 @@ export function CollectionPage() {
             onActivate={onActivate}
             selecting={selecting}
             isSelected={isSelected}
+            onMove={
+              movable
+                ? (file, beside, after) =>
+                    moveFile.mutate({ fileId: file.id, beside: beside.id, after })
+                : undefined
+            }
             stepCounter={stepCounter}
             table={(columns) => (
               <ToolIndexTable
@@ -758,6 +776,7 @@ export function CollectionPage() {
                 laidOut={columns}
                 onOpen={hasMetadata ? openRow : undefined}
                 virtualize
+                reorderable={movable}
                 selection={selection}
                 sorting={view.sorting}
                 onSortingChange={setSorting}

@@ -419,6 +419,7 @@
     "anyCollection": "Cualquier colección",
     "groupByTag": "Agrupar por etiqueta",
     "order": "Orden",
+    "ownOrder": "Orden de la colección",
     "newestFirst": "Más recientes primero",
     "oldestFirst": "Más antiguos primero",
     "views": {

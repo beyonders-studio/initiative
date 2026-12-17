@@ -419,6 +419,7 @@
     "anyCollection": "Jede Sammlung",
     "groupByTag": "Nach Tag gruppieren",
     "order": "Reihenfolge",
+    "ownOrder": "Reihenfolge der Sammlung",
     "newestFirst": "Neueste zuerst",
     "oldestFirst": "Älteste zuerst",
     "views": {

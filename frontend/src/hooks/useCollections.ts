@@ -1,4 +1,5 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { arrayMove } from "@dnd-kit/sortable";
+import { type InfiniteData, keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -8,6 +9,7 @@ import {
   getListCollectionFilesQueryKey,
   getListCollectionShapesQueryKey,
   listCollectionFiles,
+  moveCollectionFile,
   removeCollectionFiles,
   setCollectionFileMetadata,
   updateCollection,
@@ -33,7 +35,7 @@ import { ContentKind } from "@/api/generated/initiativeAPI.schemas";
 import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useCommunityMutation } from "@/hooks/useApiMutation";
+import { useCommunityMutation, useOptimisticMutation } from "@/hooks/useApiMutation";
 import { type FieldSaveKind, heldKey } from "@/hooks/useFieldSave";
 import type { MutationOpts } from "@/types/mutation";
 import type { QueryOpts } from "@/types/query";
@@ -223,6 +225,44 @@ export const useRemoveCollectionFiles = (
     },
     options
   );
+
+/** A file dropped on another in its collection's order. */
+interface FileMove {
+  fileId: number;
+  /** The file it was dropped on, which it goes right before or right after. */
+  beside: number;
+  after: boolean;
+}
+
+/** Move a file in its collection's order, which everybody sees. `params` are
+ *  the list's it was dragged in, whose pages show it moved at once. */
+export const useMoveCollectionFile = (collectionId: number, params: CollectionFilesParams) =>
+  useOptimisticMutation<InfiniteData<CollectionFileListResponse>, void, FileMove>({
+    queryKey: (communityId) => getListCollectionFilesQueryKey(communityId, collectionId, params),
+    apply: (feed, { fileId, beside }) => {
+      const files = feed.pages.flatMap((page) => page.items);
+      const placeOf = (id: number) => files.findIndex((file) => file.id === id);
+      const moved = arrayMove(files, placeOf(fileId), placeOf(beside));
+      let start = 0;
+      return {
+        ...feed,
+        pages: feed.pages.map((page) => {
+          const items = moved.slice(start, start + page.items.length);
+          start += page.items.length;
+          return { ...page, items };
+        }),
+      };
+    },
+    mutationFn: (communityId, { fileId, beside, after }) =>
+      moveCollectionFile(
+        communityId,
+        collectionId,
+        fileId,
+        after ? { after_file_id: beside } : { before_file_id: beside }
+      ),
+    invalidate: () => invalidate(q.allCollections()),
+    errorKey: "common:reorder.error",
+  });
 
 /** A file to upload into a collection, with the values of its metadata it
  *  starts with there. */
