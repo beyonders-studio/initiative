@@ -26,6 +26,8 @@ import { DEFAULT_FONT_NAME, fontOf } from "@/ui/fonts";
 import { BRAND_COLOR_ROLES, BRAND_FONT_ROLES, useBrand } from "@/ui/host";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
+import { PRIMARY_TEXT } from "@/ui/lib/theme-colors";
+import { cn } from "@/ui/lib/utils";
 import {
   RibbonButton,
   type RibbonChoice,
@@ -186,9 +188,9 @@ export const useThemeMenu = (file: FileRead | undefined) => {
             node: (
               <>
                 <span
-                  className="text-lg leading-tight"
+                  className={cn("text-lg leading-tight", PRIMARY_TEXT)}
                   style={{
-                    color: row.theme.colors.primary,
+                    ["--theme-primary" as string]: row.theme.colors.primary,
                     fontFamily: themeFamily(
                       { theme: row.theme, brand: Boolean(row.isBrand) },
                       "heading"

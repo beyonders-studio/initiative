@@ -19,6 +19,13 @@ export const THEME_STEPS = [
 ] as const;
 export type ThemeStep = (typeof THEME_STEPS)[number]["step"];
 
+/** The classes that set text in a theme's color. A theme is picked with white
+ *  paper in mind, so a dark page draws it no darker than it can be read. */
+export const PRIMARY_TEXT =
+  "[color:var(--theme-primary)] dark:[color:oklch(from_var(--theme-primary)_max(l,0.7)_c_h)]";
+export const SECONDARY_TEXT =
+  "[color:var(--theme-secondary)] dark:[color:oklch(from_var(--theme-secondary)_max(l,0.7)_c_h)]";
+
 const PREFIX = "theme:";
 
 /** A theme color as text and cells keep it: `theme:primary`, or a step of it,
