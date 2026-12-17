@@ -85,7 +85,7 @@ export const WikiChrome = ({
 
   return (
     <header
-      className="flex shrink-0 items-center gap-3 border-b bg-card/40 px-4 py-2.5 md:px-6"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-card/40 px-4 py-2.5 md:px-6"
       // A hairline of the wiki's colour down the leading edge. Enough to
       // identify it; not enough to compete with what is written.
       style={accent ? { boxShadow: `inset 3px 0 0 0 ${accent}` } : undefined}
@@ -97,7 +97,9 @@ export const WikiChrome = ({
         <BookText className="size-4" aria-hidden />
       </span>
 
-      <div className="min-w-0 flex-1">
+      {/* Never narrower than a page's name can be read in: on a phone the
+          buttons take a row of their own under it. */}
+      <div className="min-w-0 flex-1 basis-48">
         {/* Where the wiki lives, sized down to sit over the page's name. */}
         <div className="[&_li>svg]:size-3 [&_ol]:gap-1 [&_ol]:text-xs">
           <ToolBreadcrumb
@@ -146,7 +148,7 @@ export const WikiChrome = ({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         {/* The wiki's bookmark, on every page of it: what is bookmarked is the wiki. */}
         <BookmarkButton
           tool={Tool.wiki}
