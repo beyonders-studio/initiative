@@ -1338,6 +1338,33 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     await session.commit()
     assert await open_count(waits_on_project) == 0
 
+    # A link that names its ends counts by the end it waits for: a task that
+    # has started holds up only what waits for it to finish.
+    started = await create_task(
+        session, a.project, status_category=TaskStatusCategory.in_progress
+    )
+    waits = await create_task(session, a.project)
+    for target, starts, finishes in (
+        ((SearchEntityType.task, started.id), 0, 1),
+        ((SearchEntityType.task, still_going.id), 1, 1),
+        ((SearchEntityType.calendar_event, coming.id), 2, 2),
+    ):
+        for kind, count in (
+            (RelationshipType.starts_after_finish, finishes),
+            (RelationshipType.finishes_after_finish, finishes),
+            (RelationshipType.starts_after_start, starts),
+            (RelationshipType.finishes_after_start, starts),
+        ):
+            await create_relationship(
+                session,
+                a.guild,
+                source=(SearchEntityType.task, waits.id),
+                target=target,
+                relationship_type=kind,
+                created_by=a.user.id,
+            )
+            assert await open_count(waits) == count, (target, kind)
+
 
 # ---------------------------------------------------------------------------
 # Column limits and order

@@ -37,6 +37,21 @@
     "noPeople": "Personne ne correspond.",
     "relationship": "Relation",
     "sentenceLabel": "Comment les deux se rapportent",
+    "waits": {
+      "blockedBy": {
+        "start": "commence après que",
+        "finish": "se termine après que"
+      },
+      "blocks": {
+        "start": "commence avant que",
+        "finish": "se termine avant que"
+      }
+    },
+    "farEnd": {
+      "finish": "se termine",
+      "start": "commence"
+    },
+    "farEndLabel": "Quelle extrémité de {{title}}",
     "submit": "Ajouter un lien",
     "submitting": "Ajout…",
     "submitUpload": "Envoyer et relier",
@@ -92,6 +107,18 @@
     "tagged": {
       "title": "Étiqueté",
       "option": "est étiqueté"
+    }
+  },
+  "waits": {
+    "inbound": {
+      "starts_after_start": "Commence après que ceci commence",
+      "finishes_after_finish": "Se termine après que ceci se termine",
+      "finishes_after_start": "Se termine après que ceci commence"
+    },
+    "outbound": {
+      "starts_after_start": "Commence avant que ceci commence",
+      "finishes_after_finish": "Se termine avant que ceci se termine",
+      "finishes_after_start": "Commence avant que ceci se termine"
     }
   },
   "empty_task": "Rien n'est encore lié. Lie le fichier qui décrit cette tâche, ou la tâche qui la bloque.",

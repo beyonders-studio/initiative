@@ -1,10 +1,12 @@
 """What it means for a thing to still be standing in another thing's way.
 
-A ``depends_on`` edge records that one thing waits on another. Whether it is
-*still* waiting is a different question, and the answer is a product rule that
+A dependency records that one thing waits on another. Whether it is *still*
+waiting is a different question, and the answer is a product rule that
 differs per kind: a task is done when somebody moved it to a done column, an
 event is over when it has happened, a counter is finished when it reaches the
-number it was counting to.
+number it was counting to. A task, an event and a project also start, and a
+dependency that waits for that (``app.core.relationships.WAITS_FOR_START``) is
+over once they have.
 
 This is the one place that answers it. The entries are judgement calls rather
 than a law — a kind earns one when there is an honest, cheap reading of
@@ -29,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import (
     Table,
     and_,
+    any_,
     case,
     exists,
     func,
@@ -38,7 +41,7 @@ from sqlalchemy import (
     select,
     true,
 )
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.elements import ColumnElement, Null
 
 if TYPE_CHECKING:
     from app.core.tool_set import ToolSet
@@ -69,6 +72,51 @@ def _project_has_work_left(projects: Table) -> ColumnElement:
         exists(
             select(1).select_from(tasks).where(*live, tasks.c["completed_at"].is_(None))
         ),
+    )
+
+
+def _started_statuses(*where: Callable[[Table], ColumnElement]) -> Any:
+    """The ids of the statuses whose tasks have started: those in progress or
+    done."""
+    from sqlmodel import SQLModel
+
+    from app.models.tenant.task import TaskStatusCategory
+
+    statuses = SQLModel.metadata.tables["task_statuses"]
+    started = (TaskStatusCategory.in_progress, TaskStatusCategory.done)
+    return (
+        select(statuses.c["id"])
+        .where(statuses.c["category"].in_(started), *(w(statuses) for w in where))
+        .correlate_except(statuses)
+    )
+
+
+def _task_not_started(tasks: Table) -> ColumnElement:
+    """A task has started once it is in an in progress or a done column."""
+    return ~exists(_started_statuses(lambda s: s.c["id"] == tasks.c["task_status_id"]))
+
+
+def _project_not_started(projects: Table) -> ColumnElement:
+    """A project has started once any of its tasks has, archived and trashed
+    ones aside as :func:`_project_has_work_left` leaves them.
+
+    The project's started statuses are read first and its tasks compared with
+    them as an array: a comparison Postgres makes before it asks a row's
+    policy, so a project with a thousand tasks not started asks none.
+    """
+    from sqlmodel import SQLModel
+
+    tasks = SQLModel.metadata.tables["tasks"]
+    started = _started_statuses(lambda s: s.c["project_id"] == projects.c["id"])
+    return ~exists(
+        select(1)
+        .select_from(tasks)
+        .where(
+            tasks.c["project_id"] == projects.c["id"],
+            tasks.c["archived_at"].is_(None),
+            tasks.c["deleted_at"].is_(None),
+            tasks.c["task_status_id"] == any_(func.array(started.scalar_subquery())),
+        )
     )
 
 
@@ -200,6 +248,20 @@ OPEN_WHEN: dict[str, Callable[[Table], ColumnElement]] = {
 }
 
 
+#: Table name -> "this row has yet to start", for the kinds that start: what a
+#: dependency that waits for its target to start asks in place of the rules
+#: above.
+UNSTARTED_WHEN: dict[str, Callable[[Table], ColumnElement]] = {
+    "tasks": _task_not_started,
+    # Recurring, it has no one start, as it has no one end.
+    "calendar_events": lambda t: case(
+        (t.c["recurrence"].isnot(None), null()),
+        else_=t.c["start_at"] > func.now(),
+    ),
+    "projects": _project_not_started,
+}
+
+
 #: How a declared ``open_while`` compares a number or counter field
 #: (``app.services.marketplace.tool_plugins``).
 _COMPARISONS: dict[str, Callable[[Any, Any], ColumnElement]] = {
@@ -243,9 +305,15 @@ def _declared(table: Table) -> ColumnElement | None:
     return column > func.now()
 
 
-def open_expr(table: Table, near: Near | None = None) -> ColumnElement:
+def open_expr(
+    table: Table, near: Near | None = None, *, start: bool = False
+) -> ColumnElement:
     """This kind's "still outstanding" reading, for what is waiting on it
-    when ``near`` names that, or NULL where it has none."""
+    when ``near`` names that, or NULL where it has none. With ``start``, for
+    what waits for it to start rather than to finish."""
+    if start:
+        unstarted = UNSTARTED_WHEN.get(table.name)
+        return null() if unstarted is None else unstarted(table)
     if (waits := OPEN_FOR.get(table.name)) is not None:
         return waits(table, near)
     rule = OPEN_WHEN.get(table.name)
@@ -255,26 +323,16 @@ def open_expr(table: Table, near: Near | None = None) -> ColumnElement:
     return null() if declared is None else declared
 
 
-def blocking_kinds(
-    tools: ToolSet, near: Near | None = None
-) -> list[tuple[str, Table, ColumnElement]]:
-    """Every kind that can hold something up in a community with ``tools``:
-    how an edge names it, its table, and the reading of "still outstanding"
-    over that table, for the waiting end ``near`` names.
-
-    Derived from :data:`OPEN_WHEN` and the installed tools' declarations, so
-    a kind gains a blocker count the moment it gains a rule and nothing else
-    has to be edited.
-    """
-    from sqlmodel import SQLModel
-
-    from app.db.search_index import search_sources
-
-    sources = search_sources(tools)
-    tables = [SQLModel.metadata.tables[name] for name in (*OPEN_FOR, *OPEN_WHEN)] + [
-        table for table in tools.installed_tables if _declared(table) is not None
-    ]
-    return [
-        (sources[table.name].entity_type, table, open_expr(table, near))
-        for table in tables
-    ]
+def still_open(
+    tools: ToolSet, kind: str, target_id: ColumnElement, near: Near, *, start: bool
+) -> ColumnElement | None:
+    """Whether the ``kind`` of thing ``target_id`` names still holds up the
+    waiting end ``near`` names (:func:`open_expr`), in a community with
+    ``tools``. None for a kind with no rule, which holds nothing up."""
+    table = tools.tables.get(tools.kind_tables.get(kind, ""))
+    if table is None:
+        return None
+    rule = open_expr(table, near, start=start)
+    if isinstance(rule, Null):
+        return None
+    return exists(select(1).select_from(table).where(table.c["id"] == target_id, rule))

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A project's board with Map Castle Ravenloft's layout, marked From Castle Ravenloft, among its own tasks](docs/images/releases/several-projects-board.webp)
 
+- **Say how one task waits for another.** **Add link** reads as a sentence: this task **starts after** another **finishes**. Change either half when a task can start once the other starts, or only has to finish after it. The Gantt draws each kind of arrow and has a dot at both ends of a bar to make them, and selecting an arrow changes it.
 - **Put a collection's files in order.** Drag a file where you want it on **Grid**, **Masonry** or **Table**, and everybody sees the collection in that order. New files go at the top, and **Filters › Order** still shows them by date.
 - **Set up a document's page.** **Layout** picks a document's paper, margins, orientation and page breaks. Its PDF and Word files come out the same way, and a Word or OpenDocument file you import keeps its own. Sizes are in inches; turn on **Metric units** in **My Settings › Preferences** for centimeters.
 
@@ -31,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **PDFs on US Letter.** A PDF with no paper size of its own comes out on US Letter. Turn on **Metric units** in **My Settings › Preferences** for A4.
 - **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.
+- **Only things that can be finished block.** **is blocked by** isn't offered for files, wiki pages, contacts and people, which are never done. Links you already have stay.
 - **Version history lists the latest.** **Version history** in an item's menu shows its last five versions, with **See all versions** under them.
 - **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.
 - **Agree to new terms.** Where a server has its own terms, a new version asks you to agree the next time you open Initiative, and shows which version.
@@ -44,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.
+- **Linked tasks load faster.** Lists of tasks that wait on others, and a Gantt with many links, take about half the time.
 - **iPhone asks before sharing the camera.** A page shown inside the iPhone app, such as a plug-in's, asks before it uses your camera. Install the app's new version to get this.
 - **The Android app reaches a server at home.** On Android 17, your phone asks before Initiative can use your own network. Install the app's new version, then choose **Allow**.
 - **Plug-ins stay on while they update.** A plug-in such as Hoard no longer turns off for up to 15 minutes after its service is updated.

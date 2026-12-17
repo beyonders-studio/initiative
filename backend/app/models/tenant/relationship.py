@@ -16,9 +16,9 @@ from sqlalchemy import (
 from sqlmodel import Field
 
 from app.core.relationships import (
+    DEPENDENCIES,
     ENDPOINT_KIND_VALUES,
     PROVENANCES,
-    SUBTYPES,
     SYMMETRIC_TYPES,
     RelationshipType,
 )
@@ -40,14 +40,7 @@ def _end_check(side: str, kinds: Iterable[str]) -> str:
 _TYPE_VALUES = ", ".join(f"'{t.value}'" for t in RelationshipType)
 _PROVENANCE_VALUES = ", ".join(f"'{p.value}'" for p in PROVENANCES)
 _SYMMETRIC_VALUES = ", ".join(f"'{t.value}'" for t in sorted(SYMMETRIC_TYPES))
-
-#: Ships as ``subtype IS NULL``: the registry is empty, so the column is
-#: reserved rather than usable, and the constraint says exactly that.
-_SUBTYPE_CHECK = (
-    f"subtype IS NULL OR subtype IN ({', '.join(repr(s) for s in sorted(SUBTYPES))})"
-    if SUBTYPES
-    else "subtype IS NULL"
-)
+_DEPENDENCY_VALUES = ", ".join(f"'{t.value}'" for t in DEPENDENCIES)
 
 
 def _node_expression(side: str) -> str:
@@ -109,7 +102,6 @@ class EntityRelationship(CreatedByMixin, table=True):
         CheckConstraint(
             f"relationship_type IN ({_TYPE_VALUES})", name="ck_relationships_type"
         ),
-        CheckConstraint(_SUBTYPE_CHECK, name="ck_relationships_subtype"),
         CheckConstraint(
             f"provenance IN ({_PROVENANCE_VALUES})", name="ck_relationships_provenance"
         ),
@@ -138,6 +130,18 @@ class EntityRelationship(CreatedByMixin, table=True):
             "target_node",
             unique=True,
             postgresql_where=text("removed_at IS NULL"),
+        ),
+        # One thing waits on another in one way at a time. Compared as text, so
+        # the predicate reads the same once provisioning has copied it.
+        Index(
+            "uq_relationships_dependency",
+            "source_node",
+            "target_node",
+            unique=True,
+            postgresql_where=text(
+                "removed_at IS NULL"
+                f" AND relationship_type::text IN ({_DEPENDENCY_VALUES})"
+            ),
         ),
         # The inverse read: every edge pointing AT something.
         Index(
@@ -169,12 +173,6 @@ class EntityRelationship(CreatedByMixin, table=True):
     source_type: str = Field(sa_column=Column(String(32), nullable=False))
     source_id: int = Field(sa_column=Column(Integer, nullable=False))
     relationship_type: str = Field(sa_column=Column(String(32), nullable=False))
-    #: A finer word for an edge that obeys its primitive's rule. Ships unused;
-    #: the column exists so the API and read schemas do not move when the first
-    #: subtype lands.
-    subtype: str | None = Field(
-        default=None, sa_column=Column(String(32), nullable=True)
-    )
     target_type: str = Field(sa_column=Column(String(32), nullable=False))
     target_id: int = Field(sa_column=Column(Integer, nullable=False))
 

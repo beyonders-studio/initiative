@@ -7,11 +7,11 @@
  * what to call it, what to draw beside it, and what to POST; it never decides
  * that `depends_on` outbound is the blocked end.
  *
- * Two of the six primitives are absent on purpose. `tagged_with` keeps its own
+ * Two of the primitives are absent on purpose. `tagged_with` keeps its own
  * tag picker — a label is not something you pick a relationship type for. And
  * `references` is derived: it is read out of a body when that body is saved, so
- * it is shown and never asserted. `SUBTYPES` ships empty server-side, so there
- * is no finer word to choose yet.
+ * it is shown and never asserted. The kinds of `depends_on`, which say which
+ * end waits for which, share its two groups.
  */
 
 import {
@@ -37,11 +37,34 @@ import {
 } from "@/api/generated/initiativeAPI.schemas";
 import type { Direction } from "@/api/relationships";
 import type { SearchTarget } from "@/lib/searchResults";
+import { FINISHING_KINDS, STARTING_KINDS } from "@/lib/tools";
 
 /** What a built-in link's end may be: a tool or a kind inside one, a tag, or
  * a person. The API takes any kind its community has, as a string. */
 export const EndpointKind = { ...ContentKind, tag: "tag", user: "user" } as const;
 export type EndpointKind = (typeof EndpointKind)[keyof typeof EndpointKind];
+
+/** An end of something that takes time. */
+export type End = "start" | "finish";
+
+/**
+ * Each dependency: which end of the waiting thing it holds back, and which end
+ * of the other it waits for. `depends_on` doesn't say, and is the usual kind.
+ */
+const WAITS: Partial<Record<RelationshipType, { waiting: End; on: End }>> = {
+  depends_on: { waiting: "start", on: "finish" },
+  starts_after_finish: { waiting: "start", on: "finish" },
+  starts_after_start: { waiting: "start", on: "start" },
+  finishes_after_finish: { waiting: "finish", on: "finish" },
+  finishes_after_start: { waiting: "finish", on: "start" },
+};
+
+/** What a link waits by, or undefined for one that is no dependency. */
+export const waitsOf = (type: RelationshipType) => WAITS[type];
+
+/** The dependency that holds back `waiting` until the other's `on`. */
+export const dependencyOf = (waiting: End, on: End): RelationshipType =>
+  `${waiting === "start" ? "starts" : "finishes"}_after_${on}` as const;
 
 /** The groups a relations surface can show, each its own heading. */
 export type RelationGroupKey =
@@ -192,7 +215,7 @@ const FILE_LIKE: ReadonlySet<EndpointKind> = new Set([EndpointKind.file, Endpoin
  * the sentence saying something harmless but not quite right is also what
  * teaches people the verb is theirs to change; a guess that happens to be right
  * teaches nothing, and a guess that is wrong is worse than a default.
- * {@link groupOrderFor} promotes it in the list instead, where choosing it is
+ * {@link linkChoices} promotes it in the list instead, where choosing it is
  * one click and still a choice.
  *
  * A person is related to a thing rather than attached to it.
@@ -204,30 +227,57 @@ export const defaultGroupFor = (anchor: EndpointKind, picked: EndpointKind): Rel
   return "attached";
 };
 
-/**
- * The order to offer links in for this pair of things.
- *
- * Only the order changes — every group a reader may assert is still in the
- * list. Two things of the same kind are usually sequenced rather than filed, so
- * the dependency pair rises to where it can be found without reading the whole
- * menu.
- */
-export const groupOrderFor = (
-  anchor: EndpointKind,
-  picked: EndpointKind,
-  groups: RelationGroup[]
-): RelationGroup[] => {
-  const promoted: RelationGroupKey[] =
-    anchor === picked && !FILE_LIKE.has(anchor) ? ["blockedBy", "blocks"] : [];
-  const rank = (group: RelationGroup) => {
-    const index = promoted.indexOf(group.key);
-    return index === -1 ? promoted.length : index;
-  };
-  return [...groups].sort((a, b) => rank(a) - rank(b));
-};
+/** One way to say what a link is: a group, and for a dependency that names
+ *  its ends, which end of the thing the link is made from it is about. */
+export interface LinkChoice {
+  key: string;
+  group: RelationGroup;
+  end: End | null;
+}
 
 /**
- * The edge a group asserts, written as the API takes it.
+ * The ways to link two things, `groups` as far as each fits the pair.
+ *
+ * A task waits on something that starts by one end of each. Anything else that
+ * waits on something that finishes is just blocked by it, and nothing waits on
+ * a thing that does neither. `finishes` says whether what was picked finishes,
+ * which a tool plug-in's item answers for itself.
+ *
+ * Two things of one kind are usually sequenced rather than filed, so waiting
+ * rises to where it can be found without reading the whole menu.
+ */
+export const linkChoices = (
+  groups: RelationGroup[],
+  anchor: EndpointKind,
+  picked: EndpointKind,
+  finishes = FINISHING_KINDS.has(picked)
+): LinkChoice[] => {
+  const choices = groups.flatMap((group): LinkChoice[] => {
+    const whole = { key: group.key, group, end: null };
+    if (!waitsOf(group.relationshipType)) return [whole];
+    const inbound = group.direction === "inbound";
+    const [waiting, on] = inbound ? [picked, anchor] : [anchor, picked];
+    if (waiting === EndpointKind.task && STARTING_KINDS.has(on)) {
+      return (["start", "finish"] as const).map((end) => ({
+        key: `${group.key}.${end}`,
+        group,
+        end,
+      }));
+    }
+    return (inbound ? FINISHING_KINDS.has(on) : finishes) ? [whole] : [];
+  });
+  if (anchor !== picked) return choices;
+  const rank = ({ group }: LinkChoice) => (waitsOf(group.relationshipType) ? 0 : 1);
+  return choices.sort((a, b) => rank(a) - rank(b));
+};
+
+/** The end of the other thing a choice reads with until one is picked: "starts
+ *  after … finishes", "finishes before … starts". */
+export const usualFarEnd = (choice: LinkChoice): End =>
+  choice.group.direction === "inbound" ? "start" : "finish";
+
+/**
+ * The edge a choice asserts, written as the API takes it.
  *
  * A group listing the *inbound* side is asserted from the far end: "this task
  * blocks that one" is the fact that *that one* depends on this. Storing it the
@@ -238,13 +288,22 @@ export const groupOrderFor = (
  * pair into node-id order — so it does not matter which end is given.
  */
 export const edgeFor = (
-  group: RelationGroup,
+  { group, end }: Pick<LinkChoice, "group" | "end">,
   anchor: EndpointRef,
-  other: EndpointRef
+  other: EndpointRef,
+  farEnd: End = "finish"
 ): RelationshipCreate =>
   group.direction === "inbound"
-    ? { source: other, relationship_type: group.relationshipType, target: anchor }
-    : { source: anchor, relationship_type: group.relationshipType, target: other };
+    ? {
+        source: other,
+        relationship_type: end ? dependencyOf(farEnd, end) : group.relationshipType,
+        target: anchor,
+      }
+    : {
+        source: anchor,
+        relationship_type: end ? dependencyOf(end, farEnd) : group.relationshipType,
+        target: other,
+      };
 
 /**
  * Whether this link is the anchor's to make, given what was picked.
@@ -266,7 +325,8 @@ export const canAssert = (group: RelationGroup, otherIsWritable: boolean): boole
  * One request asks for every edge touching a thing, and each row carries its own
  * type and the side it runs relative to that thing — so the headings are filters
  * over one answer rather than a request each. A symmetric group takes an edge
- * either way, because for those the two directions are the same fact.
+ * either way, because for those the two directions are the same fact, and a
+ * dependency's takes every kind of it.
  */
 export const groupOf = (
   row: Pick<RelationshipRead, "relationship_type" | "direction">,
@@ -274,7 +334,8 @@ export const groupOf = (
 ): RelationGroup | null =>
   groups.find(
     (group) =>
-      group.relationshipType === row.relationship_type &&
+      (group.relationshipType === row.relationship_type ||
+        (waitsOf(group.relationshipType) && waitsOf(row.relationship_type))) &&
       (group.direction === "both" || group.direction === row.direction)
   ) ?? null;
 

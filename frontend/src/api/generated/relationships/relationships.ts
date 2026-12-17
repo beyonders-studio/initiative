@@ -190,7 +190,8 @@ export function useListRelationships<
 }
 
 /**
- * Record one edge. 409 if it is already there.
+ * Record one edge. 409 if it is already there. One thing waits on
+ * another in one way, so a kind of ``depends_on`` changes the one they have.
  * @summary Create relationship
  */
 export const createRelationship = (
@@ -383,8 +384,9 @@ export const useReplaceRelationshipSlice = <TError = ErrorType<Problem>, TContex
 };
 /**
  * Every live edge from or to a task of a project, to another task the
- * reader can open, and those of the tasks it reaches that are another
- * project's: what a Gantt draws its arrows, nesting and outside rows from.
+ * reader can open, those between two tasks of other projects that are part of
+ * this one, and the tasks it reaches that are another project's: what a Gantt
+ * draws its arrows, nesting and outside rows from.
  * @summary List task edges
  */
 export const listTaskEdges = (

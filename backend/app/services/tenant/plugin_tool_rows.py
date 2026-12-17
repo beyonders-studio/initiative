@@ -161,6 +161,7 @@ def declaration(located: Located) -> PluginToolRead:
                 name=item["name"],
                 parent=kind(item.get("parent", block["key"])),
                 fields=_fields_read(item),
+                finishes="open_while" in item,
             )
             for item in block.get("items", [])
         ],

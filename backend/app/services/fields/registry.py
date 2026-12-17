@@ -49,7 +49,7 @@ from sqlalchemy.orm import aliased
 from app.core.errors import CodedError
 from app.core.identity_boundary import filter_people
 from app.core.messages import QueryMessages
-from app.core.relationships import node_of
+from app.core.relationships import found_by, node_of
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.db.query import Joins, apply_filters, iter_joins, iter_leaf_conditions
 from app.models.tenant.metadata import PERSON_TYPES, MetadataValue
@@ -213,7 +213,7 @@ def joins(dataset_name: str, ctx: FieldContext) -> Joins:
             )
         edge = aliased(EntityRelationship)
         live = and_(
-            edge.relationship_type == cond.linked.type.value,
+            edge.relationship_type.in_(found_by(cond.linked.type)),
             edge.removed_at.is_(None),  # type: ignore[union-attr]
         )
         if cond.linked.direction != "both":
