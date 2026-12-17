@@ -1150,6 +1150,8 @@
     "noRelease": "No ha indicado versión",
     "updateBadge": "Actualizar a {{version}}",
     "updateHelp": "Su ficha ha publicado {{version}}. Este despliegue la aplica en cuanto el servicio del plug-in la ejecute.",
+    "incompatibleBadge": "{{version}} no funciona aquí",
+    "incompatibleHelp": "Su versión más reciente, {{version}}, no funciona en este servidor. Necesita un Initiative más nuevo o una versión del plug-in hecha para este.",
     "unheldBadge": "Versión no disponible aquí",
     "unheldHelp": "Su servicio ejecuta una versión que este despliegue no tiene o no puede ejecutar, así que nada pasa por él hasta que ejecute una que sí.",
     "noReleaseHelp": "Su servicio no ha indicado qué versión es. No está activo hasta que lo haga.",

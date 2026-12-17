@@ -607,6 +607,38 @@ async def test_a_registration_reads_its_listing_and_its_compose_service(
     assert body["compose_base_url"] == "http://widgets:8080"
 
 
+async def test_a_release_this_deployment_cannot_run_is_no_update(
+    client: AsyncClient, session: AsyncSession
+):
+    headers = await _owner_headers(session)
+    release = {"uid": "WDGETS00000001", "public_id": "acme.widgets"}
+    await create_marketplace_listing(session, **release, version="1.0.0")
+    row = await _seed(
+        session,
+        public_id="acme.widgets",
+        listing_uid=release["uid"],
+        image_digest="ghcr.io/acme/widgets@sha256:" + "0" * 64,
+        compose={
+            "service": "widgets:\n  image: ${IMAGE}\n",
+            "base_url": "http://widgets:8080",
+        },
+    )
+    said = ("version", "update_version", "incompatible_version")
+
+    await create_marketplace_listing(session, **release, version="1.1.0")
+    body = await _listed(client, headers, row.id)
+    assert [body[key] for key in said] == ["1.0.0", "1.1.0", None]
+    assert body["image_digest"] and body["compose_service"]
+
+    await create_marketplace_listing(
+        session, **release, version="2.0.0", min_plugin_api="99.0"
+    )
+    body = await _listed(client, headers, row.id)
+    assert [body[key] for key in said] == ["1.0.0", None, "2.0.0"]
+    # Nor is it handed over to run.
+    assert (body["image_digest"], body["compose_service"]) == (None, None)
+
+
 # --- publishers ---------------------------------------------------------------
 
 

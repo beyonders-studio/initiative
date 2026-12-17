@@ -76,6 +76,7 @@ def _to_read(
     row = view.row
     definition = definitions.get(row.listing_uid or "")
     vendor = vendor_values_service.vendor_view(row, definition)
+    runs_here = view.incompatible_version is None
     return PluginServiceRegistrationRead(
         id=row.id,
         public_id=row.public_id,
@@ -84,6 +85,7 @@ def _to_read(
         avatar_url=view.avatar_url,
         version=view.version,
         update_version=view.update_version,
+        incompatible_version=view.incompatible_version,
         version_held=view.version_held,
         first_party=view.first_party,
         kind=row.kind,
@@ -110,8 +112,10 @@ def _to_read(
         ],
         suspended_at=row.suspended_at,
         source=row.source,
-        image_digest=row.image_digest,
-        compose_service=registrations_service.filled_compose(row),
+        image_digest=row.image_digest if runs_here else None,
+        compose_service=(
+            registrations_service.filled_compose(row) if runs_here else None
+        ),
         compose_base_url=(row.compose or {}).get("base_url"),
         vendor_fields=[PluginVendorFieldRead(**field) for field in vendor.fields],
         vendor_values=vendor.values,

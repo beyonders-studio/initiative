@@ -176,6 +176,9 @@ export const PluginServicePage = () => {
       text: t("pluginServices.publisherDisabledHelp", { name: registration.publisher_name }),
       destructive: true,
     },
+    registration.incompatible_version != null && {
+      text: t("pluginServices.incompatibleHelp", { version: registration.incompatible_version }),
+    },
     service && !registration.base_url && { text: t("pluginServices.needsAddress") },
     service && !hasKeys(registration) && { text: t("pluginServices.noKeysHelp") },
     !registration.vendor_ready && { text: t("pluginServices.vendorMissingHelp") },
