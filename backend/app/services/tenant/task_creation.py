@@ -32,6 +32,7 @@ from app.core.messages import TaskMessages
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.db.guild_standing import ActorContext
+from app.db.query import ids_in
 from app.db.session import require_actor_context
 from app.models.platform.user import User
 from app.models.tenant.project import Project
@@ -425,7 +426,7 @@ async def change_task_assignees(
                     delete(TaskAssignee)
                     .where(
                         TaskAssignee.task_id == task.id,
-                        TaskAssignee.user_id.in_(sorted(removing)),
+                        ids_in(TaskAssignee.user_id, removing),
                     )
                     .returning(TaskAssignee.user_id)
                 )

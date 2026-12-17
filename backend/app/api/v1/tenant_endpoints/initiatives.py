@@ -328,7 +328,7 @@ async def list_initiatives(
     # its standing carries. A guest's are the initiatives they are in and those
     # of the items shared with them, which the same rule answers.
     if current_user is None:
-        scope_clause = Initiative.id.in_(guild_context.member_initiatives)
+        scope_clause = ids_in(Initiative.id, guild_context.member_initiatives)
     elif (
         scope is InitiativeListScope.community
         or guild_context.is_pam
@@ -1571,7 +1571,7 @@ async def search_initiative_members(
         search=search,
     )
     if user_id:
-        base = base.where(MemberProfile.id.in_(user_id))
+        base = base.where(ids_in(MemberProfile.id, user_id))
     if (
         sort == "active"
         and not (search and search.strip())

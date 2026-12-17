@@ -48,7 +48,7 @@ from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace, advisory_lock
-from app.db.query import paginated_query
+from app.db.query import ids_in, paginated_query
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform import user_profile_view
@@ -917,7 +917,7 @@ async def reporters_for(
             select(
                 ModerationReportReporter.report_id,
                 ModerationReportReporter.detail,
-            ).where(ModerationReportReporter.report_id.in_(report_ids))
+            ).where(ids_in(ModerationReportReporter.report_id, report_ids))
         )
     ).all()
     counts: dict[int, int] = {}
@@ -984,7 +984,7 @@ async def _comment_parents(
     rows = (
         await session.exec(
             select(Comment.id, Comment.subject_type, Comment.subject_id).where(
-                Comment.id.in_(comment_ids)
+                ids_in(Comment.id, comment_ids)
             )
         )
     ).all()

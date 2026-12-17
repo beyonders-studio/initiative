@@ -32,6 +32,7 @@ from app.core.identity_boundary import STORED_MENTION
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.core.user_display import display_name
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.comment import Comment, in_thread, said_on
@@ -244,7 +245,7 @@ async def _moved(
         .where(
             tuple_(Revision.item_kind, Revision.item_id).in_(items),
             # The item's own row, not one filed on it.
-            col(Revision.source).in_(list(catalogs)),
+            ids_in(col(Revision.source), catalogs),
             col(Revision.occurred_at) >= since,
             col(Revision.changes).is_not(None),
             col(Revision.install_id).is_(None),
@@ -278,7 +279,7 @@ async def _moved(
             continue
         model, column = table
         result = await session.exec(
-            select(model.id, getattr(model, column)).where(col(model.id).in_(ids))
+            select(model.id, getattr(model, column)).where(ids_in(col(model.id), ids))
         )
         named[reference] = dict(result.all())  # type: ignore[arg-type]
 
@@ -344,7 +345,7 @@ async def _open_linked_tasks(session: AsyncSession, task_id: int) -> list[str]:
         select(Task.id, Task.title)
         .join(TaskStatus, col(TaskStatus.id) == Task.task_status_id)
         .where(
-            col(Task.id).in_(links),
+            ids_in(col(Task.id), links),
             TaskStatus.category != TaskStatusCategory.done,
             col(Task.archived_at).is_(None),
             col(Task.deleted_at).is_(None),
@@ -409,7 +410,7 @@ async def names(session: AsyncSession, ids: Iterable[int]) -> dict[int, str]:
     if not ids:
         return {}
     profiles = await session.exec(
-        select(MemberProfile).where(col(MemberProfile.id).in_(ids))
+        select(MemberProfile).where(ids_in(col(MemberProfile.id), ids))
     )
     return {profile.id: display_name(profile) for profile in profiles.all()}
 

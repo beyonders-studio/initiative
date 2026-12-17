@@ -51,6 +51,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import Unattributed
 from app.db.session import set_rls_context
 from app.models.platform.guild import GUILD_ADMIN_ROLES, GuildMembership
@@ -262,7 +263,9 @@ async def assign_install_settings(
         return
     for plugin in (
         await session.exec(
-            select(GuildPlugin).where(col(GuildPlugin.listing_uid).in_(listing_uids))
+            select(GuildPlugin).where(
+                ids_in(col(GuildPlugin.listing_uid), listing_uids)
+            )
         )
     ).all():
         await guild_plugins_service.assign_settings(session, plugin, guild_id=guild_id)

@@ -49,6 +49,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.tool_set import KEPT_TOOL_SETS, ToolSet
 from app.core.tools import KINDS
 from app.db.initiative_rls import NAMED_PEOPLE
+from app.db.query import ids_in
 from app.db.session import routed_tools, session_tools
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.calendar_event import RSVPStatus
@@ -405,8 +406,9 @@ async def list_marked(
         select(PersonalItem)
         .where(
             col(PersonalItem.user_id) == user_id,
-            col(PersonalItem.entity_type).in_(
-                [tool.kind for tool in routed_tools(session)]
+            ids_in(
+                col(PersonalItem.entity_type),
+                [tool.kind for tool in routed_tools(session)],
             ),
             column.is_not(None),
         )
@@ -503,7 +505,7 @@ async def _declined(session: AsyncSession, event_ids: set[int]) -> set[tuple[int
         return set()
     events = (
         await session.exec(
-            select(CalendarEvent).where(col(CalendarEvent.id).in_(event_ids))
+            select(CalendarEvent).where(ids_in(col(CalendarEvent.id), event_ids))
         )
     ).all()
     answers = await calendar_occurrences.answers_of(session, events)
@@ -547,7 +549,8 @@ async def subscribers_of(
         for kind, ids in by_kind.items():
             for table, item_column, person_column, tie in tied_by.get(kind, ()):
                 statement = select(table.c[item_column], table.c[person_column]).where(
-                    table.c[item_column].in_(ids), table.c[person_column].is_not(None)
+                    ids_in(table.c[item_column], ids),
+                    table.c[person_column].is_not(None),
                 )
                 if user_id is not None:
                     statement = statement.where(table.c[person_column] == user_id)
@@ -570,7 +573,7 @@ async def subscribers_of(
                 *(
                     and_(
                         col(PersonalItem.entity_type) == kind,
-                        col(PersonalItem.entity_id).in_(ids),
+                        ids_in(col(PersonalItem.entity_id), ids),
                     )
                     for kind, ids in by_kind.items()
                 )
@@ -649,7 +652,7 @@ async def rows_for(
         select(PersonalItem).where(
             col(PersonalItem.user_id) == user_id,
             col(PersonalItem.entity_type) == kind,
-            col(PersonalItem.entity_id).in_(wanted),
+            ids_in(col(PersonalItem.entity_id), wanted),
         )
     )
     return {row.entity_id: row for row in rows.all()}
@@ -790,7 +793,7 @@ async def purge_for_entities(
         session,
         delete(PersonalItem).where(  # type: ignore[arg-type]
             col(PersonalItem.entity_type) == entity_type,
-            col(PersonalItem.entity_id).in_(ids),
+            ids_in(col(PersonalItem.entity_id), ids),
         ),
     )
 

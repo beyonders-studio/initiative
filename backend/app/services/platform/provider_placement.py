@@ -38,6 +38,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.audit_events import AuditEventType
 from app.core.messages import AuthProviderMessages, GuildMessages, SettingsMessages
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.auth_provider import AuthProvider
@@ -136,7 +137,7 @@ async def placeable_communities(
         await session.exec(
             select(GuildProviderConnection.guild_id).where(
                 GuildProviderConnection.provider_id == provider_id,
-                GuildProviderConnection.guild_id.in_(guild_ids),
+                ids_in(GuildProviderConnection.guild_id, guild_ids),
                 GuildProviderConnection.enabled.is_(True),
                 GuildProviderConnection.accepts_provider_placement.is_(True),
             )
@@ -414,9 +415,7 @@ async def placements_stand(versions: Mapping[int, int]) -> bool:
                 await session.exec(
                     select(
                         OIDCClaimMapping.id, OIDCClaimMapping.placement_version
-                    ).where(
-                        OIDCClaimMapping.id.in_(versions)  # type: ignore[union-attr]
-                    )
+                    ).where(ids_in(OIDCClaimMapping.id, versions))
                 )
             ).all()
         )
@@ -625,7 +624,7 @@ async def list_rules(session: AsyncSession) -> ProviderPlacementResponse:
         dict(
             (
                 await session.exec(
-                    select(Guild.id, Guild.name).where(Guild.id.in_(guild_ids))
+                    select(Guild.id, Guild.name).where(ids_in(Guild.id, guild_ids))
                 )
             ).all()
         )

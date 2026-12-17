@@ -52,6 +52,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.config import settings
 from app.db import cohorts, post_commit
 from app.db import session as db_session
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.marketplace import ACCESS_ENTITLED, MarketplaceListing
@@ -251,7 +252,7 @@ async def statements_for(
             await session.exec(
                 select(PluginEntitlement).where(
                     PluginEntitlement.guild_id == guild_id,
-                    col(PluginEntitlement.listing_uid).in_(sorted(set(listing_uids))),
+                    ids_in(col(PluginEntitlement.listing_uid), listing_uids),
                 )
             )
         ).all()

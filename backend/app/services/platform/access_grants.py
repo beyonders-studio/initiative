@@ -37,7 +37,7 @@ from app.core.login_methods import LoginMethod
 from app.core.messages import AccessGrantMessages
 from app.core.user_display import handle_of
 from app.db.advisory_locks import LockNamespace, advisory_lock
-from app.db.query import paginated_query
+from app.db.query import ids_in, paginated_query
 from app.models.platform.access_grant import (
     LEVEL_LABEL_KEYS,
     AccessGrant,
@@ -725,7 +725,7 @@ async def list_grants(
     if user_id is not None:
         stmt = stmt.where(AccessGrant.user_id == user_id)
     if statuses:
-        stmt = stmt.where(AccessGrant.status.in_(statuses))
+        stmt = stmt.where(ids_in(AccessGrant.status, statuses))
     if live_only:
         stmt = stmt.where(AccessGrant.live(utcnow()))
     return await paginated_query(
@@ -810,11 +810,11 @@ async def _enrichment(
     session: AsyncSession, *, user_ids: set[int], guild_ids: set[int]
 ) -> tuple[dict[int | None, User], dict[int | None, Guild]]:
     """The people and communities a page of grants names, for display."""
-    users_result = await session.exec(select(User).where(User.id.in_(user_ids)))
+    users_result = await session.exec(select(User).where(ids_in(User.id, user_ids)))
     users = {u.id: u for u in users_result.all()}
     # A community the lookup does not find leaves its rows unnamed rather
     # than failing the page.
-    guilds_result = await session.exec(select(Guild).where(Guild.id.in_(guild_ids)))
+    guilds_result = await session.exec(select(Guild).where(ids_in(Guild.id, guild_ids)))
     guilds = {g.id: g for g in guilds_result.all()}
     return users, guilds
 

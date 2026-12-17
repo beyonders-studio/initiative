@@ -29,6 +29,7 @@ from app.db.errors import (
     UNIQUE_VIOLATION_SQLSTATE,
     dbapi_sqlstate,
 )
+from app.db.query import ids_in
 from app.models.platform.auth_provider import AuthProvider
 from app.models.platform.auth_provider_domain import AuthProviderDomain
 from app.models.platform.auth_provider_secret import AuthProviderSecret
@@ -129,7 +130,7 @@ async def email_domains(
     by_provider: dict[int, list[str]] = {pid: [] for pid in provider_ids}
     rows = await session.exec(
         select(AuthProviderDomain)
-        .where(AuthProviderDomain.provider_id.in_(provider_ids))
+        .where(ids_in(AuthProviderDomain.provider_id, provider_ids))
         .order_by(AuthProviderDomain.domain)
     )
     for row in rows:
@@ -250,7 +251,7 @@ async def list_providers(session: AsyncSession) -> list[AuthProviderOwnerRead]:
                         AuthProviderSecret.provider_id,
                         AuthProviderSecret.client_secret_encrypted,
                     ).where(
-                        AuthProviderSecret.provider_id.in_(row_ids),
+                        ids_in(AuthProviderSecret.provider_id, row_ids),
                         AuthProviderSecret.client_secret_encrypted.is_not(None),
                     )
                 )
@@ -388,7 +389,7 @@ async def _release_in_each_guild(
         if guild_id in rule_ids:
             await guild_session.exec(
                 delete(ClaimRuleInitiative).where(
-                    ClaimRuleInitiative.rule_id.in_(rule_ids[guild_id])
+                    ids_in(ClaimRuleInitiative.rule_id, rule_ids[guild_id])
                 )
             )
 

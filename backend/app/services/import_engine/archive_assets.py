@@ -27,6 +27,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import ImportEngineMessages
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.services.data_jobs import while_beating
@@ -40,9 +41,6 @@ if TYPE_CHECKING:
 #: What a file is meant to be: a file a file may hold, or any upload — a
 #: document image, or else a file.
 AssetKind = Literal["file", "upload"]
-
-#: How many keys one lookup of the ``uploads`` table names.
-_LOOKUP_BATCH = 1000
 
 
 @dataclass(frozen=True)
@@ -112,15 +110,12 @@ async def _already_stored(
     from app.models.tenant.upload import Upload
     from app.services.tenant.attachments import guild_wide
 
-    found: set[str] = set()
     async with guild_wide(guild_id) as session:
-        for start in range(0, len(keys), _LOOKUP_BATCH):
-            batch = keys[start : start + _LOOKUP_BATCH]
-            found.update(
-                await session.exec(
-                    select(Upload.filename).where(Upload.filename.in_(batch))
-                )
+        found = set(
+            await session.exec(
+                select(Upload.filename).where(ids_in(Upload.filename, keys))
             )
+        )
     rest = [key for key in keys if key not in found]
     if rest:
         found.update(

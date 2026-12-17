@@ -32,6 +32,7 @@ from app.api.deps import (
 from app.core.audit_events import AuditEventType
 from app.core.messages import CustomRoleMessages, GuildMessages, GuildPluginMessages
 from app.core.rules import SURFACE_CUSTOM_ROLES, SetBy
+from app.db.query import ids_in
 from app.models.platform.guild import (
     MEMBER_ROLE_SURFACES,
     AdminSurface,
@@ -120,7 +121,7 @@ async def _kept(session: AsyncSession, *role_ids: int) -> dict[int, Kept]:
     """What each of these roles keeps of the plug-ins' permissions."""
     rows = await session.exec(
         select(CustomRolePluginPermission).where(
-            col(CustomRolePluginPermission.role_id).in_(role_ids)
+            ids_in(col(CustomRolePluginPermission.role_id), role_ids)
         )
     )
     kept: dict[int, set[tuple[int, str]]] = {role_id: set() for role_id in role_ids}

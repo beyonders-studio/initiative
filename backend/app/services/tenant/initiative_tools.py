@@ -34,6 +34,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.tool_set import ToolRecord, ToolSet
 from app.core.tools import Tool
 from app.db.guild_standing import ActorContext
+from app.db.query import ids_in
 from app.db.session import actor_context
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import (
@@ -170,11 +171,11 @@ async def forget_tool(session: AsyncSession, kinds: Sequence[str]) -> None:
     otherwise meet, and what the community's rules rendered without it
     refuse."""
     await session.exec(
-        delete(ResourceGrant).where(col(ResourceGrant.resource_type).in_(kinds))
+        delete(ResourceGrant).where(ids_in(col(ResourceGrant.resource_type), kinds))
     )
-    await session.exec(delete(ToolLayout).where(col(ToolLayout.tool).in_(kinds)))
+    await session.exec(delete(ToolLayout).where(ids_in(col(ToolLayout.tool), kinds)))
     await session.exec(
-        delete(InitiativePin).where(col(InitiativePin.entity_type).in_(kinds))
+        delete(InitiativePin).where(ids_in(col(InitiativePin.entity_type), kinds))
     )
     await session.exec(
         delete(InitiativeRule).where(

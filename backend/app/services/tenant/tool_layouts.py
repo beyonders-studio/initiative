@@ -42,6 +42,7 @@ from app.core.tools import (
     Tool,
 )
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.db.session import require_guild_context, routed_tools
 from app.db.tool_rows import locate
 from app.models.tenant.metadata import MetadataDefinition, MetadataType
@@ -267,7 +268,7 @@ async def rows_by_instance(
         select(ToolLayout).where(
             ToolLayout.initiative_id == initiative_id,
             ToolLayout.tool == tool.value,
-            col(ToolLayout.tool_id).in_(tool_ids),
+            ids_in(col(ToolLayout.tool_id), tool_ids),
         )
     )
     found: dict[int, list[ToolLayout]] = {}
@@ -295,7 +296,7 @@ async def item_types_by_instance(
         return {}
     rows = await session.exec(
         select(TaskType)
-        .where(col(TaskType.project_id).in_(tool_ids))
+        .where(ids_in(col(TaskType.project_id), tool_ids))
         .order_by(col(TaskType.position), col(TaskType.id))
     )
     found: dict[int, list[TaskType]] = {}
@@ -758,7 +759,7 @@ async def _require_requireable_properties(
             MetadataDefinition.project_id,
             MetadataDefinition.type,
         ).where(
-            col(MetadataDefinition.id).in_(ids),
+            ids_in(col(MetadataDefinition.id), ids),
             MetadataDefinition.initiative_id == target.initiative_id,
         )
     )
@@ -1282,7 +1283,7 @@ async def drop_for_instances(
     if ids:
         await session.exec(
             delete(ToolLayout).where(
-                ToolLayout.tool == tool, col(ToolLayout.tool_id).in_(ids)
+                ToolLayout.tool == tool, ids_in(col(ToolLayout.tool_id), ids)
             )
         )
 
@@ -1312,7 +1313,7 @@ async def add_to_saved_details(
     rows = await session.exec(
         select(ToolLayout)
         .where(
-            col(ToolLayout.initiative_id).in_(ids),
+            ids_in(col(ToolLayout.initiative_id), ids),
             ToolLayout.kind == kind,
             *(_of(only) if only is not None else ()),
         )
@@ -1371,7 +1372,7 @@ async def add_to_saved_lists(
     rows = await session.exec(
         select(ToolLayout)
         .where(
-            col(ToolLayout.initiative_id).in_(ids),
+            ids_in(col(ToolLayout.initiative_id), ids),
             col(ToolLayout.kind).in_(TASK_FIELD_LISTS),
             *(_of(only) if only is not None else ()),
         )

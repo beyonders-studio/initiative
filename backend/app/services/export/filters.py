@@ -24,6 +24,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import ExportMessages
 from app.core.tools import Tool, tool_export_source
+from app.db.query import ids_in
 from app.db.session import require_guild_context
 from app.models.platform.user import User
 from app.services.export.engine import ExportError
@@ -105,7 +106,9 @@ async def narrow(
     ]
     by_initiative: dict[int | None, list[int]] = defaultdict(list)
     for entity_id, initiative_id in await session.exec(
-        select(spec.model.id, spec.model.initiative_id).where(spec.model.id.in_(ids))
+        select(spec.model.id, spec.model.initiative_id).where(
+            ids_in(spec.model.id, ids)
+        )
     ):
         by_initiative[initiative_id].append(entity_id)
     kept: set[int] = set()
@@ -120,7 +123,8 @@ async def narrow(
             kept.update(
                 await session.exec(
                     select(spec.model.id).where(
-                        spec.model.id.in_(group), *await list_conditions(spec, request)
+                        ids_in(spec.model.id, group),
+                        *await list_conditions(spec, request),
                     )
                 )
             )

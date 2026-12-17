@@ -38,6 +38,7 @@ from app.core.builtin_announcements import BUILTIN_ANNOUNCEMENTS, BuiltinAnnounc
 from app.core.capabilities import role_rank
 from app.core.image_headers import validate_image
 from app.core.version import compare_versions
+from app.db.query import ids_in
 from app.models.platform.announcement import (
     ANNOUNCEMENT_IMAGE_SPEC,
     Announcement,
@@ -648,7 +649,7 @@ async def prune_unreferenced_images(
     result = await session.exec(
         delete(AnnouncementImage).where(
             AnnouncementImage.created_at < cutoff,
-            AnnouncementImage.sha256.not_in(referenced),
+            ~ids_in(AnnouncementImage.sha256, referenced),
         )
     )
     return result.rowcount or 0

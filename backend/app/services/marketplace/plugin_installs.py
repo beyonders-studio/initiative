@@ -60,6 +60,7 @@ from app.core.encryption import (
 from app.core.messages import PluginServiceMessages
 from app.db import cohorts
 from app.db import session as db_session
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.models.platform.guild import LIVE_STATUS_VALUES, Guild
 from app.models.platform.plugin_install import (
@@ -230,7 +231,7 @@ async def reindex_community(session: AsyncSession, guild_id: int) -> None:
         for table in (PluginInstall, PluginInstallClaim) if gone else ():
             await system_session.exec(
                 delete(table).where(
-                    table.guild_id == guild_id, col(table.install_id).in_(gone)
+                    table.guild_id == guild_id, ids_in(col(table.install_id), gone)
                 )
             )
         await system_session.commit()
@@ -317,7 +318,7 @@ async def communities_holding(
         .join(Guild, Guild.id == PluginInstall.guild_id)
         .where(
             PluginInstall.listing_uid == listing_uid,
-            col(PluginInstall.guild_id).in_(sorted(guild_ids)),
+            ids_in(col(PluginInstall.guild_id), guild_ids),
             Guild.status.in_(sorted(LIVE_STATUS_VALUES)),
         )
         .order_by(PluginInstall.guild_id)
@@ -361,7 +362,7 @@ async def routes_held(listing_uids: Collection[str]) -> dict[str, set[str]]:
         select(PluginInstall.listing_uid, PluginInstall.hook_route)
         .join(Guild, Guild.id == PluginInstall.guild_id)
         .where(
-            col(PluginInstall.listing_uid).in_(sorted(listing_uids)),
+            ids_in(col(PluginInstall.listing_uid), listing_uids),
             col(PluginInstall.hook_route).is_not(None),
             Guild.status.in_(sorted(LIVE_STATUS_VALUES)),
         )
@@ -421,7 +422,7 @@ async def suspension_moved(
             update(PluginInstall)
             .where(
                 col(PluginInstall.listing_uid) == listing_uid,
-                col(PluginInstall.guild_id).in_(sorted(resumed)),
+                ids_in(col(PluginInstall.guild_id), resumed),
             )
             .values(resumed_at=utcnow())
         )

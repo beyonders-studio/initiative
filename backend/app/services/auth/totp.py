@@ -35,6 +35,7 @@ from sqlmodel import select
 
 from app.core.clock import utcnow
 from app.core.encryption import SALT_TOTP_SECRET, decrypt_field, encrypt_field
+from app.db.query import ids_in
 from app.models.platform.mfa_recovery_code import MfaRecoveryCode
 from app.models.platform.user_totp import UserTotp
 from app.models.platform.user_totp_secret import UserTotpSecret
@@ -149,7 +150,7 @@ async def enrolled_among(session: AsyncSession, *, user_ids: list[int]) -> set[i
     the whole page."""
     rows = await session.exec(
         select(UserTotp.user_id).where(
-            UserTotp.user_id.in_(user_ids),
+            ids_in(UserTotp.user_id, user_ids),
             UserTotp.confirmed_at.is_not(None),
         )
     )

@@ -50,7 +50,7 @@ from app.db import post_commit
 from app.db.errors import dbapi_constraint
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.plugin_tools import CHECKED_FIELD, NUMBER, NUMBER_LIMIT
-from app.db.query import parse_sort, sort_clauses
+from app.db.query import ids_in, parse_sort, sort_clauses
 from app.db.session import routed_guild_id, routed_tools
 from app.db.tool_rows import Located, ToolRow, load_row, locate, row_of, select_rows
 from app.models.platform.guild import GuildMembership
@@ -385,7 +385,7 @@ async def require_members(
                 await session.exec(
                     select(GuildMembership.user_id).where(
                         GuildMembership.guild_id == context.guild_id,
-                        col(GuildMembership.user_id).in_(set(named.values())),
+                        ids_in(col(GuildMembership.user_id), set(named.values())),
                         live_membership_clause(),
                     )
                 )
@@ -697,7 +697,7 @@ async def previews(
                 .label("place"),
             )
             .where(
-                parent.in_(ids),
+                ids_in(parent, ids),
                 table.c.deleted_at.is_(None),
                 table.c.archived_at.is_(None),
             )

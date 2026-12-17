@@ -41,6 +41,7 @@ from app.core.identity_boundary import (
 )
 from app.core.tools import Tool, tool_envelope_type
 from app.core.user_display import handle_of
+from app.db.query import ids_in
 from app.models.platform.user import UserStatus
 from app.models.platform.user_profile_view import GuildMember, MemberProfile
 
@@ -89,7 +90,9 @@ async def load_mention_handles(
     wanted = set(user_ids)
     if not wanted:
         return {}
-    rows = await session.exec(select(MemberProfile).where(MemberProfile.id.in_(wanted)))
+    rows = await session.exec(
+        select(MemberProfile).where(ids_in(MemberProfile.id, wanted))
+    )
     return {
         profile.id: handle_of(profile)
         for profile in rows.all()
@@ -349,7 +352,7 @@ async def mention_namer(
             (
                 await session.exec(
                     select(GuildMember.id, GuildMember.display_name).where(
-                        GuildMember.id.in_(wanted)
+                        ids_in(GuildMember.id, wanted)
                     )
                 )
             ).all()

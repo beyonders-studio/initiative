@@ -45,6 +45,7 @@ from app.core.search import SearchEntityType
 from app.core.tools import KINDS
 from app.db import post_commit
 from app.db.guild_standing import ActorContext
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.wiki import Wiki, WikiPage, WikiPageOrder
 from app.schemas.tenant.wiki import WikiPageUpdate, WikiUpdate
@@ -343,7 +344,7 @@ async def load_list(
             .where(
                 or_(
                     WikiPage.wiki_id == wiki.id,
-                    WikiPage.id.in_(linked.get(SearchEntityType.wiki_page, ())),
+                    ids_in(WikiPage.id, linked.get(SearchEntityType.wiki_page, ())),
                 )
             )
             .options(defer(WikiPage.content), defer(WikiPage.yjs_state))
@@ -354,7 +355,7 @@ async def load_list(
         (
             await session.exec(
                 select(File, heading_nodes(File.content))
-                .where(File.id.in_(file_ids))
+                .where(ids_in(File.id, file_ids))
                 .options(undefer(File.smart_link_url))
             )
         ).all()
@@ -606,7 +607,7 @@ async def linked_files(session: AsyncSession, wiki_id: int) -> list[Any]:
 
     # RLS is the gate, as everywhere else: a file the reader may not see
     # simply does not come back, and the wiki is shorter by one row.
-    rows = (await session.exec(select(File).where(File.id.in_(file_ids)))).all()
+    rows = (await session.exec(select(File).where(ids_in(File.id, file_ids)))).all()
     return list(rows)
 
 
@@ -617,7 +618,7 @@ async def linked_pages(session: AsyncSession, wiki: Wiki) -> list[WikiPage]:
     if not page_ids:
         return []
     statement = select(WikiPage).where(
-        WikiPage.id.in_(page_ids), WikiPage.wiki_id != wiki.id
+        ids_in(WikiPage.id, page_ids), WikiPage.wiki_id != wiki.id
     )
     return list((await session.exec(statement)).all())
 

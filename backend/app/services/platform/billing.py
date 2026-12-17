@@ -32,6 +32,7 @@ from app.core.messages import BillingMessages
 from app.core.rules import COMMUNITY_RULES, SYNCED_RULES, SetBy
 from app.core.security import PublicKeyBundleError, load_verification_keys
 from app.db import cohorts, post_commit
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.billing import (
@@ -317,7 +318,7 @@ async def read_people(
     if handles:
         named.append(tuple_(func.lower(User.username), User.discriminator).in_(handles))
     if known:
-        named.append(User.id.in_(known))
+        named.append(ids_in(User.id, known))
     if not named:
         return []
     people: list[dict[str, str]] = []
@@ -443,7 +444,7 @@ async def apply_community_sync(
             CommunityRule.guild_id == guild_id,
             CommunityRule.set_by == SetBy.deployment.value,
             CommunityRule.user_id.is_(None),  # type: ignore[union-attr]
-            CommunityRule.key.not_in(synced),  # type: ignore[attr-defined]
+            ~ids_in(CommunityRule.key, synced),
             CommunityRule.key.in_(SYNCED_RULES),  # type: ignore[attr-defined]
         )
     )

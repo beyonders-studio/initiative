@@ -65,6 +65,7 @@ from app.core.errors import CodedError
 from app.core.messages import WebhookSubscriptionMessages
 from app.core.plugin_scopes import PluginScopeAccess
 from app.db.guild_standing import InstallContext
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -142,7 +143,9 @@ async def _subscriber_plugins(
     if not install_ids:
         return {}
     installs = (
-        await session.exec(select(GuildPlugin).where(GuildPlugin.id.in_(install_ids)))
+        await session.exec(
+            select(GuildPlugin).where(ids_in(GuildPlugin.id, install_ids))
+        )
     ).all()
     named: dict[int, str] = {}
     for install in installs:

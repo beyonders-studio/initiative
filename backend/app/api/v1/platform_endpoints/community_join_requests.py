@@ -28,6 +28,7 @@ from app.core.config import settings
 from app.core.messages import GuildMessages
 from app.core.user_display import handle_of
 from app.db import post_commit
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.guild import AdminSurface, CommunityJoinRequest, CommunityRole
@@ -158,7 +159,7 @@ async def list_community_join_requests(
         for user in (
             await system_session.exec(
                 select(User).where(
-                    col(User.id).in_([request.user_id for request in requests])
+                    ids_in(col(User.id), [request.user_id for request in requests])
                 )
             )
         ).all()

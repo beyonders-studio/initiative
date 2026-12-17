@@ -26,6 +26,7 @@ from app.api import resource_access
 from app.api.deps import ActorContext
 from app.core.messages import SendMessages
 from app.core.tools import KINDS
+from app.db.query import ids_in
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
 from app.models.tenant.initiative import InitiativeMember
@@ -75,7 +76,7 @@ async def send(
                 await session.exec(
                     select(InitiativeMember.user_id).where(
                         InitiativeMember.initiative_id == subject.initiative_id,
-                        InitiativeMember.user_id.in_(outside),
+                        ids_in(InitiativeMember.user_id, outside),
                     )
                 )
             ).all()

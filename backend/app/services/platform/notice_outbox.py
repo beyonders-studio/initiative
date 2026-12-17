@@ -30,6 +30,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.notification_categories import category_of
+from app.db.query import ids_in
 from app.db.request_context import Unattributed
 from app.models.platform.notice_outbox import NoticeOutboxItem
 from app.models.platform.notification import NotificationType
@@ -299,7 +300,7 @@ async def cancel_pending_reaction(
 async def _drop(session: AsyncSession, ids: Sequence[int]) -> None:
     if ids:
         await session.exec(
-            delete(NoticeOutboxItem).where(NoticeOutboxItem.id.in_(ids))  # type: ignore[union-attr]
+            delete(NoticeOutboxItem).where(ids_in(NoticeOutboxItem.id, ids))
         )
 
 
@@ -311,7 +312,7 @@ async def _back_off(
     dropped instead; nothing is ever dropped before its bell line exists."""
     if not ids:
         return
-    chosen = _TABLE.c.id.in_(list(ids))
+    chosen = ids_in(_TABLE.c.id, ids)
     if give_up:
         spent = await session.exec(
             delete(_TABLE)
@@ -346,7 +347,7 @@ async def _run_pass(session: AsyncSession, *, now: datetime) -> bool:
     accounts = {
         user.id: user
         for user in (
-            await session.exec(select(User).where(User.id.in_(list(by_user))))  # type: ignore[union-attr]
+            await session.exec(select(User).where(ids_in(User.id, by_user)))
         ).all()
     }
     prefs = await notification_prefs.load_prefs_for(session, list(by_user))
@@ -373,7 +374,7 @@ async def _run_pass(session: AsyncSession, *, now: datetime) -> bool:
                 await session.exec(
                     update(NoticeOutboxItem)
                     .where(
-                        NoticeOutboxItem.id.in_(push),  # type: ignore[union-attr]
+                        ids_in(NoticeOutboxItem.id, push),
                         NoticeOutboxItem.bell_written_at.is_(None),  # type: ignore[union-attr]
                     )
                     # The push's attempts start here: failures writing the

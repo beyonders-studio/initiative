@@ -42,6 +42,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.messages import CalendarEventMessages
+from app.db.query import ids_in
 from app.db.soft_delete_filter import select_including_deleted
 from app.models.tenant.calendar_event import (
     CalendarEvent,
@@ -213,8 +214,9 @@ async def answers_of(
         return {}
     rows = await session.exec(
         select(CalendarEventAnswer).where(
-            CalendarEventAnswer.calendar_event_id.in_(
-                sorted({event_id for event_id, _ in keys.values()})
+            ids_in(
+                CalendarEventAnswer.calendar_event_id,
+                {event_id for event_id, _ in keys.values()},
             )
         )
     )
@@ -257,7 +259,7 @@ async def attendees_of(
                 CalendarEvent.original_start
             ),
         )
-        .where(CalendarEvent.id.in_(sorted(set(event_ids))))
+        .where(ids_in(CalendarEvent.id, event_ids))
     )
     for user_id, answer in rows.all():
         if found.get(user_id) in (None, RSVPStatus.declined):
@@ -276,7 +278,7 @@ async def changed_starts(
     found: dict[int, set[datetime]] = {}
     rows = await session.exec(
         select(CalendarEvent.series_id, CalendarEvent.original_start).where(
-            CalendarEvent.series_id.in_(ids)
+            ids_in(CalendarEvent.series_id, ids)
         )
     )
     for series_id, start in rows.all():

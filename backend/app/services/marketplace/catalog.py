@@ -34,7 +34,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.version import get_version
 from app.db import kind_codes
-from app.db.query import apply_pagination
+from app.db.query import apply_pagination, ids_in
 from app.db.session import routed_guild_id
 from app.models.platform.marketplace import (
     UID_ALPHABET,
@@ -267,10 +267,13 @@ async def _unoffered_plugin(guild_id: int | None) -> Exists:
             latest.definition["plugin_kind"].astext == "service",
             # A declarative plug-in has no service block and is its listing's
             # public id.
-            func.coalesce(
-                latest.definition["service"]["public_id"].astext,
-                MarketplaceListing.public_id,
-            ).notin_(offered),
+            ~ids_in(
+                func.coalesce(
+                    latest.definition["service"]["public_id"].astext,
+                    MarketplaceListing.public_id,
+                ),
+                offered,
+            ),
         )
         .exists()
     )
@@ -316,12 +319,12 @@ async def list_listings(
     if kind:
         filters.append(MarketplaceListing.kind == kind)
     if sources:
-        filters.append(MarketplaceListing.source.in_(list(sources)))
+        filters.append(ids_in(MarketplaceListing.source, sources))
     if bundled_with:
         filters.append(
             or_(
                 MarketplaceListing.bundled_with_uid.is_(None),
-                MarketplaceListing.bundled_with_uid.in_(list(bundled_with)),
+                ids_in(MarketplaceListing.bundled_with_uid, bundled_with),
             )
         )
     else:
@@ -376,7 +379,7 @@ async def listing_avatars(session: AsyncSession, uids: Sequence[str]) -> dict[st
         return {}
     rows = await session.exec(
         select(MarketplaceListing.uid, MarketplaceListing.avatar_url).where(
-            MarketplaceListing.uid.in_(unique)
+            ids_in(MarketplaceListing.uid, unique)
         )
     )
     return {uid: avatar for uid, avatar in rows if avatar}
@@ -421,7 +424,7 @@ async def get_listing_versions(
         return {}
     rows = await session.exec(
         select(MarketplaceListingVersion).where(
-            MarketplaceListingVersion.id.in_(wanted)
+            ids_in(MarketplaceListingVersion.id, wanted)
         )
     )
     return {version.id: version for version in rows if version.id is not None}

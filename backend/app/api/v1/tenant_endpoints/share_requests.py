@@ -17,6 +17,7 @@ from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
 from app.core.messages import ShareRequestMessages
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.models.platform.guild import GuildMembership
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
@@ -111,7 +112,7 @@ async def _read(session, rows) -> list[ShareRequestRead]:
         p.id: p
         for p in (
             await session.exec(
-                select(MemberProfile).where(MemberProfile.id.in_(requesters))  # type: ignore[attr-defined]
+                select(MemberProfile).where(ids_in(MemberProfile.id, requesters))
             )
         ).all()
     }
@@ -119,7 +120,7 @@ async def _read(session, rows) -> list[ShareRequestRead]:
         (
             await session.exec(
                 select(GuildMembership.user_id, GuildMembership.guest_until).where(
-                    GuildMembership.user_id.in_(requesters),  # type: ignore[attr-defined]
+                    ids_in(GuildMembership.user_id, requesters),
                     GuildMembership.guest_until.is_not(None),  # type: ignore[union-attr]
                 )
             )

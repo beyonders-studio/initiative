@@ -378,7 +378,7 @@ async def remove_user_from_guild_initiatives(
         await session.exec(
             delete(ResourceGrant).where(
                 ResourceGrant.user_id == user_id,
-                ResourceGrant.initiative_id.in_(shared_only_ids),
+                ids_in(ResourceGrant.initiative_id, shared_only_ids),
             )
         )
     await session.exec(
@@ -1105,7 +1105,7 @@ async def list_join_requests(
     responses = (
         (
             await session.exec(
-                select(FormResponse).where(col(FormResponse.id).in_(answered))
+                select(FormResponse).where(ids_in(col(FormResponse.id), answered))
             )
         ).all()
         if answered

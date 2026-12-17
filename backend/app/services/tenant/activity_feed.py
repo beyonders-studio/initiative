@@ -63,6 +63,7 @@ from app.db.authorization import standing_arg
 from app.db.event_capture import ORDER_COLUMNS
 from app.db.frozen import LIFECYCLE_COLUMNS
 from app.db.initiative_rls import CONTENT_KIND_TABLES
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.search_entry import SearchEntry
@@ -412,7 +413,8 @@ async def _involved(
         for table, item_column, person_column, _tie in tied_by.get(kind, ()):
             rows = await session.exec(
                 select(table.c[item_column]).where(  # type: ignore[call-overload]
-                    table.c[item_column].in_(ids), table.c[person_column] == reader_id
+                    ids_in(table.c[item_column], ids),
+                    table.c[person_column] == reader_id,
                 )
             )
             found.update((kind, item_id) for item_id in rows.all())
@@ -494,7 +496,7 @@ async def feed(
             person.id: person
             for person in (
                 await session.exec(
-                    select(MemberProfile).where(MemberProfile.id.in_(people_ids))  # type: ignore[attr-defined]
+                    select(MemberProfile).where(ids_in(MemberProfile.id, people_ids))
                 )
             ).all()
         }

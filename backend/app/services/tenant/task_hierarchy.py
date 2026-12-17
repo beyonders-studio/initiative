@@ -28,6 +28,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.messages import TaskMessages
 from app.core.relationships import RelationshipType, node_id
 from app.core.search import SearchEntityType
+from app.db.query import ids_in
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.task import Task
 from app.schemas.base import MAX_TITLE_LENGTH, RESERVED_SIGILS
@@ -67,7 +68,7 @@ async def _parents(
         .join(Task, Task.id == edge.target_id)
         .where(
             *_part_of_edges(),
-            edge.source_id.in_(wanted),  # type: ignore[attr-defined]
+            ids_in(edge.source_id, wanted),
             Task.deleted_at.is_(None),  # type: ignore[union-attr]
         )
         .order_by(edge.source_id, edge.id)
@@ -101,7 +102,7 @@ async def annotate(session: AsyncSession, tasks: list[Task]) -> None:
         .join(Task, Task.id == edge.target_id)
         .where(
             *_part_of_edges(),
-            edge.source_id.in_(ids),  # type: ignore[attr-defined]
+            ids_in(edge.source_id, ids),
             Task.deleted_at.is_(None),  # type: ignore[union-attr]
         )
     )
@@ -117,7 +118,7 @@ async def annotate(session: AsyncSession, tasks: list[Task]) -> None:
         .join(Task, Task.id == edge.source_id)
         .where(
             *_part_of_edges(),
-            edge.target_node.in_(_nodes(ids)),  # type: ignore[union-attr]
+            ids_in(edge.target_node, _nodes(ids)),
             Task.archived_at.is_(None),  # type: ignore[union-attr]
             Task.deleted_at.is_(None),  # type: ignore[union-attr]
         )
@@ -241,14 +242,14 @@ async def groups(session: AsyncSession, ids: list[int]) -> dict[int, list[Any]]:
             .join(part, part.id == edge.source_id)
             .where(
                 *_part_of_edges(),
-                edge.target_node.in_(_nodes(heads)),  # type: ignore[union-attr]
+                ids_in(edge.target_node, _nodes(heads)),
                 part.archived_at.is_(None),  # type: ignore[union-attr]
                 part.deleted_at.is_(None),  # type: ignore[union-attr]
             )
         )
         rows = await session.exec(
             select(Task.id, Task.title, Task.position).where(
-                Task.id.in_(tuple(heads)),  # type: ignore[union-attr]
+                ids_in(Task.id, heads),
                 Task.id.in_(with_parts),  # type: ignore[union-attr]
             )
         )

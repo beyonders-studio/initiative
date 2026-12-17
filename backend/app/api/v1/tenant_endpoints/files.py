@@ -57,6 +57,7 @@ from app.core.rate_limit import limiter
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.db import post_commit
+from app.db.query import ids_in
 from app.db.session import require_actor_context
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
@@ -209,7 +210,9 @@ def visible_file_conditions(
         conditions.append(File.file_type == file_type)
 
     if kind is not None:
-        conditions.append(File.file_type.in_([t.value for t in types_of_kind(kind)]))
+        conditions.append(
+            ids_in(File.file_type, [t.value for t in types_of_kind(kind)])
+        )
 
     if untagged:
         conditions.append(

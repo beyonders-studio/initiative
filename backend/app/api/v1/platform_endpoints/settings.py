@@ -60,6 +60,7 @@ from app.core.user_display import handle_of
 from app.db import cohorts
 from app.db.query import (
     build_paginated_response,
+    ids_in,
     paginated_query,
     parse_sort,
     sort_clauses,
@@ -986,7 +987,7 @@ async def _moderating(session: Any, *, user_id: int, guild_ids: list[int]) -> se
     rows = await session.exec(
         select(AccessGrant.guild_id).where(
             AccessGrant.user_id == user_id,
-            AccessGrant.guild_id.in_(guild_ids),
+            ids_in(AccessGrant.guild_id, guild_ids),
             AccessGrant.purpose == AccessGrantPurpose.content.value,
             AccessGrant.access_level == AccessLevel.moderate.value,
             AccessGrant.live(utcnow()),
@@ -1098,7 +1099,7 @@ async def _member_tallies(
                 await system_session.exec(
                     select(GuildMembership.guild_id, func.count())
                     .where(
-                        GuildMembership.guild_id.in_(guild_ids),
+                        ids_in(GuildMembership.guild_id, guild_ids),
                         GuildMembership.guest_until.is_(None),
                     )
                     .group_by(GuildMembership.guild_id)
@@ -1110,7 +1111,7 @@ async def _member_tallies(
                 await system_session.exec(
                     select(GuildMembership.guild_id)
                     .where(
-                        GuildMembership.guild_id.in_(guild_ids),
+                        ids_in(GuildMembership.guild_id, guild_ids),
                         GuildMembership.role == CommunityRole.superadmin,
                     )
                     .distinct()

@@ -32,6 +32,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
 from app.core.user_input_validators import resolve_zone
+from app.db.query import ids_in
 from app.db.session import require_guild_context
 from app.models.platform.user import User
 from app.schemas.tenant.project_export import ProjectExportEnvelope
@@ -117,7 +118,7 @@ class ProjectAdapter(ToolExportAdapter):
                 await session.exec(
                     select(func.count())
                     .select_from(Task)
-                    .where(Task.project_id.in_(kept))
+                    .where(ids_in(Task.project_id, kept))
                 )
             ).one()
         return await count_matching_tasks(
@@ -168,7 +169,7 @@ class ProjectAdapter(ToolExportAdapter):
         return set(
             await session.exec(
                 select(Project.initiative_id).where(
-                    Project.id.in_(self.selection(params))
+                    ids_in(Project.id, self.selection(params))
                 )
             )
         )
@@ -200,7 +201,7 @@ class ProjectAdapter(ToolExportAdapter):
             if task.external_ref
         ]
         projects = set(
-            await session.exec(select(Task.project_id).where(Task.id.in_(ids)))
+            await session.exec(select(Task.project_id).where(ids_in(Task.id, ids)))
         )
         tasks = getattr(ctx.filters, "tasks", None)
         kept = None

@@ -17,6 +17,7 @@ from sqlmodel import select
 
 from app.core.messages import TaskMessages
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task, TaskAssignee, TaskStatus
 from app.schemas.query import FilterOp
@@ -58,7 +59,7 @@ _INTERNAL = frozenset(
 def _status_category(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
     if not value:
         return None
-    subq = select(TaskStatus.id).where(TaskStatus.category.in_(tuple(value)))
+    subq = select(TaskStatus.id).where(ids_in(TaskStatus.category, value))
     return Task.task_status_id.in_(subq)
 
 
@@ -92,14 +93,14 @@ def _assignee_ids(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
                 )
     if not user_ids:
         return None
-    subq = select(TaskAssignee.task_id).where(TaskAssignee.user_id.in_(tuple(user_ids)))
+    subq = select(TaskAssignee.task_id).where(ids_in(TaskAssignee.user_id, user_ids))
     return Task.id.in_(subq)
 
 
 def _initiative_ids(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
     if not value:
         return None
-    subq = select(Project.id).where(Project.initiative_id.in_(tuple(value)))
+    subq = select(Project.id).where(ids_in(Project.initiative_id, value))
     return Task.project_id.in_(subq)
 
 

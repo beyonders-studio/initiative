@@ -59,6 +59,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.file_types import FileType
 from app.db import cohorts, gucs, post_commit
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import (
     guild_context,
@@ -306,7 +307,7 @@ async def _gone(session: AsyncSession, moves: Moves) -> dict[int, int | None]:
         (
             await session.exec(
                 select(MetadataDefinition.id).where(
-                    col(MetadataDefinition.id).in_(named)
+                    ids_in(col(MetadataDefinition.id), named)
                 )
             )
         ).all()

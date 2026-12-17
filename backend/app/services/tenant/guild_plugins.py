@@ -51,6 +51,7 @@ from app.core.plugin_scopes import ordered_scopes, plugin_scope, plugin_scope_ta
 from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
+from app.db.query import ids_in
 from app.db.session import routed_guild_id
 from app.models.platform.guild import community_surface
 from app.models.platform.marketplace import MarketplaceListing
@@ -244,7 +245,7 @@ async def artifacts_by_install(
             ResourceGrant.resource_id,
         )
         .where(
-            col(ResourceGrant.plugin_install_id).in_(ids),
+            ids_in(col(ResourceGrant.plugin_install_id), ids),
             ResourceGrant.level == ResourceAccessLevel.owner,
             col(ResourceGrant.initiative_id).is_(None),
             col(ResourceGrant.resource_type).in_(ARTIFACT_HANDLERS),
@@ -1199,7 +1200,7 @@ async def placements_by_install(
         return {}
     rows = await session.exec(
         select(PluginPlacement)
-        .where(PluginPlacement.install_id.in_(ids))
+        .where(ids_in(PluginPlacement.install_id, ids))
         .order_by(PluginPlacement.install_id, PluginPlacement.initiative_id)
     )
     grouped: dict[int, list[PluginPlacement]] = {install_id: [] for install_id in ids}
@@ -1318,7 +1319,7 @@ async def set_placed_initiatives(
         await session.exec(
             delete(PluginPlacement).where(
                 PluginPlacement.install_id == plugin.id,
-                PluginPlacement.initiative_id.in_(sorted(removed)),
+                ids_in(PluginPlacement.initiative_id, removed),
             )
         )
     added = sorted(wanted - current)
@@ -1668,7 +1669,7 @@ async def plugin_scope_names(
         rows = (
             await session.exec(
                 select(MarketplaceListing.uid, MarketplaceListing.name).where(
-                    col(MarketplaceListing.uid).in_(list(by_uid))
+                    ids_in(col(MarketplaceListing.uid), by_uid)
                 )
             )
         ).all()

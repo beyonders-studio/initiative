@@ -20,6 +20,7 @@ from app.api.deps import (
 )
 from app.core.messages import ProjectMessages
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.db.session import require_actor_context
 from app.models.platform.user import User
 from app.models.tenant.project import (
@@ -76,7 +77,7 @@ async def _attach_task_summaries(session: SessionDep, projects: list[Project]) -
                 func.coalesce(func.sum(done_case), 0),
             )
             .join(Task.task_status)
-            .where(Task.project_id.in_(tuple(project_ids)))
+            .where(ids_in(Task.project_id, project_ids))
             .group_by(Task.project_id)
         )
         result = await session.exec(stmt)

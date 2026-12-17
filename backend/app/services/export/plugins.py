@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.db.query import ids_in
 from app.models.tenant.data_job import DataJob
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.schemas.tenant.backup_export import (
@@ -96,7 +97,7 @@ async def install_records(
             InitiativeRoleModel,
             col(InitiativeRoleModel.id) == InitiativeRule.initiative_role_id,
         )
-        .where(col(InitiativeRule.install_id).in_(ids))
+        .where(ids_in(col(InitiativeRule.install_id), ids))
         .order_by(InitiativeRule.initiative_id, InitiativeRule.key)
     ):
         rules.setdefault(int(rule.install_id or 0), []).append(
@@ -376,7 +377,7 @@ async def _members(
         int(profile.id): profile
         for profile in await session.exec(
             select(MemberProfile).where(
-                col(MemberProfile.id).in_(set(refs.values())),
+                ids_in(col(MemberProfile.id), set(refs.values())),
                 col(MemberProfile.id).in_(select(GuildMember.id)),
             )
         )

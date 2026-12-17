@@ -33,6 +33,7 @@ from app.core.reactions import ReactionTarget
 from app.core.tools import Tool
 from app.db import session as db_session
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.batched_notice import BatchedNotice, BatchedNoticeKind
@@ -230,7 +231,7 @@ async def load_reactions(
             select(Reaction)
             .where(
                 Reaction.target_type == target.value,
-                Reaction.target_id.in_(tuple(target_ids)),
+                ids_in(Reaction.target_id, target_ids),
             )
             .order_by(Reaction.created_at.asc(), Reaction.id.asc())
             .options(selectinload(Reaction.reactor))
@@ -527,7 +528,7 @@ async def withdraw_batched_notices(
         return
     await session.exec(
         sa_delete(BatchedNotice).where(
-            col(BatchedNotice.reaction_id).in_(tuple(reaction_ids)),
+            ids_in(col(BatchedNotice.reaction_id), reaction_ids),
             col(BatchedNotice.processed_at).is_(None),
         )
     )
@@ -554,13 +555,13 @@ async def purge_reactions_for(
         sa_delete(BatchedNotice).where(
             col(BatchedNotice.kind) == BatchedNoticeKind.reaction,
             col(BatchedNotice.target_type) == target.value,
-            col(BatchedNotice.target_id).in_(ids),
+            ids_in(col(BatchedNotice.target_id), ids),
         )
     )
     await exec_as_system(
         session,
         sa_delete(Reaction).where(
             Reaction.target_type == target.value,
-            Reaction.target_id.in_(ids),
+            ids_in(Reaction.target_id, ids),
         ),
     )

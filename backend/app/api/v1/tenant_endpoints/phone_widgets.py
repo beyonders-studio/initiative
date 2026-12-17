@@ -38,6 +38,7 @@ from app.core.email_i18n import translate
 from app.core.tools import Tool
 from app.core.user_display import display_name
 from app.core.user_input_validators import resolve_zone
+from app.db.query import ids_in
 from app.models.platform.guild import GuildMembership
 from app.models.platform.user import User
 from app.schemas.tenant.personal_item import ListedMark
@@ -503,7 +504,7 @@ async def _activity(
             select(GuildMembership.guild_id)
             .where(
                 GuildMembership.user_id == user.id,
-                col(GuildMembership.guild_id).in_(readable),
+                ids_in(col(GuildMembership.guild_id), readable),
             )
             .order_by(
                 col(GuildMembership.position).asc(),

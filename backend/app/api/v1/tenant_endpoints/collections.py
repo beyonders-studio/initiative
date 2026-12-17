@@ -35,6 +35,7 @@ from app.core.errors import CodedError
 from app.core.messages import CollectionMessages
 from app.core.tools import KINDS, Tool
 from app.db.frozen import row_is_frozen
+from app.db.query import ids_in
 from app.models.tenant.collection import Collection
 from app.models.tenant.file import File
 from app.models.tenant.initiative import Initiative
@@ -311,7 +312,7 @@ async def add_collection_files(
     added = await collections_service.add_files(
         session, collection, payload.file_ids, added_by=guild_context.user_id
     )
-    files = (await session.exec(select(File).where(col(File.id).in_(added)))).all()
+    files = (await session.exec(select(File).where(ids_in(col(File.id), added)))).all()
     try:
         for file in files:
             await metadata_service.set_values(

@@ -122,6 +122,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.db import post_commit
 from app.db import session as db_session
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.db.request_context import Unattributed
 from app.models.platform.plugin_community_hook import (
     HOOK_ERROR_MAX_LENGTH,
@@ -810,12 +811,12 @@ async def _claim_head(guild_id: int, public_id: str) -> PluginCommunityHook | No
         if stale or lapsed:
             await session.exec(
                 update(_TABLE)
-                .where(_TABLE.c.id.in_(stale))
+                .where(ids_in(_TABLE.c.id, stale))
                 .values(done_at=now, outcome="superseded")
             )
             await session.exec(
                 update(_TABLE)
-                .where(_TABLE.c.id.in_(lapsed))
+                .where(ids_in(_TABLE.c.id, lapsed))
                 .values(done_at=now, outcome="lapsed", claimed_until=None)
             )
         rest = [
@@ -1213,7 +1214,7 @@ async def hooks_unfinished(session: AsyncSession, *, guild_id: int) -> bool:
         given_up = (
             await session.exec(
                 update(_TABLE)
-                .where(_TABLE.c.id.in_(waiting))
+                .where(ids_in(_TABLE.c.id, waiting))
                 .values(
                     done_at=datetime.now(UTC), outcome="gave_up", claimed_until=None
                 )

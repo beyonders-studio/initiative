@@ -29,6 +29,7 @@ from app.core.audit_events import AuditEventType
 from app.core.login_methods import LoginMethod
 from app.core.messages import AuthProviderMessages
 from app.db.errors import UNIQUE_VIOLATION_SQLSTATE, dbapi_sqlstate
+from app.db.query import ids_in
 from app.models.platform.auth_provider import AuthProvider
 from app.models.platform.guild import GuildMembership
 from app.models.platform.guild_provider_connection import (
@@ -656,7 +657,7 @@ async def _arrangements(
             await session.exec(
                 select(GuildProviderConnection).where(
                     GuildProviderConnection.provider_id == provider_id,
-                    GuildProviderConnection.guild_id.in_(guild_ids),
+                    ids_in(GuildProviderConnection.guild_id, guild_ids),
                 )
             )
         ).all()
@@ -723,7 +724,7 @@ async def join_on_arrival(
                 await session.exec(
                     select(GuildMembership.guild_id).where(
                         GuildMembership.user_id == user_id,
-                        GuildMembership.guild_id.in_(wanted),
+                        ids_in(GuildMembership.guild_id, wanted),
                     )
                 )
             ).all()

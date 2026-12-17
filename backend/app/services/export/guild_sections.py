@@ -33,6 +33,7 @@ from typing import Any
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.db.query import ids_in
 from app.models.platform.user import User
 
 # ---------------------------------------------------------------------------
@@ -315,8 +316,12 @@ async def _build_initiative_defaults(
         (
             await ctx.session.exec(
                 select(GuildPlugin.id, GuildPlugin.listing_uid).where(
-                    col(GuildPlugin.id).in_(
-                        [rule.install_id for rule in defaults.plugin_member_permissions]
+                    ids_in(
+                        col(GuildPlugin.id),
+                        [
+                            rule.install_id
+                            for rule in defaults.plugin_member_permissions
+                        ],
                     )
                 )
             )

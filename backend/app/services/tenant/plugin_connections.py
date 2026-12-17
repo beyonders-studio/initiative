@@ -32,6 +32,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.clock import utcnow
 from app.db.cohorts import as_system
+from app.db.query import ids_in
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.plugin_connection_secret import PluginConnectionSecret
@@ -112,7 +113,7 @@ async def list_plugin_connections(
         GuildPluginUserConnection.plugin_id == plugin_id
     )
     if user_ids is not None:
-        stmt = stmt.where(GuildPluginUserConnection.user_id.in_(user_ids))
+        stmt = stmt.where(ids_in(GuildPluginUserConnection.user_id, user_ids))
     return list(
         (
             await session.exec(
@@ -177,7 +178,7 @@ async def connection_secrets_of(
     async with as_system(session) as system:
         rows = await system.exec(
             select(PluginConnectionSecret).where(
-                PluginConnectionSecret.connection_row_id.in_(list(row_ids))  # type: ignore[attr-defined]
+                ids_in(PluginConnectionSecret.connection_row_id, row_ids)
             )
         )
         return {row.connection_row_id: dict(row.secrets or {}) for row in rows.all()}
@@ -468,7 +469,7 @@ async def _installs_by_plugin_id(
         await session.exec(
             select(
                 GuildPlugin.id, GuildPlugin.listing_uid, GuildPlugin.definition
-            ).where(GuildPlugin.id.in_(plugin_ids))
+            ).where(ids_in(GuildPlugin.id, plugin_ids))
         )
     ).all()
     return {

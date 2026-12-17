@@ -62,7 +62,7 @@ from app.core.config import settings
 from app.core.messages import GuildMessages, PluginServiceMessages
 from app.core.plugin_scopes import ALL_SCOPES, is_known_scope
 from app.core.security import plugin_platform_signing_enabled
-from app.db.query import paginated_query
+from app.db.query import ids_in, paginated_query
 from app.models.platform.app_setting import AppSetting
 from app.models.platform.guild import Guild
 from app.models.platform.marketplace import (
@@ -509,8 +509,9 @@ async def _views(session: AsyncSession, rows: Sequence[Any]) -> list[Registratio
             select(PluginBetaCommunity.listing_uid, Guild.id, Guild.name)
             .join(Guild, col(Guild.id) == PluginBetaCommunity.community_id)
             .where(
-                col(PluginBetaCommunity.listing_uid).in_(
-                    [row.listing_uid for row, *_ in rows if row.listing_uid]
+                ids_in(
+                    col(PluginBetaCommunity.listing_uid),
+                    [row.listing_uid for row, *_ in rows if row.listing_uid],
                 )
             )
             .order_by(Guild.name, Guild.id)
@@ -770,7 +771,7 @@ async def update_registration(
     if beta_community_ids is not None:
         beta = set(beta_community_ids)
         found = (
-            await session.exec(select(Guild.id).where(col(Guild.id).in_(beta)))
+            await session.exec(select(Guild.id).where(ids_in(col(Guild.id), beta)))
         ).all()
         if len(found) != len(beta):
             raise _bad_request(
@@ -820,7 +821,7 @@ async def update_registration(
             await session.exec(
                 delete(PluginBetaCommunity).where(
                     col(PluginBetaCommunity.listing_uid) == row.listing_uid,
-                    col(PluginBetaCommunity.community_id).in_(removed),
+                    ids_in(col(PluginBetaCommunity.community_id), removed),
                 )
             )
         session.add_all(

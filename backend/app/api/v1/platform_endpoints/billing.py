@@ -58,6 +58,7 @@ from app.core import usernames
 from app.core.errors import CodedError
 from app.core.messages import BillingMessages
 from app.db import cohorts, post_commit
+from app.db.query import ids_in
 from app.db.request_context import Billing
 from app.db.session import set_rls_context
 from app.models.platform.identity_ref import IdentityEntity
@@ -477,7 +478,7 @@ async def _statement_versions(guild_ids: list[int]) -> dict[int, dict[str, int]]
                     PluginEntitlement.guild_id,
                     PluginEntitlement.listing_uid,
                     PluginEntitlement.version,
-                ).where(PluginEntitlement.guild_id.in_(guild_ids))  # type: ignore[attr-defined]
+                ).where(ids_in(PluginEntitlement.guild_id, guild_ids))
             )
         ).all()
     out: dict[int, dict[str, int]] = {}

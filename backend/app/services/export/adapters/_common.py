@@ -31,6 +31,7 @@ from app.core.tool_set import ToolRecord
 from app.core.tools import Tool, kind_refusal, tool_envelope_type, tool_export_source
 from app.core.user_input_validators import resolve_zone
 from app.db import session as db_session
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.file import File, FileVersion
 from app.models.tenant.project import Project
@@ -187,7 +188,7 @@ async def related_reach(session: AsyncSession, related: Iterable[Related]) -> se
     if project_ids:
         reach |= set(
             await session.exec(
-                select(Project.initiative_id).where(Project.id.in_(project_ids))
+                select(Project.initiative_id).where(ids_in(Project.id, project_ids))
             )
         )
     return reach

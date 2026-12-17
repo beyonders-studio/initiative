@@ -47,6 +47,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.messages import ImportEngineMessages
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import UserStatus
@@ -121,7 +122,7 @@ async def _sweep(
                 DataJob.direction == DataJobDirection.import_,
                 DataJob.status == DataJobStatus.running,
                 DataJob.updated_at < now - STALE_RUNNING,
-                col(DataJob.id).not_in(own),
+                ~ids_in(col(DataJob.id), own),
             )
             .with_for_update()
         )
@@ -153,7 +154,7 @@ async def _sweep(
                 DataJob.direction == DataJobDirection.import_,
                 DataJob.status == DataJobStatus.fetching,
                 DataJob.updated_at < now - STALE_FETCHING,
-                col(DataJob.id).not_in(own),
+                ~ids_in(col(DataJob.id), own),
             )
             .with_for_update()
         )

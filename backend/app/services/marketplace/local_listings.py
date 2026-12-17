@@ -31,6 +31,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import CodedError
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.models.platform.marketplace import (
     UID_ALPHABET,
     UID_LENGTH,
@@ -295,7 +296,7 @@ async def waiting_versions_of(
     rows = await session.exec(
         select(MarketplaceListingVersion.listing_id, MarketplaceListingVersion.version)
         .where(
-            MarketplaceListingVersion.listing_id.in_(list(listing_ids)),
+            ids_in(MarketplaceListingVersion.listing_id, listing_ids),
             MarketplaceListingVersion.awaiting_review.is_(True),
         )
         .order_by(MarketplaceListingVersion.published_at)

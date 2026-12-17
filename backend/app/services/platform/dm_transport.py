@@ -36,6 +36,7 @@ from app.core.errors import CodedError
 from app.core.messages import DirectMessageTransportMessages as Messages
 from app.core.user_agents import describe as describe_client
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.models.platform.dm_conversation import (
     DmConversation,
     DmConversationKind,
@@ -339,7 +340,7 @@ async def _unclaimed_counts(
     rows = await session.exec(
         select(DmOneTimeKey.device_id, func.count())
         .where(
-            DmOneTimeKey.device_id.in_(device_ids),
+            ids_in(DmOneTimeKey.device_id, device_ids),
             DmOneTimeKey.fallback.is_(False),
         )
         .group_by(DmOneTimeKey.device_id)
@@ -401,7 +402,7 @@ async def withdraw_signed_in(
         return
     await session.exec(
         delete(DmDevice).where(
-            DmDevice.user_id == user_id, col(DmDevice.session_id).in_(list(session_ids))
+            DmDevice.user_id == user_id, ids_in(col(DmDevice.session_id), session_ids)
         )
     )
 
@@ -454,7 +455,7 @@ async def devices_of(
     if except_device is not None:
         query = query.where(DmDevice.id != except_device)
     if only is not None:
-        query = query.where(DmDevice.id.in_(only))
+        query = query.where(ids_in(DmDevice.id, only))
     return list((await session.exec(query.order_by(DmDevice.created_at))).all())
 
 
@@ -983,7 +984,7 @@ async def _device_owners(
         return {}
     rows = (
         await session.exec(
-            select(DmDevice.id, DmDevice.user_id).where(DmDevice.id.in_(device_ids))
+            select(DmDevice.id, DmDevice.user_id).where(ids_in(DmDevice.id, device_ids))
         )
     ).all()
     return {device_id: owner for device_id, owner in rows}
@@ -1236,7 +1237,7 @@ async def acknowledge(
     result = await session.exec(
         delete(DmQueueItem).where(
             DmQueueItem.recipient_device_id == device_id,
-            DmQueueItem.id.in_(message_ids),
+            ids_in(DmQueueItem.id, message_ids),
         )
     )
     await session.flush()

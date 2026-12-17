@@ -30,6 +30,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
 from app.core.user_input_validators import resolve_zone
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, RSVPStatus
@@ -100,7 +101,7 @@ class CalendarAdapter(ToolExportAdapter):
                 select(func.count())
                 .select_from(CalendarEvent)
                 .where(
-                    CalendarEvent.calendar_id.in_(calendar_ids),
+                    ids_in(CalendarEvent.calendar_id, calendar_ids),
                     # The zone the render reads the range in (``BuildContext.now``).
                     *_window(filters, resolve_zone(params.get("tz")).key),
                 )
@@ -177,7 +178,7 @@ class CalendarAdapter(ToolExportAdapter):
             kept = set(
                 await session.exec(
                     select(CalendarEvent.id).where(
-                        CalendarEvent.calendar_id.in_(list(by_calendar)), *window
+                        ids_in(CalendarEvent.calendar_id, by_calendar), *window
                     )
                 )
             )

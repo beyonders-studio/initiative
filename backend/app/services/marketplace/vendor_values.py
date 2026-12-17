@@ -42,6 +42,7 @@ from app.core.encryption import SALT_PLUGIN_VENDOR, decrypt_field, encrypt_field
 from app.core.messages import PluginServiceMessages
 from app.core.secret_hint import sealed_hint
 from app.db import session as db_session
+from app.db.query import ids_in
 from app.models.platform.marketplace import (
     MarketplaceListing,
     MarketplaceListingVersion,
@@ -123,7 +124,7 @@ async def listing_definitions(
                 (MarketplaceListingVersion.id == served_version_id())
                 & (MarketplaceListingVersion.listing_id == MarketplaceListing.id),
             )
-            .where(MarketplaceListing.uid.in_(wanted))
+            .where(ids_in(MarketplaceListing.uid, wanted))
         )
     ).all()
     return {uid: dict(definition or {}) for uid, definition in rows}

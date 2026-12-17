@@ -36,6 +36,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.tool_set import ToolRecord
 from app.db import reference_targets
 from app.db.initiative_rls import paths_for, write_standing
+from app.db.query import ids_in
 from app.db.reference_targets import Resolved
 from app.db.session import routed_tools
 from app.models.platform.guild import AdminSurface
@@ -162,7 +163,7 @@ async def annotate_pinned(
                 await session.exec(
                     select(InitiativePin.entity_id, InitiativePin.created_at).where(
                         col(InitiativePin.entity_type) == kind,
-                        col(InitiativePin.entity_id).in_(ids),
+                        ids_in(col(InitiativePin.entity_id), ids),
                     )
                 )
             ).all()
@@ -263,7 +264,7 @@ async def purge_for_entities(
     await session.exec(
         delete(InitiativePin).where(
             col(InitiativePin.entity_type) == kind,
-            col(InitiativePin.entity_id).in_(entity_ids),
+            ids_in(col(InitiativePin.entity_id), entity_ids),
         )
     )
 
@@ -272,5 +273,5 @@ async def forget_kinds(session: AsyncSession, kinds: Sequence[str]) -> None:
     """Unpin every row of a tool plug-in's kinds, as its tables go."""
     if kinds:
         await session.exec(
-            delete(InitiativePin).where(col(InitiativePin.entity_type).in_(kinds))
+            delete(InitiativePin).where(ids_in(col(InitiativePin.entity_type), kinds))
         )

@@ -1157,7 +1157,9 @@ async def list_comments(
 
     # The conversations on this page, every reply at any depth included.
     thread = (
-        select(Comment.id).where(Comment.id.in_(root_ids)).cte("thread", recursive=True)
+        select(Comment.id)
+        .where(ids_in(Comment.id, root_ids))
+        .cte("thread", recursive=True)
     )
     reply = aliased(Comment)
     thread = thread.union_all(
@@ -1445,7 +1447,7 @@ async def recent_activity(
         subjects[kind] = {
             row.id: row
             for row in (
-                await session.exec(select(model).where(model.id.in_(ids)))
+                await session.exec(select(model).where(ids_in(model.id, ids)))
             ).all()
         }
     # The tool row each extra's subject belongs to: the feed shows the
@@ -1463,7 +1465,7 @@ async def recent_activity(
                 anchor.id: anchor
                 for anchor in (
                     await session.exec(
-                        select(anchor_model).where(anchor_model.id.in_(anchor_ids))
+                        select(anchor_model).where(ids_in(anchor_model.id, anchor_ids))
                     )
                 ).all()
             }

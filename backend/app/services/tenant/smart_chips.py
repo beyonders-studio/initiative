@@ -37,6 +37,7 @@ from app.core.smart_chips import (
 )
 from app.core.user_display import display_name
 from app.db import reference_targets
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
@@ -94,7 +95,7 @@ async def _task_status(
         await session.exec(
             select(Task.id, TaskStatus.name, TaskStatus.color, TaskStatus.category)
             .join(TaskStatus, TaskStatus.id == Task.task_status_id)
-            .where(Task.id.in_(ids), Task.deleted_at.is_(None))
+            .where(ids_in(Task.id, ids), Task.deleted_at.is_(None))
         )
     ).all()
     return {
@@ -121,7 +122,7 @@ async def _task_assignee(
         await session.exec(
             select(TaskAssignee.task_id, MemberProfile)
             .join(MemberProfile, MemberProfile.id == TaskAssignee.user_id)
-            .where(TaskAssignee.task_id.in_(ids))
+            .where(ids_in(TaskAssignee.task_id, ids))
             .order_by(TaskAssignee.task_id, MemberProfile.id)
         )
     ).all()
@@ -153,7 +154,7 @@ async def _task_due(session: AsyncSession, ids: list[int]) -> dict[int, SmartChi
         await session.exec(
             select(Task.id, Task.due_date, TaskStatus.category)
             .join(TaskStatus, TaskStatus.id == Task.task_status_id)
-            .where(Task.id.in_(ids), Task.deleted_at.is_(None))
+            .where(ids_in(Task.id, ids), Task.deleted_at.is_(None))
         )
     ).all()
     now = datetime.now(UTC)
@@ -178,7 +179,7 @@ async def _task_priority(
     rows = (
         await session.exec(
             select(Task.id, Task.priority).where(
-                Task.id.in_(ids), Task.deleted_at.is_(None)
+                ids_in(Task.id, ids), Task.deleted_at.is_(None)
             )
         )
     ).all()
@@ -201,7 +202,7 @@ async def _task_checklist(
         await session.exec(
             select(Task.id, Task.completed_at, TaskStatus.category)
             .join(TaskStatus, TaskStatus.id == Task.task_status_id)
-            .where(Task.id.in_(ids), Task.deleted_at.is_(None))
+            .where(ids_in(Task.id, ids), Task.deleted_at.is_(None))
         )
     ).all()
     return {
@@ -226,7 +227,7 @@ async def _event_when(
                 CalendarEvent.start_at,
                 CalendarEvent.recurrence,
                 CalendarEvent.recurrence_shift,
-            ).where(CalendarEvent.id.in_(ids), CalendarEvent.deleted_at.is_(None))
+            ).where(ids_in(CalendarEvent.id, ids), CalendarEvent.deleted_at.is_(None))
         )
     ).all()
     now = datetime.now(UTC)
@@ -278,7 +279,7 @@ async def _project_progress(
                 ),
                 isouter=True,
             )
-            .where(Project.id.in_(ids), Project.deleted_at.is_(None))
+            .where(ids_in(Project.id, ids), Project.deleted_at.is_(None))
             .group_by(Project.id)
         )
     ).all()
@@ -307,7 +308,7 @@ def _first_detail(column: Any) -> Reader:
         rows = (
             await session.exec(
                 select(Contact.id, column).where(
-                    Contact.id.in_(ids), Contact.deleted_at.is_(None)
+                    ids_in(Contact.id, ids), Contact.deleted_at.is_(None)
                 )
             )
         ).all()
@@ -381,7 +382,9 @@ async def _titles(
     table = reference_targets.id_column(entity_type, tools=tools).table
     title = reference_targets.title_column(entity_type, tools=tools)
     rows = (
-        await session.exec(select(table.c["id"], title).where(table.c["id"].in_(ids)))
+        await session.exec(
+            select(table.c["id"], title).where(ids_in(table.c["id"], ids))
+        )
     ).all()
     return {entity_id: name or "" for entity_id, name in rows}
 
@@ -412,7 +415,7 @@ async def _visible(
             continue
         statement = reference_targets.visible_ids(
             entity_type, user_id, tools=tools, need_write=need_write
-        ).where(reference_targets.id_column(entity_type, tools=tools).in_(ids))
+        ).where(ids_in(reference_targets.id_column(entity_type, tools=tools), ids))
         # A Core-column select yields rows, not scalars.
         rows = (await session.exec(statement)).all()
         seen[entity_type] = {row[0] for row in rows}
@@ -519,7 +522,9 @@ async def _descriptions(
         return {}
     rows = (
         await session.exec(
-            select(table.c["id"], table.c["description"]).where(table.c["id"].in_(ids))
+            select(table.c["id"], table.c["description"]).where(
+                ids_in(table.c["id"], ids)
+            )
         )
     ).all()
     return {entity_id: text for entity_id, text in rows if text}
@@ -551,7 +556,7 @@ async def _bodies(
     rows = (
         await session.exec(
             select(table.c["id"], table.c["content"]).where(
-                table.c["id"].in_(ids), prose(table)
+                ids_in(table.c["id"], ids), prose(table)
             )
         )
     ).all()

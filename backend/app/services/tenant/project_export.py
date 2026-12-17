@@ -38,6 +38,7 @@ from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.core.user_display import display_name, handle_of
 from app.core.version import get_version
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.comment import Comment, in_thread, said_on
@@ -491,7 +492,7 @@ async def load_links(
     rows = await session.exec(
         select(EntityRelationship)
         .where(
-            EntityRelationship.source_node.in_([node_of(code, i) for i in ids]),
+            ids_in(EntityRelationship.source_node, [node_of(code, i) for i in ids]),
             EntityRelationship.relationship_type.in_(
                 [t.value for t in EXPORTED_LINK_TYPES]
             ),
@@ -538,11 +539,11 @@ async def _portable_carry(
         )
         portable["description"] = detach_markdown_references(description)
     if "tag_ids" in carry:
-        tags = await session.exec(select(Tag).where(Tag.id.in_(carry["tag_ids"])))
+        tags = await session.exec(select(Tag).where(ids_in(Tag.id, carry["tag_ids"])))
         portable["tags"] = [{"name": tag.name, "color": tag.color} for tag in tags]
     if "assignee_ids" in carry:
         people = await session.exec(
-            select(MemberProfile).where(MemberProfile.id.in_(carry["assignee_ids"]))
+            select(MemberProfile).where(ids_in(MemberProfile.id, carry["assignee_ids"]))
         )
         portable["assignee_handles"] = [handle_of(person) for person in people]
     return portable, described
