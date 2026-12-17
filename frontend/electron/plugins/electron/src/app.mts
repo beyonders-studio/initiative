@@ -9,6 +9,7 @@ export {
   nativeTheme,
   net,
   powerMonitor,
+  safeStorage,
   session,
   shell,
   Tray,

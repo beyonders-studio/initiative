@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Preferences as the native plugin keeps it: one store per group, and a
  *  current group set by `configure`. */
@@ -23,39 +23,88 @@ const groups = vi.hoisted(() => {
       remove: async ({ key }: { key: string }) => {
         store().delete(key);
       },
+      clear: async () => store().clear(),
     },
   };
 });
 
+const secure = vi.hoisted(() => ({ value: undefined as string | undefined }));
+
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true } }));
 vi.mock("@capacitor/preferences", () => ({ Preferences: groups.Preferences }));
+vi.mock("@/plugins/secureStorage", () => ({
+  default: {
+    get: async () => {
+      if (secure.value === "unreadable") throw new Error("unreadable");
+      return { value: secure.value };
+    },
+    set: async ({ value }: { value: string }) => {
+      secure.value = value;
+    },
+  },
+}));
 
-import { CREDENTIAL_KEYS, getItem, initStorage, setItem } from "./storage";
+import { CREDENTIAL_KEYS } from "./storage";
+
+const SERVER_URL = "http://192.168.1.20:8173/api/v1";
+const { refreshToken, offlineSession } = CREDENTIAL_KEYS;
+const preferences = (group: string) => Object.fromEntries(groups.stores.get(group) ?? []);
+
+/** Opens the app: the module as a new process has it, over what the device kept. */
+const launch = async () => {
+  vi.resetModules();
+  const storage = await import("./storage");
+  await storage.initStorage();
+  return storage;
+};
 
 describe("native storage", () => {
-  it("keeps credentials in their own group, and reads both groups back", async () => {
-    groups.stores.set(
-      "CapacitorStorage",
-      new Map([["initiative-server-url", "http://192.168.1.20:8173/api/v1"]])
-    );
-    groups.stores.set(
-      "InitiativeCredentials",
-      new Map([[CREDENTIAL_KEYS.offlineSession, "session"]])
-    );
+  beforeEach(() => {
+    groups.stores.clear();
+    groups.stores.set("CapacitorStorage", new Map([["initiative-server-url", SERVER_URL]]));
+    secure.value = undefined;
+  });
 
-    await initStorage();
-    await setItem(CREDENTIAL_KEYS.refreshToken, "rt-1");
-    await setItem("initiative-theme", "dark");
+  it("moves credentials to secure storage once, and keeps them there", async () => {
+    groups.stores.set("InitiativeCredentials", new Map([[refreshToken, "rt-1"]]));
 
-    expect(getItem("initiative-server-url")).toBe("http://192.168.1.20:8173/api/v1");
-    expect(getItem(CREDENTIAL_KEYS.offlineSession)).toBe("session");
-    expect(Object.fromEntries(groups.stores.get("CapacitorStorage") ?? [])).toEqual({
-      "initiative-server-url": "http://192.168.1.20:8173/api/v1",
+    const first = await launch();
+    expect(first.getItem(refreshToken)).toBe("rt-1");
+    expect(preferences("InitiativeCredentials")).toEqual({});
+
+    await first.setItem(refreshToken, "rt-2");
+    await first.setItem(offlineSession, "session");
+    await first.removeItem(offlineSession);
+    await first.setItem("initiative-theme", "dark");
+    expect(JSON.parse(secure.value ?? "")).toEqual({ [refreshToken]: "rt-2" });
+
+    const second = await launch();
+    expect(second.getItem(refreshToken)).toBe("rt-2");
+    expect(second.getItem(offlineSession)).toBeNull();
+    expect(second.getItem("initiative-server-url")).toBe(SERVER_URL);
+    expect(preferences("CapacitorStorage")).toEqual({
+      "initiative-server-url": SERVER_URL,
       "initiative-theme": "dark",
+      "initiative-credentials-secured": "true",
     });
-    expect(Object.fromEntries(groups.stores.get("InitiativeCredentials") ?? [])).toEqual({
-      [CREDENTIAL_KEYS.offlineSession]: "session",
-      [CREDENTIAL_KEYS.refreshToken]: "rt-1",
-    });
+  });
+
+  it("starts a reinstalled app signed out, whatever the device still holds", async () => {
+    secure.value = JSON.stringify({ [refreshToken]: "rt-before" });
+
+    const { getItem } = await launch();
+
+    expect(getItem(refreshToken)).toBeNull();
+    expect(secure.value).toBe("{}");
+  });
+
+  it("opens signed out when the device can't read what it kept", async () => {
+    await launch();
+    secure.value = "unreadable";
+
+    const { getItem } = await launch();
+
+    expect(getItem(refreshToken)).toBeNull();
+    expect(getItem("initiative-server-url")).toBe(SERVER_URL);
   });
 });

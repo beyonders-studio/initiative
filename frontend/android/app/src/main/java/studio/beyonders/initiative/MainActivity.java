@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         // Register custom plugins BEFORE super.onCreate() so they're available to the bridge
         registerPlugin(FirebaseRuntimePlugin.class);
         registerPlugin(AppEnvironmentPlugin.class);
+        registerPlugin(SecureStoragePlugin.class);
         registerPlugin(PhoneWidgetsPlugin.class);
 
         // Switch from splash theme to main theme with edge-to-edge attributes

@@ -1,14 +1,16 @@
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 
+import SecureStorage from "@/plugins/secureStorage";
+
 const isNative = () => Capacitor.isNativePlatform();
 const hasLocalStorage = typeof localStorage !== "undefined";
 
 /**
  * Keys whose values let this device act as its account. On native they are kept
- * in their own Preferences group, which the app's Android backup rules leave out
- * (`android/app/src/main/res/xml/`), so a phone restored from a backup keeps its
- * settings and server address and signs in again.
+ * together in the device's secure storage, which a backup doesn't carry to
+ * another phone: one restored from a backup keeps its settings and server
+ * address and signs in again.
  */
 export const CREDENTIAL_KEYS = {
   refreshToken: "initiative-refresh-token",
@@ -17,39 +19,65 @@ export const CREDENTIAL_KEYS = {
   pendingConnect: "initiative-pending-connect",
 } as const;
 
-const DEFAULT_GROUP = "CapacitorStorage";
-const CREDENTIALS_GROUP = "InitiativeCredentials";
 const credentialKeys = new Set<string>(Object.values(CREDENTIAL_KEYS));
-const groupOf = (key: string) => (credentialKeys.has(key) ? CREDENTIALS_GROUP : DEFAULT_GROUP);
 
-// The Preferences group is set for every call that follows, so calls run one
-// at a time, each in the group its key belongs to.
-let queue: Promise<unknown> = Promise.resolve();
-const inGroup = <T>(group: string, operation: () => Promise<T>): Promise<T> => {
-  const run = queue.then(async () => {
-    await Preferences.configure({ group });
-    return operation();
-  });
-  queue = run.catch(() => undefined);
-  return run;
-};
+/** Set once this install's credentials are in secure storage. */
+const CREDENTIALS_SECURED_KEY = "initiative-credentials-secured";
 
-const readGroup = (group: string) =>
-  inGroup(group, async () => {
-    const { keys } = await Preferences.keys();
-    return Promise.all(
-      (Array.isArray(keys) ? keys : []).map(async (key) => {
-        const { value } = await Preferences.get({ key });
-        return [key, value] as const;
-      })
-    );
-  });
+const DEFAULT_GROUP = "CapacitorStorage";
+/** The Preferences group that held the credentials before. */
+const CREDENTIALS_GROUP = "InitiativeCredentials";
 
 /**
  * In-memory cache used on native platforms. Hydrated once at startup from
- * Capacitor Preferences so that all subsequent reads are synchronous.
+ * Capacitor Preferences and secure storage so that all subsequent reads are
+ * synchronous.
  */
 const cache = new Map<string, string>();
+
+const loadPreferences = async () => {
+  const { keys } = await Preferences.keys();
+  await Promise.all(
+    (Array.isArray(keys) ? keys : []).map(async (key) => {
+      const { value } = await Preferences.get({ key });
+      if (value !== null) cache.set(key, value);
+    })
+  );
+};
+
+const loadCredentials = async () => {
+  try {
+    const { value } = await SecureStorage.get();
+    for (const [key, kept] of Object.entries<string>(JSON.parse(value ?? "{}"))) {
+      cache.set(key, kept);
+    }
+  } catch {
+    // The device can't open what it kept, so the person signs in again.
+  }
+};
+
+const saveCredentials = async () => {
+  const credentials = [...cache].filter(([key]) => credentialKeys.has(key));
+  try {
+    await SecureStorage.set({ value: JSON.stringify(Object.fromEntries(credentials)) });
+  } catch {
+    // The sign-in lasts until the app closes.
+  }
+};
+
+/**
+ * The first launch that has secure storage. It is written even when there is
+ * nothing to move: the iOS Keychain outlives the app, and a reinstalled app
+ * starts signed out.
+ */
+const moveCredentials = async () => {
+  await Preferences.configure({ group: CREDENTIALS_GROUP });
+  await loadPreferences();
+  await saveCredentials();
+  await Preferences.clear();
+  await Preferences.configure({ group: DEFAULT_GROUP });
+  await setItem(CREDENTIALS_SECURED_KEY, "true");
+};
 
 /**
  * Call once before React renders. On web this is a no-op (resolves instantly).
@@ -60,11 +88,8 @@ export async function initStorage(): Promise<void> {
   if (!isNative()) {
     return;
   }
-  const defaults = await readGroup(DEFAULT_GROUP);
-  const credentials = await readGroup(CREDENTIALS_GROUP);
-  for (const [key, value] of [...defaults, ...credentials]) {
-    if (value !== null) cache.set(key, value);
-  }
+  await loadPreferences();
+  await (cache.has(CREDENTIALS_SECURED_KEY) ? loadCredentials() : moveCredentials());
 }
 
 export function getItem(key: string): string | null {
@@ -84,7 +109,7 @@ export function setItem(key: string, value: string): Promise<void> {
     return Promise.resolve();
   }
   cache.set(key, value);
-  return inGroup(groupOf(key), () => Preferences.set({ key, value }));
+  return credentialKeys.has(key) ? saveCredentials() : Preferences.set({ key, value });
 }
 
 /**
@@ -109,7 +134,7 @@ export function removeItem(key: string): Promise<void> {
     return Promise.resolve();
   }
   cache.delete(key);
-  return inGroup(groupOf(key), () => Preferences.remove({ key }));
+  return credentialKeys.has(key) ? saveCredentials() : Preferences.remove({ key });
 }
 
 /**
