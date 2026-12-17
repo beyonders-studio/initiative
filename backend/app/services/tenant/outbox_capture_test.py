@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from sqlmodel import col, delete, select
+from sqlmodel import col, delete, select, update
 
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
@@ -351,6 +351,16 @@ async def test_values_definitions_and_collection_files_report_by_who_owns_them(
         )
     )
     await session.commit()
+    # Moved in the collection's order, which is no news about the file.
+    await session.exec(
+        update(CollectionFile)
+        .where(
+            CollectionFile.collection_id == collection.id,
+            CollectionFile.file_id == moved.id,
+        )
+        .values(position=7)
+    )
+    await session.commit()
     await session.exec(
         delete(CollectionFile).where(
             CollectionFile.collection_id == collection.id,
@@ -371,7 +381,7 @@ async def test_values_definitions_and_collection_files_report_by_who_owns_them(
     ]
     assert [
         (r.resource_id, r.changed) for r in new_rows if r.resource_type == "collections"
-    ] == [(collection.id, ["files"])] * 2
+    ] == [(collection.id, ["files"])] * 3
 
 
 async def test_a_membership_added_or_removed_outright_reports_its_initiative(

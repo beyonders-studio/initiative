@@ -2434,7 +2434,8 @@ class ReportsAs:
     initiative_expr: RowLocator | None = None
     #: The label a row going away reports under, where it differs from the one
     #: a row arriving reports under (``facet``): a junction whose direction is
-    #: the news. ``None`` where one label says both.
+    #: the news, and which a row only changing is none of. ``None`` where one
+    #: label says both.
     facet_on_delete: str | None = None
     #: The chain this report carries, read off the row, where the resource it
     #: names is not where the row hangs: a file reported as added to a

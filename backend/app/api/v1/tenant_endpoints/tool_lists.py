@@ -1458,8 +1458,9 @@ async def _serialize_collection_files(
 
 
 def _collection_files(collection_id: int) -> ToolListSpec:
-    """The Files list narrowed to one collection, which also orders by when
-    each file was added to it, and by that unless told otherwise."""
+    """The Files list narrowed to one collection, which also orders by its own
+    order and by when each file was added to it, and by that unless told
+    otherwise."""
     added_at = col(CollectionFile.added_at)
     return replace(
         TOOL_LISTS[Tool.file],
@@ -1476,7 +1477,10 @@ def _collection_files(collection_id: int) -> ToolListSpec:
             )
         ),
         default_order=_order(added_at.desc(), File.id.desc()),
-        extra_sort_fields={"added_at": added_at},
+        extra_sort_fields={
+            "added_at": added_at,
+            "position": col(CollectionFile.position),
+        },
     )
 
 
@@ -1499,7 +1503,9 @@ _UNTIL_ADDED = ListParam(
 _COLLECTION_FILES_PARAMS = (
     *(
         _tool_sort(
-            "newest added first", "added_at (when each was added to the collection)"
+            "newest added first",
+            "added_at (when each was added to the collection)",
+            "position (the collection's own order)",
         )
         if p.name == "sort"
         else p

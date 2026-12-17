@@ -47,7 +47,8 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
 ):
     """Its count, cover, list, files and links are the reader's, and one of
     files out of their reach is absent. It lays its files out in a grid and a
-    table, lists them by when each was added, shows pictures at their size,
+    table, lists them by when each was added or in the order they are put in,
+    shows pictures at their size,
     and brings a shape's fields and lists, which a file maker fills without
     editing the file. The shapes are offered in the reader's language."""
     owner, maker, shared, private = await _scene(session, acting_user)
@@ -497,6 +498,51 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         until=february["anchor_oldest"],
         sort="added_at",
     ) == [later.id, shared.id]
+
+    # Its own order is everybody's: a file maker moves the files they can
+    # open, past the ones they can't, and files added go on top as given.
+    async def move(actor, file, **beside) -> int:
+        response = await client.post(
+            actor.g(f"{dated_path}/{file.id}/move"), headers=actor.headers, json=beside
+        )
+        return response.status_code
+
+    assert await ids(owner, sort="position") == [shared.id, private.id, later.id]
+    assert await move(maker, later, before_file_id=shared.id) == 204
+    assert await ids(owner, sort="position") == [later.id, shared.id, private.id]
+    assert await move(maker, later, after_file_id=shared.id) == 204
+    assert await ids(owner, sort="position") == [shared.id, later.id, private.id]
+    assert await move(owner, shared, after_file_id=private.id) == 204
+    assert await ids(maker, sort="position") == [later.id, shared.id]
+    assert await move(maker, later, after_file_id=private.id) == 422
+    assert await move(maker, later) == 422
+    tops = [
+        await create_file(session, owner.initiative, owner.user, name=name)
+        for name in ("Second", "First")
+    ]
+    added = await client.post(
+        owner.g(dated_path),
+        headers=owner.headers,
+        json={"file_ids": [tops[1].id, tops[0].id]},
+    )
+    assert added.status_code == 200, added.text
+    arranged = [tops[1].id, tops[0].id, later.id, private.id, shared.id]
+    assert await ids(owner, sort="position") == arranged
+
+    # There is room between two files however often one is put there.
+    await route_session_to_guild(session, owner.guild.id)
+    for turn in range(100):
+        await collections_service.move_file(
+            session, dated, tops[turn % 2].id, beside=private.id, after=True
+        )
+    await session.commit()
+    assert await ids(owner, sort="position") == [
+        later.id,
+        private.id,
+        tops[1].id,
+        tops[0].id,
+        shared.id,
+    ]
 
     # It shows its pictures at their size.
     picture = await create_file(
