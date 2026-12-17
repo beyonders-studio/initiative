@@ -69,7 +69,7 @@ export const TaskBlockersHoverCard = ({ task, className }: TaskBlockersHoverCard
                 <EntityCard
                   variant="compact"
                   end={edge.other}
-                  link={edge.relationship_type}
+                  link={edge}
                   isOpen={edge.other.is_open}
                   action={
                     edge.other.type === Tool.form ? (

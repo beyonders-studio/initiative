@@ -110,9 +110,16 @@
     }
   },
   "waits": {
-    "starts_after_start": "Commence après que ceci commence",
-    "finishes_after_finish": "Se termine après que ceci se termine",
-    "finishes_after_start": "Se termine après que ceci commence"
+    "inbound": {
+      "starts_after_start": "Commence après que ceci commence",
+      "finishes_after_finish": "Se termine après que ceci se termine",
+      "finishes_after_start": "Se termine après que ceci commence"
+    },
+    "outbound": {
+      "starts_after_start": "Commence avant que ceci commence",
+      "finishes_after_finish": "Se termine avant que ceci se termine",
+      "finishes_after_start": "Commence avant que ceci se termine"
+    }
   },
   "empty_task": "Rien n'est encore lié. Lie le fichier qui décrit cette tâche, ou la tâche qui la bloque.",
   "empty_file": "Rien n'est encore lié. Lie le projet que ceci explique, ou la tâche dont il est issu.",

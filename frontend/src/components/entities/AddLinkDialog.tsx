@@ -376,7 +376,7 @@ export const AddLinkDialog = ({
                 {chosen?.end ? (
                   <Select value={farEnd} onValueChange={(value) => setPickedFarEnd(value as End)}>
                     <SelectTrigger
-                      className="w-auto bg-background"
+                      className="w-auto gap-2 bg-background"
                       aria-label={t("dialog.farEndLabel", { title: farTitle })}
                     >
                       <SelectValue />

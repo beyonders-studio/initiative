@@ -97,7 +97,7 @@ describe("TaskBlockersHoverCard", () => {
     expect(await screen.findByText("Ship the API")).toBeInTheDocument();
     await waitFor(() => expect(asked).toHaveBeenCalled());
     // What waits another way says how, and what can't be finished isn't listed.
-    expect(screen.getByText("Starts after this starts")).toBeInTheDocument();
+    expect(screen.getByText("Starts before this starts")).toBeInTheDocument();
     expect(screen.queryByText("The brief")).not.toBeInTheDocument();
   });
 });

@@ -110,9 +110,16 @@
     }
   },
   "waits": {
-    "starts_after_start": "Empieza después de que esto empiece",
-    "finishes_after_finish": "Termina después de que esto termine",
-    "finishes_after_start": "Termina después de que esto empiece"
+    "inbound": {
+      "starts_after_start": "Empieza después de que esto empiece",
+      "finishes_after_finish": "Termina después de que esto termine",
+      "finishes_after_start": "Termina después de que esto empiece"
+    },
+    "outbound": {
+      "starts_after_start": "Empieza antes de que esto empiece",
+      "finishes_after_finish": "Termina antes de que esto termine",
+      "finishes_after_start": "Empieza antes de que esto termine"
+    }
   },
   "empty_task": "Aún no hay nada enlazado. Enlaza el archivo que describe esta tarea, o la tarea que la bloquea.",
   "empty_file": "Aún no hay nada enlazado. Enlaza el proyecto que esto explica, o la tarea de la que surgió.",

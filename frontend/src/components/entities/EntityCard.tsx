@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   type RelatedEnd,
-  type RelationshipType,
+  type RelationshipRead,
   SearchEntityType,
   type SmartChipState,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -38,9 +38,10 @@ interface EntityCardProps {
    * link together rather than under a heading per kind of link.
    */
   badge?: string;
-  /** What kind of link it is at the end of: one that waits another way than
-   *  the usual, to start once the other finishes, says how. */
-  link?: RelationshipType;
+  /** The link it is at the end of: one that waits another way than the usual,
+   *  to start once the other finishes, says how, "this" being what the link
+   *  is read from. */
+  link?: Pick<RelationshipRead, "relationship_type" | "direction">;
   /** When the link was made, if the surface shows it. */
   linkedAt?: string | null;
   /**
@@ -205,7 +206,11 @@ export const EntityCard = ({
   const kindCaption = linkedAt
     ? t("card.kindLinked", { kind: kindLabel, date: linked })
     : kindLabel;
-  const waits = link ? t(`waits.${link}` as "waits.starts_after_start", { defaultValue: "" }) : "";
+  const waits = link
+    ? t(`waits.${link.direction}.${link.relationship_type}` as "waits.inbound.starts_after_start", {
+        defaultValue: "",
+      })
+    : "";
   // Where it lives, ahead of what it is: six tasks called "Do a thing" are all
   // tasks, and the project is the only thing that tells them apart.
   const where = end.tool_title?.trim();

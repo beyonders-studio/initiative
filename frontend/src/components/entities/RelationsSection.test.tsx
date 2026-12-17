@@ -551,10 +551,18 @@ describe("RelationsSection", () => {
         return HttpResponse.json(row("starts_after_start", "outbound", "Harvest"));
       })
     );
-    renderSection([row("finishes_after_finish", "outbound", "Press")]);
-    // Under the heading every dependency has, with how it waits.
-    const section = await sectionNamed("Blocked by");
-    expect(within(section).getByText("Finishes after this finishes")).toBeInTheDocument();
+    renderSection([
+      row("finishes_after_start", "outbound", "Press"),
+      row("finishes_after_start", "inbound", "Bottle"),
+    ]);
+    // Under the heading every dependency has, with how it waits for this task
+    // or this task for it.
+    expect(
+      within(await sectionNamed("Blocked by")).getByText("Starts before this finishes")
+    ).toBeInTheDocument();
+    expect(
+      within(await sectionNamed("Blocking")).getByText("Finishes after this starts")
+    ).toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Add link" }));
     const dialog = await screen.findByRole("dialog");

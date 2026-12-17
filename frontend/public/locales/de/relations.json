@@ -110,9 +110,16 @@
     }
   },
   "waits": {
-    "starts_after_start": "Beginnt, nachdem dies beginnt",
-    "finishes_after_finish": "Endet, nachdem dies endet",
-    "finishes_after_start": "Endet, nachdem dies beginnt"
+    "inbound": {
+      "starts_after_start": "Beginnt, nachdem dies beginnt",
+      "finishes_after_finish": "Endet, nachdem dies endet",
+      "finishes_after_start": "Endet, nachdem dies beginnt"
+    },
+    "outbound": {
+      "starts_after_start": "Beginnt, bevor dies beginnt",
+      "finishes_after_finish": "Endet, bevor dies endet",
+      "finishes_after_start": "Beginnt, bevor dies endet"
+    }
   },
   "empty_task": "Noch nichts verknüpft. Verknüpfe die Datei, die diese Aufgabe beschreibt, oder die Aufgabe, von der sie blockiert wird.",
   "empty_file": "Noch nichts verknüpft. Verknüpfe das Projekt, das dies erklärt, oder die Aufgabe, aus der es entstanden ist.",

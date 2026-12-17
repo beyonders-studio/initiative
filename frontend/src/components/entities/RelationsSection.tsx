@@ -428,7 +428,7 @@ export const RelationsSection = ({
                   <CarouselItem key={edge.id} className="basis-40 sm:basis-44 md:basis-48">
                     <EntityCard
                       end={edge.other}
-                      link={edge.relationship_type}
+                      link={edge}
                       badge={t(`groups.${group.key}.title` as const)}
                       linkedAt={edge.created_at}
                       state={states.get(`${edge.other.type}:${edge.other.id}`)}
@@ -501,7 +501,7 @@ export const RelationsSection = ({
                     <EntityCard
                       key={edge.id}
                       end={edge.other}
-                      link={edge.relationship_type}
+                      link={edge}
                       variant={layout === "rows" ? "compact" : "card"}
                       linkedAt={edge.created_at}
                       state={states.get(`${edge.other.type}:${edge.other.id}`)}
