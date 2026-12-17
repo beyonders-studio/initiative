@@ -8,8 +8,8 @@
   "backToSignIn": "Volver a iniciar sesión",
   "acceptError": "No hemos podido registrarlo. Inténtalo de nuevo.",
   "accept": {
-    "title": "Una cosa antes de empezar",
-    "subtitle": "Tu cuenta se creó a través de tu proveedor de identidad, así que aún no has visto estos documentos. Léelos y acéptalos para continuar.",
+    "title": "Lee y acepta para continuar",
+    "subtitle": "Todavía no has aceptado estos documentos, o han cambiado desde que lo hiciste. Léelos y acéptalos para continuar.",
     "submit": "Acepto",
     "signOut": "Cerrar sesión"
   },

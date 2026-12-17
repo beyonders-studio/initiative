@@ -1,11 +1,9 @@
 /**
- * The screen an account meets when it never saw the signup form.
+ * The screen an account meets when it hasn't agreed to the current terms.
  *
- * It exists for one case — an account an identity provider provisioned on
- * first sign-in — and the thing it must not do is let somebody past without
- * the agreement being recorded. So the button is explicit here, both
- * documents are reachable from it, and the only other way off the screen is
- * signing out.
+ * The thing it must not do is let somebody past without the agreement being
+ * recorded. So the button is explicit, each document and its version are
+ * there to read, and the only other way off the screen is signing out.
  */
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -31,7 +29,7 @@ vi.mock("@/hooks/useLegalDocuments", async (importOriginal) => ({
       { slug: "privacy", title: "Privacy Policy" },
     ],
     requiredDocuments: [
-      { slug: "terms", title: "Terms of Service" },
+      { slug: "terms", title: "Terms of Service", version: "1.2" },
       { slug: "privacy", title: "Privacy Policy" },
     ],
     isLoading: false,
@@ -60,6 +58,7 @@ describe("AcceptTerms", () => {
       "href",
       "/legal/privacy"
     );
+    expect(screen.getByText(/version 1\.2/i)).toBeInTheDocument();
     // A decline button would have to mean something — deleting the account, or
     // leaving it in a state nothing else in the app knows about. Signing out is
     // the honest version and they can already do it.

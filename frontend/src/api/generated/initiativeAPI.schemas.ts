@@ -14111,8 +14111,8 @@ export interface OperatorUserRead {
    */
   age_below_minimum_at: string | null;
   /**
-   * Whether this account still has to agree to this server's legal documents. Only on
-   * the account's own record.
+   * Whether this account still has to agree to the current versions of this server's
+   * legal documents. Only on the account's own record.
    */
   legal_acceptance_required: boolean;
   /**
@@ -18831,8 +18831,8 @@ export interface UserRead {
    */
   age_below_minimum_at: string | null;
   /**
-   * Whether this account still has to agree to this server's legal documents. Only on
-   * the account's own record.
+   * Whether this account still has to agree to the current versions of this server's
+   * legal documents. Only on the account's own record.
    */
   legal_acceptance_required: boolean;
   /**

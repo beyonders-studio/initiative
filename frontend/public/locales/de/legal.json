@@ -8,8 +8,8 @@
   "backToSignIn": "Zurück zur Anmeldung",
   "acceptError": "Das konnte nicht gespeichert werden. Bitte versuche es erneut.",
   "accept": {
-    "title": "Eine Sache noch",
-    "subtitle": "Dein Konto wurde über deinen Identitätsanbieter erstellt, du hast diese Dokumente also noch nicht gesehen. Lies sie durch und stimme zu, um fortzufahren.",
+    "title": "Bitte lesen und zustimmen",
+    "subtitle": "Du hast diesen Dokumenten noch nicht zugestimmt, oder sie haben sich seitdem geändert. Lies sie durch und stimme zu, um fortzufahren.",
     "submit": "Ich stimme zu",
     "signOut": "Abmelden"
   },

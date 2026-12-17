@@ -27,7 +27,7 @@ from sqlmodel import Field, SQLModel
 class LegalAcceptance(SQLModel, table=True):
     __tablename__ = "legal_acceptances"
     __table_args__ = (
-        # The one read there is: has this account accepted this document.
+        # The one read there is: which versions this account has accepted.
         Index("ix_legal_acceptances_user_document", "user_id", "document"),
     )
     __allow_unmapped__ = True

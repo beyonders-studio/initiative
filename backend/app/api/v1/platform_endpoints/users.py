@@ -271,7 +271,7 @@ async def read_me(
     # derive per-guild manager state from guild-scoped initiative data.
     payload = await users_service.to_self_read(session, current_user)
     # The hosted deployment's terms. Short-circuits on the deployment switch
-    # for every self-hoster, and costs one indexed count everywhere else.
+    # for every self-hoster, and costs one indexed read everywhere else.
     payload.legal_acceptance_required = await legal_service.acceptance_outstanding(
         session, user=current_user
     )
@@ -1336,14 +1336,10 @@ async def accept_legal_documents(
 ) -> UserRead:
     """Agree to the documents this deployment requires.
 
-    For an account that never met the signup form — one an identity provider
-    provisioned on first sign-in. The form's own notice is the agreement for
-    everybody else, recorded as the account is created.
-
-    Saying it again appends: the table records acceptances, not a state, and
-    agreeing to a newer revision is a real event rather than a correction to
-    an old one. The screen only appears while something is outstanding, so in
-    practice this is written once.
+    For an account that never met the signup form, such as one an identity
+    provider made on first sign-in, and for every account when a document gets
+    a new version. Records the version agreed to, beside the earlier ones.
+    Does nothing while `legal_acceptance_required` is false.
 
     A deployment with no terms of its own has nothing to accept, so this
     answers 404 rather than writing an empty record.
