@@ -11,7 +11,7 @@ import { formatDate } from "@/ui/lib/formatDate";
 /**
  * A plug-in service's state and reach, as tags: whether it is live, whatever
  * stops it (a release this deployment does not hold among them), the release
- * its listing would move it to, who it reaches, and where it comes from. Beta and operations-only
+ * its listing would move it to or that cannot run here, who it reaches, and where it comes from. Beta and operations-only
  * are coloured, the latter in the platform's own accent, so either reads at a
  * glance in a long list. Verified is a listing the registry signed, checked
  * against the key this server trusts; built by Initiative is one this project
@@ -49,6 +49,11 @@ export const PluginServiceBadges = ({
           title={t("pluginServices.updateHelp", { version: registration.update_version })}
         >
           {t("pluginServices.updateBadge", { version: registration.update_version })}
+        </Badge>
+      )}
+      {registration.incompatible_version != null && (
+        <Badge variant="warning">
+          {t("pluginServices.incompatibleBadge", { version: registration.incompatible_version })}
         </Badge>
       )}
       {registration.suspended_at != null && (

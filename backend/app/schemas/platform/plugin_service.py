@@ -136,6 +136,9 @@ class PluginServiceRegistrationRead(SanitizedBaseModel):
     update_version: str | None = None
     """A container's listing's current release, while its service runs another: what its
     next rollout moves it to."""
+    incompatible_version: str | None = None
+    """Its listing's current release, when this deployment cannot run it. It is then not
+    in ``update_version``, and its image and Compose service are not given."""
     version_held: bool = True
     """This deployment holds the release it runs and can run it. A container that runs
     one it does not hold, or says none, is not live."""

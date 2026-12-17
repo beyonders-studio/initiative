@@ -21,6 +21,7 @@ import { useRouteGuardSync } from "@/hooks/useRouteGuardSync";
 import { ServerProvider, useServer } from "@/hooks/useServer";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { connectKit } from "@/lib/kitHost";
+import { localNetworkBlocked } from "@/lib/localNetwork";
 import { prepareOfflineCache } from "@/lib/offlineBoot";
 import { bindOnlineManagerToDevice } from "@/lib/onlineStatus";
 import { queryClient } from "@/lib/queryClient";
@@ -96,6 +97,9 @@ async function bootstrap() {
     } catch (error) {
       console.debug("SplashScreen.hide failed (plugin unavailable):", error);
     }
+
+    // Before anything is sent to the server: a launch it doesn't answer can end the session.
+    if (storedUrl) await localNetworkBlocked(storedUrl, true);
 
     // Ask the store early, so plan wording and buttons are settled by the time
     // anything shows them. Not awaited: nothing waits on it to render.

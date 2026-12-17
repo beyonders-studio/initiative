@@ -52,6 +52,7 @@ from fastapi import status as http_status
 from jwt import PyJWK
 from jwt.exceptions import InvalidKeyError, PyJWKError
 from sqlalchemy import delete, func, or_
+from sqlalchemy.orm import load_only
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -456,6 +457,9 @@ class RegistrationView:
     #: A container's listing's current release, while its service runs
     #: another: what its next rollout moves it to.
     update_version: str | None = None
+    #: Its listing's current release, when this deployment cannot run it: it is
+    #: no update to offer, and neither is its image.
+    incompatible_version: str | None = None
     #: This deployment holds the release it runs and can run it; a container
     #: is live only then.
     version_held: bool = True
@@ -474,7 +478,15 @@ def _views_query() -> Any:
             MarketplaceListing.avatar_url,
             MarketplaceListing.source,
             MarketplaceListing.public_id,
-            MarketplaceListingVersion.version,
+            MarketplaceListingVersion,
+        )
+        # What a release is called and needs, never its whole definition.
+        .options(
+            load_only(
+                MarketplaceListingVersion.version,  # type: ignore[arg-type]
+                MarketplaceListingVersion.min_app_version,  # type: ignore[arg-type]
+                MarketplaceListingVersion.min_plugin_api,  # type: ignore[arg-type]
+            )
         )
         .join(Publisher, Publisher.id == PluginServiceRegistration.publisher_id)
         .outerjoin(
@@ -530,16 +542,25 @@ async def _views(session: AsyncSession, rows: Sequence[Any]) -> list[Registratio
     ]
 
 
-def _versions(row: PluginServiceRegistration, latest: str | None) -> dict[str, Any]:
+def _versions(
+    row: PluginServiceRegistration, latest: MarketplaceListingVersion | None
+) -> dict[str, Any]:
     """What :class:`RegistrationView` says of the release ``row`` runs, given
     its listing's ``latest``."""
+    from app.services.marketplace.catalog import version_runs_here
+
+    newest = latest.version if latest is not None else None
+    runs_here = latest is None or version_runs_here(latest)
+    incompatible = {"incompatible_version": None if runs_here else newest}
     if row.kind != RegistrationKind.CONTAINER:
-        return {"version": latest}
+        return {"version": newest, **incompatible}
     running = row.running_version
+    moves = runs_here and running is not None and newest != running
     return {
         "version": running,
-        "update_version": latest if running is not None and latest != running else None,
+        "update_version": newest if moves else None,
         "version_held": row.running_version_id is not None,
+        **incompatible,
     }
 
 

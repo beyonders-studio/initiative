@@ -17,6 +17,7 @@ const buildRegistration = (
   avatar_url: null,
   version: "1.0.0",
   update_version: null,
+  incompatible_version: null,
   version_held: true,
   first_party: false,
   kind: "container",
@@ -222,7 +223,13 @@ describe("PluginServicesPage", () => {
           update_version: "0.25.1",
           live: true,
         }),
-        buildRegistration({ id: 2, public_id: "core.hoard", version: null, live: false }),
+        buildRegistration({
+          id: 2,
+          public_id: "core.hoard",
+          version: null,
+          incompatible_version: "0.12.0",
+          live: false,
+        }),
         buildRegistration({
           id: 3,
           public_id: "core.demo",
@@ -239,6 +246,7 @@ describe("PluginServicesPage", () => {
 
       const hoard = screen.getByRole("row", { name: /core\.hoard/ });
       expect(within(hoard).getByText("No release reported")).toBeInTheDocument();
+      expect(within(hoard).getByText("0.12.0 can't run here")).toBeInTheDocument();
       expect(within(hoard).queryByText(/Update to/)).toBeNull();
 
       const demo = screen.getByRole("row", { name: /core\.demo/ });

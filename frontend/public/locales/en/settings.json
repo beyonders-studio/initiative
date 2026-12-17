@@ -1150,6 +1150,8 @@
     "noRelease": "No release reported",
     "updateBadge": "Update to {{version}}",
     "updateHelp": "Its listing has published {{version}}. This deployment applies it once the plug-in's service runs it.",
+    "incompatibleBadge": "{{version}} can't run here",
+    "incompatibleHelp": "Its newest release, {{version}}, can't run on this server. It needs a newer Initiative, or a release of the plug-in made for this one.",
     "unheldBadge": "Release not held here",
     "unheldHelp": "Its service runs a release this deployment does not hold or cannot run, so nothing flows through it until it runs one that it does.",
     "noReleaseHelp": "Its service has not said which release it is. It is not live until it does.",

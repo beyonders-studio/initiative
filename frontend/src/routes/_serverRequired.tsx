@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 
+import { LocalNetworkNotice } from "@/components/auth/LocalNetworkDialog";
 import { NativeUpdateRequiredDialog } from "@/components/updates/NativeUpdateRequiredDialog";
 import { UpdateReadyToast } from "@/components/updates/UpdateReadyToast";
 import { useNativeUpdate } from "@/hooks/useNativeUpdate";
@@ -75,6 +76,7 @@ function ServerRequiredLayout() {
         minNativeVersion={nativeUpdateRequired.minNativeVersion}
         onClose={dismissNativeUpdateRequired}
       />
+      <LocalNetworkNotice />
     </>
   );
 }

@@ -28,11 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.
 - **iPhone asks before sharing the camera.** A page shown inside the iPhone app, such as a plug-in's, asks before it uses your camera. Install the app's new version to get this.
+- **The Android app reaches a server at home.** On Android 17, your phone asks before Initiative can use your own network. Install the app's new version, then choose **Allow**.
 - **Plug-ins stay on while they update.** A plug-in such as Hoard no longer turns off for up to 15 minutes after its service is updated.
 - **Markdown source keeps your formatting.** Switch a page to **Markdown source** and back, and everything you didn't change there keeps its colors, cell borders, picture sizes and widgets (#3923).
 - **Tables without borders.** **No border** removes a document table's lines on the page and in PDF and Word files. Where a table still shows them, choose **No border** again (#3923).
 - **Tables fill the page in a PDF.** A document's table is as wide in its PDF as in the editor, unless you've set its columns' widths by dragging their edges (#3923).
 - **Full screen is one click.** The arrows at the end of a document's or spreadsheet's menus open it full screen, as well as **View › Fullscreen** (#3923).
+- **Plug-in updates your server can't run.** When a plug-in's newest release needs a newer Initiative, **Plug-in services** says so instead of **Update to**, so updating its container no longer turns the plug-in off.
 
 ## [0.84.1] - 2026-12-16
 
