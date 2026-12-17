@@ -13,10 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A project's board with Map Castle Ravenloft's layout, marked From Castle Ravenloft, among its own tasks](docs/images/releases/several-projects-board.webp)
 
-### Changed
+### Security
 
 - **One set of rules for the API.** Scripts that use an API key need changes: an error's code is in `code`, every list is in `items` with one `sort` and one `conditions`, and no path ends in a slash. The [developer site](https://beyonders-studio.github.io/initiative/developers/api/) has the details.
-- **Patches reach `stable` at once.** If your server follows the `stable` image tag, a patch to the version it's on arrives the day it ships instead of after three days. New minor versions still wait.
+- **Dependancy update closing critical tar alert** This impacts embedded views and phone apps, please update your server if your user could be impacted.
 
 ### Fixed
 
