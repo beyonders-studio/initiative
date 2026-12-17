@@ -100,10 +100,8 @@ export async function openBakery(page: Page): Promise<Bakery> {
   const tasks = await list<Task>(page, `${community}/tasks?page_size=100`);
   const calendar = await only<Named>("calendars?");
   const away = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
-  const [event] = await list<{ id: number }>(
-    page,
-    `${community}/calendar-events?calendar_id=${calendar.id}` +
-      `&start_after=${away(-365)}&start_before=${away(30)}`
+  const event = await only<{ id: number }>(
+    `calendar-events?start_after=${away(-365)}&start_before=${away(30)}&`
   );
   return {
     community,
@@ -120,8 +118,9 @@ async function setUp(page: Page, community: string) {
   const make = <T = Named>(path: string, body: unknown) =>
     api<T>(page, "POST", `${community}/${path}`, body);
 
+  // Named Wholesale last, so one a failed run left half made is never used.
   const initiative = await make("initiatives", {
-    name: "Wholesale",
+    name: `Unfinished ${Date.now()}`,
     description: "The cafés we supply, and what they've ordered.",
     color: "#D97706",
     tools: Object.fromEntries(
@@ -289,4 +288,5 @@ async function setUp(page: Page, community: string) {
   const asked = await say("How many of these are sourdough?");
   await signInAs(page, SAM);
   await say("Twelve. The rest are the soft white rolls.", asked);
+  await api(page, "PATCH", `${community}/initiatives/${initiative.id}`, { name: "Wholesale" });
 }
