@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Markdown source keeps your formatting.** Switch a page to **Markdown source** and back, and everything you didn't change there keeps its colors, cell borders, picture sizes and widgets (#3923).
 - **Tables without borders.** **No border** removes a document table's lines on the page and in PDF and Word files, and a table you paste, or import from Word, OpenDocument or Confluence, comes in without the lines it didn't have. Where a table still shows them, choose **No border** again (#3923).
 - **Tables fill the page in a PDF.** A document's table is as wide in its PDF as in the editor, unless you've set its columns' widths by dragging their edges (#3923).
+- **Submenus fit on a phone.** A list that opens from a menu, such as **Export as**, stays on the screen.
 - **Headings you can read in dark mode.** The **Typewriter** and **Classic** themes' headings are lighter on a dark page.
 - **Plug-in updates your server can't run.** When a plug-in's newest release needs a newer Initiative, **Plug-in services** says so instead of **Update to**, so updating its container no longer turns the plug-in off.
 

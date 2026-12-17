@@ -109,6 +109,33 @@ const versionsIn = async (sheet: HTMLElement) => {
     );
 };
 
+describe("the latest versions, in the item's menu", () => {
+  it("are read past a sitting longer than a page", async () => {
+    const sitting = (id: number, hours: number) =>
+      buildRevision({ id, occurred_at: at(hours), editors: [] });
+    server.use(
+      communityHttp.get(`/history/file/${FILE}`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has("cursor")
+            ? { items: [sitting(20, 4), sitting(10, 1)], next_cursor: null }
+            : { items: [sitting(40, 4.2), sitting(30, 4.1)], next_cursor: 30 }
+        )
+      )
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Item menu" }));
+    (await screen.findByRole("menuitem", { name: "Version history" })).focus();
+    await user.keyboard("{ArrowRight}");
+
+    // The sitting, the one before it, and the way to the rest.
+    const menu = (await screen.findByRole("menuitem", { name: "See all versions" })).parentElement;
+    await waitFor(() =>
+      expect(within(menu as HTMLElement).getAllByRole("menuitem")).toHaveLength(3)
+    );
+  });
+});
+
 describe("version history with a body", () => {
   it("draws the version chosen on the page, the current one too, and the live body once none is", async () => {
     serve();
