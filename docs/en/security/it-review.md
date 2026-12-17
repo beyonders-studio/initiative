@@ -30,7 +30,7 @@ If your question isn't here, email <security@beyonders.studio>.
 | Is it encrypted where it's kept? | Yes. Google Cloud encrypts the databases and backups, and each community's uploaded files have a key of their own. Initiative encrypts email addresses, dates of birth and stored secrets a second time. See [Encryption](how-your-data-is-kept-separate.md#encryption). |
 | Is it backed up? | Yes. Every database is copied each night and before each release, and a copy is kept for 35 days. The job that writes the backups can't change or delete one. |
 | Can we take our data out? | Yes. A community's superadmin can export the whole community. See [Getting your data out](data-and-compliance.md#getting-your-data-out). |
-| What happens to it when we leave? | When you delete your community, it disappears at once and is destroyed 90 days later. Its data leaves our backups within 50 days after that. |
+| What happens to it when we leave? | When you delete your community, it disappears at once. Its normal retention window is 90 days; a hold or unfinished plug-in cleanup can delay destruction. Its data leaves our backups within 50 days after destruction. |
 | Is our content sent to an AI provider? | Only what somebody asks an AI feature about, when they ask. A community can use only its own AI provider. We never train AI on your content. See [AI features](../account/ai-features.md). |
 
 ## Signing in
