@@ -24,7 +24,7 @@ If the page says "Invite is no longer valid", the link ran out of time or uses. 
 
 ## Sign up without an invite
 
-Open your group's Initiative address and select **Register**, under "Need an account?" on the sign-in card. The first question is **What brings you here?**
+Open your group's Initiative address, or the phone or desktop app, and select **Sign up**. In the app it's at the bottom of the sign-in card, under "New to Initiative?", and it works the same as on the website. The first question is **What brings you here?**
 
 | Pick | When | You end up with |
 |---|---|---|
@@ -38,7 +38,7 @@ Open your group's Initiative address and select **Register**, under "Need an acc
 
 You only see the choices your server allows. On a server that takes new people by invite only, the page says **Invite required** and asks for your invite.
 
-No **Register** link? Your server doesn't use passwords. Make your account with **Email me a code** if the sign-in card has it, or [with your work or school account](#sign-up-with-your-work-or-school-account).
+No **Sign up** button? Your server takes new people only [with their work or school account](#sign-up-with-your-work-or-school-account).
 
 ### Start a space just for you
 

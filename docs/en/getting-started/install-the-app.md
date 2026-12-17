@@ -82,7 +82,7 @@ The Android and desktop apps ask which Initiative to talk to the first time you 
 2. Leave **Self-hosted** chosen under **Server**.
 3. Type your group's Initiative address, the same one you use in a browser, such as `https://initiative.example.com`.
 4. Select **Connect**.
-5. [Sign in](signing-in.md).
+5. [Sign in](signing-in.md), or select **Sign up** to [create your account](create-account.md#sign-up-without-an-invite).
 
 The app remembers the server and keeps you signed in. The Android app only connects to `https://` addresses; if you get "The app connects to HTTPS servers only", ask whoever runs your server.
 

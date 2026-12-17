@@ -364,6 +364,18 @@ describe("LoginPage return path", () => {
 describe("LoginPage invite and recovery", () => {
   beforeEach(resetLoginMocks);
 
+  it("leads somebody new to sign-up, without passwords too, with their invite and trip", async () => {
+    mocks.server = { isNativePlatform: true };
+    mocks.config = { ...mocks.config, passwordLoginEnabled: false };
+    renderLogin({ invite_code: "abc123", next: "/profile/security" });
+
+    const href = (await screen.findByRole("link", { name: /^sign up$/i })).getAttribute("href");
+    const url = new URL(href ?? "", "https://example.com");
+    expect(url.pathname).toBe("/start");
+    expect(url.searchParams.get("invite_code")).toBe("abc123");
+    expect(url.searchParams.get("next")).toBe("/profile/security");
+  });
+
   it("carries the invite into a provider's sign-in, and comes back to it", async () => {
     // The provider can make the account the invite is for; one that already
     // existed comes back to the invite to accept it.
