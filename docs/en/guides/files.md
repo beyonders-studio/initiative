@@ -32,7 +32,8 @@ Making files takes a role in the initiative that can create them. If you don't s
 
 The file opens, ready to type in. You own it, and everyone in the initiative can view it unless you changed that in step 6. [Sharing projects & files](../sharing/sharing-projects-and-files.md) covers the rest.
 
-![The New file dialog, on its New file tab](../images/files/create-file.png){ width="520" }
+![The New file dialog, on its New file tab](../images/files/new-file.webp#only-light)
+![The New file dialog, on its New file tab](../images/files/new-file.dark.webp#only-dark)
 
 ## Upload a file from your computer
 
@@ -84,12 +85,15 @@ To upload a new version:
 
 The new one becomes the file, and the old ones stay in the list.
 
-Every version is listed under **Uploaded versions**, newest first. Pick one to look at it: a line at the top of the file says you're viewing an older version, and **Download** saves that one. Pick it again to go back to the current one. To make an older one the file again, open its menu and select **Restore this version**. The versions after it stay in the list.
+Every version is listed under **Upload new version**, newest first. Pick one to look at it: a line at the top of the file says you're viewing an older version, and **Download** saves that one. Pick it again to go back to the current one. To make an older one the file again, open its menu and select **Restore this version**. The versions after it stay in the list.
+
+![An uploaded poster with Version history open beside it: Upload new version at the top, and its three numbered versions](../images/files/uploaded-file.webp#only-light)
+![An uploaded poster with Version history open beside it: Upload new version at the top, and its three numbered versions](../images/files/uploaded-file.dark.webp#only-dark)
 
 To delete a version for good (whoever can delete the file can):
 
 1. Open **Version history**.
-2. Under **Uploaded versions**, open that version's menu.
+2. Open the menu beside that version.
 3. Select **Delete version** with its number.
 4. Select **Delete version** again to confirm.
 
@@ -167,6 +171,9 @@ Already have the picture in a text document? Select it and choose **Make this th
 ## Work in a spreadsheet
 
 Spreadsheets cover the everyday essentials. One holds up to 64 sheets, each up to 100,000 rows and 1,000 columns, which should cover the bake sale.
+
+![A spreadsheet with its menus, toolbar and formula bar along the top, and its sheets along the bottom](../images/files/spreadsheet.webp#only-light)
+![A spreadsheet with its menus, toolbar and formula bar along the top, and its sheets along the bottom](../images/files/spreadsheet.dark.webp#only-dark)
 
 ### Add a formula
 

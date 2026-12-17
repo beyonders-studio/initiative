@@ -26,7 +26,8 @@ Community admins make initiatives. If **Add initiative** isn't in your sidebar, 
 
 The new initiative appears in your sidebar, with you in it as a Moderator, the role community admins always hold in an initiative (see [Initiative roles](../sharing/initiative-roles.md)). Expand it to see its tools. [Choose who can get in](#how-people-join-an-initiative) explains the three ways in. Every answer in those steps can be changed later, and turning a tool off never deletes what's in it, so if you're stuck on a step, guess. Nobody is grading this.
 
-![Making an initiative](../images/initiatives/create-initiative.png)
+![The second step of making an initiative: a card for each tool, with Files and Projects ticked](../images/initiatives/new-initiative-tools.webp#only-light)
+![The second step of making an initiative: a card for each tool, with Files and Projects ticked](../images/initiatives/new-initiative-tools.dark.webp#only-dark)
 
 !!! info "Your community's first initiative"
     A new community starts empty, and its front page asks you to make the first initiative before anything else. That's on purpose: an initiative is the name for a body of work, and only you know what your community's work is called. Some communities carry one named **Default Initiative**, which is an ordinary initiative you can rename, archive or delete.

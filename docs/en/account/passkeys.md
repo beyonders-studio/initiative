@@ -16,6 +16,9 @@ Passkeys appear in **My Settings › Security** when your server offers them. If
 4. Select **Continue**, and [prove it's you](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you) if asked.
 5. Follow the prompt that appears, and unlock it the way you unlock the device.
 
+![The Passkeys card on the Security tab, before any have been added](../images/account/passkeys.webp#only-light)
+![The Passkeys card on the Security tab, before any have been added](../images/account/passkeys.dark.webp#only-dark)
+
 The new passkey joins the list with the date you added it.
 
 Where the key is kept is up to your browser or phone, which asks where to save it. A passkey marked **Synced** lives in a password manager or your phone's keychain, so it's on your other devices too and losing one device doesn't lose it. One without that mark lives on the device that made it, so add another for each device you use. You can have up to 20.

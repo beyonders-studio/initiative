@@ -14,6 +14,9 @@ Adding one in the first place is under [Add a plug-in to your community](plugins
 2. Select **Integrations**.
 3. Under **Plug-ins**, select the arrow (**Open settings**) at the end of the plug-in's row.
 
+![The Plug-ins card on the Integrations tab, with Turn off, Remove and an arrow on each row](../images/marketplace/installed-plugins.webp#only-light)
+![The Plug-ins card on the Integrations tab, with Turn off, Remove and an arrow on each row](../images/marketplace/installed-plugins.dark.webp#only-dark)
+
 The gear beside a plug-in's name in the sidebar opens its credentials, settings, placement and members without leaving the page you're on. What it can reach, and its updates, are only in Integrations.
 
 Each row says at a glance whether a plug-in needs anything:

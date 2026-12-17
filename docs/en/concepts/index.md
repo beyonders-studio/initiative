@@ -33,6 +33,9 @@ From biggest to smallest:
 3. **Tools**: the projects, files, calendars and so on that hold the work.
 4. **Tasks**: the individual to-dos inside a project.
 
+![A bakery's Wholesale initiative: its name and color at the top, a tab for each tool, and its one project, Orders. The sidebar lists each initiative's tools under its name](../images/concepts/initiative.webp#only-light)
+![A bakery's Wholesale initiative: its name and color at the top, a tab for each tool, and its one project, Orders. The sidebar lists each initiative's tools under its name](../images/concepts/initiative.dark.webp#only-dark)
+
 !!! tip "You don't have to build all of this"
     One initiative with one project in it is a complete setup, and plenty of groups run on exactly that for years. This is a map of what's available. It isn't a checklist, and you aren't behind.
 

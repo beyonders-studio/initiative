@@ -20,6 +20,9 @@ You need a role in the initiative that can create projects. If there's no **Add 
 6. To change who can see it, open **Advanced options**. Everyone in the initiative can view it unless you say otherwise.
 7. Select **Create project**.
 
+![The Create project dialog with a name typed in, and everyone in the initiative set to Viewer under Advanced options](../images/projects/new-project.webp#only-light)
+![The Create project dialog with a name typed in, and everyone in the initiative set to Viewer under Advanced options](../images/projects/new-project.dark.webp#only-dark)
+
 The project opens, empty and full of promise, and you're its owner. Everyone it's shared with can find it on the initiative's **Projects** tab.
 
 Not sure whether you need a project at all, or a whole new initiative? See [Deciding what goes where](../concepts/deciding-what-goes-where.md).
@@ -31,6 +34,9 @@ A new project is view-only for everybody but you and the initiative's Moderators
 1. Open the project and select **Settings**.
 2. Select **Access**.
 3. Beside **All initiative members**, change **Viewer** to **Editor**.
+
+![A project's Access tab, with the menu beside All initiative members open on Viewer and Editor](../images/projects/let-the-team-edit.webp#only-light)
+![A project's Access tab, with the menu beside All initiative members open on Viewer and Editor](../images/projects/let-the-team-edit.dark.webp#only-dark)
 
 Everyone in the initiative can now add tasks, change them and finish them. To let only some people do that, [share it with them by name](../sharing/sharing-projects-and-files.md#share-something-with-one-person) as **Editor**. You can also set this under **Advanced options** while you're making the project.
 
@@ -50,7 +56,8 @@ Nothing is saved until **Create task**, so closing the dialog throws the draft a
 
 If the task's type asks for certain fields, they sit at the top of the dialog and **Create task** waits until they're filled. See [Required fields](layouts.md#required-fields).
 
-![The Create task dialog, with the due date, repeat, priority, tag and assignee read out of the title](../../images/releases/title-details.webp)
+![The Create task dialog, with the due date, repeat, priority, tag and assignee read out of the title](../../images/releases/title-details.webp#only-light)
+![The Create task dialog, with the due date, repeat, priority, tag and assignee read out of the title](../../images/releases/title-details.dark.webp#only-dark)
 
 ### From anywhere else
 
@@ -104,6 +111,9 @@ It reads the language you've set the app in, and it works in the home page's add
 Open a task by selecting its title in any view. Anyone who can edit the project can change it; everyone else sees its values without the boxes around them.
 
 There's no **Save** button. Each field saves the moment you change it, and emptying one by mistake brings up a note with **Undo** in it.
+
+![A task's page: the description, checklist and comments on the left, and its status, priority, people and dates on the right](../images/projects/task.webp#only-light)
+![A task's page: the description, checklist and comments on the left, and its status, priority, people and dates on the right](../images/projects/task.dark.webp#only-dark)
 
 A task can hold:
 
@@ -176,6 +186,9 @@ A task that can't start until another one is finished is **blocked by** it.
 3. Search for the task it's waiting on and pick it.
 4. Under **How the two relate**, choose **is blocked by**.
 5. Select **Add link**.
+
+![The Add a link dialog with a task picked, and is blocked by chosen under How the two relate](../images/projects/add-link.webp#only-light)
+![The Add a link dialog with a task picked, and is blocked by chosen under How the two relate](../images/projects/add-link.dark.webp#only-dark)
 
 The waiting task shows how many open tasks are holding it up, and the count drops as each one gets done. Nothing stops anybody finishing a blocked task anyway, because sometimes the thing it was waiting on turns out not to matter. On the Gantt, an arrow runs from each task to the ones waiting on it. More on links in [Mentions & links](mentions-and-links.md#connections).
 

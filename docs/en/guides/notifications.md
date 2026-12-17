@@ -22,6 +22,9 @@ The **bell** sits at the bottom of the sidebar, beside your name (on a phone, op
 1. Select the bell.
 2. Select a notification to go to what it's about.
 
+![The bell open on unread notifications: changes to tasks, and a reply to a comment](../images/notifications/bell.webp#only-light)
+![The bell open on unread notifications: changes to tasks, and a reply to a comment](../images/notifications/bell.dark.webp#only-dark)
+
 The one you selected dims rather than vanishing, so the list doesn't shuffle under your finger, and it clears out when you close the bell. **Mark all read** clears the lot.
 
 Elsewhere you get a **dot**: on the community in the rail, then the initiative, then the tool, then the item in that tool's list. Follow the dots inward and you land on the thing, instead of opening five communities to find out which one was buzzing. Opening a thing reads every notification about it, so the dots and the bell clear themselves, and the comments you haven't read yet are picked out, with the page scrolled to the first one.

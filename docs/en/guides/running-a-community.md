@@ -76,6 +76,9 @@ A brand is three colors and two fonts that members find first wherever they pick
 
 Everything saves as soon as you pick it. Your colors then sit at the top of every color picker in the community, so the tags, statuses and text colors people choose can match. Your fonts sit at the top of the font menu in documents, wiki pages and spreadsheets. Text set in **Heading** follows the community's heading font, so if you change the font later, that text changes with it. The community home sets its name, headings and card titles in **Heading** and the rest of its text in **Body**. The rest of the app keeps each person's own theme.
 
+![The Brand card in Community settings, with three colors, a Heading font and a Body font](../images/communities/brand.webp#only-light)
+![The Brand card in Community settings, with three colors, a Heading font and a Body font](../images/communities/brand.dark.webp#only-dark)
+
 One file per font. A variable font carries all its weights in that one file; with any other kind, the browser draws bold and italic itself, which is passable rather than lovely. PDF and Word exports of documents and wiki pages use an uploaded font too, and a Word file carries it with it, so the text looks right on a computer that doesn't have the font.
 
 ## Pick your community's mail name
@@ -157,6 +160,9 @@ Admins can make invite links, and so can anyone whose custom role includes **Inv
 6. Select **Copy invite link**, the copy button beside the new link.
 7. Send the link however you like: email, text, the group chat.
 
+![The Community invites dialog, set to four uses and seven days, with people joining Wholesale as Members](../images/communities/invite.webp#only-light)
+![The Community invites dialog, set to four uses and seven days, with people joining Wholesale as Members](../images/communities/invite.dark.webp#only-dark)
+
 Copy it now, because the full link is only shown once. The invite then appears in the list below, with how many times it has been used, when it expires and where it leads, like "Joins Front desk as Member". Anyone who opens the link joins after signing in or making an account, and their first Home opens on the tasks people give them. A new link starts at one use and seven days; leave the days at 0 and it runs out after seven anyway.
 
 Admins can name any initiative. Somebody whose custom role includes **Invites** can name the initiatives they manage, with any of their roles except one with **Full access**, and sees only those initiatives on the invites in the list.
@@ -182,6 +188,9 @@ Admins can change other people's community roles. An admin whose custom role nar
 2. Find the person, using **Filter by handle...** if the list is long.
 3. In their **Community role**, choose **Admin**.
 
+![The list of people on the Users tab, with a Community role on each row and one person's own menu open](../images/communities/people.webp#only-light)
+![The list of people on the Users tab, with a Community role on each row and one person's own menu open](../images/communities/people.dark.webp#only-dark)
+
 You can do the same from the **Members** page: open the person's menu, choose **Community role**, then **Admin**.
 
 Making someone an admin also moves them up in every initiative they're already in: they become a Moderator there, unless they're already a Project Manager or Moderator. That way they hear about join requests like the authority they now are. Making an admin a member again leaves their initiative roles where they are, Moderator included, so check their initiatives if they shouldn't keep it.
@@ -206,9 +215,27 @@ Admins can remove people, and so can anyone whose custom role includes **Members
 1. Open Community settings and select **Users**, or open the **Members** page.
 2. Open the person's menu.
 3. Select **Remove from community**.
-4. Select **Remove from community** again to confirm.
+4. To keep them from coming back, tick **Ban them too**.
+5. Select **Remove from community** again to confirm, or **Remove and ban**.
 
 They lose access to every initiative and everything in the community. Anything they owned stays, with nobody owning it, until an admin [claims it](#hand-someones-things-to-another-admin). Their account is untouched, and they can only come back with a new invite, or through the directory if the community is listed.
+
+Somebody you banned can't come back by any route until you lift it: in Community settings, open **Users** and select **Lift ban** beside their name under **Banned**.
+
+## Give someone a time out
+
+For when somebody needs an evening away from the comments and you'd like to keep them. Admins can do this, and so can anyone whose custom role includes **Members**. Other admins can't be timed out.
+
+1. Open the **Members** page, or Community settings and **Users**.
+2. Open the person's menu.
+3. Select **Time out…**.
+4. Under **For**, choose **1 hour**, **1 day**, **1 week** or **Until a date**.
+5. Select **Time out**.
+
+![The Time out dialog for one member, with 1 hour, 1 day, 1 week and Until a date to choose from](../../images/releases/time-out-member.webp#only-light)
+![The Time out dialog for one member, with 1 hour, 1 day, 1 week and Until a date to choose from](../../images/releases/time-out-member.dark.webp#only-dark)
+
+They can read the community as usual, with a line at the top saying when the time out ends. Until then they can't post, comment, react or change anything. It ends by itself, and to end it sooner you open their menu and select **Lift timeout**.
 
 ## Set someone's display name
 
@@ -269,6 +296,9 @@ Admins can make roles, and so can anyone whose own custom role includes **Roles*
 6. For a role for admins, tick under **What it holds of the plug-ins** the parts of your plug-ins it keeps, such as a plug-in's settings page.
 7. Select **Add role**.
 
+![The Add a role dialog for a Front counter role that holds Invites, Community contacts and Community forms](../images/communities/custom-role.webp#only-light)
+![The Add a role dialog for a Front counter role that holds Invites, Community contacts and Community forms](../images/communities/custom-role.dark.webp#only-dark)
+
 To give somebody a role:
 
 1. Open Community settings and select **Users**.
@@ -285,6 +315,7 @@ You can also open the person's menu on the **Members** page and choose **Custom 
 | **Community calendars** | Add and change the community's own calendars. | Yes |
 | **Community contacts** | Add and change the community's own contacts, and move an initiative's contacts into them. | Yes |
 | **Community dashboards** | Add and change the community's own dashboards, which count across its initiatives. | Yes |
+| **Community forms** | Add and change the community's own forms, and read every response to them. | Yes |
 | **Webhooks** | Set up the community's webhooks. | No |
 | **Trash** | Restore or delete for good anything in the community's trash. | No |
 | **Usage** | See what the community uses against its limits. | Yes |

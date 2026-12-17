@@ -24,7 +24,8 @@ The key is shown once, at step 8. Lost it already? No drama: delete it and make 
 
 A community missing from **Community access** doesn't accept your personal keys. Its superadmin can switch [API access](../security/community-security.md#api-access) off for a member, where the community has its own security standard.
 
-![The Generate an API key dialog, with Key name, Community access, Expiration and Read-only](../images/account/api-key.png)
+![The Generate an API key dialog, with Key name, Community access, Expiration and Read-only](../images/account/api-key.webp#only-light)
+![The Generate an API key dialog, with Key name, Community access, Expiration and Read-only](../images/account/api-key.dark.webp#only-dark)
 
 ## Check your keys
 

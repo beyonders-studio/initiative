@@ -33,12 +33,15 @@ Ticked the wrong one? Untick it.
 
 ### If you can't change a task you've been given
 
-You can see the project, but nobody has given you permission to change it. New projects start out that way, so it's almost certainly an oversight.
+The task says **You only have read access to this project**: you can see it, but nobody has given you permission to change it. New projects start out that way, so it's almost certainly an oversight.
 
 1. Open the project the task is in.
 2. Select **Ask to edit** at the top right.
 3. Add a **Note** if you like, such as "so I can tick off my tasks".
 4. Select **Request access**.
+
+![The top of a project somebody can only view, with Ask to edit at the top right](../images/getting-started/ask-to-edit.webp#only-light)
+![The top of a project somebody can only view, with Ask to edit at the top right](../images/getting-started/ask-to-edit.dark.webp#only-dark)
 
 You're notified when they share it.
 

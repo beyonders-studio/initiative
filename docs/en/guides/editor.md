@@ -15,12 +15,15 @@ A text document or wiki page saves itself, and other people's changes appear as 
 A text document or wiki page has menus along the top, each command where Word keeps it, and a toolbar under them for what you reach for every few words. Select the words, then pick from the toolbar:
 
 - **Undo** and **Redo**.
-- **Text style**: **Paragraph**, **Heading 1**, **Heading 2**, **Heading 3**, **Code block** or **Blockquote**.
+- **Text style**: **Normal text**, **Title**, **Subtitle**, **Heading 1** to **Heading 6**, **Quote** or **Code block**.
 - **Font** and **Font size**. Pick a size from the list, or type any other at the bottom of it and press ++enter++.
 - **Bold**, **Italic**, **Underline** and **Strikethrough**.
 - **Text Color** and **Highlight color**, each with a bar under it in the color the selected words already have.
 - **Insert link**.
 - **Align** and **Line & paragraph spacing**, then **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs.
+
+![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-menu.webp#only-light)
+![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-menu.dark.webp#only-dark)
 
 The rest is in the menus, with each one's keyboard shortcut beside it:
 
@@ -48,6 +51,9 @@ Markdown shortcuts work as you type: `#` and a space starts a heading, `-` and a
 Type `/` at the start of a line, or anywhere, and keep typing to narrow the list. Pick an entry with the mouse or ++enter++.
 
 The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
+
+![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.webp#only-light)
+![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.dark.webp#only-dark)
 
 The **Insert** menu (in a post, **Insert** at the end of the toolbar) has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip**, **Embed** and **Widget**.
 
@@ -171,7 +177,6 @@ From the toolbar it's the other way round: **Insert** › **Smart chip**, pick t
 | **Task priority** | How urgent somebody said it was |
 | **Task checkbox** | A box and the task's name. Tick it and the task is done |
 | **Project progress** | Tasks done out of all of them, like **2 / 5** |
-| **Counter value** | The current number, against its target if it has one |
 | **Event date** | When it happens, dimmed once it has |
 | **Contact phone** | Their first phone number. Click to call |
 | **Contact email** | Their first email address. Click to write |
@@ -237,6 +242,9 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 3. Edit.
 
 What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the rest of the toolbar and menus wait until you switch back to **Editing**.
+
+![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.webp#only-light)
+![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.dark.webp#only-dark)
 
 Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **Show suggestions** in the toolbar brings them back. People who can only read the document are always in Viewing, and get **Show suggestions** above it whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
 
