@@ -16,6 +16,9 @@ interface LazyImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"
   rootMargin?: string;
 }
 
+/** The pictures loaded since the page opened. */
+const loadedBefore = new Set<string>();
+
 /**
  * A picture that arrives rather than pops.
  *
@@ -25,6 +28,9 @@ interface LazyImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"
  * the box is drawn at the picture's shape from the start, in the placeholder
  * colour, and the picture fades in over it once decoded — so the wall keeps
  * its layout while it fills and nothing flashes from blank to loaded.
+ *
+ * One this page has loaded before is there from the start: a tile drawn again,
+ * as one that changes rows is, has nothing to wait for.
  *
  * A picture already in the browser's cache fires `onLoad` before the effect
  * that watches for it, so `complete` is checked on mount as well; without
@@ -42,8 +48,9 @@ export const LazyImage = ({
 }: LazyImageProps) => {
   const boxRef = useRef<HTMLSpanElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [near, setNear] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const before = Boolean(src && loadedBefore.has(src));
+  const [near, setNear] = useState(before);
+  const [loaded, setLoaded] = useState(before);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -77,7 +84,7 @@ export const LazyImage = ({
   const [prevSrc, setPrevSrc] = useState(src);
   if (prevSrc !== src) {
     setPrevSrc(src);
-    setLoaded(false);
+    setLoaded(before);
   }
 
   // A span, so the picture can sit in a paragraph of rendered prose.
@@ -102,7 +109,10 @@ export const LazyImage = ({
           // drag, and a wall that takes drops takes its own pictures back.
           draggable={false}
           referrerPolicy="no-referrer"
-          onLoad={() => setLoaded(true)}
+          onLoad={() => {
+            loadedBefore.add(src);
+            setLoaded(true);
+          }}
           className={cn(
             "h-full w-full object-cover transition-opacity duration-300 ease-out",
             loaded ? "opacity-100" : "opacity-0",

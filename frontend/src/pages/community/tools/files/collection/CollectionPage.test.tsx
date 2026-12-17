@@ -216,26 +216,29 @@ describe("a collection's page", () => {
     expect(await screen.findAllByRole("button", { name: "Reorder" })).toHaveLength(3);
     const drop = (id: string, over: string) =>
       act(() => drag.finish({ active: { id }, over: { id: over } } as unknown as DragEndEvent));
-    drop("4", "5");
-    await waitFor(() => expect(moved).toEqual([{ file: "4", after_file_id: 5 }]));
-    // Moved again before that is saved, it waits its turn.
     const shown = () =>
       screen.getAllByRole("link", { name: /^(Hero|Footer|Logo)$/ }).map((row) => row.textContent);
+    drop("4", "5");
+    // It is where it was let go at once, not back where it came from first.
     expect(shown()).toEqual(["Footer", "Hero", "Logo"]);
+    await waitFor(() => expect(moved).toEqual([{ file: "4", after_file_id: 5 }]));
+    // Moved again before that is saved, it waits its turn.
     drop("4", "6");
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(moved).toHaveLength(1);
     expect(shown()).toEqual(["Footer", "Logo", "Hero"]);
     answer();
     await waitFor(() => expect(moved[1]).toEqual({ file: "4", after_file_id: 6 }));
-    answer();
     expect(sorts[0]).toBe("position");
 
-    // Sorted by a column, there is no order to drag a file into.
+    // Sorted by a column, there is no order to drag a file into, and a move
+    // still being saved changes nothing in it.
     await user.click(screen.getByRole("button", { name: "Name" }));
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Reorder" })).not.toBeInTheDocument()
     );
+    await waitFor(() => expect(shown()).toEqual(["Hero", "Footer", "Logo"]));
+    answer();
   });
 
   it("draws its table's columns as its layout names them, its own fields among them", async () => {

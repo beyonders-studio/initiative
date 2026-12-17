@@ -56,7 +56,6 @@ import {
   useCollectionFilesFeed,
   useCollectionFilesTimeline,
   useDeleteCollection,
-  useMoveCollectionFile,
   useRemoveCollectionFiles,
   useUpdateCollection,
 } from "@/hooks/useCollections";
@@ -106,6 +105,7 @@ import { StatusMessage } from "@/ui/status-message";
 
 import { type CollectionList, CollectionListView } from "./collectionLists";
 import { UploadProgress } from "./UploadProgress";
+import { useFileOrder } from "./useFileOrder";
 
 interface CollectionDropzoneHandle {
   /** Open the file dialog — for a button somewhere else on the page. */
@@ -317,7 +317,6 @@ export function CollectionPage() {
   };
   const feedParams = { ...narrowed, sort, ...(anchored ? { until: anchored.at } : {}) };
   const feed = useCollectionFilesFeed(collectionId, feedParams);
-  const moveFile = useMoveCollectionFile(collectionId ?? 0, feedParams);
   // The rail is drawn without the anchor: it is the map.
   const timelineQuery = useCollectionFilesTimeline(
     collectionId,
@@ -337,11 +336,13 @@ export function CollectionPage() {
     },
     [oldestFirst]
   );
-  const rows = useMemo<FileRow[]>(
+  const read = useMemo<FileRow[]>(
     () =>
       feed.data?.pages.flatMap((page) => page.items.map((file) => ({ ...file, card: null }))) ?? [],
     [feed.data]
   );
+  const order = useFileOrder(collectionId ?? 0, feedParams, read);
+  const rows = order.files;
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = feed;
 
   // Putting files in: dropped or uploaded, or picked from the initiative's.
@@ -732,7 +733,7 @@ export function CollectionPage() {
           </SkeletonRegion>
         ) : feed.isError ? (
           <StatusMessage onRetry={feed.refetch} />
-        ) : rows.length === 0 ? (
+        ) : read.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed p-8 text-center">
             <p className="font-medium">
               {activeFilterCount > 0 ? t("filters.noMatchingFiles") : t("collections.noFiles")}
@@ -763,10 +764,10 @@ export function CollectionPage() {
             isSelected={isSelected}
             onMove={
               movable
-                ? (file, beside, after) =>
-                    moveFile.mutate({ fileId: file.id, beside: beside.id, after })
+                ? (file, beside, after) => order.move({ fileId: file.id, beside: beside.id, after })
                 : undefined
             }
+            onDragging={order.onDragging}
             stepCounter={stepCounter}
             table={(columns) => (
               <ToolIndexTable

@@ -3,11 +3,7 @@
  * fields under each picture on its walls, and its table's columns.
  */
 
-import {
-  rectSortingStrategy,
-  type SortingStrategy,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
+import { rectSortingStrategy, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -35,6 +31,7 @@ import type { AppColumnDef } from "@/ui/lib/table";
 import { CollectionGridView } from "./CollectionGridView";
 import { CollectionMasonryView } from "./CollectionMasonryView";
 import { CollectionTimelineView } from "./CollectionTimelineView";
+import type { WallSorting } from "./MasonryWall";
 
 /** A card under each file's picture, and how tall it stands for a file: what
  *  the masonry wall, which places files without measuring them, reserves. */
@@ -154,15 +151,6 @@ export const useCollectionColumns = (
 /** The lists a collection may lay its files out as. */
 export type CollectionList = Extract<ListLayoutReadKind, "masonry" | "grid" | "timeline" | "table">;
 
-/** How the files of each list that has an order make room for one dragged.
- *  The masonry wall's stay put: each has its own shape, so none fits where
- *  another was. */
-const MAKING_ROOM: Record<Exclude<CollectionList, "timeline">, SortingStrategy> = {
-  grid: rectSortingStrategy,
-  table: verticalListSortingStrategy,
-  masonry: () => null,
-};
-
 /**
  * A collection's files drawn as one of its lists, as its layout says: the
  * walls with each file's card under its picture, or the table, which the
@@ -182,6 +170,7 @@ export const CollectionListView = ({
   selecting,
   isSelected,
   onMove,
+  onDragging,
   table,
   editing = false,
   stepCounter,
@@ -200,6 +189,8 @@ export const CollectionListView = ({
   isSelected?: (file: FileSummary) => boolean;
   /** A file was dropped on another: it goes right after it, or right before. */
   onMove?: (file: FileSummary, beside: FileSummary, after: boolean) => void;
+  /** A drag started, or ended. */
+  onDragging?: (dragging: boolean) => void;
   table: (columns: AppColumnDef<ToolIndexRow>[]) => ReactNode;
   editing?: boolean;
   /** How its counters are stepped, where its reader may change them. */
@@ -224,34 +215,33 @@ export const CollectionListView = ({
     return <CollectionTimelineView {...walls} buckets={buckets} onJump={onJump} />;
   }
   const ordered = { ...walls, groupByTags, movable: onMove !== undefined };
+  const sorting: WallSorting = {
+    ids: fileIds,
+    disabled: !onMove,
+    onMove: (from, to) => onMove?.(files[from], files[to], from < to),
+    onDragging,
+    overlay: (index) =>
+      kind === "table" ? (
+        <div className="truncate rounded-md border bg-card px-4 py-3 font-medium text-sm shadow-lg">
+          {files[index].name}
+        </div>
+      ) : (
+        <CollectionFileTile
+          file={files[index]}
+          fit={kind === "grid" ? "square" : "shape"}
+          onActivate={noop}
+          className="shadow-lg"
+        />
+      ),
+  };
+  // Its tiles make room by their shapes, which the wall itself works out.
+  if (kind === "masonry") return <CollectionMasonryView {...ordered} sorting={sorting} />;
   return (
     <SortableList
-      ids={fileIds}
-      disabled={!onMove}
-      strategy={MAKING_ROOM[kind]}
-      onMove={(from, to) => onMove?.(files[from], files[to], from < to)}
-      overlay={(index) =>
-        kind === "table" ? (
-          <div className="truncate rounded-md border bg-card px-4 py-3 font-medium text-sm shadow-lg">
-            {files[index].name}
-          </div>
-        ) : (
-          <CollectionFileTile
-            file={files[index]}
-            fit={kind === "grid" ? "square" : "shape"}
-            onActivate={noop}
-            className="shadow-lg"
-          />
-        )
-      }
+      {...sorting}
+      strategy={kind === "grid" ? rectSortingStrategy : verticalListSortingStrategy}
     >
-      {kind === "table" ? (
-        table(columns)
-      ) : kind === "masonry" ? (
-        <CollectionMasonryView {...ordered} />
-      ) : (
-        <CollectionGridView {...ordered} />
-      )}
+      {kind === "table" ? table(columns) : <CollectionGridView {...ordered} />}
     </SortableList>
   );
 };

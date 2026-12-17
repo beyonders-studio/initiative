@@ -76,7 +76,9 @@ export const CollectionGridView = ({
       for (let start = 0; start < items.length; start += columns) {
         const slice = items.slice(start, start + columns);
         out.push({
-          key: `${prefix}:${slice[0]?.id ?? start}`,
+          // By its place, not by what is in it: a file moved out of a row
+          // leaves the rest of it drawn.
+          key: `${prefix}:${start}`,
           estimate: tile + GAP,
           render: () => (
             <div

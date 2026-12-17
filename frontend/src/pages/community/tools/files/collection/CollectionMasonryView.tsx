@@ -9,7 +9,7 @@ import { fileRatio, groupByTag } from "@/lib/collections";
 import { useWidthClass } from "@/ui/lib/useWidthClass";
 
 import type { CollectionCard } from "./collectionLists";
-import { type MasonryEntry, MasonryWall } from "./MasonryWall";
+import { type MasonryEntry, MasonryWall, type WallSorting } from "./MasonryWall";
 import { WallFile } from "./WallFile";
 
 interface CollectionMasonryViewProps {
@@ -22,6 +22,8 @@ interface CollectionMasonryViewProps {
   isSelected?: (file: FileSummary) => boolean;
   /** Whether its files are dragged into order. */
   movable?: boolean;
+  /** The drag itself, for the one wall of files not grouped. */
+  sorting?: WallSorting;
 }
 
 /** The narrowest a column gets before the wall drops one. Narrower on a phone,
@@ -46,6 +48,7 @@ export const CollectionMasonryView = ({
   selecting = false,
   isSelected,
   movable = false,
+  sorting,
 }: CollectionMasonryViewProps) => {
   const { t } = useTranslation("files");
   const compact = useWidthClass() === "base";
@@ -57,7 +60,7 @@ export const CollectionMasonryView = ({
       aspectRatio: fileRatio(file),
       below: card?.height(file),
       render: () => (
-        <WallFile id={file.id} movable={movable} mark>
+        <WallFile id={file.id} movable={movable}>
           <CollectionFileTile
             file={file}
             onActivate={(options) => onActivate(file, options)}
@@ -77,7 +80,9 @@ export const CollectionMasonryView = ({
   );
 
   if (!groupByTags) {
-    return <MasonryWall entries={entriesOf(files)} minColumnWidth={minColumnWidth} />;
+    return (
+      <MasonryWall entries={entriesOf(files)} minColumnWidth={minColumnWidth} sorting={sorting} />
+    );
   }
 
   return (
