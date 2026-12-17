@@ -28,6 +28,7 @@ import {
   type BorderPreset,
   type BorderSide,
   borderAfterPreset,
+  type CellBorder,
   type CellStyle,
   cssColorToHex,
   hasLine,
@@ -204,6 +205,8 @@ export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge:
  *  where {@link styleFromCss} reads it whenever Lexical would. */
 const TEXT_CSS = ["font-weight", "font-style", "text-decoration"];
 
+const BARE: CellBorder = { top: NO_LINE, right: NO_LINE, bottom: NO_LINE, left: NO_LINE };
+
 /** A pasted `td` or `th`: Lexical's own conversion, with the cell's format
  *  read from its inline CSS and kept on the cell. */
 const importCell =
@@ -214,7 +217,11 @@ const importCell =
     return {
       priority: 1,
       conversion: (dom) => {
-        const style = styleFromCss(dom.style);
+        let style = styleFromCss(dom.style);
+        // Word writes a cell's lines on the cell, so one it leaves out is none.
+        if (dom.closest('table[class^="Mso"]')) {
+          style = { ...style, border: { ...BARE, ...style?.border } };
+        }
         const css = dom.style.cssText;
         for (const property of TEXT_CSS) dom.style.removeProperty(property);
         // A colour named rather than given is left to Lexical's own reading.

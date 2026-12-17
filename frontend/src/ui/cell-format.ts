@@ -321,9 +321,11 @@ const BORDER_WIDTH_KEYWORDS: Record<string, number> = { thin: 1, medium: 3, thic
 
 const borderFromCss = (css: CSSStyleDeclaration, side: BorderSide): BorderEdge | undefined => {
   const line = css.getPropertyValue(`border-${side}-style`);
-  if (!line || line === "none" || line === "hidden") return undefined;
+  if (!line) return undefined;
   const widthCss = css.getPropertyValue(`border-${side}-width`);
   const width = BORDER_WIDTH_KEYWORDS[widthCss] ?? cssPx(widthCss) ?? 1;
+  // Google Docs takes a line off by making it 0pt wide.
+  if (line === "none" || line === "hidden" || width === 0) return NO_LINE;
   const style: BorderLineStyle =
     line === "dashed" || line === "dotted" || line === "double"
       ? line

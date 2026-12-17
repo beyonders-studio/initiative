@@ -51,7 +51,7 @@ import {
   writeFormats,
   writeMerge,
 } from "@/lib/spreadsheet/workbookDoc";
-import { portableStyle, styleFromCss, styleToCss } from "@/ui/cell-format";
+import { portableStyle, sanitizeStyle, styleFromCss, styleToCss } from "@/ui/cell-format";
 import { useFileTheme } from "@/ui/theme";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
@@ -92,11 +92,14 @@ const cssText = (props: CSSProperties): string => {
   return element.style.cssText;
 };
 
-/** A cell format read back from inline CSS. */
+/** A cell format read back from inline CSS. A side with its line taken off
+ *  shows the sheet's grid, so it is left out. */
 const cssStyle = (css: string) => {
   const element = document.createElement("td");
   element.style.cssText = css;
-  return styleFromCss(element.style);
+  const style = styleFromCss(element.style);
+  const lines = Object.entries(style?.border ?? {}).filter(([, edge]) => edge.style !== "none");
+  return style && sanitizeStyle({ ...style, border: Object.fromEntries(lines) });
 };
 
 /** A block to write: the rectangle it covers, by ``"r:c"`` what its cells

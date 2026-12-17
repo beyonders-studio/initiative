@@ -195,6 +195,23 @@ describe("a table cell's format", () => {
     });
     expect(pasted.style.fontWeight).toBe("600");
   });
+
+  it("has no line on a side a cell pasted from Word leaves out", () => {
+    const table = document.createElement("table");
+    table.className = "MsoTableGrid";
+    const td = table.insertRow().insertCell();
+    td.style.borderTop = "1pt solid #000000";
+    update(makeEditor(), () => {
+      const cell = TableCellFormatExtension.html?.import?.td(td)?.conversion(td)?.node;
+      if (Array.isArray(cell) || !$isTableCellNode(cell)) throw new Error("no cell pasted");
+      expect($getCellStyle(cell).border).toEqual({
+        top: { style: "thin", color: "#000000" },
+        right: NO_LINE,
+        bottom: NO_LINE,
+        left: NO_LINE,
+      });
+    });
+  });
 });
 
 describe("drawing a border over cells", () => {
