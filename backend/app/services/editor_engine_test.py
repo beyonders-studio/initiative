@@ -194,6 +194,22 @@ async def test_an_applied_edit_reads_back_as_written():
     assert _without_defaults(rendered) == _without_defaults(edited)
 
 
+async def test_a_pages_setup_reads_back_as_written():
+    """The paper and margins sit on the document itself, not on a block."""
+    state = await editor_engine.bootstrap(DOCUMENT)
+    set_up = copy.deepcopy(DOCUMENT)
+    set_up["root"]["$"] = {
+        "pgSz": {"w": 15840, "h": 12240, "orient": "landscape"},
+        "pgMar": {"top": 720, "right": 720, "bottom": 720, "left": 720},
+    }
+
+    rendered = await editor_engine.render(
+        _merged(state, await editor_engine.apply(state, set_up))
+    )
+
+    assert _without_defaults(rendered) == _without_defaults(set_up)
+
+
 def _list(*words: str) -> dict:
     return {
         "type": "list",

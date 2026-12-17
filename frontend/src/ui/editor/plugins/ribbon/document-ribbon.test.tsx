@@ -142,6 +142,12 @@ describe("the document's tabs", () => {
         "b2",
       ])
     );
+
+    const fitted = () => body()?.querySelector("table")?.dataset.autofit;
+    expect(fitted()).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "AutoFit" }));
+    await choose(user, await screen.findByRole("menuitemradio", { name: /Fit to contents/ }));
+    await waitFor(() => expect(fitted()).toBe("contents"));
   });
 
   it("offers no table's tabs outside one", async () => {
