@@ -48,6 +48,8 @@ Cards in columns, one column per status. Drag a card to another column as the wo
 
 A column with a limit shows its open tasks against it in its header ("4 / 5"). Once it's full, nobody can add a task to it or move one in until one leaves, and what's already there stays. Limits are set in the [layout editor](layouts.md#cap-a-board-column).
 
+A card marked **From** and a project's name is [another project's task](projects-and-tasks.md#show-a-task-in-more-than-one-project) that is part of this one. Dragging it changes its status in its own project.
+
 What a card shows is up to the project's [layout](layouts.md). Take off what this project doesn't use and the cards get shorter and quicker to read.
 
 ![A board grouped by Parent task, with each parent and its subtasks in a band across the columns](../../images/releases/subtasks-board.webp)

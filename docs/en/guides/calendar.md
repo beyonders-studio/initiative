@@ -152,6 +152,8 @@ So the person who needs a day's warning and the person who needs five minutes ca
 
 The title reads **All calendars**, a count, or the one calendar's name, so you can tell at a glance when something's switched off. The choice is yours alone: hiding the soccer games doesn't hide them from the people playing soccer.
 
+An event that is [part of another calendar](mentions-and-links.md#show-something-in-more-than-one-place) shows while either one is ticked.
+
 The gear beside each calendar in that list opens its settings.
 
 ## Switch views and filter

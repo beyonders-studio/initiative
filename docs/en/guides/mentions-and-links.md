@@ -112,6 +112,20 @@ You get a sentence with both names in it, like **This task** *is blocked by* **O
 
 Some wordings change the other thing too, so they need edit access on both ends. When you can only read the other thing, the dialog says "Some links can only be made from something you can change, and you can only read that." and offers the wordings you can use.
 
+### Show something in more than one place
+
+A task lives in one project, an event in one calendar and a page in one wiki. Link it to another one with **is part of** and it shows there as well:
+
+| Link | To another | And it shows |
+|---|---|---|
+| A task | Project | In that project's table, board, Gantt and calendar ([how that works](projects-and-tasks.md#show-a-task-in-more-than-one-project)) |
+| An event | Calendar | Whenever either calendar is switched on |
+| A wiki page | Wiki | In that wiki's page list, and it opens in its own wiki |
+
+An item in a tool from a plug-in works the same way: make it part of another page and it's listed there, after that page's own.
+
+Nothing is copied, so a change in one place is a change in all of them. Who can open it doesn't change either: somebody who can't see the task still can't, on any board. To take it off a list again, [remove the link](#remove-a-link).
+
 ### Upload a file and link it in one go
 
 The PDF from the venue, or a photo of the whiteboard, may not be in Initiative yet. You need to be able to make files in the initiative.

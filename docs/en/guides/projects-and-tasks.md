@@ -235,6 +235,22 @@ The one thing that catches people out: every project has its own statuses, so a 
 - Moving it into another initiative drops the old initiative's metadata from it, and anyone assigned who can't open the new project comes off it.
 - If the new project's page for this type requires something the task doesn't have, a small box asks for just those fields before the move goes through.
 
+## Show a task in more than one project
+
+The bounce house is on the party's list, and the treasurer would like it on the budget's list too, where they can keep an eye on it. Leave the task in one project and make it part of the other, and it shows in both. You need to be able to edit the task and open the other project.
+
+1. Open the task and find its **Connections**.
+2. Select **Add link**.
+3. Search for the other project and pick it.
+4. Under **How the two relate**, choose **is part of**.
+5. Select **Add link**.
+
+It's one task and not a copy, so finishing it in one place finishes it in both. The other project's table, board, Gantt and calendar all show it, marked **From** and the name of its own project. Anyone who can't open its own project doesn't see it there.
+
+On a board it sits in the column with the same name as its status, or else in the first column of the same stage. Drag it to another column and its status changes in its own project. If that project has no status to match, Initiative tells you and the task stays where it was.
+
+To take it off the other project, [remove the link](mentions-and-links.md#remove-a-link). The task itself doesn't go anywhere.
+
 ## Duplicate a task
 
 1. Open the task.
