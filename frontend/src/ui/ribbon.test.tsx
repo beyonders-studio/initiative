@@ -102,7 +102,7 @@ describe("RibbonField", () => {
     await user.type(box, "0,75{Enter}");
     expect(onChange).toHaveBeenLastCalledWith(0.75);
 
-    await user.click(screen.getByRole("button", { name: /Increase/i }));
+    await user.click(screen.getByRole("button", { name: "Left indent: more" }));
     expect(onChange).toHaveBeenLastCalledWith(0.5);
 
     await user.clear(box);

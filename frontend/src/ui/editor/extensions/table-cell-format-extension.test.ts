@@ -228,18 +228,10 @@ describe("drawing a border over cells", () => {
       expect($getCellStyle(grid[1][1]).border).toEqual({ right: edge, bottom: edge });
       expect($getCellStyle(grid[2][2]).border).toBeUndefined();
 
-      // One side goes the way the first cell says, for every cell.
+      // One side is the block's own, taken off where it has its line.
       $borderCells([grid[1][0], grid[1][1]], "left", edge);
-      expect($getCellStyle(grid[1][0]).border).toEqual({
-        left: NO_LINE,
-        right: NO_LINE,
-        bottom: edge,
-      });
-      expect($getCellStyle(grid[1][1]).border).toEqual({
-        left: NO_LINE,
-        right: edge,
-        bottom: edge,
-      });
+      expect($getCellStyle(grid[1][0]).border).toEqual({ left: NO_LINE, bottom: edge });
+      expect($getCellStyle(grid[1][1]).border).toEqual({ right: edge, bottom: edge });
     });
   });
 
