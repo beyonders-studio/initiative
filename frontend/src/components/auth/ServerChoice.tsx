@@ -3,10 +3,12 @@ import { Check, ChevronDown } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
+import { LocalNetworkDialog } from "@/components/auth/LocalNetworkDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsDemoServer } from "@/hooks/useDemoCopy";
 import { normalizeServerUrl, useServer } from "@/hooks/useServer";
 import { CLOUD_SERVER_URL, isCloudOrigin } from "@/lib/cloud";
+import { localNetworkBlocked } from "@/lib/localNetwork";
 import { getSelfHostedAddress, setSelfHostedAddress } from "@/lib/serverStorage";
 import { clearStart } from "@/lib/startFlow";
 import AppEnvironment from "@/plugins/appEnvironment";
@@ -239,6 +241,7 @@ const ServerAddressForm = ({
   );
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [localNetworkRefused, setLocalNetworkRefused] = useState(false);
 
   const trimmed = address.trim();
   const isCurrent =
@@ -264,8 +267,10 @@ const ServerAddressForm = ({
     onBusyChange?.(true);
     setError(null);
     try {
+      const blocked = await localNetworkBlocked(normalizeServerUrl(trimmed), true);
       const result = await testServerConnection(trimmed);
       if (!result.valid) {
+        setLocalNetworkRefused(blocked);
         setError(await failure(result.error ?? t("server.connectError")));
         return;
       }
@@ -299,6 +304,10 @@ const ServerAddressForm = ({
         </Button>
       </div>
       {error ? <p className="text-destructive text-sm">{error}</p> : null}
+      <LocalNetworkDialog
+        open={localNetworkRefused}
+        onClose={() => setLocalNetworkRefused(false)}
+      />
     </form>
   );
 };
