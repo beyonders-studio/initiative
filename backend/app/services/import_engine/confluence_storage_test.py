@@ -106,6 +106,21 @@ def test_text_paragraphs_and_headings_come_across_as_written():
     assert (first["$"], first["format"]) == ({"indentLeft": 8}, "right")
     assert "$" not in second
 
+    # What breaks after itself comes before the break, and a link that holds
+    # one goes on after it.
+    out = blocks(
+        '<p><span style="break-after: page">a</span><a href="https://example.com">b'
+        '<br style="break-after: page"/>c</a></p>'
+    )
+    assert [texts(b) if "children" in b else b["type"] for b in out] == [
+        "a",
+        "pagebreak",
+        "b",
+        "pagebreak",
+        "c",
+    ]
+    assert [b["children"][0]["type"] for b in out[2::2]] == ["link", "link"]
+
 
 def test_inline_extras_are_their_text():
     (p,) = blocks(

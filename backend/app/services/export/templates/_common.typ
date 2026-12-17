@@ -348,17 +348,19 @@
   } else {
     list(marker: [•], spacing: item_spacing, ..items.map(item_body))
   }
-  // Items indented alike, one after another, are drawn as one list.
+  // Items indented alike, one after another, are drawn as one list, in a pad
+  // only where they are indented: a list in one can't part around a picture.
   let first = 0
   while first < items.len() {
     let left = left_of(items.at(first))
     let next = first + 1
     while next < items.len() and left_of(items.at(next)) == left { next += 1 }
+    let drawn = draw(items.slice(first, next), first + 1)
     block(
       above: item_spacing,
       below: if next < items.len() { item_spacing } else { auto },
       width: width,
-      pad(left: left + shift, draw(items.slice(first, next), first + 1)),
+      if left + shift == 0pt { drawn } else { pad(left: left + shift, drawn) },
     )
     first = next
   }

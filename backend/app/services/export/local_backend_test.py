@@ -1021,6 +1021,29 @@ async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
     assert "BESIDE" in second.extract_text()
 
 
+async def test_file_pdf_carries_a_list_on_under_the_picture_beside_it():
+    import io
+
+    from pypdf import PdfReader
+
+    request = _wrapping(0)
+    data = request.batch[0].data
+    picture = next(b for b in data["blocks"] if b.get("wrap", {}).get("mode") == "left")
+    items = [{"runs": [{"text": f"Item {n}"}]} for n in range(30)]
+    data["blocks"] = [{**picture, "count": 1}, {"type": "list", "items": items}]
+    artifacts = await LocalRenderBackend().render(request)
+    (page,) = PdfReader(io.BytesIO(artifacts[0].content)).pages
+    lefts = []
+
+    def visit(text, cm, tm, _font, _size):
+        if "Item" in text:
+            lefts.append(tm[4] * cm[0] + cm[4])
+
+    page.extract_text(visitor_text=visit)
+    assert len(lefts) == 30
+    assert lefts[0] > lefts[-1]
+
+
 async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_path):
     """A photo kept with an upright copy goes into a Word file as that copy:
     Word lays a picture out by its pixels and never turns it as its camera

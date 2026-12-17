@@ -603,14 +603,8 @@ class _Walker:
     def lines(self, element: _Element, block: dict, *, fmt: int) -> list[dict]:
         """A paragraph or a heading, as ``block`` holding its words: one on
         each side of a page break in it, and after the one it starts with."""
-        parts: list[list[_Element | str]] = [[]]
-        for child in element.children:
-            if isinstance(child, _Element) and _css(child).get("break-after") == "page":
-                parts.append([])
-            else:
-                parts[-1].append(child)
         out: list[dict] = []
-        for index, part in enumerate(parts):
+        for index, part in enumerate(_parted(element.children)):
             if index or _css(element).get("break-before") == "page":
                 out.append({"type": "pagebreak", "version": 1})
             if line := _tidy_inline(self.inline(part, fmt=fmt)):
@@ -1325,6 +1319,27 @@ def _css(element: _Element) -> dict[str, str]:
         for name, _, value in declarations
         if value.strip()
     }
+
+
+def _parted(nodes: list[_Element | str]) -> list[list[_Element | str]]:
+    """``nodes`` on each side of each page break among them. One inside an
+    element, such as a link, leaves the element around both sides."""
+    parts: list[list[_Element | str]] = [[]]
+    for node in nodes:
+        if isinstance(node, str):
+            parts[-1].append(node)
+            continue
+        breaks = _css(node).get("break-after") == "page"
+        inner = _parted(node.children)
+        if len(inner) > 1:
+            sides = [_Element(node.tag, node.attrs, side) for side in inner]
+            parts[-1].append(sides[0])
+            parts.extend([side] for side in sides[1:])
+        elif node.children or not breaks:
+            parts[-1].append(node)
+        if breaks:
+            parts.append([])
+    return parts
 
 
 def _placed(element: _Element) -> dict[str, Any]:
