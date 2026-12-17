@@ -57,6 +57,8 @@ A big batch shows its progress as it goes, and names any file that couldn't go u
 2. Tick the files.
 3. Select **Remove from collection**.
 
+Looking at the file itself? Point at the collection's name under the file's title and select the **✕**. On a touch screen it's always there. If the file holds values of the collection's properties, like a caption, you're asked first, because taking it out deletes them.
+
 The files stay in Files. Take the last one out and the collection goes to the trash by itself. Restore one of those files from the trash and the collection comes back with it.
 
 ## Look through a collection
