@@ -31,11 +31,12 @@ test("suggestions", async ({ page }) => {
 
   // From the document as it stands: whatever an earlier run suggested goes.
   const mode = (name: string) => page.getByRole("button", { name: `Mode: ${name}` });
-  await mode("Editing").click();
+  const switcher = page.getByRole("button", { name: /^Mode: / });
+  await switcher.click();
   const rejectAll = page.getByRole("menuitem", { name: "Reject all" });
   if (await rejectAll.isVisible()) {
     await rejectAll.click();
-    await mode("Editing").click();
+    await switcher.click();
   }
   await page.getByRole("menuitemradio", { name: /^Suggesting/ }).click();
   await expect(mode("Suggesting")).toBeVisible();
@@ -63,4 +64,11 @@ test("suggestions", async ({ page }) => {
     "suggestions",
     text.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' rounded-lg ')][1]")
   );
+
+  // Back to Editing, for the next run and the other shots.
+  await switcher.click();
+  await page.getByRole("menuitem", { name: "Reject all" }).click();
+  await switcher.click();
+  await page.getByRole("menuitemradio", { name: /^Editing/ }).click();
+  await expect(mode("Editing")).toBeVisible();
 });

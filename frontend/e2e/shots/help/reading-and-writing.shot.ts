@@ -12,13 +12,16 @@ async function openGazetteer(page: Page) {
   await expect(page.getByText("Where to start")).toBeVisible({ timeout: 30_000 });
 }
 
-/** The page's own switch, at the top: it remembers how it was last left. */
+/** The page's own switch, which remembers how it was last left: a button over
+ *  a page being read, a menu over one being written. */
 async function setMode(page: Page, mode: "Viewing" | "Editing") {
-  const other = mode === "Viewing" ? "Editing" : "Viewing";
-  const wanted = page.getByRole("button", { name: `Mode: ${mode}` }).first();
-  const flip = page.getByRole("button", { name: `Mode: ${other}` }).first();
-  await expect(wanted.or(flip).first()).toBeVisible();
-  if (await flip.isVisible()) await flip.click();
+  const reading = page.getByRole("button", { name: "Mode: Viewing" });
+  const writing = page.getByRole("button", { name: "Mode: Editing" });
+  const [wanted, other] = mode === "Viewing" ? [reading, writing] : [writing, reading];
+  await expect(wanted.or(other)).toBeVisible();
+  if (!(await other.isVisible())) return;
+  await other.click();
+  if (mode === "Viewing") await page.getByRole("menuitemradio", { name: /^Viewing/ }).click();
   await expect(wanted).toBeVisible();
 }
 

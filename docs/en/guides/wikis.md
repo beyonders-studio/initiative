@@ -53,7 +53,7 @@ The wiki opens on its home page. If nobody has chosen one, it opens on the first
 3. Type the title where it says "What this page is about".
 4. Write the page.
 
-The page is written in the same editor as a text document, with the same toolbar, so [Writing & formatting](editor.md) covers everything you can put on it. Several people can write on the same page at once, each with their own cursor, and it saves as you go.
+The page is written in the same editor as a text document, with the same tabs, so [Writing & formatting](editor.md) covers everything you can put on it. Several people can write on the same page at once, each with their own cursor, and it saves as you go.
 
 A new page lands at the end of the list. To file it under another page, [drag it](#file-a-page-under-another-page).
 
@@ -61,10 +61,10 @@ A new page lands at the end of the list. To file it under another page, [drag it
 
 Writing in a wiki needs edit access to it.
 
-1. Open the page. The button above it says which mode you're in.
-2. If it says **Viewing**, select it, and it changes to **Editing**.
+1. Open the page.
+2. Select **Viewing** above it. The page opens for editing.
 3. Make your changes.
-4. Select **Editing** to go back to **Viewing**, which reads the page with typing off.
+4. Select **Editing** in the top row, then **Viewing**, to go back to reading.
 
 On a computer you can also hover the page in the list, open **Page actions** and choose **Edit this page**.
 
@@ -73,7 +73,7 @@ On a computer you can also hover the page in the list, open **Page actions** and
 Your edits can wait for somebody else's say-so instead of landing straight away.
 
 1. Open the page in [**Editing**](#edit-a-page).
-2. Select **Editing** at the start of the toolbar, then **Suggesting**.
+2. Select **Editing** in the top row, then **Suggesting**.
 3. Edit.
 
 Each change waits, in your color, for someone who can edit the wiki to accept or reject it. Readers of the wiki, and anyone reading the page rather than editing it, see it without suggestions. [Suggest changes instead of making them](editor.md#suggest-changes-instead-of-making-them) has the rest.
@@ -123,7 +123,7 @@ A copy called "(Copy)" appears beside it, with its tags, links and metadata. The
 Every save of a page is kept, so when somebody rewrites "The register that hates everyone" into something polite, the original is still there. Anyone who can edit the wiki can look back through a page's history.
 
 1. Open the page.
-2. Select **More actions** (the three dots above the page), then **Version history**.
+2. Select **More actions** (the three dots above the page), then **Version history** › **See all versions**. While you're editing, it's under **File**.
 3. Pick a version.
 
 The page shows that version, read-only, and **Show changes** marks the words added and taken out since the version before it, each in the color of whoever made it. To compare with an older version, pick it under **Since**. Where [AI features](../account/ai-features.md#summarize-what-changed-between-two-versions) are on, **Summarize changes** beside it sums up what changed. Pick the version again, or close the list, to get back to the page as it is. A draft's history counts too, from its first save, and publishing it shows up as a change of its own.
