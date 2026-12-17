@@ -6,8 +6,6 @@ icon: lucide/lock
 
 Many communities can share one Initiative server, and each community's content is out of reach of the others. Inside a community, an initiative's content is out of reach of members who aren't in it. PostgreSQL enforces both on every request, with a schema for each community and row-level security inside it, so the boundaries hold in the database as well as in the application.
 
-This page is for whoever has to check that: an IT team, an evaluator, somebody running a server. [Security & privacy](index.md) has the short version.
-
 ## Each community has its own schema
 
 Every community's content lives in its own PostgreSQL schema. That holds its initiatives and everything in them: projects, tasks, documents, calendars, counters, posts, tags, comments and the rest of every tool's content. The schema is created with the community and dropped when the community is erased for good.
@@ -92,9 +90,3 @@ The encrypted fields:
 - the credentials an import uses
 - notes on held content, and the text of moderation removals
 - community storage keys
-
-## Related
-
-- [Security & privacy](index.md): the short version.
-- [Data & compliance](data-and-compliance.md): what's kept, what leaves the server, and your rights over it.
-- [Sharing & access](../sharing/index.md): how you set the initiative and item layers yourself.

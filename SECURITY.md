@@ -47,6 +47,6 @@ The database decides who can see what, on every request, and the application ask
 - **Four database logins**, each holding only what its job needs. The one that serves requests is always held to row-level security.
 - **No superuser.** The server refuses to start if its provisioning login is a superuser or can bypass row-level security.
 
-[How your data is kept separate](https://beyonders-studio.github.io/initiative/en/security/how-your-data-is-kept-separate/) has the detail, with sign-in, sessions and encryption. [Answers for an IT review](https://beyonders-studio.github.io/initiative/en/security/it-review/) covers Initiative Cloud.
+[How your data is kept separate](https://beyonders-studio.github.io/initiative/en/security/how-your-data-is-kept-separate/) has the detail, with sign-in, sessions and encryption.
 
 When you contribute, treat any path that lets somebody reach data outside their access as a security problem, not an ordinary bug.

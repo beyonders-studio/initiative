@@ -103,7 +103,6 @@ nav = [
     "en/security/private-messages.md",
     "en/security/data-and-compliance.md",
     "en/security/initiative-cloud.md",
-    "en/security/it-review.md",
     "en/security/reporting-a-problem.md",
   ] },
   { "Account & settings" = [

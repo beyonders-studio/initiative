@@ -278,7 +278,7 @@ On a server you run yourself, HIPAA depends on how that server is hosted and loo
 
 ### My IT department wants to check it first
 
-Send them [Answers for an IT review](security/it-review.md). It has where Initiative Cloud runs, who can see what, how it's tested, and the documents they'll ask you for.
+Send them [Initiative Cloud](security/initiative-cloud.md) for where it runs and the documents they'll ask for, and [Security & privacy](security/index.md) for the rest.
 
 ### Can I get my data out?
 
