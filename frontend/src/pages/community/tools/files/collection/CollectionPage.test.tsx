@@ -229,14 +229,16 @@ describe("a collection's page", () => {
     expect(shown()).toEqual(["Footer", "Logo", "Hero"]);
     answer();
     await waitFor(() => expect(moved[1]).toEqual({ file: "4", after_file_id: 6 }));
-    answer();
     expect(sorts[0]).toBe("position");
 
-    // Sorted by a column, there is no order to drag a file into.
+    // Sorted by a column, there is no order to drag a file into, and a move
+    // still being saved changes nothing in it.
     await user.click(screen.getByRole("button", { name: "Name" }));
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Reorder" })).not.toBeInTheDocument()
     );
+    await waitFor(() => expect(shown()).toEqual(["Hero", "Footer", "Logo"]));
+    answer();
   });
 
   it("draws its table's columns as its layout names them, its own fields among them", async () => {

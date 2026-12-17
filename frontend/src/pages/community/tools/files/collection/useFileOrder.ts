@@ -1,3 +1,4 @@
+import { hashKey } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import {
@@ -23,18 +24,21 @@ export const useFileOrder = <T extends { id: number }>(
 ) => {
   const save = useMoveCollectionFile(collectionId, params);
   const [dragging, setDragging] = useState(false);
-  const [dropped, setDropped] = useState<FileMove | null>(null);
+  // Only in the list it was dropped in: another sort or filter has its own order.
+  const list = hashKey([collectionId, params]);
+  const [held, setHeld] = useState<{ move: FileMove; list: string } | null>(null);
+  const dropped = held?.list === list ? held.move : null;
   const shown = useMoveTransition(files, places, !dragging && dropped === null);
   return {
     files: useMemo(() => (dropped ? withMove(shown, dropped) : shown), [shown, dropped]),
     onDragging: setDragging,
     move: (move: FileMove) => {
-      setDropped(move);
+      setHeld({ move, list });
       // A failed move is reported where it is written, and the list goes back.
       save
         .mutateAsync(move)
         .catch(() => undefined)
-        .finally(() => setDropped((current) => (current === move ? null : current)));
+        .finally(() => setHeld((current) => (current?.move === move ? null : current)));
     },
   };
 };
