@@ -530,6 +530,66 @@ describe("RelationsSection", () => {
     expect(verb).not.toHaveTextContent("is blocked by");
   });
 
+  it("says which end of a task waits for which end of another", async () => {
+    const user = userEvent.setup();
+    const sent = vi.fn();
+    server.use(
+      communityHttp.get("/search/recent", () =>
+        HttpResponse.json({
+          items: [
+            buildSearchSuggestion({
+              entity_type: SearchEntityType.task,
+              entity_id: 11,
+              title: "Harvest",
+              initiative_id: 3,
+            }),
+          ],
+        })
+      ),
+      communityHttp.post("/relationships", async ({ request }) => {
+        sent(await request.json());
+        return HttpResponse.json(row("starts_after_start", "outbound", "Harvest"));
+      })
+    );
+    renderSection([
+      row("finishes_after_start", "outbound", "Press"),
+      row("finishes_after_start", "inbound", "Bottle"),
+    ]);
+    // Under the heading every dependency has, with how it waits for this task
+    // or this task for it.
+    expect(
+      within(await sectionNamed("Blocked by")).getByText("Starts before this finishes")
+    ).toBeInTheDocument();
+    expect(
+      within(await sectionNamed("Blocking")).getByText("Finishes after this starts")
+    ).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Add link" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: "Thing" }));
+    await user.click(await screen.findByText("Harvest"));
+    const verb = within(dialog).getByRole("combobox", { name: "How the two relate" });
+    const farEnd = () => within(dialog).getByRole("combobox", { name: "Which end of Harvest" });
+
+    await user.click(verb);
+    await user.click(await screen.findByRole("option", { name: "starts before" }));
+    expect(farEnd()).toHaveTextContent("starts");
+    await user.click(verb);
+    await user.click(await screen.findByRole("option", { name: "starts after" }));
+    expect(farEnd()).toHaveTextContent("finishes");
+    await user.click(farEnd());
+    await user.click(await screen.findByRole("option", { name: "starts" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add link" }));
+
+    await waitFor(() =>
+      expect(sent).toHaveBeenCalledWith({
+        source: { type: "task", id: 1 },
+        relationship_type: "starts_after_start",
+        target: { type: "task", id: 11 },
+      })
+    );
+  });
+
   it("draws a linked person by their name, and opens their profile", async () => {
     // A person is reached by their own profile, outside the community, rather
     // than by a page in it.

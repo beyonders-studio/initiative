@@ -919,3 +919,18 @@ API key.
 - POST /api/v1/plugin-connections/choose the endpoint scheme security `ApiKeyAuth` was removed from the API
 - POST /api/v1/plugin-connections/finish the endpoint scheme security `ApiKeyAuth` was removed from the API
 - POST /api/v1/push/register the endpoint scheme security `ApiKeyAuth` was removed from the API
+
+### A dependency names its ends
+
+A link that waits can say which end of each thing it joins, as four types
+beside `depends_on`. A client that knows only `depends_on` sees types it can
+leave out.
+
+- GET /api/v1/c/{community_id}/relationships/neighbourhood added the new `finishes_after_finish` enum value to the `edges/items/relationship_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/relationships/neighbourhood added the new `finishes_after_start` enum value to the `edges/items/relationship_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/relationships/neighbourhood added the new `starts_after_finish` enum value to the `edges/items/relationship_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/relationships/neighbourhood added the new `starts_after_start` enum value to the `edges/items/relationship_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/relationships/tasks added the new `finishes_after_finish` enum value to the `edges/items/relationship_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/relationships/tasks added the new `finishes_after_start` enum value to the `edges/items/relationship_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/relationships/tasks added the new `starts_after_finish` enum value to the `edges/items/relationship_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/relationships/tasks added the new `starts_after_start` enum value to the `edges/items/relationship_type` response property for the response status `200`

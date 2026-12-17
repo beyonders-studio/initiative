@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   type RelatedEnd,
+  type RelationshipRead,
   SearchEntityType,
   type SmartChipState,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -37,6 +38,10 @@ interface EntityCardProps {
    * link together rather than under a heading per kind of link.
    */
   badge?: string;
+  /** The link it is at the end of: one that waits another way than the usual,
+   *  to start once the other finishes, says how, "this" being what the link
+   *  is read from. */
+  link?: Pick<RelationshipRead, "relationship_type" | "direction">;
   /** When the link was made, if the surface shows it. */
   linkedAt?: string | null;
   /**
@@ -85,6 +90,7 @@ export const EntityCard = ({
   end,
   variant = "card",
   badge,
+  link,
   linkedAt,
   state,
   isOpen,
@@ -200,6 +206,11 @@ export const EntityCard = ({
   const kindCaption = linkedAt
     ? t("card.kindLinked", { kind: kindLabel, date: linked })
     : kindLabel;
+  const waits = link
+    ? t(`waits.${link.direction}.${link.relationship_type}` as "waits.inbound.starts_after_start", {
+        defaultValue: "",
+      })
+    : "";
   // Where it lives, ahead of what it is: six tasks called "Do a thing" are all
   // tasks, and the project is the only thing that tells them apart.
   const where = end.tool_title?.trim();
@@ -209,21 +220,27 @@ export const EntityCard = ({
   // where it lives, and its state. What sort of thing it is and when it was
   // linked are under the pointer rather than a second line.
   const body = compact ? (
-    <div className="flex min-w-0 items-center gap-2 px-2 py-1">
-      <div className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-sm">
-        {mark}
+    <div className="px-2 py-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-sm">
+          {mark}
+        </div>
+        <span
+          className={cn(
+            "max-w-[75%] shrink-0 truncate text-sm",
+            settled && "text-muted-foreground"
+          )}
+        >
+          {title}
+        </span>
+        {/* Gives way before the title does: the name is the thing being read. */}
+        {where ? (
+          <span className="min-w-0 truncate text-muted-foreground text-xs">{where}</span>
+        ) : null}
+        <span className="flex-1" />
+        {stateChip}
       </div>
-      <span
-        className={cn("max-w-[75%] shrink-0 truncate text-sm", settled && "text-muted-foreground")}
-      >
-        {title}
-      </span>
-      {/* Gives way before the title does: the name is the thing being read. */}
-      {where ? (
-        <span className="min-w-0 truncate text-muted-foreground text-xs">{where}</span>
-      ) : null}
-      <span className="flex-1" />
-      {stateChip}
+      {waits ? <p className="pl-7 text-muted-foreground text-xs">{waits}</p> : null}
     </div>
   ) : (
     <>
@@ -258,6 +275,7 @@ export const EntityCard = ({
         {/* Two lines: where a thing lives is often longer than the box, and
             cutting it at one can leave the project name a stub. */}
         <p className="line-clamp-2 text-muted-foreground text-xs">{caption}</p>
+        {waits ? <p className="text-muted-foreground text-xs">{waits}</p> : null}
         {stateChip ? <div className="pt-1">{stateChip}</div> : null}
       </div>
     </>

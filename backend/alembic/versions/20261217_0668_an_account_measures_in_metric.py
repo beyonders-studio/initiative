@@ -3,8 +3,8 @@
 ``users.metric_units``: centimeters and A4 paper rather than inches and US
 Letter, off for every account, written by its holder through ``PATCH /me``.
 
-Revision ID: 20261217_0667
-Revises: 20261217_0666
+Revision ID: 20261217_0668
+Revises: 20261217_0667
 Create Date: 2026-12-17
 """
 
@@ -13,8 +13,8 @@ from alembic import op
 
 from app.core.config import settings
 
-revision = "20261217_0667"
-down_revision = "20261217_0666"
+revision = "20261217_0668"
+down_revision = "20261217_0667"
 branch_labels = None
 depends_on = None
 

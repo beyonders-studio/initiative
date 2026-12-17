@@ -21,7 +21,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS
-from app.db.blocking import OPEN_WHEN, blocking_kinds, open_expr
+from app.db.blocking import OPEN_FOR, OPEN_WHEN, UNSTARTED_WHEN, open_expr
 from app.db.plugin_tools import DECLARED
 from app.db.reference_targets import resolve_many
 from app.models.platform.guild import CommunityRole
@@ -50,11 +50,12 @@ def test_every_rule_names_columns_that_exist_and_an_edge_may_reach_it():
     tables = {
         key.split(".")[-1]: table for key, table in SQLModel.metadata.tables.items()
     }
-    for table_name in OPEN_WHEN:
-        assert table_name in tables, f"{table_name} is not a table"
-        assert open_expr(tables[table_name]) is not None
-    for kind, _table, _expr in blocking_kinds(BUILTIN_TOOLS):
-        assert kind in BUILTIN_TOOLS.endpoint_codes, kind
+    for rules, start in ((OPEN_WHEN, False), (OPEN_FOR, False), (UNSTARTED_WHEN, True)):
+        for table_name in rules:
+            assert table_name in tables, f"{table_name} is not a table"
+            assert open_expr(tables[table_name], start=start) is not None
+            kind = BUILTIN_TOOLS.table_kinds[table_name]
+            assert kind in BUILTIN_TOOLS.endpoint_codes, kind
     assert "files" not in OPEN_WHEN
     assert open_expr(tables["files"]).compile().string == "NULL"
 
@@ -120,9 +121,18 @@ def test_a_declared_open_while_reads_as_its_condition():
 async def _is_open(
     session: AsyncSession, kind: SearchEntityType, entity_id: int, user_id: int
 ):
-    """What the resolver reports, which is what ``RelatedEnd.is_open`` carries."""
-    found = await resolve_many(session, kind, [entity_id], user_id=user_id)
-    return found[entity_id].is_open
+    """What the resolver reports, which is what ``RelatedEnd.is_open`` carries:
+    for what waits on it to finish, and for what waits on it to start."""
+    return tuple(
+        [
+            (
+                await resolve_many(
+                    session, kind, [entity_id], user_id=user_id, start=start
+                )
+            )[entity_id].is_open
+            for start in (False, True)
+        ]
+    )
 
 
 async def test_what_each_built_in_kind_says_about_being_in_the_way(
@@ -135,17 +145,25 @@ async def test_what_each_built_in_kind_says_about_being_in_the_way(
     forever. A project is open until every task in it is done; an empty one
     has not finished ("all of them are done" is vacuously true of no tasks),
     and an archived task neither holds it open nor closes it. Nothing on a
-    file says when it stops holding something up."""
+    file says when it stops holding something up.
+
+    What waits on one to start is held up for less long: until the task is in
+    progress, the event begins, or any task of the project's has started."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     todo = await create_task(
         session, a.project, status_category=TaskStatusCategory.todo
     )
+    review = await create_task(
+        session, a.project, status_category=TaskStatusCategory.in_progress
+    )
     finished = await create_project(session, a.initiative, a.user)
     done = await create_task(session, finished, status_category=TaskStatusCategory.done)
     await create_task(session, finished, status_category=TaskStatusCategory.done)
     empty = await create_project(session, a.initiative, a.user)
+    planned = await create_project(session, a.initiative, a.user)
+    await create_task(session, planned, status_category=TaskStatusCategory.backlog)
     shelving = await create_project(session, a.initiative, a.user)
     shelved_done = await create_task(
         session, shelving, status_category=TaskStatusCategory.done
@@ -161,6 +179,13 @@ async def test_what_each_built_in_kind_says_about_being_in_the_way(
         a.user,
         start_at=now + timedelta(hours=1),
         end_at=now + timedelta(hours=2),
+    )
+    under_way = await create_calendar_event(
+        session,
+        calendar,
+        a.user,
+        start_at=now - timedelta(hours=1),
+        end_at=now + timedelta(hours=1),
     )
     past = await create_calendar_event(
         session,
@@ -187,19 +212,22 @@ async def test_what_each_built_in_kind_says_about_being_in_the_way(
 
     wrong = []
     for kind, entity_id, is_open in [
-        (SearchEntityType.task, todo.id, True),
-        (SearchEntityType.task, done.id, False),
-        (SearchEntityType.calendar_event, upcoming.id, True),
-        (SearchEntityType.calendar_event, past.id, False),
-        (SearchEntityType.calendar_event, recurring.id, None),
-        (SearchEntityType.project, a.project.id, True),
-        (SearchEntityType.project, finished.id, False),
-        (SearchEntityType.project, empty.id, True),
-        (SearchEntityType.project, shelving.id, False),
-        (SearchEntityType.file, doc.id, None),
+        (SearchEntityType.task, todo.id, (True, True)),
+        (SearchEntityType.task, review.id, (True, False)),
+        (SearchEntityType.task, done.id, (False, False)),
+        (SearchEntityType.calendar_event, upcoming.id, (True, True)),
+        (SearchEntityType.calendar_event, under_way.id, (True, False)),
+        (SearchEntityType.calendar_event, past.id, (False, False)),
+        (SearchEntityType.calendar_event, recurring.id, (None, None)),
+        (SearchEntityType.project, a.project.id, (True, False)),
+        (SearchEntityType.project, finished.id, (False, False)),
+        (SearchEntityType.project, empty.id, (True, True)),
+        (SearchEntityType.project, planned.id, (True, True)),
+        (SearchEntityType.project, shelving.id, (False, False)),
+        (SearchEntityType.file, doc.id, (None, None)),
     ]:
         got = await _is_open(session, kind, entity_id, a.user.id)
-        if got is not is_open:
+        if got != is_open:
             wrong.append((kind, entity_id, got))
     assert not wrong, wrong
 
@@ -217,9 +245,8 @@ async def test_a_tool_plugins_item_blocks_while_its_declaration_holds(
         session, seat.guild.id, seat.initiative.id, count=3, max=5
     )
     (tool,) = tools.installed
-    ((item_kind, item, _rule),) = [
-        arm for arm in blocking_kinds(tools) if arm[1].name == tool.items[0].name
-    ]
+    item = tool.items[0]
+    item_kind = tools.table_kinds[item.name]
     task = await create_task(session, seat.project)
     response = await client.post(
         seat.g("/relationships"),

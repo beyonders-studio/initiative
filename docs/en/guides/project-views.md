@@ -68,7 +68,7 @@ It's the view for seeing what has to finish before what, and for noticing the Th
 ### Move tasks on the Gantt
 
 - **Drag a bar** to move the task, or drag one end to change just that date.
-- Move a task later and Initiative offers to move the tasks waiting on it by the same number of days: **Move as well** or **Just this one**. That way a late delivery doesn't leave six tasks starting before it arrives.
+- Move a task later, or just its start or its end, and Initiative offers to move the tasks waiting on that by the same number of days: **Move as well** or **Just this one**. That way a late delivery doesn't leave six tasks starting before it arrives.
 - **Drag across an empty row** to give an undated task its dates.
 - **Use the keyboard** instead: up and down move between tasks, right and left open and fold a task's parts, and ++enter++ opens one. ++alt++ with left or right moves a task a day, and adding ++shift++ moves only its due date.
 
@@ -76,8 +76,8 @@ You need edit access to the project to move anything.
 
 ### Link tasks on the Gantt
 
-- **Arrows** run from a task to the ones [blocked by](projects-and-tasks.md#say-what-a-task-is-waiting-on) it. An arrow turns red when a task starts before the thing it's waiting on is done, which is your cue to have a word with somebody. Select an arrow to remove that link.
-- **Drag from the dot** at the end of a bar onto another task's row, then choose **Blocked by it** or **Part of it**.
+- **Arrows** run from a task to the ones [waiting on](projects-and-tasks.md#say-what-a-task-is-waiting-on) it, between the two ends the link is about. An arrow turns red when the dates break it, such as a task starting before the one it waits on is done, which is your cue to have a word with somebody. Select an arrow to change that link or remove it.
+- **Drag from a dot** onto another task's row to link the two. The dot at the end of a bar is for waiting until that task finishes, and the one at its start for waiting until it starts. Then choose what waits: **Starts after it finishes**, **Finishes after it finishes** or **Part of it**.
 - A task's **parts** (the tasks that are part of it) sit under it and fold away with it. The thin line over its row shows how far they stretch.
 - **Critical path** fades everything but the chain of tasks that decides when the work finishes. Shorten that chain and the project ends sooner. Shorten anything else and it doesn't.
 - Tasks in **other projects** that yours are linked to sit in a band at the bottom, **Linked from other projects**. You can open them from here but not move them.

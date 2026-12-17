@@ -1,7 +1,7 @@
 /**
  * A project's tasks on a time axis. What a drag writes, what a drag across an
  * empty track gives a task with no dates, which dependencies are drawn late,
- * the link a drag from one bar to another row makes, what the keyboard moves,
+ * the link a drag from an end of a bar to another row makes, what the keyboard moves,
  * what folds and how it is kept, and that only the rows in view are drawn.
  */
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
@@ -26,8 +26,12 @@ layOutVirtualList((element) => element.dataset.testid === "gantt", {
 const at = (iso: string) => new Date(`${iso}T09:00:00`).toISOString();
 
 /** `source` waits on `target`. */
-const waits = (source_id: number, target_id: number, id = source_id * 1000 + target_id) =>
-  ({ id, source_id, target_id, relationship_type: "depends_on" }) as TaskEdgeRead;
+const waits = (
+  source_id: number,
+  target_id: number,
+  id = source_id * 1000 + target_id,
+  relationship_type: TaskEdgeRead["relationship_type"] = "depends_on"
+): TaskEdgeRead => ({ id, source_id, target_id, relationship_type });
 
 /** `source` is part of `target`. */
 const partOf = (source_id: number, target_id: number) =>
@@ -63,6 +67,10 @@ const mount = (
   );
   return { ...view, onReschedule };
 };
+
+/** The ways the open menu offers to link two tasks, or the ones made. */
+const ways = (checked?: true) =>
+  screen.getAllByRole("menuitemcheckbox", { checked }).map((item) => item.textContent);
 
 describe("ProjectTasksGanttView", () => {
   it("moves a bar's dates by the days it is dragged", async () => {
@@ -156,7 +164,7 @@ describe("ProjectTasksGanttView", () => {
     );
     mount([first, next]);
     await screen.findByTitle(/^First ·/);
-    const [fromFirst] = screen.getAllByTestId("gantt-link");
+    const [fromFirst] = screen.getAllByTestId("gantt-link-finish");
 
     fireEvent.pointerDown(fromFirst, { button: 0, clientX: 0, clientY: 16 });
     // Onto the second row, which is a row's height down.
@@ -164,8 +172,12 @@ describe("ProjectTasksGanttView", () => {
     fireEvent.pointerUp(fromFirst, { clientX: 40, clientY: 48 });
 
     expect(await screen.findByText("How is “Next” linked to “First”?")).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: /^Blocked by it/ })).toBeVisible();
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Part of it/ }));
+    expect(ways()).toEqual([
+      "Starts after it finishes",
+      "Finishes after it finishes",
+      "Part of it",
+    ]);
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Part of it" }));
     await waitFor(() =>
       expect(sent).toHaveBeenCalledWith({
         source: { type: "task", id: next.id },
@@ -173,35 +185,47 @@ describe("ProjectTasksGanttView", () => {
         target: { type: "task", id: first.id },
       })
     );
+
+    // From its other end, the row waits for it to start.
+    const [start] = screen.getAllByTestId("gantt-link-start");
+    fireEvent.pointerDown(start, { button: 0, clientX: 0, clientY: 16 });
+    fireEvent.pointerUp(start, { clientX: 40, clientY: 48 });
+    fireEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Finishes after it starts" })
+    );
+    await waitFor(() =>
+      expect(sent).toHaveBeenLastCalledWith({
+        source: { type: "task", id: next.id },
+        relationship_type: "finishes_after_start",
+        target: { type: "task", id: first.id },
+      })
+    );
   });
 
-  it("offers only the links not made yet, and dims a row joined every way", async () => {
+  it("ticks the links already made, and dims the rows a link can't go to", async () => {
     const dates = { start_date: at("2026-03-02"), due_date: at("2026-03-04") };
     const first = buildTask({ title: "First", ...dates });
-    const next = buildTask({ title: "Next", ...dates });
-    const part = buildTask({ title: "Part", ...dates });
-    // Part is drawn under First, as its part: row 1. Next is row 2.
-    mount(
-      [first, next, part],
-      [waits(next.id, first.id), waits(part.id, first.id), partOf(part.id, first.id)]
-    );
+    const next = buildTask({ title: "Next", start_date: null, due_date: at("2026-03-04") });
+    const theirs = { ...buildTask({ title: "Theirs", ...dates }), ownProject: { canEdit: false } };
+    mount([first, next, theirs as typeof next], [waits(next.id, first.id)]);
     await screen.findByTitle(/^First ·/);
-    const [fromFirst] = screen.getAllByTestId("gantt-link");
+    const [fromFirst] = screen.getAllByTestId("gantt-link-finish");
     const row = (title: string) =>
       screen.getAllByRole("row").find((each) => each.getAttribute("aria-label")?.startsWith(title));
 
     fireEvent.pointerDown(fromFirst, { button: 0, clientX: 0, clientY: 16 });
-    expect(row("Part")).toHaveClass("opacity-40");
+    expect(row("Theirs")).toHaveClass("opacity-40");
     expect(row("Next")).not.toHaveClass("opacity-40");
-    fireEvent.pointerMove(fromFirst, { clientX: 40, clientY: 48 });
-    fireEvent.pointerUp(fromFirst, { clientX: 40, clientY: 48 });
-    expect(screen.queryByRole("menu")).toBeNull();
-
-    fireEvent.pointerDown(fromFirst, { button: 0, clientX: 0, clientY: 16 });
     fireEvent.pointerMove(fromFirst, { clientX: 40, clientY: 80 });
     fireEvent.pointerUp(fromFirst, { clientX: 40, clientY: 80 });
-    expect(await screen.findByRole("menuitem", { name: /^Part of it/ })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: /^Blocked by it/ })).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
+    // A task with one date has only its finish to be waited for.
+    expect(screen.getAllByTestId("gantt-link-start")).toHaveLength(1);
+
+    fireEvent.pointerDown(fromFirst, { button: 0, clientX: 0, clientY: 16 });
+    fireEvent.pointerUp(fromFirst, { clientX: 40, clientY: 48 });
+    await screen.findByRole("menu");
+    expect(ways(true)).toEqual(["Starts after it finishes"]);
   });
 
   it("moves between rows with the arrows, and a task's dates with Alt", async () => {
@@ -262,7 +286,7 @@ describe("ProjectTasksGanttView", () => {
     expect(screen.getByRole("treegrid")).toHaveAttribute("aria-rowcount", "300");
   });
 
-  it("takes a link back from its arrow", async () => {
+  it("changes a link from its arrow, and takes it back", async () => {
     const first = buildTask({
       title: "First",
       start_date: at("2026-03-02"),
@@ -274,18 +298,34 @@ describe("ProjectTasksGanttView", () => {
       due_date: at("2026-03-07"),
     });
     const removed = vi.fn();
+    const sent = vi.fn();
     server.use(
+      communityHttp.post("/relationships", async ({ request }) => {
+        sent(await request.json());
+        return HttpResponse.json({}, { status: 201 });
+      }),
       communityHttp.delete("/relationships/:id", ({ params }) => {
         removed(Number(params.id));
         return new HttpResponse(null, { status: 204 });
       })
     );
-    mount([first, after], [waits(after.id, first.id, 7)]);
+    mount([first, after], [waits(after.id, first.id, 7, "finishes_after_finish")]);
 
     fireEvent.click(await screen.findByTestId("gantt-arrow"));
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Remove the link: After waits on First" })
+    expect(await screen.findByText("How is “After” linked to “First”?")).toBeVisible();
+    expect(ways()).toHaveLength(4);
+    expect(ways(true)).toEqual(["Finishes after it finishes"]);
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Starts after it starts" }));
+    await waitFor(() =>
+      expect(sent).toHaveBeenCalledWith({
+        source: { type: "task", id: after.id },
+        relationship_type: "starts_after_start",
+        target: { type: "task", id: first.id },
+      })
     );
+
+    fireEvent.click(screen.getByTestId("gantt-arrow"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove the link" }));
     await waitFor(() => expect(removed).toHaveBeenCalledWith(7));
   });
 

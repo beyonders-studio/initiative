@@ -737,6 +737,9 @@ class RelationshipMessages:
     ITEM_NOT_WRITABLE = "RELATIONSHIP_ITEM_NOT_WRITABLE"
     #: A link has an item on at least one end.
     BETWEEN_PEOPLE = "RELATIONSHIP_BETWEEN_PEOPLE"
+    #: A dependency that names which ends wait for which is a task's, on a
+    #: task, an event or a project.
+    NO_ENDS = "RELATIONSHIP_NO_ENDS"
     ENDPOINT_NOT_FOUND = "RELATIONSHIP_ENDPOINT_NOT_FOUND"
     CROSS_INITIATIVE = "RELATIONSHIP_CROSS_INITIATIVE"
     ENDPOINT_ARCHIVED = "RELATIONSHIP_ENDPOINT_ARCHIVED"

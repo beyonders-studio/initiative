@@ -122,6 +122,9 @@ ALLOWED_DYNAMIC_SQL: dict[str, str] = {
     "app/models/tenant/initiative.py::InitiativeRule": (
         "model DDL: the partial index names the CLOSED_TO_AI constant"
     ),
+    "app/models/tenant/relationship.py::EntityRelationship": (
+        "model DDL: the partial index names the DEPENDENCIES constant"
+    ),
     "app/db/schema_provisioning.py::strip_template_registry_objects": (
         "the TEMPLATE_SCHEMA constant; policy, trigger and table names read "
         "from the catalog and quoted; function names and argument lists from "

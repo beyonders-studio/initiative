@@ -218,6 +218,29 @@ describe("changesIn", () => {
     ]);
   });
 
+  it("doesn't call a link made another kind a new one", () => {
+    const changes = changesIn(
+      [
+        buildRevision({
+          source: "relationships",
+          action: "updated",
+          changes: { relationship_type: "depends_on" },
+          source_row: {
+            source_type: "task",
+            source_id: TASK.id,
+            target_type: "task",
+            target_id: 3,
+            relationship_type: "starts_after_start",
+            removed_at: null,
+          },
+        }),
+      ],
+      TASK
+    );
+    expect(changes.filed.size).toBe(0);
+    expect(changes.other).toBe(true);
+  });
+
   it("says the body was edited, and keeps the upload a version added", () => {
     const changes = changesIn(
       [

@@ -519,6 +519,11 @@ export interface ToolRelationEntity {
   initiative_id?: number | null;
 }
 
+/** The built-in kinds a link can wait on to finish, and to start. A tool
+ *  plug-in's item says whether it finishes in its tool's declaration. */
+export const FINISHING_KINDS: ReadonlySet<string> = new Set(records.finishing_kinds);
+export const STARTING_KINDS: ReadonlySet<string> = new Set(records.starting_kinds);
+
 /** An entity kind a tool holds: a task, an event, a page. */
 export type ChildKind = keyof typeof records.child_kinds;
 

@@ -34,6 +34,8 @@ Mail only gets in from an email address on a member's account. Anybody else's is
 
 Every project starts with three statuses: **To Do**, **In Progress** and **Done**. Each one belongs to one of four stages (**Backlog**, **To Do**, **In Progress**, **Done**), which is how **Archive done tasks** knows what counts as done. Backlog is there if you want a holding pen ahead of To Do.
 
+The stage also decides when a task stops [holding up others](projects-and-tasks.md#say-what-a-task-is-waiting-on). Put a review column under **In Progress** and the tasks waiting on the work keep waiting until the review is over. Put it under **Done** and they're free to go.
+
 ### Add a status
 
 1. Open the project and select **Settings**.

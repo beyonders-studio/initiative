@@ -104,6 +104,12 @@
     "categoryTodo": "Zu erledigen",
     "categoryInProgress": "In Bearbeitung",
     "categoryDone": "Erledigt",
+    "categoryHints": {
+      "backlog": "Noch nicht geplant.",
+      "todo": "Noch nicht begonnen.",
+      "in_progress": "In Arbeit oder in Prüfung. Blockiert andere weiterhin.",
+      "done": "Fertig. Blockiert andere nicht mehr."
+    },
     "add": "Hinzufügen",
     "existing": "Vorhandene Status",
     "saveChanges": "Änderungen speichern",
@@ -242,11 +248,14 @@
     "ganttLink": "Auf eine andere Aufgabe ziehen, um beide zu verknüpfen",
     "ganttOutside": "Verknüpft aus anderen Projekten",
     "ganttLinkQuestion": "Wie hängt „{{task}}“ mit „{{other}}“ zusammen?",
-    "ganttBlockedBy": "Davon blockiert",
-    "ganttBlockedByHint": "Kann erst beginnen, wenn diese Aufgabe erledigt ist",
-    "ganttPartOf": "Teil davon",
-    "ganttPartOfHint": "Wird ein Teil dieser Aufgabe",
-    "ganttRemoveLink": "Verknüpfung entfernen: {{task}} wartet auf {{other}}",
+    "ganttWays": {
+      "starts_after_finish": "Beginnt, nachdem sie endet",
+      "finishes_after_finish": "Endet, nachdem sie endet",
+      "starts_after_start": "Beginnt, nachdem sie beginnt",
+      "finishes_after_start": "Endet, nachdem sie beginnt",
+      "part_of": "Teil davon"
+    },
+    "ganttRemoveLink": "Verknüpfung entfernen",
     "ganttCriticalPath": "Kritischer Pfad",
     "ganttChainTitle": "Auch verschieben, was darauf wartet?",
     "ganttChain_one": "{{count}} Aufgabe wartet auf „{{title}}“. Um genauso viele Tage nach hinten verschieben?",
