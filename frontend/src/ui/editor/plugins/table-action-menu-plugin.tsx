@@ -19,7 +19,7 @@ import {
   $setCellStyle,
   previewCellStyle,
 } from "@/ui/editor/extensions/table-cell-format-extension";
-import { actionGroups } from "@/ui/editor/plugins/toolbar/menu-bar-plugin";
+import { actionGroups } from "@/ui/editor/plugins/toolbar/action-menu";
 import { useTableActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { FontSizePicker } from "@/ui/font-size-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -33,7 +33,13 @@ interface MenuPosition {
   style: CellStyle;
 }
 
-function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
+function TableActionMenuContainer({
+  anchorElem,
+  formats,
+}: {
+  anchorElem: HTMLElement;
+  formats: boolean;
+}) {
   const { t } = useTranslation(["editor", "ui"]);
   const [editor] = useLexicalComposerContext();
   const fileTheme = useFileTheme();
@@ -69,10 +75,10 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
     const anchorRect = anchorElem.getBoundingClientRect();
     setPosition({
       top: cellRect.top - anchorRect.top + 4,
-      left: cellRect.right - anchorRect.left - 48,
+      left: cellRect.right - anchorRect.left - (formats ? 48 : 24),
       style,
     });
-  }, [editor, anchorElem]);
+  }, [editor, anchorElem, formats]);
 
   useEffect(() => {
     updatePosition();
@@ -116,35 +122,37 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
 
   return (
     <div style={style} className="flex gap-1">
-      <Popover>
-        <PopoverTrigger className={trigger} aria-label={t("formatCells")}>
-          <PaintBucket className="h-3 w-3" />
-        </PopoverTrigger>
-        {/* It opens over the page, so it sets the file's theme to draw the
-            theme's colors in. */}
-        <PopoverContent
-          align="end"
-          className="flex w-auto flex-col gap-2 p-3"
-          style={fileTheme ? themeVariables(fileTheme) : undefined}
-        >
-          <div className="flex items-center justify-between">
-            <CellStyleGallery
-              style={position.style}
-              onChange={formatCells}
-              onPreview={(patch) => previewCellStyle(editor, patch)}
-            />
-            <FontSizePicker
-              value={position.style.fontSize ?? 16}
-              onChange={(fontSize) => formatCells({ fontSize })}
-            />
-            <CellColorControls style={position.style} onChange={formatCells} />
-          </div>
-          <CellAlignControls style={position.style} onChange={formatCells} />
-          <Separator />
-          <p className="text-muted-foreground text-xs">{t("ui:cellFormat.borders")}</p>
-          <CellBorderControls onBorder={borderCells} />
-        </PopoverContent>
-      </Popover>
+      {formats ? (
+        <Popover>
+          <PopoverTrigger className={trigger} aria-label={t("formatCells")}>
+            <PaintBucket className="h-3 w-3" />
+          </PopoverTrigger>
+          {/* It opens over the page, so it sets the file's theme to draw the
+              theme's colors in. */}
+          <PopoverContent
+            align="end"
+            className="flex w-auto flex-col gap-2 p-3"
+            style={fileTheme ? themeVariables(fileTheme) : undefined}
+          >
+            <div className="flex items-center justify-between">
+              <CellStyleGallery
+                style={position.style}
+                onChange={formatCells}
+                onPreview={(patch) => previewCellStyle(editor, patch)}
+              />
+              <FontSizePicker
+                value={position.style.fontSize ?? 16}
+                onChange={(fontSize) => formatCells({ fontSize })}
+              />
+              <CellColorControls style={position.style} onChange={formatCells} />
+            </div>
+            <CellAlignControls style={position.style} onChange={formatCells} />
+            <Separator />
+            <p className="text-muted-foreground text-xs">{t("ui:cellFormat.borders")}</p>
+            <CellBorderControls onBorder={borderCells} />
+          </PopoverContent>
+        </Popover>
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger className={trigger} aria-label={t("tableActions")}>
           <ChevronDown className="h-3 w-3" />
@@ -157,15 +165,18 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
   );
 }
 
+/** The controls at the corner of the cell the selection starts in: the
+ *  table's commands, and how its cells look where `formats`, which a document
+ *  has in its ribbon. */
 export function TableActionMenuPlugin({
-  anchorElem = null,
-  readOnly = false,
+  anchorElem,
+  formats,
 }: {
   anchorElem: HTMLElement | null;
-  readOnly?: boolean;
+  formats: boolean;
 }): ReactPortal | null {
-  if (!anchorElem || readOnly) {
-    return null;
-  }
-  return createPortal(<TableActionMenuContainer anchorElem={anchorElem} />, anchorElem);
+  return (
+    anchorElem &&
+    createPortal(<TableActionMenuContainer anchorElem={anchorElem} formats={formats} />, anchorElem)
+  );
 }

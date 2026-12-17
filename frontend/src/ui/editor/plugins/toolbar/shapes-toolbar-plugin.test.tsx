@@ -54,13 +54,12 @@ const open = async () => {
 };
 
 describe("putting a shape in", () => {
-  it("puts the shape picked under Insert › Shapes in at the caret", async () => {
+  it("finds a shape by name and puts it in at the caret", async () => {
     const user = userEvent.setup();
     await open();
 
-    await user.click(screen.getByRole("menuitem", { name: "Insert" }));
-    (await screen.findByRole("menuitem", { name: "Shapes" })).focus();
-    await user.keyboard("{ArrowRight}");
+    await user.click(screen.getByRole("tab", { name: "Insert" }));
+    await user.click(screen.getByRole("button", { name: "Shapes" }));
     const search = await screen.findByRole("textbox", { name: "Find a shape" });
     search.focus();
     // Typed into the search, not taken by the menu to jump between entries.
@@ -69,10 +68,11 @@ describe("putting a shape in", () => {
     await waitFor(() => expect(shapes()).toEqual(["heart"]));
   });
 
-  it("puts the shape picked from the toolbar's Shapes button in", async () => {
+  it("puts the shape pressed in", async () => {
     const user = userEvent.setup();
     await open();
 
+    await user.click(screen.getByRole("tab", { name: "Insert" }));
     await user.click(screen.getByRole("button", { name: "Shapes" }));
     await user.click(await screen.findByRole("button", { name: "Arrow: Right" }));
 

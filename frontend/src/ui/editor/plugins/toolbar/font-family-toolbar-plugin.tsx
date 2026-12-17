@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
-import { TOOLBAR_SELECT, useApplyStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { useApplyStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { brandRoleOf, DEFAULT_FONT_NAME, FONTS, fontName } from "@/ui/fonts";
 import { BRAND_FONT_ROLES, brandFamily, useBrand } from "@/ui/host";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
@@ -64,7 +64,7 @@ export function FontFamilyToolbarPlugin() {
       value={family || DEFAULT}
       onValueChange={(value) => applyStyle("font-family", value === DEFAULT ? "" : value)}
     >
-      <SelectTrigger className={`${TOOLBAR_SELECT} w-36`} aria-label={t("font")}>
+      <SelectTrigger className="h-8 w-36 gap-1 px-2 shadow-none" aria-label={t("font")}>
         {/* Named by the font it names first, so text pasted in a font the
             menu does not offer still says which. A role's font goes by its
             name, or by its role where the community set none. */}

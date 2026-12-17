@@ -20,7 +20,7 @@ import type * as React from "react";
 import { type JSX, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { $getFormat, $setFormat, columnLeft, type Wrap } from "@/ui/editor/nodes/format-state";
+import { $getFormat, $setFormat, fromColumn, type Wrap } from "@/ui/editor/nodes/format-state";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -197,6 +197,8 @@ export function Resizer({
         return [node, node && $getFormat(node).wrap];
       });
       const from = own.getBoundingClientRect();
+      // The pointer moves in px of the screen, and it in px of the page.
+      const zoom = calculateZoomLevel(own, true);
       let moved = false;
 
       const where = (move: PointerEvent) => {
@@ -225,7 +227,7 @@ export function Resizer({
         // see-through, so the caret under it shows.
         own.style.pointerEvents = "none";
         own.style.opacity = "0.6";
-        own.style.translate = `${dx}px ${dy}px`;
+        own.style.translate = `${dx / zoom}px ${dy / zoom}px`;
         setCaret(where(move));
       };
       const onUp = (up: PointerEvent) => {
@@ -254,15 +256,16 @@ export function Resizer({
             if (!first) target.append(node);
             else if (!first.is(node)) first.insertBefore(node);
             const column = root.getBoundingClientRect();
-            const line =
-              block.getBoundingClientRect().top + parseFloat(getComputedStyle(block).paddingTop);
+            const below =
+              (top - block.getBoundingClientRect().top) / zoom -
+              parseFloat(getComputedStyle(block).paddingTop);
             $setFormat(node, {
               wrap:
                 "x" in wrap
                   ? {
                       mode: wrap.mode,
-                      x: clamp(Math.round(from.left + dx - columnLeft(root)), 0, 10_000),
-                      y: clamp(Math.round(top - line), -10_000, 10_000),
+                      x: clamp(Math.round(fromColumn(root, from.left + dx)), 0, 10_000),
+                      y: clamp(Math.round(below), -10_000, 10_000),
                     }
                   : { mode: x < column.left + column.width / 2 ? "left" : "right" },
             });
@@ -344,10 +347,8 @@ export function Resizer({
 
   const editorRootElement = editor.getRootElement();
   // Nothing resized overflows the editor.
-  const maxWidthContainer =
-    editorRootElement !== null ? editorRootElement.getBoundingClientRect().width - 20 : 100;
-  const maxHeightContainer =
-    editorRootElement !== null ? editorRootElement.getBoundingClientRect().height - 20 : 100;
+  const maxWidthContainer = editorRootElement !== null ? editorRootElement.offsetWidth - 20 : 100;
+  const maxHeightContainer = editorRootElement !== null ? editorRootElement.offsetHeight - 20 : 100;
 
   const setStartCursor = (direction: number) => {
     const ew = direction === Direction.east || direction === Direction.west;
@@ -395,7 +396,7 @@ export function Resizer({
       event.preventDefault();
       // Its own size: a turned box's bounds are wider.
       const { offsetWidth: width, offsetHeight: height } = element;
-      const zoom = calculateZoomLevel(element);
+      const zoom = calculateZoomLevel(element, true);
       const positioning = positioningRef.current;
       positioning.startWidth = width;
       positioning.startHeight = height;
@@ -426,7 +427,7 @@ export function Resizer({
     const isVertical = positioning.direction & (Direction.south | Direction.north);
 
     if (element !== null && positioning.isResizing) {
-      const zoom = calculateZoomLevel(element);
+      const zoom = calculateZoomLevel(element, true);
       // How far it is dragged, along its own sides.
       const turn = (rotation * Math.PI) / 180;
       const x = event.clientX / zoom - positioning.startX;

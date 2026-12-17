@@ -71,7 +71,7 @@ describe("the suggestion modes", () => {
     renderPage(() => <Editor editorSerializedState={SUGGESTED} suggestions={suggestions} />);
     const content = await drawn("Hi");
     const insert = { name: "Insert" };
-    expect(screen.getByRole("menuitem", insert)).toBeInTheDocument();
+    expect(await screen.findByRole("tab", insert)).toBeInTheDocument();
     expect(screen.queryByRole("button", SHOW)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Mode: Editing" }));
@@ -80,10 +80,12 @@ describe("the suggestion modes", () => {
     expect(suggestions.onModeChange).toHaveBeenCalledWith("viewing");
 
     await waitFor(() => expect(content).toHaveAttribute("contenteditable", "false"));
-    expect(screen.queryByRole("menuitem", insert)).toBeNull();
+    expect(screen.queryByRole("tab", insert)).toBeNull();
     // Viewing starts without the suggestions, and shows them when asked.
     expect(content).toHaveClass("suggestions-hidden");
-    await user.click(screen.getByRole("button", SHOW));
+    await user.click(screen.getByRole("menuitem", { name: "View" }));
+    (await screen.findByRole("menuitemcheckbox", { name: "Suggestions" })).focus();
+    await user.keyboard("{Enter}");
     expect(content).not.toHaveClass("suggestions-hidden");
   });
 
@@ -123,23 +125,21 @@ describe("the suggestion modes", () => {
 
   it("offers Markdown source only while the document holds no suggestions", async () => {
     const user = userEvent.setup();
-    const markdown = { name: "Markdown source" };
+    const markdown = async () => {
+      await user.click(screen.getByRole("menuitem", { name: "View" }));
+      (await screen.findByRole("menuitem", { name: /^Layout/ })).focus();
+      await user.keyboard("{ArrowRight}");
+      return screen.findByRole("menuitemradio", { name: "Markdown source" });
+    };
     const { unmount } = renderPage(() => (
       <Editor editorSerializedState={SUGGESTED} suggestions={writing()} />
     ));
     await drawn("Hi there");
-    await user.click(screen.getByRole("menuitem", { name: "View" }));
-    expect(await screen.findByRole("menuitemcheckbox", markdown)).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
+    expect(await markdown()).toHaveAttribute("aria-disabled", "true");
     unmount();
 
     renderPage(() => <Editor editorSerializedState={PLAIN} suggestions={writing()} />);
     await drawn("Hi");
-    await user.click(screen.getByRole("menuitem", { name: "View" }));
-    expect(await screen.findByRole("menuitemcheckbox", markdown)).not.toHaveAttribute(
-      "aria-disabled"
-    );
+    expect(await markdown()).not.toHaveAttribute("aria-disabled");
   });
 });

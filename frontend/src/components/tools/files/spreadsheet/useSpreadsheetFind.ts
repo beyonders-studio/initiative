@@ -13,11 +13,11 @@ import {
   replaceInValue,
 } from "@/lib/spreadsheet/find";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
-import type { FindToggle } from "@/ui/find-bar";
+import type { Find } from "@/ui/find-bar";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 
-/** Stable empty result so a closed find bar doesn't churn its memos. */
+/** Stable empty result so a find with no query doesn't churn its memos. */
 const EMPTY_MATCHES: CellMatch[] = [];
 
 interface UseSpreadsheetFindArgs {
@@ -29,11 +29,8 @@ interface UseSpreadsheetFindArgs {
   setInputsOn: SpreadsheetCellsStore["setInputsOn"];
 }
 
-/**
- * Find & replace on the sheet on screen. The strip is only mounted while
- * open, so the query survives a close only as long as the editor does —
- * which is what a find bar is expected to do.
- */
+/** Find & replace on the sheet on screen, with nothing to find until there is
+ *  a query. */
 export const useSpreadsheetFind = ({
   readOnly,
   cells,
@@ -41,16 +38,17 @@ export const useSpreadsheetFind = ({
   selectCell,
   sheetId,
   setInputsOn,
-}: UseSpreadsheetFindArgs) => {
+}: UseSpreadsheetFindArgs): Find => {
   const { t } = useTranslation(["files", "ui"]);
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
+  const [replacing, setReplacing] = useState(false);
+  const [asked, setAsked] = useState(0);
   const [options, setOptions] = useState<FindOptions>({ matchCase: false, wholeCell: false });
 
   const matches = useMemo(
-    () => (open && query ? findInCells(cells, query, options) : EMPTY_MATCHES),
-    [open, query, options, cells]
+    () => (query ? findInCells(cells, query, options) : EMPTY_MATCHES),
+    [query, options, cells]
   );
 
   // Where the cursor sits among the matches: an index, or -1 off them.
@@ -83,7 +81,7 @@ export const useSpreadsheetFind = ({
     [matches, current, focus.row, focus.col, selectCell]
   );
 
-  const replaceCurrent = useCallback(() => {
+  const replace = useCallback(() => {
     if (readOnly || matches.length === 0) return;
     const on = matches[current];
     if (!on) {
@@ -101,7 +99,7 @@ export const useSpreadsheetFind = ({
     step(1);
   }, [readOnly, matches, current, cells, query, replacement, options, sheetId, setInputsOn, step]);
 
-  const replaceEvery = useCallback(() => {
+  const replaceAll = useCallback(() => {
     if (readOnly || !sheetId) return;
     const writes = replaceAllInCells(cells, query, replacement, options, parseCellInput);
     const count = Object.keys(writes).length;
@@ -114,34 +112,36 @@ export const useSpreadsheetFind = ({
     toast.success(t("spreadsheet.find.replaced", { count }));
   }, [readOnly, cells, query, replacement, options, sheetId, setInputsOn, t]);
 
-  const toggles: FindToggle[] = [
-    {
-      id: "matchCase",
-      label: t("ui:find.matchCase"),
-      checked: options.matchCase,
-      onCheckedChange: (matchCase) => setOptions((o) => ({ ...o, matchCase })),
-    },
-    {
-      id: "wholeCell",
-      label: t("spreadsheet.find.wholeCell"),
-      checked: options.wholeCell,
-      onCheckedChange: (wholeCell) => setOptions((o) => ({ ...o, wholeCell })),
-    },
-  ];
+  // Stable: the grid's own keys ask for it.
+  const ask = useCallback(() => setAsked((times) => times + 1), []);
 
   return {
-    open,
-    setOpen,
     query,
     setQuery,
     replacement,
     setReplacement,
-    toggles,
+    toggles: [
+      {
+        id: "matchCase",
+        label: t("ui:find.matchCase"),
+        checked: options.matchCase,
+        onCheckedChange: (matchCase) => setOptions((o) => ({ ...o, matchCase })),
+      },
+      {
+        id: "wholeCell",
+        label: t("spreadsheet.find.wholeCell"),
+        checked: options.wholeCell,
+        onCheckedChange: (wholeCell) => setOptions((o) => ({ ...o, wholeCell })),
+      },
+    ],
     matchCount: matches.length,
-    /** 1-based; 0 when the cursor isn't on a match. */
     matchIndex: current + 1,
     step,
-    replaceCurrent,
-    replaceEvery,
+    replace,
+    replaceAll,
+    replacing,
+    setReplacing,
+    focusKey: asked,
+    ask,
   };
 };

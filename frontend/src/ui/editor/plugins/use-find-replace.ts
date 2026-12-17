@@ -25,7 +25,7 @@ import { useTranslation } from "react-i18next";
 
 import { $suggestionOf, type SuggestionKind } from "@/ui/editor/suggestions/suggestion";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
-import { FindBar } from "@/ui/find-bar";
+import type { Find } from "@/ui/find-bar";
 import { host } from "@/ui/host";
 import { occurrences } from "@/ui/lib/find";
 
@@ -160,26 +160,20 @@ function unpaint() {
 }
 
 /**
- * Find and replace in the document, in the bar under its toolbar. The match
- * the find is on is the selection, as in a word processor: closing the bar
- * leaves it selected, and Replace writes over it.
+ * Find and replace in the document. The match the find is on is the selection,
+ * as in a word processor: leaving the find leaves it selected, and Replace
+ * writes over it.
  *
  * The matches are painted over the text, never marked in the document, so
- * nobody else editing it sees them.
+ * nobody else editing it sees them. With nothing to look for it does nothing.
  */
-export function FindReplacePlugin({
-  canReplace,
-  focusKey,
-  onClose,
-}: {
-  canReplace: boolean;
-  focusKey: number;
-  onClose: () => void;
-}) {
+export function useFindReplace(): Find {
   const { t } = useTranslation(["editor", "ui"]);
   const [editor] = useLexicalComposerContext();
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
+  const [replacing, setReplacing] = useState(false);
+  const [asked, setAsked] = useState(0);
   const [matchCase, setMatchCase] = useState(false);
   const [found, setFound] = useState({ count: 0, current: -1 });
   // Viewing without the suggestions reads the document as it stands, its
@@ -212,6 +206,7 @@ export function FindReplacePlugin({
   // typing the query, on to the first match from the caret.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `go` reads the query, case and `gone` it is run with
   useEffect(() => {
+    if (!query) return;
     const show = (state: EditorState) =>
       state.read(
         () => {
@@ -228,7 +223,7 @@ export function FindReplacePlugin({
     show(editor.getEditorState());
     const stop = editor.registerUpdateListener(({ editorState }) => show(editorState));
     go((matches) => $matchFrom(matches, 0));
-    return mergeRegister(stop, unpaint);
+    return mergeRegister(stop, unpaint, () => setFound({ count: 0, current: -1 }));
   }, [editor, query, matchCase, gone]);
 
   const replace = () =>
@@ -262,34 +257,27 @@ export function FindReplacePlugin({
     );
   };
 
-  const close = () => {
-    onClose();
-    // The match the find was on is left selected.
-    editor.focus();
+  return {
+    query,
+    setQuery,
+    replacement,
+    setReplacement,
+    toggles: [
+      {
+        id: "matchCase",
+        label: t("ui:find.matchCase"),
+        checked: matchCase,
+        onCheckedChange: setMatchCase,
+      },
+    ],
+    matchCount: found.count,
+    matchIndex: found.current + 1,
+    step: (delta) => go((matches) => $matchFrom(matches, delta)),
+    replace,
+    replaceAll,
+    replacing,
+    setReplacing,
+    focusKey: asked,
+    ask: () => setAsked((times) => times + 1),
   };
-
-  return (
-    <FindBar
-      query={query}
-      replacement={replacement}
-      toggles={[
-        {
-          id: "matchCase",
-          label: t("ui:find.matchCase"),
-          checked: matchCase,
-          onCheckedChange: setMatchCase,
-        },
-      ]}
-      matchCount={found.count}
-      matchIndex={found.current + 1}
-      canReplace={canReplace}
-      focusKey={focusKey}
-      onQueryChange={setQuery}
-      onReplacementChange={setReplacement}
-      onStep={(delta) => go((matches) => $matchFrom(matches, delta))}
-      onReplace={replace}
-      onReplaceAll={replaceAll}
-      onClose={close}
-    />
-  );
 }

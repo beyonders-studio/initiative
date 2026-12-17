@@ -15,26 +15,13 @@ import { useToggleLink, withShortcut } from "@/ui/editor/plugins/toolbar/toolbar
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { Toggle } from "@/ui/toggle";
 
-export function LinkToolbarPlugin({
-  setIsLinkEditMode,
-}: {
-  setIsLinkEditMode: (isEditMode: boolean) => void;
-}) {
+/** Ctrl+K, which links the selection or unlinks it, where `on`. */
+export function useLinkShortcut(setIsLinkEditMode: (value: boolean) => void, on = true) {
   const { activeEditor } = useToolbarContext();
-  const { t } = useTranslation("editor");
-  const [isLink, setIsLink] = useState(false);
   const toggleLink = useToggleLink(setIsLinkEditMode);
 
-  const $updateToolbar = (selection: BaseSelection) => {
-    if ($isRangeSelection(selection)) {
-      const node = getSelectedNode(selection);
-      setIsLink($isLinkNode(node.getParent()) || $isLinkNode(node));
-    }
-  };
-
-  useUpdateToolbarHandler($updateToolbar);
-
   useEffect(() => {
+    if (!on) return;
     return activeEditor.registerCommand(
       KEY_MODIFIER_COMMAND,
       (payload: KeyboardEvent) => {
@@ -46,7 +33,27 @@ export function LinkToolbarPlugin({
       },
       COMMAND_PRIORITY_NORMAL
     );
-  }, [activeEditor, toggleLink]);
+  }, [activeEditor, toggleLink, on]);
+}
+
+export function LinkToolbarPlugin({
+  setIsLinkEditMode,
+}: {
+  setIsLinkEditMode: (isEditMode: boolean) => void;
+}) {
+  const { t } = useTranslation("editor");
+  const [isLink, setIsLink] = useState(false);
+  const toggleLink = useToggleLink(setIsLinkEditMode);
+  useLinkShortcut(setIsLinkEditMode);
+
+  const $updateToolbar = (selection: BaseSelection) => {
+    if ($isRangeSelection(selection)) {
+      const node = getSelectedNode(selection);
+      setIsLink($isLinkNode(node.getParent()) || $isLinkNode(node));
+    }
+  };
+
+  useUpdateToolbarHandler($updateToolbar);
 
   return (
     <Toggle

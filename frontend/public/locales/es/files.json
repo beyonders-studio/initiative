@@ -74,7 +74,6 @@
     "noInitiatives": "No hay iniciativas aquí a las que puedas añadir archivos."
   },
   "theme": {
-    "button": "Tema",
     "brand": "Marca",
     "custom": "Personalizado",
     "builtIn": {
@@ -83,9 +82,7 @@
       "friendly": "Amigable",
       "typewriter": "Máquina de escribir"
     },
-    "yours": "Tus temas",
     "saveToMine": "Guardar en mis temas",
-    "removeFromMine": "Quitar de mis temas",
     "saved": "{{name}} ya está en tus temas",
     "saveFailed": "No se pudieron guardar tus temas.",
     "changeFailed": "No se pudo cambiar el tema.",
@@ -95,7 +92,9 @@
     "customizeDescription": "Los cambios se aplican a este archivo en cuanto los haces.",
     "name": "Nombre",
     "colors": "Colores",
-    "fonts": "Fuentes"
+    "fonts": "Fuentes",
+    "themes": "Temas",
+    "thisTheme": "Este tema"
   },
   "detail": {
     "notFound": "Archivo no encontrado",
@@ -122,7 +121,9 @@
     "readOnly": "Solo tienes acceso de lectura a este archivo.",
     "enterFullscreen": "Pantalla completa",
     "exitFullscreen": "Salir de pantalla completa",
-    "updatedLabel": "Actualizado"
+    "updatedLabel": "Actualizado",
+    "lightOrDark": "Claro u oscuro",
+    "matchInitiative": "Igual que Initiative"
   },
   "featuredImage": {
     "label": "Imagen destacada",
@@ -193,8 +194,7 @@
     "sortMergedBlocked": "Separa las celdas combinadas que abarcan más de una fila antes de ordenar.",
     "cutUnderWidget": "Mueve el widget fuera de estas celdas antes de moverlas.",
     "widget": {
-      "insert": "Widget",
-      "insertLabel": "Insertar widget"
+      "insert": "Widget"
     },
     "formula": {
       "menu": "Funciones",
@@ -219,7 +219,6 @@
       "inputLabel": "Barra de fórmulas: edita la fórmula o el valor de la celda activa"
     },
     "format": {
-      "title": "Formato",
       "font": "Fuente",
       "bold": "Negrita",
       "italic": "Cursiva",

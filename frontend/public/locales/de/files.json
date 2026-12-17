@@ -74,7 +74,6 @@
     "noInitiatives": "Keine Initiativen hier, zu denen du Dateien hinzufügen kannst."
   },
   "theme": {
-    "button": "Design",
     "brand": "Marke",
     "custom": "Eigenes Design",
     "builtIn": {
@@ -83,9 +82,7 @@
       "friendly": "Freundlich",
       "typewriter": "Schreibmaschine"
     },
-    "yours": "Deine Designs",
     "saveToMine": "In meinen Designs speichern",
-    "removeFromMine": "Aus meinen Designs entfernen",
     "saved": "{{name}} ist jetzt in deinen Designs",
     "saveFailed": "Deine Designs konnten nicht gespeichert werden.",
     "changeFailed": "Das Design konnte nicht geändert werden.",
@@ -95,7 +92,9 @@
     "customizeDescription": "Änderungen gelten sofort für diese Datei.",
     "name": "Name",
     "colors": "Farben",
-    "fonts": "Schriften"
+    "fonts": "Schriften",
+    "themes": "Designs",
+    "thisTheme": "Dieses Design"
   },
   "detail": {
     "notFound": "Datei nicht gefunden",
@@ -122,7 +121,9 @@
     "readOnly": "Du hast nur Lesezugriff auf diese Datei.",
     "enterFullscreen": "Vollbild",
     "exitFullscreen": "Vollbild beenden",
-    "updatedLabel": "Aktualisiert"
+    "updatedLabel": "Aktualisiert",
+    "lightOrDark": "Hell oder dunkel",
+    "matchInitiative": "Wie Initiative"
   },
   "featuredImage": {
     "label": "Beitragsbild",
@@ -193,8 +194,7 @@
     "sortMergedBlocked": "Hebe vor dem Sortieren die Verbindung der Zellen auf, die mehr als eine Zeile umfassen.",
     "cutUnderWidget": "Verschiebe das Widget von diesen Zellen, bevor du sie verschiebst.",
     "widget": {
-      "insert": "Widget",
-      "insertLabel": "Widget einfügen"
+      "insert": "Widget"
     },
     "formula": {
       "menu": "Funktionen",
@@ -219,7 +219,6 @@
       "inputLabel": "Formelleiste — Formel oder Wert der aktiven Zelle bearbeiten"
     },
     "format": {
-      "title": "Formatierung",
       "font": "Schriftart",
       "bold": "Fett",
       "italic": "Kursiv",

@@ -33,6 +33,19 @@ function getItemsCountFromTemplate(template: string): number {
 
 const $isBlank = (node: LexicalNode) => $isParagraphNode(node) && node.isEmpty();
 
+/** Take the text out of its columns, one column's after another's. */
+export function $removeColumns(container: LayoutContainerNode) {
+  const blocks = container
+    .getChildren()
+    .filter($isLayoutItemNode)
+    .flatMap((item) => item.getChildren());
+  const written = blocks.filter((block) => !$isBlank(block));
+  for (const block of written.length > 0 ? written : blocks.slice(0, 1)) {
+    container.insertBefore(block);
+  }
+  container.remove();
+}
+
 const $onEscape = (before: boolean) => {
   const selection = $getSelection();
   if ($isRangeSelection(selection) && selection.isCollapsed() && selection.anchor.offset === 0) {

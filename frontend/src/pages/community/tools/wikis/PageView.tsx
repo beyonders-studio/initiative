@@ -19,6 +19,7 @@ import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
+import { CollaborationStatusBadge } from "@/components/tools/CollaborationStatusBadge";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ItemMenu } from "@/components/tools/ItemMenu";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -26,6 +27,7 @@ import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useCollaboration } from "@/hooks/useCollaboration";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { useInitiative } from "@/hooks/useInitiatives";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { propertySaves } from "@/hooks/useProperties";
@@ -50,6 +52,8 @@ import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { atLeast, useRegionWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
 import { EditorSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
+import { RibbonButton } from "@/ui/ribbon";
+import { RibbonIcon } from "@/ui/ribbon-icons";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Skeleton } from "@/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
@@ -64,6 +68,13 @@ import { WikiPageNav } from "./WikiPageNav";
 const Editor = lazy(() =>
   import("@/components/editor/editor").then((m) => ({ default: m.Editor }))
 );
+
+/** The widest a line runs at each reading width, in px: the column the page is
+ *  read in, less its gutters. Written, it keeps to the same. */
+const MEASURE: Readonly<Record<WikiReadingWidth, number>> = {
+  [WikiReadingWidth.comfortable]: 688,
+  [WikiReadingWidth.wide]: 1072,
+};
 
 const PageBodySkeleton = () => (
   <div className="space-y-4">
@@ -134,6 +145,8 @@ export const PageView = () => {
       toast.error(t("error"), { description: error.message });
     },
   });
+
+  const { isOnline } = useNetworkStatus();
 
   // The title is edited in place, and saved on a pause rather than on every
   // keystroke — renaming a page rewrites its slug, which is an address.
@@ -461,7 +474,9 @@ export const PageView = () => {
           pageUpdatedAt={page?.updated_at}
           canWrite={canWrite}
           modeSwitch={
-            canWrite ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
+            canWrite && !isEditing ? (
+              <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} />
+            ) : undefined
           }
           isDraft={page?.is_draft ?? false}
           onPublish={() =>
@@ -493,7 +508,9 @@ export const PageView = () => {
               ) : null}
               {page && page.id === pageId && page.kind === WikiPageKind.page ? (
                 <>
-                  {aiEnabled ? (
+                  {/* Being written, its ribbon has the mode, the summary and
+                      the history, where a document's does. */}
+                  {aiEnabled && !isEditing ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
@@ -516,9 +533,11 @@ export const PageView = () => {
                     className="size-8"
                   />
                   {/* A page's chrome has no menu of its own beside its name. */}
-                  <ItemMenu variant="ghost" className="size-8">
-                    {history.item}
-                  </ItemMenu>
+                  {isEditing ? null : (
+                    <ItemMenu variant="ghost" className="size-8">
+                      {history.item}
+                    </ItemMenu>
+                  )}
                   {/* Taken down or held, the page is gone, so the reader is
                       put back at the wiki's front page. */}
                   <ModerationMenu
@@ -553,13 +572,18 @@ export const PageView = () => {
                 the column is centred in whatever space is left and capped at a
                 line length somebody can actually read. Capping it is also what
                 keeps the rail from moving the text: on a wide screen the rail
-                takes gutter, and the column does not shift at all. */}
+                takes gutter, and the column does not shift at all. Written,
+                the editor has all the room, which its ribbon needs, and caps
+                its own text. */}
             <div
-              className={cn(
-                "mx-auto w-full px-6 py-8 md:px-10",
-                isComfortable ? "max-w-3xl" : "max-w-6xl",
-                isEditing && "flex min-h-0 flex-1 flex-col"
-              )}
+              className={
+                isEditing
+                  ? "flex min-h-0 w-full flex-1 flex-col p-3 sm:p-6"
+                  : cn(
+                      "mx-auto w-full px-6 py-8 md:px-10",
+                      isComfortable ? "max-w-3xl" : "max-w-6xl"
+                    )
+              }
             >
               {/* The row has to BE this page: a body from the page before it
                   is not this page's body, however briefly it is held. */}
@@ -613,6 +637,32 @@ export const PageView = () => {
                         // are words with no margin — so it takes the same gutter a
                         // document's editor does.
                         compact={!isEditing}
+                        menus={
+                          isEditing
+                            ? {
+                                file: history.item,
+                                ai: aiEnabled ? (
+                                  <RibbonButton
+                                    icon={<RibbonIcon name="summary" />}
+                                    label={t("editor:summary.title")}
+                                    title={t("editor:summary.generateDescription")}
+                                    pressed={summaryOpen}
+                                    onClick={() => setSummaryOpen(true)}
+                                  />
+                                ) : null,
+                                end: (
+                                  <CollaborationStatusBadge
+                                    connectionStatus={collaboration.connectionStatus}
+                                    collaborators={collaboration.collaborators}
+                                    isCollaborating={collaboration.isCollaborating}
+                                    isSynced={collaboration.isSynced}
+                                    isOnline={isOnline}
+                                  />
+                                ),
+                                measure: MEASURE[wiki.reading_width],
+                              }
+                            : undefined
+                        }
                       />
                     </div>
                   </Suspense>

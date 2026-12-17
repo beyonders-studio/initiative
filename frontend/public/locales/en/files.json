@@ -74,7 +74,6 @@
     "noInitiatives": "No initiatives here you can add files to."
   },
   "theme": {
-    "button": "Theme",
     "brand": "Brand",
     "custom": "Custom",
     "builtIn": {
@@ -83,9 +82,7 @@
       "friendly": "Friendly",
       "typewriter": "Typewriter"
     },
-    "yours": "Your themes",
     "saveToMine": "Save to my themes",
-    "removeFromMine": "Remove from my themes",
     "saved": "{{name}} is in your themes",
     "saveFailed": "Your themes couldn't be saved.",
     "changeFailed": "The theme couldn't be changed.",
@@ -95,7 +92,9 @@
     "customizeDescription": "Changes apply to this file as you make them.",
     "name": "Name",
     "colors": "Colors",
-    "fonts": "Fonts"
+    "fonts": "Fonts",
+    "themes": "Themes",
+    "thisTheme": "This theme"
   },
   "detail": {
     "notFound": "File not found",
@@ -122,7 +121,9 @@
     "readOnly": "You only have read access to this file.",
     "enterFullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
-    "updatedLabel": "Updated"
+    "updatedLabel": "Updated",
+    "lightOrDark": "Light or dark",
+    "matchInitiative": "Match Initiative"
   },
   "featuredImage": {
     "label": "Featured image",
@@ -193,8 +194,7 @@
     "sortMergedBlocked": "Unmerge the cells that span more than one row before sorting.",
     "cutUnderWidget": "Move the widget off these cells before moving them.",
     "widget": {
-      "insert": "Widget",
-      "insertLabel": "Insert widget"
+      "insert": "Widget"
     },
     "formula": {
       "menu": "Functions",
@@ -219,7 +219,6 @@
       "inputLabel": "Formula bar — edit the active cell's formula or value"
     },
     "format": {
-      "title": "Format",
       "font": "Font",
       "bold": "Bold",
       "italic": "Italic",

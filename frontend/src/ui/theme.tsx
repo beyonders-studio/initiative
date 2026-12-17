@@ -32,7 +32,7 @@ const familyOf = (name: string): string =>
   name === DEFAULT_FONT_NAME ? APP_FAMILY : `${fontOf(name)?.family ?? `"${name}"`}, ${APP_FAMILY}`;
 
 /**
- * The themes the Theme menu offers beside Brand. Picking one copies it into
+ * The themes the Design tab offers beside Brand. Picking one copies it into
  * the file, so a file never names one, and the server and the exports never
  * need this list.
  */
@@ -59,14 +59,15 @@ export const BUILT_IN_THEMES: readonly Theme[] = [
   },
 ];
 
+export const sameColors = (a: Theme, b: Theme): boolean =>
+  BRAND_COLOR_ROLES.every((role) => a.colors[role].toLowerCase() === b.colors[role].toLowerCase());
+
+export const sameFonts = (a: Theme, b: Theme): boolean =>
+  a.fonts.heading === b.fonts.heading && a.fonts.body === b.fonts.body;
+
 /** Whether two themes are the same colors and fonts under the same name. */
 export const sameTheme = (a: Theme, b: Theme): boolean =>
-  a.name === b.name &&
-  BRAND_COLOR_ROLES.every(
-    (role) => a.colors[role].toLowerCase() === b.colors[role].toLowerCase()
-  ) &&
-  a.fonts.heading === b.fonts.heading &&
-  a.fonts.body === b.fonts.body;
+  a.name === b.name && sameColors(a, b) && sameFonts(a, b);
 
 /** The community's brand as a theme, under `name`: each font it set, or the
  *  app's own. Without a brand, outside a community, there is none. */

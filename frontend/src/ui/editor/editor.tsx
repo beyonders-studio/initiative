@@ -39,6 +39,9 @@ export interface EditorProps
     | "plugins"
     | "pickerOptions"
     | "insertActions"
+    | "pictureActions"
+    | "linkActions"
+    | "aiActions"
     | "selectionActions"
     | "readImport"
     | "suggestions"
@@ -82,6 +85,9 @@ export function Editor({
   plugins,
   pickerOptions,
   insertActions,
+  pictureActions,
+  linkActions,
+  aiActions,
   selectionActions,
   readImport,
   suggestions,
@@ -158,6 +164,9 @@ export function Editor({
               plugins={plugins}
               pickerOptions={pickerOptions}
               insertActions={insertActions}
+              pictureActions={pictureActions}
+              linkActions={linkActions}
+              aiActions={aiActions}
               selectionActions={selectionActions}
               readImport={readImport}
               suggestions={suggestions}

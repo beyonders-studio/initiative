@@ -193,7 +193,7 @@ export const setHost = (parts: Partial<Host>): void => {
 
 /**
  * The reader's clock: whether times read "1:30 PM" or "13:30", and the day a
- * week starts on.
+ * week starts on; and whether lengths read in centimeters or inches.
  *
  * Formatters deep in render trees read it as a plain value, so it lives here
  * rather than in a context. The time format is kept between visits, so a
@@ -203,6 +203,8 @@ export const setHost = (parts: Partial<Host>): void => {
 export interface Clock {
   timeFormat: TimeFormatPreference;
   weekStart: WeekStart;
+  /** Lengths in centimeters and A4 paper, in place of inches and Letter. */
+  metric: boolean;
 }
 
 const TIME_FORMAT_KEY = "initiative.timeFormat";
@@ -213,7 +215,11 @@ let clock: Clock | null = null;
 const listeners = new Set<() => void>();
 
 export const getClock = (): Clock => {
-  clock ??= { timeFormat: parseTimeFormat(host.storage.getItem(TIME_FORMAT_KEY)), weekStart: 0 };
+  clock ??= {
+    timeFormat: parseTimeFormat(host.storage.getItem(TIME_FORMAT_KEY)),
+    weekStart: 0,
+    metric: false,
+  };
   return clock;
 };
 
@@ -228,8 +234,15 @@ export const writeClock = (next: Partial<Clock>): boolean => {
   const current = getClock();
   const timeFormat = next.timeFormat ?? current.timeFormat;
   const weekStart = next.weekStart ?? current.weekStart;
-  if (timeFormat === current.timeFormat && weekStart === current.weekStart) return false;
-  clock = { timeFormat, weekStart };
+  const metric = next.metric ?? current.metric;
+  if (
+    timeFormat === current.timeFormat &&
+    weekStart === current.weekStart &&
+    metric === current.metric
+  ) {
+    return false;
+  }
+  clock = { timeFormat, weekStart, metric };
   if (timeFormat !== current.timeFormat) {
     try {
       host.storage.setItem(TIME_FORMAT_KEY, timeFormat);
@@ -257,6 +270,7 @@ export const subscribeClock = (listener: () => void): (() => void) => {
 
 const getTimeFormat = () => getClock().timeFormat;
 const getWeekStart = () => getClock().weekStart;
+const getMetric = () => getClock().metric;
 
 /** The reader's time format, re-rendering the caller when it changes. A
  *  component that formats inline needs nothing: the formatters read the same
@@ -267,6 +281,10 @@ export const useTimeFormat = (): TimeFormatPreference =>
 /** The day the reader's week starts on, re-rendering the caller when it changes. */
 export const useWeekStart = (): WeekStart =>
   useSyncExternalStore(subscribeClock, getWeekStart, getWeekStart);
+
+/** Whether the reader measures in metric, re-rendering the caller when it
+ *  changes. */
+export const useMetric = (): boolean => useSyncExternalStore(subscribeClock, getMetric, getMetric);
 
 /**
  * The brand of the community being read in: its named colors and its fonts.

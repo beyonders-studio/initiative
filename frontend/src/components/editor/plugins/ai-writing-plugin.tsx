@@ -23,6 +23,7 @@ import {
   createCommand,
   type ElementNode,
   type LexicalCommand,
+  type LexicalEditor,
   type LexicalNode,
   type PointType,
   type RangeSelection,
@@ -47,7 +48,9 @@ import {
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import type { HostAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { displayNames } from "@/ui/lib/intl";
+import { RibbonIcon, type RibbonIconName } from "@/ui/ribbon-icons";
 
 /** Ask for writing help with the selection, or, to continue, at the cursor. */
 export const AI_WRITE_COMMAND: LexicalCommand<{ action: AIWriteAction; language?: string }> =
@@ -452,13 +455,50 @@ const TRANSLATE_INTO = [
   "ko",
 ];
 
+const WRITING_ICONS: Record<AIWriteAction, RibbonIconName> = {
+  [AIWriteAction.continue]: "writeMore",
+  [AIWriteAction.rewrite]: "rewrite",
+  [AIWriteAction.shorten]: "shorten",
+  [AIWriteAction.fix]: "fix",
+  [AIWriteAction.translate]: "translate",
+};
+
+/** Something writing help can be asked for. It opens no dialog. */
+interface WritingAction extends Omit<HostAction, "run" | "choices"> {
+  run: (editor: LexicalEditor) => void;
+  choices?: WritingAction[];
+}
+
+/** What writing help can be asked for: more from the caret, then what it does
+ *  to the words selected. */
+export function useWritingActions(): WritingAction[] {
+  const { t, i18n } = useTranslation("editor");
+  const names = displayNames(i18n.language, { type: "language" });
+  const ask = (action: AIWriteAction, language?: string): WritingAction => ({
+    id: language ?? action,
+    label: (language && names.of(language)) ?? t(`writing.${action}`),
+    title: t(`writing.notes.${action}`),
+    icon: language ? undefined : <RibbonIcon name={WRITING_ICONS[action]} />,
+    onSelection: action !== AIWriteAction.continue,
+    run: (editor) => editor.dispatchCommand(AI_WRITE_COMMAND, { action, language }),
+  });
+  return [
+    ask(AIWriteAction.continue),
+    ask(AIWriteAction.rewrite),
+    ask(AIWriteAction.shorten),
+    ask(AIWriteAction.fix),
+    {
+      ...ask(AIWriteAction.translate),
+      choices: TRANSLATE_INTO.map((language) => ask(AIWriteAction.translate, language)),
+    },
+  ];
+}
+
 /** Writing help for the selection, from the toolbar over it. */
 export function AIWritingMenu() {
   const [editor] = useLexicalComposerContext();
-  const { t, i18n } = useTranslation("editor");
-  const names = displayNames(i18n.language, { type: "language" });
-  const ask = (action: AIWriteAction, language?: string) =>
-    editor.dispatchCommand(AI_WRITE_COMMAND, { action, language });
+  const { t } = useTranslation("editor");
+  const actions = useWritingActions().filter(({ onSelection }) => onSelection);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -474,28 +514,28 @@ export function AIWritingMenu() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
-        <DropdownMenuItem onSelect={() => ask(AIWriteAction.rewrite)}>
-          {t("writing.rewrite")}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => ask(AIWriteAction.shorten)}>
-          {t("writing.shorten")}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => ask(AIWriteAction.fix)}>
-          {t("writing.fix")}
-        </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{t("writing.translate")}</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
-            {TRANSLATE_INTO.map((language) => (
-              <DropdownMenuItem
-                key={language}
-                onSelect={() => ask(AIWriteAction.translate, language)}
-              >
-                {names.of(language)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        {actions.map(({ id, icon, label, choices, run }) =>
+          choices ? (
+            <DropdownMenuSub key={id}>
+              <DropdownMenuSubTrigger>
+                {icon}
+                {label}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                {choices.map((choice) => (
+                  <DropdownMenuItem key={choice.id} onSelect={() => choice.run(editor)}>
+                    {choice.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : (
+            <DropdownMenuItem key={id} onSelect={() => run(editor)}>
+              {icon}
+              {label}
+            </DropdownMenuItem>
+          )
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -91,7 +91,10 @@ const documentBody = (overrides: Partial<BodyHistory> = {}): BodyHistory => ({
 
 const openHistory = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole("button", { name: "Item menu" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Version history" }));
+  (await screen.findByRole("menuitem", { name: "Version history" })).focus();
+  await user.keyboard("{ArrowRight}");
+  (await screen.findByRole("menuitem", { name: "See all versions" })).focus();
+  await user.keyboard("{Enter}");
   return screen.findByRole("dialog");
 };
 

@@ -399,7 +399,12 @@ function apply(state: string, json: string, clientId: number, replaces: boolean)
     // A version put back from history is the document whole, its suggestions
     // with it.
     editor.update(
-      () => $reconcileChildren($getRoot(), was.children ?? [], next.children ?? [], !replaces),
+      () => {
+        const root = $getRoot();
+        // The page's size, margins and hyphenation sit on the root itself.
+        if (keyOf(was, "children") !== keyOf(next, "children")) root.updateFromJSON(next as never);
+        $reconcileChildren(root, was.children ?? [], next.children ?? [], !replaces);
+      },
       { discrete: true }
     );
     return toHex(encodeStateAsUpdate(doc, before));

@@ -3,14 +3,13 @@ import { TabIndentationPlugin } from "@lexical/react/LexicalTabIndentationPlugin
 import { TablePlugin } from "@lexical/react/LexicalTablePlugin";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
-import { IS_APPLE } from "@lexical/utils";
-import { COMMAND_PRIORITY_EDITOR, KEY_DOWN_COMMAND } from "lexical";
-import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ContentEditable } from "@/ui/editor/editor-ui/content-editable";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { PageSheet, usePageView } from "@/ui/editor/page-view";
 import { ActionsPlugin } from "@/ui/editor/plugins/actions/actions-plugin";
 import { CharacterLimitPlugin } from "@/ui/editor/plugins/actions/character-limit-plugin";
 import { CounterCharacterPlugin } from "@/ui/editor/plugins/actions/counter-character-plugin";
@@ -26,7 +25,6 @@ import { AutoEmbedPlugin } from "@/ui/editor/plugins/embeds/auto-embed-plugin";
 import { TwitterPlugin } from "@/ui/editor/plugins/embeds/twitter-plugin";
 import { YouTubePlugin } from "@/ui/editor/plugins/embeds/youtube-plugin";
 import { EmojiPickerPlugin } from "@/ui/editor/plugins/emoji-picker-plugin";
-import { FindReplacePlugin } from "@/ui/editor/plugins/find-replace-plugin";
 import { FloatingLinkEditorPlugin } from "@/ui/editor/plugins/floating-link-editor-plugin";
 import { FloatingTextFormatToolbarPlugin } from "@/ui/editor/plugins/floating-text-format-plugin";
 import { MermaidPreviewPlugin } from "@/ui/editor/plugins/mermaid-preview-plugin";
@@ -51,6 +49,7 @@ import {
   DynamicTablePickerPlugin,
   TablePickerPlugin,
 } from "@/ui/editor/plugins/picker/table-picker-plugin";
+import { DocumentRibbon } from "@/ui/editor/plugins/ribbon/document-ribbon";
 import { TabFocusPlugin } from "@/ui/editor/plugins/tab-focus-plugin";
 import { TableActionMenuPlugin } from "@/ui/editor/plugins/table-action-menu-plugin";
 import { TableResizePlugin } from "@/ui/editor/plugins/table-resize-plugin";
@@ -59,153 +58,93 @@ import { BlockInsertPlugin } from "@/ui/editor/plugins/toolbar/block-insert-plug
 import { ClearFormattingToolbarPlugin } from "@/ui/editor/plugins/toolbar/clear-formatting-toolbar-plugin";
 import { CodeLanguageToolbarPlugin } from "@/ui/editor/plugins/toolbar/code-language-toolbar-plugin";
 import { ElementFormatToolbarPlugin } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
-import { FontColorToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-color-toolbar-plugin";
-import { FontFamilyToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-family-toolbar-plugin";
 import { FontFormatToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-format-toolbar-plugin";
-import { FontSizeToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-size-toolbar-plugin";
 import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolbar-plugin";
 import { LinkToolbarPlugin } from "@/ui/editor/plugins/toolbar/link-toolbar-plugin";
 import { ListToolbarPlugin } from "@/ui/editor/plugins/toolbar/list-toolbar-plugin";
-import { MenuBarPlugin } from "@/ui/editor/plugins/toolbar/menu-bar-plugin";
-import { ShapesToolbarPlugin } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
-import { SpacingToolbarPlugin } from "@/ui/editor/plugins/toolbar/spacing-toolbar-plugin";
-import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import type { HostAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { ToolbarPlugin } from "@/ui/editor/plugins/toolbar/toolbar-plugin";
-import {
-  type SuggestionMode,
-  SuggestionsExtension,
-} from "@/ui/editor/suggestions/suggestions-extension";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import {
   type EditorSuggestions,
   IfSuggestions,
   ShowSuggestionsToggle,
-  SuggestionModeMenu,
   SuggestionsPlugin,
 } from "@/ui/editor/suggestions/suggestions-plugin";
 import type { EditorVariant } from "@/ui/editor/variant";
 import { cn } from "@/ui/lib/utils";
-import type { PageMenus } from "@/ui/menu-bar";
 import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
+import type { PageMenus } from "@/ui/ribbon";
 
 /**
- * The row of controls over a document, laid out as a word processor's. On a
- * document it sits under the menus and keeps what is reached for every few
- * words; the rest is in the menus.
+ * The row of controls over a notice: a place to say something rather than to
+ * typeset, so it gets the writing controls and not the layout ones.
  *
  * One row, written once. What it can hold is a question about the editor's own
- * width — a document open beside the sidebar is narrower than the window says —
- * so the controls that no longer fit move into a panel at its end instead of
- * the row being swapped wholesale at a viewport breakpoint.
+ * width, so the controls that no longer fit move into a panel at its end
+ * instead of the row being swapped wholesale at a viewport breakpoint.
  *
  * Order is load-bearing, because the row sheds from the right: undo and the
  * text style are the last to go.
  */
-function DocumentToolbar({
+function NoticeToolbar({
   blockType,
-  variant,
   insertActions,
   setIsLinkEditMode,
-  suggestions,
-  readOnly,
-  mode,
   surface,
 }: {
   blockType: string;
-  variant: EditorVariant;
-  insertActions: readonly InsertAction[];
+  insertActions: readonly HostAction[];
   setIsLinkEditMode: (value: boolean) => void;
-  /** Who suggests here, where the page lets this document be suggested in:
-   *  the toolbar then leads with the switch between Editing, Suggesting and
-   *  Viewing, which a reader, who only views, goes without. */
-  suggestions: EditorSuggestions | null;
-  readOnly: boolean;
-  /** While suggesting, only what a suggestion can carry is offered, and
-   *  while viewing only whether to show the suggestions. */
-  mode: SuggestionMode;
   /** The text, which Alt+F10 leaves for the toolbar and Escape returns to. */
   surface: HTMLElement | null;
 }) {
   const { t } = useTranslation("editor");
-  // The typesetting half of the toolbar. A document is a place to typeset; a
-  // notice is a place to say something, so it gets the writing controls and
-  // not the layout ones.
-  const rich = variant === "document";
 
   const items: OverflowToolbarItem[] = [
     { id: "history", node: <HistoryToolbarPlugin /> },
     { id: "blockFormat", startsGroup: true, node: <BlockFormatDropDown /> },
   ];
 
-  if (mode === "viewing") {
-    items.length = 0;
-    if (suggestions) items.push({ id: "showSuggestions", node: <ShowSuggestionsToggle /> });
-  } else if (mode === "suggesting") {
-    items.splice(1, 1, { id: "fontFormat", startsGroup: true, node: <FontFormatToolbarPlugin /> });
-  } else if (blockType === "code") {
+  if (blockType === "code") {
     // Inside a code block there is nothing to typeset — only which language it
     // is written in.
     items.push({ id: "codeLanguage", startsGroup: true, node: <CodeLanguageToolbarPlugin /> });
   } else {
-    if (rich) {
-      items.push(
-        { id: "font", startsGroup: true, node: <FontFamilyToolbarPlugin /> },
-        { id: "fontSize", node: <FontSizeToolbarPlugin /> }
-      );
-    }
-
-    items.push({ id: "fontFormat", startsGroup: true, node: <FontFormatToolbarPlugin /> });
-    if (rich) {
-      items.push(
-        { id: "fontColor", node: <FontColorToolbarPlugin /> },
-        { id: "highlight", node: <FontColorToolbarPlugin highlight /> }
-      );
-    }
-    items.push({
-      id: "link",
-      startsGroup: true,
-      node: <LinkToolbarPlugin setIsLinkEditMode={setIsLinkEditMode} />,
-    });
-
-    // Aligning and clearing formatting are one-in-a-hundred on a notice, so
-    // there they live in the panel however wide the composer gets rather than
-    // costing a button above every one. A document has menus for them, and for
-    // indenting and inserting.
     items.push(
+      { id: "fontFormat", startsGroup: true, node: <FontFormatToolbarPlugin /> },
+      {
+        id: "link",
+        startsGroup: true,
+        node: <LinkToolbarPlugin setIsLinkEditMode={setIsLinkEditMode} />,
+      },
+      // Aligning and clearing formatting are one-in-a-hundred on a notice, so
+      // they live in the panel however wide the composer gets rather than
+      // costing a button above every one.
       {
         id: "elementFormat",
         startsGroup: true,
-        panelOnly: !rich,
+        panelOnly: true,
         node: <ElementFormatToolbarPlugin />,
       },
-      ...(rich ? [{ id: "spacing", node: <SpacingToolbarPlugin /> }] : []),
-      { id: "lists", node: <ListToolbarPlugin indent={!rich} /> }
+      { id: "lists", node: <ListToolbarPlugin /> },
+      {
+        id: "clearFormatting",
+        startsGroup: true,
+        panelOnly: true,
+        node: <ClearFormattingToolbarPlugin />,
+      },
+      {
+        id: "blockInsert",
+        startsGroup: true,
+        node: <BlockInsertPlugin hostActions={insertActions} />,
+      }
     );
-    if (rich) items.push({ id: "shapes", startsGroup: true, node: <ShapesToolbarPlugin /> });
-    if (!rich) {
-      items.push(
-        {
-          id: "clearFormatting",
-          startsGroup: true,
-          panelOnly: true,
-          node: <ClearFormattingToolbarPlugin />,
-        },
-        {
-          id: "blockInsert",
-          startsGroup: true,
-          node: <BlockInsertPlugin rich={false} hostActions={insertActions} />,
-        }
-      );
-    }
   }
 
   return (
     <OverflowToolbar
       items={items}
-      leading={
-        suggestions && !readOnly ? (
-          <SuggestionModeMenu onChange={suggestions.onModeChange} />
-        ) : undefined
-      }
       label={t("format")}
       moreLabel={t("moreFormatting")}
       surface={surface}
@@ -225,6 +164,9 @@ export function Plugins({
   plugins,
   pickerOptions = [],
   insertActions = [],
+  pictureActions = [],
+  linkActions = [],
+  aiActions = [],
   selectionActions,
   readImport,
   suggestions = null,
@@ -254,8 +196,15 @@ export function Plugins({
   plugins?: (anchorElem: HTMLDivElement | null) => ReactNode;
   /** What the host adds to the `/` menu, after the core's inserts. */
   pickerOptions?: readonly ComponentPickerOption[];
-  /** What the host adds to the toolbar's Insert menu, after the core's. */
-  insertActions?: readonly InsertAction[];
+  /** What the host adds to a notice's Insert menu and a document's Insert
+   *  tab, after the core's. */
+  insertActions?: readonly HostAction[];
+  /** Where else a document's picture can come from than this device. */
+  pictureActions?: readonly HostAction[];
+  /** What a document's link can go to, ahead of an address typed. */
+  linkActions?: readonly HostAction[];
+  /** The host's writing help, for a document's Tools tab. */
+  aiActions?: readonly HostAction[];
   /** What the host adds to the toolbar over a selection. */
   selectionActions?: ReactNode;
   /** Finds the editor state in a file of the host's own format, which the
@@ -293,30 +242,10 @@ export function Plugins({
   useEffect(() => {
     if (!editing) setDictating(false);
   }, [editing]);
-  const withMenus = rich && (showToolbar || menus !== undefined);
-  // How many times find has been asked for since it opened, 0 while it is
-  // closed: each ask takes focus back to its query.
-  const [findAsked, setFindAsked] = useState(0);
-  const openFind = () => setFindAsked((asked) => asked + 1);
-  // Ctrl+F, and Word's Ctrl+H, where the menus offer find. A Mac's Ctrl+H
-  // deletes backwards, and its Cmd+H hides the app.
-  useEffect(() => {
-    if (!withMenus) return;
-    return editor.registerCommand(
-      KEY_DOWN_COMMAND,
-      (event) => {
-        const key = event.key.toLowerCase();
-        const mod = IS_APPLE ? event.metaKey : event.ctrlKey;
-        if (!mod || event.altKey || event.shiftKey) return false;
-        if (key !== "f" && !(key === "h" && !IS_APPLE)) return false;
-        event.preventDefault();
-        setFindAsked((asked) => asked + 1);
-        return true;
-      },
-      COMMAND_PRIORITY_EDITOR
-    );
-  }, [editor, withMenus]);
-
+  const withRibbon = rich && (showToolbar || menus !== undefined);
+  const view = usePageView(editor, rich ? floatingAnchorElem : null, menus?.measure);
+  const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
+  const onPage = rich && view.layout === "page";
   // Enforce read-only mode. Viewing reads the document as it stands, so it
   // takes no writing either.
   useEffect(() => {
@@ -360,27 +289,6 @@ export function Plugins({
     }
   };
 
-  // A reader has no toolbar but the one that shows the suggestions, where
-  // there are any.
-  const toolbarRow = (blockType: string) => {
-    const row = (
-      <DocumentToolbar
-        blockType={blockType}
-        variant={variant}
-        insertActions={insertActions}
-        setIsLinkEditMode={setIsLinkEditMode}
-        suggestions={suggestions}
-        readOnly={readOnly}
-        mode={mode}
-        surface={editorRoot}
-      />
-    );
-    return showToolbar ? (
-      row
-    ) : suggestions && readOnly ? (
-      <IfSuggestions>{row}</IfSuggestions>
-    ) : null;
-  };
   // `data-editor-toolbar` marks what sits over the top of the scrollport: it
   // sticks there, so anything scrolled to has to clear it. Measured rather
   // than assumed, because its height follows its contents. The spreadsheet
@@ -388,39 +296,76 @@ export function Plugins({
   // over it, as this bar and the count below stick over scrolled text. A full
   // `bg-muted` bar is the colour of a pressed button's `bg-accent`, which left
   // bold, italic and the rest with no visible on state.
-  const header = (
+  const header = (controls: (blockType: string) => ReactNode) => (
     <ToolbarPlugin>
       {({ blockType }) => (
         <div
           data-editor-toolbar
           className="sticky top-0 z-10 border-b bg-[color-mix(in_oklab,var(--muted)_20%,var(--background))]"
         >
-          {withMenus ? (
-            <MenuBarPlugin
-              mode={mode}
-              readOnly={readOnly}
-              insertActions={insertActions}
-              setIsLinkEditMode={setIsLinkEditMode}
-              page={menus}
-              readImport={readImport}
-              transformers={transformers}
-              suggestable={suggestions !== null}
-              dictating={dictating}
-              onDictatingChange={setDictating}
-              onFind={openFind}
-            />
-          ) : null}
-          {toolbarRow(blockType)}
-          {withMenus && findAsked > 0 ? (
-            <FindReplacePlugin
-              canReplace={!readOnly && mode !== "viewing"}
-              focusKey={findAsked}
-              onClose={() => setFindAsked(0)}
-            />
-          ) : null}
+          {controls(blockType)}
         </div>
       )}
     </ToolbarPlugin>
+  );
+  const toolbar = withRibbon ? (
+    header(() => (
+      <DocumentRibbon
+        mode={mode}
+        readOnly={readOnly}
+        view={view}
+        sheet={sheet}
+        surface={editorRoot}
+        inserts={{ inserts: insertActions, pictures: pictureActions, links: linkActions }}
+        aiActions={aiActions}
+        setIsLinkEditMode={setIsLinkEditMode}
+        page={menus}
+        readImport={readImport}
+        transformers={transformers}
+        suggestions={suggestions}
+        dictating={dictating}
+        onDictatingChange={setDictating}
+      />
+    ))
+  ) : showToolbar ? (
+    header((blockType) => (
+      <NoticeToolbar
+        blockType={blockType}
+        insertActions={insertActions}
+        setIsLinkEditMode={setIsLinkEditMode}
+        surface={editorRoot}
+      />
+    ))
+  ) : // A document read in another page has only what shows its suggestions,
+  // where there are any.
+  suggestions && readOnly ? (
+    <IfSuggestions>
+      {header(() => (
+        <ShowSuggestionsToggle />
+      ))}
+    </IfSuggestions>
+  ) : null;
+
+  const text = (
+    <ContentEditable
+      placeholder={t("placeholder")}
+      className={cn(
+        "ContentEditable__root relative block focus:outline-none",
+        // A writing surface reserves a page to write on. A notice being
+        // *read* is only as tall as what it says — a floor would put an
+        // empty half-screen under every two-line post, on the board and
+        // on its own page alike. A page has its own margins.
+        onPage ? "" : variant === "post" && readOnly ? "py-2" : "min-h-72 pt-4 pb-14"
+      )}
+      placeholderClassName={
+        rich
+          ? cn(
+              "pointer-events-none absolute top-0 left-0 select-none text-muted-foreground",
+              !onPage && "pt-[18px]"
+            )
+          : undefined
+      }
+    />
   );
 
   return (
@@ -430,12 +375,15 @@ export function Plugins({
     // the actions bar's `sticky bottom-0` has somewhere to stick to even when
     // the document is shorter than the viewport.
     <div className="relative flex min-h-full flex-col">
-      {showToolbar || withMenus ? (
-        header
-      ) : suggestions && readOnly ? (
-        <IfSuggestions>{header}</IfSuggestions>
-      ) : null}
-      <div className="relative grow">
+      {toolbar}
+      <div
+        className={cn(
+          "relative grow",
+          menus?.paper && "bg-background text-foreground",
+          menus?.paper?.className
+        )}
+        style={menus?.paper?.style}
+      >
         <div className="relative">
           {/* Horizontal padding lives on this wrapper, not the ContentEditable root:
               lexical 0.45 writes an inline `padding-inline-start` on the editable
@@ -446,18 +394,24 @@ export function Plugins({
           {/* The writing gutter. A body whose container already pads it —
               a post in a card on the board — takes none of its own. */}
           <div ref={setRow} className="flex">
-            <div className={cn("min-w-0 flex-1", compact ? "px-0" : "px-8")} ref={onRef}>
-              <ContentEditable
-                placeholder={t("placeholder")}
-                className={cn(
-                  "ContentEditable__root relative block focus:outline-none",
-                  // A writing surface reserves a page to write on. A notice being
-                  // *read* is only as tall as what it says — a floor would put an
-                  // empty half-screen under every two-line post, on the board and
-                  // on its own page alike.
-                  variant === "post" && readOnly ? "py-2" : "min-h-72 pt-4 pb-14"
-                )}
-              />
+            <div
+              className={cn(
+                "min-w-0 flex-1",
+                compact ? "px-0" : "px-8",
+                // A page lies on a desk, which scrolls to the rest of one
+                // wider than it.
+                onPage && "overflow-x-auto overflow-y-hidden bg-muted p-6"
+              )}
+              style={{ "--handle-left": `${view.inset}px` } as CSSProperties}
+              ref={onRef}
+            >
+              {rich ? (
+                <PageSheet view={view} onSheet={setSheet}>
+                  {text}
+                </PageSheet>
+              ) : (
+                text
+              )}
             </div>
             {aside?.(row)}
           </div>
@@ -473,7 +427,7 @@ export function Plugins({
             scroll past. What is NOT gated is what a reader needs: the nodes
             themselves and link sanitizing. The host gates its own plugins. */}
         {suggestions && <SuggestionsPlugin {...suggestions} readOnly={readOnly} />}
-        {editing && <TableActionMenuPlugin anchorElem={floatingAnchorElem} readOnly={readOnly} />}
+        {editing && <TableActionMenuPlugin anchorElem={floatingAnchorElem} formats={!rich} />}
         {editing && <TableResizePlugin anchorElem={floatingAnchorElem} />}
         {editing && <CalloutActionMenuPlugin anchorElem={floatingAnchorElem} />}
         {editing && <TabIndentationPlugin />}

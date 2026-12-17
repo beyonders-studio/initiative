@@ -51,6 +51,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/ui/empty";
@@ -62,6 +63,7 @@ import { dateTimeFormat } from "@/ui/lib/intl";
 import { hour12Option } from "@/ui/lib/timeFormat";
 import { LoadMore } from "@/ui/load-more";
 import type { MetadataOwner } from "@/ui/properties/propertyHelpers";
+import { RibbonChoices, RibbonSubmenu } from "@/ui/ribbon";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
@@ -139,8 +141,9 @@ const revisionAt = (revisions: readonly RevisionRead[], at: number) =>
   revisions.find((revision) => Date.parse(revision.occurred_at) <= at);
 
 /**
- * "Version history" for an item's own overflow menu, and the sheet it opens:
- * for whoever can change the item, nothing for anyone else. The page puts
+ * "Version history" for an item's own overflow menu, which lists its latest
+ * versions, and the sheet it opens: for whoever can change the item, nothing
+ * for anyone else. The page puts
  * `item` in its menu and `sheet` anywhere on itself, as it does a plug-in's
  * entries and the dialog they open. With a `body`, `view` is the body of the
  * version chosen in the sheet, which the page draws in place of its live body
@@ -234,10 +237,17 @@ export const useVersionHistoryMenu = ({
   return {
     upload: shown?.upload ?? null,
     item: (
-      <DropdownMenuItem onSelect={() => setOpen(true)}>
-        <History className="h-4 w-4" />
-        {t("open")}
-      </DropdownMenuItem>
+      <RibbonSubmenu key="history" icon={<History />} label={t("open")}>
+        <RecentVersions
+          kind={props.kind}
+          itemId={props.item.id}
+          onChoose={(chosen) => {
+            setOpen(true);
+            setLooking({ ...NOTHING_CHOSEN, chosen });
+          }}
+        />
+        <DropdownMenuItem onSelect={() => setOpen(true)}>{t("all")}</DropdownMenuItem>
+      </RibbonSubmenu>
     ),
     notice:
       fresh && !shown?.body ? (
@@ -306,6 +316,37 @@ export const useVersionHistoryMenu = ({
       </Sheet>
     ),
   };
+};
+
+/** How many versions the item's menu lists ahead of the whole history. */
+const RECENT_VERSIONS = 5;
+
+/** The item's latest versions, read as its menu lists them. */
+const RecentVersions = ({
+  kind,
+  itemId,
+  onChoose,
+}: {
+  kind: string;
+  itemId: number;
+  onChoose: (version: number) => void;
+}) => {
+  const history = useItemHistory(kind, itemId);
+  const versions = groupVersions(history.data?.pages[0]?.items ?? []).slice(0, RECENT_VERSIONS);
+  if (!versions.length) return null;
+  return (
+    <>
+      <RibbonChoices
+        choices={versions.map((version) => ({
+          id: String(version.id),
+          label: version.name ?? formatDateTime(version.at),
+          note: <Who {...version} />,
+          run: () => onChoose(version.id),
+        }))}
+      />
+      <DropdownMenuSeparator />
+    </>
+  );
 };
 
 /** The time of day a version was made. */

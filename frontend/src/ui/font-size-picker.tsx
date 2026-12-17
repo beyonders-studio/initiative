@@ -9,7 +9,7 @@ import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 
 /** The sizes the list offers; the field at its end takes any other. */
-const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
+export const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 
 /**
  * A font size, picked from a list of the usual ones or typed at its end, in
@@ -19,10 +19,13 @@ export const FontSizePicker = ({
   value,
   onChange,
   disabled,
+  bordered = false,
 }: {
   value: number;
   onChange: (size: number) => void;
   disabled?: boolean;
+  /** Drawn as a box, beside a ribbon's font box. */
+  bordered?: boolean;
 }) => {
   const { t } = useTranslation("ui");
   const [open, setOpen] = useState(false);
@@ -45,10 +48,13 @@ export const FontSizePicker = ({
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
+          variant={bordered ? "outline" : "ghost"}
           size="sm"
           disabled={disabled}
-          className="h-8 w-14 justify-between gap-1 px-2 tabular-nums"
+          className={cn(
+            "h-8 w-14 justify-between gap-1 px-2 tabular-nums",
+            bordered && "font-normal shadow-none"
+          )}
           aria-label={t("fontSize.label")}
           title={t("fontSize.label")}
         >

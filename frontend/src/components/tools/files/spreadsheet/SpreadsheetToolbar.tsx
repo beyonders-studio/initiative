@@ -1,66 +1,56 @@
 import {
-  AlignLeft,
-  BarChart3,
   Bold,
-  ChevronDown,
   Eraser,
-  Hash,
   Italic,
   Redo2,
-  Search,
-  Sigma,
   Snowflake,
-  SquareDashedTopSolid,
   Strikethrough,
-  TableCellsMerge,
-  TableCellsSplit,
-  Type,
   Underline,
   Undo2,
   Upload,
 } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
 import { HISTORY_SHORTCUT, IS_APPLE } from "@/hooks/useYjsHistory";
-import type { NegativeStyle, NumberFormat, StylePreview } from "@/lib/spreadsheet/styles";
+import {
+  formatCellValue,
+  type NegativeStyle,
+  type NumberFormat,
+  type StylePreview,
+} from "@/lib/spreadsheet/styles";
 import { Button } from "@/ui/button";
 import {
   type BorderEdge,
   type BorderPreset,
-  type BorderSide,
   borderAfterPreset,
   type CellStyle,
   cellBrandRole,
+  presetDraws,
 } from "@/ui/cell-format";
 import {
-  CellAlignControls,
   CellBorderControls,
   CellColorControls,
+  CellPlaceGrid,
   CellStyleGallery,
-  GroupPopover,
 } from "@/ui/cell-format-controls";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
+import { type Find, ReplaceBar } from "@/ui/find-bar";
 import { FontSizePicker } from "@/ui/font-size-picker";
 import { DEFAULT_FONT_NAME, FONTS, fontOf } from "@/ui/fonts";
 import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
-import { MenuBar, type PageMenus } from "@/ui/menu-bar";
-import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import {
+  type PageMenus,
+  Ribbon,
+  RibbonButton,
+  RibbonChoices,
+  RibbonMenu,
+  RibbonRow,
+  RibbonRows,
+  RibbonSubmenu,
+} from "@/ui/ribbon";
+import { RibbonIcon } from "@/ui/ribbon-icons";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 import { themeVariables, useFileTheme } from "@/ui/theme";
 
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
@@ -86,9 +76,6 @@ export interface ToolbarSelection {
  *  the column/row count). */
 const MAX_RANGE_CELLS = 50_000;
 
-/** A whole column or row is on the edge of the block on every side. */
-const BOX_EDGE: Record<BorderSide, boolean> = { top: true, right: true, bottom: true, left: true };
-
 interface SpreadsheetToolbarProps {
   selection: ToolbarSelection;
   formatting: SpreadsheetFormattingStore;
@@ -107,30 +94,29 @@ interface SpreadsheetToolbarProps {
   onInsertWidget?: () => void;
   /** Read a file into new sheets; absent where none can be. */
   onImport?: () => void;
-  /** Opens find and replace under the formula bar. */
-  onFind: () => void;
-  /** What the page adds to the menus. */
+  find: Find;
+  /** What the page adds to the ribbon. */
   menus?: PageMenus;
   /** Puts focus back on the grid as a menu closes. */
-  returnFocus?: () => void;
+  returnFocus: () => void;
   /** A cell style pointed at, to draw on the selection before it is picked;
    *  null when none is. */
   onPreviewStyle?: (preview: StylePreview | null) => void;
 }
 
-const NUMBER_PRESETS: { key: string; value: NumberFormat }[] = [
-  { key: "plain", value: { type: "plain" } },
-  { key: "fixed", value: { type: "fixed", decimals: 2 } },
-  { key: "currency", value: { type: "currency", currency: "USD", decimals: 2 } },
-  { key: "percent", value: { type: "percent", decimals: 1 } },
-  { key: "date", value: { type: "date", pattern: "iso" } },
+/** The number formats, each with a value that shows what it does. */
+const NUMBER_PRESETS: { key: string; value: NumberFormat; sample: string | number }[] = [
+  { key: "plain", value: { type: "plain" }, sample: 1234.5 },
+  { key: "fixed", value: { type: "fixed", decimals: 2 }, sample: 1234.5 },
+  { key: "currency", value: { type: "currency", currency: "USD", decimals: 2 }, sample: 1234.5 },
+  { key: "percent", value: { type: "percent", decimals: 1 }, sample: 0.125 },
+  { key: "date", value: { type: "date", pattern: "iso" }, sample: "2026-03-03" },
 ];
 
-/** The spreadsheet's menus, as Excel and Sheets keep them, and under them a
- *  row of what is reached for every few cells. Acts on the current
+/** The spreadsheet's ribbon, laid out as Excel's is. Acts on the current
  *  selection: a cell range applies per-cell overrides, a column
  *  selection applies column-level formatting, a row selection
- *  row-level — so one toolbar covers every granularity with no scope
+ *  row-level — so one ribbon covers every granularity with no scope
  *  picker. Toggle/indicator state reflects the focus (active) cell. */
 export const SpreadsheetToolbar = ({
   selection,
@@ -144,12 +130,12 @@ export const SpreadsheetToolbar = ({
   onMerge,
   onInsertWidget,
   onImport,
-  onFind,
+  find,
   menus,
   returnFocus,
   onPreviewStyle,
 }: SpreadsheetToolbarProps) => {
-  const { t } = useTranslation(["files", "common", "ui"]);
+  const { t } = useTranslation(["files", "editor", "ui"]);
   const fileTheme = useFileTheme();
   const { mode, r1, r2, c1, c2, focusRow, focusCol } = selection;
   const isRows = mode === "rows";
@@ -216,52 +202,47 @@ export const SpreadsheetToolbar = ({
     });
   };
 
-  // A single side flips the way the focus cell's border at this scope says,
-  // for the whole selection (Sheets behavior). ``outer`` boxes a cell range;
-  // a whole column or row has no far edge, so it is boxed on every side.
+  // A whole column has an edge on its left and right alone, and a whole row
+  // above and below it.
   const applyBorder = (preset: BorderPreset, edge: BorderEdge) => {
-    if (readOnly) return;
-    const side = preset === "all" || preset === "outer" || preset === "none" ? null : preset;
-    const turnOn = side !== null && !focusStyle.border?.[side];
-    const next = (current: CellStyle | undefined, onEdge: Record<BorderSide, boolean>) => ({
-      style: { border: borderAfterPreset(preset, edge, current?.border, onEdge, turnOn) },
-    });
+    if (readOnly || !fits) return;
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => from + index);
+    const rows = mode === "columns" ? [null] : range(r1, r2);
+    const cols = isRows ? [null] : range(c1, c2);
+    const block = rows.flatMap((r) =>
+      cols.map((c) => ({
+        r,
+        c,
+        border: (r === null
+          ? formatting.columns[String(c)]
+          : c === null
+            ? formatting.rows[String(r)]
+            : formatting.cellStyles[`${r}:${c}`]
+        )?.style?.border,
+        onEdge: { top: r === r1, right: c === c2, bottom: r === r2, left: c === c1 },
+      }))
+    );
+    const draws = presetDraws(preset, block);
     formatting.batch(() => {
-      if (mode === "columns") {
-        for (let c = c1; c <= c2; c++)
-          formatting.updateColumn(c, next(formatting.columns[String(c)]?.style, BOX_EDGE));
-      } else if (isRows) {
-        for (let r = r1; r <= r2; r++)
-          formatting.updateRow(r, next(formatting.rows[String(r)]?.style, BOX_EDGE));
-      } else {
-        if (!fits) return;
-        for (let r = r1; r <= r2; r++)
-          for (let c = c1; c <= c2; c++)
-            formatting.updateCell(
-              r,
-              c,
-              next(formatting.cellStyles[`${r}:${c}`]?.style, {
-                top: r === r1,
-                right: c === c2,
-                bottom: r === r2,
-                left: c === c1,
-              })
-            );
+      for (const cell of block) {
+        const { r, c } = cell;
+        const patch = { style: { border: borderAfterPreset(preset, edge, cell, draws) } };
+        if (r === null) formatting.updateColumn(c as number, patch);
+        else if (c === null) formatting.updateRow(r, patch);
+        else formatting.updateCell(r, c, patch);
       }
     });
   };
 
-  const scopeStyle = focusStyle;
-  const scopeFormat = focusFormat;
-
   // Decimal places apply to fixed/currency/percent; grouping and the
   // negative style only to fixed/currency.
   const numericFmt =
-    scopeFormat &&
-    (scopeFormat.type === "fixed" ||
-      scopeFormat.type === "currency" ||
-      scopeFormat.type === "percent")
-      ? scopeFormat
+    focusFormat &&
+    (focusFormat.type === "fixed" ||
+      focusFormat.type === "currency" ||
+      focusFormat.type === "percent")
+      ? focusFormat
       : undefined;
   const groupNegFmt =
     numericFmt && (numericFmt.type === "fixed" || numericFmt.type === "currency")
@@ -271,7 +252,7 @@ export const SpreadsheetToolbar = ({
   const curGrouping = groupNegFmt
     ? (groupNegFmt.grouping ?? groupNegFmt.type === "currency")
     : false;
-  const curNegatives: string = groupNegFmt ? (groupNegFmt.negatives ?? "minus") : "minus";
+  const curNegatives = groupNegFmt?.negatives ?? "minus";
 
   const setDecimals = (d: number) => {
     if (numericFmt) applyFormat({ ...numericFmt, decimals: d });
@@ -279,16 +260,13 @@ export const SpreadsheetToolbar = ({
   const toggleGrouping = () => {
     if (groupNegFmt) applyFormat({ ...groupNegFmt, grouping: !curGrouping });
   };
-  const setNegatives = (v: string) => {
+  const setNegatives = (negatives: NegativeStyle) => {
     if (groupNegFmt)
-      applyFormat({
-        ...groupNegFmt,
-        negatives: v === "minus" ? undefined : (v as NegativeStyle),
-      });
+      applyFormat({ ...groupNegFmt, negatives: negatives === "minus" ? undefined : negatives });
   };
 
   const currentFormatKey =
-    NUMBER_PRESETS.find((p) => p.value.type === (scopeFormat?.type ?? "plain"))?.key ?? "plain";
+    NUMBER_PRESETS.find((p) => p.value.type === (focusFormat?.type ?? "plain"))?.key ?? "plain";
 
   // Literal keys (not a template literal) so the typed ``t`` resolves.
   const presetLabel = (key: string): string => {
@@ -306,7 +284,7 @@ export const SpreadsheetToolbar = ({
     }
   };
 
-  const cellFont = scopeStyle.fontFamily;
+  const cellFont = focusStyle.fontFamily;
   const cellRole = cellFont ? cellBrandRole(cellFont) : undefined;
   // A cell that names no font is set in the theme's Body font.
   const fontDefault = t("files:spreadsheet.format.fontDefault", {
@@ -325,8 +303,13 @@ export const SpreadsheetToolbar = ({
         onValueChange={(v) => applyStyle({ fontFamily: v === "default" ? undefined : v })}
         disabled={readOnly}
       >
-        <SelectTrigger className="h-8 w-36" aria-label={t("files:spreadsheet.format.font")}>
-          <span>{cellRole ? roleFont(cellRole) : (cellFont ?? fontDefault)}</span>
+        <SelectTrigger
+          className="h-8 w-36 shadow-none"
+          aria-label={t("files:spreadsheet.format.font")}
+        >
+          <span className="truncate">
+            {cellRole ? roleFont(cellRole) : (cellFont ?? fontDefault)}
+          </span>
         </SelectTrigger>
         {/* The menu opens over the page, so it sets the theme to draw its
             fonts in. */}
@@ -354,102 +337,97 @@ export const SpreadsheetToolbar = ({
         </SelectContent>
       </Select>
       <FontSizePicker
-        value={scopeStyle.fontSize ?? 14}
-        disabled={readOnly}
+        bordered
+        value={focusStyle.fontSize ?? 14}
         onChange={(fontSize) => applyStyle({ fontSize })}
       />
     </>
   );
 
-  // Bold, italic, underline and strikethrough: buttons in the row, and
-  // entries of Format › Text.
   const textStyles = [
     { key: "bold", Icon: Bold, label: t("files:spreadsheet.format.bold") },
     { key: "italic", Icon: Italic, label: t("files:spreadsheet.format.italic") },
     { key: "underline", Icon: Underline, label: t("files:spreadsheet.format.underline") },
     { key: "strike", Icon: Strikethrough, label: t("files:spreadsheet.format.strike") },
   ] as const;
-  const toggleStyle = (key: (typeof textStyles)[number]["key"]) =>
-    applyStyle({ [key]: !scopeStyle[key] });
 
   const numberControls = (
-    <div className="flex flex-col gap-2">
+    <RibbonRows>
       <Select
         value={currentFormatKey}
         onValueChange={(key) => {
           const preset = NUMBER_PRESETS.find((p) => p.key === key);
           if (preset) applyFormat(preset.value);
         }}
-        disabled={readOnly || isRows}
+        disabled={isRows}
       >
-        <SelectTrigger className="h-8 w-32" aria-label={t("files:spreadsheet.format.numberFormat")}>
-          <SelectValue />
+        <SelectTrigger
+          className="h-8 w-36 shadow-none"
+          aria-label={t("files:spreadsheet.format.numberFormat")}
+        >
+          <span className="truncate">{presetLabel(currentFormatKey)}</span>
         </SelectTrigger>
         <SelectContent>
-          {NUMBER_PRESETS.map((p) => (
-            <SelectItem key={p.key} value={p.key}>
-              {presetLabel(p.key)}
+          {NUMBER_PRESETS.map(({ key, value, sample }) => (
+            <SelectItem key={key} value={key}>
+              <span className="flex w-44 justify-between gap-4">
+                {presetLabel(key)}
+                <span className="text-muted-foreground">{formatCellValue(sample, value)}</span>
+              </span>
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      {numericFmt && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span>{t("files:spreadsheet.format.decimals")}</span>
-          <Select
-            value={String(curDecimals)}
-            onValueChange={(v) => setDecimals(Number(v))}
-            disabled={readOnly}
-          >
-            <SelectTrigger className="h-8 w-16" aria-label={t("files:spreadsheet.format.decimals")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-                <SelectItem key={d} value={String(d)}>
-                  {d}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      {groupNegFmt && (
-        <>
-          <Button
-            type="button"
-            size="sm"
-            variant={curGrouping ? "secondary" : "outline"}
-            disabled={readOnly}
-            onClick={toggleGrouping}
-            aria-pressed={curGrouping}
-            className="h-8 justify-start gap-1.5"
-          >
-            <Hash className="h-4 w-4" />
-            {t("files:spreadsheet.format.thousandsSeparator")}
-          </Button>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span>{t("files:spreadsheet.format.negatives")}</span>
-            <Select value={curNegatives} onValueChange={setNegatives} disabled={readOnly}>
-              <SelectTrigger
-                className="h-8 w-36"
-                aria-label={t("files:spreadsheet.format.negatives")}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="minus">{t("files:spreadsheet.format.negMinus")}</SelectItem>
-                <SelectItem value="red">{t("files:spreadsheet.format.negRed")}</SelectItem>
-                <SelectItem value="parens">{t("files:spreadsheet.format.negParens")}</SelectItem>
-                <SelectItem value="redParens">
-                  {t("files:spreadsheet.format.negRedParens")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </>
-      )}
-    </div>
+      <RibbonRow>
+        <RibbonButton
+          look="icon"
+          icon={<span aria-hidden>1,000</span>}
+          label={t("files:spreadsheet.format.thousandsSeparator")}
+          pressed={curGrouping}
+          disabled={!groupNegFmt}
+          onClick={toggleGrouping}
+        />
+        <RibbonMenu
+          look="icon"
+          icon={<span aria-hidden>.00</span>}
+          label={t("files:spreadsheet.format.decimals")}
+          disabled={!numericFmt}
+        >
+          <RibbonChoices
+            choices={[0, 1, 2, 3, 4, 5, 6].map((decimals) => ({
+              id: String(decimals),
+              label: String(decimals),
+              sample: formatCellValue(1, { type: "fixed", decimals }),
+              active: decimals === curDecimals,
+              run: () => setDecimals(decimals),
+            }))}
+          />
+        </RibbonMenu>
+        <RibbonMenu
+          look="icon"
+          icon={<span aria-hidden>(1)</span>}
+          label={t("files:spreadsheet.format.negatives")}
+          disabled={!groupNegFmt}
+        >
+          <RibbonChoices
+            choices={(
+              [
+                ["minus", t("files:spreadsheet.format.negMinus")],
+                ["red", t("files:spreadsheet.format.negRed")],
+                ["parens", t("files:spreadsheet.format.negParens")],
+                ["redParens", t("files:spreadsheet.format.negRedParens")],
+              ] as const
+            ).map(([id, label]) => ({
+              id,
+              label,
+              style: id.startsWith("red") ? { color: "var(--destructive)" } : undefined,
+              active: id === curNegatives,
+              run: () => setNegatives(id),
+            }))}
+          />
+        </RibbonMenu>
+      </RibbonRow>
+    </RibbonRows>
   );
 
   const freezeItems = (
@@ -477,7 +455,6 @@ export const SpreadsheetToolbar = ({
     return mode === "range" && r >= r1 && r <= r2 && c >= c1 && c <= c2;
   });
   const canMerge = mode === "range" && (holdsMerge || r1 !== r2 || c1 !== c2);
-  const MergeIcon = holdsMerge ? TableCellsSplit : TableCellsMerge;
   const mergeLabel = t(
     holdsMerge ? "files:spreadsheet.format.unmerge" : "files:spreadsheet.format.merge"
   );
@@ -507,69 +484,13 @@ export const SpreadsheetToolbar = ({
     },
   ];
 
-  // The function list, shared by the row's own menu and Insert › Function.
-  const functionItems = (
-    <>
-      {functionGroups.map((group, gi) => (
-        <Fragment key={group.title}>
-          {gi > 0 && <DropdownMenuSeparator />}
-          <DropdownMenuLabel className="text-muted-foreground text-xs">
-            {group.title}
-          </DropdownMenuLabel>
-          {group.items.map((fn) => (
-            <DropdownMenuItem
-              key={fn.name}
-              onSelect={() => onInsertFunction(fn.name)}
-              className="flex-col items-start gap-0.5"
-            >
-              <span className="font-mono text-sm">{fn.name}</span>
-              <span className="text-muted-foreground text-xs">{fn.desc}</span>
-            </DropdownMenuItem>
-          ))}
-        </Fragment>
-      ))}
-      <DropdownMenuSeparator />
-      <p className="max-w-[16rem] px-2 py-1.5 text-muted-foreground text-xs">
-        {t("files:spreadsheet.formula.hint")}
-      </p>
-    </>
-  );
-
-  const functionMenu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={readOnly}
-          className="h-8 gap-0.5 px-1.5"
-          aria-label={t("files:spreadsheet.formula.menuLabel")}
-          title={t("files:spreadsheet.formula.menuLabel")}
-        >
-          <Sigma className="h-4 w-4" />
-          <ChevronDown className="size-3 text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="max-w-[16rem]"
-        // Let the editor place focus (cell input or grid) without the menu
-        // yanking it back to the trigger on close.
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
-        {functionItems}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
   const historyControls = (
     <div className="flex shrink-0 items-center">
       <Button
         type="button"
         size="icon-sm"
         variant="ghost"
-        disabled={readOnly || !canUndo}
+        disabled={!canUndo}
         onClick={onUndo}
         aria-label={t("files:spreadsheet.undo")}
         title={`${t("files:spreadsheet.undo")} (${HISTORY_SHORTCUT.undo})`}
@@ -580,7 +501,7 @@ export const SpreadsheetToolbar = ({
         type="button"
         size="icon-sm"
         variant="ghost"
-        disabled={readOnly || !canRedo}
+        disabled={!canRedo}
         onClick={onRedo}
         aria-label={t("files:spreadsheet.redo")}
         title={`${t("files:spreadsheet.redo")} (${HISTORY_SHORTCUT.redo})`}
@@ -590,257 +511,182 @@ export const SpreadsheetToolbar = ({
     </div>
   );
 
-  // A group of related controls as one entry of the row.
-  const group = (
-    id: string,
-    icon: ReactNode,
-    label: string,
-    controls: ReactNode,
-    disabled = readOnly
-  ): OverflowToolbarItem => ({
-    id,
-    node: (
-      <GroupPopover icon={icon} label={label} disabled={disabled}>
-        {controls}
-      </GroupPopover>
-    ),
-  });
-
-  const canInsertWidget = onInsertWidget && !readOnly;
-
-  // Ordered by reach, because the row sheds from the right: the font is the
-  // last to go, and what a sheet is least likely to want mid-edit the first.
-  // Freezing and clearing are in the menus alone.
-  const items: OverflowToolbarItem[] = [
-    { id: "font", node: fontControls },
+  const home = [
     {
-      id: "textStyle",
-      node: textStyles.map(({ key, Icon, label }) => (
-        <Button
-          key={key}
-          type="button"
-          size="icon-sm"
-          variant={scopeStyle[key] ? "secondary" : "ghost"}
-          disabled={readOnly}
-          onClick={() => toggleStyle(key)}
-          aria-label={label}
-          aria-pressed={Boolean(scopeStyle[key])}
-          title={label}
-        >
-          <Icon className="h-4 w-4" />
-        </Button>
-      )),
-    },
-    {
-      id: "colors",
-      node: <CellColorControls style={scopeStyle} disabled={readOnly} onChange={applyStyle} />,
-    },
-    {
-      ...group(
-        "borders",
-        <SquareDashedTopSolid className="h-4 w-4" />,
-        t("ui:cellFormat.borders"),
-        <CellBorderControls disabled={readOnly} onBorder={applyBorder} />
-      ),
-      startsGroup: true,
-    },
-    {
-      id: "merge",
+      id: "font",
+      label: t("editor:ribbon.font"),
       node: (
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          disabled={readOnly || !canMerge}
-          onClick={() => onMerge(!holdsMerge)}
-          aria-label={mergeLabel}
-          title={mergeLabel}
-        >
-          <MergeIcon className="h-4 w-4" />
-        </Button>
+        <>
+          <RibbonRows>
+            <RibbonRow>{fontControls}</RibbonRow>
+            <RibbonRow>
+              {textStyles.map(({ key, Icon, label }) => (
+                <RibbonButton
+                  key={key}
+                  look="icon"
+                  icon={<Icon />}
+                  label={label}
+                  pressed={Boolean(focusStyle[key])}
+                  onClick={() => applyStyle({ [key]: !focusStyle[key] })}
+                />
+              ))}
+              <CellColorControls style={focusStyle} onChange={applyStyle} />
+              <RibbonButton
+                look="icon"
+                icon={<Eraser />}
+                label={t("files:spreadsheet.format.clear")}
+                onClick={clearScope}
+              />
+            </RibbonRow>
+          </RibbonRows>
+          <CellBorderControls onBorder={applyBorder} />
+        </>
       ),
     },
-    group(
-      "alignment",
-      <AlignLeft className="h-4 w-4" />,
-      t("ui:cellFormat.alignment"),
-      <CellAlignControls style={scopeStyle} disabled={readOnly} onChange={applyStyle} />
-    ),
     {
-      ...group(
-        "numberFormat",
-        <Hash className="h-4 w-4" />,
-        t("files:spreadsheet.format.numberFormat"),
-        numberControls,
-        readOnly || isRows
+      id: "alignment",
+      label: t("ui:cellFormat.alignment"),
+      node: (
+        <>
+          <CellPlaceGrid style={focusStyle} onChange={applyStyle} />
+          <RibbonButton
+            icon={<RibbonIcon name={holdsMerge ? "split" : "merge"} />}
+            label={mergeLabel}
+            disabled={!canMerge}
+            onClick={() => onMerge(!holdsMerge)}
+          />
+        </>
       ),
-      startsGroup: true,
     },
+    { id: "number", label: t("files:spreadsheet.format.numberFormat"), node: numberControls },
     {
-      id: "cellStyles",
+      id: "styles",
+      label: t("ui:cellStyles.label"),
       node: (
         <CellStyleGallery
           style={focusStyle}
-          disabled={readOnly}
           onChange={applyStyle}
           onPreview={(patch) => onPreviewStyle?.(patch && fits ? { mode, patch } : null)}
         />
       ),
     },
-    { id: "formula", startsGroup: true, node: functionMenu },
-    ...(canInsertWidget
-      ? [
-          {
-            id: "widget",
-            node: (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                onClick={onInsertWidget}
-                aria-label={t("files:spreadsheet.widget.insertLabel")}
-                title={t("files:spreadsheet.widget.insertLabel")}
-              >
-                <BarChart3 className="h-4 w-4" />
-              </Button>
-            ),
-          },
-        ]
-      : []),
+  ];
+
+  const insert = [
+    {
+      id: "functions",
+      label: t("files:spreadsheet.formula.menu"),
+      node: (
+        <RibbonMenu
+          icon={<RibbonIcon name="function" />}
+          label={t("files:spreadsheet.formula.menuLabel")}
+        >
+          {functionGroups.map((group, index) => (
+            <Fragment key={group.title}>
+              {index > 0 ? <DropdownMenuSeparator /> : null}
+              <DropdownMenuLabel className="text-muted-foreground text-xs">
+                {group.title}
+              </DropdownMenuLabel>
+              <RibbonChoices
+                choices={group.items.map(({ name, desc }) => ({
+                  id: name,
+                  label: name,
+                  note: desc,
+                  style: { fontFamily: "var(--font-mono)" },
+                  run: () => onInsertFunction(name),
+                }))}
+              />
+            </Fragment>
+          ))}
+          <DropdownMenuSeparator />
+          <p className="max-w-64 px-2 py-1.5 text-muted-foreground text-xs">
+            {t("files:spreadsheet.formula.hint")}
+          </p>
+        </RibbonMenu>
+      ),
+    },
+    onInsertWidget && {
+      id: "live",
+      label: t("editor:ribbon.live"),
+      node: (
+        <RibbonButton
+          icon={<RibbonIcon name="widget" />}
+          label={t("files:spreadsheet.widget.insert")}
+          onClick={onInsertWidget}
+        />
+      ),
+    },
   ];
 
   const editing = !readOnly;
   return (
     <>
-      <MenuBar
+      <Ribbon
+        find={find}
         returnFocus={returnFocus}
-        end={menus?.end}
         menus={{
           file: [
             menus?.file,
             editing && onImport && (
-              <DropdownMenuItem key="import" onSelect={onImport}>
-                <Upload />
-                {t("ui:menuBar.import")}
-              </DropdownMenuItem>
+              <Fragment key="import">
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={onImport}>
+                  <Upload />
+                  {t("editor:menus.import")}
+                </DropdownMenuItem>
+              </Fragment>
             ),
           ],
-          // A reader can find, as in a spreadsheet's Edit menu.
-          edit: [
-            editing && [
-              <DropdownMenuItem key="undo" disabled={!canUndo} onSelect={onUndo}>
-                <Undo2 />
-                {t("files:spreadsheet.undo")}
-                <DropdownMenuShortcut>{HISTORY_SHORTCUT.undo}</DropdownMenuShortcut>
-              </DropdownMenuItem>,
-              <DropdownMenuItem key="redo" disabled={!canRedo} onSelect={onRedo}>
-                <Redo2 />
-                {t("files:spreadsheet.redo")}
-                <DropdownMenuShortcut>{HISTORY_SHORTCUT.redo}</DropdownMenuShortcut>
-              </DropdownMenuItem>,
-              <DropdownMenuSeparator key="findSeparator" />,
-            ],
-            <DropdownMenuItem key="find" onSelect={onFind}>
-              <Search />
-              {t("ui:find.menu")}
-              <DropdownMenuShortcut>{IS_APPLE ? "⌘F" : "Ctrl+F"}</DropdownMenuShortcut>
-            </DropdownMenuItem>,
-          ],
-          view: [
-            editing && (
-              <DropdownMenuSub key="freeze">
-                <DropdownMenuSubTrigger>
-                  <Snowflake />
-                  {t("files:spreadsheet.format.freeze")}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>{freezeItems}</DropdownMenuSubContent>
-              </DropdownMenuSub>
-            ),
-            menus?.view,
-          ],
-          insert: editing && [
-            <DropdownMenuSub key="function">
-              <DropdownMenuSubTrigger>
-                <Sigma />
-                {t("files:spreadsheet.formula.menuLabel")}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>{functionItems}</DropdownMenuSubContent>
-            </DropdownMenuSub>,
-            canInsertWidget && (
-              <DropdownMenuItem key="widget" onSelect={onInsertWidget}>
-                <BarChart3 />
-                {t("files:spreadsheet.widget.insertLabel")}
-              </DropdownMenuItem>
-            ),
-          ],
-          format: [
-            editing && [
-              <DropdownMenuSub key="number">
-                <DropdownMenuSubTrigger disabled={isRows}>
-                  <Hash />
-                  {t("files:spreadsheet.format.numberFormat")}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  <DropdownMenuRadioGroup
-                    value={currentFormatKey}
-                    onValueChange={(key) => {
-                      const preset = NUMBER_PRESETS.find((p) => p.key === key);
-                      if (preset) applyFormat(preset.value);
-                    }}
-                  >
-                    {NUMBER_PRESETS.map((p) => (
-                      <DropdownMenuRadioItem key={p.key} value={p.key}>
-                        {presetLabel(p.key)}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>,
-              <DropdownMenuSub key="text">
-                <DropdownMenuSubTrigger>
-                  <Type />
-                  {t("ui:menuBar.text")}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  {textStyles.map(({ key, Icon, label }) => (
-                    <DropdownMenuCheckboxItem
-                      key={key}
-                      checked={Boolean(scopeStyle[key])}
-                      onCheckedChange={() => toggleStyle(key)}
-                    >
-                      <Icon />
-                      {label}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>,
-              <DropdownMenuItem
-                key="merge"
-                disabled={!canMerge}
-                onSelect={() => onMerge(!holdsMerge)}
-              >
-                <MergeIcon />
-                {mergeLabel}
-              </DropdownMenuItem>,
-              <DropdownMenuSeparator key="separator" />,
-              <DropdownMenuItem key="clear" onSelect={clearScope}>
-                <Eraser />
-                {t("files:spreadsheet.format.clear")}
-              </DropdownMenuItem>,
-            ],
-            menus?.format,
-          ],
-          tools: menus?.tools,
+          view: (
+            <>
+              {editing ? (
+                <RibbonSubmenu icon={<Snowflake />} label={t("files:spreadsheet.format.freeze")}>
+                  {freezeItems}
+                </RibbonSubmenu>
+              ) : null}
+              {menus?.show}
+              {menus?.view}
+            </>
+          ),
         }}
+        tabs={[
+          { id: "home", label: t("editor:ribbon.home"), groups: editing ? home : [] },
+          { id: "insert", label: t("editor:ribbon.insert"), groups: editing ? insert : [] },
+          {
+            id: "design",
+            label: t("editor:ribbon.design"),
+            groups: editing ? (menus?.design ?? []) : [],
+          },
+          {
+            id: "tools",
+            label: t("editor:ribbon.tools"),
+            groups: [
+              editing && {
+                id: "find",
+                label: t("editor:ribbon.editing"),
+                node: (
+                  <RibbonButton
+                    icon={<RibbonIcon name="find" />}
+                    label={t("editor:menus.findReplace")}
+                    title={`${t("editor:menus.findReplace")}${IS_APPLE ? "" : " (Ctrl+H)"}`}
+                    onClick={() => {
+                      find.setReplacing(true);
+                      find.ask();
+                    }}
+                  />
+                ),
+              },
+            ],
+          },
+        ]}
+        end={
+          <>
+            {editing ? historyControls : null}
+            {menus?.end}
+          </>
+        }
       />
-      <OverflowToolbar
-        items={items}
-        label={t("files:spreadsheet.format.title")}
-        moreLabel={t("files:spreadsheet.format.title")}
-        // Undo and redo are the one pair nobody should have to open a menu for.
-        leading={historyControls}
-        className="w-full"
-      />
+      {editing ? <ReplaceBar find={find} onLeave={returnFocus} /> : null}
     </>
   );
 };
