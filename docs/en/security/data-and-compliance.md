@@ -110,7 +110,7 @@ Each export holds what the person exporting can see.
 | Earlier versions of an item | They stay in its history, readable only to people who can edit it. | After 90 days by default, from 1 to 3,650, or at once when the item is purged from the trash. |
 | Your account, **deactivated** | You can't sign in and you leave every community. Your name, email and content stay. | Never. Whoever runs the server can reactivate it. |
 | Your account, **deleted** | It's hidden from everybody at once. Signing back in cancels the deletion. | After the server's window, 30 days by default. Your name, email and picture are erased. What you wrote stays, shown as a deleted user. |
-| A community | It disappears at once. A platform operator can restore it. | After the server's window, 90 days by default. |
+| A community | It disappears at once. A platform operator can restore it. | After the server's window, 90 days by default. A hold, or a plug-in still erasing what it has, can delay it. |
 
 Whoever runs the server sets both windows, and can set either to never (see [Configuration](../running-a-server/configuration.md#how-long-deleted-things-are-kept)). A platform operator or owner can also delete an account for good at once. History the platform has put on hold is kept until the hold ends.
 
@@ -151,7 +151,7 @@ If somebody with legal authority asks whoever runs a server for its data, this i
 | Account details | Handle, email addresses, when the account was created and last active, and its settings. Sessions, with the network address, browser or app, and device name, until 30 days after each ends. Linked sign-in accounts, passkeys and devices registered for notifications. |
 | The audit log | Wherever the server keeps its logs. |
 
-Nobody else holds a copy of a self-hosted server's data.
+A self-hosted server's data is between whoever runs it and whoever is asking.
 
 ## Compliance
 
