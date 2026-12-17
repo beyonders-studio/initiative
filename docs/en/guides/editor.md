@@ -37,7 +37,7 @@ The rest of the top row:
 | **Tools** | **Dictate**, **Find and replace**, and AI where your community has it on |
 | **Table design** and **Table layout** | [The table](#add-a-table) your cursor is in. They leave when you do. |
 
-**Undo**, **Redo** and the **Find** box stay in the top row whichever tab you're on. A wiki page leaves out what belongs to a file: **Export as**, **Design**, **Light or dark** and **Fullscreen**.
+**Undo**, **Redo** and the **Find** box stay in the top row whichever tab you're on. A wiki page leaves out **Light or dark** and **Fullscreen**.
 
 **Line & paragraph spacing** works as it does in Word: pick **Single**, **1.15**, **1.5** or **Double** for the selected paragraphs, add or remove the space before and after them, or set any of the three in **Custom spacing…**. ++enter++ carries a paragraph's spacing on to the next one, text pasted from Word or Google Docs keeps its own, and PDF and Word exports keep it too.
 
@@ -245,6 +245,8 @@ A theme is the document's colors and fonts together, so the newsletter looks lik
 2. Point at a theme to see it on the document, and select the one you like.
 
 **Colors** and **Fonts** change half of it at a time, and **Customize…** sets each color yourself. **Save to my themes** keeps the result for your other documents and spreadsheets. **Brand**, the first one, follows your community's own colors.
+
+A wiki has one theme for all its pages, so picking one on any page changes the lot.
 
 ## Set up the page for printing
 

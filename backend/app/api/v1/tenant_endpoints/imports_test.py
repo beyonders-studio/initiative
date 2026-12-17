@@ -3442,6 +3442,15 @@ async def test_a_wiki_zip_imports_back_with_its_settings_and_its_filed_files(
         "show_updated_at": False,
         "reading_width": WikiReadingWidth.comfortable,
         "accent_color": "#336699",
+        "theme": {
+            "name": "Ours",
+            "colors": {
+                "primary": "#1e3a5f",
+                "secondary": "#7f1d1d",
+                "accent": "#a16207",
+            },
+            "fonts": {"heading": "Georgia", "body": "Georgia"},
+        },
     }
     wiki = await create_wiki(session, a.initiative, a.user, name="Guide", **settings)
     start = await create_wiki_page(session, wiki, a.user, title="Start")

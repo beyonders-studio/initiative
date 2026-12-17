@@ -13,6 +13,9 @@ exported on its own is always a zip, filed files or not, so its download
 is one kind of file whatever it holds. Only the files the exporter could export on their own come
 along: filing a file in a wiki is not a way to hand over a copy of it.
 
+One page can be exported on its own (:class:`OnePage`): a document, as a file
+of the kind asked for, on the page its own text sets.
+
 A wiki is its pages and the shape they sit in, so the envelope carries both:
 each page's Lexical body whole, the way the post and file envelopes carry
 theirs, and the tree as a ``parent`` slug on each page.
@@ -38,27 +41,35 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import CodedError
 from app.core.file_types import FileType, is_stored
-from app.core.tools import Tool
+from app.core.messages import ExportMessages
+from app.core.tools import KINDS, Tool
 from app.models.platform.user import User
 from app.models.tenant.file import File
 from app.models.tenant.wiki import Wiki, WikiPage
 from app.schemas.tenant.import_envelopes import WikiFiledUpload, WikiPageEnvelope
 from app.services.export.adapters._common import (
     BuildContext,
-    ToolExportAdapter,
     asset_item,
     envelope_key,
     export_stem,
 )
-from app.services.export.adapters.file import FileAdapter
+from app.services.export.adapters.file import (
+    DocumentAdapter,
+    FileAdapter,
+    WidgetPictures,
+    build_file_item,
+    document_item,
+)
 from app.services.export.contract import RenderItem
+from app.services.export.engine import ExportError
 from app.services.export.envelope import envelope, record
 from app.services.permissions import EXPORT_ACCESS
 
@@ -70,11 +81,51 @@ Loaded = tuple[Wiki, list[WikiPage], list[File]]
 FILES_DIR = "files/"
 
 
-class WikiAdapter(ToolExportAdapter):
+class OnePage(BaseModel):
+    """One page of the wiki, exported on its own."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+
+
+class WikiAdapter(DocumentAdapter):
     tool = Tool.wiki
-    template_id = "document"  # the Lexical PDF template files use
-    #: Always a zip: the wiki and the files filed in it are one download.
-    force_zip = True
+    content_filters: ClassVar[dict[str, type[BaseModel]]] = {
+        "page": OnePage,
+        "widgets": WidgetPictures,
+    }
+
+    def force_zip(self, ctx: BuildContext, /) -> bool:
+        """A wiki and the files filed in it are one download."""
+        return _one_page(ctx.filters) is None
+
+    async def load(
+        self,
+        session: AsyncSession,
+        user: User,
+        guild_id: int,
+        params: dict,
+        format: str,
+    ) -> list[Loaded]:
+        """The selection, as every tool loads it, or the one page asked for,
+        read as its wiki is and as the reader may read it (a draft is for the
+        people who write the wiki)."""
+        from app.services.tenant.wikis import get_page
+
+        page_id = _one_page(self.filters_of(params.get("filters")))
+        if page_id is None:
+            return await super().load(session, user, guild_id, params, format)
+        if format not in self.formats or format == "json":
+            raise ExportError(ExportMessages.EXPORT_INVALID_FORMAT)
+        loaded: list[Loaded] = []
+        for wiki_id in self.selection(params):
+            wiki = await super().fetch(session, user, guild_id, wiki_id)
+            page = await get_page(session, page_id, wiki_id=wiki.id)
+            if page is None:
+                raise KINDS["wiki_page"].not_found()
+            loaded.append((wiki, [page], []))
+        return loaded
 
     async def fetch(
         self,
@@ -161,6 +212,10 @@ class WikiAdapter(ToolExportAdapter):
         """The wiki, then each file filed in it — beside it as a file of
         its own, or inside its envelope with an upload's bytes beside it."""
         wiki, pages, files = loaded
+        if _one_page(ctx.filters) is not None:
+            (page,) = pages
+            theme = ctx.theme_of(wiki)
+            return (document_item(page.title, page.content or {}, theme, ctx),)
         if ctx.format == "json":
             filed, uploads = filed_file_records(wiki, pages, files, ctx)
             return (build_wiki_item(wiki, pages, ctx.now, files=filed), *uploads)
@@ -168,6 +223,12 @@ class WikiAdapter(ToolExportAdapter):
             self.item(loaded, ctx),
             *(filed_file_item(file, ctx) for file in files),
         )
+
+
+def _one_page(filters: BaseModel | None) -> int | None:
+    """The page an export is of on its own, or ``None`` for the whole wiki."""
+    page = getattr(filters, "page", None)
+    return page.id if page is not None else None
 
 
 def _reading_order(pages: list[WikiPage]) -> list[tuple[WikiPage, int]]:
@@ -246,13 +307,13 @@ def _page_state(page: WikiPage, depth: int) -> dict[str, Any]:
 def build_wiki_file_item(
     wiki: Wiki, pages: list[WikiPage], ctx: BuildContext
 ) -> RenderItem:
-    """The wiki as one file, in the format asked for, drawn in the brand: a
-    page has no theme of its own."""
+    """The wiki as one file, in the format asked for, drawn in its theme."""
     from app.services.export.i18n import et, export_locale
     from app.services.export.lexical import blocks_from_editor_state
 
     loc = export_locale(ctx.user)
     stem = export_stem(wiki.name, ctx.date)
+    theme = ctx.theme_of(wiki)
     # Each page starts a page of its own in a PDF or a Word file.
     blocks: list[dict[str, Any]] = []
     assets: dict[str, dict[str, Any]] = {}
@@ -260,7 +321,7 @@ def build_wiki_file_item(
         page_blocks, page_assets = blocks_from_editor_state(
             _page_state(page, depth),
             guild_id=ctx.guild_id,
-            theme=ctx.brand,
+            theme=theme,
         )
         if blocks:
             blocks.append({"type": "pagebreak"})
@@ -277,7 +338,7 @@ def build_wiki_file_item(
             "stem": stem,
             "blocks": blocks,
             "assets": list(assets.values()),
-            "theme": ctx.brand.model_dump(mode="json"),
+            "theme": theme.model_dump(mode="json"),
         },
     )
 
@@ -300,18 +361,8 @@ def filed_format(file: File, format: str) -> str:
 
 def filed_file_item(file: File, ctx: BuildContext) -> RenderItem:
     """One filed file, under ``files/`` in the wiki's download."""
-    from app.services.export.adapters.file import build_file_item
-    from app.services.export.i18n import export_locale
-
     format = filed_format(file, ctx.format)
-    item = build_file_item(
-        file,
-        format,
-        guild_id=ctx.guild_id,
-        date=ctx.date,
-        loc=export_locale(ctx.user),
-        brand=ctx.brand,
-    )
+    item = build_file_item(file, format, ctx)
     if format == "file":
         name = str(item.data.get("filename") or item.key)
     elif format == "json":
@@ -343,14 +394,11 @@ def filed_file_records(
     """Each filed file as the wiki's envelope carries it — whole, or for
     an upload the row and the key its bytes are zipped under — and the upload
     blobs to zip beside it. An upload whose file is gone is left out."""
-    from app.services.export.adapters.file import build_file_item
-    from app.services.export.i18n import export_locale
     from app.services.storage import get_guild_storage
     from app.services.tenant.wikis import file_parent, file_position
 
     slugs = {page.id: page.slug for page in pages}
     storage = get_guild_storage(ctx.guild_id)
-    loc = export_locale(ctx.user)
     records: list[dict[str, Any]] = []
     uploads: list[RenderItem] = []
     for file in files:
@@ -375,14 +423,7 @@ def filed_file_records(
             )
             uploads.append(asset)
         else:
-            filed["envelope"] = build_file_item(
-                file,
-                "json",
-                guild_id=ctx.guild_id,
-                date=ctx.date,
-                loc=loc,
-                brand=ctx.brand,
-            ).data
+            filed["envelope"] = build_file_item(file, "json", ctx).data
         records.append(filed)
     return records, uploads
 

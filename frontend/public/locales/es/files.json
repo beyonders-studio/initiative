@@ -90,10 +90,12 @@
     "customize": "Personalizar…",
     "customizeTitle": "Personalizar el tema",
     "customizeDescription": "Los cambios se aplican a este archivo en cuanto los haces.",
+    "customizeWiki": "Los cambios se aplican a todas las páginas de este wiki en cuanto los haces.",
     "name": "Nombre",
     "colors": "Colores",
     "fonts": "Fuentes",
     "themes": "Temas",
+    "wikiThemes": "Temas para todo el wiki",
     "thisTheme": "Este tema"
   },
   "detail": {

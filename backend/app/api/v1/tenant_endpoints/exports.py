@@ -775,8 +775,9 @@ async def export_tool(
     filters: str | None = Query(
         default=None,
         description="JSON object narrowing the export: the tool's own list "
-        "filters, and for calendars an ``events`` date range "
-        '(``{"events": {"start_after": …, "start_before": …}}``)',
+        "filters, for calendars an ``events`` date range "
+        '(``{"events": {"start_after": …, "start_before": …}}``), and for a '
+        'wiki one ``page`` of it on its own (``{"page": {"id": …}}``)',
     ),
     tz: str | None = Query(
         default=None, max_length=64, description="IANA timezone for report timestamps"

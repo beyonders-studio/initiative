@@ -19699,6 +19699,11 @@ export interface WikiRead {
   template_page_id: number | null;
   /** How many comments it has. */
   comment_count: number;
+  /**
+   * Its pages' theme, or ``null`` when they are drawn in the community's
+   * brand.
+   */
+  theme: Theme | null;
   /** The files in it the reader can't open. */
   hidden_files: HiddenFiles;
 }
@@ -19730,6 +19735,11 @@ export interface WikiUpdate {
    * the first one.
    */
   home_page_id?: number | null;
+  /**
+   * The theme every page in it is drawn in; ``null`` puts them on the
+   * community's brand.
+   */
+  theme?: ThemeWrite | null;
 }
 
 /**
@@ -21301,7 +21311,7 @@ export type ExportToolParams = {
   format?: ExportToolFormat;
   /** Calendars only: with no ids, every calendar the caller may export in this initiative */
   initiative_id?: number | null;
-  /** JSON object narrowing the export: the tool's own list filters, and for calendars an ``events`` date range (``{"events": {"start_after": …, "start_before": …}}``) */
+  /** JSON object narrowing the export: the tool's own list filters, for calendars an ``events`` date range (``{"events": {"start_after": …, "start_before": …}}``), and for a wiki one ``page`` of it on its own (``{"page": {"id": …}}``) */
   filters?: string | null;
   /** IANA timezone for report timestamps */
   tz?: string | null;

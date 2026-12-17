@@ -294,6 +294,7 @@ class WikiEnvelope(_EnvelopeBase):
     show_updated_at: bool | None = None
     reading_width: WikiReadingWidth | None = None
     accent_color: str | None = Field(default=None, max_length=32)
+    theme: Theme | None = None
     tags: list[str] = []
     properties: list[EnvelopePropertyValue] = []
     pages: list[WikiPageEnvelope] = []

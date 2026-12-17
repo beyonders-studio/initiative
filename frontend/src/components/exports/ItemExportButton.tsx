@@ -5,8 +5,9 @@
  *
  * Everything is derived from the tool and the item: a file's formats follow
  * its type, a whiteboard adds pictures only the browser can draw, a
- * document's report draws its widgets as the page shows them, and a project
- * starts from the exporting person's view of its tasks. A tool
+ * document's report draws its widgets as the page shows them, a wiki's page
+ * exports on its own as a document, and a project starts from the exporting
+ * person's view of its tasks. A tool
  * plug-in's row's formats come with its settings.
  */
 
@@ -23,7 +24,7 @@ import {
   type WidgetPictures,
 } from "@/components/exports/ExportButton";
 import type { ExportContentSeed } from "@/components/exports/ExportWizard";
-import { selectionExportFormats } from "@/components/exports/formats";
+import { genericFormatOptions, selectionExportFormats } from "@/components/exports/formats";
 import { loadWhiteboardSceneFromContent } from "@/components/tools/files/whiteboardSceneCache";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useProjectTaskExportView } from "@/hooks/useProjectTaskView";
@@ -34,6 +35,7 @@ import {
   isBuiltInTool,
   toolEnvelopeType,
   toolExportEndpoint,
+  toolExportFormats,
   toolKebabSingular,
 } from "@/lib/tools";
 import { pictureWidgets } from "@/lib/widgets/pictures";
@@ -90,16 +92,25 @@ type ExportProps = ItemExportProps & {
   content?: ExportContentSeed;
 };
 
-/** A document's widgets as the exporting person sees them on its page, for a
- *  report of it to draw; exported from anywhere else, each prints its title. */
+/** One page of a wiki, to export on its own. */
+interface ExportablePage {
+  id: number;
+  title: string;
+  content?: unknown;
+}
+
+/** A document's widgets, or a wiki page's, as the exporting person sees them
+ *  on its page, for a report of it to draw; exported from anywhere else, each
+ *  prints its title. */
 export function useWidgetPictures(
   tool: string,
-  item: ExportableItem | undefined
+  item: ExportableItem | undefined,
+  page?: ExportablePage
 ): WidgetPictures | undefined {
   const communityId = useActiveCommunityId();
-  return tool === Tool.file && item?.file_type === FileType.lexical
-    ? (format) => pictureWidgets(communityId, item.content, format)
-    : undefined;
+  const shown =
+    page ?? (tool === Tool.file && item?.file_type === FileType.lexical ? item : undefined);
+  return shown && ((format) => pictureWidgets(communityId, shown.content, format));
 }
 
 /** A project's export lists the tasks the exporting person's view of it does. */
@@ -113,14 +124,11 @@ const WhiteboardExport = (props: ExportProps) => (
 
 /** What one item's downloads are called: its name, and the importable
  *  envelope by the name the importer answers to. */
-const downloadNames = (tool: string, item: ExportableItem, formats: ExportFormatOption[]) => {
+const downloadNames = (tool: string, name: string, formats: ExportFormatOption[]) => {
   const builtIn = isBuiltInTool(tool) ? tool : null;
   // A tool plug-in's rows are named by their table's key, as its bulk export
   // names them.
-  const stem = exportFilenameStem(
-    item.name,
-    builtIn ? toolKebabSingular(builtIn) : tool.split(".")[0]
-  );
+  const stem = exportFilenameStem(name, builtIn ? toolKebabSingular(builtIn) : tool.split(".")[0]);
   const named = builtIn
     ? formats.map((option) =>
         option.format === "json" && !option.filenameStem
@@ -135,17 +143,26 @@ const downloadNames = (tool: string, item: ExportableItem, formats: ExportFormat
  * Export as, for the menus on an item's own page: each format downloads at
  * once, with nothing to choose on the way, and a document's report draws its
  * widgets as the page shows them. The page calls it, and outlives its menus,
- * so an export that takes a while still arrives.
+ * so an export that takes a while still arrives. `page` is the wiki's page it
+ * is for, which exports on its own in the formats a wiki is read in.
  */
-export function useExportAsMenu(tool: Tool, item: ExportableItem | undefined): ReactNode {
+export function useExportAsMenu(
+  tool: Tool,
+  item: ExportableItem | undefined,
+  page?: ExportablePage
+): ReactNode {
   const { t } = useTranslation("exports");
-  const offered = item ? itemExportFormats(tool, item) : [];
-  const { stem, named } = item ? downloadNames(tool, item, offered) : { stem: "", named: [] };
+  // A page alone is a document to read, with no importable file of its own.
+  const offered = page
+    ? genericFormatOptions((toolExportFormats(tool) ?? []).filter((format) => format !== "json"))
+    : item && itemExportFormats(tool, item);
+  const { stem, named } = downloadNames(tool, page?.title ?? item?.name ?? "", offered ?? []);
   const { busy, exportAs } = useExportFormat({
     endpoint: toolExportEndpoint(tool),
     params: { ids: [item?.id] },
+    filters: page && { page: { id: page.id } },
     filenameStem: stem,
-    pictures: useWidgetPictures(tool, item),
+    pictures: useWidgetPictures(tool, item, page),
   });
   if (!item?.can.export || named.length === 0) return null;
 
@@ -167,7 +184,7 @@ export function useExportAsMenu(tool: Tool, item: ExportableItem | undefined): R
 }
 
 function Export({ tool, item, formats, variant, label, extraActions, content }: ExportProps) {
-  const { stem, named } = downloadNames(tool, item, formats);
+  const { stem, named } = downloadNames(tool, item.name, formats);
   return (
     <EntitiesExportButton
       tool={tool}

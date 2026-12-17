@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![A document on a Letter page, and the Margins menu open on Normal, Narrow, Moderate and Wide](docs/images/releases/editor-page.webp)
 
 - **Zoom, rulers and light or dark for a document.** **View** changes how a document looks to you alone: bigger or smaller, with a ruler, or dark while the rest of Initiative is light.
+- **A theme for a wiki, and one page as a file.** A wiki page's **Design** tab picks the theme every page in the wiki is drawn in, and **Export as** downloads the page you're on as a PDF, Word or Markdown file. A wiki with no theme of its own takes your community's brand, as documents do.
+
+  ![A wiki page's Design tab while it's being written, with Typewriter picked as the theme for the whole wiki](docs/images/releases/wiki-design.webp)
+
 - **Insert pictures and links you already have.** **Insert › Picture** takes one from **This initiative** as well as your computer or the web, and **Link** offers what you opened lately.
 
 ### Changed
@@ -48,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.
 - **Linked tasks load faster.** Lists of tasks that wait on others, and a Gantt with many links, take about half the time.
 - **Paste into documents on Android.** Press and hold in a document, wiki page or post for your phone's own menu, where **Paste** works. Press and hold a picture or shape for the editor's menu.
+- **A wiki page's name shows on a phone.** The buttons beside it move to a row of their own under it.
 - **iPhone asks before sharing the camera.** A page shown inside the iPhone app, such as a plug-in's, asks before it uses your camera. Install the app's new version to get this.
 - **The Android app reaches a server at home.** On Android 17, your phone asks before Initiative can use your own network. Install the app's new version, then choose **Allow**.
 - **Plug-ins stay on while they update.** A plug-in such as Hoard no longer turns off for up to 15 minutes after its service is updated.

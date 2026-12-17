@@ -16,12 +16,14 @@ import { summarizeWikiPage } from "@/api/generated/wikis/wikis";
 import { NeedAccessOr } from "@/components/access/RequestAccess";
 import { type AISummary, SummarySheet } from "@/components/ai/SummarySheet";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
+import { useExportAsMenu } from "@/components/exports/ItemExportButton";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { CollaborationStatusBadge } from "@/components/tools/CollaborationStatusBadge";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ItemMenu } from "@/components/tools/ItemMenu";
+import { useThemeMenu } from "@/components/tools/ThemeMenu";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useCollaboration } from "@/hooks/useCollaboration";
@@ -56,6 +58,7 @@ import { RibbonButton } from "@/ui/ribbon";
 import { RibbonIcon } from "@/ui/ribbon-icons";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Skeleton } from "@/ui/skeleton";
+import { FileThemeProvider } from "@/ui/theme";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 import { WikiChrome } from "./WikiChrome";
@@ -98,7 +101,7 @@ const PageBodySkeleton = () => (
  * below are the edges the server reads back out of them on save.
  */
 export const PageView = () => {
-  const { t } = useTranslation(["wikis", "common", "properties", "editor"]);
+  const { t } = useTranslation(["wikis", "common", "properties", "editor", "files"]);
   const communityId = useActiveCommunityId();
   const gp = useCommunityPath();
   const wikiId = useRouteId("wikiId");
@@ -276,6 +279,15 @@ export const PageView = () => {
 
   const wiki = wikiQuery.data;
   const page = pageQuery.data;
+  const theme = useThemeMenu(Tool.wiki, wiki);
+  // A report draws the widgets on screen, which in a live room are ahead of
+  // the cached page; each change renders, so the newest body is read here.
+  const written = latestBody.current;
+  const exportAs = useExportAsMenu(
+    Tool.wiki,
+    wiki,
+    page && { ...page, content: written?.pageId === page.id ? written.state : page.content }
+  );
   const copyPage = useCopyWikiPage(wikiId ?? 0);
   const history = useVersionHistoryMenu({
     kind: ContentKind.wiki_page,
@@ -533,8 +545,9 @@ export const PageView = () => {
                     className="size-8"
                   />
                   {/* A page's chrome has no menu of its own beside its name. */}
-                  {isEditing ? null : (
+                  {isEditing || !(exportAs || history.item) ? null : (
                     <ItemMenu variant="ghost" className="size-8">
+                      {exportAs}
                       {history.item}
                     </ItemMenu>
                   )}
@@ -589,83 +602,90 @@ export const PageView = () => {
                   is not this page's body, however briefly it is held. */}
               {page && page.id === pageId && itemMode.ready ? (
                 <>
-                  <Suspense fallback={<PageBodySkeleton />}>
-                    {/* What others changed since the reader last opened it,
-                        and a version chosen in its history, while it is. The
-                        page stays, hidden, so nothing being written is lost. */}
-                    {history.notice}
-                    {history.view}
-                    <div hidden={Boolean(history.view)} className="contents">
-                      <Editor
-                        // Rebuilt rather than switched: the editor captures
-                        // whether it is collaborative at first mount and never
-                        // re-reads it, so flipping that on a live instance is
-                        // outside its contract. Changing the key hands it a fresh
-                        // one for the mode being entered.
-                        key={`${pageId}:${isEditing ? "edit" : `read:${bodyToken}`}`}
-                        editorSerializedState={body ?? undefined}
-                        onSerializedChange={onBodyChange}
-                        readOnly={!isEditing}
-                        showToolbar={isEditing}
-                        // Reading a wiki is reading a web page, so the sheet a
-                        // document draws itself comes off. Wiki-local: the class
-                        // overrides the variant here and changes nothing about how
-                        // a document renders.
-                        className={cn(
-                          isEditing
-                            ? "min-h-0 flex-1"
-                            : "rounded-none border-0 bg-transparent shadow-none"
-                        )}
-                        collaborative={collaboration.isReady}
-                        providerFactory={collaboration.providerFactory}
-                        // Always on, so the body the room is handed stays current
-                        // between sweeps for anyone reading it over REST.
-                        trackChanges
-                        hasSynced={collaboration.hasSynced}
-                        initiativeId={initiativeId}
-                        subject={`wiki_page:${pageId}`}
-                        supportsEntityMentions
-                        suggestable={{
-                          subjectType: "wiki_page",
-                          subjectId: pageId,
-                          mode: itemMode.mode,
-                          onModeChange: itemMode.set,
-                        }}
-                        // Being read, the body has no sheet of its own and the
-                        // reading column is its gutter. Being written, it is back
-                        // inside a bordered editor, and words against that border
-                        // are words with no margin — so it takes the same gutter a
-                        // document's editor does.
-                        compact={!isEditing}
-                        menus={
-                          isEditing
-                            ? {
-                                file: history.item,
-                                ai: aiEnabled ? (
-                                  <RibbonButton
-                                    icon={<RibbonIcon name="summary" />}
-                                    label={t("editor:summary.title")}
-                                    title={t("editor:summary.generateDescription")}
-                                    pressed={summaryOpen}
-                                    onClick={() => setSummaryOpen(true)}
-                                  />
-                                ) : null,
-                                end: (
-                                  <CollaborationStatusBadge
-                                    connectionStatus={collaboration.connectionStatus}
-                                    collaborators={collaboration.collaborators}
-                                    isCollaborating={collaboration.isCollaborating}
-                                    isSynced={collaboration.isSynced}
-                                    isOnline={isOnline}
-                                  />
-                                ),
-                                measure: MEASURE[wiki.reading_width],
-                              }
-                            : undefined
-                        }
-                      />
-                    </div>
-                  </Suspense>
+                  <FileThemeProvider
+                    theme={theme.shown}
+                    brandName={t("files:theme.brand")}
+                    className="contents"
+                  >
+                    <Suspense fallback={<PageBodySkeleton />}>
+                      {/* What others changed since the reader last opened it,
+                          and a version chosen in its history, while it is. The
+                          page stays, hidden, so nothing being written is lost. */}
+                      {history.notice}
+                      {history.view}
+                      <div hidden={Boolean(history.view)} className="contents">
+                        <Editor
+                          // Rebuilt rather than switched: the editor captures
+                          // whether it is collaborative at first mount and never
+                          // re-reads it, so flipping that on a live instance is
+                          // outside its contract. Changing the key hands it a fresh
+                          // one for the mode being entered.
+                          key={`${pageId}:${isEditing ? "edit" : `read:${bodyToken}`}`}
+                          editorSerializedState={body ?? undefined}
+                          onSerializedChange={onBodyChange}
+                          readOnly={!isEditing}
+                          showToolbar={isEditing}
+                          // Reading a wiki is reading a web page, so the sheet a
+                          // document draws itself comes off. Wiki-local: the class
+                          // overrides the variant here and changes nothing about how
+                          // a document renders.
+                          className={cn(
+                            isEditing
+                              ? "min-h-0 flex-1"
+                              : "rounded-none border-0 bg-transparent shadow-none"
+                          )}
+                          collaborative={collaboration.isReady}
+                          providerFactory={collaboration.providerFactory}
+                          // Always on, so the body the room is handed stays current
+                          // between sweeps for anyone reading it over REST.
+                          trackChanges
+                          hasSynced={collaboration.hasSynced}
+                          initiativeId={initiativeId}
+                          subject={`wiki_page:${pageId}`}
+                          supportsEntityMentions
+                          suggestable={{
+                            subjectType: "wiki_page",
+                            subjectId: pageId,
+                            mode: itemMode.mode,
+                            onModeChange: itemMode.set,
+                          }}
+                          // Being read, the body has no sheet of its own and the
+                          // reading column is its gutter. Being written, it is back
+                          // inside a bordered editor, and words against that border
+                          // are words with no margin — so it takes the same gutter a
+                          // document's editor does.
+                          compact={!isEditing}
+                          menus={
+                            isEditing
+                              ? {
+                                  file: [exportAs, history.item],
+                                  design: theme.design,
+                                  ai: aiEnabled ? (
+                                    <RibbonButton
+                                      icon={<RibbonIcon name="summary" />}
+                                      label={t("editor:summary.title")}
+                                      title={t("editor:summary.generateDescription")}
+                                      pressed={summaryOpen}
+                                      onClick={() => setSummaryOpen(true)}
+                                    />
+                                  ) : null,
+                                  end: (
+                                    <CollaborationStatusBadge
+                                      connectionStatus={collaboration.connectionStatus}
+                                      collaborators={collaboration.collaborators}
+                                      isCollaborating={collaboration.isCollaborating}
+                                      isSynced={collaboration.isSynced}
+                                      isOnline={isOnline}
+                                    />
+                                  ),
+                                  measure: MEASURE[wiki.reading_width],
+                                }
+                              : undefined
+                          }
+                        />
+                      </div>
+                    </Suspense>
+                  </FileThemeProvider>
                   {/* Where to go from here. Reading furniture: somebody who is
                       writing is not looking for the way out of the page. */}
                   {isEditing ? null : (
@@ -725,6 +745,7 @@ export const PageView = () => {
       </Sheet>
 
       {history.sheet}
+      {theme.dialog}
       <SummarySheet
         open={summaryOpen}
         onOpenChange={setSummaryOpen}

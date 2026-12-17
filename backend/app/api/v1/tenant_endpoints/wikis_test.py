@@ -124,6 +124,24 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
     )
     reread = await client.get(a.g(f"/wikis/{wiki.id}"), headers=a.headers)
     assert reread.json()["show_updated_at"] is False
+    # Its pages' theme is held to what a file's is; null is the brand.
+    theme = {
+        "name": "Classic",
+        "colors": {"primary": "#1e3a5f", "secondary": "#7f1d1d", "accent": "#a16207"},
+        "fonts": {"heading": "Georgia", "body": "Georgia"},
+    }
+    named = {**theme, "colors": {**theme["colors"], "accent": "red"}}
+    for sent, status, kept in ((theme, 200, theme), (named, 422, theme)):
+        themed = await client.patch(
+            a.g(f"/wikis/{wiki.id}"), headers=a.headers, json={"theme": sent}
+        )
+        assert themed.status_code == status, themed.text
+        reread = await client.get(a.g(f"/wikis/{wiki.id}"), headers=b.headers)
+        assert reread.json()["theme"] == kept
+    cleared = await client.patch(
+        a.g(f"/wikis/{wiki.id}"), headers=a.headers, json={"theme": None}
+    )
+    assert cleared.json()["theme"] is None
 
     await strip_non_owner_grants(session, theirs, a.user.id)
     listing = await client.get(

@@ -25,6 +25,7 @@ import { ReadOnlyFileBody } from "@/components/tools/files/detail/ReadOnlyFileBo
 import { clearWhiteboardSceneCache } from "@/components/tools/files/whiteboardSceneCache";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ItemMenu } from "@/components/tools/ItemMenu";
+import { useThemeMenu } from "@/components/tools/ThemeMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
@@ -68,7 +69,6 @@ import { FileThemeProvider } from "@/ui/theme";
 import { FileCollections } from "./FileCollections";
 import { FileFeaturedImage } from "./FileFeaturedImage";
 import { useLightOrDark } from "./LightOrDark";
-import { useThemeMenu } from "./ThemeMenu";
 
 export const FilePage = () => {
   const { t } = useTranslation(["files", "properties", "common", "editor"]);
@@ -289,8 +289,10 @@ export const FilePage = () => {
         : undefined,
     uploads: file && isStoredFileType(file.file_type) ? { canDelete: file.can.delete } : undefined,
   });
-  const exportAs = useExportAsMenu(Tool.file, file);
-  const theme = useThemeMenu(file);
+  // A report draws the widgets on screen, which in a live room are ahead of
+  // the cached file.
+  const exportAs = useExportAsMenu(Tool.file, file && { ...file, content: contentForSave });
+  const theme = useThemeMenu(Tool.file, file);
   const lightOrDark = useLightOrDark(communityId, fileId ?? 0);
   const saveFile = useUpdateFile(fileId ?? 0, {
     onSuccess: (_updated, sent) => {

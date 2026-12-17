@@ -90,10 +90,12 @@
     "customize": "Anpassen…",
     "customizeTitle": "Design anpassen",
     "customizeDescription": "Änderungen gelten sofort für diese Datei.",
+    "customizeWiki": "Änderungen gelten sofort für jede Seite dieses Wikis.",
     "name": "Name",
     "colors": "Farben",
     "fonts": "Schriften",
     "themes": "Designs",
+    "wikiThemes": "Designs für das ganze Wiki",
     "thisTheme": "Dieses Design"
   },
   "detail": {

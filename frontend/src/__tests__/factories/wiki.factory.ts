@@ -36,6 +36,7 @@ export function buildWiki(overrides: Partial<WikiRead> = {}): WikiRead {
     show_updated_at: true,
     reading_width: WikiReadingWidth.comfortable,
     accent_color: null,
+    theme: null,
     template_page_id: null,
     can: ownerCan(),
     comments_enabled: true,

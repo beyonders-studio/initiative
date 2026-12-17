@@ -1879,6 +1879,70 @@ async def _wiki_with_filed_files(session, a, acting_user):
     return wiki
 
 
+async def test_a_wiki_page_exports_on_its_own(
+    client: AsyncClient, acting_user, session
+):
+    """One page of a wiki is a document: the file itself rather than a zip, on
+    the paper its own text sets and in the wiki's theme, which the wiki's
+    export is drawn in too. It is one of the wiki's own, and it has no
+    importable file. Whoever may export the wiki may write it, drafts and all;
+    a reader is refused a draft as any other page."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    await enable_all_tools(session, a.initiative)
+    theme = {
+        "name": "Ours",
+        "colors": {"primary": "#1e3a5f", "secondary": "#7f1d1d", "accent": "#a16207"},
+        "fonts": {"heading": "Georgia", "body": "Georgia"},
+    }
+    wiki = await create_wiki(
+        session, a.initiative, a.user, name="Handbook", theme=theme
+    )
+    body = _page_body("Be kind")
+    body["root"]["$"] = {"pgSz": {"w": 8391, "h": 11906}}
+    rules = await create_wiki_page(session, wiki, a.user, title="Rules", content=body)
+    draft = await create_wiki_page(
+        session, wiki, a.user, title="Secret plans", is_draft=True
+    )
+    other = await create_wiki(session, a.initiative, a.user, name="Other")
+
+    def page(page_id: int) -> str:
+        return json.dumps({"page": {"id": page_id}})
+
+    resp = await _export(
+        client, a, "wiki", ids=[wiki.id], format="pdf", filters=page(rules.id)
+    )
+    _assert_export(resp, "pdf", disposition=("rules-",))
+    (sheet,) = PdfReader(io.BytesIO(resp.content)).pages
+    assert "Be kind" in sheet.extract_text()
+    assert round(float(sheet.mediabox.width)) == round(8391 / 20)
+
+    whole = _zip(await _export(client, a, "wiki", ids=[wiki.id], format="docx"))
+    alone = await _export(
+        client, a, "wiki", ids=[wiki.id], format="docx", filters=page(rules.id)
+    )
+    for content in (whole.read(whole.namelist()[0]), alone.content):
+        styles = docx.Document(io.BytesIO(content)).styles
+        assert str(styles["Heading 1"].font.color.rgb) == "1E3A5F"
+
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    for actor, wiki_id, page_id, fmt, status in (
+        (a, wiki.id, draft.id, "md", 200),
+        (reader, wiki.id, rules.id, "md", 403),
+        (reader, wiki.id, draft.id, "md", 403),
+        (a, other.id, rules.id, "md", 404),
+        (a, wiki.id, rules.id, "json", 400),
+    ):
+        resp = await _export(
+            client, actor, "wiki", ids=[wiki_id], format=fmt, filters=page(page_id)
+        )
+        assert resp.status_code == status, resp.text
+
+
 #: The smallest file a file upload is recognised as a PDF from.
 MINIMAL_PDF = (
     b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"

@@ -168,6 +168,9 @@ class Wiki(
     accent_color: str | None = Field(
         default=None, sa_column=Column(String(length=32), nullable=True)
     )
+    #: The theme every page is drawn in (``app.schemas.tenant.brand.Theme``), as
+    #: a file keeps its own; NULL for the community's brand.
+    theme: dict | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
     #: A page whose body seeds every new page. Nullable, and declared
     #: ``use_alter`` for the same reason ``home_page_id`` is — the two tables
     #: point at each other. ``SET NULL`` so deleting the template leaves the

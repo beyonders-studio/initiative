@@ -9,6 +9,7 @@ import {
   buildWiki,
   buildWikiPage,
   initiativeCan,
+  ownerCan,
   writerCan,
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
@@ -16,6 +17,8 @@ import { emptyItemState } from "@/__tests__/helpers/handlers/personalItem.handle
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import { queryClient } from "@/lib/queryClient";
+import type { Find } from "@/ui/find-bar";
+import type { PageMenus } from "@/ui/ribbon";
 import { TooltipProvider } from "@/ui/tooltip";
 
 vi.mock("@/hooks/useCollaboration", () => ({
@@ -36,34 +39,48 @@ vi.mock("@/hooks/useCollaboration", () => ({
 const editedBody = { root: { children: [{ type: "text", text: "just typed" }] } };
 
 // Stands in for Lexical, exposing what these tests drive: a body edit,
-// reported back the way the real editor reports one, leaving it, and — as the real
-// one does — the state it was BUILT with, read once and never again.
-vi.mock("@/components/editor/editor", () => ({
-  Editor: ({
-    onSerializedChange,
-    editorSerializedState,
-    suggestable,
-  }: {
-    onSerializedChange: (state: unknown) => void;
-    editorSerializedState?: unknown;
-    suggestable: { onModeChange: (mode: string) => void };
-  }) => {
-    // Read ONCE, at mount, as Lexical reads it — so a test can tell an editor
-    // that was rebuilt for a new body from one that was merely re-rendered.
-    const [built] = useState(() => editorSerializedState ?? null);
-    return (
-      <div>
-        <output aria-label="built with">{JSON.stringify(built)}</output>
-        <button type="button" onClick={() => onSerializedChange(editedBody)}>
-          edit the body
-        </button>
-        <button type="button" onClick={() => suggestable.onModeChange("viewing")}>
-          stop writing
-        </button>
-      </div>
-    );
-  },
-}));
+// reported back the way the real editor reports one, leaving it, the menus the
+// page adds to the editor's own, and — as the real one does — the state it was
+// BUILT with, read once and never again.
+vi.mock("@/components/editor/editor", async () => {
+  const { Ribbon } = await import("@/ui/ribbon");
+  const find = { toggles: [], query: "", focusKey: 0 } as unknown as Find;
+  return {
+    Editor: ({
+      onSerializedChange,
+      editorSerializedState,
+      suggestable,
+      menus,
+    }: {
+      onSerializedChange: (state: unknown) => void;
+      editorSerializedState?: unknown;
+      suggestable: { onModeChange: (mode: string) => void };
+      menus?: PageMenus;
+    }) => {
+      // Read ONCE, at mount, as Lexical reads it — so a test can tell an editor
+      // that was rebuilt for a new body from one that was merely re-rendered.
+      const [built] = useState(() => editorSerializedState ?? null);
+      return (
+        <div>
+          {menus ? (
+            <Ribbon
+              find={find}
+              menus={{ file: menus.file }}
+              tabs={[{ id: "design", label: "Design", groups: menus.design ?? [] }]}
+            />
+          ) : null}
+          <output aria-label="built with">{JSON.stringify(built)}</output>
+          <button type="button" onClick={() => onSerializedChange(editedBody)}>
+            edit the body
+          </button>
+          <button type="button" onClick={() => suggestable.onModeChange("viewing")}>
+            stop writing
+          </button>
+        </div>
+      );
+    },
+  };
+});
 
 const wiki = buildWiki({ id: 3, name: "Handbook", can: writerCan() });
 
@@ -238,6 +255,54 @@ describe("a page that has not been published", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument()
     );
+  });
+});
+
+describe("a wiki's look and its pages' exports", () => {
+  it("puts every page of the wiki on a theme from the Design tab", async () => {
+    const saved: unknown[] = [];
+    server.use(
+      communityHttp.patch("/wikis/:wikiId", async ({ request }) => {
+        const body = await request.json();
+        saved.push(body);
+        return HttpResponse.json({ ...wiki, ...(body as object) });
+      })
+    );
+    const user = userEvent.setup();
+    renderPageView();
+
+    await user.click(await screen.findByRole("button", { name: "Themes" }));
+    await user.click(await screen.findByRole("button", { name: "Classic" }));
+
+    await waitFor(() => expect(saved).toMatchObject([{ theme: { name: "Classic" } }]));
+  });
+
+  it("exports the page being read on its own", async () => {
+    const asked: URL[] = [];
+    server.use(
+      communityHttp.get("/wikis/:wikiId", () => HttpResponse.json({ ...wiki, can: ownerCan() })),
+      communityHttp.get("/exports/wiki", ({ request }) => {
+        asked.push(new URL(request.url));
+        return new HttpResponse("%PDF", {
+          headers: { "content-type": "application/pdf" },
+        });
+      })
+    );
+    const user = userEvent.setup();
+    reading();
+    renderPageView();
+
+    await user.click(await screen.findByRole("button", { name: "More actions" }));
+    (await screen.findByRole("menuitem", { name: "Export as" })).focus();
+    await user.keyboard("{ArrowRight}");
+    await user.click(await screen.findByRole("menuitem", { name: "PDF document" }));
+
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0].searchParams.get("ids")).toBe("3");
+    expect(asked[0].searchParams.get("format")).toBe("pdf");
+    expect(JSON.parse(asked[0].searchParams.get("filters") ?? "")).toMatchObject({
+      page: { id: 11 },
+    });
   });
 });
 
