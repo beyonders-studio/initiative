@@ -77,7 +77,7 @@ Your own single sign-on, a required second factor, 12-hour sessions and turning 
 
 ## If you run your own server
 
-Your data never reaches us, so the DPA, the BAA and our backups don't apply. The separation between communities, the sign-in controls, the sharing rules and the audit entries are part of the software, so you have those.
+You host your community's data, so the DPA, the BAA and our backups don't apply. Optional features can still send data to us, including push notifications through our relay and feedback people choose to send. See [What leaves the server](data-and-compliance.md#what-leaves-the-server). The separation between communities, the sign-in controls, the sharing rules and the audit entries are part of the software, so you have those.
 
 These are yours to decide and to answer for:
 
