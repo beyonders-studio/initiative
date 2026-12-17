@@ -37,14 +37,17 @@ def _saved(document) -> bytes:
 _W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
 
-def _docx(body: str) -> bytes:
-    """A package holding only ``body`` as its document's body."""
+def _docx(body: str, **parts: str) -> bytes:
+    """A package holding only ``body`` as its document's body, and the other
+    ``parts`` of it named."""
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as package:
         package.writestr(
             "word/document.xml",
             f"<w:document {_W}><w:body>{body}</w:body></w:document>",
         )
+        for name, part in parts.items():
+            package.writestr(f"word/{name}.xml", f"<w:{name} {_W}>{part}</w:{name}>")
     return out.getvalue()
 
 
@@ -63,10 +66,16 @@ _ODF = " ".join(
 
 
 def _odt(
-    text: str, *, automatic: str = "", pictures: dict[str, bytes] | None = None
+    text: str,
+    *,
+    automatic: str = "",
+    pictures: dict[str, bytes] | None = None,
+    common: str = "",
+    pages: str = "",
 ) -> bytes:
     """An ``.odt`` as an office suite writes one: its mimetype first and stored,
-    common styles in ``styles.xml``, automatic ones in ``content.xml``."""
+    common styles and ``pages`` in ``styles.xml``, automatic styles in
+    ``content.xml``."""
     if pictures is None:
         pictures = {}
     out = io.BytesIO()
@@ -90,7 +99,7 @@ def _odt(
             '<style:style style:name="Title" style:family="paragraph"'
             ' style:parent-style-name="Heading">'
             '<style:text-properties fo:font-weight="bold"/></style:style>'
-            "</office:styles></office:document-styles>",
+            f"{common}</office:styles>{pages}</office:document-styles>",
         )
         for name, data in pictures.items():
             package.writestr(name, data)
@@ -289,6 +298,98 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
     assert "<p>deep</p>" in read.xhtml
 
 
+def test_a_word_file_keeps_its_first_sections_page_breaks_and_indents() -> None:
+    """The paper, margins and hyphenation are the first section's; a page
+    break between blocks stays one, wherever Word keeps it, and the ones it
+    only drew last time do not; a list item's indent is what it adds to its
+    list's; a table is fitted only where Word plainly says so."""
+
+    def paragraph(text: str, properties: str = "", before: str = "") -> str:
+        return (
+            f"<w:p><w:pPr>{properties}</w:pPr>"
+            f"<w:r>{before}<w:t>{text}</w:t></w:r></w:p>"
+        )
+
+    def section(width: int, height: int, margins: str) -> str:
+        return f'<w:sectPr><w:pgSz w:w="{width}" w:h="{height}"/>{margins}</w:sectPr>'
+
+    def table(properties: str, cell: str = "") -> str:
+        return (
+            f"<w:tbl><w:tblPr>{properties}</w:tblPr><w:tr><w:tc><w:tcPr>{cell}"
+            f"</w:tcPr>{paragraph('in', before=page)}</w:tc></w:tr></w:tbl>"
+        )
+
+    page = '<w:br w:type="page"/>'
+    auto = '<w:tblW w:w="0" w:type="auto"/>'
+    margins = '<w:pgMar w:top="-720" w:right="1080" w:bottom="1440" w:left="0"/>'
+    body = (
+        paragraph("First", '<w:pageBreakBefore/><w:ind w:left="1100"/>')
+        + paragraph("Style", '<w:pStyle w:val="Chapter"/>')
+        + paragraph(
+            "Unstyled",
+            '<w:pStyle w:val="Chapter"/><w:pageBreakBefore w:val="0"/>'
+            '<w:ind w:start="0" w:hanging="360"/>',
+        )
+        + paragraph("after", before=f"<w:t>Before</w:t>{page}")
+        + paragraph("Drawn", before="<w:lastRenderedPageBreak/>")
+        + f"<w:p><w:r>{page}</w:r></w:p>"
+        + paragraph("Item", '<w:numPr><w:numId w:val="1"/></w:numPr>', page)
+        + paragraph(
+            "Further",
+            '<w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="1270"/>',
+        )
+        + paragraph("Turned", section(15_840, 12_240, margins))
+        + table('<w:tblW w:w="5000" w:type="pct"/>')
+        + table(auto)
+        + table(auto, '<w:tcW w:w="4000" w:type="dxa"/>')
+        + table(f'{auto}<w:tblLayout w:type="fixed"/>')
+        + section(11_906, 16_838, "")
+    )
+    read = read_document(
+        FileType.docx,
+        _docx(
+            body,
+            styles=(
+                '<w:style w:type="paragraph" w:styleId="Chapter"><w:pPr>'
+                '<w:pageBreakBefore/><w:ind w:left="550" w:right="275"/></w:pPr>'
+                "</w:style>"
+            ),
+            numbering=(
+                '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
+                '<w:numFmt w:val="bullet"/><w:pPr><w:ind w:left="720"/></w:pPr>'
+                '</w:lvl></w:abstractNum><w:num w:numId="1">'
+                '<w:abstractNumId w:val="0"/></w:num>'
+            ),
+            settings="<w:autoHyphenation/>",
+        ),
+    )
+
+    bare = (
+        "border-top: none; border-right: none; border-bottom: none; border-left: none"
+    )
+    row = f'<tr><td style="{bare}"><p>in</p></td></tr>'
+    assert _body(read) == (
+        '<p style="margin-left: 80px">First</p>'
+        '<p style="margin-left: 40px; margin-right: 20px; break-before: page">'
+        "Style</p>"
+        '<p style="margin-right: 20px">Unstyled</p>'
+        '<p>Before<br style="break-after: page" />after</p>'
+        "<p>Drawn</p>"
+        '<p><br style="break-after: page" /></p>'
+        '<ul><li><p>Item</p></li><li style="margin-left: 40px"><p>Further</p></li></ul>'
+        "<p>Turned</p>"
+        f'<table data-auto-fit="window">{row}</table>'
+        f'<table data-auto-fit="contents">{row}</table>'
+        f"<table>{row}</table><table>{row}</table>"
+    )
+    assert read.page == {
+        "pgSz": {"w": 15_840, "h": 12_240, "orient": "landscape"},
+        "pgMar": {"top": 720, "right": 1080, "bottom": 1440, "left": 0},
+        "autoHyphenation": True,
+    }
+    assert read_document(FileType.docx, _docx(paragraph("No page"))).page == {}
+
+
 # ── OpenDocument ─────────────────────────────────────────────────────────────
 
 
@@ -431,6 +532,57 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
     for case, (data, body, pictures) in cases.items():
         read = read_document(FileType.odt, data)
         assert (_body(read), read.pictures) == (body, pictures), case
+
+
+def test_an_opendocument_file_keeps_its_first_page_style_breaks_and_indents() -> None:
+    def layout(name: str, width: str, height: str, margins: str) -> str:
+        return (
+            f'<style:page-layout style:name="{name}"><style:page-layout-properties'
+            f' fo:page-width="{width}" fo:page-height="{height}" {margins}/>'
+            "</style:page-layout>"
+        )
+
+    read = read_document(
+        FileType.odt,
+        _odt(
+            '<text:p text:style-name="P1">First</text:p>'
+            '<text:h text:outline-level="1" text:style-name="P2">Next</text:h>'
+            "<text:list><text:list-item>"
+            '<text:p text:style-name="P1">Item</text:p></text:list-item></text:list>',
+            automatic=(
+                '<style:style style:name="P1" style:family="paragraph">'
+                '<style:paragraph-properties fo:break-before="page"/></style:style>'
+                '<style:style style:name="P2" style:family="paragraph"'
+                ' style:parent-style-name="P1"><style:paragraph-properties'
+                ' fo:margin-left="27.5pt" fo:margin-right="-1cm"/></style:style>'
+            ),
+            common=(
+                '<style:default-style style:family="paragraph">'
+                '<style:text-properties fo:hyphenate="true"/></style:default-style>'
+            ),
+            pages=(
+                "<office:automatic-styles>"
+                + layout("Mpm1", "29.7cm", "21.001cm", 'fo:margin="2.54cm"')
+                + layout("Mpm2", "8.5in", "11in", 'fo:margin="1in"')
+                + "</office:automatic-styles><office:master-styles>"
+                '<style:master-page style:name="Standard"'
+                ' style:page-layout-name="Mpm1"/><style:master-page'
+                ' style:name="Other" style:page-layout-name="Mpm2"/>'
+                "</office:master-styles>"
+            ),
+        ),
+    )
+
+    assert _body(read) == (
+        "<p>First</p>"
+        '<h1 style="margin-left: 40px; break-before: page">Next</h1>'
+        "<ul><li><p>Item</p></li></ul>"
+    )
+    assert read.page == {
+        "pgSz": {"w": 16_838, "h": 11_906, "orient": "landscape"},
+        "pgMar": {"top": 1440, "right": 1440, "bottom": 1440, "left": 1440},
+        "autoHyphenation": True,
+    }
 
 
 # ── Refusals ─────────────────────────────────────────────────────────────────

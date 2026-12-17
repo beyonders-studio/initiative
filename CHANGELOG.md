@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![A project's board with Map Castle Ravenloft's layout, marked From Castle Ravenloft, among its own tasks](docs/images/releases/several-projects-board.webp)
 
 - **Put a collection's files in order.** Drag a file where you want it on **Grid**, **Masonry** or **Table**, and everybody sees the collection in that order. New files go at the top, and **Filters › Order** still shows them by date.
-- **Set up a document's page.** **Layout** picks a document's paper, margins, orientation and page breaks. Sizes are in inches; turn on **Metric units** in **My Settings › Preferences** for centimeters.
+- **Set up a document's page.** **Layout** picks a document's paper, margins, orientation and page breaks. Its PDF and Word files come out the same way, and a Word or OpenDocument file you import keeps its own. Sizes are in inches; turn on **Metric units** in **My Settings › Preferences** for centimeters.
 
   ![A document on a Letter page, and the Margins menu open on Normal, Narrow, Moderate and Wide](docs/images/releases/editor-page.webp)
 
@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![A document's Table design tab, with its cell styles and borders, while the cursor is in a table](docs/images/releases/editor-table-tabs.webp)
   ![A document's Design tab, each theme drawn in its own colors and fonts, with Typewriter picked](docs/images/releases/editor-design.webp)
 
+- **PDFs on US Letter.** A PDF with no paper size of its own comes out on US Letter. Turn on **Metric units** in **My Settings › Preferences** for A4.
 - **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.
 - **Version history lists the latest.** **Version history** in an item's menu shows its last five versions, with **See all versions** under them.
 - **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.

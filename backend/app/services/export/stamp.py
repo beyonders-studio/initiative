@@ -1,4 +1,5 @@
-"""Who exported a file, and when — kept in the file, not printed on it.
+"""Who exported a file, and when — kept in the file, not printed on it — and
+the paper they print on.
 
 Added at the render choke points (inline export + worker replay) beside the
 brand, as ``exported`` on every item a renderer turns into a document:
@@ -7,6 +8,10 @@ The parts spread straight into Typst's ``datetime(..)``. Each renderer writes it
 where its format keeps metadata: PDF document info, DOCX/XLSX core properties,
 and a Markdown comment. JSON envelopes carry their own ``exported_at``; CSV,
 iCalendar and passthrough files have nowhere to put it.
+
+The paper is US Letter, or A4 for somebody who measures in metric, as the
+``pgSz`` of the item's ``page`` (``lexical.page_setup``) where a document sets
+none of its own.
 """
 
 from __future__ import annotations
@@ -17,13 +22,18 @@ from typing import Any
 
 from app.services.export.contract import RenderRequest
 
+#: The paper a document with none of its own is exported on, in twips.
+LETTER = {"w": 12_240, "h": 15_840}
+A4 = {"w": 11_906, "h": 16_838}
+
 _STAMPED_FORMATS = frozenset({"pdf", "md", "docx", "xlsx"})
 
 
-def stamp_export(request: RenderRequest, by: str) -> RenderRequest:
+def stamp_export(request: RenderRequest, by: str, *, metric: bool) -> RenderRequest:
     """Return ``request`` with ``exported`` on every item rendered as a document,
     naming ``by`` — the exporter as the community names them
-    (``user_display.name_here``)."""
+    (``user_display.name_here``) — and a ``page`` with a size, for one who
+    measures in ``metric`` or not."""
     now = datetime.now(UTC)
     exported: dict[str, Any] = {
         "date": {
@@ -36,8 +46,16 @@ def stamp_export(request: RenderRequest, by: str) -> RenderRequest:
         }
     }
     exported["by"] = by
+    paper = {"pgSz": A4 if metric else LETTER}
     batch = tuple(
-        replace(item, data={**item.data, "exported": exported})
+        replace(
+            item,
+            data={
+                **item.data,
+                "exported": exported,
+                "page": {**paper, **(item.data.get("page") or {})},
+            },
+        )
         if (item.format or request.format) in _STAMPED_FORMATS
         else item
         for item in request.batch

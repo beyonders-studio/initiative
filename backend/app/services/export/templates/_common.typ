@@ -28,7 +28,8 @@
 
 // A paragraph's own spacing, where it sets any: `line`, a multiple of a
 // single line, which is 1.2 times the text's size as Google Docs draws it,
-// and `before` and `after`, in the editor's pixels.
+// `before` and `after`, and its indents, `left` and `right`, in the editor's
+// pixels.
 #let spacing_of(b) = b.at("spacing", default: (:))
 
 // The space a block keeps outside it: none on a side its paragraph sets,
@@ -42,10 +43,15 @@
   args
 }
 
-// A paragraph's space before and after it, as a pad.
+// A paragraph's space before and after it and its indents, as a pad.
 #let pads(b) = {
   let s = spacing_of(b)
-  (top: s.at("before", default: 0) * px, bottom: s.at("after", default: 0) * px)
+  (
+    top: s.at("before", default: 0) * px,
+    bottom: s.at("after", default: 0) * px,
+    left: s.at("left", default: 0) * px,
+    right: s.at("right", default: 0) * px,
+  )
 }
 
 // A paragraph's own alignment across the page, or none where it sets none or
@@ -58,7 +64,7 @@
 #let width_of(b) = if "align" in b { 100% } else { auto }
 
 // What a block holds, in its paragraph's line spacing and alignment and with
-// its space before and after it.
+// its space before and after it and its indents.
 #let inside(b, body) = {
   let s = spacing_of(b)
   let a = alignment_of(b)
@@ -82,7 +88,7 @@
       body
     }
   }
-  if "before" in s or "after" in s { body = pad(..pads(b), body) }
+  if ("before", "after", "left", "right").any(side => side in s) { body = pad(..pads(b), body) }
   body
 }
 
@@ -100,18 +106,37 @@
   }
 }
 
-// The page: A4, the brand band and the footer on every page, the export's
-// metadata (who exported it, when, and its title) in the file.
+// How wide and how tall the page's text runs; known only in `context`.
+#let text_width() = page.width - page.margin.left - page.margin.right
+#let text_height() = page.height - page.margin.top - page.margin.bottom
+
+// The page: its paper, in twips, and the margins the document sets, else
+// `margin`; the brand band and the footer on every page; the export's
+// metadata (who exported it, when, and its title) in the file. A margin too
+// small for the band or the footer grows to hold it, as in Word.
 #let page_setup(payload, margin: (x: 1.8cm, y: 2cm), size: 10pt, body) = {
   let exported = payload.at("exported", default: (:))
+  let own = payload.at("page", default: (:))
+  let paper = own.at("pgSz", default: (w: 12240, h: 15840))
+  let margins = own.at("pgMar", default: (:)).pairs().map(((side, n)) => (side, n * 0.05pt)).to-dict()
+  let head = calc.max(margins.at("top", default: margin.y), 36pt)
+  let foot = calc.max(margins.at("bottom", default: margin.y), 24pt)
   set document(
     title: payload.at("title", default: none),
     author: exported.at("by", default: ()),
     date: if "date" in exported { datetime(..exported.date) } else { auto },
   )
   set page(
-    paper: "a4",
-    margin: margin,
+    width: paper.w * 0.05pt,
+    height: paper.h * 0.05pt,
+    margin: (
+      left: margins.at("left", default: margin.x),
+      right: margins.at("right", default: margin.x),
+      top: head,
+      bottom: foot,
+    ),
+    // Closer to the text where a small margin leaves the band less room.
+    header-ascent: calc.min(0.3 * head, head - 30pt),
     background: layers(false),
     foreground: layers(true),
     header: context {
@@ -122,13 +147,13 @@
       let brand = payload.at("brand", default: none)
       if brand != none {
         let icon = brand.at("icon", default: none)
+        set block(spacing: 4pt)
         grid(
           columns: (1fr, auto),
           align: (left + horizon, right + top),
           text(size: 9pt, fill: luma(90), weight: "medium", brand.at("name", default: "")),
           if icon != none { image("assets/" + icon, height: 22pt) } else { [] },
         )
-        v(2pt)
         line(length: 100%, stroke: 0.4pt + luma(220))
       }
     },
@@ -146,6 +171,7 @@
     },
   )
   set text(font: "Outfit", size: size)
+  set text(hyphenate: true, lang: payload.at("lang", default: "en")) if "autoHyphenation" in own
   body
 }
 
@@ -227,7 +253,7 @@
     (width: 100%)
   } else if wpx != none and hpx != none {
     // Unlocked, both sides as they were given, shrunk alike to fit.
-    let s = calc.min(1, room / (wpx * px), 680pt / (hpx * px))
+    let s = calc.min(1, room / (wpx * px), text_height() / (hpx * px))
     (width: wpx * px * s, height: hpx * px * s, fit: "stretch")
   } else if wpx != none {
     (width: calc.min(wpx * px, room))
@@ -280,26 +306,33 @@
 // A list, its nested lists inside the item they belong under. An ordered
 // list numbers each depth the way the editor does, or the way the list chose;
 // a checklist draws its boxes in a column of their own, so a line that wraps
-// keeps under its words.
-#let render_list(lst, depth: 0, color: luma(60)) = {
+// keeps under its words. An item's left indent moves its marker with its
+// words, and not the lists inside it, as in Word: they are drawn `shift` back.
+#let render_list(lst, depth: 0, color: luma(60), shift: 0pt) = {
+  let left_of(item) = pads(item).left
   let item_body(item) = {
-    inside(item, render_runs(item.at("runs", default: ())))
+    let words = item
+    if "left" in spacing_of(item) { let _ = words.spacing.remove("left") }
+    inside(words, render_runs(item.at("runs", default: ())))
     for nested in item.at("children", default: ()) {
-      render_list(nested, depth: depth + 1, color: color)
+      render_list(nested, depth: depth + 1, color: color, shift: -left_of(item))
     }
   }
   let items = lst.at("items", default: ())
   // Close under the line that leads into it, a paragraph's space after it;
   // the width of the text where an item has its own alignment.
   let width = if items.any(item => "align" in item) { 100% } else { auto }
-  block(above: item_spacing, width: width, if lst.at("checklist", default: false) {
+  let draw(items, start) = if lst.at("checklist", default: false) {
     grid(
       columns: (auto, 1fr),
       column-gutter: 0.45em,
       row-gutter: item_spacing,
       // A box sits beside its item's first line, past the item's space before.
       ..items
-        .map(item => (pad(..pads(item), checkbox(item.at("checked", default: false), color: color)), item_body(item)))
+        .map(item => (
+          pad(top: pads(item).top, checkbox(item.at("checked", default: false), color: color)),
+          item_body(item),
+        ))
         .flatten(),
     )
   } else if lst.at("ordered", default: false) {
@@ -308,12 +341,27 @@
         lst.at("number_format", default: ""),
         default: ("1.", "I.", "i.", "A.", "a.").at(calc.rem(depth, 5)),
       ),
+      start: start,
       spacing: item_spacing,
       ..items.map(item_body),
     )
   } else {
     list(marker: [•], spacing: item_spacing, ..items.map(item_body))
-  })
+  }
+  // Items indented alike, one after another, are drawn as one list.
+  let first = 0
+  while first < items.len() {
+    let left = left_of(items.at(first))
+    let next = first + 1
+    while next < items.len() and left_of(items.at(next)) == left { next += 1 }
+    block(
+      above: item_spacing,
+      below: if next < items.len() { item_spacing } else { auto },
+      width: width,
+      pad(left: left + shift, draw(items.slice(first, next), first + 1)),
+    )
+    first = next
+  }
 }
 
 // A table cell's border edge, by its line style (CSS px -> pt), or none for a
@@ -439,7 +487,7 @@
   } else if btype == "list" {
     render_list(b, color: theme_color("primary"))
   } else if btype == "image" {
-    render_picture(b, 470pt)
+    context render_picture(b, text_width())
   } else if btype == "table" {
     let rows = b.at("rows", default: ())
     if rows.len() > 0 {
@@ -464,12 +512,15 @@
       let head = b.at("header_rows", default: 0)
       // Columns share the page evenly, as the editor draws them, until they
       // are resized. Resized, they keep their widths, shared out over the page
-      // instead where they add up to more than it holds (~470pt).
+      // instead where they add up to more than it holds, or where the table
+      // is fitted to it; fitted to its contents, a column is as wide as what
+      // it holds.
       let widths = b.at("col_widths", default: none)
-      table(
-        columns: if widths == none { (1fr,) * width } else if widths.sum() * px <= 470pt {
-          widths.map(w => w * px)
-        } else { widths.map(w => w * 1fr) },
+      let fit = b.at("auto_fit", default: none)
+      context table(
+        columns: if fit == "contents" { (auto,) * width } else if widths == none { (1fr,) * width } else if (
+          fit != "window" and widths.sum() * px <= text_width()
+        ) { widths.map(w => w * px) } else { widths.map(w => w * 1fr) },
         inset: (x: 6pt, y: 5pt),
         stroke: 0.5pt + luma(210),
         ..(if head > 0 { (table.header(..cells.slice(0, head).flatten()),) } else { () }),
@@ -588,8 +639,12 @@
         for inner in held {
           let drawn = render_block(inner, theme: theme, offset: offset)
           // Out of its block, which meander cannot part, so a paragraph or
-          // a list goes on below from the line it reached.
-          if drawn.func() == block { drawn.body } else { drawn }
+          // a list goes on below from the line it reached. One with its own
+          // space or indents it cannot part either way, and needs the space
+          // around a paragraph said.
+          if drawn.func() != block { drawn } else if drawn.body.func() != pad { drawn.body } else {
+            block(above: 1.2em, below: 1.2em, drawn.body)
+          }
         }
       })
     })

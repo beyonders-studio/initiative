@@ -198,6 +198,8 @@ def _document(
             else None
         ),
     )
+    if read.page:
+        result.content["root"]["$"] = read.page
     # What the document holds once the walker is done, which drops a picture
     # in a table it flattens to text.
     shown = attachments.upload_names(attachments.extract_upload_urls(result.content))

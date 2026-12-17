@@ -138,7 +138,10 @@ async def test_a_word_file_becomes_a_document_and_its_pictures_uploads(
     converted = await _convert(client, owner, uploaded["id"])
 
     assert converted.status_code == 200, converted.text
-    heading, shown = converted.json()["content"]["root"]["children"]
+    root = converted.json()["content"]["root"]
+    # python-docx starts a document on US Letter.
+    assert root["$"]["pgSz"] == {"w": 12_240, "h": 15_840}
+    heading, shown = root["children"]
     assert heading["tag"] == "h1"
     (image,) = shown["children"]
     await route_session_to_guild(session, owner.guild.id)

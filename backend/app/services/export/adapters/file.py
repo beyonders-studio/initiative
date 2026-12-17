@@ -192,7 +192,7 @@ def build_file_item(
     theme = Theme.model_validate(file.theme) if file.theme else brand
 
     if file_type == FileType.lexical.value and format != "json":
-        from app.services.export.lexical import blocks_from_editor_state
+        from app.services.export.lexical import blocks_from_editor_state, page_setup
 
         blocks, assets = blocks_from_editor_state(
             file.content or {}, guild_id=guild_id, theme=theme, pictures=pictures
@@ -202,6 +202,8 @@ def build_file_item(
             "title": file.name,
             "footer": file.name,
             "page_of": et("pageOf", loc),
+            "page": page_setup((file.content or {}).get("root", {}).get("$")),
+            "lang": loc[:2],
             "stem": stem,
             "blocks": blocks,
             "assets": assets,

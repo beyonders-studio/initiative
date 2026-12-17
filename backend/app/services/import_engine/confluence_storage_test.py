@@ -88,6 +88,24 @@ def test_text_paragraphs_and_headings_come_across_as_written():
     )
     assert [b["format"] for b in out] == ["center", "justify", ""]
 
+    # Its side margins are its indents, and a page break in it parts it.
+    out = blocks(
+        '<h2 style="margin-left: 30.0px; margin-right: -4px">In</h2>'
+        '<p style="margin-left: 2em; margin-right: 1.5px; break-before: page">a'
+        '<br style="break-after: page"/>b<br style="break-after: page"/></p>'
+        '<ul><li style="margin-left: 8px; text-align: right">c</li><li>d</li></ul>'
+    )
+    assert [(b["type"], b.get("$"), texts(b)) for b in out if "children" in b] == [
+        ("heading", {"indentLeft": 30}, "In"),
+        ("paragraph", {"indentRight": 1.5}, "a"),
+        ("paragraph", {"indentRight": 1.5}, "b"),
+        ("list", None, "cd"),
+    ]
+    assert [b["type"] for b in out].count("pagebreak") == 3
+    first, second = out[-1]["children"]
+    assert (first["$"], first["format"]) == ({"indentLeft": 8}, "right")
+    assert "$" not in second
+
 
 def test_inline_extras_are_their_text():
     (p,) = blocks(
