@@ -1,4 +1,3 @@
-import { arrayMove } from "@dnd-kit/sortable";
 import {
   type InfiniteData,
   keepPreviousData,
@@ -232,12 +231,25 @@ export const useRemoveCollectionFiles = (
   );
 
 /** A file dropped on another in its collection's order. */
-interface FileMove {
+export interface FileMove {
   fileId: number;
   /** The file it was dropped on, which it goes right before or right after. */
   beside: number;
   after: boolean;
 }
+
+/** `files` with the move made, and unchanged by one already made. */
+export const withMove = <T extends { id: number }>(
+  files: T[],
+  { fileId, beside, after }: FileMove
+): T[] => {
+  const file = files.find(({ id }) => id === fileId);
+  const rest = files.filter((each) => each !== file);
+  const at = rest.findIndex(({ id }) => id === beside);
+  if (!file || at === -1) return files;
+  rest.splice(after ? at + 1 : at, 0, file);
+  return rest;
+};
 
 /** Move a file in its collection's order, which everybody sees. `params` are
  *  the list's it was dragged in, whose pages show it moved at once. */
@@ -249,10 +261,11 @@ export const useMoveCollectionFile = (collectionId: number, params: CollectionFi
   return useOptimisticMutation<InfiniteData<CollectionFileListResponse>, void, FileMove>(
     {
       queryKey: (communityId) => getListCollectionFilesQueryKey(communityId, collectionId, params),
-      apply: (feed, { fileId, beside }) => {
-        const files = feed.pages.flatMap((page) => page.items);
-        const placeOf = (id: number) => files.findIndex((file) => file.id === id);
-        const moved = arrayMove(files, placeOf(fileId), placeOf(beside));
+      apply: (feed, move) => {
+        const moved = withMove(
+          feed.pages.flatMap((page) => page.items),
+          move
+        );
         let start = 0;
         return {
           ...feed,

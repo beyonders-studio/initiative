@@ -12,13 +12,10 @@ import { cn } from "@/ui/lib/utils";
 export const WallFile = ({
   id,
   movable,
-  mark,
   children,
 }: {
   id: number;
   movable: boolean;
-  /** Whether a bar shows where a drop lands, on a wall that makes no room. */
-  mark?: boolean;
   children: ReactNode;
 }) => {
   const { t } = useTranslation("common");
@@ -27,7 +24,6 @@ export const WallFile = ({
       id={id}
       disabled={!movable}
       anywhere
-      mark={mark}
       className={cn(
         "group/place relative min-w-0",
         movable && "select-none [-webkit-touch-callout:none]"

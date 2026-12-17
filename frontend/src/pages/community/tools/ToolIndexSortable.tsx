@@ -7,7 +7,14 @@
  * while its card sits in a list that can be dragged.
  */
 
-import { closestCenter, DndContext, type DragEndEvent, DragOverlay } from "@dnd-kit/core";
+import {
+  type CollisionDetection,
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  type KeyboardCoordinateGetter,
+} from "@dnd-kit/core";
 import {
   arrayMove,
   rectSortingStrategy,
@@ -94,44 +101,32 @@ const useSortablePlace = (id: number, disabled = false) => {
 /**
  * One thing in a {@link SortableList}, dragged by the handle inside it. With
  * `anywhere`, a mouse or a finger drags it by any part of itself, and the
- * handle is for the keyboard too. With `mark`, for a list whose things stay
- * where they are during a drag, a bar shows which side of it a drop lands on.
+ * handle is for the keyboard too.
  */
 export const SortableItem = ({
   id,
   disabled,
   anywhere = false,
-  mark = false,
   className,
   children,
 }: {
   id: number;
   disabled?: boolean;
   anywhere?: boolean;
-  mark?: boolean;
   className?: string;
   children: ReactNode;
 }) => {
-  const { setNodeRef, style, handle, listeners, isDragging, isOver, index, activeIndex } =
-    useSortablePlace(id, disabled);
+  const { setNodeRef, style, handle, listeners, isDragging } = useSortablePlace(id, disabled);
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={cn(isDragging && "relative z-20 opacity-70", className)}
+      data-move-key={id}
       // A key pressed on anything in it but the handle is not a drag's.
       {...(anywhere ? listeners : {})}
     >
       <DragHandleContext.Provider value={handle}>{children}</DragHandleContext.Provider>
-      {mark && isOver && !isDragging ? (
-        <span
-          aria-hidden
-          className={cn(
-            "absolute inset-y-0 w-1 rounded-full bg-primary",
-            index > activeIndex ? "-right-2" : "-left-2"
-          )}
-        />
-      ) : null}
     </div>
   );
 };
@@ -157,20 +152,27 @@ export const SortableRow = <T extends { id: number }>({
       style={style}
       className={isDragging ? "opacity-70" : undefined}
       data-index={virtualIndex}
+      data-move-key={row.original.id}
     >
       <DragHandleContext.Provider value={handle}>{children}</DragHandleContext.Provider>
     </TableRow>
   );
 };
 
-type SortableListProps = {
+export type SortableListProps = {
   /** What is in it, in the order shown. */
   ids: number[];
   /** Called with where the thing dropped was, and where it now is. */
   onMove: (from: number, to: number) => void;
+  /** Called as a drag starts, and as it ends. */
+  onDragging?: (dragging: boolean) => void;
   disabled?: boolean;
   /** How the rest make room during a drag. */
   strategy?: SortingStrategy;
+  /** Which of them the thing dragged takes the place of. */
+  collisionDetection?: CollisionDetection;
+  /** Where the arrow keys take it, for a list that isn't laid out in rows. */
+  keyboard?: KeyboardCoordinateGetter;
   /** What follows the pointer, for a list that mounts only what is in view
    *  and so may unmount the thing dragged. */
   overlay?: (index: number) => ReactNode;
@@ -181,17 +183,24 @@ type SortableListProps = {
 export const SortableList = ({
   ids,
   onMove,
+  onDragging,
   disabled,
   strategy = rectSortingStrategy,
+  collisionDetection = closestCenter,
+  keyboard,
   overlay,
   children,
 }: SortableListProps) => {
-  const sensors = useDragSensors({ keyboard: true });
+  const sensors = useDragSensors({ keyboard: keyboard ?? true });
   const items = useMemo(() => ids.map(String), [ids]);
   const [dragged, setDragged] = useState<string | null>(null);
+  const drag = (id: string | null) => {
+    setDragged(id);
+    onDragging?.(id !== null);
+  };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    setDragged(null);
+    drag(null);
     if (!over || active.id === over.id) return;
     const from = items.indexOf(String(active.id));
     const to = items.indexOf(String(over.id));
@@ -203,10 +212,10 @@ export const SortableList = ({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={({ active }) => setDragged(String(active.id))}
+      collisionDetection={collisionDetection}
+      onDragStart={({ active }) => drag(String(active.id))}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setDragged(null)}
+      onDragCancel={() => drag(null)}
     >
       <SortableContext items={items} strategy={strategy} disabled={disabled}>
         {children}

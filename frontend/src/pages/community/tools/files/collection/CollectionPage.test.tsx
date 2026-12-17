@@ -216,12 +216,13 @@ describe("a collection's page", () => {
     expect(await screen.findAllByRole("button", { name: "Reorder" })).toHaveLength(3);
     const drop = (id: string, over: string) =>
       act(() => drag.finish({ active: { id }, over: { id: over } } as unknown as DragEndEvent));
-    drop("4", "5");
-    await waitFor(() => expect(moved).toEqual([{ file: "4", after_file_id: 5 }]));
-    // Moved again before that is saved, it waits its turn.
     const shown = () =>
       screen.getAllByRole("link", { name: /^(Hero|Footer|Logo)$/ }).map((row) => row.textContent);
+    drop("4", "5");
+    // It is where it was let go at once, not back where it came from first.
     expect(shown()).toEqual(["Footer", "Hero", "Logo"]);
+    await waitFor(() => expect(moved).toEqual([{ file: "4", after_file_id: 5 }]));
+    // Moved again before that is saved, it waits its turn.
     drop("4", "6");
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(moved).toHaveLength(1);
