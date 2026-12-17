@@ -97,7 +97,11 @@ _VALIGN_VALUES = frozenset({"top", "middle", "bottom"})
 _NEGATIVE_STYLES = frozenset({"red", "parens", "redParens"})
 _DATE_PATTERNS = frozenset({"iso", "us", "eu"})
 _FORMAT_TYPES = frozenset({"currency", "percent", "date", "fixed", "plain"})
-_BORDER_STYLES = frozenset({"thin", "medium", "thick", "dashed", "dotted", "double"})
+# "none" is a side with its line taken off: a document's table has a grid to
+# take it off.
+_BORDER_STYLES = frozenset(
+    {"thin", "medium", "thick", "dashed", "dotted", "double", "none"}
+)
 _BORDER_EDGES = ("top", "right", "bottom", "left")
 
 

@@ -1577,6 +1577,7 @@ _DOCX_BORDER = {
     "dashed": ("dashed", 6),
     "dotted": ("dotted", 6),
     "double": ("double", 6),
+    "none": ("nil", 0),
 }
 
 

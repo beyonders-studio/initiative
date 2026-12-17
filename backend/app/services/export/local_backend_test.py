@@ -696,6 +696,10 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
                                                 "style": "double",
                                                 "color": "#000000",
                                             },
+                                            "right": {
+                                                "style": "none",
+                                                "color": "#000000",
+                                            },
                                         },
                                     },
                                     {},
@@ -758,7 +762,15 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
         ),
     )
     artifacts = await LocalRenderBackend().render(request)
-    text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
+    page = PdfReader(io.BytesIO(artifacts[0].content)).pages[0]
+    left: dict[str, float] = {}
+    text = page.extract_text(
+        visitor_text=lambda words, cm, tm, *_: left.setdefault(
+            words.strip(), tm[4] * cm[0] + cm[4]
+        )
+    )
+    # Columns nobody resized share the page evenly, as the editor draws them.
+    assert left["RIGHTCELL"] == pytest.approx(float(page.mediabox.width) / 2, abs=10)
     for word in (
         "CALLOUTBODY",
         "INNERTIP",
