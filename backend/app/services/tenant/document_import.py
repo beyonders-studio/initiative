@@ -313,6 +313,8 @@ class _Docx:
         self.links: dict[str, str] = {}
         self.images: dict[str, str] = {}
         self.styles: dict[str, _WordStyle] = {}
+        #: The style of a table that names none.
+        self.default_table = ""
         #: ``numId`` → ``ilvl`` → whether that level is numbered.
         self.numbering: dict[str, dict[int, bool]] = {}
 
@@ -373,7 +375,11 @@ class _Docx:
                         style.num_id = _val(numbered.find(f"{_W}numId"))
                         ilvl = _val(numbered.find(f"{_W}ilvl"))
                         style.ilvl = int(ilvl) if ilvl.isdigit() else 0
-                self.styles[element.get(f"{_W}styleId") or ""] = style
+                style_id = element.get(f"{_W}styleId") or ""
+                self.styles[style_id] = style
+                default = element.get(f"{_W}default") in ("1", "true", "on")
+                if default and element.get(f"{_W}type") == "table":
+                    self.default_table = style_id
 
     def read_numbering(self) -> None:
         handle = _part(self.package, "word/numbering.xml")
@@ -556,7 +562,8 @@ class _Docx:
         ``insideV`` among them: Word draws one only where the row, the table
         or its style gives it. A style that borders some cells (a heading row,
         every other row) is not read that far, so it leaves no side bare."""
-        styles = list(self.chain(_val(table.find(f"{_W}tblPr/{_W}tblStyle"))))
+        named = _val(table.find(f"{_W}tblPr/{_W}tblStyle"))
+        styles = list(self.chain(named or self.default_table))
         if any(style.cell_borders for style in styles):
             return set()
         given = [
