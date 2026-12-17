@@ -18,10 +18,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete
+from sqlalchemy import Numeric, delete, func, literal, update
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -148,8 +149,9 @@ async def add_files(
     *,
     added_by: int | None,
 ) -> list[int]:
-    """Put these files in the collection, leaving out any already there, and
-    return the ones added. The caller has checked the reader can open them.
+    """Put these files at the top of the collection, in the order given,
+    leaving out any already there, and return the ones added. The caller has
+    checked the reader can open them.
 
     The collection's row is locked first, as :func:`settle` locks it before
     asking whether the collection is empty, so the two take turns. A
@@ -165,7 +167,7 @@ async def add_files(
     # its maker's sight: nobody else can reach it before it commits.
     if locked is not None and locked.deleted_at is not None:
         raise KINDS["collection"].not_found()
-    wanted = sorted(set(file_ids))
+    wanted = list(dict.fromkeys(file_ids))
     present = set(
         (
             await session.exec(
@@ -177,6 +179,11 @@ async def add_files(
         ).all()
     )
     added = [file_id for file_id in wanted if file_id not in present]
+    top = await session.scalar(
+        select(func.floor(func.min(CollectionFile.position))).where(
+            CollectionFile.collection_id == collection.id
+        )
+    )
     now = datetime.now(UTC)
     session.add_all(
         CollectionFile(
@@ -185,8 +192,9 @@ async def add_files(
             initiative_id=collection.initiative_id,
             added_by=added_by,
             added_at=now,
+            position=position,
         )
-        for file_id in added
+        for position, file_id in enumerate(added, start=int(top or 0) - len(added))
     )
     # The entries first: a collection with none is out of its reader's sight,
     # and so out of reach of the update below.
@@ -196,6 +204,64 @@ async def add_files(
         session.add(collection)
         await session.flush()
     return added
+
+
+async def move_file(
+    session: AsyncSession,
+    collection: Collection,
+    file_id: int,
+    *,
+    beside: int,
+    after: bool,
+) -> None:
+    """Put a file right before or right after another in the collection's
+    order. One that is not in it, as far as the reader can see, is refused.
+
+    Only the file moved is written: whoever moves it may be unable to open,
+    and so to write, the files around it. The place halfway is worked out in
+    the database, whose ``numeric`` keeps every digit of it."""
+    # The collection's row first, so moves and removals take turns, and the
+    # files found in it are there until this commits.
+    collection.updated_at = datetime.now(UTC)
+    session.add(collection)
+    await session.flush()
+    for each in (file_id, beside):
+        if not await holds(session, collection.id, each):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=CollectionMessages.FILE_NOT_IN_COLLECTION,
+            )
+    if beside == file_id:
+        return
+    position = col(CollectionFile.position)
+    others = (
+        CollectionFile.collection_id == collection.id,
+        CollectionFile.file_id != file_id,
+    )
+    place = (
+        await session.exec(
+            select(position).where(*others, CollectionFile.file_id == beside)
+        )
+    ).one()
+    neighbour = await session.scalar(
+        select(func.min(position) if after else func.max(position)).where(
+            *others, position > place if after else position < place
+        )
+    )
+    at = literal(place, Numeric)
+    await session.exec(
+        update(CollectionFile)
+        .where(
+            col(CollectionFile.collection_id) == collection.id,
+            col(CollectionFile.file_id) == file_id,
+        )
+        .values(
+            position=(at + literal(neighbour, Numeric))
+            * literal(Decimal("0.5"), Numeric)
+            if neighbour is not None
+            else func.floor(at) + (1 if after else -1)
+        )
+    )
 
 
 async def remove_files(

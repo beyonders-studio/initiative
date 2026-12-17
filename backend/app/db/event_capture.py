@@ -171,6 +171,9 @@ class CaptureSpec:
     #: Row expression yielding the user the row is about
     #: (``ReportsAs.person``). ``None`` names nobody.
     person_expr: str | None = None
+    #: Whether a row changing is news, not only one arriving or going
+    #: (``ReportsAs.facet_on_delete``).
+    on_update: bool = True
     #: The paths of the community the trigger is rendered for
     #: (``initiative_rls.paths_for``).
     paths: Mapping[str, InitiativePath] = field(
@@ -409,6 +412,7 @@ def build_specs(tools: ToolSet = BUILTIN_TOOLS) -> list[CaptureSpec]:
                         person_expr=(
                             report.person(ROW) if report.person is not None else None
                         ),
+                        on_update=report.facet_on_delete is None,
                         paths=paths,
                     )
                 )
@@ -924,7 +928,8 @@ def _trigger_block(spec: CaptureSpec, tools: ToolSet) -> str:
     name = spec.trigger_name
     when = source.when
     if when is None:
-        triggers = [(name, "INSERT OR UPDATE OR DELETE", None)]
+        events = "INSERT OR UPDATE OR DELETE" if spec.on_update else "INSERT OR DELETE"
+        triggers = [(name, events, None)]
     else:
         # A WHEN may name only the rows its events have, so a condition takes
         # one trigger per event: the row after an insert, the row before a

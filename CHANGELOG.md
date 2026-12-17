@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A project's board with Map Castle Ravenloft's layout, marked From Castle Ravenloft, among its own tasks](docs/images/releases/several-projects-board.webp)
 
+- **Put a collection's files in order.** Drag a file where you want it on **Grid**, **Masonry** or **Table**, and everybody sees the collection in that order. New files go at the top, and **Filters › Order** still shows them by date.
+
 ### Changed
 
 - **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.

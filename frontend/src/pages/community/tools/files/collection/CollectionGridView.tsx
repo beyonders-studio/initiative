@@ -10,6 +10,7 @@ import { useWidthClass } from "@/ui/lib/useWidthClass";
 import { type VirtualRow, VirtualRows } from "@/ui/virtual-rows";
 
 import type { CollectionCard } from "./collectionLists";
+import { WallFile } from "./WallFile";
 
 interface CollectionGridViewProps {
   files: CollectionFileSummary[];
@@ -19,6 +20,8 @@ interface CollectionGridViewProps {
   onActivate: (file: FileSummary, options: GridToggleOptions) => void;
   selecting?: boolean;
   isSelected?: (file: FileSummary) => boolean;
+  /** Whether its files are dragged into order. */
+  movable?: boolean;
 }
 
 /** The narrowest a tile gets before the grid drops a column. Narrower on a
@@ -59,6 +62,7 @@ export const CollectionGridView = ({
   onActivate,
   selecting = false,
   isSelected,
+  movable = false,
 }: CollectionGridViewProps) => {
   const { t } = useTranslation("files");
   const { ref, width } = useWidth();
@@ -80,7 +84,7 @@ export const CollectionGridView = ({
               style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GAP }}
             >
               {slice.map((file) => (
-                <div key={file.id} className="min-w-0">
+                <WallFile key={file.id} id={file.id} movable={movable}>
                   <CollectionFileTile
                     file={file}
                     fit="square"
@@ -90,7 +94,7 @@ export const CollectionGridView = ({
                     named={card?.names}
                   />
                   {card?.render(file)}
-                </div>
+                </WallFile>
               ))}
             </div>
           ),
@@ -122,7 +126,7 @@ export const CollectionGridView = ({
         ...tileRows(group.items, key),
       ];
     });
-  }, [files, card, groupByTags, columns, tile, onActivate, selecting, isSelected, t]);
+  }, [files, card, groupByTags, columns, tile, onActivate, selecting, isSelected, movable, t]);
 
   return <div ref={ref}>{width > 0 && <VirtualRows rows={rows} />}</div>;
 };

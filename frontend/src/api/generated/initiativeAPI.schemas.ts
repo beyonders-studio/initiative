@@ -3934,6 +3934,17 @@ export interface CollectionFileListResponse {
 }
 
 /**
+ * Where a file goes in its collection's order: right before or right
+ * after another file in it.
+ */
+export interface CollectionFileMove {
+  /** The file to put it right before. */
+  before_file_id?: number | null;
+  /** The file to put it right after. */
+  after_file_id?: number | null;
+}
+
+/**
  * Files to put in a collection, and the values of the collection's
  * metadata each one it takes starts with: what its file page requires.
  */
@@ -20791,7 +20802,7 @@ export type ListCollectionFilesParams = {
    * @maximum 100
    */
   page_size?: number;
-  /** What to order by: name, initiative, updated_at, added_at (when each was added to the collection), or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, newest added first. */
+  /** What to order by: name, initiative, updated_at, added_at (when each was added to the collection), position (the collection's own order), or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, newest added first. */
   sort?: string | null;
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;

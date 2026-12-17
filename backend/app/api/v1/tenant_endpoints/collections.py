@@ -44,6 +44,7 @@ from app.schemas.tenant.collection import (
     MAX_FILES_PER_CHANGE,
     CollectionCan,
     CollectionCreate,
+    CollectionFileMove,
     CollectionFilesAdd,
     CollectionListResponse,
     CollectionMetadataBulkSetRequest,
@@ -301,8 +302,8 @@ async def add_collection_files(
 ) -> CollectionRead:
     """Put files in a collection: each a file of its initiative the reader can
     open, starting with ``metadata``'s values of the collection's metadata.
-    One already in it stays as it is. A person gives each value the
-    collection's file page requires."""
+    They go at the top of its order, as listed here. One already in it stays
+    as it is. A person gives each value the collection's file page requires."""
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )
@@ -329,6 +330,31 @@ async def add_collection_files(
         raise
     await session.commit()
     return await _read(session, collection_id, guild_context)
+
+
+@router.post(
+    "/{collection_id}/files/{file_id}/move", status_code=status.HTTP_204_NO_CONTENT
+)
+async def move_collection_file(
+    collection_id: int,
+    file_id: int,
+    payload: CollectionFileMove,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: FilesWrite,
+) -> None:
+    """Move a file in its collection's order, which everybody who sees the
+    collection shares: right before or right after another file in it. Both
+    are files the reader can open."""
+    collection = await resource_access.load_child(
+        session, Collection, collection_id, access="write"
+    )
+    after = payload.after_file_id is not None
+    beside = payload.after_file_id if after else payload.before_file_id
+    await collections_service.move_file(
+        session, collection, file_id, beside=beside, after=after
+    )
+    await session.commit()
 
 
 @router.get(

@@ -30,6 +30,7 @@ import type {
   BulkResponse,
   CollectionCreate,
   CollectionFileListResponse,
+  CollectionFileMove,
   CollectionFilesAdd,
   CollectionListResponse,
   CollectionMetadataBulkSetRequest,
@@ -468,8 +469,8 @@ export function useListCollectionFiles<
 /**
  * Put files in a collection: each a file of its initiative the reader can
  * open, starting with ``metadata``'s values of the collection's metadata.
- * One already in it stays as it is. A person gives each value the
- * collection's file page requires.
+ * They go at the top of its order, as listed here. One already in it stays
+ * as it is. A person gives each value the collection's file page requires.
  * @summary Add collection files
  */
 export const addCollectionFiles = (
@@ -2689,6 +2690,104 @@ export const useDeleteCollection = <TError = ErrorType<Problem>, TContext = unkn
   TContext
 > => {
   return useMutation(getDeleteCollectionMutationOptions(options), queryClient);
+};
+/**
+ * Move a file in its collection's order, which everybody who sees the
+ * collection shares: right before or right after another file in it. Both
+ * are files the reader can open.
+ * @summary Move collection file
+ */
+export const moveCollectionFile = (
+  communityId: number,
+  collectionId: number,
+  fileId: number,
+  collectionFileMove: BodyType<CollectionFileMove>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<void>(
+    {
+      url: `/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/move`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: collectionFileMove,
+      signal,
+    },
+    options
+  );
+};
+
+export const getMoveCollectionFileMutationKey = () => ["moveCollectionFile"] as const;
+
+export const getMoveCollectionFileMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof moveCollectionFile>>,
+    TError,
+    MoveCollectionFileMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof moveCollectionFile>>,
+  TError,
+  MoveCollectionFileMutationVariables,
+  TContext
+> => {
+  const mutationKey = getMoveCollectionFileMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof moveCollectionFile>>,
+    MoveCollectionFileMutationVariables
+  > = (props) => {
+    const { communityId, collectionId, fileId, data } = props ?? {};
+
+    return moveCollectionFile(communityId, collectionId, fileId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MoveCollectionFileMutationResult = NonNullable<
+  Awaited<ReturnType<typeof moveCollectionFile>>
+>;
+export type MoveCollectionFileMutationBody = BodyType<CollectionFileMove>;
+export type MoveCollectionFileMutationError = ErrorType<Problem>;
+export type MoveCollectionFileMutationVariables = {
+  communityId: number;
+  collectionId: number;
+  fileId: number;
+  data: BodyType<CollectionFileMove>;
+};
+
+/**
+ * @summary Move collection file
+ */
+export const useMoveCollectionFile = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof moveCollectionFile>>,
+      TError,
+      MoveCollectionFileMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof moveCollectionFile>>,
+  TError,
+  MoveCollectionFileMutationVariables,
+  TContext
+> => {
+  return useMutation(getMoveCollectionFileMutationOptions(options), queryClient);
 };
 /**
  * One file's values of the collection's metadata, for a file in the

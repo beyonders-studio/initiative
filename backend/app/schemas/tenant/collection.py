@@ -54,6 +54,22 @@ class CollectionFilesAdd(CollectionFiles):
     """The values each file starts with."""
 
 
+class CollectionFileMove(SanitizedBaseModel):
+    """Where a file goes in its collection's order: right before or right
+    after another file in it."""
+
+    before_file_id: int | None = None
+    """The file to put it right before."""
+    after_file_id: int | None = None
+    """The file to put it right after."""
+
+    @model_validator(mode="after")
+    def _one_place(self) -> CollectionFileMove:
+        if (self.before_file_id is None) == (self.after_file_id is None):
+            raise ValueError("a file goes before one other file or after one")
+        return self
+
+
 class CollectionMetadataBulkSetRequest(PropertyValuesSetRequest):
     """Payload for ``PUT /collections/{collection_id}/files/metadata``: what
     one file's metadata write takes, written to every one of many files in

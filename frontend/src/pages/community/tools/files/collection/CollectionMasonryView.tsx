@@ -10,6 +10,7 @@ import { useWidthClass } from "@/ui/lib/useWidthClass";
 
 import type { CollectionCard } from "./collectionLists";
 import { type MasonryEntry, MasonryWall } from "./MasonryWall";
+import { WallFile } from "./WallFile";
 
 interface CollectionMasonryViewProps {
   files: CollectionFileSummary[];
@@ -19,6 +20,8 @@ interface CollectionMasonryViewProps {
   onActivate: (file: FileSummary, options: GridToggleOptions) => void;
   selecting?: boolean;
   isSelected?: (file: FileSummary) => boolean;
+  /** Whether its files are dragged into order. */
+  movable?: boolean;
 }
 
 /** The narrowest a column gets before the wall drops one. Narrower on a phone,
@@ -42,6 +45,7 @@ export const CollectionMasonryView = ({
   onActivate,
   selecting = false,
   isSelected,
+  movable = false,
 }: CollectionMasonryViewProps) => {
   const { t } = useTranslation("files");
   const compact = useWidthClass() === "base";
@@ -53,7 +57,7 @@ export const CollectionMasonryView = ({
       aspectRatio: fileRatio(file),
       below: card?.height(file),
       render: () => (
-        <>
+        <WallFile id={file.id} movable={movable} mark>
           <CollectionFileTile
             file={file}
             onActivate={(options) => onActivate(file, options)}
@@ -63,7 +67,7 @@ export const CollectionMasonryView = ({
             fit="shape"
           />
           {card?.render(file)}
-        </>
+        </WallFile>
       ),
     }));
 

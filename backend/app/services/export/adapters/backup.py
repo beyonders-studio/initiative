@@ -1428,7 +1428,9 @@ class _ScopeBuilder:
             select(CollectionFile.collection_id, CollectionFile.file_id)
             .join(File, col(File.id) == CollectionFile.file_id)
             .where(ids_in(CollectionFile.collection_id, [row.id for row in rows]))
-            .order_by(col(CollectionFile.added_at), col(CollectionFile.file_id))
+            # Last first: a backup from before collections had an order of
+            # their own lists the oldest first.
+            .order_by(col(CollectionFile.position).desc(), col(CollectionFile.file_id))
         ):
             held.setdefault(collection_id, []).append(file_id)
         await tags_service.annotate_tags(self.session, rows)

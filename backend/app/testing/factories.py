@@ -2123,8 +2123,9 @@ async def create_collection(
             file_id=file.id,
             initiative_id=initiative.id,
             added_by=creator.id,
+            position=position,
         )
-        for file in files
+        for position, file in enumerate(files)
     )
     await session.flush()
     if shape is not None:

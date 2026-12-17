@@ -3304,9 +3304,9 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     ).all()
     held = (
         await session.exec(
-            select(CollectionFile.collection_id, CollectionFile.file_id).where(
-                CollectionFile.initiative_id == restored_id
-            )
+            select(CollectionFile.collection_id, CollectionFile.file_id)
+            .where(CollectionFile.initiative_id == restored_id)
+            .order_by(CollectionFile.position)
         )
     ).all()
     assert [
@@ -3314,11 +3314,11 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
             c.name,
             c.description,
             names.get(c.cover_file_id or 0),
-            sorted(names[f] for cid, f in held if cid == c.id),
+            [names[f] for cid, f in held if cid == c.id],
         )
         for c in collections
     ] == [
-        ("Photos", "Studio shots", "Sunset", ["Dunes", "Sunset"]),
+        ("Photos", "Studio shots", "Sunset", ["Sunset", "Dunes"]),
         ("Photos", None, None, ["Dunes"]),
     ]
     values = (

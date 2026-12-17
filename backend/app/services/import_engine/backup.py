@@ -1712,7 +1712,7 @@ async def _apply_collections(
         session.add(collection)
         await session.flush()
         await collections_service.add_files(
-            session, collection, list(files.values()), added_by=user.id
+            session, collection, reversed(files.values()), added_by=user.id
         )
         made_ids = await metadata_service.copy_definitions(
             session,

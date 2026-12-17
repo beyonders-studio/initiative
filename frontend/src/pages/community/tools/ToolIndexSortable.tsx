@@ -1,14 +1,20 @@
 /**
- * Cards a reader drags into an order of their own, for a tool whose index entry
- * keeps one (`ToolIndexEntry.reorder`).
+ * Things a reader drags into an order of their own: a tool's cards, where its
+ * index entry keeps one (`ToolIndexEntry.reorder`), and a collection's files.
  *
  * Where the handle goes is the card's decision, not the page's: a card draws
  * {@link ToolIndexDragHandle} among its own controls, and the handle shows only
  * while its card sits in a list that can be dragged.
  */
 
-import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
-import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { closestCenter, DndContext, type DragEndEvent, DragOverlay } from "@dnd-kit/core";
+import {
+  arrayMove,
+  rectSortingStrategy,
+  SortableContext,
+  type SortingStrategy,
+  useSortable,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import {
@@ -17,11 +23,16 @@ import {
   type MouseEvent,
   type ReactNode,
   type Ref,
+  useCallback,
   useContext,
+  useMemo,
+  useState,
 } from "react";
 
+import type { DataTableRowWrapperProps } from "@/ui/data-table";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { cn } from "@/ui/lib/utils";
+import { TableRow } from "@/ui/table";
 
 type DragHandleProps = HTMLAttributes<HTMLButtonElement> & { ref: Ref<HTMLButtonElement> };
 
@@ -31,9 +42,11 @@ const DragHandleContext = createContext<DragHandleProps | null>(null);
 export const ToolIndexDragHandle = ({
   label,
   iconSize = "md",
+  className,
 }: {
   label: string;
   iconSize?: "sm" | "md";
+  className?: string;
 }) => {
   const handle = useContext(DragHandleContext);
   if (!handle) return null;
@@ -42,7 +55,8 @@ export const ToolIndexDragHandle = ({
       type="button"
       className={cn(
         "inline-flex cursor-grab items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        iconSize === "sm" ? "h-7 w-7" : "h-9 w-9"
+        iconSize === "sm" ? "h-7 w-7" : "h-9 w-9",
+        className
       )}
       {...handle}
       aria-label={label}
@@ -52,34 +66,153 @@ export const ToolIndexDragHandle = ({
   );
 };
 
-const SortableCard = ({ id, children }: { id: number; children: ReactNode }) => {
-  const {
-    attributes,
+/** One thing's place in the order: what it is drawn with, and its handle's
+ *  props, none while the order is not to be changed. */
+const useSortablePlace = (id: number, disabled = false) => {
+  const { attributes, listeners, setActivatorNodeRef, transform, transition, ...place } =
+    useSortable({ id: String(id), disabled });
+  const handle: DragHandleProps | null = disabled
+    ? null
+    : {
+        ...attributes,
+        ...listeners,
+        ref: setActivatorNodeRef,
+        // The grip may sit inside the card's link; a press on it is not a visit.
+        onClick: (event: MouseEvent<HTMLButtonElement>) => {
+          event.preventDefault();
+          event.stopPropagation();
+        },
+      };
+  return {
+    ...place,
+    handle,
     listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: String(id) });
-  const handle: DragHandleProps = {
-    ...attributes,
-    ...listeners,
-    ref: setActivatorNodeRef,
-    // The grip may sit inside the card's link; a press on it is not a visit.
-    onClick: (event: MouseEvent<HTMLButtonElement>) => {
-      event.preventDefault();
-      event.stopPropagation();
-    },
+    style: { transform: CSS.Translate.toString(transform), transition },
   };
+};
+
+/**
+ * One thing in a {@link SortableList}, dragged by the handle inside it. With
+ * `anywhere`, a mouse or a finger drags it by any part of itself, and the
+ * handle is for the keyboard too. With `mark`, for a list whose things stay
+ * where they are during a drag, a bar shows which side of it a drop lands on.
+ */
+export const SortableItem = ({
+  id,
+  disabled,
+  anywhere = false,
+  mark = false,
+  className,
+  children,
+}: {
+  id: number;
+  disabled?: boolean;
+  anywhere?: boolean;
+  mark?: boolean;
+  className?: string;
+  children: ReactNode;
+}) => {
+  const { setNodeRef, style, handle, listeners, isDragging, isOver, index, activeIndex } =
+    useSortablePlace(id, disabled);
   return (
     <div
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={isDragging ? "relative z-20 opacity-70" : undefined}
+      style={style}
+      className={cn(isDragging && "relative z-20 opacity-70", className)}
+      // A key pressed on anything in it but the handle is not a drag's.
+      {...(anywhere ? listeners : {})}
     >
       <DragHandleContext.Provider value={handle}>{children}</DragHandleContext.Provider>
+      {mark && isOver && !isDragging ? (
+        <span
+          aria-hidden
+          className={cn(
+            "absolute inset-y-0 w-1 rounded-full bg-primary",
+            index > activeIndex ? "-right-2" : "-left-2"
+          )}
+        />
+      ) : null}
     </div>
+  );
+};
+
+/** A table's row in a {@link SortableList}, dragged by the handle in it. */
+export const SortableRow = <T extends { id: number }>({
+  row,
+  children,
+  virtualIndex,
+  measureRef,
+}: DataTableRowWrapperProps<T>) => {
+  const { setNodeRef, style, handle, isDragging } = useSortablePlace(row.original.id);
+  const setRefs = useCallback(
+    (element: HTMLTableRowElement | null) => {
+      setNodeRef(element);
+      measureRef?.(element);
+    },
+    [setNodeRef, measureRef]
+  );
+  return (
+    <TableRow
+      ref={setRefs}
+      style={style}
+      className={isDragging ? "opacity-70" : undefined}
+      data-index={virtualIndex}
+    >
+      <DragHandleContext.Provider value={handle}>{children}</DragHandleContext.Provider>
+    </TableRow>
+  );
+};
+
+type SortableListProps = {
+  /** What is in it, in the order shown. */
+  ids: number[];
+  /** Called with where the thing dropped was, and where it now is. */
+  onMove: (from: number, to: number) => void;
+  disabled?: boolean;
+  /** How the rest make room during a drag. */
+  strategy?: SortingStrategy;
+  /** What follows the pointer, for a list that mounts only what is in view
+   *  and so may unmount the thing dragged. */
+  overlay?: (index: number) => ReactNode;
+  children: ReactNode;
+};
+
+/** The list its {@link SortableItem}s or {@link SortableRow}s are dragged in. */
+export const SortableList = ({
+  ids,
+  onMove,
+  disabled,
+  strategy = rectSortingStrategy,
+  overlay,
+  children,
+}: SortableListProps) => {
+  const sensors = useDragSensors({ keyboard: true });
+  const items = useMemo(() => ids.map(String), [ids]);
+  const [dragged, setDragged] = useState<string | null>(null);
+
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragged(null);
+    if (!over || active.id === over.id) return;
+    const from = items.indexOf(String(active.id));
+    const to = items.indexOf(String(over.id));
+    if (from === -1 || to === -1) return;
+    onMove(from, to);
+  };
+
+  const at = dragged === null ? -1 : items.indexOf(dragged);
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={({ active }) => setDragged(String(active.id))}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setDragged(null)}
+    >
+      <SortableContext items={items} strategy={strategy} disabled={disabled}>
+        {children}
+      </SortableContext>
+      {overlay ? <DragOverlay>{at === -1 ? null : overlay(at)}</DragOverlay> : null}
+    </DndContext>
   );
 };
 
@@ -92,28 +225,16 @@ type SortableCardsProps = {
 };
 
 export const SortableCards = ({ items, onReorder, className }: SortableCardsProps) => {
-  const sensors = useDragSensors({ keyboard: true });
   const ids = items.map((item) => item.id);
-
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    const from = ids.indexOf(Number(active.id));
-    const to = ids.indexOf(Number(over.id));
-    if (from === -1 || to === -1) return;
-    onReorder(arrayMove(ids, from, to));
-  };
-
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={ids.map(String)} strategy={rectSortingStrategy}>
-        <div className={className}>
-          {items.map((item) => (
-            <SortableCard key={item.id} id={item.id}>
-              {item.card}
-            </SortableCard>
-          ))}
-        </div>
-      </SortableContext>
-    </DndContext>
+    <SortableList ids={ids} onMove={(from, to) => onReorder(arrayMove(ids, from, to))}>
+      <div className={className}>
+        {items.map((item) => (
+          <SortableItem key={item.id} id={item.id}>
+            {item.card}
+          </SortableItem>
+        ))}
+      </div>
+    </SortableList>
   );
 };
