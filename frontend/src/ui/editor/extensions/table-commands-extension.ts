@@ -56,7 +56,7 @@ export function $setAutoFit(editor: LexicalEditor, table: TableNode, fit: AutoFi
 }
 
 /** The narrowest a column is set to, in the editor's pixels. */
-export const MIN_COLUMN_WIDTH = 32;
+const MIN_COLUMN_WIDTH = 32;
 
 /** Set columns `left` to `right` to one width, in the editor's pixels; the
  *  table's columns then keep the widths they have. */

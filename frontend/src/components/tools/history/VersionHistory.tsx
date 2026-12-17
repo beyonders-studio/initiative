@@ -331,8 +331,15 @@ const RecentVersions = ({
   itemId: number;
   onChoose: (version: number) => void;
 }) => {
-  const history = useItemHistory(kind, itemId);
-  const versions = groupVersions(history.data?.pages[0]?.items ?? []).slice(0, RECENT_VERSIONS);
+  const { data, hasNextPage, isFetching, isError, fetchNextPage } = useItemHistory(kind, itemId);
+  const read = groupVersions(data?.pages.flatMap((page) => page.items) ?? []);
+  // A long sitting is one version over many pages, and the last one read may
+  // go on over the next.
+  const more = read.length <= RECENT_VERSIONS && hasNextPage && !isFetching && !isError;
+  useEffect(() => {
+    if (more) void fetchNextPage();
+  }, [more, fetchNextPage]);
+  const versions = read.slice(0, RECENT_VERSIONS);
   if (!versions.length) return null;
   return (
     <>

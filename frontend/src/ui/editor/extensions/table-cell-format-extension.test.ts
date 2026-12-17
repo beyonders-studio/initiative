@@ -34,6 +34,9 @@ import {
 } from "@/ui/editor/extensions/table-cell-format-extension";
 import {
   $distributeColumns,
+  $getAutoFit,
+  $setAutoFit,
+  $setColumnWidth,
   $sortTable,
   TableCommandsExtension,
 } from "@/ui/editor/extensions/table-commands-extension";
@@ -258,6 +261,19 @@ describe("drawing a border over cells", () => {
 
 describe("the table's commands", () => {
   const $firstTable = () => $getRoot().getFirstChildOrThrow() as TableNode;
+
+  it("keep a column's width once set, where the table filled the page", () => {
+    const editor = makeEditor();
+    update(editor, () => {
+      $table(2, 2);
+      $firstTable().setColWidths([100, 100]);
+      $setAutoFit(editor, $firstTable(), "window");
+      expect($getAutoFit($firstTable())).toBe("window");
+      $setColumnWidth(editor, $firstTable(), 1, 1, 150);
+      expect($getAutoFit($firstTable())).toBe("fixed");
+      expect($firstTable().getColWidths()?.[1]).toBe(150);
+    });
+  });
 
   it("sort the rows under the header by a column, as the host orders them", () => {
     const editor = makeEditor();

@@ -129,7 +129,7 @@ const CellStyles = () => {
         onPreview={(patch) => previewCellStyle(editor, patch)}
       />
       <ColorTrigger
-        icon={<PaintBucket className="size-6 stroke-[1.5]" />}
+        icon={<PaintBucket className="stroke-[1.5]" />}
         label={t("shading")}
         look="big"
         value={style.fill ?? ""}

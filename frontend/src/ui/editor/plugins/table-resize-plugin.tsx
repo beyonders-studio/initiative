@@ -10,7 +10,7 @@ import { $getNearestNodeFromDOMNode, registerEventListener } from "lexical";
 import { type PointerEvent, type ReactPortal, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { $columnWidths, MIN_COLUMN_WIDTH } from "@/ui/editor/extensions/table-commands-extension";
+import { $columnWidths, $setColumnWidth } from "@/ui/editor/extensions/table-commands-extension";
 import { cn } from "@/ui/lib/utils";
 
 /** How near a cell's right or bottom edge the pointer grabs it, in px. */
@@ -100,10 +100,9 @@ export function TableResizePlugin({
       if (column) {
         // A table first resized is measured as it is drawn, so only the
         // dragged column moves.
-        const widths = $columnWidths(editor, table);
         const index = rect.columnIndex + rect.colSpan - 1;
-        widths[index] = Math.max(MIN_COLUMN_WIDTH, Math.round((widths[index] ?? 0) + by));
-        table.setColWidths(widths);
+        const width = $columnWidths(editor, table)[index] ?? 0;
+        $setColumnWidth(editor, table, index, index, width + by);
       } else {
         const row = table.getChildAtIndex(rect.rowIndex + rect.rowSpan - 1);
         if (!$isTableRowNode(row)) return;

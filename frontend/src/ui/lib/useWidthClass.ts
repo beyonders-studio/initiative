@@ -59,6 +59,10 @@ export const useWidthClass = (): WidthClass => {
   return useSyncExternalStore(subscribe, getSnapshot);
 };
 
+/** How far from its entry a submenu opens, in pixels. A phone has no room
+ *  beside a menu, so there it opens over it. */
+export const useSubmenuOffset = (): number => (useWidthClass() === "base" ? -160 : 0);
+
 /**
  * The breakpoint of an element's content box, which is what `canvas-sm:` and
  * its siblings measure: for a page deciding whether a panel fits beside it.
