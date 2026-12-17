@@ -614,27 +614,40 @@ const useTilesAcross = (region: HTMLElement | null) => {
 };
 
 const Tile = ({ tile, onPick }: { tile: RibbonTile; onPick?: () => void }) => (
-  <button
-    type="button"
-    title={tile.label}
-    aria-label={tile.label}
-    aria-pressed={Boolean(tile.active)}
-    onClick={() => {
-      tile.onTry?.(false);
-      tile.run();
-      onPick?.();
-    }}
-    onPointerEnter={() => tile.onTry?.(true)}
-    onPointerLeave={() => tile.onTry?.(false)}
-    // Not the focus a panel gives its first tile as it opens.
-    onFocus={(event) => {
-      if (event.currentTarget.matches(":focus-visible")) tile.onTry?.(true);
-    }}
-    onBlur={() => tile.onTry?.(false)}
-    className="flex h-17 w-24 shrink-0 flex-col items-center justify-center overflow-hidden rounded-md border bg-background px-1.5 py-1 text-foreground outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-accent"
-  >
-    {tile.node}
-  </button>
+  <div className="group relative shrink-0">
+    <button
+      type="button"
+      title={tile.label}
+      aria-label={tile.label}
+      aria-pressed={Boolean(tile.active)}
+      onClick={() => {
+        tile.onTry?.(false);
+        tile.run();
+        onPick?.();
+      }}
+      onPointerEnter={() => tile.onTry?.(true)}
+      onPointerLeave={() => tile.onTry?.(false)}
+      // Not the focus a panel gives its first tile as it opens.
+      onFocus={(event) => {
+        if (event.currentTarget.matches(":focus-visible")) tile.onTry?.(true);
+      }}
+      onBlur={() => tile.onTry?.(false)}
+      className="flex h-17 w-24 flex-col items-center justify-center overflow-hidden rounded-md border bg-background px-1.5 py-1 text-foreground outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-accent"
+    >
+      {tile.node}
+    </button>
+    {tile.remove ? (
+      <button
+        type="button"
+        aria-label={tile.remove.label}
+        title={tile.remove.label}
+        onClick={tile.remove.run}
+        className="absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-sm bg-background text-muted-foreground opacity-0 pointer-coarse:opacity-100 outline-none hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
+      >
+        <X className="size-3" />
+      </button>
+    ) : null}
+  </div>
 );
 
 /**
@@ -696,20 +709,7 @@ export const RibbonGallery = ({
               className="grid max-h-96 grid-cols-3 gap-1.5 overflow-y-auto"
             >
               {tiles.map((tile) => (
-                <div key={tile.id} className="group relative">
-                  <Tile tile={tile} onPick={() => setOpen(false)} />
-                  {tile.remove ? (
-                    <button
-                      type="button"
-                      aria-label={tile.remove.label}
-                      title={tile.remove.label}
-                      onClick={tile.remove.run}
-                      className="absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-sm bg-background text-muted-foreground opacity-0 pointer-coarse:opacity-100 outline-none hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  ) : null}
-                </div>
+                <Tile key={tile.id} tile={tile} onPick={() => setOpen(false)} />
               ))}
             </div>
           </PopoverContent>
