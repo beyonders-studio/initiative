@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **One set of rules for the API.** Scripts that use an API key need changes: an error's code is in `code`, every list is in `items` with one `sort` and one `conditions`, and no path ends in a slash. The [developer site](https://beyonders-studio.github.io/initiative/developers/api/) has the details.
 - **Dependancy update closing critical tar alert** This impacts embedded views and phone apps, please update your server if your user could be impacted.
+- **Sign-in in your device's secure storage.** The phone, Windows and Linux apps keep your sign-in with the device's own protection, such as the Keychain on an iPhone. You stay signed in. Install the app's new version to get this.
 
 ### Fixed
 

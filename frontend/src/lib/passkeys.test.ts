@@ -38,6 +38,7 @@ vi.mock("@capacitor/core", () => ({
     getPlatform: () => mocks.platform,
     isPluginAvailable: (name: string) => name === "Passkeys",
   },
+  registerPlugin: () => ({}),
 }));
 
 vi.mock("@capawesome/capacitor-passkeys", () => ({

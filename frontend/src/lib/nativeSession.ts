@@ -7,9 +7,7 @@
  * is an HttpOnly cookie; the app has no cookie jar, so it keeps its own here
  * and hands it over in the body of a renewal.
  *
- * Where it is kept: the app's credential store, which its Android backup rules
- * leave out (see `CREDENTIAL_KEYS`). Moving it to the platform keychain is a
- * separate change, and a native release.
+ * Where it is kept: the device's secure storage (see `CREDENTIAL_KEYS`).
  */
 import { CREDENTIAL_KEYS, getItem, removeItem, setItem } from "@/lib/storage";
 
