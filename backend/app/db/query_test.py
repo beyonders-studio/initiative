@@ -13,12 +13,14 @@ from sqlalchemy import (
     Column,
     Date,
     DateTime,
+    Enum,
     Float,
     Integer,
     MetaData,
     String,
     Table,
 )
+from sqlalchemy.dialects import postgresql
 from sqlmodel import select
 
 from app.core.errors import CodedError
@@ -30,6 +32,7 @@ from app.db.query import (
     build_paginated_response,
     clamp_page,
     effective_page_size,
+    ids_in,
     page_has_next,
     paginate_sequence,
     parse_conditions,
@@ -444,6 +447,31 @@ def test_a_handler_receives_the_conditions_op_and_value():
         allowed_fields={"custom": handler},
     )
     assert received == {"op": FilterOp.in_, "value": [10, 20]}
+
+
+def test_a_list_of_ids_is_one_array_of_the_columns_type():
+    """One text whatever the count, so one prepared statement and one plan;
+    text of a set length is compared whole, never cut to the column's length,
+    and an enum keeps its own type."""
+
+    def sent(column, ids) -> str:
+        statement = select(_dummy_table.c.id).where(ids_in(column, ids))
+        return str(
+            statement.compile(
+                dialect=postgresql.asyncpg.dialect(),
+                compile_kwargs={"render_postcompile": True},
+            )
+        ).split("WHERE ")[1]
+
+    assert sent(_dummy_table.c.id, [1]) == sent(_dummy_table.c.id, [1, 2, 3])
+    assert sent(_dummy_table.c.id, []) == "dummy_items.id = ANY ($1::INTEGER[])"
+    assert sent(_dummy_table.c.name, ["a"]) == "dummy_items.name = ANY ($1::VARCHAR[])"
+    op = Column("op", Enum(FilterOp, name="filter_op"))
+    assert sent(op, [FilterOp.in_]) == "op = ANY ($1::filter_op[])"
+    statement = select(_dummy_table.c.id).where(~ids_in(_dummy_table.c.id, [1]))
+    assert "NOT (dummy_items.id = ANY" in str(
+        statement.compile(dialect=postgresql.dialect())
+    )
 
 
 def test_a_filter_value_is_bound_as_a_parameter():
