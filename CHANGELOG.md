@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A project's board with Map Castle Ravenloft's layout, marked From Castle Ravenloft, among its own tasks](docs/images/releases/several-projects-board.webp)
 
+### Changed
+
+- **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.
+
 ### Security
 
 - **One set of rules for the API.** Scripts that use an API key need changes: an error's code is in `code`, every list is in `items` with one `sort` and one `conditions`, and no path ends in a slash. The [developer site](https://beyonders-studio.github.io/initiative/developers/api/) has the details.

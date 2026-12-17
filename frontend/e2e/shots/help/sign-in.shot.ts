@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => signOut(page));
 
 test("sign in", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
-  await shootHelp(page, "getting-started/sign-in", card(page, "Welcome back"));
+  await shootHelp(page, "getting-started/sign-in", card(page, "Welcome to Initiative"));
 });
 
 test("what brings you here", async ({ page }) => {
