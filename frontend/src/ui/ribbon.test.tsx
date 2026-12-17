@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import type { Find } from "@/ui/find-bar";
-import { Ribbon, RibbonField } from "@/ui/ribbon";
+import { Ribbon, RibbonField, RibbonGallery } from "@/ui/ribbon";
 
 const FIND: Find = {
   query: "",
@@ -77,6 +77,60 @@ describe("Ribbon", () => {
     // Round from the last menu to the first.
     await user.keyboard("{ArrowRight}");
     expect(await screen.findByRole("menuitem", { name: "Import…" })).toBeInTheDocument();
+  });
+});
+
+describe("RibbonGallery", () => {
+  it("offers to remove a tile that fits in the row", async () => {
+    // A ribbon wide enough for every tile, so the gallery's own panel never shows.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly report: ResizeObserverCallback) {}
+        observe(target: Element) {
+          const entry = { target, contentRect: { width: 1600 } } as unknown as ResizeObserverEntry;
+          this.report([entry], this as unknown as ResizeObserver);
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const user = userEvent.setup();
+    const remove = vi.fn();
+    const gallery = (
+      <RibbonGallery
+        label="Themes"
+        beside={0}
+        current="Mine"
+        tiles={[
+          {
+            id: "mine",
+            label: "Mine",
+            node: "Mine",
+            run: vi.fn(),
+            remove: { label: "Remove Mine", run: remove },
+          },
+        ]}
+      />
+    );
+    render(
+      <Ribbon
+        find={FIND}
+        menus={{}}
+        tabs={[
+          {
+            id: "design",
+            label: "Design",
+            groups: [{ id: "themes", label: "Themes", node: gallery }],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "Mine" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove Mine" }));
+    expect(remove).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
   });
 });
 
