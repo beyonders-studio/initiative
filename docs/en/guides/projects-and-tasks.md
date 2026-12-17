@@ -245,7 +245,9 @@ The bounce house is on the party's list, and the treasurer would like it on the 
 4. Under **How the two relate**, choose **is part of**.
 5. Select **Add link**.
 
-It's one task and not a copy, so finishing it in one place finishes it in both. The other project's table, board, Gantt and calendar all show it, marked **From** and the name of its own project. Anyone who can't open its own project doesn't see it there.
+It's one task and not a copy, so finishing it in one place finishes it in both. The other project's table, board, Gantt and calendar all show it, and on every one but the calendar the name of its own project is beside it. Anyone who can't open its own project doesn't see it there.
+
+![A board with a card marked From Castle Ravenloft among the project's own tasks](../../images/releases/several-projects-board.webp)
 
 On a board it sits in the column with the same name as its status, or else in the first column of the same stage. Drag it to another column and its status changes in its own project. If that project has no status to match, Initiative tells you and the task stays where it was.
 
