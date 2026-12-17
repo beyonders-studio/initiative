@@ -158,8 +158,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "@capacitor/assets": "^4.0.0",
-    "@capacitor/cli": "^9.1.1",
+    "@capacitor/cli": "^9.2.0",
     "@playwright/mcp": "0.0.87",
     "@playwright/test": "1.66.0",
     "@tanstack/router-plugin": "^1.170.1",
