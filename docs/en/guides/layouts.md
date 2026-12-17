@@ -47,6 +47,9 @@ The editor fills the screen:
 - **In the middle:** the preview, drawn with real items.
 - **On the right:** settings for whatever you've selected. Select the layout's name at the top of the outline for the layout's own.
 
+![The layout editor open on a project's table: the outline on the left, the preview in the middle and the table's settings on the right](../images/layouts/editor.webp#only-light)
+![The layout editor open on a project's table: the outline on the left, the preview in the middle and the table's settings on the right](../images/layouts/editor.dark.webp#only-dark)
+
 Nothing changes for anyone until you select **Save**. **Discard** throws away everything since the last save, ++ctrl+z++ undoes one step (++ctrl+shift+z++ redoes it), and closing the editor with unsaved changes asks before it lets you go.
 
 ## Change what a card or a table shows

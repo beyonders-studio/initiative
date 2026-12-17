@@ -12,6 +12,9 @@ Signing in takes about four seconds. Your server decides which ways in it offers
 2. Type your **Email** and **Password**.
 3. Select **Sign in**.
 
+![A sign-in card with Email and Password, Sign in with a passkey, and a button for the server's own sign-in provider](../images/getting-started/sign-in.webp#only-light)
+![A sign-in card with Email and Password, Sign in with a passkey, and a button for the server's own sign-in provider](../images/getting-started/sign-in.dark.webp#only-dark)
+
 If you've set up [two-factor authentication](../account/two-factor-authentication.md), the card asks for **One more step**:
 
 1. Type the **Authentication code** from your authenticator app.
@@ -76,7 +79,7 @@ The link works for an hour, so one that's been sitting in your inbox since Tuesd
 This is for an account that has no password, because it signs in with a passkey, and the passkey has gone off with the phone. You'll need one of the recovery codes you saved when the password went away.
 
 1. On the sign-in card, select **Forgot password?**
-2. Select **No password to reset? Use a recovery code**.
+2. Select **No password to reset? Use a recovery code**. On a server that doesn't send email, it's on the sign-in card itself.
 3. Type your **Email** and one **Recovery code**.
 4. Type a **New password**, and again in **Confirm password**.
 5. Select **Set password**.

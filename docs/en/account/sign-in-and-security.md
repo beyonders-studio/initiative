@@ -157,7 +157,8 @@ If your server takes security reports, **My Settings › Security** ends with **
 
 1. Select **Report a security problem**.
 2. Under **What is it about?**, pick **A weakness in this server**, **Someone else got into my account** or **Something else**.
-3. Describe it under **What did you find?**
-4. Select **Send report**.
+3. Give it a **Title**.
+4. Describe it under **What did you find?**
+5. Select **Send report**.
 
 The people who run the server read it, and you can follow it under **My Tickets**. A problem with the Initiative software itself goes to the project; see [Security](../security/index.md).

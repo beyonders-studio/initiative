@@ -27,7 +27,8 @@ A rough rhythm that works for most people:
 
 One row per task, with columns for its status, priority, dates, assignees and whatever else the project's [layout](layouts.md) adds.
 
-![A project's tasks as a table, with subtasks indented under their parent](../../images/releases/subtasks-table.webp)
+![A project's tasks as a table, with subtasks indented under their parent](../../images/releases/subtasks-table.webp#only-light)
+![A project's tasks as a table, with subtasks indented under their parent](../../images/releases/subtasks-table.dark.webp#only-dark)
 
 - **Sort** by selecting a column heading. Hold ++shift++ and select another to sort by both. **Reset Sorting** puts the project's own order back.
 - **Search titles** with the **Filter tasks...** box.
@@ -50,7 +51,8 @@ A column with a limit shows its open tasks against it in its header ("4 / 5"). O
 
 What a card shows is up to the project's [layout](layouts.md). Take off what this project doesn't use and the cards get shorter and quicker to read.
 
-![A board grouped by Parent task, with each parent and its subtasks in a band across the columns](../../images/releases/subtasks-board.webp)
+![A board grouped by Parent task, with each parent and its subtasks in a band across the columns](../../images/releases/subtasks-board.webp#only-light)
+![A board grouped by Parent task, with each parent and its subtasks in a band across the columns](../../images/releases/subtasks-board.dark.webp#only-dark)
 
 ## Gantt
 
@@ -58,7 +60,8 @@ Each task is a bar from its start date to its due date, on a timeline you scroll
 
 It's the view for seeing what has to finish before what, and for noticing the Thursday onto which you have cheerfully scheduled six deadlines.
 
-![A project's tasks on the Gantt, with arrows from each task to the ones waiting on it](../../images/releases/gantt.webp)
+![A project's tasks on the Gantt, with arrows from each task to the ones waiting on it](../../images/releases/gantt.webp#only-light)
+![A project's tasks on the Gantt, with arrows from each task to the ones waiting on it](../../images/releases/gantt.dark.webp#only-dark)
 
 ### Move tasks on the Gantt
 
@@ -130,6 +133,9 @@ You need edit access to the project, and it happens in the table.
     - **Delete** sends them to the trash, after asking.
     - **Export Selected** downloads just these.
 5. Select **Exit Selection** when you're finished.
+
+![A project's table with two tasks ticked, and the bar above it offering Export Selected, Edit Tags, Edit, Archive and Delete](../images/projects/select-tasks.webp#only-light)
+![A project's table with two tasks ticked, and the bar above it offering Export Selected, Edit Tags, Edit, Archive and Delete](../images/projects/select-tasks.dark.webp#only-dark)
 
 ## Export the task list
 

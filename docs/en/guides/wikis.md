@@ -41,6 +41,9 @@ Open a wiki from the **Wikis** tab and it takes over the sidebar: your usual nav
 - **Search this wiki**, above the list, finds a page by its title.
 - **Previous** and **Next**, at the foot of each page, walk through the wiki in order.
 
+![A wiki open on its home page, with the list of pages in the sidebar and the page's links down the right](../images/wikis/wiki.webp#only-light)
+![A wiki open on its home page, with the list of pages in the sidebar and the page's links down the right](../images/wikis/wiki.dark.webp#only-dark)
+
 The wiki opens on its home page. If nobody has chosen one, it opens on the first page in the list.
 
 ## Add a page

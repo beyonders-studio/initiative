@@ -21,6 +21,9 @@ Pick the smaller one whenever you're torn. A checklist line can become a task, a
 | Something people will need to look up again | A **wiki** page |
 | A document, a spreadsheet, or anything you've been sent | A **file** |
 
+![A bakery's Orders project: each order is a task with a person and dates, and one of them has a subtask and a checklist](../images/concepts/orders.webp#only-light)
+![A bakery's Orders project: each order is a task with a person and dates, and one of them has a subtask and a checklist](../images/concepts/orders.dark.webp#only-dark)
+
 ## One initiative or several?
 
 Ask who should see the work. Only the people in an initiative can see what's inside it, so different people usually means a different initiative.

@@ -16,6 +16,9 @@ Stuck? Initiative has two ways to get unstuck from inside the app: search these 
 
 Before you type anything, the panel shows answers **For this page**, picked for wherever you are in the app. **User guide** opens the whole of these pages in your browser.
 
+![The Help panel with "invite people" typed in, and the matching sections of the user guide under it](../images/help/help-panel.webp#only-light)
+![The Help panel with "invite people" typed in, and the matching sections of the user guide under it](../images/help/help-panel.dark.webp#only-dark)
+
 ## Ask the people who run your server
 
 Where your server takes help requests, **Ask the team** sits under the search results. Your request goes to the people who run the server, not to your community's admins.
@@ -23,11 +26,10 @@ Where your server takes help requests, **Ask the team** sits under the search re
 1. Select **Help**.
 2. Search for your question first. What you type comes along into the request.
 3. Select **Ask the team**.
-4. In **What is it about?**, choose a topic.
-5. Give it a **Title**, so it's easy to find again.
-6. Say what happened in **What happened?**.
-7. Add a picture if it helps: select the camera (**Picture this page**) to take one of the page you're on, select the paperclip (**Attach files**) to add a file, or paste or drop one on the box.
-8. Select **Send**.
+4. Say what happened in **What happened?**.
+5. In **What is it about?**, choose a topic.
+6. Add a picture if it helps: select the camera (**Picture this page**) to take one of the page you're on, select the paperclip (**Attach files**) to add a file, or paste or drop one on the box.
+7. Select **Send**.
 
 A picture of the page opens in an editor first. The people in it are already swapped out (names become Person 1, Person 2 and so on, you show as You, and profile pictures, emails and phone numbers are hidden). Select **Hide** to paint over anything else, or **Mark** to number the part that's wrong so your message can mention it.
 
@@ -66,6 +68,9 @@ Each one shows where it stands: **Received**, **In progress**, **Waiting on you*
 3. Write it in the box. A screenshot pasted into the box comes along too.
 4. Tick **You can contact me with questions about this** if the team may write back.
 5. Select **Send feedback**.
+
+![The feedback dialog with Suggest an idea chosen and an idea typed in](../images/help/send-feedback.webp#only-light)
+![The feedback dialog with Suggest an idea chosen and an idea typed in](../images/help/send-feedback.dark.webp#only-dark)
 
 Feedback lands on Initiative Cloud, the hosted service run by the team that makes Initiative. On any other server, **Send feedback** opens Cloud's feedback page in your browser, and sending takes an Initiative Cloud account; your own server sends nothing along the way. **See what** shows exactly what else goes with it (the app's version, platform, language, theme, which page you were on and the window's size), and its switch leaves that out.
 

@@ -82,7 +82,8 @@ test("uploaded file", async ({ page }) => {
 
   await page.goto(`/c/1/i/${strahd.id}/files/${poster.id}`);
   await expect(page.getByRole("heading", { name: NAME, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Version history" }).click();
-  await expect(page.getByText("Version 1 ·")).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: "More actions" }).first().click();
+  await page.getByRole("menuitem", { name: "Version history" }).click();
+  await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
   await shootHelp(page, "files/uploaded-file");
 });

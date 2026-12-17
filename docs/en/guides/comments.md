@@ -17,6 +17,9 @@ Anyone who can see something can comment on it.
 
 Your comment shows straight away for everyone who can see the thing. People who follow it hear about it (see [who hears about a comment](#who-hears-about-a-comment)).
 
+![The comments on a task: Priya asks how many loaves are sourdough, and Sam's reply sits under the question](../images/comments/thread.webp#only-light)
+![The comments on a task: Priya asks how many loaves are sourdough, and Sam's reply sits under the question](../images/comments/thread.dark.webp#only-dark)
+
 ## Format a comment
 
 Comments take Markdown, and the formatting bar above the box writes it for you: **Heading**, **Bold**, **Italic**, **Strikethrough**, **Link**, **Quote**, **Code**, **Bulleted list**, **Numbered list** and **Task list**. On a narrow screen some of these are under **More formatting**.

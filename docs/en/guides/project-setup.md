@@ -42,6 +42,9 @@ Every project starts with three statuses: **To Do**, **In Progress** and **Done*
 4. Pick its category, and an icon and color if you like.
 5. Select **Add**.
 
+![The Task statuses tab, with a new status called Out for delivery typed in above the three every project starts with](../images/projects/task-statuses.webp#only-light)
+![The Task statuses tab, with a new status called Out for delivery typed in above the three every project starts with](../images/projects/task-statuses.dark.webp#only-dark)
+
 ### Rename, recolor or reorder statuses
 
 1. On the **Task statuses** tab, change the name, category, icon or color in the table, or drag a row by its handle.
@@ -73,7 +76,8 @@ Board cards and table rows show each task's type as its icon, and lists filter a
 
 A project holds up to 20 types.
 
-![The Task types tab, with the four starting types and their Edit page buttons](../../images/releases/task-types.webp)
+![The Task types tab, with the four starting types and their Edit page buttons](../../images/releases/task-types.webp#only-light)
+![The Task types tab, with the four starting types and their Edit page buttons](../../images/releases/task-types.dark.webp#only-dark)
 
 ### Add a type
 
@@ -83,6 +87,9 @@ A project holds up to 20 types.
 4. Pick a ready-made type, **Blank**, or one of the project's own types under **Or start from one of this project's types**.
 5. Change the **Name** if you like.
 6. Select **Add**.
+
+![The Add a type dialog, with Purchase picked from the ready-made types](../images/projects/add-type.webp#only-light)
+![The Add a type dialog, with Purchase picked from the ready-made types](../images/projects/add-type.dark.webp#only-dark)
 
 The ready-made types come in groups, and each is only a suggestion. Pick **Event** and call it "Game", and nobody will ever know.
 

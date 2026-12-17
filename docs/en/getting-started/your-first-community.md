@@ -43,7 +43,8 @@ You can make a community whenever your server allows it. If there's no **+** in 
 
 You're its superadmin, the top seat, and Initiative takes you straight to setting up the first initiative.
 
-![The Create a new community dialog, with Community name and Description](../images/getting-started/create-community.png)
+![The Create a new community dialog, filled in for Fairview Bakery](../images/getting-started/create-community.webp#only-light)
+![The Create a new community dialog, filled in for Fairview Bakery](../images/getting-started/create-community.dark.webp#only-dark)
 
 ## Set up your first initiative
 

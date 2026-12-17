@@ -80,7 +80,7 @@ Each shot saves a light and a dark copy, `docs/en/images/<section>/<name>.webp` 
 ![Alt text](../images/<section>/<name>.dark.webp#only-dark)
 ```
 
-That path is from a page in a section folder; from `docs/en/index.md` it's `images/<section>/<name>.webp`. A shot signs in as a seeded community admin, and `signInAs(page, "user1@example.com")` switches to somebody whose view the picture needs.
+That path is from a page in a section folder; from `docs/en/index.md` it's `images/<section>/<name>.webp`. A shot signs in as a seeded community admin, and `signInAs(page, "user1@example.com")` switches to somebody whose view the picture needs. `openBakery(page)`, in `frontend/e2e/shots/help/bakery.ts`, opens Fairview Bakery, the example these pages use, and makes it the first time.
 
 A picture has to match the app as it stands, so retake it when the screen it shows changes, and remove it when the screen is gone.
 
