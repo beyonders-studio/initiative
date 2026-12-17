@@ -127,7 +127,6 @@ class InitiativeExportAdapter:
     template_id = "data-table"  # protocol requirement; items override per se
     formats = ("zip",)
     always_job = True
-    force_zip = True
 
     @property
     def max_rows(self) -> int:
@@ -528,6 +527,7 @@ async def _build_scope(
         template_id="data-table",
         format="zip",
         batch=tuple(items),
+        force_zip=True,
         initiative_ids=frozenset(
             {initiative.id for initiative in initiatives} | builder.reach
         ),

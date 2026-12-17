@@ -276,8 +276,8 @@ class BuildContext:
     user: User
     guild_id: int
     now: datetime
-    #: The community's brand as a theme, which a file with none of its own
-    #: and a wiki's pages are drawn in.
+    #: The community's brand as a theme, which a file or a wiki with none of
+    #: its own is drawn in (:meth:`theme_of`).
     brand: Theme
     filters: BaseModel | None = None
     prepared: Any = None
@@ -285,6 +285,10 @@ class BuildContext:
     @property
     def date(self) -> str:
         return self.now.strftime("%Y-%m-%d")
+
+    def theme_of(self, entity: Any, /) -> Theme:
+        """What ``entity`` is drawn in: its own theme, else the brand."""
+        return Theme.model_validate(entity.theme) if entity.theme else self.brand
 
 
 class ToolExportAdapter:
@@ -446,6 +450,10 @@ class ToolExportAdapter:
         format writes them all as one."""
         return tuple(item for entity in entities for item in self.items(entity, ctx))
 
+    def force_zip(self, ctx: BuildContext, /) -> bool:
+        """Whether the download is an archive even of one file."""
+        return False
+
     async def reach(
         self, session: AsyncSession, params: dict, entities: list[Any], /
     ) -> set[int]:
@@ -593,6 +601,7 @@ class ToolExportAdapter:
             template_id=self.template_id,
             format=format,
             batch=batch,
+            force_zip=self.force_zip(ctx),
             initiative_ids=frozenset(
                 await self.reach(session, params, entities)
                 | await self.prepared_reach(session, ctx)

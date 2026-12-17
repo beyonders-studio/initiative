@@ -77,36 +77,10 @@ class WidgetPictures(BaseModel):
     ] = Field(default_factory=dict, max_length=MAX_WIDGETS)
 
 
-class FileAdapter(ToolExportAdapter):
-    tool = Tool.file
+class DocumentAdapter(ToolExportAdapter):
+    """A tool whose text is the editor's, its widgets drawn from pictures."""
+
     template_id = "document"  # the Lexical PDF template
-    # Ordered, so the union the route publishes reads in one stable order.
-    formats = tuple(
-        dict.fromkeys(
-            fmt for file_type in FileType for fmt in export_formats(file_type)
-        )
-    )
-    content_filters: ClassVar[dict[str, type[BaseModel]]] = {"widgets": WidgetPictures}
-
-    async def load(
-        self,
-        session: AsyncSession,
-        user: User,
-        guild_id: int,
-        params: dict,
-        format: str,
-    ) -> list[File]:
-        """The selection, as every tool loads it (fetched, authorized and
-        narrowed by the filters), held to the per-type format rule: a selection
-        is only exportable in a format every file in it supports."""
-        files = await super().load(session, user, guild_id, params, format)
-        for file in files:
-            if format not in export_formats(file_type_of(file)):
-                raise ExportError(ExportMessages.EXPORT_INVALID_FORMAT)
-        return files
-
-    def rows(self, file: File, /) -> int:
-        return _file_count(file)
 
     async def prepare(
         self, session: AsyncSession, entities: list[Any], ctx: BuildContext, /
@@ -146,18 +120,39 @@ class FileAdapter(ToolExportAdapter):
         # holding an initiative's files at once.
         return False
 
-    def item(self, file: File, ctx: BuildContext, /) -> RenderItem:
-        from app.services.export.i18n import export_locale
 
-        return build_file_item(
-            file,
-            ctx.format,
-            guild_id=ctx.guild_id,
-            date=ctx.date,
-            loc=export_locale(ctx.user),
-            brand=ctx.brand,
-            pictures=ctx.prepared or {},
+class FileAdapter(DocumentAdapter):
+    tool = Tool.file
+    # Ordered, so the union the route publishes reads in one stable order.
+    formats = tuple(
+        dict.fromkeys(
+            fmt for file_type in FileType for fmt in export_formats(file_type)
         )
+    )
+    content_filters: ClassVar[dict[str, type[BaseModel]]] = {"widgets": WidgetPictures}
+
+    async def load(
+        self,
+        session: AsyncSession,
+        user: User,
+        guild_id: int,
+        params: dict,
+        format: str,
+    ) -> list[File]:
+        """The selection, as every tool loads it (fetched, authorized and
+        narrowed by the filters), held to the per-type format rule: a selection
+        is only exportable in a format every file in it supports."""
+        files = await super().load(session, user, guild_id, params, format)
+        for file in files:
+            if format not in export_formats(file_type_of(file)):
+                raise ExportError(ExportMessages.EXPORT_INVALID_FORMAT)
+        return files
+
+    def rows(self, file: File, /) -> int:
+        return _file_count(file)
+
+    def item(self, file: File, ctx: BuildContext, /) -> RenderItem:
+        return build_file_item(file, ctx.format, ctx)
 
 
 def _file_count(file: File) -> int:
@@ -171,45 +166,46 @@ def _file_count(file: File) -> int:
     return 1
 
 
-def build_file_item(
-    file: File,
-    format: str,
-    *,
-    guild_id: int,
-    date: str,
-    loc: str,
-    brand: Theme,
-    pictures: dict[str, str] | None = None,
+def document_item(
+    name: str, content: dict, theme: Theme, ctx: BuildContext
 ) -> RenderItem:
-    """One file's render item — a selection export is just a batch of
-    these (the engine zips a batch of N into a single download). A document
-    or a spreadsheet is drawn in its own theme, else in ``brand``, and a
-    document's widgets as ``pictures`` holds them."""
-    from app.services.export.i18n import et
+    """One document's render item: ``content``, the editor's state, on the
+    page it sets, in ``theme``, its widgets as the export's pictures hold
+    them."""
+    from app.services.export.i18n import et, export_locale
+    from app.services.export.lexical import blocks_from_editor_state, page_setup
 
-    file_type = file_type_of(file)
-    stem = export_stem(file.name, date)
-    theme = Theme.model_validate(file.theme) if file.theme else brand
-
-    if file_type == FileType.lexical.value and format != "json":
-        from app.services.export.lexical import blocks_from_editor_state, page_setup
-
-        blocks, assets = blocks_from_editor_state(
-            file.content or {}, guild_id=guild_id, theme=theme, pictures=pictures
-        )
-        data = {
-            # Title/footer are the file's own name (user data).
-            "title": file.name,
-            "footer": file.name,
+    loc = export_locale(ctx.user)
+    stem = export_stem(name, ctx.date)
+    blocks, assets = blocks_from_editor_state(
+        content, guild_id=ctx.guild_id, theme=theme, pictures=ctx.prepared or {}
+    )
+    return RenderItem(
+        key=stem,
+        data={
+            # Title/footer are the document's own name (user data).
+            "title": name,
+            "footer": name,
             "page_of": et("pageOf", loc),
-            "page": page_setup((file.content or {}).get("root", {}).get("$")),
+            "page": page_setup(content.get("root", {}).get("$")),
             "lang": loc[:2],
             "stem": stem,
             "blocks": blocks,
             "assets": assets,
             "theme": theme.model_dump(mode="json"),
-        }
-        return RenderItem(key=stem, data=data)
+        },
+    )
+
+
+def build_file_item(file: File, format: str, ctx: BuildContext) -> RenderItem:
+    """One file's render item — a selection export is just a batch of
+    these (the engine zips a batch of N into a single download). A document
+    or a spreadsheet is drawn in its own theme, else in the brand."""
+    file_type = file_type_of(file)
+    theme = ctx.theme_of(file)
+
+    if file_type == FileType.lexical.value and format != "json":
+        return document_item(file.name, file.content or {}, theme, ctx)
     if file_type == FileType.excalidraw.value:
         # Importable backup: the scene wrapped as the standard Excalidraw
         # file shape INSIDE the generic envelope — a future import
@@ -265,7 +261,7 @@ def build_file_item(
                 "url": (file.content or {}).get("url", ""),
             }
 
-    return RenderItem(key=stem, data=data)
+    return RenderItem(key=export_stem(file.name, ctx.date), data=data)
 
 
 def _envelope(file: File, *, content: dict) -> dict:

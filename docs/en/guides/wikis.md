@@ -210,6 +210,8 @@ Exporting is for whoever can also delete the wiki.
 
 Either way the download is a zip: the wiki, plus the files filed in it, each in the format that suits it (spreadsheets as Excel, uploads as themselves). A file you couldn't export on its own stays behind. An initiative with **Keep content in this initiative** switched on exports nothing.
 
+To download only the page you're on, select **More actions** (the **…** beside its name) › **Export as**, or **File** › **Export as** while you're writing, and pick **PDF document**, **Word (DOCX)** or **Markdown**. It comes as the file itself rather than a zip, on the paper the page sets in **Layout**.
+
 To bring an importable file back in, here or on another server, open the **Wikis** tab, select **More actions** › **Import from file** and pick the zip. The files go back under the same pages.
 
 ## Delete a page and get it back

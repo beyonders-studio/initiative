@@ -12,6 +12,7 @@ from app.schemas.base import LexicalState, MentionStr, SanitizedBaseModel, Title
 from app.schemas.color import ColorStr
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
+from app.schemas.tenant.brand import Theme, ThemeWrite
 from app.schemas.tenant.created_by import CreatedByRead
 from app.schemas.tenant.file import smart_link_url
 from app.schemas.tenant.property import (
@@ -73,6 +74,9 @@ class WikiUpdate(WikiSettings):
     home_page_id: int | None = None
     """The page the wiki opens on, one of its own. ``null`` opens it on
     the first one."""
+    theme: ThemeWrite | None = None
+    """The theme every page in it is drawn in; ``null`` puts them on the
+    community's brand."""
 
 
 class WikiSummary(WikiBase, ToolSummaryBase[ToolCan]):
@@ -101,6 +105,9 @@ class WikiRead(WikiSummary):
     reader knows are there and can't open. The pages are fetched as a tree of
     their own, because a wiki is navigated rather than read end to end."""
 
+    theme: Theme | None = None
+    """Its pages' theme, or ``null`` when they are drawn in the community's
+    brand."""
     hidden_files: HiddenFiles = Field(default_factory=HiddenFiles)
     """The files in it the reader can't open."""
 

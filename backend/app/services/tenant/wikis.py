@@ -686,6 +686,8 @@ async def update_wiki(
             setattr(wiki, field, data[field])
     if "accent_color" in data:
         wiki.accent_color = data["accent_color"]
+    if "theme" in data:
+        wiki.theme = changes.theme.model_dump() if changes.theme else None
 
     if data:
         wiki.updated_at = datetime.now(UTC)

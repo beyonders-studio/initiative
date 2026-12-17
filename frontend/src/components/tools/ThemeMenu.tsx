@@ -1,13 +1,13 @@
 /**
- * A document's or a spreadsheet's Design tab: Brand, the built-in themes and
- * the reader's own, a click putting the file on one; the same themes' colors
- * and fonts, taken on their own; and Customize, which edits the file's theme
- * in place.
+ * The Design tab of a document, a spreadsheet, or a wiki, whose pages share
+ * one theme: Brand, the built-in themes and the reader's own, a click putting
+ * the item on one; the same themes' colors and fonts, taken on their own; and
+ * Customize, which edits the item's theme in place.
  *
- * Pointing at a theme, or moving to it with the keyboard, shows the file in
- * it; leaving it puts the file's own back.
+ * Pointing at a theme, or moving to it with the keyboard, shows the item in
+ * it; leaving it puts its own back.
  *
- * A file keeps a copy of its theme, so it looks the same to everybody however
+ * An item keeps a copy of its theme, so it looks the same to everybody however
  * its maker's themes change later. A theme the list does not hold (somebody
  * else's, or one from the marketplace) is listed first, with Save to my themes.
  */
@@ -15,9 +15,10 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { FileRead, Theme } from "@/api/generated/initiativeAPI.schemas";
+import { type Theme, Tool, type ToolCan } from "@/api/generated/initiativeAPI.schemas";
 import { useUpdateFile } from "@/hooks/useFiles";
 import { useCustomThemes } from "@/hooks/useUsers";
+import { useUpdateWiki } from "@/hooks/useWikis";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
@@ -63,7 +64,7 @@ interface Row {
   key: string;
   theme: Theme;
   name: string;
-  /** The brand's own, which the file follows rather than copies. */
+  /** The brand's own, which the item follows rather than copies. */
   isBrand?: boolean;
   /** The reader's own, which they can take out of the list. */
   isMine?: boolean;
@@ -82,15 +83,22 @@ const Swatches = ({ theme }: { theme: Theme }) => (
   </span>
 );
 
+/** Saves an item's theme, by the tool it is one of. */
+const SAVES = { [Tool.file]: useUpdateFile, [Tool.wiki]: useUpdateWiki };
+
 /**
- * The file's Design tab, and the Customize dialog it opens. The page draws
- * the dialog, and draws the file in `shown`: the theme pointed at, then the one being
- * saved until the file comes back with it, then the file's own.
+ * The item's Design tab, and the Customize dialog it opens. The page draws
+ * the dialog, and draws the item in `shown`: the theme pointed at, then the one being
+ * saved until the item comes back with it, then the item's own.
  */
-export const useThemeMenu = (file: FileRead | undefined) => {
+export const useThemeMenu = (
+  tool: keyof typeof SAVES,
+  item: { id: number; can: ToolCan; theme?: Theme | null } | undefined
+) => {
   const { t } = useTranslation("files");
   const brand = useBrand();
-  const updateFile = useUpdateFile(file?.id ?? 0, {
+  const useSave = SAVES[tool];
+  const save = useSave(item?.id ?? 0, {
     onError: (error) => toast.error(getErrorMessage(error, "files:theme.changeFailed")),
   });
   const mine = useCustomThemes();
@@ -98,11 +106,11 @@ export const useThemeMenu = (file: FileRead | undefined) => {
   // Null in `theme` is Brand.
   const [pointedAt, setPointedAt] = useState<{ theme: Theme | null } | null>(null);
 
-  if (!file?.can.edit) return { design: [], dialog: null, shown: file?.theme };
+  if (!item?.can.edit) return { design: [], dialog: null, shown: item?.theme };
 
   const brandName = t("theme.brand");
   const onBrand = brandTheme(brand, brandName);
-  const current = file.theme ?? null;
+  const current = item.theme ?? null;
   const builtInName = (theme: Theme) =>
     BUILT_IN_THEMES.some((builtIn) => sameTheme(builtIn, theme))
       ? t(`theme.builtIn.${theme.name.toLowerCase()}` as never, { defaultValue: theme.name })
@@ -117,7 +125,7 @@ export const useThemeMenu = (file: FileRead | undefined) => {
       name: builtInName(theme),
     }));
   const all: Row[] = [
-    ...(unlisted ? rows([unlisted], "file") : []),
+    ...(unlisted ? rows([unlisted], "own") : []),
     ...(onBrand ? [{ key: "brand", theme: onBrand, name: brandName, isBrand: true }] : []),
     ...rows(BUILT_IN_THEMES, "builtIn"),
     ...rows(mine.themes, "mine").map((row) => ({ ...row, isMine: true })),
@@ -127,11 +135,11 @@ export const useThemeMenu = (file: FileRead | undefined) => {
   );
 
   const setTheme = (theme: Theme | null) => {
-    if (updateFile.isPending || theme === current) return;
+    if (save.isPending || theme === current) return;
     if (theme && current && sameTheme(theme, current)) return;
-    updateFile.mutate({ theme });
+    save.mutate({ theme });
   };
-  // A change starts from the theme the file has. Brand or a built-in one
+  // A change starts from the theme the item has. Brand or a built-in one
   // changed is no longer itself, so it goes by a name of its own.
   const starting = current ?? onBrand ?? BUILT_IN_THEMES[0];
   const startingPoint = offeredFonts(
@@ -144,7 +152,7 @@ export const useThemeMenu = (file: FileRead | undefined) => {
 
   const onTry = (theme: Theme | null) => (trying: boolean) =>
     setPointedAt(trying ? { theme } : null);
-  // One part of each theme, put on the file's own.
+  // One part of each theme, put on the item's own.
   const part = (
     isSame: (a: Theme, b: Theme) => boolean,
     changed: (theme: Theme) => Theme,
@@ -167,7 +175,8 @@ export const useThemeMenu = (file: FileRead | undefined) => {
   const design: RibbonGroup[] = [
     {
       id: "themes",
-      label: t("theme.themes"),
+      // A wiki's is every page's, not the open one's alone.
+      label: t(tool === Tool.wiki ? "theme.wikiThemes" : "theme.themes"),
       node: (
         <RibbonGallery
           label={t("theme.themes")}
@@ -263,7 +272,7 @@ export const useThemeMenu = (file: FileRead | undefined) => {
     },
   ];
 
-  const sending = updateFile.isPending ? updateFile.variables : undefined;
+  const sending = save.isPending ? save.variables : undefined;
   const trying =
     pointedAt ?? (sending && "theme" in sending ? { theme: sending.theme ?? null } : null);
 
@@ -275,13 +284,15 @@ export const useThemeMenu = (file: FileRead | undefined) => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("theme.customizeTitle")}</DialogTitle>
-            <DialogDescription>{t("theme.customizeDescription")}</DialogDescription>
+            <DialogDescription>
+              {t(tool === Tool.wiki ? "theme.customizeWiki" : "theme.customizeDescription")}
+            </DialogDescription>
           </DialogHeader>
           {customizing ? (
             <CustomizeFields
               theme={startingPoint}
-              busy={updateFile.isPending}
-              onChange={(theme) => updateFile.mutate({ theme })}
+              busy={save.isPending}
+              onChange={(theme) => save.mutate({ theme })}
               saving={mine.isPending}
               onSave={(theme) => void saveToMine(theme)}
             />
@@ -292,8 +303,8 @@ export const useThemeMenu = (file: FileRead | undefined) => {
   };
 };
 
-/** The file's theme, each change saved to the file the moment it is made, as
- *  the brand settings save theirs. */
+/** The item's theme, each change saved to it the moment it is made, as the
+ *  brand settings save theirs. */
 const CustomizeFields = ({
   theme,
   busy,

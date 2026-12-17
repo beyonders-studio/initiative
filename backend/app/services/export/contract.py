@@ -57,6 +57,8 @@ class RenderRequest:
     template_id: str
     format: str  # "pdf" (v1)
     batch: tuple[RenderItem, ...]
+    #: Whether the download is an archive even of one file.
+    force_zip: bool = False
     #: The initiatives whose content the batch holds. A queued job records
     #: them, and its artifact is served only to someone who still reaches
     #: every one.
