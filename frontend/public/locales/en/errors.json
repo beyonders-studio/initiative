@@ -695,6 +695,7 @@
   "RELATIONSHIP_ENDPOINT_NOT_FOUND": "One of these no longer exists, or is not shared with you",
   "RELATIONSHIP_CROSS_INITIATIVE": "Both of these must be in the same initiative",
   "RELATIONSHIP_SELF": "Something cannot be linked to itself",
+  "RELATIONSHIP_NO_ENDS": "Only a task can wait this way, and only on a task, an event or a project",
   "RELATIONSHIP_EXISTS": "These are already linked",
   "RELATIONSHIP_NOT_FOUND": "That link no longer exists",
   "RELATIONSHIP_REMOVE_DENIED": "You can only remove links you made, or links on something you can edit",

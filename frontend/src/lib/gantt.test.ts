@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { buildTask } from "@/__tests__/factories";
-import type { TaskEdgeRead } from "@/api/generated/initiativeAPI.schemas";
+import type { RelationshipType, TaskEdgeRead } from "@/api/generated/initiativeAPI.schemas";
 import {
+  arrowFor,
   criticalPath,
   DAY,
   draggedDates,
@@ -22,6 +23,16 @@ const partOf = (source_id: number, target_id: number): TaskEdgeRead => ({
   source_id,
   target_id,
   relationship_type: "part_of",
+});
+const waits = (
+  source_id: number,
+  target_id: number,
+  relationship_type: RelationshipType = "depends_on"
+): TaskEdgeRead => ({
+  id: source_id * 1000 + target_id,
+  source_id,
+  target_id,
+  relationship_type,
 });
 
 describe("gantt", () => {
@@ -109,22 +120,59 @@ describe("gantt", () => {
   });
 
   it("finds what waits on a task through the chain, once each, of the project's", () => {
-    const waits = (source_id: number, target_id: number): TaskEdgeRead => ({
-      id: source_id * 1000 + target_id,
-      source_id,
-      target_id,
-      relationship_type: "depends_on",
-    });
     const edges = [waits(2, 1), waits(3, 2), waits(4, 2), waits(1, 3), waits(9, 1)];
-    expect(waitingOn(1, edges, new Set([1, 2, 3, 4])).sort()).toEqual([2, 3, 4]);
+    const ids = new Set([1, 2, 3, 4]);
+    expect(waitingOn(1, "move", edges, ids).sort()).toEqual([2, 3, 4]);
+    // Dragging one end moves only what waits on that end, then all past it.
+    const ends = [waits(2, 1, "finishes_after_start"), waits(3, 1), waits(4, 2)];
+    expect(waitingOn(1, "start", ends, ids).sort()).toEqual([2, 4]);
+    expect(waitingOn(1, "end", ends, ids)).toEqual([3]);
 
     // The chain ending last: 4 ends after 3, and waits on 2, which waits on 1.
     const spans = new Map([
-      [1, { end: day("2026-03-03") }],
-      [2, { end: day("2026-03-06") }],
-      [3, { end: day("2026-03-08") }],
-      [4, { end: day("2026-03-10") }],
+      [1, { start: day("2026-03-01"), end: day("2026-03-03") }],
+      [2, { start: day("2026-03-04"), end: day("2026-03-06") }],
+      [3, { start: day("2026-03-05"), end: day("2026-03-08") }],
+      [4, { start: day("2026-03-07"), end: day("2026-03-10") }],
     ]);
     expect([...criticalPath(spans, edges.slice(0, 3))]).toEqual([4, 2, 1]);
+    // It waits longer for 3 to start than for 1 to finish, though not for 2.
+    const starts = [waits(4, 3, "starts_after_start"), waits(4, 1)];
+    expect([...criticalPath(spans, starts)]).toEqual([4, 3]);
+    expect([...criticalPath(spans, [...starts, waits(4, 2)])]).toEqual([4, 2]);
+  });
+
+  it("draws an arrow between the ends a link names, late the wrong way round", () => {
+    const bar = (start: string, end: string, y: number) => ({
+      span: { start: day(start), end: day(end) },
+      y,
+    });
+    const x = (at: number) => Math.round((at - day("2026-03-01")) / DAY) * 10;
+    const first = bar("2026-03-03", "2026-03-06", 16);
+    const draw = (type: RelationshipType, start: string, end: string) =>
+      arrowFor(type, bar(start, end, 48), first, x);
+
+    // From its finish to a later start, with room for one turn and without.
+    expect(draw("depends_on", "2026-03-09", "2026-03-11")).toEqual({
+      path: "M50,16 H58 V48 H80",
+      late: false,
+    });
+    expect(draw("starts_after_finish", "2026-03-05", "2026-03-11")).toEqual({
+      path: "M50,16 H58 V32 H32 V48 H40",
+      late: true,
+    });
+    // Two of the same end turn outside both bars.
+    expect(draw("starts_after_start", "2026-03-04", "2026-03-11")).toEqual({
+      path: "M20,16 H12 V48 H30",
+      late: false,
+    });
+    expect(draw("finishes_after_finish", "2026-03-04", "2026-03-05")).toEqual({
+      path: "M50,16 H58 V48 H40",
+      late: true,
+    });
+    // Finishing the day before the other starts is too early; that day is not.
+    expect(draw("finishes_after_start", "2026-03-02", "2026-03-03")?.late).toBe(true);
+    expect(draw("finishes_after_start", "2026-03-02", "2026-03-04")?.late).toBe(false);
+    expect(draw("part_of", "2026-03-02", "2026-03-04")).toBeNull();
   });
 });

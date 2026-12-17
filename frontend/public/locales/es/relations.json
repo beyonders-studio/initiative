@@ -37,6 +37,21 @@
     "noPeople": "Nadie coincide.",
     "relationship": "Relación",
     "sentenceLabel": "Cómo se relacionan",
+    "waits": {
+      "blockedBy": {
+        "start": "empieza después de que",
+        "finish": "termina después de que"
+      },
+      "blocks": {
+        "start": "empieza antes de que",
+        "finish": "termina antes de que"
+      }
+    },
+    "farEnd": {
+      "finish": "termine",
+      "start": "empiece"
+    },
+    "farEndLabel": "Qué extremo de {{title}}",
     "submit": "Añadir enlace",
     "submitting": "Añadiendo…",
     "submitUpload": "Subir y enlazar",
@@ -93,6 +108,11 @@
       "title": "Etiquetado",
       "option": "está etiquetado"
     }
+  },
+  "waits": {
+    "starts_after_start": "Empieza después de que esto empiece",
+    "finishes_after_finish": "Termina después de que esto termine",
+    "finishes_after_start": "Termina después de que esto empiece"
   },
   "empty_task": "Aún no hay nada enlazado. Enlaza el archivo que describe esta tarea, o la tarea que la bloquea.",
   "empty_file": "Aún no hay nada enlazado. Enlaza el proyecto que esto explica, o la tarea de la que surgió.",

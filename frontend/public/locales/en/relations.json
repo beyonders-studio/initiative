@@ -37,6 +37,21 @@
     "noPeople": "No one matches.",
     "relationship": "Relationship",
     "sentenceLabel": "How the two relate",
+    "waits": {
+      "blockedBy": {
+        "start": "starts after",
+        "finish": "finishes after"
+      },
+      "blocks": {
+        "start": "starts before",
+        "finish": "finishes before"
+      }
+    },
+    "farEnd": {
+      "finish": "finishes",
+      "start": "starts"
+    },
+    "farEndLabel": "Which end of {{title}}",
     "submit": "Add link",
     "submitting": "Adding…",
     "submitUpload": "Upload and link",
@@ -93,6 +108,11 @@
       "title": "Tagged",
       "option": "is tagged"
     }
+  },
+  "waits": {
+    "starts_after_start": "Starts after this starts",
+    "finishes_after_finish": "Finishes after this finishes",
+    "finishes_after_start": "Finishes after this starts"
   },
   "empty_task": "Nothing linked yet. Link the file that describes this task, or the task it's blocked by.",
   "empty_file": "Nothing linked yet. Link the project this explains, or the task it came out of.",

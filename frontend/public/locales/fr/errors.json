@@ -694,6 +694,7 @@
   "RELATIONSHIP_ENDPOINT_NOT_FOUND": "L'un de ces éléments n'existe plus ou n'est pas partagé avec vous",
   "RELATIONSHIP_CROSS_INITIATIVE": "Les deux doivent appartenir à la même initiative",
   "RELATIONSHIP_SELF": "Un élément ne peut pas être lié à lui-même",
+  "RELATIONSHIP_NO_ENDS": "Seule une tâche peut attendre ainsi, et seulement une tâche, un événement ou un projet",
   "RELATIONSHIP_EXISTS": "Ces éléments sont déjà liés",
   "RELATIONSHIP_NOT_FOUND": "Ce lien n'existe plus",
   "RELATIONSHIP_REMOVE_DENIED": "Vous ne pouvez retirer que les liens que vous avez créés, ou ceux portant sur un élément que vous pouvez modifier",

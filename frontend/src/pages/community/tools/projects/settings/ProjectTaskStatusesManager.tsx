@@ -117,7 +117,7 @@ export const ProjectTaskStatusesManager = ({
   const categoryItems = (
     <SelectContent>
       {CATEGORY_VALUES.map((value) => (
-        <SelectItem key={value} value={value}>
+        <SelectItem key={value} value={value} hint={t(`statuses.categoryHints.${value}`)}>
           {t(
             `statuses.category${value.charAt(0).toUpperCase()}${value.slice(1).replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())}` as `statuses.categoryBacklog`
           )}

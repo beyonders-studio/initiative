@@ -693,6 +693,7 @@
   "RELATIONSHIP_ENDPOINT_NOT_FOUND": "Eines davon existiert nicht mehr oder wurde nicht mit dir geteilt",
   "RELATIONSHIP_CROSS_INITIATIVE": "Beide müssen zur selben Initiative gehören",
   "RELATIONSHIP_SELF": "Etwas kann nicht mit sich selbst verknüpft werden",
+  "RELATIONSHIP_NO_ENDS": "So kann nur eine Aufgabe warten, und nur auf eine Aufgabe, einen Termin oder ein Projekt",
   "RELATIONSHIP_EXISTS": "Diese sind bereits verknüpft",
   "RELATIONSHIP_NOT_FOUND": "Diese Verknüpfung existiert nicht mehr",
   "RELATIONSHIP_REMOVE_DENIED": "Du kannst nur Verknüpfungen entfernen, die du erstellt hast, oder solche an etwas, das du bearbeiten darfst",

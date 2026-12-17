@@ -10,15 +10,18 @@ import {
   ASSERTABLE_GROUPS,
   canAssert,
   defaultGroupFor,
+  type End,
   EndpointKind,
   edgeFor,
   groupEdges,
   groupOf,
-  groupOrderFor,
   type ItemEndKind,
   idsByKind,
+  linkChoices,
   RELATION_GROUP_ORDER,
   RELATION_GROUPS,
+  type RelationGroup,
+  type RelationGroupKey,
   refKey,
   relatedTarget,
   sameIds,
@@ -32,10 +35,12 @@ const edge = (relationship_type: RelationshipType, direction: "inbound" | "outbo
   direction,
 });
 
+const whole = (key: RelationGroupKey) => ({ group: RELATION_GROUPS[key], end: null });
+
 describe("edgeFor", () => {
   it("asserts an outbound group with the anchor as the source", () => {
     // "this task is blocked by that one" is this one depending on that one.
-    expect(edgeFor(RELATION_GROUPS.blockedBy, anchor, other)).toEqual({
+    expect(edgeFor(whole("blockedBy"), anchor, other)).toEqual({
       source: anchor,
       relationship_type: RelationshipType.depends_on,
       target: other,
@@ -46,7 +51,7 @@ describe("edgeFor", () => {
     // "this task blocks that one" is the fact that THAT one depends on this.
     // Storing it the other way round would record the opposite of what was
     // asked, which is the whole reason this function exists.
-    expect(edgeFor(RELATION_GROUPS.blocks, anchor, other)).toEqual({
+    expect(edgeFor(whole("blocks"), anchor, other)).toEqual({
       source: other,
       relationship_type: RelationshipType.depends_on,
       target: anchor,
@@ -54,16 +59,31 @@ describe("edgeFor", () => {
   });
 
   it("turns the pair round for parts, as it does for blocks", () => {
-    expect(edgeFor(RELATION_GROUPS.partOf, anchor, other).source).toEqual(anchor);
-    expect(edgeFor(RELATION_GROUPS.parts, anchor, other).source).toEqual(other);
+    expect(edgeFor(whole("partOf"), anchor, other).source).toEqual(anchor);
+    expect(edgeFor(whole("parts"), anchor, other).source).toEqual(other);
   });
 
   it("names the anchor as the source of a symmetric relation", () => {
     // Which end is given does not matter: the server stores the pair in node-id
     // order whichever way it arrives.
-    for (const group of [RELATION_GROUPS.attached, RELATION_GROUPS.related]) {
-      expect(edgeFor(group, anchor, other).source).toEqual(anchor);
+    for (const key of ["attached", "related"] as const) {
+      expect(edgeFor(whole(key), anchor, other).source).toEqual(anchor);
     }
+  });
+
+  it("stores the dependency the two ends in a sentence name", () => {
+    const { blockedBy, blocks } = RELATION_GROUPS;
+    const sent = (group: RelationGroup, end: End, far: End) => {
+      const made = edgeFor({ group, end }, anchor, other, far);
+      return [made.source, made.relationship_type];
+    };
+    // This starts after that starts; this finishes after that finishes.
+    expect(sent(blockedBy, "start", "start")).toEqual([anchor, "starts_after_start"]);
+    expect(sent(blockedBy, "finish", "finish")).toEqual([anchor, "finishes_after_finish"]);
+    // This finishes before that starts: that starts after this finishes.
+    expect(sent(blocks, "finish", "start")).toEqual([other, "starts_after_finish"]);
+    // This starts before that finishes: that finishes after this starts.
+    expect(sent(blocks, "start", "finish")).toEqual([other, "finishes_after_start"]);
   });
 });
 
@@ -73,6 +93,10 @@ describe("groupOf", () => {
   it("splits a directional relation by the side it runs", () => {
     expect(groupOf(edge(RelationshipType.depends_on, "outbound"), groups)?.key).toBe("blockedBy");
     expect(groupOf(edge(RelationshipType.depends_on, "inbound"), groups)?.key).toBe("blocks");
+    // Every kind of it, with no heading of its own.
+    expect(groupOf(edge(RelationshipType.finishes_after_start, "inbound"), groups)?.key).toBe(
+      "blocks"
+    );
   });
 
   it("claims a symmetric relation whichever way it runs", () => {
@@ -257,33 +281,34 @@ describe("comparing sets of links", () => {
     });
   });
 
-  describe("the order the links are offered in", () => {
-    it("promotes the dependency pair for two things of one kind", () => {
-      const ordered = groupOrderFor(
-        SearchEntityType.task,
-        SearchEntityType.task,
-        ASSERTABLE_GROUPS
-      );
-      expect(ordered.slice(0, 2).map((group) => group.key)).toEqual(["blockedBy", "blocks"]);
-    });
+  describe("the links a pair is offered", () => {
+    const offered = (anchor: EndpointKind, picked: EndpointKind, finishes?: boolean) =>
+      linkChoices(ASSERTABLE_GROUPS, anchor, picked, finishes).map((choice) => choice.key);
+    const plain = ["attached", "partOf", "parts", "related"];
 
-    it("leaves a mixed pair in the order the surface set", () => {
-      const ordered = groupOrderFor(
-        SearchEntityType.task,
-        SearchEntityType.file,
-        ASSERTABLE_GROUPS
-      );
-      expect(ordered.map((group) => group.key)).toEqual(
-        ASSERTABLE_GROUPS.map((group) => group.key)
-      );
-    });
-
-    it("takes nothing away, whatever the pair", () => {
-      const every = new Set(ASSERTABLE_GROUPS.map((group) => group.key));
-      for (const anchor of Object.values(EndpointKind)) {
-        const ordered = groupOrderFor(anchor, SearchEntityType.task, ASSERTABLE_GROUPS);
-        expect(new Set(ordered.map((group) => group.key))).toEqual(every);
+    it("lets a task wait by either end on what starts and finishes, first for two tasks", () => {
+      const waits = ["blockedBy.start", "blockedBy.finish"];
+      const before = ["blocks.start", "blocks.finish"];
+      expect(offered("task", "task").slice(0, 4)).toEqual([...waits, ...before]);
+      // An event and a project wait on a task without saying by which end.
+      for (const kind of ["calendar_event", "project"] as const) {
+        expect(new Set(offered("task", kind))).toEqual(new Set([...plain, ...waits, "blocks"]));
+        expect(new Set(offered(kind, "task"))).toEqual(new Set([...plain, "blockedBy", ...before]));
       }
+    });
+
+    it("blocks on anything else only where it can finish", () => {
+      expect(new Set(offered("task", "form"))).toEqual(new Set([...plain, "blockedBy", "blocks"]));
+      for (const kind of ["file", "user", "contact", "wiki_page"] as const) {
+        expect(offered("task", kind)).not.toContain("blockedBy");
+        expect(offered(kind, "task")).not.toContain("blocks");
+      }
+    });
+
+    it("asks a tool plug-in's item whether it finishes", () => {
+      const item = "hoard.batch" as EndpointKind;
+      expect(offered("task", item)).not.toContain("blockedBy");
+      expect(offered("task", item, true)).toContain("blockedBy");
     });
   });
 });

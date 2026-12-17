@@ -45,7 +45,7 @@ export const TaskBlockersHoverCard = ({ task, className }: TaskBlockersHoverCard
     { enabled: open }
   );
   const blockers = rows.filter(
-    (row) => groupOf(row, [RELATION_GROUPS.blockedBy]) !== null && row.other.is_open !== false
+    (row) => groupOf(row, [RELATION_GROUPS.blockedBy]) !== null && row.other.is_open
   );
   // Held here rather than in the card, which closes as the form opens.
   const { fillIn, dialog } = useFillInDialog();
@@ -69,6 +69,7 @@ export const TaskBlockersHoverCard = ({ task, className }: TaskBlockersHoverCard
                 <EntityCard
                   variant="compact"
                   end={edge.other}
+                  link={edge.relationship_type}
                   isOpen={edge.other.is_open}
                   action={
                     edge.other.type === Tool.form ? (

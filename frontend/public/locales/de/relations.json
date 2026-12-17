@@ -37,6 +37,21 @@
     "noPeople": "Niemand gefunden.",
     "relationship": "Beziehung",
     "sentenceLabel": "Wie die beiden zusammenhängen",
+    "waits": {
+      "blockedBy": {
+        "start": "beginnt, nachdem",
+        "finish": "endet, nachdem"
+      },
+      "blocks": {
+        "start": "beginnt, bevor",
+        "finish": "endet, bevor"
+      }
+    },
+    "farEnd": {
+      "finish": "endet",
+      "start": "beginnt"
+    },
+    "farEndLabel": "Welches Ende von {{title}}",
     "submit": "Verknüpfung hinzufügen",
     "submitting": "Wird hinzugefügt…",
     "submitUpload": "Hochladen und verknüpfen",
@@ -93,6 +108,11 @@
       "title": "Markiert",
       "option": "ist markiert"
     }
+  },
+  "waits": {
+    "starts_after_start": "Beginnt, nachdem dies beginnt",
+    "finishes_after_finish": "Endet, nachdem dies endet",
+    "finishes_after_start": "Endet, nachdem dies beginnt"
   },
   "empty_task": "Noch nichts verknüpft. Verknüpfe die Datei, die diese Aufgabe beschreibt, oder die Aufgabe, von der sie blockiert wird.",
   "empty_file": "Noch nichts verknüpft. Verknüpfe das Projekt, das dies erklärt, oder die Aufgabe, aus der es entstanden ist.",
