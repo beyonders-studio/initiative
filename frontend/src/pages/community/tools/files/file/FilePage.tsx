@@ -289,7 +289,9 @@ export const FilePage = () => {
         : undefined,
     uploads: file && isStoredFileType(file.file_type) ? { canDelete: file.can.delete } : undefined,
   });
-  const exportAs = useExportAsMenu(Tool.file, file);
+  // A report draws the widgets on screen, which in a live room are ahead of
+  // the cached file.
+  const exportAs = useExportAsMenu(Tool.file, file && { ...file, content: contentForSave });
   const theme = useThemeMenu(Tool.file, file);
   const lightOrDark = useLightOrDark(communityId, fileId ?? 0);
   const saveFile = useUpdateFile(fileId ?? 0, {

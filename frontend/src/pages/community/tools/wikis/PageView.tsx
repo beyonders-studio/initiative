@@ -280,7 +280,14 @@ export const PageView = () => {
   const wiki = wikiQuery.data;
   const page = pageQuery.data;
   const theme = useThemeMenu(Tool.wiki, wiki);
-  const exportAs = useExportAsMenu(Tool.wiki, wiki, page);
+  // A report draws the widgets on screen, which in a live room are ahead of
+  // the cached page; each change renders, so the newest body is read here.
+  const written = latestBody.current;
+  const exportAs = useExportAsMenu(
+    Tool.wiki,
+    wiki,
+    page && { ...page, content: written?.pageId === page.id ? written.state : page.content }
+  );
   const copyPage = useCopyWikiPage(wikiId ?? 0);
   const history = useVersionHistoryMenu({
     kind: ContentKind.wiki_page,
