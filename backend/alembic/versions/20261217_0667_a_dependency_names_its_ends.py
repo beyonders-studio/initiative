@@ -42,7 +42,7 @@ def upgrade() -> None:
         "CREATE UNIQUE INDEX uq_relationships_dependency"
         " ON relationships (source_node, target_node)"
         " WHERE removed_at IS NULL"
-        f" AND relationship_type IN ('depends_on', {_NAMES_ENDS})",
+        f" AND relationship_type::text IN ('depends_on', {_NAMES_ENDS})",
     )
 
 

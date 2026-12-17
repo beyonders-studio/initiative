@@ -131,14 +131,16 @@ class EntityRelationship(CreatedByMixin, table=True):
             unique=True,
             postgresql_where=text("removed_at IS NULL"),
         ),
-        # One thing waits on another in one way at a time.
+        # One thing waits on another in one way at a time. Compared as text, so
+        # the predicate reads the same once provisioning has copied it.
         Index(
             "uq_relationships_dependency",
             "source_node",
             "target_node",
             unique=True,
             postgresql_where=text(
-                f"removed_at IS NULL AND relationship_type IN ({_DEPENDENCY_VALUES})"
+                "removed_at IS NULL"
+                f" AND relationship_type::text IN ({_DEPENDENCY_VALUES})"
             ),
         ),
         # The inverse read: every edge pointing AT something.
