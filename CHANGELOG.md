@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tidier cell formatting.** A table cell's **Format cells** panel and a spreadsheet's **Borders** fit on fewer rows, with a picture for each border.
 - **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.
 
+- **Agree to new terms.** Where a server has its own terms, a new version asks you to agree the next time you open Initiative, and shows which version.
+
 ### Security
 
 - **One set of rules for the API.** Scripts that use an API key need changes: an error's code is in `code`, every list is in `items` with one `sort` and one `conditions`, and no path ends in a slash. The [developer site](https://beyonders-studio.github.io/initiative/developers/api/) has the details.

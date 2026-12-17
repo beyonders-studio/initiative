@@ -8,8 +8,8 @@
   "backToSignIn": "Retour à la connexion",
   "acceptError": "Nous n'avons pas pu enregistrer votre accord. Réessayez.",
   "accept": {
-    "title": "Une dernière chose",
-    "subtitle": "Votre compte a été créé via votre fournisseur d'identité : vous n'avez donc pas encore vu ces documents. Lisez-les, puis acceptez pour continuer.",
+    "title": "À lire et à accepter",
+    "subtitle": "Vous n'avez pas encore accepté ces documents, ou ils ont changé depuis. Lisez-les, puis acceptez pour continuer.",
     "submit": "J'accepte",
     "signOut": "Se déconnecter"
   },

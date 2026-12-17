@@ -68,16 +68,25 @@ export const LegalNotice = () => {
   );
 };
 
-/** The same links, without the sentence around them. */
+/** The same links, each with the version being agreed to. */
 export const LegalDocumentLinks = () => {
+  const { t } = useTranslation("legal");
   const { requiredDocuments } = useLegalIndex();
 
   return (
-    <div className="flex flex-wrap gap-4 text-sm">
+    <ul className="space-y-1 text-sm">
       {requiredDocuments.map((document) => (
-        <DocumentLink key={document.slug} document={document} />
+        <li key={document.slug}>
+          <DocumentLink document={document} />
+          {document.version ? (
+            <span className="text-muted-foreground">
+              {" · "}
+              {t("version", { version: document.version })}
+            </span>
+          ) : null}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 };
 

@@ -34,7 +34,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import httpx2
-from sqlalchemy import func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -310,27 +309,25 @@ async def acceptance_outstanding(session: AsyncSession, *, user: User) -> bool:
     Asked of every read of the caller's own account, so it short-circuits on
     the deployment switch for every self-hoster, and on a deployment that
     requires nothing; elsewhere it costs the cached index and one indexed
-    count.
+    read of this account's own few rows.
 
-    The question is "has this account ever accepted each required document",
-    not "…the current revision of each": publishing a new revision must not
-    interrupt everybody who is already here. Re-consent on a revision change
-    would be a deliberate change to this predicate.
+    The question is whether it accepted the current version of each, so
+    publishing a new version asks everybody again, and correcting a document
+    under the version it already has asks nobody.
     """
     if not legal_documents_enabled():
         return False
-    required = [document.slug for document in await required_documents()]
+    required = {
+        (document.slug, document.version) for document in await required_documents()
+    }
     if not required:
         return False
-    accepted = (
-        await session.exec(
-            select(func.count(func.distinct(LegalAcceptance.document))).where(
-                LegalAcceptance.user_id == user.id,
-                LegalAcceptance.document.in_(required),  # type: ignore[attr-defined]
-            )
+    accepted = await session.exec(
+        select(LegalAcceptance.document, LegalAcceptance.version).where(
+            LegalAcceptance.user_id == user.id
         )
-    ).one()
-    return accepted < len(required)
+    )
+    return not required.issubset(accepted.all())
 
 
 def reset_index_cache() -> None:

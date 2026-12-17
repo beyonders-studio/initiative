@@ -217,6 +217,23 @@ describe("useAuth identity ordering", () => {
     expect(auth.user?.username).toBe("After");
   });
 
+  it("leaves somebody working when new terms are published, and asks on the next open", async () => {
+    const account = buildUser();
+    const owing = { ...account, legal_acceptance_required: true };
+    get.mockResolvedValueOnce({ data: account }).mockResolvedValue({ data: owing });
+    const { unmount } = renderAuth();
+    await waitFor(() => expect(auth.user?.id).toBe(account.id));
+
+    await act(async () => {
+      await auth.refreshUser();
+    });
+    expect(auth.user?.legal_acceptance_required).toBe(false);
+
+    unmount();
+    renderAuth();
+    await waitFor(() => expect(auth.user?.legal_acceptance_required).toBe(true));
+  });
+
   it("does not let a read in flight undo a sign-out", async () => {
     get.mockResolvedValueOnce({ data: buildUser({ username: "Signed in" }) });
     renderAuth();

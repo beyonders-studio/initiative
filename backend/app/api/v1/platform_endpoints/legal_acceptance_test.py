@@ -2,8 +2,8 @@
 
 An account created through the signup form agreed there — the notice sits
 above the button, and the acceptance is written as the account is. An account
-an identity provider provisioned met no form, so it is asked once, before it
-can do anything else. Neither happens on a deployment with no terms of its
+an identity provider provisioned met no form, so it is asked before it can do
+anything else. Neither happens on a deployment with no terms of its
 own.
 """
 

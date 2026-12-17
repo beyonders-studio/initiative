@@ -676,8 +676,8 @@ class UserRead(SanitizedBaseModel):
     """When this account answered the age question as under the minimum; ``null`` where
     it has not."""
     legal_acceptance_required: bool = False
-    """Whether this account still has to agree to this server's legal documents. Only on
-    the account's own record."""
+    """Whether this account still has to agree to the current versions of this server's
+    legal documents. Only on the account's own record."""
     birthdate_on_file: bool = False
     """Whether this account's date of birth is kept. The date itself is
     never returned."""
