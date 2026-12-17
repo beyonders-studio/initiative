@@ -1,7 +1,6 @@
 allowBuilds:
   esbuild: true
   msw: true
-  sharp: true
 minimumReleaseAgeExclude:
   - '@orval/angular@8.12.3'
   - '@orval/axios@8.12.3'
@@ -23,14 +22,8 @@ minimumReleaseAgeExclude:
   - nanoid@3.3.8
   - nanoid@5.0.9
   - lodash-es@4.17.23
-  - tar@7.5.7
-  - tar@7.5.3
-  - tar@7.5.8
   - minimatch@3.1.3
   - minimatch@3.1.4
-  - tar@7.5.10
-  - tar@7.5.11
-  - tar@7.5.4
   - lodash-es@4.17.24
   - lodash@4.17.24
   - '@xmldom/xmldom@0.8.12'
@@ -59,9 +52,8 @@ overrides:
   # tooling-only, while mermaid is also part of the production whiteboard
   # through @excalidraw/excalidraw -> @excalidraw/mermaid-to-excalidraw, and
   # dompurify comes in through both mermaids.
-  # sharp is used by the asset tooling. Caret rather than a bare floor --
-  # '>=' let js-yaml 5.x through into a tool asking for 4.x when this was
-  # first tried.
+  # Caret rather than a bare floor -- '>=' let js-yaml 5.x through into a tool
+  # asking for 4.x when this was first tried.
   js-yaml@<4.3.2: ^4.3.2
   # The browser MCP server (.mcp.json) runs the Playwright @playwright/test
   # installs, so the two always want the same Chromium, whichever moves.
@@ -70,7 +62,6 @@ overrides:
   # vite.config.ts serves react-pdf the app's own pdfjs-dist (the legacy build
   # and its self-hosted worker), so its types resolve to that one too.
   react-pdf>pdfjs-dist: $pdfjs-dist
-  sharp@<0.35.4: ^0.35.4
   fast-uri@<3.1.6: ^3.1.6
   mermaid@<11.16.1: ^11.16.1
   dompurify@<3.4.17: ^3.4.17
@@ -95,12 +86,6 @@ overrides:
   nanoid@<3.3.8: ^3.3.8
   nanoid@<3.3.18: ^3.3.18
   nanoid@>=4.0.0 <5.0.9: ^5.0.9
-  tar@<7.5.7: ^7.5.7
-  tar@<7.5.8: ^7.5.8
-  tar@<=7.5.10: ^7.5.11
-  tar@<=7.5.2: ^7.5.3
-  tar@<=7.5.3: ^7.5.4
-  tar@<=7.5.9: ^7.5.10
   uuid@<11.1.1: ^11.1.1
 patchedDependencies:
   '@capacitor-community/safe-area@8.0.1': patches/@capacitor-community__safe-area@8.0.1.patch

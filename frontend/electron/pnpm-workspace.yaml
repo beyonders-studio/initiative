@@ -8,5 +8,10 @@ overrides:
   # Build tooling (electron-builder, @electron/get, node-gyp) held below
   # patched releases.
   minimatch@>=7.0.0 <11.0.1: ^11.0.1
-  undici@>=4.0.0 <6.29.1: ^6.29.1
   undici@>=7.0.0 <7.30.1: ^7.30.1
+  semver@>=7.0.0 <7.8.6: ^7.8.6
+  # app-builder-lib only creates and extracts whole files, which tar 8 does the
+  # same way. node-gyp 12 pipes a download into tar, which tar 8 can't take, so
+  # node-gyp moves to the major written for it.
+  app-builder-lib>tar: ^8.0.2
+  node-gyp@<13.2.0: ^13.2.0
