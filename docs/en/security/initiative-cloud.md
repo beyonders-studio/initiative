@@ -4,14 +4,19 @@ icon: lucide/cloud
 
 # Initiative Cloud
 
-Initiative Cloud is the version of Initiative that the team who makes it runs for you. The rest of this section describes the software, which is the same on every server. This page covers what we do as the people running Cloud: how it keeps and backs up your data, how it holds health information, and where its monitoring lives.
+Initiative Cloud is the version of Initiative that the team who makes it runs for you. The rest of this section describes the software, which is the same on every server. This page covers what we do as the people running Cloud: where it runs, how it keeps and backs up your data, how it holds health information, and where its monitoring lives.
+
+If your IT team is reviewing Initiative, [Answers for an IT review](it-review.md) has the short answers and the documents they'll ask for.
 
 ## How your data is kept
 
 | What | How |
 |---|---|
+| Where it runs | Google Cloud's Oregon region (`us-west1`), in the United States. Google receives your connection at the nearest of its locations, which may be in another country, and passes it on to Oregon encrypted. Enterprise customers can ask for a deployment of their own in another region. |
+| Connections | TLS 1.2 or later |
+| Databases | Encrypted at rest by Google Cloud. Initiative also encrypts [sensitive fields](how-your-data-is-kept-separate.md#encryption) itself. |
 | Uploaded files | Each community's files are encrypted with a key of its own, and those keys are protected by a key held in Google Cloud Key Management Service. See [Encryption](how-your-data-is-kept-separate.md#encryption). |
-| Backups | A copy of every database each night, kept for 35 days |
+| Backups | A copy of every database each night and before each release, kept for 35 days. The job that writes the copies can't change or delete one. |
 
 ## Health information and HIPAA
 
@@ -43,4 +48,6 @@ Cloud's monitoring runs on infrastructure we operate, alongside your data. Logs,
 
 ## Who can reach your data
 
-Our staff reach a community only through a grant that expires and is recorded, as on any server running Initiative. Access for a support case is emailed to the community's superadmins when it starts. See [How your data is kept separate](how-your-data-is-kept-separate.md) and [Accountability](data-and-compliance.md#accountability).
+In Initiative, our staff reach a community only through a grant, which covers that community alone and gives a reason. It ends within 24 hours, and a second person approves it. In an emergency, a senior person can give themselves one for up to 4 hours. Every request made under a grant is recorded. Access for a support case is emailed to the community's superadmins when it starts.
+
+The servers underneath can be reached only by the people who maintain them, with two-step verification, and their administrative actions are recorded in Google Cloud's audit logs for 400 days. See [How your data is kept separate](how-your-data-is-kept-separate.md) and [Accountability](data-and-compliance.md#accountability).

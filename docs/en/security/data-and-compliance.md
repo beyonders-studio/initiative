@@ -14,12 +14,6 @@ Everything here describes the software, which is the same whoever runs it. Whoev
 - **Your account is yours.** Your profile, picture, preferences, handle and email addresses are yours across every community you're in, and yours to take with you or delete.
 - **Your messages belong to the people in the conversation**, and to nobody else, including the community and whoever runs the server. See [Private messages](private-messages.md).
 
-## Why the rules are what they are
-
-Initiative treats privacy as a question of how the system is built. No platform role has standing access to a community's data. Reaching a community you don't belong to takes a grant that expires and leaves a record, and direct messages are encrypted so that no key to them exists outside the devices in the conversation.
-
-Nothing in Initiative sends your content to an AI model on its own. An AI feature sends what you asked it about, when you ask, to the provider your community or server set up, and a community can turn AI off. See [AI features](../account/ai-features.md).
-
 ## Where your data lives
 
 Everything Initiative stores sits in the deployment's PostgreSQL database and its file storage, which is a local disk or an S3-compatible store. Whoever runs the server chooses where those are, so data residency follows from where it's deployed. A self-hosted server in your office keeps your data in your office. Initiative Cloud keeps it with us, on Google Cloud. See [Initiative Cloud](initiative-cloud.md).
@@ -125,6 +119,10 @@ The server also contacts outside services that carry none of your content:
 
 The breach check and the registry are on by default, and whoever runs the server can turn either off. See [Configuration](../running-a-server/configuration.md).
 
+### AI
+
+Initiative sends nothing to an AI provider on its own. An AI feature sends what you asked it about, when you ask. The Initiative project never trains on your content. See [AI features](../account/ai-features.md).
+
 ## Your data rights
 
 ### Getting your data out
@@ -202,26 +200,16 @@ A self-hosted server's data is between whoever runs it and whoever is asking. No
 
 ## Compliance
 
-!!! info "Initiative supplies controls. Compliance belongs to an organization."
-    A certification or a legal status attaches to an organization and how it operates, never to software alone. Initiative provides the technical controls below. Whoever runs the server, and the group using it, provides the rest.
+A certification or a legal status belongs to an organization and how it works, so software can't hold one. Initiative gives you the controls on this page and in [How your data is kept separate](how-your-data-is-kept-separate.md). The rest depends on who runs the server and who uses it:
 
-**What Initiative provides:**
+| What | Who answers for it |
+|---|---|
+| Data protection law, such as the GDPR or the CCPA | The organization using Initiative. It decides what it collects, why it's allowed to, and how it answers its members' requests, with the export and removal tools above. |
+| Certifications, such as SOC 2 or ISO 27001 | Whoever runs the server. They cover its hosting and how it's looked after: keys, backups, monitoring and staff access. |
+| Health information under HIPAA | Both: the organization using Initiative, and whoever runs the server for it. |
+| Backups, recovery, monitoring and updates | Whoever runs the server. See the [server guide](../running-a-server/index.md). |
 
-- **Separation between communities**, enforced in the database. See [How your data is kept separate](how-your-data-is-kept-separate.md).
-- **Least-privilege database logins**, and no standing bypass for any role a person's request uses.
-- **Encryption** of sensitive fields at rest, optional encryption of stored files, secure cookies and HTTPS-only headers when served over HTTPS, and end-to-end encryption for direct messages.
-- **Access control** at four levels: community, initiative, role, and each item's sharing.
-- **Time-limited, recorded staff access**, never a permanent way in.
-- **Export and erasure tools** for requests about personal data.
-- **Retention you set** for trash, deleted accounts, deleted communities and item history.
-- **Single sign-on (OpenID Connect)**, so identity, password rules and removing accounts can stay with your existing identity provider.
-- **An audit log** of access, configuration and data changes.
-
-**What belongs to whoever runs the server:**
-
-- **Data protection law (such as the GDPR or the CCPA):** the organization using Initiative decides what it collects, why it's allowed to, and how it answers its own members' requests. Initiative supplies the technical side: export, erasure, access control, and residency by choice of host.
-- **Formal certifications (such as SOC 2 or ISO 27001) and regulated data (such as HIPAA):** earned by the hosting and the processes around it: key management, backups, monitoring, physical security and staff access. On Initiative Cloud those are ours, and we sign a business associate agreement for health information. See [Health information and HIPAA](initiative-cloud.md#health-information-and-hipaa).
-- **Backups, disaster recovery, monitoring and updates.** See the [server guide](../running-a-server/index.md).
+On Initiative Cloud, whoever runs the server is us. [Answers for an IT review](it-review.md#compliance) says which certifications apply, and [Health information and HIPAA](initiative-cloud.md#health-information-and-hipaa) covers our agreement for health information.
 
 !!! warning "No legal advice"
     This page describes capabilities, not a legal guarantee. For regulated data, review your obligations with a qualified professional and document how your deployment meets them.
@@ -241,6 +229,7 @@ If compliance matters to your group:
 
 ## Related
 
+- [Answers for an IT review](it-review.md): short answers to the questions an IT team asks about Initiative Cloud.
 - [How your data is kept separate](how-your-data-is-kept-separate.md): the technical isolation model.
 - [Private messages](private-messages.md): what end-to-end encryption covers.
 - [Backups & updates](../running-a-server/backups-and-updates.md): your operational responsibilities if you host it yourself.

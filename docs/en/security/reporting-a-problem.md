@@ -61,7 +61,7 @@ The project will:
 - tell you when it's resolved
 - credit you in the release notes, unless you'd rather stay anonymous
 
-Fixes go into the latest release, so that's the version to run.
+Fixes go into the latest release, so that's the version to run. The project's published advisories are [on GitHub](https://github.com/beyonders-studio/initiative/security/advisories).
 
 ### What's covered
 
