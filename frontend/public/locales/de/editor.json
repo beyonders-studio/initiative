@@ -34,7 +34,7 @@
   "checklist": "Checkliste",
   "clearFormatting": "Formatierung entfernen",
   "collapseCallout": "Hinweisbox zuklappen",
-  "columnsLayout": "Spaltenlayout",
+  "columnsLayout": "Spalten",
   "tableCommands": {
     "insertRowsAbove_one": "Zeile oberhalb einfügen",
     "insertRowsAbove_other": "{{count}} Zeilen oberhalb einfügen",
@@ -91,7 +91,6 @@
   "image": "Bild",
   "indent": "Einzug vergrößern",
   "insert": "Einfügen",
-  "insertColumnsLayout": "Spaltenlayout einfügen",
   "insertImage": "Bild einfügen",
   "insertLink": "Link einfügen",
   "insertTable": "Tabelle einfügen",
@@ -238,7 +237,6 @@
     "taskDue": "Fälligkeitsdatum",
     "taskPriority": "Priorität",
     "taskStatus": "Aufgabenstatus",
-    "whichFact": "Welchen Wert soll der Chip anzeigen?",
     "writeHint": "Klicken zum Schreiben"
   },
   "summary": {

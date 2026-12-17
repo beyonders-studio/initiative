@@ -7,7 +7,7 @@ import { useRovingFocus } from "@/ui/lib/rovingFocus";
 import { cn } from "@/ui/lib/utils";
 
 /** The menus, in the order a word processor puts them. */
-const MENUS = ["file", "edit", "view", "insert", "format", "tools"] as const;
+const MENUS = ["file", "edit", "view", "insert", "format", "layout", "tools"] as const;
 export type MenuId = (typeof MENUS)[number];
 
 /** Each menu's entries, as a list. An entry left out (`null`, `false`) is one

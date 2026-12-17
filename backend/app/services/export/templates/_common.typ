@@ -316,15 +316,16 @@
   })
 }
 
-// A table cell's border edge, by its line style (CSS px -> pt). Typst draws
-// no double line, so a double one is drawn as heavy as the editor's.
+// A table cell's border edge, by its line style (CSS px -> pt), or none for a
+// line taken off. Typst draws no double line, so a double one is drawn as
+// heavy as the editor's.
 #let border_stroke(edge) = {
   let style = edge.at("style", default: "thin")
-  (
+  if style == "none" { none } else {(
     paint: rgb(edge.at("color", default: "#000000")),
     thickness: if style == "medium" { 1.5pt } else if style in ("thick", "double") { 2.25pt } else { 0.75pt },
     dash: if style in ("dashed", "dotted") { style } else { none },
-  )
+  )}
 }
 
 // A table cell: its words in the cell's text defaults (a run's own format
@@ -461,11 +462,12 @@
           if spans == none { line + ([],) * (width - r.len()) } else { line }
         })
       let head = b.at("header_rows", default: 0)
-      // Resized columns keep their widths, shared out over the
-      // page instead where they add up to more than it holds (~470pt).
+      // Columns share the page evenly, as the editor draws them, until they
+      // are resized. Resized, they keep their widths, shared out over the page
+      // instead where they add up to more than it holds (~470pt).
       let widths = b.at("col_widths", default: none)
       table(
-        columns: if widths == none { width } else if widths.sum() * px <= 470pt {
+        columns: if widths == none { (1fr,) * width } else if widths.sum() * px <= 470pt {
           widths.map(w => w * px)
         } else { widths.map(w => w * 1fr) },
         inset: (x: 6pt, y: 5pt),

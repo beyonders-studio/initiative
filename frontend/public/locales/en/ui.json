@@ -692,6 +692,7 @@
     "view": "View",
     "insert": "Insert",
     "format": "Format",
+    "layout": "Layout",
     "tools": "Tools",
     "import": "Import…",
     "text": "Text"

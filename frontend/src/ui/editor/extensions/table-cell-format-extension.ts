@@ -1,6 +1,8 @@
 import {
+  $computeTableMapSkipCellCheck,
   $findCellNode,
   $getTableCellNodeRect,
+  $getTableNodeFromLexicalNodeOrThrow,
   $isTableCellNode,
   $isTableSelection,
   TableCellNode,
@@ -24,9 +26,12 @@ import type { CSSProperties } from "react";
 import {
   type BorderEdge,
   type BorderPreset,
+  type BorderSide,
   borderAfterPreset,
   type CellStyle,
   cssColorToHex,
+  hasLine,
+  NO_LINE,
   portableStyle,
   sanitizeStyle,
   styleFromCss,
@@ -140,14 +145,28 @@ export function $cellBlock(cells: TableCellNode[]) {
   };
 }
 
+const FACING: Record<BorderSide, BorderSide> = {
+  top: "bottom",
+  right: "left",
+  bottom: "top",
+  left: "right",
+};
+
 /** Draw a border preset over cells, as the block they make on their table's
- *  grid; a single side goes the way the first cell says. */
+ *  grid; a single side goes the way the first cell says. The line between two
+ *  cells is both's, so one taken off a cell comes off the cell across it, as
+ *  it does in Word. */
 export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge: BorderEdge) {
   const [first] = cells;
   if (!first) return;
   const side = preset === "all" || preset === "outer" || preset === "none" ? null : preset;
-  const turnOn = side !== null && !$getCellStyle(first).border?.[side];
+  const turnOn = side !== null && !hasLine($getCellStyle(first).border, side);
   const { spans, top, left, bottom, right } = $cellBlock(cells);
+  const cleared: BorderSide[] =
+    preset === "none" ? ["top", "right", "bottom", "left"] : side && !turnOn ? [side] : [];
+  const [map] = cleared.length
+    ? $computeTableMapSkipCellCheck($getTableNodeFromLexicalNodeOrThrow(first), null, null)
+    : [[]];
   for (const span of spans) {
     const onEdge = {
       top: span.top === top,
@@ -156,8 +175,28 @@ export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge:
       right: span.right === right,
     };
     $setCellStyle(span.cell, {
-      border: borderAfterPreset(preset, edge, $getCellStyle(span.cell).border, onEdge, turnOn),
+      border: borderAfterPreset(
+        preset,
+        edge,
+        $getCellStyle(span.cell).border,
+        onEdge,
+        turnOn,
+        NO_LINE
+      ),
     });
+    const rows = map.slice(span.top, span.bottom + 1);
+    const across = {
+      top: map[span.top - 1]?.slice(span.left, span.right + 1) ?? [],
+      right: rows.map((row) => row[span.right + 1]),
+      bottom: map[span.bottom + 1]?.slice(span.left, span.right + 1) ?? [],
+      left: rows.map((row) => row[span.left - 1]),
+    };
+    for (const clearedSide of cleared) {
+      for (const { cell } of across[clearedSide].filter(Boolean)) {
+        const border = { ...$getCellStyle(cell).border, [FACING[clearedSide]]: NO_LINE };
+        $setCellStyle(cell, { border });
+      }
+    }
   }
 }
 

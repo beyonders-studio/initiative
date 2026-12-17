@@ -542,6 +542,7 @@ def test_a_table_without_merges_is_unchanged():
 
 
 EDGE = {"style": "dashed", "color": "#ff0000"}
+NO_LINE = {"style": "none", "color": "#000000"}
 
 FORMATTED = _state(
     [
@@ -560,7 +561,11 @@ FORMATTED = _state(
                             "color": "#123456",
                             "align": "center",
                             "fontSize": 18,
-                            "border": {"top": EDGE, "left": {"style": "x"}},
+                            "border": {
+                                "top": EDGE,
+                                "right": NO_LINE,
+                                "left": {"style": "x"},
+                            },
                             "fill": "#000000",
                         },
                     },
@@ -604,7 +609,7 @@ def test_a_formatted_table_carries_its_format_header_and_widths():
                 "align": "center",
                 "valign": "middle",
                 "fontSize": 18,
-                "border": {"top": EDGE},
+                "border": {"top": EDGE, "right": NO_LINE},
             },
             {},
         ],
@@ -682,8 +687,10 @@ def test_a_formatted_table_reaches_word():
     assert cell.vertical_alignment == WD_ALIGN_VERTICAL.CENTER
     tc_pr = cell._tc.tcPr
     assert tc_pr.find(qn("w:shd")).get(qn("w:fill")) == "fff7cc"
-    top = tc_pr.find(qn("w:tcBorders")).find(qn("w:top"))
+    top, right = tc_pr.find(qn("w:tcBorders"))
     assert (top.get(qn("w:val")), top.get(qn("w:color"))) == ("dashed", "ff0000")
+    # A line taken off, which Table Grid would otherwise draw.
+    assert (right.tag, right.get(qn("w:val"))) == (qn("w:right"), "nil")
     assert [round(column.width.pt) for column in table.columns] == [82, 55]
     assert table.cell(1, 1).paragraphs[0].runs[0].font.name is None
 

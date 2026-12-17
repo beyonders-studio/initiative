@@ -25,7 +25,7 @@ import {
 } from "lexical";
 import { describe, expect, it } from "vitest";
 
-import { type CellStyle, pickCellStyle, styleFromCss } from "@/ui/cell-format";
+import { type CellStyle, NO_LINE, pickCellStyle, styleFromCss } from "@/ui/cell-format";
 import {
   $borderCells,
   $getCellStyle,
@@ -213,8 +213,36 @@ describe("drawing a border over cells", () => {
 
       // One side goes the way the first cell says, for every cell.
       $borderCells([grid[1][0], grid[1][1]], "left", edge);
-      expect($getCellStyle(grid[1][0]).border).toEqual({ bottom: edge });
-      expect($getCellStyle(grid[1][1]).border).toEqual({ right: edge, bottom: edge });
+      expect($getCellStyle(grid[1][0]).border).toEqual({
+        left: NO_LINE,
+        right: NO_LINE,
+        bottom: edge,
+      });
+      expect($getCellStyle(grid[1][1]).border).toEqual({
+        left: NO_LINE,
+        right: edge,
+        bottom: edge,
+      });
+    });
+  });
+
+  it("takes a line off both cells it is between, and draws one back on its own", () => {
+    const editor = makeEditor();
+    update(editor, () => {
+      const grid = $table(2, 2);
+      const none = { top: NO_LINE, right: NO_LINE, bottom: NO_LINE, left: NO_LINE };
+      $borderCells([grid[0][0]], "none", edge);
+      expect($getCellStyle(grid[0][0]).border).toEqual(none);
+      expect($getCellStyle(grid[0][1]).border).toEqual({ left: NO_LINE });
+      expect($getCellStyle(grid[1][0]).border).toEqual({ top: NO_LINE });
+      expect($getCellStyle(grid[1][1]).border).toBeUndefined();
+
+      $borderCells(grid.flat(), "none", edge);
+      $borderCells(grid[0], "bottom", edge);
+      expect($getCellStyle(grid[0][0]).border).toEqual({ ...none, bottom: edge });
+      // A box round a table with no lines leaves it with none inside.
+      $borderCells(grid.flat(), "outer", edge);
+      expect($getCellStyle(grid[1][1]).border).toEqual({ ...none, right: edge, bottom: edge });
     });
   });
 });

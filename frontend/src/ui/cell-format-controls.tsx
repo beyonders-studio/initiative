@@ -5,15 +5,12 @@ import {
   AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
-  ArrowDownToLine,
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ArrowUpToLine,
   Baseline,
   ChevronDown,
   Grid2x2,
   PaintBucket,
   Paintbrush,
+  PenLine,
   Square,
   SquareDashed,
   SquareDashedTopSolid,
@@ -311,7 +308,7 @@ export const CellColorControls = ({ style, disabled, onChange }: CellFormatContr
 export const CellAlignControls = ({ style, disabled, onChange }: CellFormatControlProps) => {
   const { t } = useTranslation("ui");
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <ToggleGroup
         type="single"
         size="sm"
@@ -365,7 +362,7 @@ export const CellBorderControls = ({
   const { t } = useTranslation("ui");
   const [line, setLine] = useState<BorderLineStyle>("thin");
   const [color, setColor] = useState("#475569");
-  const lineLabels: Record<BorderLineStyle, string> = {
+  const lineLabels: Record<(typeof BORDER_LINE_STYLES)[number], string> = {
     thin: t("cellFormat.borderThin"),
     medium: t("cellFormat.borderMedium"),
     thick: t("cellFormat.borderThick"),
@@ -376,33 +373,53 @@ export const CellBorderControls = ({
   const presets: { key: BorderPreset; icon: ReactNode; label: string }[] = [
     { key: "all", icon: <Grid2x2 className="h-4 w-4" />, label: t("cellFormat.borderAll") },
     { key: "outer", icon: <Square className="h-4 w-4" />, label: t("cellFormat.borderOuter") },
-    { key: "top", icon: <ArrowUpToLine className="h-4 w-4" />, label: t("cellFormat.borderTop") },
+    {
+      key: "top",
+      icon: <SquareDashedTopSolid className="h-4 w-4" />,
+      label: t("cellFormat.borderTop"),
+    },
     {
       key: "right",
-      icon: <ArrowRightToLine className="h-4 w-4" />,
+      icon: <SquareDashedTopSolid className="h-4 w-4 rotate-90" />,
       label: t("cellFormat.borderRight"),
     },
     {
       key: "bottom",
-      icon: <ArrowDownToLine className="h-4 w-4" />,
+      icon: <SquareDashedTopSolid className="h-4 w-4 rotate-180" />,
       label: t("cellFormat.borderBottom"),
     },
     {
       key: "left",
-      icon: <ArrowLeftToLine className="h-4 w-4" />,
+      icon: <SquareDashedTopSolid className="h-4 w-4 -rotate-90" />,
       label: t("cellFormat.borderLeft"),
     },
     { key: "none", icon: <SquareDashed className="h-4 w-4" />, label: t("cellFormat.borderNone") },
   ];
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex">
+        {presets.map((p) => (
+          <Button
+            key={p.key}
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => onBorder(p.key, { style: line, color })}
+            aria-label={p.label}
+            title={p.label}
+          >
+            {p.icon}
+          </Button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
         <Select
           value={line}
           onValueChange={(v) => setLine(v as BorderLineStyle)}
           disabled={disabled}
         >
-          <SelectTrigger className="h-8 w-28" aria-label={t("cellFormat.borderStyle")}>
+          <SelectTrigger className="h-8 flex-1" aria-label={t("cellFormat.borderStyle")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -414,7 +431,7 @@ export const CellBorderControls = ({
           </SelectContent>
         </Select>
         <ColorTrigger
-          icon={<SquareDashedTopSolid className="h-4 w-4" />}
+          icon={<PenLine className="h-4 w-4" />}
           label={t("cellFormat.borderColor")}
           value={color}
           active
@@ -422,22 +439,6 @@ export const CellBorderControls = ({
           disabled={disabled}
           onPick={setColor}
         />
-      </div>
-      <div className="grid grid-cols-2 gap-1">
-        {presets.map((p) => (
-          <Button
-            key={p.key}
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => onBorder(p.key, { style: line, color })}
-            className="h-8 justify-start gap-1.5"
-          >
-            {p.icon}
-            <span className="truncate">{p.label}</span>
-          </Button>
-        ))}
       </div>
     </div>
   );

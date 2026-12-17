@@ -36,11 +36,6 @@ export const chipEntityType = (kind: SmartChipKind): SearchEntityType =>
 /** The changing fact it shows. */
 export const chipAspect = (kind: SmartChipKind): string => kind.split(SEPARATOR)[1];
 
-/** Every kind of thing a chip can be about, once each. */
-export const CHIP_ENTITY_TYPES: SearchEntityType[] = [
-  ...new Set(SMART_CHIP_KINDS.map(chipEntityType)),
-];
-
 /** The facts offered about one kind of thing — what a picker asks after the
  *  thing itself has been chosen. */
 export const chipKindsFor = (entityType: string): SmartChipKind[] =>

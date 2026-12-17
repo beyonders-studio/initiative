@@ -82,7 +82,6 @@ import {
   ArrowUpIcon,
   ArrowUpToLine,
   BoldIcon,
-  Columns3Icon,
   ImageIcon,
   IndentDecreaseIcon,
   IndentIncreaseIcon,
@@ -131,8 +130,10 @@ import {
   $selectedTable,
   $sortTable,
 } from "@/ui/editor/extensions/table-commands-extension";
+import { CALLOUT_VARIANTS } from "@/ui/editor/nodes/callout-node";
 import { $canWrap, $getFormat, $setWrap, WRAP_MODES } from "@/ui/editor/nodes/format-state";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { $isLayoutContainerNode } from "@/ui/editor/nodes/layout-container-node";
 import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   $createSubtitleNode,
@@ -141,7 +142,11 @@ import {
 } from "@/ui/editor/nodes/title-node";
 import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
 import { EmbedConfigs } from "@/ui/editor/plugins/embeds/auto-embed-plugin";
-import { InsertLayoutDialog } from "@/ui/editor/plugins/layout-plugin";
+import {
+  COLUMN_LAYOUTS,
+  INSERT_LAYOUT_COMMAND,
+  UPDATE_LAYOUT_COMMAND,
+} from "@/ui/editor/plugins/layout-plugin";
 import { MERMAID_LANGUAGE } from "@/ui/editor/plugins/mermaid-preview-plugin";
 import { InsertTableDialog, TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
@@ -168,6 +173,8 @@ export interface EditorAction {
   shortcut?: string;
   /** What a menu shows beside it, in place of running it. */
   submenu?: ReactNode;
+  /** Its choices, where a submenu lists them in place of running it. */
+  choices?: EditorAction[];
   /** Shown but not to be chosen here. */
   disabled?: boolean;
 }
@@ -190,8 +197,9 @@ export const REDO_SHORTCUT = IS_APPLE ? shiftShortcutOf("Z") : "Ctrl+Y";
 
 /** Something the host adds to the toolbar's Insert menu, done in the editor
  *  the selection is in. */
-export interface InsertAction extends Omit<EditorAction, "run" | "active"> {
+export interface InsertAction extends Omit<EditorAction, "run" | "active" | "choices"> {
   run: (editor: LexicalEditor, showModal: ShowModal) => void;
+  choices?: InsertAction[];
 }
 
 /** The text styles a block can be set to, in the order the picker offers them:
@@ -571,16 +579,13 @@ export const useBlockInsertActions = ({
       id: "callout",
       label: t("callout"),
       icon: <CalloutIcon variant="info" className="size-4" />,
-      run: () => activeEditor.dispatchCommand(INSERT_CALLOUT_COMMAND, "info"),
-    });
-    actions.push({
-      id: "columns",
-      label: t("columnsLayout"),
-      icon: <Columns3Icon className="size-4" />,
-      run: () =>
-        showModal(t("insertColumnsLayout"), (onClose) => (
-          <InsertLayoutDialog activeEditor={activeEditor} onClose={onClose} />
-        )),
+      run: () => undefined,
+      choices: CALLOUT_VARIANTS.map((variant) => ({
+        id: variant,
+        label: t(`calloutKinds.${variant}`),
+        icon: <CalloutIcon variant={variant} className="size-4" />,
+        run: () => activeEditor.dispatchCommand(INSERT_CALLOUT_COMMAND, variant),
+      })),
     });
   }
 
@@ -595,12 +600,12 @@ export const useBlockInsertActions = ({
     }))
   );
 
-  actions.push(
-    ...hostActions.map(({ run, ...action }) => ({
-      ...action,
-      run: () => run(activeEditor, showModal),
-    }))
-  );
+  const ofHost = ({ run, choices, ...action }: InsertAction): EditorAction => ({
+    ...action,
+    run: () => run(activeEditor, showModal),
+    choices: choices?.map(ofHost),
+  });
+  actions.push(...hostActions.map(ofHost));
 
   return actions;
 };
@@ -953,6 +958,33 @@ function useSelectionActions<Actions extends EditorAction[] | EditorAction[][]>(
 
 /** {@link $tableActions}, kept up as the selection moves. */
 export const useTableActions = () => useSelectionActions($tableActions);
+
+/** The columns a document can be laid out in: the ones the caret is in take
+ *  the layout chosen, and elsewhere it goes in as new columns. */
+export function $columnActions(editor: LexicalEditor, t: TFunction<"editor">): EditorAction[] {
+  const now = $columnsAtCaret()?.getTemplateColumns();
+  return COLUMN_LAYOUTS.map(({ label, Icon, template }) => ({
+    id: template,
+    label: t(label),
+    icon: <Icon className="size-4" />,
+    active: template === now,
+    run: () => {
+      const nodeKey = editor.read(() => $columnsAtCaret()?.getKey());
+      if (nodeKey) editor.dispatchCommand(UPDATE_LAYOUT_COMMAND, { template, nodeKey });
+      else editor.dispatchCommand(INSERT_LAYOUT_COMMAND, template);
+    },
+  }));
+}
+
+function $columnsAtCaret() {
+  const selection = $getSelection();
+  return $isRangeSelection(selection)
+    ? $findMatchingParent(selection.anchor.getNode(), $isLayoutContainerNode)
+    : null;
+}
+
+/** {@link $columnActions}, kept up as the selection moves. */
+export const useColumnActions = () => useSelectionActions($columnActions);
 
 /** How text wraps around a picture or a shape, the one with `key` or else
  *  the one selected alone: one choice per layout, the one in force active,

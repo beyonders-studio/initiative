@@ -34,7 +34,7 @@
   "checklist": "Liste de contrôle",
   "clearFormatting": "Effacer la mise en forme",
   "collapseCallout": "Replier l'encadré",
-  "columnsLayout": "Disposition en colonnes",
+  "columnsLayout": "Colonnes",
   "tableCommands": {
     "insertRowsAbove_one": "Insérer une ligne au-dessus",
     "insertRowsAbove_other": "Insérer {{count}} lignes au-dessus",
@@ -91,7 +91,6 @@
   "image": "Image",
   "indent": "Augmenter le retrait",
   "insert": "Insérer",
-  "insertColumnsLayout": "Insérer une disposition en colonnes",
   "insertImage": "Insérer une image",
   "insertLink": "Insérer un lien",
   "insertTable": "Insérer un tableau",
@@ -238,7 +237,6 @@
     "taskDue": "Date d'échéance",
     "taskPriority": "Priorité",
     "taskStatus": "Statut de la tâche",
-    "whichFact": "Quelle information la puce doit-elle afficher ?",
     "writeHint": "Cliquez pour écrire"
   },
   "summary": {

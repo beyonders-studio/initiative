@@ -34,7 +34,7 @@
   "checklist": "Lista de verificación",
   "clearFormatting": "Limpiar formato",
   "collapseCallout": "Contraer aviso",
-  "columnsLayout": "Diseño de columnas",
+  "columnsLayout": "Columnas",
   "tableCommands": {
     "insertRowsAbove_one": "Insertar fila arriba",
     "insertRowsAbove_other": "Insertar {{count}} filas arriba",
@@ -91,7 +91,6 @@
   "image": "Imagen",
   "indent": "Aumentar sangría",
   "insert": "Insertar",
-  "insertColumnsLayout": "Insertar diseño de columnas",
   "insertImage": "Insertar imagen",
   "insertLink": "Insertar enlace",
   "insertTable": "Insertar tabla",
@@ -238,7 +237,6 @@
     "taskDue": "Fecha de vencimiento",
     "taskPriority": "Prioridad",
     "taskStatus": "Estado de la tarea",
-    "whichFact": "¿Qué dato debe mostrar el chip?",
     "writeHint": "Haz clic para escribir"
   },
   "summary": {

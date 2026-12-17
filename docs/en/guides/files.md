@@ -154,7 +154,7 @@ Changes save themselves. While **Live collaboration** is ticked (it starts ticke
 
 If your connection drops, keep going. A live file says you're offline and syncs what you did once you're back.
 
-**View** › **Fullscreen** gives a text document or spreadsheet the whole window, and choosing it again gives the window back. A whiteboard has **Fullscreen** and **Exit fullscreen** above it.
+The arrows at the far end of a text document's or spreadsheet's menus give it the whole window, and selecting them again gives the window back. **View** › **Fullscreen** does the same. A whiteboard has **Fullscreen** and **Exit fullscreen** above it.
 
 ## Give a file a featured image
 
