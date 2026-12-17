@@ -279,7 +279,11 @@ async def _execute(
                 from app.services.export.stamp import stamp_export
 
                 request = await apply_brand(request, user_session)
-                return stamp_export(request, await name_here(user_session, user))
+                return stamp_export(
+                    request,
+                    await name_here(user_session, user),
+                    metric=user.metric_units,
+                )
             finally:
                 auth_context.reset()
 

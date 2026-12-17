@@ -41,7 +41,7 @@ from app.core.palette import PRESET_HEX
 from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
 from app.schemas.tenant.brand import Theme
 from app.services import editor_engine
-from app.services.export.stamp import markdown_stamp, stamp_docx
+from app.services.export.stamp import A4, LETTER, markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant.files_spreadsheet import _normalize_style
 
@@ -120,6 +120,33 @@ def _callout(variant: str, blocks: list[dict], *, collapsed: bool = False) -> di
 # ---------------------------------------------------------------------------
 # Parse: editor state -> blocks + referenced assets
 # ---------------------------------------------------------------------------
+
+
+def page_setup(state: Any) -> dict:
+    """The page a document sets in its root's node state (``$``), named and
+    measured as Word's is, in twips: its paper (``pgSz``), its margins
+    (``pgMar``) and whether words break across lines (``autoHyphenation``).
+    Each is left out where it is not one a page can have."""
+    state = state if isinstance(state, dict) else {}
+    page: dict[str, Any] = {}
+    size = state.get("pgSz")
+    if isinstance(size, dict) and all(_whole(size.get(s), 1440, 31_680) for s in "wh"):
+        turned = {"orient": "landscape"} if size.get("orient") == "landscape" else {}
+        page["pgSz"] = {"w": int(size["w"]), "h": int(size["h"]), **turned}
+    # With no paper of its own it is exported on either of these.
+    paper = page.get("pgSz") or {side: min(LETTER[side], A4[side]) for side in "wh"}
+    sides = ("top", "right", "bottom", "left")
+    margins = state.get("pgMar")
+    if (
+        isinstance(margins, dict)
+        and all(_whole(margins.get(side), 0, 31_680) for side in sides)
+        and margins["left"] + margins["right"] < paper["w"]
+        and margins["top"] + margins["bottom"] < paper["h"]
+    ):
+        page["pgMar"] = {side: int(margins[side]) for side in sides}
+    if state.get("autoHyphenation") is True:
+        page["autoHyphenation"] = True
+    return page
 
 
 def blocks_from_editor_state(
@@ -352,6 +379,10 @@ class _Parser:
             self.blocks.append(self.list_block(node))
         elif ntype == "horizontalrule":
             self.blocks.append({"type": "hr"})
+        elif ntype == "pagebreak":
+            # Only the page breaks: one inside another block is left out.
+            if top:
+                self.blocks.append({"type": "pagebreak"})
         elif ntype == "table":
             self.blocks.append(self.table_block(node))
         elif ntype == "callout":
@@ -498,7 +529,8 @@ class _Parser:
         the grid those spans sit in. A table whose cells are formatted carries
         ``styles``, each cell's format as the spreadsheet's ``CellStyle``, row
         by row; one with header rows at its top, ``header_rows``; one whose
-        columns were resized, ``col_widths`` in px; one whose paragraphs set
+        columns were resized, ``col_widths`` in px; one fitted to its contents
+        or to the text's width, ``auto_fit``; one whose paragraphs set
         their spacing or alignment, ``cell_paragraphs``: each cell's
         paragraphs' own ``spacing`` and ``align``, row by row, its paragraphs
         parted by a ``"paragraph"`` run where its runs show them as a line
@@ -579,6 +611,10 @@ class _Parser:
             )
         ):
             block["col_widths"] = widths
+        state = node.get("$")
+        fit = state.get("autoFit") if isinstance(state, dict) else None
+        if fit in ("contents", "window"):
+            block["auto_fit"] = fit
         return block
 
     def cell_style(self, cell: dict, *, header: bool) -> dict:
@@ -707,21 +743,26 @@ class _Parser:
 
 #: What a paragraph keeps of its spacing in its node state, by the key the
 #: export calls it: its line spacing, a multiple of a single line, and the
-#: space before and after it, in the editor's pixels. Each is taken only
-#: within what a page can hold, as the editor sets it.
+#: space before and after it and its indents, in the editor's pixels. Each is
+#: taken only within what a page can hold, as the editor sets it.
 _SPACING = {
     "lineSpacing": ("line", 0.5, 5),
     "spaceBefore": ("before", 0, 400),
     "spaceAfter": ("after", 0, 400),
+    "indentLeft": ("left", 0, 1000),
+    "indentRight": ("right", 0, 1000),
 }
+
+#: How far the editor moves a block for each step of its ``indent``, in px.
+_INDENT_STEP = 40
 
 
 def _whole(value: Any, low: int, high: int) -> bool:
     return (
         isinstance(value, int | float)
         and not isinstance(value, bool)
-        and float(value).is_integer()
         and low <= value <= high
+        and float(value).is_integer()
     )
 
 
@@ -770,9 +811,7 @@ def _align(node: dict) -> dict:
 def _spacing(node: dict) -> dict:
     """A paragraph's own spacing, as ``{"spacing": {...}}``; nothing where it
     sets none and keeps the look of its style."""
-    state = node.get("$")
-    if not isinstance(state, dict):
-        return {}
+    state = node.get("$") if isinstance(node.get("$"), dict) else {}
     spacing = {
         name: value
         for key, (name, low, high) in _SPACING.items()
@@ -780,6 +819,10 @@ def _spacing(node: dict) -> dict:
         and not isinstance(value, bool)
         and low <= value <= high
     }
+    # A list item's is how deep it is nested.
+    steps = _span(node.get("indent"), least=0) if node.get("type") != "listitem" else 0
+    if steps:
+        spacing["left"] = min(spacing.get("left", 0) + steps * _INDENT_STEP, 1000)
     return {"spacing": spacing} if spacing else {}
 
 
@@ -1647,12 +1690,13 @@ def render_docx(
     bold cuts of the fonts a reader may not have (the app's own, a brand's
     upload); those the file names are embedded in it."""
     import docx
+    from docx.enum.section import WD_ORIENT
     from docx.enum.table import WD_ALIGN_VERTICAL
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
     from docx.opc.constants import RELATIONSHIP_TYPE
     from docx.oxml import OxmlElement, parse_xml
     from docx.oxml.ns import nsdecls, qn
-    from docx.shared import Emu, Pt, RGBColor
+    from docx.shared import Emu, Pt, RGBColor, Twips
     from docx.text.paragraph import Paragraph
 
     document = docx.Document()
@@ -1671,11 +1715,30 @@ def render_docx(
     if title:
         document.add_heading(title, level=0)
     section = document.sections[0]
-    # The width the page's text runs, which a picture is never wider than.
+    page = data.get("page") or {}
+    if size := page.get("pgSz"):
+        section.page_width, section.page_height = Twips(size["w"]), Twips(size["h"])
+        if size.get("orient"):
+            section.orientation = WD_ORIENT.LANDSCAPE
+    for side, margin in (page.get("pgMar") or {}).items():
+        setattr(section, f"{side}_margin", Twips(margin))
+    if page.get("autoHyphenation"):
+        tab_stop = document.settings.element.find(qn("w:defaultTabStop"))
+        tab_stop.addnext(OxmlElement("w:autoHyphenation"))
+        # Words break by the rules of their language.
+        for lang in document.styles.element.iter(qn("w:lang")):
+            lang.set(qn("w:val"), data.get("lang") or "en")
+    # The width and height the page's text runs, which a picture is never
+    # past.
     text_width = Emu(
         int(section.page_width or 0)
         - int(section.left_margin or 0)
         - int(section.right_margin or 0)
+    )
+    text_height = Emu(
+        int(section.page_height or 0)
+        - int(section.top_margin or 0)
+        - int(section.bottom_margin or 0)
     )
     body = document.element.body
     numbering = document.part.numbering_part.element
@@ -1727,10 +1790,10 @@ def render_docx(
                 r._r.addprevious(link)
                 link.append(r._r)
 
-    def spaced(paragraph, block: dict):
+    def spaced(paragraph, block: dict, left: float = 0):
         """``paragraph`` in its block's own spacing and alignment, where it
         sets any: Word keeps a line spacing as a multiple, as the editor
-        does."""
+        does. Its left indent is on top of ``left``, its style's, in points."""
         if block.get("align") in alignments:
             paragraph.alignment = alignments[block["align"]]
         spacing = block.get("spacing") or {}
@@ -1741,6 +1804,10 @@ def render_docx(
             fmt.space_before = Pt(spacing["before"] * _PX_TO_PT)
         if "after" in spacing:
             fmt.space_after = Pt(spacing["after"] * _PX_TO_PT)
+        if "left" in spacing:
+            fmt.left_indent = Pt(left + spacing["left"] * _PX_TO_PT)
+        if "right" in spacing:
+            fmt.right_indent = Pt(spacing["right"] * _PX_TO_PT)
         return paragraph
 
     def restarted(style: str, number_format: str | None) -> int:
@@ -1765,7 +1832,7 @@ def render_docx(
         return num.numId
 
     def add_list(block: dict, level: int = 0) -> None:
-        # Word's list styles go three deep.
+        # Word's list styles go three deep, each a quarter inch further in.
         depth = f" {min(level + 1, 3)}" if level else ""
         style = ("List Number" if block.get("ordered") else "List Bullet") + depth
         num_id = (
@@ -1776,12 +1843,14 @@ def render_docx(
         for item in block.get("items") or []:
             if block.get("checklist"):
                 # A box in place of the bullet.
+                left = 18 * (level + 1)
                 paragraph = document.add_paragraph(style="List Paragraph")
-                paragraph.paragraph_format.left_indent = Pt(18 * (level + 1))
+                paragraph.paragraph_format.left_indent = Pt(left)
                 paragraph.add_run("☑ " if item.get("checked") else "☐ ")
             else:
+                left = 18 * min(level + 1, 3)
                 paragraph = document.add_paragraph(style=style)
-            spaced(paragraph, item)
+            spaced(paragraph, item, left)
             if num_id is not None:
                 num_pr = paragraph._p.get_or_add_pPr().get_or_add_numPr()
                 num_pr.get_or_add_ilvl().val = 0
@@ -1907,14 +1976,23 @@ def render_docx(
             rows=len(grid), cols=max((len(line) for line in grid), default=1)
         )
         table.style = "Table Grid"
-        widths = block.get("col_widths")
+        fit = block.get("auto_fit")
+        widths = block.get("col_widths") if fit != "contents" else None
         if widths:
-            # px to points, narrowed to the page if the table is wider.
-            scale = _PX_TO_PT * min(1.0, text_width.pt / (sum(widths) * _PX_TO_PT))
+            # px to points, narrowed to the page if the table is wider, or
+            # filling its width.
+            scale = text_width.pt / sum(widths)
+            scale = scale if fit == "window" else min(_PX_TO_PT, scale)
             widths = [w * scale for w in widths]
-            table.autofit = False
             for column, width in zip(table.columns, widths, strict=False):
                 column.width = Pt(width)
+        if widths or fit:
+            table.autofit = fit is not None
+        if fit == "window":
+            # In fiftieths of a percent of the text's width.
+            table_width = table._tbl.tblPr.find(qn("w:tblW"))
+            table_width.set(qn("w:type"), "pct")
+            table_width.set(qn("w:w"), "5000")
         placed: set[tuple[int, int]] = set()
         for r_idx, line in enumerate(grid):
             for c_idx, owner in enumerate(line):
@@ -1937,6 +2015,11 @@ def render_docx(
                     sum(widths[c_idx : c_idx + colspan]) if widths else None,
                     cell_paragraphs[owner[0]][owner[1]] if cell_paragraphs else None,
                 )
+        if fit == "contents":
+            # No cell asks for a width, so each column takes what it holds.
+            for cell_width in table._tbl.iter(qn("w:tcW")):
+                cell_width.set(qn("w:type"), "auto")
+                cell_width.set(qn("w:w"), "0")
         # Header rows repeat at the top of each page the table runs onto.
         for row in table.rows[: block.get("header_rows") or 0]:
             row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
@@ -1958,7 +2041,7 @@ def render_docx(
         elif width_px and height_px:
             # Unlocked, both sides as they were given, shrunk alike to fit.
             width, height = Pt(width_px * _PX_TO_PT), Pt(height_px * _PX_TO_PT)
-            scale = min(1, room / width, Pt(9 * 72) / height)
+            scale = min(1, room / width, text_height / height)
             size = {
                 "width": Emu(int(width * scale)),
                 "height": Emu(int(height * scale)),

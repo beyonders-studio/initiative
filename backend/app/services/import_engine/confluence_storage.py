@@ -555,12 +555,9 @@ class _Walker:
     def block(self, element: _Element, *, fmt: int = 0) -> list[dict]:
         tag = element.tag
         if tag == "p":
-            line = _tidy_inline(self.inline(element.children, fmt=fmt))
-            return [{**_paragraph(line), **_aligned(element)}] if line else []
+            return self.lines(element, _paragraph([]), fmt=fmt)
         if len(tag) == 2 and tag[0] == "h" and tag[1] in "123456":
-            line = _tidy_inline(self.inline(element.children, fmt=fmt))
-            heading = _element("heading", line, tag=tag, **_aligned(element))
-            return [heading] if line else []
+            return self.lines(element, _element("heading", [], tag=tag), fmt=fmt)
         if tag in ("ul", "ol"):
             listed = self.list_node(element, "number" if tag == "ol" else "bullet")
             return [listed] if listed else []
@@ -602,6 +599,17 @@ class _Walker:
                 ]
         # div, section, a layout cell met out of place: its content counts.
         return self.blocks(element.children, fmt=fmt)
+
+    def lines(self, element: _Element, block: dict, *, fmt: int) -> list[dict]:
+        """A paragraph or a heading, as ``block`` holding its words: one on
+        each side of a page break in it, and after the one it starts with."""
+        out: list[dict] = []
+        for index, part in enumerate(_parted(element.children)):
+            if index or _css(element).get("break-before") == "page":
+                out.append({"type": "pagebreak", "version": 1})
+            if line := _tidy_inline(self.inline(part, fmt=fmt)):
+                out.append({**block, **_placed(element), "children": line})
+        return out
 
     def file_card(self, macro: _Element, *, in_link: bool) -> list[dict] | None:
         """A file Confluence shows as a card or a viewer: a link to where the
@@ -696,7 +704,9 @@ class _Walker:
                         nested.append(sub)
                 else:
                     inline.append(grandchild)
-            items.extend(self.list_items(inline, nested, len(items) + 1))
+            added = self.list_items(inline, nested, len(items) + 1)
+            added[0] |= _placed(child)
+            items.extend(added)
         if not items:
             return None
         return self.list_wrapper(list_type, items)
@@ -859,7 +869,9 @@ class _Walker:
                 rows.append(_element("tablerow", cells))
         if not rows:
             return []
-        return [_element("table", rows)]
+        fit = element.attr("data-auto-fit")
+        own = {"$": {"autoFit": fit}} if fit in ("contents", "window") else {}
+        return [_element("table", rows, **own)]
 
     def table_rows(self, element: _Element) -> list[_Element]:
         rows: list[_Element] = []
@@ -1309,10 +1321,44 @@ def _css(element: _Element) -> dict[str, str]:
     }
 
 
-def _aligned(element: _Element) -> dict[str, str]:
-    """The alignment a paragraph or heading's ``text-align`` gives it."""
-    align = _css(element).get("text-align", "")
-    return {"format": align} if align in _TEXT_ALIGNS else {}
+def _parted(nodes: list[_Element | str]) -> list[list[_Element | str]]:
+    """``nodes`` on each side of each page break among them. One inside an
+    element, such as a link, leaves the element around both sides."""
+    parts: list[list[_Element | str]] = [[]]
+    for node in nodes:
+        if isinstance(node, str):
+            parts[-1].append(node)
+            continue
+        breaks = _css(node).get("break-after") == "page"
+        inner = _parted(node.children)
+        if len(inner) > 1:
+            sides = [_Element(node.tag, node.attrs, side) for side in inner]
+            parts[-1].append(sides[0])
+            parts.extend([side] for side in sides[1:])
+        elif node.children or not breaks:
+            parts[-1].append(node)
+        if breaks:
+            parts.append([])
+    return parts
+
+
+def _placed(element: _Element) -> dict[str, Any]:
+    """The alignment a paragraph, heading or list item's ``text-align`` gives
+    it, and the indents its left and right margins do."""
+    css = _css(element)
+    placed: dict[str, Any] = {}
+    if css.get("text-align") in _TEXT_ALIGNS:
+        placed["format"] = css["text-align"]
+    indents = {
+        key: float(px)
+        for key, side in (("indentLeft", "left"), ("indentRight", "right"))
+        if (margin := css.get(f"margin-{side}", "")).endswith("px")
+        and (px := margin[:-2]).replace(".", "", 1).isdecimal()
+        and 0 < float(px) <= 1000
+    }
+    if indents:
+        placed["$"] = indents
+    return placed
 
 
 def _cell_style(cell: _Element) -> dict[str, Any]:

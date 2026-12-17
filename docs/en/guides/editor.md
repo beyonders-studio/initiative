@@ -253,7 +253,7 @@ A document has no page to start with: its text runs the width of the window. Set
 1. Open the **Layout** tab.
 2. Pick the **Paper size**, **Orientation** and **Margins**.
 
-Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
+PDF and Word copies of a document come out the same way. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
 
 - **Breaks** › **Page break** starts a new page, and **Column break** moves to the next column.
 - **Hyphenation** › **Automatic** splits long words at the end of a line.

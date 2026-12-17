@@ -213,8 +213,8 @@ async def test_xlsx_preserves_numeric_cells():
 
 async def test_file_template_interleaves_nested_lists():
     """A nested list must render directly beneath its parent item, not after
-    all siblings — and the parent numbering must continue past the detour, in
-    the format the list chose."""
+    all siblings — and the parent numbering must continue past the detour and
+    an indented item, in the format the list chose."""
     import io
 
     from pypdf import PdfReader
@@ -249,7 +249,10 @@ async def test_file_template_interleaves_nested_lists():
                                         }
                                     ],
                                 },
-                                {"runs": [{"text": "CHARLIE"}]},
+                                {
+                                    "runs": [{"text": "CHARLIE"}],
+                                    "spacing": {"left": 40},
+                                },
                             ],
                         }
                     ],
@@ -264,6 +267,67 @@ async def test_file_template_interleaves_nested_lists():
     assert text.index("NESTEDBRAVO") < text.index("CHARLIE")
     # Numbering survives the nested detour, in the letters the list chose.
     assert "C. CHARLIE" in text
+
+
+async def test_file_pdf_prints_on_the_documents_page():
+    """Its paper and margins, its page breaks, and its tables and indents
+    measured against them; with none of its own, US Letter."""
+    import io
+
+    from pypdf import PdfReader
+
+    def paragraph(text, **own):
+        return {"type": "paragraph", "runs": [{"text": text}], **own}
+
+    table = {"type": "table", "rows": [[[{"text": "L"}], [{"text": "R"}]]]}
+    blocks = [
+        paragraph("PLAIN"),
+        paragraph("INDENTED", spacing={"left": 80}),
+        {**table, "auto_fit": "contents"},
+        {**table, "auto_fit": "window"},
+        {"type": "pagebreak"},
+        paragraph("NEXT"),
+    ]
+    page = {
+        "pgSz": {"w": 16_838, "h": 11_906, "orient": "landscape"},
+        "pgMar": {"top": 1440, "right": 720, "bottom": 720, "left": 720},
+        "autoHyphenation": True,
+    }
+
+    async def pages(**data):
+        request = RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(
+                RenderItem(key="doc", data={"title": "T", "blocks": blocks, **data}),
+            ),
+        )
+        artifacts = await LocalRenderBackend().render(request)
+        return PdfReader(io.BytesIO(artifacts[0].content)).pages
+
+    def left(page) -> dict[str, list[float]]:
+        """Where each word starts, in points from the page's left edge."""
+        found: dict[str, list[float]] = {}
+
+        def visit(text, cm, tm, _font, _size):
+            if text.strip():
+                x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+                found.setdefault(text.strip(), []).append(round(x, 1))
+
+        page.extract_text(visitor_text=visit)
+        return found
+
+    first, second = await pages(page=page, lang="en")
+    assert [round(side) for side in first.mediabox[2:]] == [842, 595]
+    at = left(first)
+    assert at["PLAIN"] == [36]
+    assert at["INDENTED"] == [36 + 50]
+    # As narrow as what it holds, then two columns over the whole width.
+    contents, window = at["R"]
+    assert contents < 100 and window > 842 / 2
+    assert "NEXT" in second.extract_text()
+    assert [round(s) for s in (await pages())[0].mediabox[2:]] == [612, 792]
 
 
 async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
@@ -955,6 +1019,29 @@ async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
     assert "BESIDE" not in first.extract_text()
     assert (len(first.images), len(second.images)) == (0, 2)
     assert "BESIDE" in second.extract_text()
+
+
+async def test_file_pdf_carries_a_list_on_under_the_picture_beside_it():
+    import io
+
+    from pypdf import PdfReader
+
+    request = _wrapping(0)
+    data = request.batch[0].data
+    picture = next(b for b in data["blocks"] if b.get("wrap", {}).get("mode") == "left")
+    items = [{"runs": [{"text": f"Item {n}"}]} for n in range(30)]
+    data["blocks"] = [{**picture, "count": 1}, {"type": "list", "items": items}]
+    artifacts = await LocalRenderBackend().render(request)
+    (page,) = PdfReader(io.BytesIO(artifacts[0].content)).pages
+    lefts = []
+
+    def visit(text, cm, tm, _font, _size):
+        if "Item" in text:
+            lefts.append(tm[4] * cm[0] + cm[4])
+
+    page.extract_text(visitor_text=visit)
+    assert len(lefts) == 30
+    assert lefts[0] > lefts[-1]
 
 
 async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_path):

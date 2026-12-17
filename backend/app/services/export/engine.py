@@ -196,7 +196,10 @@ async def start_export(
         )
         request = await apply_brand(request, session)
         request = replace(
-            stamp_export(request, await name_here(session, user)), user_id=user.id
+            stamp_export(
+                request, await name_here(session, user), metric=user.metric_units
+            ),
+            user_id=user.id,
         )
         stem = _bundle_stem(source, params.get("tz"))
         force_zip = getattr(adapter, "force_zip", False)

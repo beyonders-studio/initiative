@@ -1174,10 +1174,12 @@ _TYPE_EXPORTS: dict[str, dict[str, Any]] = {
 
 
 def _rich_content(guild_id: int) -> dict:
-    """A lexical tree with a heading, bold text and a same-guild image."""
+    """A lexical tree on A5 paper with a heading, bold text and a same-guild
+    image."""
     return {
         "root": {
             "type": "root",
+            "$": {"pgSz": {"w": 8_391, "h": 11_906}},
             "children": [
                 {
                     "type": "heading",
@@ -1208,7 +1210,9 @@ def _markdown_bundle(resp: Response) -> str:
 
 
 def _docx_embeds_the_image(resp: Response, subject: Any) -> None:
-    assert len(docx.Document(io.BytesIO(resp.content)).inline_shapes) == 1
+    document = docx.Document(io.BytesIO(resp.content))
+    assert len(document.inline_shapes) == 1
+    assert document.sections[0].page_width.twips == 8_391
 
 
 _LEXICAL_RENDERS: dict[str, dict[str, Any]] = {
@@ -1374,6 +1378,15 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
     )
     resp = await _export(client, a, "file", ids=[plain.id], format="md")
     _assert_export(resp, "md", present=("no images here",))
+    # With no paper of its own it is on US Letter, or on A4 for somebody who
+    # measures in metric.
+    for metric, paper in ((False, (612, 792)), (True, (595, 842))):
+        await client.patch(
+            "/api/v1/me", headers=a.headers, json={"metric_units": metric}
+        )
+        resp = await _export(client, a, "file", ids=[plain.id], format="pdf")
+        (page,) = PdfReader(io.BytesIO(resp.content)).pages
+        assert (round(page.mediabox.width), round(page.mediabox.height)) == paper
 
     tag = await create_tag(session, a.guild, name="worldbuilding")
     await assign_tag(session, files["lexical"], tag)

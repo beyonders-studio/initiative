@@ -12,6 +12,7 @@ from app.services.export.lexical import (
     blocks_from_editor_state,
     draw_shapes,
     editor_markdown,
+    page_setup,
     render_docx,
     render_markdown,
 )
@@ -764,11 +765,12 @@ def test_a_chosen_font_reaches_word():
     assert runs["Body"] == "Verdana"
 
 
-def test_a_paragraphs_spacing_and_alignment_reach_word():
-    """A paragraph's line spacing and space before and after, kept as node
-    state, reach Word as a multiple and in points, and its alignment as
+def test_a_paragraphs_spacing_indents_and_alignment_reach_word():
+    """A paragraph's line spacing, space before and after and indents, kept as
+    node state, reach Word as a multiple and in points, and its alignment as
     Word's; a value no page could hold is left out, and the paragraph keeps
-    its style's."""
+    its style's. A step of the editor's own indent adds to a paragraph's left
+    one; a list item's is on top of its list's."""
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH
 
@@ -785,7 +787,8 @@ def test_a_paragraphs_spacing_and_alignment_reach_word():
                 "type": "heading",
                 "tag": "h2",
                 "children": [_text("Heading")],
-                "$": {"spaceAfter": 32},
+                "$": {"spaceAfter": 32, "indentLeft": 16, "indentRight": 32},
+                "indent": 2,
                 "format": "justify",
             },
             {
@@ -795,14 +798,22 @@ def test_a_paragraphs_spacing_and_alignment_reach_word():
                     {
                         "type": "listitem",
                         "children": [_text("Item")],
-                        "$": {"lineSpacing": 2},
+                        "$": {"lineSpacing": 2, "indentLeft": 16},
+                        "indent": 1,
                     }
                 ],
             },
             {
                 "type": "paragraph",
                 "children": [_text("Odd")],
-                "$": {"lineSpacing": "2", "spaceBefore": -4, "spaceAfter": True},
+                "$": {
+                    "lineSpacing": "2",
+                    "spaceBefore": -4,
+                    "spaceAfter": True,
+                    "indentLeft": 1001,
+                    "indentRight": "8",
+                },
+                "indent": -1,
                 "format": "middle",
             },
             {
@@ -843,7 +854,8 @@ def test_a_paragraphs_spacing_and_alignment_reach_word():
     blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
     assert blocks[0]["spacing"] == {"line": 1.5, "before": 16, "after": 0}
     assert blocks[0]["align"] == "center"
-    assert blocks[2]["items"][0]["spacing"] == {"line": 2}
+    assert blocks[1]["spacing"] == {"after": 32, "left": 96, "right": 32}
+    assert blocks[2]["items"][0]["spacing"] == {"line": 2, "left": 16}
     assert "spacing" not in blocks[3] and "align" not in blocks[3]
     # An image splits a paragraph: each piece keeps its line spacing and its
     # alignment, the first its space before and the last its space after.
@@ -871,7 +883,11 @@ def test_a_paragraphs_spacing_and_alignment_reach_word():
     assert formats["Spaced"].space_before.pt == 11
     assert formats["Spaced"].space_after.pt == 0
     assert formats["Heading"].space_after.pt == 22
+    assert formats["Heading"].left_indent.pt == 66
+    assert formats["Heading"].right_indent.pt == 22
     assert formats["Item"].line_spacing == 2
+    # A quarter inch is the list's own.
+    assert formats["Item"].left_indent.pt == 18 + 11
     assert formats["Odd"].line_spacing is None
     assert formats["Odd"].space_before is None
     assert formats["Spaced"].alignment == WD_ALIGN_PARAGRAPH.CENTER
@@ -880,6 +896,83 @@ def test_a_paragraphs_spacing_and_alignment_reach_word():
     assert formats["Two"].alignment == WD_ALIGN_PARAGRAPH.RIGHT
     assert formats["One"].alignment is None
     assert formats["Odd"].alignment is None
+
+
+def test_a_document_keeps_only_a_page_there_can_be():
+    size = {"w": 15_840, "h": 12_240, "orient": "landscape"}
+    margins = {"top": 720, "right": 720, "bottom": 720, "left": 720}
+    page = {"pgSz": size, "pgMar": margins, "autoHyphenation": True}
+    assert page_setup(page) == page
+    assert page_setup({"pgMar": margins}) == {"pgMar": margins}
+    for odd in (
+        None,
+        [],
+        {"pgSz": [12_240, 15_840], "pgMar": 720, "autoHyphenation": 1},
+        {"pgSz": {"w": 12_240}, "pgMar": {"left": 720}},
+        {"pgSz": {"w": 12_240, "h": 1439}},
+        {"pgSz": {"w": True, "h": 10**400}},
+        # No room between them for a line of text, on either default paper.
+        {"pgMar": {**margins, "left": 11_186}},
+    ):
+        assert page_setup(odd) == {}, odd
+    # Margins are held to the document's own paper.
+    wide = {**margins, "left": 11_186}
+    assert page_setup({"pgSz": size, "pgMar": wide})["pgMar"] == wide
+    assert "pgMar" not in page_setup({"pgSz": size, "pgMar": {**wide, "top": 11_520}})
+
+
+def test_a_documents_page_reaches_word():
+    """Its paper, margins, hyphenation, page breaks and how its tables fit;
+    a page break inside another block is left out."""
+    import docx
+    from docx.enum.section import WD_ORIENT
+
+    def table(**own):
+        cells = _row(_cell("a"), _cell("b"))
+        return {"type": "table", "children": [cells], "colWidths": [100, 300], **own}
+
+    state = _state(
+        [
+            {"type": "paragraph", "children": [_text("One")]},
+            {"type": "pagebreak", "version": 1},
+            {"type": "quote", "children": [{"type": "pagebreak", "version": 1}]},
+            table(),
+            table(**{"$": {"autoFit": "window"}}),
+            table(**{"$": {"autoFit": "contents"}}),
+            table(**{"$": {"autoFit": "sideways"}}),
+        ]
+    )
+    blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    assert [b["type"] for b in blocks].count("pagebreak") == 1
+    assert [b.get("auto_fit") for b in blocks if b["type"] == "table"] == [
+        None,
+        "window",
+        "contents",
+        None,
+    ]
+
+    page = {
+        "pgSz": {"w": 15_840, "h": 12_240, "orient": "landscape"},
+        "pgMar": {"top": 720, "right": 1440, "bottom": 360, "left": 0},
+        "autoHyphenation": True,
+    }
+    data = {"title": "", "blocks": blocks, "page": page, "lang": "de"}
+    document = docx.Document(io.BytesIO(render_docx(data, lambda key: b"")))
+    (section,) = document.sections
+    assert section.orientation == WD_ORIENT.LANDSCAPE
+    assert (section.page_width.twips, section.page_height.twips) == (15_840, 12_240)
+    assert section.top_margin.twips == 720 and section.right_margin.twips == 1440
+    assert section.bottom_margin.twips == 360 and section.left_margin.twips == 0
+    assert "<w:autoHyphenation/>" in document.settings.element.xml
+    assert '<w:lang w:val="de"' in document.styles.element.xml
+    assert document.element.xml.count('<w:br w:type="page"/>') == 1
+
+    resized, window, contents, _ = document.tables
+    assert [round(c.width.pt) for c in resized.columns] == [69, 206]
+    assert [round(c.width.pt) for c in window.columns] == [180, 540]
+    assert 'w:type="pct" w:w="5000"' in window._tbl.tblPr.xml
+    assert not resized.autofit and window.autofit and contents.autofit
+    assert 'w:type="dxa"' not in contents._tbl.xml
 
 
 def test_a_presets_color_reaches_word_as_its_hex():
