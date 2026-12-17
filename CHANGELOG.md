@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **iPhone asks before sharing the camera.** A page shown inside the iPhone app, such as a plug-in's, asks before it uses your camera. Install the app's new version to get this.
 - **The Android app reaches a server at home.** On Android 17, your phone asks before Initiative can use your own network. Install the app's new version, then choose **Allow**.
 - **Plug-ins stay on while they update.** A plug-in such as Hoard no longer turns off for up to 15 minutes after its service is updated.
+- **Plug-in updates your server can't run.** When a plug-in's newest release needs a newer Initiative, **Plug-in services** says so instead of **Update to**, so updating its container no longer turns the plug-in off.
 
 ## [0.84.1] - 2026-12-16
 

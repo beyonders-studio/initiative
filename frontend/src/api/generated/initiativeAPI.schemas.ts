@@ -15445,6 +15445,11 @@ export interface PluginServiceRegistrationRead {
    */
   update_version: string | null;
   /**
+   * Its listing's current release, when this deployment cannot run it. It is then not
+   * in ``update_version``, and its image and Compose service are not given.
+   */
+  incompatible_version: string | null;
+  /**
    * This deployment holds the release it runs and can run it. A container that runs
    * one it does not hold, or says none, is not live.
    */
