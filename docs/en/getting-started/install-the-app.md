@@ -86,6 +86,8 @@ The Android and desktop apps ask which Initiative to talk to the first time you 
 
 The app remembers the server and keeps you signed in. The Android app only connects to `https://` addresses; if you get "The app connects to HTTPS servers only", ask whoever runs your server.
 
+Is your server at home, on the same Wi-Fi as your phone? From Android 17 on, your phone asks whether Initiative may connect to nearby devices. Choose **Allow**: that's how Android describes your own network, and the app can't reach the server without it. Said no already? Open your phone's settings, find Initiative, and allow **Nearby devices** under **Permissions**.
+
 ## Switch the app to another server
 
 1. On the sign-in card, select the server's name after **Sign in to**.

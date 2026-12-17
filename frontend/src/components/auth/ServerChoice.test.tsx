@@ -25,9 +25,17 @@ const asDemo = http.get("/api/v1/auth/bootstrap", () =>
 const mocks = vi.hoisted(() => ({
   clearStart: vi.fn(),
   appEnvironment: vi.fn(async () => ({}) as { cleartextPermitted?: boolean }),
+  localNetwork: vi.fn(async (_: { host: string; ask: boolean }) => ({ blocked: false })),
+  openSettings: vi.fn(async () => {}),
 }));
 
-vi.mock("@/plugins/appEnvironment", () => ({ default: { get: () => mocks.appEnvironment() } }));
+vi.mock("@/plugins/appEnvironment", () => ({
+  default: {
+    get: () => mocks.appEnvironment(),
+    localNetwork: mocks.localNetwork,
+    openSettings: mocks.openSettings,
+  },
+}));
 
 vi.mock("@/lib/startFlow", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/startFlow")>();
@@ -169,6 +177,33 @@ describe("ServerPicker", () => {
       expect(await screen.findByText(message)).toBeInTheDocument();
     }
   );
+
+  it("asks for the phone's own network, and says where to allow it once refused", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(Capacitor, "getPlatform").mockReturnValue("android");
+    mocks.localNetwork.mockResolvedValue({ blocked: true });
+    const testServerConnection = vi.fn().mockResolvedValue({ valid: false });
+    renderWithProviders(<ServerPicker />, {
+      server: {
+        isNativePlatform: true,
+        serverUrl: "https://old.example.com/api/v1",
+        testServerConnection,
+      },
+    });
+
+    const address = screen.getByRole("textbox", { name: /server address/i });
+    await user.clear(address);
+    await user.type(address, "https://home.example.com");
+    await user.click(screen.getByRole("button", { name: /^connect$/i }));
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent(/nearby devices/i);
+    expect(mocks.localNetwork).toHaveBeenCalledWith({ host: "home.example.com", ask: true });
+    expect(mocks.localNetwork.mock.invocationCallOrder[0]).toBeLessThan(
+      testServerConnection.mock.invocationCallOrder[0]
+    );
+    await user.click(screen.getByRole("button", { name: /open settings/i }));
+    expect(mocks.openSettings).toHaveBeenCalled();
+  });
 
   it("holds the server choice while an address is being reached", async () => {
     const user = userEvent.setup();
