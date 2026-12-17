@@ -131,10 +131,20 @@ length costs nothing.
 
 One person. Hold them in your head the whole time:
 
-> A millennial with the tech confidence of somebody who misses their old
-> indestructible phone. Fluent in memes and irony, genuinely unsure about
-> software. Got volunteered to run the rec league's schedule and is quietly
-> worried this is going to be complicated and that they will break it.
+> Somebody at a small business: the owner who signed up one evening after
+> closing, or one of the people who work there, who got an invite this
+> morning. Good at the job (the bread, the books, the installs), fluent in
+> memes and irony, genuinely unsure about software. Has ten minutes before the
+> next customer, and is quietly worried this is going to be complicated and
+> that they will break it.
+
+The owner chose Initiative and is setting something up. Their staff were sent
+here, and want to finish one task and get back to work. Know which of the two
+a page is for, and don't make the second read what only the first needs.
+
+Clubs, leagues, events and families use Initiative too, and the same pages
+work for them. Reach for a business first when you need an example, and for one
+of theirs where it says the thing better.
 
 Two consequences, and both matter more than they sound:
 
@@ -142,6 +152,17 @@ Two consequences, and both matter more than they sound:
    reads as intimidating. Reassurance is load-bearing documentation.
 2. **They find things funny.** Humor lowers the barrier. A page that makes
    them snort is a page they finish reading.
+
+### The running example
+
+**Fairview Bakery** has an owner, Sam, and seven staff, Priya among them. The
+whole business is one community, and *Wholesale* is its initiative for the cafés
+it supplies, such as the Corner Café. `concepts/deciding-what-goes-where.md`
+follows one of its orders from the phone call to the delivery, and the pictures
+show the same one. When a page needs an example that runs longer than a
+sentence, use the bakery rather than inventing another business.
+
+### The other reader
 
 The developer skimming for an API signature is real too, and the technical
 pages are theirs. On these pages, ours wants a friendly human who knows the
@@ -194,8 +215,9 @@ dashes), so fix the ones on any page you touch:
   know it works."
 - **No tidy triads.** Three parallel items for rhythm's sake ("clear,
   specific, focused") is a tell. Use the one or two that are true.
-- **American examples, idioms and spelling.** Rec league soccer, community
-  theater, the HOA, the PTA bake sale. Never the fete, the rota, panto,
+- **American examples, idioms and spelling.** Payroll on Friday, the health
+  inspection, the farmers market, the HOA, rec league soccer. Never the fete,
+  the rota, panto,
   five-a-side, the allotment or the council. Color, organize, humor, license,
   judgment, behavior.
 - **No stock phrases.** "Simply", "seamlessly", "easily", "robust",
@@ -216,8 +238,8 @@ page, to ignore a feature.
 ### Techniques that work here
 
 - **Escalate a list.** Make the last item break the pattern.
-- **Be absurdly specific.** "A club treasurer" beats "a user". A named year, a
-  named day, a named Jenny.
+- **Be absurdly specific.** "Whoever does payroll on Thursday night" beats "a
+  user". A named year, a named day, a named Jenny.
 - **Let a bit run one sentence longer than expected**, then stop.
 - **Deadpan the ridiculous.** State something silly plainly.
 - **Vary sentence length**, in full sentences. A short sentence after a long
@@ -426,6 +448,10 @@ Grep added lines for `attacker`, `hijack`, `steal`, `exploit`, `takeover`,
 - **Pictures are taken by script.** Each is a shot in
   `frontend/e2e/shots/help/` calling `shootHelp`, which saves a light and a
   dark `.webp`; the page shows both, with `#only-light` and `#only-dark`.
+- **Show each main job once.** The picture goes right after its steps and shows
+  the screen they happen on, with the box filled in and left unsaved. Leave out
+  a picture of a screen that only holds a name and a button. `openBakery` in
+  `frontend/e2e/shots/help/bakery.ts` sets up the running example for a shot.
   `running-a-server/maintaining-these-docs.md` has the details.
 - **A screenshot shows the app as it stands.** One showing a screen, button or
   tool the app no longer has misleads worse than no picture. When you edit a
@@ -493,6 +519,9 @@ PY
       door points onward, a walkthrough finishes every job it covers, a
       technical page leaves nothing to guess.
 - [ ] Every bold control name matches `frontend/public/locales/en/*.json`.
+- [ ] You clicked through every step you wrote or changed in a running app,
+      signed in as somebody who'd do it. The right words in the wrong order
+      pass every other check on this list.
 - [ ] Every picture on the page matches the app as it stands.
 - [ ] Read the page aloud. If you'd never say a sentence out loud, rewrite it.
 - [ ] Cut anything that explains what the reader can see on screen. Keep the
