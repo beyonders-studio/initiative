@@ -51,6 +51,8 @@ _ITALIC = 2
 _STRIKE = 4
 _UNDERLINE = 8
 _CODE = 16
+_SUBSCRIPT = 32
+_SUPERSCRIPT = 64
 #: How a document names a brand font: its role, in the page's variable.
 BRAND_VAR = "var(--brand-"
 #: How a document names a preset color: its name, in the page's variable,
@@ -270,6 +272,10 @@ class _Parser:
                     run["underline"] = True
                 if fmt & _CODE:
                     run["code"] = True
+                if fmt & _SUBSCRIPT:
+                    run["subscript"] = True
+                elif fmt & _SUPERSCRIPT:
+                    run["superscript"] = True
                 if link:
                     run["link"] = link
                 # The font, colors and size the text is set in, which win over
@@ -1567,6 +1573,12 @@ def _md_runs(runs: list[dict], *, escape: bool) -> str:
                 text = f"*{text}*"
             if run.get("strike"):
                 text = f"~~{text}~~"
+            # Markdown has no mark of its own for these. A file takes HTML's,
+            # which most readers draw; words for a reader of their own don't.
+            if escape and run.get("subscript"):
+                text = f"<sub>{text}</sub>"
+            elif escape and run.get("superscript"):
+                text = f"<sup>{text}</sup>"
         if run.get("link"):
             text = f"[{text}](<{run['link']}>)"
         parts.append(text)
@@ -1759,6 +1771,11 @@ def render_docx(
             r.italic = bool(run.get("italic")) or None
             r.font.strike = bool(run.get("strike")) or None
             r.underline = bool(run.get("underline")) or None
+            # One element holds both, so only the one a run has is set.
+            if run.get("subscript"):
+                r.font.subscript = True
+            elif run.get("superscript"):
+                r.font.superscript = True
             if run.get("font"):
                 r.font.name = run["font"]
             if run.get("fontSize"):

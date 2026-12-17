@@ -279,6 +279,8 @@
       if r.at("italic", default: false) { body = emph(body) }
       if r.at("strike", default: false) { body = strike(body) }
       if r.at("underline", default: false) { body = underline(body) }
+      if r.at("subscript", default: false) { body = sub(body) }
+      if r.at("superscript", default: false) { body = super(body) }
       if "highlight" in r { body = highlight(fill: rgb(r.highlight), body) }
       if "fontSize" in r { body = text(size: r.fontSize * px, body) }
       if "font" in r { body = text(font: font_of(r.font), body) }
