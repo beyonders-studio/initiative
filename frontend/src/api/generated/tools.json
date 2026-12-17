@@ -169,6 +169,8 @@
       "archivable": true
     }
   },
+  "finishing_kinds": ["task", "calendar_event", "project", "form_response", "form"],
+  "starting_kinds": ["task", "calendar_event", "project"],
   "permission_keys": [
     "projects_enabled",
     "create_projects",

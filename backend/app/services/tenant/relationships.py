@@ -25,14 +25,16 @@ from datetime import UTC, datetime
 from fastapi import HTTPException, status
 from sqlalchemy import union_all
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlmodel import delete, select
+from sqlmodel import delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import RelationshipMessages
 from app.core.relationships import (
+    DEPENDENCIES,
     DERIVED_TYPES,
     ENDPOINT_CODES,
     ENDPOINT_KINDS,
+    NAMES_ENDS,
     NODE_ID_SHIFT,
     PERSON,
     SPECS,
@@ -40,12 +42,14 @@ from app.core.relationships import (
     Provenance,
     Related,
     RelationshipType,
+    found_by,
     is_symmetric,
     node_of,
 )
 from app.core.search import SearchEntityType
-from app.core.tool_set import ToolSet
+from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.db import reference_targets
+from app.db.blocking import UNSTARTED_WHEN
 from app.db.session import install_context, require_actor_context, routed_tools
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.relationship import EntityRelationship
@@ -106,6 +110,15 @@ class SelfLoop(ValueError):
     """An edge from a thing to itself. No relation here means anything by it."""
 
 
+def _has_ends(source: Endpoint, target: Endpoint) -> bool:
+    """Whether a dependency of the two can name their ends: a task waits, on
+    something that starts."""
+    return (
+        source.kind == SearchEntityType.task.value
+        and BUILTIN_TOOLS.kind_tables.get(target.kind) in UNSTARTED_WHEN
+    )
+
+
 async def create(
     session: AsyncSession,
     *,
@@ -118,6 +131,10 @@ async def create(
 ) -> EntityRelationship | None:
     """Record one edge, or return None if it is already there.
 
+    One thing waits on another in one way: a dependency that names its ends
+    changes the one they have, and ``depends_on``, which says less, leaves it.
+    Between two things with no ends to name, it is kept as ``depends_on``.
+
     ``provenance`` is the caller's to state and a request's never: it is the
     weight any future scoring reads, and it decides whether a removal is
     remembered. The API hands this ``manual``; the content sync hands it
@@ -125,6 +142,8 @@ async def create(
     """
     if source.node == target.node:
         raise SelfLoop(f"{source.kind}:{source.id} cannot relate to itself")
+    if relationship_type in NAMES_ENDS and not _has_ends(source, target):
+        relationship_type = RelationshipType.depends_on
 
     stored_source, stored_target = _ordered(source, target, relationship_type)
     existing = await find(
@@ -134,7 +153,19 @@ async def create(
         target=stored_target,
     )
     if existing is not None:
-        return None
+        if (
+            relationship_type not in NAMES_ENDS
+            or existing.relationship_type == relationship_type.value
+        ):
+            return None
+        changed = await session.exec(
+            update(EntityRelationship)
+            .where(EntityRelationship.id == existing.id)  # type: ignore[arg-type]
+            .values(relationship_type=relationship_type.value)
+            .returning(EntityRelationship)
+            .execution_options(populate_existing=True)
+        )
+        return changed.scalar_one()
 
     row = EntityRelationship(
         source_type=stored_source.kind,
@@ -176,49 +207,51 @@ async def link(
     Asks everything the relationships surface asks before :func:`create`
     stores the row, and raises :class:`Refused` for what it will not make.
     """
-    refuse_derived(made.relationship_type)
-    ends = await _resolve_ends(session, [made], user_id)
-    writable = await _writable_ends(session, [made], user_id)
-    _refuse_link(made, ends, writable)
-    try:
-        return await _create_link(session, made, user_id)
-    except SelfLoop:
-        raise Refused(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=RelationshipMessages.SELF
-        ) from None
+    (row,) = await _make(session, [made], user_id)
+    return row
 
 
 async def link_many(
     session: AsyncSession, links: Sequence[Link], *, user_id: int | None
 ) -> None:
-    """:func:`link` for a batch, leaving behind each link it would refuse.
+    """:func:`link` for a batch, leaving behind each link it would refuse."""
+    await _make(session, links, user_id, leave_refused=True)
+
+
+async def _make(
+    session: AsyncSession,
+    links: Sequence[Link],
+    user_id: int | None,
+    *,
+    leave_refused: bool = False,
+) -> list[EntityRelationship | None]:
+    """Make ``links``, each once the surface's rules allow it.
 
     The ends are resolved, and the written ends' access asked, once per kind
     for the whole batch rather than once per link.
     """
     ends = await _resolve_ends(session, links, user_id)
     writable = await _writable_ends(session, links, user_id)
+    rows = []
     for made in links:
         try:
-            refuse_derived(made.relationship_type)
             _refuse_link(made, ends, writable)
-            await _create_link(session, made, user_id)
-        except Refused, SelfLoop:
-            continue
-
-
-async def _create_link(
-    session: AsyncSession, made: Link, user_id: int | None
-) -> EntityRelationship | None:
-    return await create(
-        session,
-        source=made.source,
-        relationship_type=made.relationship_type,
-        target=made.target,
-        provenance=made.provenance,
-        confidence=made.confidence,
-        created_by=user_id,
-    )
+        except Refused:
+            if leave_refused:
+                continue
+            raise
+        rows.append(
+            await create(
+                session,
+                source=made.source,
+                relationship_type=made.relationship_type,
+                target=made.target,
+                provenance=made.provenance,
+                confidence=made.confidence,
+                created_by=user_id,
+            )
+        )
+    return rows
 
 
 def _refuse_link(
@@ -238,10 +271,20 @@ def _refuse_link(
     write on its own; asking here is so the refusal arrives with a name the
     caller can act on.
     """
+    refuse_derived(made.relationship_type)
+    if made.source.node == made.target.node:
+        raise Refused(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=RelationshipMessages.SELF
+        )
     if made.source.kind == PERSON.value and made.target.kind == PERSON.value:
         raise Refused(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=RelationshipMessages.BETWEEN_PEOPLE,
+        )
+    if made.relationship_type in NAMES_ENDS and not _has_ends(made.source, made.target):
+        raise Refused(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=RelationshipMessages.NO_ENDS,
         )
     source_row = ends.get(made.source.node)
     target_row = ends.get(made.target.node)
@@ -477,12 +520,15 @@ async def find(
     relationship_type: RelationshipType,
     target: Endpoint,
 ) -> EntityRelationship | None:
-    """The live edge for this exact triple, if there is one."""
+    """The live edge these two have of this type, if there is one. Every kind
+    of dependency is one type here: they have one of them at most."""
     stored_source, stored_target = _ordered(source, target, relationship_type)
+    if relationship_type in DEPENDENCIES:
+        relationship_type = RelationshipType.depends_on
     result = await session.exec(
         select(EntityRelationship).where(
             EntityRelationship.source_node == stored_source.node,
-            EntityRelationship.relationship_type == relationship_type.value,
+            EntityRelationship.relationship_type.in_(found_by(relationship_type)),
             EntityRelationship.target_node == stored_target.node,
             EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
         )
@@ -544,7 +590,7 @@ async def list_for_entity(
         )
         if relationship_type is not None:
             stmt = stmt.where(
-                EntityRelationship.relationship_type == relationship_type.value
+                EntityRelationship.relationship_type.in_(found_by(relationship_type))
             )
         if other_kind is not None:
             stmt = stmt.where(other_column == other_kind)
@@ -605,7 +651,7 @@ async def related_for_many(
     def arm(anchor, other_kind_column):
         return select(*columns).where(
             anchor.in_(nodes),
-            EntityRelationship.relationship_type == relationship_type.value,
+            EntityRelationship.relationship_type.in_(found_by(relationship_type)),
             other_kind_column == other_kind,
             EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
         )
@@ -669,7 +715,7 @@ async def counts_for_many(
     def arm(anchor):
         return select(anchor.label("anchor")).where(
             anchor.in_(nodes),
-            EntityRelationship.relationship_type == relationship_type.value,
+            EntityRelationship.relationship_type.in_(found_by(relationship_type)),
             EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
         )
 
@@ -745,10 +791,8 @@ async def set_related(
     """Replace one slice of an entity's edges on a person's behalf — what a
     multi-select dialog does.
 
-    Asks of the entity and of every id named what :func:`link` asks of a link's
-    two ends: each resolves for this reader, a person is in the community, they
-    share an initiative, and neither is archived. Who may drop an edge is the
-    caller's to ask first.
+    Each one added answers to what :func:`link` asks. Who may drop an edge is
+    the caller's to ask first.
 
     Removing here is a plain delete rather than a tombstone: a replace is the UI
     restating the whole set, not a person pointing at one link and taking it
@@ -756,43 +800,24 @@ async def set_related(
     signal that makes tombstones worth keeping.
     """
     refuse_derived(relationship_type)
-    anchor = await resolve(session, entity, user_id)
-    refuse_archived(anchor)
-    wanted = list(dict.fromkeys(ids))
-    resolved = await _linkable(session, other_kind, wanted, user_id)
-    for other_id in wanted:
-        found = resolved.get(other_id)
-        if found is None:
-            raise Refused(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=RelationshipMessages.ENDPOINT_NOT_FOUND,
-            )
-        refuse_across_initiatives(anchor, found)
-        refuse_archived(found)
-    current = await list_for_entity(
+    refuse_archived(await resolve(session, entity, user_id))
+    wanted = dict.fromkeys(ids)
+    kept: set[int] = set()
+    for row in await list_for_entity(
         session, entity, relationship_type=relationship_type, other_kind=other_kind
-    )
-    keep = set(wanted)
-
-    for row in current:
+    ):
         other = row.target_id if row.source_node == entity.node else row.source_id
-        if other not in keep:
+        if other in wanted:
+            kept.add(other)
+        else:
             await remove(session, row, removed_by=user_id, tombstone=False)
-
-    have = {
-        (row.target_id if row.source_node == entity.node else row.source_id)
-        for row in current
-    }
-    for other_id in wanted:
-        if other_id in have:
-            continue
-        await create(
-            session,
-            source=entity,
-            relationship_type=relationship_type,
-            target=Endpoint.of(routed_tools(session), other_kind, other_id),
-            created_by=user_id,
-        )
+    tools = routed_tools(session)
+    added = [
+        Link(entity, relationship_type, Endpoint.of(tools, other_kind, other))
+        for other in wanted
+        if other not in kept
+    ]
+    await _make(session, added, user_id)
 
 
 #: How far out a neighbourhood goes. About as much as a picture can say.
