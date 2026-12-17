@@ -16,6 +16,12 @@ the manifest read for the registration is its (``served_version_id``), never a
 newer one its listing has published. A service that cannot be read keeps what
 it said last, since a restart is not a release. One that answers for another
 plug-in, or names no release, runs nothing this deployment holds.
+
+A service may move ahead of this deployment's last read of the registry. One
+that names a release it did not name before has the registry read there and
+then, before anything is kept, so it stays live on the release it had until
+the new one is here. What it said is kept either way, so a release the
+registry does not have is looked for once.
 """
 
 from __future__ import annotations
@@ -41,6 +47,7 @@ from app.services.marketplace import catalog
 from app.services.marketplace import vendor_values as vendor_values_service
 from app.services.marketplace.plugin_keys import KeySetUnreadableError, read_key_set
 from app.services.marketplace.registration_lookup import invalidate_registrations
+from app.services.marketplace.tuf_registry import process_registry_refresh
 
 __all__ = [
     "MANIFEST_PATH",
@@ -66,6 +73,7 @@ class _Placed:
     public_id: str
     base_url: str
     listing_uid: str | None
+    running_version: str | None
 
 
 class _Unread:
@@ -139,13 +147,14 @@ async def read_running_versions() -> None:
     """
     async with db_session.SystemSessionLocal() as session:
         placed = [
-            _Placed(public_id, base_url, listing_uid)
-            for public_id, base_url, listing_uid in (
+            _Placed(*row)
+            for row in (
                 await session.exec(
                     select(
                         PluginServiceRegistration.public_id,
                         PluginServiceRegistration.base_url,
                         PluginServiceRegistration.listing_uid,
+                        PluginServiceRegistration.running_version,
                     ).where(
                         PluginServiceRegistration.kind == RegistrationKind.CONTAINER,
                         PluginServiceRegistration.base_url.is_not(None),  # type: ignore[union-attr]
@@ -156,6 +165,15 @@ async def read_running_versions() -> None:
     if not placed:
         return
     said = await asyncio.gather(*(_said(each) for each in placed))
+    if any(
+        isinstance(version, str) and version != each.running_version
+        for each, version in zip(placed, said, strict=True)
+    ):
+        try:
+            await process_registry_refresh()
+        except Exception:
+            # What the services said is kept whether or not the registry reads.
+            logger.exception("plug-in releases: the registry could not be read")
 
     moved = False
     async with db_session.SystemSessionLocal() as session:
