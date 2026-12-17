@@ -390,9 +390,13 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "create_relationship": (
         "Link two things in the same initiative, each named as `{type, id}`. "
-        "`depends_on`: the source cannot proceed until the target; `part_of`: "
-        "the source is a piece of the target; `attached` and `related_to` "
-        "belong together. 409 if the link is already there."
+        "`depends_on`: the source cannot proceed until the target; a task "
+        "waiting on a task, an event or a project can say which end waits for "
+        "which: `starts_after_finish`, `starts_after_start`, "
+        "`finishes_after_finish` or `finishes_after_start`, each changing the "
+        "one they have. `part_of`: the source is a piece of the target; "
+        "`attached` and `related_to` belong together. 409 if the link is "
+        "already there."
     ),
     # --- Tool plug-ins ------------------------------------------------------
     "read_plugin_tool": (

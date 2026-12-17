@@ -5,6 +5,7 @@ reaches across initiatives, and an answer rendered from the side that asked —
 so a caller never has to know that a symmetric edge is stored in node-id order.
 """
 
+import json
 from datetime import UTC, datetime
 
 from httpx2 import AsyncClient
@@ -135,6 +136,79 @@ async def test_a_link_is_made_read_from_either_side_taken_back_and_replaced(
     )
     assert set_other.status_code == 200, set_other.text
     assert [e["other"]["id"] for e in set_other.json()["items"]] == [second.id]
+
+
+async def test_a_task_waits_on_another_thing_in_one_way_at_a_time(
+    client: AsyncClient, acting_user, session
+):
+    """A link that names its ends changes the one the two have, ``depends_on``
+    included, and nothing takes its place by saying less. Asking for
+    ``depends_on`` finds every kind of it, and for one kind just that."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    ship, draft = [await create_task(session, a.project) for _ in range(2)]
+    task, other, file, project = [
+        {"type": kind, "id": row.id}
+        for kind, row in (
+            ("task", ship),
+            ("task", draft),
+            ("file", await create_file(session, a.initiative, a.user)),
+            ("project", a.project),
+        )
+    ]
+
+    async def post(rtype: str, target: dict = other, source: dict = task):
+        return await client.post(
+            _url(a),
+            headers=a.headers,
+            json={"source": source, "relationship_type": rtype, "target": target},
+        )
+
+    async def listed(rtype: str | None = None) -> list[str]:
+        response = await client.get(
+            _url(a),
+            headers=a.headers,
+            params={"entity": f"task:{task['id']}"}
+            | ({"relationship_type": rtype} if rtype else {}),
+        )
+        assert response.status_code == 200, response.text
+        return [edge["relationship_type"] for edge in response.json()["items"]]
+
+    made = await post("depends_on")
+    assert made.status_code == 201, made.text
+    for rtype in ("starts_after_start", "finishes_after_finish"):
+        changed = await post(rtype)
+        assert changed.status_code == 201, changed.text
+        assert changed.json()["id"] == made.json()["id"]
+        assert await listed() == [rtype]
+        for again in (rtype, "depends_on"):
+            response = await post(again)
+            assert response.status_code == 409, response.text
+            assert response.json()["code"] == RelationshipMessages.EXISTS
+    # The other way round is a link of its own.
+    assert (await post("starts_after_finish", task, other)).status_code == 201
+    assert len(await listed()) == 2
+
+    assert len(await listed("depends_on")) == 2
+    assert await listed("finishes_after_finish") == ["finishes_after_finish"]
+    assert await listed("starts_after_start") == []
+    for rtype, found in (("depends_on", 2), ("finishes_after_finish", 1)):
+        linked = {"linked": {"kind": "task", "type": rtype, "direction": "outbound"}}
+        response = await client.get(
+            a.g("/tasks"),
+            headers=a.headers,
+            params={"conditions": json.dumps([linked])},
+        )
+        assert response.status_code == 200, response.text
+        assert len(response.json()["items"]) == found, rtype
+
+    # Only a task has ends to wait by, and only for something that starts.
+    for source, target in ((task, file), (project, other)):
+        response = await post("starts_after_finish", target, source)
+        assert response.status_code == 400, response.text
+        assert response.json()["code"] == RelationshipMessages.NO_ENDS
+    assert (await post("depends_on", file)).is_success
 
 
 async def test_a_link_the_surface_does_not_make_is_refused(
@@ -765,7 +839,9 @@ async def test_a_projects_task_edges_are_read_at_once(
     client: AsyncClient, acting_user, session
 ):
     """The edges from or to the project's tasks, with the other projects'
-    tasks they reach; none to a task the reader cannot open."""
+    tasks they reach; none to a task the reader cannot open. Two tasks of
+    other projects that are part of this one bring the link between them,
+    and neither what else they are linked to."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -781,9 +857,14 @@ async def test_a_projects_task_edges_are_read_at_once(
         session, await create_project(session, closed, a.user, name="Unseen")
     )
     doc = await create_file(session, a.initiative, a.user)
+    here = ("project", a.project.id)
+    joined = [await create_task(session, other_project) for _ in range(2)]
     await _seed(
         session,
         a.guild.id,
+        *((("task", task.id), "part_of", here) for task in joined),
+        (("task", joined[0].id), "finishes_after_start", ("task", joined[1].id)),
+        (("task", joined[0].id), "depends_on", ("task", elsewhere.id)),
         (("task", first.id), "depends_on", ("task", second.id)),
         (("task", part.id), "part_of", ("task", first.id)),
         (("task", first.id), "depends_on", ("task", elsewhere.id)),
@@ -812,6 +893,7 @@ async def test_a_projects_task_edges_are_read_at_once(
             (first.id, "depends_on", second.id),
             (part.id, "part_of", first.id),
             (first.id, "depends_on", elsewhere.id),
+            (joined[0].id, "finishes_after_start", joined[1].id),
         ]
     )
     assert all(isinstance(edge["id"], int) for edge in body["edges"])

@@ -694,6 +694,7 @@
   "RELATIONSHIP_ENDPOINT_NOT_FOUND": "Uno de estos ya no existe o no se ha compartido contigo",
   "RELATIONSHIP_CROSS_INITIATIVE": "Ambos deben pertenecer a la misma iniciativa",
   "RELATIONSHIP_SELF": "Algo no puede vincularse consigo mismo",
+  "RELATIONSHIP_NO_ENDS": "Solo una tarea puede esperar así, y solo a una tarea, un evento o un proyecto",
   "RELATIONSHIP_EXISTS": "Ya están vinculados",
   "RELATIONSHIP_NOT_FOUND": "Ese vínculo ya no existe",
   "RELATIONSHIP_REMOVE_DENIED": "Solo puedes quitar vínculos que hayas creado, o vínculos en algo que puedas editar",

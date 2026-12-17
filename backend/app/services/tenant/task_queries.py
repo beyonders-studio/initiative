@@ -17,7 +17,18 @@ from operator import attrgetter
 from typing import Any, Final, Protocol
 
 from fastapi import HTTPException, status
-from sqlalchemy import Float, Select, String, and_, cast, exists, func, or_
+from sqlalchemy import (
+    Float,
+    Integer,
+    Select,
+    String,
+    and_,
+    case,
+    cast,
+    func,
+    literal,
+    or_,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -26,11 +37,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.messages import CalendarEventMessages, QueryMessages
-from app.core.relationships import RelationshipType
+from app.core.relationships import WAITS_FOR_START, RelationshipType, found_by
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.core.user_input_validators import resolve_zone
-from app.db.blocking import blocking_kinds
+from app.db.blocking import still_open
 from app.db.guild_standing import ActorContext
 from app.db.query import (
     apply_filters,
@@ -235,84 +246,110 @@ def _comment_count_expression():
 
 
 def _dependencies() -> tuple:
-    """A task's live outbound ``depends_on`` edges: "outbound" because the
-    source of a dependency is the end that waits."""
+    """A task's live outbound dependencies: "outbound" because the source of
+    one is the end that waits."""
     edge = EntityRelationship
     return (
         edge.source_type == SearchEntityType.task.value,
-        edge.relationship_type == RelationshipType.depends_on.value,
+        edge.relationship_type.in_(found_by(RelationshipType.depends_on)),
         edge.removed_at.is_(None),
     )
 
 
-def _blocker_kinds_expression():
-    """The kinds of thing this task waits on, or NULL where it waits on
-    nothing: what :func:`_open_blocker_counts` reads to know which kinds to
-    ask about.
+#: What marks a thing waited on to start, rather than to finish, in what
+#: :func:`_blocker` reads.
+_TO_START = ">"
+
+
+def _blocker():
+    """What an edge waits on, as ``kind:id``, marked where it waits for it to
+    start."""
+    edge = EntityRelationship
+    to_start = edge.relationship_type.in_([t.value for t in WAITS_FOR_START])
+    marked = case((to_start, _TO_START), else_="")
+    return func.concat(marked, edge.target_type, ":", edge.target_id)
+
+
+def _blockers_expression():
+    """The things this task waits on (:func:`_blocker`), or NULL where it
+    waits on nothing: what :func:`_open_blocker_counts` counts.
 
     Correlated on ``Task`` like :func:`_comment_count_expression`, so it rides
     along with the row instead of costing a query of its own.
     """
     edge = EntityRelationship
-    # As a tuple: the cross-guild hydrate dedupes its rows, and a list does
-    # not hash.
-    kinds = func.array_agg(
-        edge.target_type.distinct(), type_=ARRAY(String, as_tuple=True)
-    )
     return (
-        select(kinds)
+        # As a tuple: the cross-guild hydrate dedupes its rows, and a list does
+        # not hash.
+        select(func.array_agg(_blocker(), type_=ARRAY(String, as_tuple=True)))
         .where(*_dependencies(), edge.source_id == Task.id)
         .correlate(Task)
         .scalar_subquery()
-        .label("blocker_kinds")
+        .label("blockers")
     )
 
 
 async def _open_blocker_counts(
-    session: AsyncSession, kinds: Mapping[int, Collection[str] | None]
+    session: AsyncSession, blockers: Mapping[int, Collection[str] | None]
 ) -> dict[int, int]:
     """How many things are still holding each task up, for tasks mapped to the
-    kinds they wait on (:func:`_blocker_kinds_expression`): their dependencies
-    whose far end is still outstanding.
+    things they wait on (:func:`_blockers_expression`).
 
     What counts as outstanding is per kind and comes from
-    :func:`app.db.blocking.blocking_kinds`, in the routed community: a task
-    not yet done, an event not yet passed, a counter short of its target, a
-    tool plug-in's item while its declared ``open_while`` holds. A kind with
-    no rule is not counted at all, which is the honest reading — nothing says
-    when a file stops blocking. One ``EXISTS`` arm per such kind, so a kind
-    gains a count the day it gains a rule.
+    :func:`app.db.blocking.still_open`, in the routed community: a task not
+    yet done, or not yet started for a link that waits for that, an event not
+    yet passed, a counter short of its target, a tool plug-in's item while its
+    declared ``open_while`` holds. A kind with no rule is not counted at all,
+    which is the honest reading — nothing says when a file stops blocking.
 
-    Only the kinds these tasks wait on get an arm, and tasks that wait on
-    nothing cost no query: each arm reads its kind's table under that table's
-    policies, so planning every kind for every list cost far more than
-    counting the few tasks that wait on something. RLS does the rest: the
-    relationships policy clears both endpoints, so a blocker this reader
-    cannot open is not counted at them.
+    The edges are not read again. The policy on them asks after both ends of
+    each one, which cost more than everything else a list does, and the ids
+    were read through it. Each blocker is asked about under its own table's
+    policies.
+
+    Only the kinds these tasks wait on get an ``EXISTS`` arm, the start of one
+    only where a task waits for it, and tasks that wait on nothing cost no
+    query: each arm reads its kind's table under that table's policies, so
+    planning every kind for every list cost far more than counting the few
+    tasks that wait on something.
     """
-    waiting = {task_id: waits for task_id, waits in kinds.items() if waits}
-    present = {kind for waits in waiting.values() for kind in waits}
-    edge = EntityRelationship
+    waits = [
+        (task_id, *blocker.rsplit(":", 1))
+        for task_id, waited_on in blockers.items()
+        for blocker in waited_on or ()
+    ]
+    tools = routed_tools(session)
+    edge = (
+        func.unnest(
+            literal([task_id for task_id, _, _ in waits], ARRAY(Integer)),
+            literal([kind for _, kind, _ in waits], ARRAY(String)),
+            literal([int(target_id) for _, _, target_id in waits], ARRAY(Integer)),
+        )
+        .table_valued("source_id", "kind", "target_id")
+        .render_derived()
+    )
+    near = (literal(SearchEntityType.task.value), edge.c.source_id)
     arms = [
-        and_(
-            edge.target_type == kind,
-            exists(
-                select(1)
-                .select_from(table)
-                .where(table.c["id"] == edge.target_id, open_when)
-            ),
+        and_(edge.c.kind == marked, blocks)
+        # Sorted, so the same kinds are one statement, planned once.
+        for marked in sorted({kind for _, kind, _ in waits})
+        if (
+            blocks := still_open(
+                tools,
+                marked.removeprefix(_TO_START),
+                edge.c.target_id,
+                near,
+                start=marked.startswith(_TO_START),
+            )
         )
-        for kind, table, open_when in blocking_kinds(
-            routed_tools(session), near=(edge.source_type, edge.source_id)
-        )
-        if kind in present
+        is not None
     ]
     if not arms:
         return {}
     statement = (
-        select(edge.source_id, func.count())
-        .where(*_dependencies(), ids_in(edge.source_id, waiting), or_(*arms))
-        .group_by(edge.source_id)
+        select(edge.c.source_id, func.count())
+        .where(or_(*arms))
+        .group_by(edge.c.source_id)
     )
     return dict((await session.exec(statement)).all())
 
@@ -322,16 +359,16 @@ async def _annotate_tasks(
     tasks: list[Task],
     *,
     comment_counts: dict[int, int] | None = None,
-    blocker_kinds: Mapping[int, Collection[str] | None] | None = None,
+    blockers: Mapping[int, Collection[str] | None] | None = None,
 ) -> None:
     """Annotate tasks with comment counts, blockers, checklist progress, and
     their parent and parts (:func:`task_hierarchy.annotate`).
 
     Checklist progress is read from the column the row already carries, so only
-    the comment count and the kinds each task waits on need a query — and
+    the comment count and the things each task waits on need a query — and
     passing either in skips even that, for a caller that selected them
     alongside the rows (:func:`_comment_count_expression`,
-    :func:`_blocker_kinds_expression`). Blockers are then counted only for
+    :func:`_blockers_expression`). Blockers are then counted only for
     tasks that wait on something.
     """
     task_ids = [task.id for task in tasks if task.id is not None]
@@ -347,15 +384,15 @@ async def _annotate_tasks(
         )
         comment_counts = dict((await session.exec(stmt)).all())
 
-    if blocker_kinds is None:
+    if blockers is None:
         edge = EntityRelationship
         stmt = (
-            select(edge.source_id, func.array_agg(edge.target_type.distinct()))
+            select(edge.source_id, func.array_agg(_blocker()))
             .where(*_dependencies(), ids_in(edge.source_id, task_ids))
             .group_by(edge.source_id)
         )
-        blocker_kinds = dict((await session.exec(stmt)).all())
-    blocker_counts = await _open_blocker_counts(session, blocker_kinds)
+        blockers = dict((await session.exec(stmt)).all())
+    blocker_counts = await _open_blocker_counts(session, blockers)
 
     await task_hierarchy.annotate(session, tasks)
     for task in tasks:
@@ -538,7 +575,7 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
     """Tasks with everything a ``TaskRead`` reads, in board order.
 
     The many-to-one links are joined onto the row, and the comment count and
-    the kinds each task waits on ride along as columns, so the whole response
+    the things each task waits on ride along as columns, so the whole response
     costs the row plus one query per collection, and one more where a task
     waits on something. Always ``populate_existing``: a caller that just wrote through
     the session reads the rows as they now are rather than as the identity map
@@ -550,7 +587,7 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
         select(
             Task,
             _comment_count_expression(),
-            _blocker_kinds_expression(),
+            _blockers_expression(),
         )
         .where(ids_in(Task.id, task_ids))
         .options(
@@ -569,7 +606,7 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
         session,
         tasks,
         comment_counts={row[0].id: row[1] for row in rows},
-        blocker_kinds={row[0].id: row[2] for row in rows},
+        blockers={row[0].id: row[2] for row in rows},
     )
     await tags_service.annotate_tags(session, tasks)
     await metadata_service.annotate_properties(session, tasks)
@@ -714,14 +751,14 @@ def _global_task_options(*, slim: bool = False):
 
 def _global_row_columns(slim: bool) -> tuple:
     """What a cross-guild list row selects beside the task: the description's
-    head and flag, then its comment count and the kinds it waits on, which a
+    head and flag, then its comment count and the things it waits on, which a
     slim row leaves out (:func:`_global_list_reads`)."""
     if slim:
         return _DESCRIPTION_COLUMNS
     return (
         *_DESCRIPTION_COLUMNS,
         _comment_count_expression(),
-        _blocker_kinds_expression(),
+        _blockers_expression(),
     )
 
 
@@ -746,7 +783,7 @@ async def _global_list_reads(
             session,
             tasks,
             comment_counts={row[0].id: row[3] for row in rows},
-            blocker_kinds={row[0].id: row[4] for row in rows},
+            blockers={row[0].id: row[4] for row in rows},
         )
         await tags_service.annotate_tags(session, tasks)
         await metadata_service.annotate_properties(session, tasks)

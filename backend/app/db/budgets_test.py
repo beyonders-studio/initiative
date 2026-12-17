@@ -484,7 +484,7 @@ async def test_a_list_reads_only_its_own_rows_edges(
         ),
         (
             "finding blockers",
-            select(task_queries._blocker_kinds_expression()).where(on_small),
+            select(task_queries._blockers_expression()).where(on_small),
         ),
     ):
         sql = str(

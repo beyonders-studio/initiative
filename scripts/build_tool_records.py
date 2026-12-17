@@ -4,7 +4,8 @@
 Each tool's record (``app.core.tools.TOOL_SPECS``) holds the facts about it
 that are not a rule every tool follows: which tools start switched on, what
 each exports to, which have rows of the whole community, and the kinds that
-live inside each; the role keys of the built-in tools; what a file of each
+live inside each; the kinds something can wait on; the role keys of the
+built-in tools; what a file of each
 type exports as; the colours a new row's colour is picked from; the named
 colors every color picker offers; the
 pattern of the word after ``#`` that names a kind in running text; the part
@@ -40,7 +41,9 @@ from app.core.cell_styles import CELL_STYLES
 from app.core.file_types import FileType, export_formats
 from app.core.palette import COLOR_PALETTE, PRESET_COLORS, PRESET_RAINBOW
 from app.core.references import TRIGGER_WORD
+from app.core.tool_set import BUILTIN_TOOLS
 from app.core.tools import KINDS, TOOL_SPECS
+from app.db.blocking import OPEN_FOR, OPEN_WHEN, UNSTARTED_WHEN
 from app.models.platform.guild import (
     MEMBER_ROLE_SURFACES,
     AdminSurface,
@@ -68,6 +71,13 @@ def build() -> dict[str, object]:
             for kind in KINDS.values()
             if kind.parent is not None
         },
+        # The built-in kinds something can wait on to finish, and to start.
+        "finishing_kinds": [
+            BUILTIN_TOOLS.table_kinds[table] for table in (*OPEN_WHEN, *OPEN_FOR)
+        ],
+        "starting_kinds": [
+            BUILTIN_TOOLS.table_kinds[table] for table in UNSTARTED_WHEN
+        ],
         # Every role key of the built-in tools: each tool's pair, and the
         # capabilities inside one. A tool plug-in's are its kind's.
         "permission_keys": [key.value for key in PermissionKey],

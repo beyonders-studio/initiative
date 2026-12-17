@@ -9,11 +9,13 @@
 
 import type {
   LinkedTaskRead,
+  RelationshipType,
   TaskEdgeRead,
   TaskListRead,
   TaskUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { ProjectTask } from "@/lib/partOfProject";
+import { type End, waitsOf } from "@/lib/relationships";
 import { addUnits, floorToUnit, type TimelineRange } from "@/ui/scene/timelineAxis";
 
 export const DAY = 86_400_000;
@@ -216,16 +218,26 @@ export const scheduledDates = (from: number, days: number) => {
   };
 };
 
-/** The tasks waiting on `taskId`, directly or through others, of `ids`:
- *  each that depends on it, and each that depends on one of those. */
+/** When an end of a task is: a start is the first moment of its day, and a
+ *  finish the last of its own. */
+const momentOf = (span: Pick<GanttSpan, "start" | "end">, end: End) =>
+  end === "start" ? span.start : span.end - 1;
+
+/** The tasks waiting on `taskId`, directly or through others, of `ids`: each
+ *  held up by an end of it that a drag moves, and each waiting on one of
+ *  those, which move whole. */
 export const waitingOn = (
   taskId: number,
+  hold: DragHold,
   edges: readonly TaskEdgeRead[],
   ids: ReadonlySet<number>
 ): number[] => {
+  const left: End | null = hold === "start" ? "finish" : hold === "end" ? "start" : null;
   const waits = new Map<number, number[]>();
   for (const edge of edges) {
-    if (edge.relationship_type !== "depends_on" || !ids.has(edge.source_id)) continue;
+    const ends = waitsOf(edge.relationship_type);
+    if (!ends || !ids.has(edge.source_id)) continue;
+    if (edge.target_id === taskId && ends.on === left) continue;
     waits.set(edge.target_id, [...(waits.get(edge.target_id) ?? []), edge.source_id]);
   }
   const found = new Set<number>();
@@ -240,29 +252,64 @@ export const waitingOn = (
   return [...found];
 };
 
-/** The chain that decides when the work ends: the task that ends last, the
- *  blocker of it that ends last, and so on back, of those drawn with dates. */
+/** The chain that decides when the work ends: the task that ends last, what it
+ *  waits on the longest, and so on back, of those drawn with dates. */
 export const criticalPath = (
-  spans: ReadonlyMap<number, Pick<GanttSpan, "end">>,
+  spans: ReadonlyMap<number, Pick<GanttSpan, "start" | "end">>,
   edges: readonly TaskEdgeRead[]
 ): Set<number> => {
-  const blockers = new Map<number, number[]>();
+  type Wait = { id: number; until: number };
+  const later = (a: Wait | undefined, b: Wait) => (a && a.until >= b.until ? a : b);
+  const longest = new Map<number, Wait>();
   for (const edge of edges) {
-    if (edge.relationship_type !== "depends_on") continue;
-    if (!spans.has(edge.source_id) || !spans.has(edge.target_id)) continue;
-    blockers.set(edge.source_id, [...(blockers.get(edge.source_id) ?? []), edge.target_id]);
+    const ends = waitsOf(edge.relationship_type);
+    const on = spans.get(edge.target_id);
+    if (!ends || !on || !spans.has(edge.source_id)) continue;
+    const wait = { id: edge.target_id, until: momentOf(on, ends.on) };
+    longest.set(edge.source_id, later(longest.get(edge.source_id), wait));
   }
-  const endOf = (id: number) => spans.get(id)?.end ?? Number.NEGATIVE_INFINITY;
-  const latest = (ids: Iterable<number>) =>
-    [...ids].reduce<number | undefined>(
-      (best, id) => (best === undefined || endOf(id) > endOf(best) ? id : best),
-      undefined
-    );
+  let at: Wait | undefined;
+  for (const [id, span] of spans) at = later(at, { id, until: momentOf(span, "finish") });
   const path = new Set<number>();
-  let at = latest(spans.keys());
-  while (at !== undefined && !path.has(at)) {
-    path.add(at);
-    at = latest(blockers.get(at) ?? []);
+  while (at && !path.has(at.id)) {
+    path.add(at.id);
+    at = longest.get(at.id);
   }
   return path;
+};
+
+/** Where an arrow turns before and after the ends it joins. */
+const ELBOW = 8;
+
+/**
+ * The arrow for a link between two drawn tasks, from the end being waited for
+ * to the end that waits, and whether their dates are the wrong way round. It
+ * leaves a bar, and comes to one, from outside it. `y` is the middle of each
+ * one's row. Null for a link that is no dependency.
+ */
+export const arrowFor = (
+  type: RelationshipType,
+  waits: { span: Pick<GanttSpan, "start" | "end">; y: number },
+  blocks: { span: Pick<GanttSpan, "start" | "end">; y: number },
+  x: (at: number) => number
+): { path: string; late: boolean } | null => {
+  const ends = waitsOf(type);
+  if (!ends) return null;
+  const side = (end: End) => (end === "start" ? -1 : 1);
+  const from = x(ends.on === "start" ? blocks.span.start : blocks.span.end);
+  const to = x(ends.waiting === "start" ? waits.span.start : waits.span.end);
+  let leaves = from + side(ends.on) * ELBOW;
+  let comes = to + side(ends.waiting) * ELBOW;
+  // One turn is enough where a line clear of both bars reaches each from
+  // outside; otherwise it crosses between the two rows.
+  if (ends.on === ends.waiting) {
+    leaves = comes = ends.on === "start" ? Math.min(leaves, comes) : Math.max(leaves, comes);
+  } else if ((comes - leaves) * side(ends.on) >= 0) {
+    comes = leaves;
+  }
+  const across = leaves === comes ? "" : ` V${(blocks.y + waits.y) / 2} H${comes}`;
+  return {
+    path: `M${from},${blocks.y} H${leaves}${across} V${waits.y} H${to}`,
+    late: momentOf(waits.span, ends.waiting) < momentOf(blocks.span, ends.on),
+  };
 };

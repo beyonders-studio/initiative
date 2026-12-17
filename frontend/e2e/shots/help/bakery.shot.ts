@@ -50,7 +50,7 @@ test("add link", async ({ page }) => {
   await page.keyboard.type("Order more");
   await page.getByRole("option", { name: /Order more delivery crates/ }).click();
   await dialog.getByRole("combobox").last().click();
-  await page.getByRole("option", { name: "is blocked by" }).click();
+  await page.getByRole("option", { name: "starts after" }).click();
   await shootHelp(page, "projects/add-link", dialog);
 });
 

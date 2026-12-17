@@ -196,6 +196,8 @@ class PluginToolItemRead(SanitizedBaseModel):
     """The kind its rows sit under: the tool's, or another item's."""
     fields: list[PluginToolFieldRead]
     """The fields its rows have."""
+    finishes: bool = False
+    """Whether its rows finish, so that something can wait on one."""
 
 
 class PluginToolActionRead(SanitizedBaseModel):

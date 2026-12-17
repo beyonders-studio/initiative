@@ -27,7 +27,7 @@ behalf answers to them too:
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import union
+from sqlalchemy import and_, or_
 from sqlmodel import select
 
 from app.api.actor_route import ActorRoute
@@ -45,6 +45,7 @@ from app.core.plugin_scopes import tool_resource
 from app.core.relationships import (
     ENDPOINT_CODES,
     PERSON,
+    WAITS_FOR_START,
     Provenance,
     RelationshipType,
     node_id,
@@ -54,6 +55,7 @@ from app.core.tool_set import ToolSet
 from app.core.tools import KINDS
 from app.db import reference_targets
 from app.db.guild_standing import InstallContext
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.db.tool_rows import locate
 from app.models.platform.user import User
@@ -151,13 +153,11 @@ def _parse_ref(tools: ToolSet, value: str) -> Endpoint:
     return Endpoint.of(tools, _end_kind(tools, kind), entity_id)
 
 
-def _related_end(
-    kind: str, entity_id: int, found: reference_targets.Resolved
-) -> RelatedEnd:
+def _related_end(found: reference_targets.Resolved) -> RelatedEnd:
     """A far end as the wire carries it."""
     return RelatedEnd(
-        type=kind,
-        id=entity_id,
+        type=found.entity_type,
+        id=found.id,
         title=found.title,
         initiative_id=found.initiative_id,
         updated_at=found.updated_at,
@@ -181,7 +181,7 @@ def _render(
     row: EntityRelationship,
     *,
     anchor: Endpoint,
-    titles: dict[tuple[str, int], reference_targets.Resolved],
+    titles: dict[int | None, reference_targets.Resolved],
 ) -> RelationshipRead | None:
     """One edge from the asking entity's side, or None if its far end is gone.
 
@@ -189,17 +189,14 @@ def _render(
     only the trash holds is nothing to offer, and the caller's next click would
     404 on it.
     """
-    outbound = row.source_node == anchor.node
-    other_type = row.target_type if outbound else row.source_type
-    other_id = row.target_id if outbound else row.source_id
-    found = titles.get((other_type, other_id))
+    found = titles.get(row.id)
     if found is None:
         return None
     return RelationshipRead(
         id=row.id,
         relationship_type=RelationshipType(row.relationship_type),
-        direction="outbound" if outbound else "inbound",
-        other=_related_end(other_type, other_id, found),
+        direction="outbound" if row.source_node == anchor.node else "inbound",
+        other=_related_end(found),
         provenance=row.provenance,
         confidence=row.confidence,
         created_by=row.created_by,
@@ -213,26 +210,33 @@ async def _titles_for(
     rows: list[EntityRelationship],
     anchor: Endpoint,
     user_id: int | None,
-) -> dict[tuple[str, int], reference_targets.Resolved]:
-    """Resolve every far end named by a page of edges — one query per kind.
+) -> dict[int | None, reference_targets.Resolved]:
+    """The far end of each of a page of edges, by the edge's id — one query
+    per kind, and one more for those of a kind this waits for to start.
 
     A far end that resolves to nothing is one in the trash, and
     :func:`_render` leaves the edge out.
     """
-    wanted: dict[str, list[int]] = {}
+    wanted: dict[tuple[str, bool], dict[int | None, int]] = {}
     for row in rows:
-        outbound = row.source_node == anchor.node
-        kind = row.target_type if outbound else row.source_type
-        entity_id = row.target_id if outbound else row.source_id
-        wanted.setdefault(kind, []).append(entity_id)
+        if row.source_node == anchor.node:
+            kind, entity_id = row.target_type, row.target_id
+            start = row.relationship_type in WAITS_FOR_START
+        else:
+            kind, entity_id, start = row.source_type, row.source_id, False
+        wanted.setdefault((kind, start), {})[row.id] = entity_id
 
-    found: dict[tuple[str, int], reference_targets.Resolved] = {}
-    for kind, ids in wanted.items():
+    found: dict[int | None, reference_targets.Resolved] = {}
+    for (kind, start), ends in wanted.items():
         resolved = await reference_targets.resolve_many(
-            session, kind, ids, user_id=user_id, near=(anchor.kind, anchor.id)
+            session,
+            kind,
+            list(ends.values()),
+            user_id=user_id,
+            near=(anchor.kind, anchor.id),
+            start=start,
         )
-        for entity_id, row in resolved.items():
-            found[(kind, entity_id)] = row
+        found |= {row: resolved[end] for row, end in ends.items() if end in resolved}
     return found
 
 
@@ -282,42 +286,59 @@ async def list_task_edges(
     project_id: int = Query(description="The project whose tasks' edges to list"),
 ) -> TaskEdgesRead:
     """Every live edge from or to a task of a project, to another task the
-    reader can open, and those of the tasks it reaches that are another
-    project's: what a Gantt draws its arrows, nesting and outside rows from."""
+    reader can open, those between two tasks of other projects that are part of
+    this one, and the tasks it reaches that are another project's: what a Gantt
+    draws its arrows, nesting and outside rows from."""
+    edge = EntityRelationship
+    live = (
+        edge.source_type == SearchEntityType.task.value,
+        edge.removed_at.is_(None),  # type: ignore[union-attr]
+    )
     task_ids = set(
         (await session.exec(select(Task.id).where(Task.project_id == project_id))).all()
     )
-    nodes = [node_id(SearchEntityType.task, task_id) for task_id in task_ids]
-    if not nodes:
-        return TaskEdgesRead(edges=[], others=[])
-
-    def arm(anchor):
-        return select(
-            EntityRelationship.id,
-            EntityRelationship.source_id,
-            EntityRelationship.target_id,
-            EntityRelationship.relationship_type,
-        ).where(
-            anchor.in_(nodes),
-            EntityRelationship.source_type == SearchEntityType.task.value,
-            EntityRelationship.target_type == SearchEntityType.task.value,
-            EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
-        )
-
-    # Oldest first: a task part of several is nested under the first, as
-    # ``task_hierarchy`` reads its parent.
-    rows = sorted(
-        (
-            await session.exec(
-                union(
-                    arm(EntityRelationship.source_node),
-                    arm(EntityRelationship.target_node),
-                )
+    part_ids = (
+        await session.exec(
+            select(edge.source_id).where(
+                *live,
+                edge.relationship_type == RelationshipType.part_of.value,
+                edge.target_node == node_id(SearchEntityType.project, project_id),
             )
-        ).all(),
-        key=lambda row: row[0],
+        )
+    ).all()
+    nodes, part_nodes = (
+        [node_id(SearchEntityType.task, task_id) for task_id in ids]
+        for ids in (task_ids, part_ids)
     )
-    outside = {end for _, *ends, _ in rows for end in ends if end not in task_ids}
+
+    # Either end in one pass: the policy asks after both ends of every edge
+    # read, so one read from each end costs twice. Oldest first: a task part of
+    # several is nested under the first, as ``task_hierarchy`` reads its parent.
+    rows = (
+        await session.exec(
+            select(edge.id, edge.source_id, edge.target_id, edge.relationship_type)
+            .where(
+                *live,
+                edge.target_type == SearchEntityType.task.value,
+                or_(
+                    ids_in(edge.source_node, nodes),
+                    ids_in(edge.target_node, nodes),
+                    and_(
+                        ids_in(edge.source_node, part_nodes),
+                        ids_in(edge.target_node, part_nodes),
+                    ),
+                ),
+            )
+            .order_by(edge.id)
+        )
+    ).all()
+    outside = {
+        end
+        for _, *ends, _ in rows
+        if not task_ids.isdisjoint(ends)
+        for end in ends
+        if end not in task_ids
+    }
     others = (
         (
             await session.exec(
@@ -333,7 +354,7 @@ async def list_task_edges(
                 )
                 .join(Project, Project.id == Task.project_id)
                 .join(TaskStatus, TaskStatus.id == Task.task_status_id)
-                .where(Task.id.in_(outside))  # type: ignore[union-attr]
+                .where(ids_in(Task.id, outside))
             )
         ).all()
         if outside
@@ -396,9 +417,7 @@ async def get_relations_neighbourhood(
     )
     return NeighbourhoodRead(
         nodes=[
-            NeighbourhoodNode(
-                end=_related_end(end.kind, end.id, walked.ends[end]), depth=depth
-            )
+            NeighbourhoodNode(end=_related_end(walked.ends[end]), depth=depth)
             for end, depth in walked.depths.items()
         ],
         edges=[
@@ -426,7 +445,8 @@ async def create_relationship(
     current_user: ActorUserDep,
     guild_context: RelationshipsWrite,
 ) -> RelationshipRead:
-    """Record one edge. 409 if it is already there."""
+    """Record one edge. 409 if it is already there. One thing waits on
+    another in one way, so a kind of ``depends_on`` changes the one they have."""
     tools = routed_tools(session)
     anchor = _end(tools, body.source)
     other = _end(tools, body.target)

@@ -33,7 +33,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.relationships import RelationshipType, node_of
+from app.core.relationships import DEPENDENCIES, RelationshipType, node_of
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.core.user_display import display_name, handle_of
@@ -367,7 +367,7 @@ async def build_project_export(
 #: from bodies on save rather than asserted, so neither is something a restore
 #: should re-assert from here.
 EXPORTED_LINK_TYPES: tuple[RelationshipType, ...] = (
-    RelationshipType.depends_on,
+    *DEPENDENCIES,
     RelationshipType.part_of,
     RelationshipType.related_to,
     RelationshipType.attached,
