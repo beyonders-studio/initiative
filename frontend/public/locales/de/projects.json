@@ -266,6 +266,7 @@
     "noDoneTasksToArchive": "Keine erledigten Aufgaben zum Archivieren",
     "fromProject": "Aus {{project}}",
     "noMatchingStatus": "{{project}} hat keinen Status, der zu {{name}} passt",
+    "noMatchingType": "{{project}} hat keinen Aufgabentyp namens {{name}}",
     "taskCreated": "Aufgabe erstellt",
     "createError": "Aufgabe konnte nicht erstellt werden. Bitte versuche es erneut, sobald die Status geladen sind.",
     "bulkUpdated": "{{count}} Aufgabe aktualisiert",

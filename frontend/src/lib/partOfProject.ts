@@ -12,6 +12,7 @@ import type {
   GroupsResponse,
   TaskListRead,
   TaskStatusRead,
+  TaskTypeRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { landingStatus } from "@/hooks/useColumnLimits";
 import { NO_GROUP } from "@/ui/layouts/grouping";
@@ -26,6 +27,7 @@ type OwnProject = {
   statuses: readonly TaskStatusRead[];
   /** The status the task has there. */
   status: TaskStatusRead;
+  types: readonly TaskTypeRead[];
 };
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -67,6 +69,21 @@ export const statusFrom = (
   return found?.id === status.id ? undefined : found;
 };
 
+/** The type putting the task among the tasks of type `typeId` gives it: its
+ *  own project's of that name, none where it has none. `types` are this
+ *  project's. */
+export const typeFrom = (
+  task: ProjectTask,
+  typeId: number,
+  tasks: readonly ProjectTask[],
+  types: readonly TaskTypeRead[]
+): number | undefined => {
+  const held = tasks.find((each) => each.task_type_id === typeId);
+  if (!held || held.project_id === task.project_id) return typeId;
+  return (task.ownProject?.types ?? types).find((each) => sameName(each.name, held.task_type.name))
+    ?.id;
+};
+
 /** Whether the reader may change the task, where `here` says whether they may
  *  change this project's own. */
 export const mayEdit = (task: ProjectTask, here: boolean) => task.ownProject?.canEdit ?? here;
@@ -93,7 +110,7 @@ export const groupsWithOthers = (
       : (others.rows[task.id] ?? []).flatMap((key) => theirs.get(key) ?? []);
     rows[task.id] = held.map((group) => {
       const same = byType
-        ? own.groups.find((each) => sameName(each.label ?? "", group.label ?? ""))
+        ? [...groups.values()].find((each) => sameName(each.label ?? "", group.label ?? ""))
         : groups.get(group.key);
       if (!same) groups.set(group.key, group);
       return (same ?? group).key;

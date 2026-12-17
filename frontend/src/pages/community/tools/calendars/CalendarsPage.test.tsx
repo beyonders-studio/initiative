@@ -528,6 +528,7 @@ describe("CalendarsView on the calendar plug-in's own surface", () => {
   const midsummer = {
     id: 1,
     calendar_id: 42,
+    part_of_calendar_ids: [],
     community_id: 1,
     title: "Midsummer",
     description: null,

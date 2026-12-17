@@ -351,11 +351,12 @@ export const ProjectTasksSection = ({
   const stillMatchesFilters = useCallback(
     (task: Pick<TaskListRead, "task_status_id" | "task_status" | "due_date">) => {
       const { status_ids, status_categories, due } = appliedSpec;
-      if (status_ids.length > 0 && !status_ids.includes(task.task_status_id)) return false;
-      if (status_categories.length > 0 && !status_categories.includes(task.task_status.category)) {
-        return false;
-      }
-      return matchesDueWindow(task.due_date, due);
+      // Either answers "which statuses?", as the request asks it.
+      const ofStatus =
+        (status_ids.length === 0 && status_categories.length === 0) ||
+        status_ids.includes(task.task_status_id) ||
+        status_categories.includes(task.task_status.category);
+      return ofStatus && matchesDueWindow(task.due_date, due);
     },
     [appliedSpec]
   );

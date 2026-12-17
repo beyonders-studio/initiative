@@ -266,6 +266,7 @@
     "noDoneTasksToArchive": "No hay tareas terminadas para archivar",
     "fromProject": "De {{project}}",
     "noMatchingStatus": "{{project}} no tiene ningún estado que coincida con {{name}}",
+    "noMatchingType": "{{project}} no tiene ningún tipo de tarea llamado {{name}}",
     "taskCreated": "Tarea creada",
     "createError": "No se pudo crear la tarea. Por favor intenta de nuevo cuando los estados se carguen.",
     "bulkUpdated": "{{count}} tarea actualizada",

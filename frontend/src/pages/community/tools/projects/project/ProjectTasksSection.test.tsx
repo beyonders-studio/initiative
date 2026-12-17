@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildDefaultTaskStatuses,
   buildInitiative,
+  buildProject,
   buildTag,
   buildTagSummary,
   buildTask,
@@ -621,6 +622,40 @@ describe("ProjectTasksSection ticking tasks off", () => {
     replies = [];
     vi.mocked(fireTaskCompletionFeedback).mockClear();
     sizeTheTable();
+  });
+
+  it("keeps another project's task in a picked status or a picked category", async () => {
+    const theirs = buildDefaultTaskStatuses(2);
+    rememberView({
+      layout: "table",
+      filters: { table: { status_ids: [todo.id], status_categories: ["done"] } },
+    });
+    server.use(
+      communityHttp.get("/projects/2", () =>
+        HttpResponse.json(buildProject({ id: 2, task_statuses: theirs }))
+      ),
+      communityHttp.get("/tasks", ({ request }) =>
+        HttpResponse.json(
+          buildTaskListResponse(
+            asksForPartOf(request)
+              ? theirs.map((status) =>
+                  buildTask({
+                    project_id: 2,
+                    title: `Theirs, ${status.name}`,
+                    task_status_id: status.id,
+                    task_status: status,
+                  })
+                )
+              : []
+          )
+        )
+      )
+    );
+    section({ taskStatuses: statuses });
+
+    expect(await screen.findByText("Theirs, To Do")).toBeInTheDocument();
+    expect(screen.getByText("Theirs, Done")).toBeInTheDocument();
+    expect(screen.queryByText("Theirs, In Progress")).toBeNull();
   });
 
   it("ticks the box and celebrates before the server answers, without a toast", async () => {

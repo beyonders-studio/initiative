@@ -44,6 +44,7 @@ export const useTasksPartOfProject = (
           canEdit: project?.can.edit ?? false,
           statuses: project?.task_statuses ?? [],
           status: task.task_status,
+          types: project?.task_types ?? [],
         };
         return atStatus({ ...task, ownProject }, task.task_status, columns);
       }),

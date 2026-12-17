@@ -723,10 +723,16 @@ const ProjectTasksTableViewComponent = ({
       const to = over?.data.current?.group;
       if (!grouped?.move || !task || typeof from !== "string" || typeof to !== "string") return;
       if (from === to) return;
-      const move = grouped.move(from, to);
+      const move = typeChange.moveOf(task, grouped.move(from, to), tasks);
+      if (!move) return;
       if ("status" in move) {
         onStatusChange(task.id, move.status);
-      } else if ("patch" in move && typeof move.patch.task_type_id === "number") {
+      } else if (
+        "patch" in move &&
+        typeof move.patch.task_type_id === "number" &&
+        // What another project's page requires, that project holds it to.
+        !task.ownProject
+      ) {
         void typeChange.change(task.id, move.patch.task_type_id, (changes) =>
           moveTaskNow({ taskId: task.id, move: { patch: { ...move.patch, ...changes } } })
         );
@@ -734,7 +740,7 @@ const ProjectTasksTableViewComponent = ({
         moveTask({ taskId: task.id, move });
       }
     },
-    [grouped, tasksById, onStatusChange, moveTask, moveTaskNow, typeChange]
+    [grouped, tasks, tasksById, onStatusChange, moveTask, moveTaskNow, typeChange]
   );
 
   return (

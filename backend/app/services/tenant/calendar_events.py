@@ -281,6 +281,27 @@ async def _annotate_part_of_calendars(
         object.__setattr__(event, "part_of_calendar_ids", sorted(ids))
 
 
+async def _in_calendars(
+    session: AsyncSession, calendar_ids: Sequence[int]
+) -> ColumnElement[bool]:
+    """Events of ``calendar_ids``, and those that are part of one. An occurrence
+    changed on its own is in the calendars its series is part of."""
+    linked = await relationships_service.related_for_many(
+        session,
+        Tool.calendar.value,
+        calendar_ids,
+        relationship_type=RelationshipType.part_of,
+        other_kind=SearchEntityType.calendar_event.value,
+        direction="inbound",
+    )
+    events = {event.id for ends in linked.values() for event in ends}
+    return or_(
+        CalendarEvent.calendar_id.in_(calendar_ids),
+        CalendarEvent.id.in_(events),
+        CalendarEvent.series_id.in_(events),
+    )
+
+
 async def guild_calendar_event_conditions(
     session: AsyncSession,
     current_user: User | None,
@@ -323,11 +344,15 @@ async def guild_calendar_event_conditions(
     ]
 
     if calendar_ids:
-        clauses.append(CalendarEvent.calendar_id.in_(tuple(set(calendar_ids))))
+        clauses.append(await _in_calendars(session, calendar_ids))
     if exclude_calendar_ids:
-        clauses.append(
-            CalendarEvent.calendar_id.not_in(tuple(set(exclude_calendar_ids)))
+        # An event leaves with the last calendar it is in, as on the page.
+        kept = await session.exec(
+            select(Calendar.id).where(
+                calendars, Calendar.id.not_in(exclude_calendar_ids)
+            )
         )
+        clauses.append(await _in_calendars(session, kept.all()))
 
     window = series_in_window if whole_series else starts_in_window
     clauses += window(start_after, start_before, tz)

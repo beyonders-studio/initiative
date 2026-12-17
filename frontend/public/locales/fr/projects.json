@@ -266,6 +266,7 @@
     "noDoneTasksToArchive": "Aucune tâche terminée à archiver",
     "fromProject": "De {{project}}",
     "noMatchingStatus": "{{project}} n’a aucun statut correspondant à {{name}}",
+    "noMatchingType": "{{project}} n’a aucun type de tâche nommé {{name}}",
     "taskCreated": "Tâche créée",
     "createError": "Impossible de créer la tâche. Réessayez une fois les statuts chargés.",
     "bulkUpdated": "{{count}} tâche mise à jour",

@@ -295,7 +295,7 @@ export const ProjectTasksKanbanView = ({
       from !== to;
     const move =
       intoBand && typeof from === "string" && typeof to === "string"
-        ? active?.grouping.move?.(from, to)
+        ? typeChange.moveOf(task, active?.grouping.move?.(from, to), tasks)
         : undefined;
     // Into its own column's empty cell, only the band changes.
     const inPlace = target?.data?.type === "column" && target.data.statusId === dragged?.statusId;
@@ -305,6 +305,8 @@ export const ProjectTasksKanbanView = ({
       "patch" in move &&
       typeof typeId === "number" &&
       typeof dragged?.taskId === "number" &&
+      // What another project's page requires, that project holds it to.
+      !task?.ownProject &&
       typeChange.requires(typeId)
     ) {
       // A type whose page requires something is checked first, and asked for

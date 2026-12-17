@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { buildProjectTaskStatus, buildTask } from "@/__tests__/factories";
-import type { TaskStatusCategory } from "@/api/generated/initiativeAPI.schemas";
+import type { TaskStatusCategory, TaskTypeRead } from "@/api/generated/initiativeAPI.schemas";
 
-import { atStatus, groupsWithOthers, statusFrom } from "./partOfProject";
+import { atStatus, groupsWithOthers, statusFrom, typeFrom } from "./partOfProject";
 
 const status = (id: number, name: string, category: TaskStatusCategory) =>
   buildProjectTaskStatus({ id, name, category, position: id });
@@ -22,7 +22,7 @@ const theirs = (statuses = [IDEAS, ACTIVE, THEIR_REVIEW]) =>
   buildTask({
     id: 50,
     task_status: statuses[0],
-    ...{ ownProject: { canEdit: true, statuses, status: statuses[0] } },
+    ...{ ownProject: { canEdit: true, statuses, status: statuses[0], types: [] } },
   });
 
 describe("a task from another project", () => {
@@ -40,6 +40,30 @@ describe("a task from another project", () => {
     expect(statusFrom(theirs(), DONE)).toBeUndefined();
     // It has that one already.
     expect(statusFrom(theirs([ACTIVE]), DOING)).toBeUndefined();
+  });
+
+  it("takes the type of its own project of the name it is put among", () => {
+    const typed = (id: number, project_id: number, type: number, name: string) =>
+      buildTask({
+        id,
+        project_id,
+        task_type_id: type,
+        task_type: { ...buildTask().task_type, id: type, name },
+      });
+    const type = (id: number, name: string) => ({ id, name }) as TaskTypeRead;
+    const here = [type(7, "Bug"), type(8, "Spike")];
+    const own = typed(1, 1, 7, "Bug");
+    const other = {
+      ...typed(2, 2, 99, "Spike"),
+      ownProject: { canEdit: true, statuses: [], status: TODO, types: [type(98, "bug ")] },
+    };
+    const tasks = [own, other];
+
+    expect(typeFrom(other, 7, tasks, here)).toBe(98);
+    expect(typeFrom(own, 99, tasks, here)).toBe(8);
+    expect(typeFrom(own, 99, tasks, [here[0]])).toBeUndefined();
+    // Among its own project's tasks, the type is the one it is.
+    expect(typeFrom(own, 7, tasks, [])).toBe(7);
   });
 
   it("is grouped with this project's tasks, in the order the groups go in", () => {

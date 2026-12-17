@@ -147,11 +147,19 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
         await create_relationship(
             session, a.guild, source=source, target=target, relationship_type=its
         )
+    # The calendar it is part of lists it, as its own does.
+    for named in ({}, {"calendar_ids": shared.id}, {"calendar_ids": calendar.id}):
+        response = await client.get(
+            a.g("/calendar-entries"), headers=a.headers, params={**window, **named}
+        )
+        [linked] = response.json()["events"]
+        assert linked["part_of_calendar_ids"] == [shared.id]
     response = await client.get(
-        a.g("/calendar-entries"), headers=a.headers, params=window
+        a.g("/calendar-entries"),
+        headers=a.headers,
+        params={**window, "calendar_ids": inside.id},
     )
-    [linked] = response.json()["events"]
-    assert linked["part_of_calendar_ids"] == [shared.id]
+    assert response.json()["events"] == []
 
     # start_after/start_before bound the task leg even when the caller sends
     # no matching date filter in `conditions`.

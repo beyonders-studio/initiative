@@ -2167,7 +2167,7 @@ async def test_calendar_export_applies_calendar_sharing(
     read_cal = await create_calendar(session, a.initiative, a.user, name="Readable")
     secret_cal = await create_calendar(session, a.initiative, a.user, name="Secret")
     await create_calendar_event(session, own_cal, b.user, title="Their session")
-    await create_calendar_event(session, read_cal, a.user, title="Read only")
+    readable = await create_calendar_event(session, read_cal, a.user, title="Read only")
     secret = await create_calendar_event(session, secret_cal, a.user, title="Hidden")
     # Strip every grant except the creator's own — b can no longer see it.
     # (is_distinct_from: role grants carry a NULL user_id, which a plain
@@ -2239,6 +2239,18 @@ async def test_calendar_export_applies_calendar_sharing(
         client, a, "events", headers=b.headers, exclude_calendar_ids=[read_cal.id]
     )
     assert "SUMMARY:Read only" not in _assert_export(left_out, "ics")
+    # Part of a calendar that stays, it stays with it.
+    await create_relationship(
+        session,
+        a.guild,
+        source=("calendar_event", readable.id),
+        target=("calendar", own_cal.id),
+        relationship_type=RelationshipType.part_of,
+    )
+    kept = await _export(
+        client, a, "events", headers=b.headers, exclude_calendar_ids=[read_cal.id]
+    )
+    assert "SUMMARY:Read only" in _assert_export(kept, "ics")
 
 
 #: July to September 2026, as the wizard and the calendar page send a range.
