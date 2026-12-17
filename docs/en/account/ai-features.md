@@ -84,7 +84,7 @@ AI features work by sending text to whichever provider your community uses: a ta
 
 This is the one place in Initiative where your work deliberately goes somewhere else, so here it is plainly:
 
-- **The Initiative project never trains on your content**, and has no way to. See [Why the rules are what they are](../security/data-and-compliance.md#why-the-rules-are-what-they-are).
+- **The Initiative project never trains on your content**, and has no way to. See [What leaves the server](../security/data-and-compliance.md#ai).
 - **What the provider does with it is between your server and that provider.** Some train on what they receive, some don't, and some let you choose. We can't promise on their behalf.
 
 That's why every AI feature waits for a button press, and why AI can be switched off entirely.

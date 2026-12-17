@@ -6,15 +6,13 @@ icon: lucide/shield-check
 
 In Initiative, the people who can see something are the people it was shared with. The database checks that on every request, so it holds without anybody having to set it up.
 
-This section explains how. Pick the page that answers your question:
-
 | If you want to know | Read |
 |---|---|
 | How communities are kept apart, and how an initiative stays private inside its community | [How your data is kept separate](how-your-data-is-kept-separate.md) |
 | What end-to-end encryption covers in direct messages, and what the server can see | [Private messages](private-messages.md) |
 | What Initiative keeps, where it lives, what leaves the server, and how to export or erase it | [Data & compliance](data-and-compliance.md) |
 | How a community can require its own single sign-on, a second factor or shorter sessions | [Your community's sign-in and security](community-security.md) |
-| How Initiative Cloud keeps and backs up your data, holds health information under HIPAA, and where its monitoring lives | [Initiative Cloud](initiative-cloud.md) |
+| How we run Initiative Cloud, how it holds health information under HIPAA, and the documents an IT team asks for | [Initiative Cloud](initiative-cloud.md) |
 | Where to report a security problem | [Reporting a problem](reporting-a-problem.md) |
 
 ## What you can rely on
@@ -34,8 +32,4 @@ This section explains how. Pick the page that answers your question:
 
 ## If you run the server
 
-How the server is set up and looked after matters too: its secret key, HTTPS, backups and updates. The [server guide](../running-a-server/index.md) covers it, starting with [Configuration](../running-a-server/configuration.md) and [Backups & updates](../running-a-server/backups-and-updates.md).
-
-## If you're on Initiative Cloud
-
-We run the server, so its setup, backups and updates are ours. [Initiative Cloud](initiative-cloud.md) says how it keeps and backs up your data, how it holds health information, and where its monitoring lives.
+How it's set up matters too: its secret key, HTTPS, backups and updates. See the [server guide](../running-a-server/index.md) and its [checklist](data-and-compliance.md#a-checklist-for-whoever-runs-the-server).

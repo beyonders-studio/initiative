@@ -4,20 +4,21 @@ icon: lucide/cloud
 
 # Initiative Cloud
 
-Initiative Cloud is the version of Initiative that the team who makes it runs for you. The rest of this section describes the software, which is the same on every server. This page covers what we do as the people running Cloud: how it keeps and backs up your data, how it holds health information, and where its monitoring lives.
+Initiative Cloud is the server we run for you. The rest of this section covers the software, which is the same on every server.
 
 ## How your data is kept
 
 | What | How |
 |---|---|
+| Where it runs | Google Cloud's Oregon region (`us-west1`), in the United States. Google receives your connection at the nearest of its locations, which may be in another country, and passes it on to Oregon encrypted. Enterprise customers can ask for a deployment of their own in another region. |
+| Connections | TLS 1.2 or later |
+| Databases | Encrypted at rest by Google Cloud. Initiative also encrypts [sensitive fields](how-your-data-is-kept-separate.md#encryption) itself. |
 | Uploaded files | Each community's files are encrypted with a key of its own, and those keys are protected by a key held in Google Cloud Key Management Service. See [Encryption](how-your-data-is-kept-separate.md#encryption). |
-| Backups | A copy of every database each night, kept for 35 days |
+| Backups | A copy of every database each night and before each release, kept for 35 days. The job that writes the copies can't change or delete one. |
 
 ## Health information and HIPAA
 
-Initiative Cloud can hold protected health information (PHI). We sign a business associate agreement (BAA) with a clinic, practice or other covered entity that keeps PHI in Initiative. Email <security@beyonders.studio> to arrange one.
-
-The hosting underneath is covered the same way. Cloud runs on Google Cloud, under [Google Cloud's HIPAA business associate agreement](https://cloud.google.com/terms/hipaa-baa), which covers the Google Cloud services that store, process and carry your data.
+We sign a business associate agreement (BAA) with a clinic, practice or other covered entity that keeps protected health information (PHI) in Initiative. Email <security@beyonders.studio> to arrange one. The hosting underneath is covered by [Google Cloud's own BAA](https://cloud.google.com/terms/hipaa-baa).
 
 ### Set up a community to hold health information
 
@@ -33,7 +34,7 @@ An AI connection your community sets up itself, and a plug-in you add to an init
 
 ## Monitoring stays inside
 
-Cloud's monitoring runs on infrastructure we operate, alongside your data. Logs, metrics and alerts are collected, stored and read there, by software we run ourselves. No outside monitoring, logging or error-tracking service receives your data.
+We run Cloud's monitoring ourselves, alongside your data. No outside monitoring, logging or error-tracking service receives it.
 
 | What | Kept for |
 |---|---|
@@ -43,4 +44,12 @@ Cloud's monitoring runs on infrastructure we operate, alongside your data. Logs,
 
 ## Who can reach your data
 
-Our staff reach a community only through a grant that expires and is recorded, as on any server running Initiative. Access for a support case is emailed to the community's superadmins when it starts. See [How your data is kept separate](how-your-data-is-kept-separate.md) and [Accountability](data-and-compliance.md#accountability).
+Our staff reach your community only through an access grant. It covers one community, gives a reason and ends within 24 hours, and a second person approves it. In an emergency, a senior person can give themselves one for up to 4 hours. Every request made under a grant is [recorded](data-and-compliance.md#accountability).
+
+## Documents for an IT review
+
+- [Data Processing Agreement](https://initiativetasks.com/legal/dpa), with our security measures and sub-processors. It's part of the Terms, so there's nothing to sign.
+- [Privacy Policy](https://initiativetasks.com/legal/privacy) and [Terms of Service](https://initiativetasks.com/legal/terms).
+- For a BAA, or a question these pages don't answer, email <security@beyonders.studio>.
+
+An outside firm tests Initiative's security every year. Google Cloud holds SOC 2 and ISO 27001 for the hosting. Initiative Cloud doesn't hold a certification of its own.

@@ -276,6 +276,10 @@ On Initiative Cloud, yes. We sign a business associate agreement (BAA) for prote
 
 On a server you run yourself, HIPAA depends on how that server is hosted and looked after, which is yours to arrange. See [Compliance](security/data-and-compliance.md#compliance).
 
+### My IT department wants to check it first
+
+Send them [Initiative Cloud](security/initiative-cloud.md) for where it runs and the documents they'll ask for, and [Security & privacy](security/index.md) for the rest.
+
 ### Can I get my data out?
 
 Yes. Each project, file and other tool exports from **Send to…** › **Export as…** on its own page, or from its **Settings** › **Advanced** › **Export**, for whoever can delete it. Projects come out as an importable file, PDF, CSV or Excel, spreadsheets as CSV, Excel or JSON, calendars as iCalendar (`.ics`), and text documents as PDF, Markdown or Word.
