@@ -106,9 +106,11 @@
   }
 }
 
-// How wide and how tall the page's text runs; known only in `context`.
-#let text_width() = page.width - page.margin.left - page.margin.right
-#let text_height() = page.height - page.margin.top - page.margin.bottom
+// How wide and how tall the page's text runs; known only in `context`. A
+// page whose four margins are equal reads them back as one length.
+#let margin_at(side) = if type(page.margin) == dictionary { page.margin.at(side) } else { page.margin }
+#let text_width() = page.width - margin_at("left") - margin_at("right")
+#let text_height() = page.height - margin_at("top") - margin_at("bottom")
 
 // The page: its paper, in twips, and the margins the document sets, else
 // `margin`; the brand band and the footer on every page; the export's

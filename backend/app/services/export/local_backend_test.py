@@ -271,7 +271,8 @@ async def test_file_template_interleaves_nested_lists():
 
 async def test_file_pdf_prints_on_the_documents_page():
     """Its paper and margins, its page breaks, and its tables and indents
-    measured against them; with none of its own, US Letter."""
+    measured against them, its margins equal on every side too; with none of
+    its own, US Letter."""
     import io
 
     from pypdf import PdfReader
@@ -294,13 +295,13 @@ async def test_file_pdf_prints_on_the_documents_page():
         "autoHyphenation": True,
     }
 
-    async def pages(**data):
+    async def pages(content=blocks, **data):
         request = RenderRequest(
             guild_id=1,
             template_id="document",
             format="pdf",
             batch=(
-                RenderItem(key="doc", data={"title": "T", "blocks": blocks, **data}),
+                RenderItem(key="doc", data={"title": "T", "blocks": content, **data}),
             ),
         )
         artifacts = await LocalRenderBackend().render(request)
@@ -328,6 +329,12 @@ async def test_file_pdf_prints_on_the_documents_page():
     assert contents < 100 and window > 842 / 2
     assert "NEXT" in second.extract_text()
     assert [round(s) for s in (await pages())[0].mediabox[2:]] == [612, 792]
+    # Equal on every side, the page gives its margins back as one length,
+    # which a resized table, like a picture, is measured against.
+    inch = dict.fromkeys(("top", "right", "bottom", "left"), 1440)
+    resized = {**table, "col_widths": [40, 40]}
+    (even,) = await pages([paragraph("PLAIN"), resized], page={**page, "pgMar": inch})
+    assert left(even)["PLAIN"] == [72]
 
 
 async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
