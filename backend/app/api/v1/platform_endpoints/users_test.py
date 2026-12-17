@@ -162,6 +162,7 @@ async def test_an_account_reads_and_changes_its_own_settings(
 
     preferences = [
         ("time_format", "system", ("12", "system", "24")),
+        ("metric_units", False, (True, False)),
         (
             "task_completion_visual_feedback",
             "none",

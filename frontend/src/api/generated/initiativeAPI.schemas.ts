@@ -14146,6 +14146,8 @@ export interface OperatorUserRead {
   week_starts_on: number;
   /** ``system`` to follow the browser, ``12`` or ``24``. */
   time_format: string;
+  /** Centimeters and A4 paper, rather than inches and US Letter. */
+  metric_units: boolean;
   recent_tabs_limit: number;
   count_toward_engagement_ranking: boolean;
   timezone: string;
@@ -18866,6 +18868,8 @@ export interface UserRead {
   week_starts_on: number;
   /** ``system`` to follow the browser, ``12`` or ``24``. */
   time_format: string;
+  /** Centimeters and A4 paper, rather than inches and US Letter. */
+  metric_units: boolean;
   recent_tabs_limit: number;
   count_toward_engagement_ranking: boolean;
   timezone: string;
@@ -18934,6 +18938,7 @@ export interface UserSelfUpdate {
   profile_decorations?: ProfileDecorationsInput | null;
   week_starts_on?: number | null;
   time_format?: string | null;
+  metric_units?: boolean | null;
   recent_tabs_limit?: number | null;
   count_toward_engagement_ranking?: boolean | null;
   timezone?: string | null;

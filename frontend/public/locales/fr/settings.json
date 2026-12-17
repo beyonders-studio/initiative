@@ -282,6 +282,10 @@
         "24": "24 heures (13:30)"
       }
     },
+    "metricUnits": {
+      "label": "Unités métriques",
+      "description": "Centimètres et papier A4 dans les documents, au lieu des pouces et du format Letter US."
+    },
     "recentTabsLimit": "Éléments récents dans la barre d'onglets",
     "recentTabsLimitDescription": "Nombre d'éléments récemment ouverts à conserver dans la barre d'onglets de l'en-tête (1–100).",
     "language": "Langue",
