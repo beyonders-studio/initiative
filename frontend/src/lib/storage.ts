@@ -62,21 +62,30 @@ const saveCredentials = async () => {
     await SecureStorage.set({ value: JSON.stringify(Object.fromEntries(credentials)) });
   } catch {
     // The sign-in lasts until the app closes.
+    return;
   }
+  if (cache.has(CREDENTIALS_SECURED_KEY)) return;
+  // The old copy goes once secure storage has taken the new one. The device
+  // runs these in order, and sent together they let no other call in between
+  // to land in the old group.
+  await Promise.all([
+    Preferences.configure({ group: CREDENTIALS_GROUP }),
+    Preferences.clear(),
+    Preferences.configure({ group: DEFAULT_GROUP }),
+    setItem(CREDENTIALS_SECURED_KEY, "true"),
+  ]);
 };
 
 /**
- * The first launch that has secure storage. It is written even when there is
- * nothing to move: the iOS Keychain outlives the app, and a reinstalled app
- * starts signed out.
+ * Until secure storage has taken the credentials, they are read from the old
+ * group. It is written even when there is nothing to move: the iOS Keychain
+ * outlives the app, and a reinstalled app starts signed out.
  */
 const moveCredentials = async () => {
   await Preferences.configure({ group: CREDENTIALS_GROUP });
   await loadPreferences();
-  await saveCredentials();
-  await Preferences.clear();
   await Preferences.configure({ group: DEFAULT_GROUP });
-  await setItem(CREDENTIALS_SECURED_KEY, "true");
+  await saveCredentials();
 };
 
 /**

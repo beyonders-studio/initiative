@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { app, safeStorage } from "./app.mjs";
@@ -37,6 +37,9 @@ export class SecureStorage {
       value: encrypted ? safeStorage.encryptString(value).toString("base64") : value,
       encrypted,
     };
-    writeFileSync(credentialsFile(), JSON.stringify(kept), { mode: 0o600 });
+    // Whole before it takes the old file's place, so a cut-off write loses nothing.
+    const next = `${credentialsFile()}.new`;
+    writeFileSync(next, JSON.stringify(kept), { mode: 0o600 });
+    renameSync(next, credentialsFile());
   }
 }

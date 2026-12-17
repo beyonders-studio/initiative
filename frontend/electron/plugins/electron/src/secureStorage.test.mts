@@ -20,6 +20,7 @@ import { SecureStorage } from "./secureStorage.mjs";
 it("encrypts the credentials where the computer can, and reads back either form", async () => {
   electron.userData = mkdtempSync(join(tmpdir(), "initiative-credentials-"));
   const file = join(electron.userData, "credentials.json");
+  const platform = vi.spyOn(process, "platform", "get").mockReturnValue("linux");
   const storage = new SecureStorage();
   expect(await storage.get()).toEqual({});
 
@@ -33,4 +34,10 @@ it("encrypts the credentials where the computer can, and reads back either form"
   await storage.set({ value: "rt-2" });
   expect(readFileSync(file, "utf8")).not.toContain("rt-2");
   expect(await storage.get()).toEqual({ value: "rt-2" });
+
+  // A Mac app without a developer signature leaves the keychain alone.
+  platform.mockReturnValue("darwin");
+  await storage.set({ value: "rt-3" });
+  expect(readFileSync(file, "utf8")).toContain("rt-3");
+  expect(await storage.get()).toEqual({ value: "rt-3" });
 });

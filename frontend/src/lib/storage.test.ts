@@ -28,17 +28,18 @@ const groups = vi.hoisted(() => {
   };
 });
 
-const secure = vi.hoisted(() => ({ value: undefined as string | undefined }));
+const secure = vi.hoisted(() => ({ value: undefined as string | undefined, fails: false }));
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true } }));
 vi.mock("@capacitor/preferences", () => ({ Preferences: groups.Preferences }));
 vi.mock("@/plugins/secureStorage", () => ({
   default: {
     get: async () => {
-      if (secure.value === "unreadable") throw new Error("unreadable");
+      if (secure.fails) throw new Error("unreadable");
       return { value: secure.value };
     },
     set: async ({ value }: { value: string }) => {
+      if (secure.fails) throw new Error("unwritable");
       secure.value = value;
     },
   },
@@ -63,6 +64,7 @@ describe("native storage", () => {
     groups.stores.clear();
     groups.stores.set("CapacitorStorage", new Map([["initiative-server-url", SERVER_URL]]));
     secure.value = undefined;
+    secure.fails = false;
   });
 
   it("moves credentials to secure storage once, and keeps them there", async () => {
@@ -89,6 +91,20 @@ describe("native storage", () => {
     });
   });
 
+  it("keeps the old copy until secure storage takes the credentials", async () => {
+    groups.stores.set("InitiativeCredentials", new Map([[refreshToken, "rt-1"]]));
+    secure.fails = true;
+
+    const first = await launch();
+    expect(first.getItem(refreshToken)).toBe("rt-1");
+    expect(preferences("InitiativeCredentials")).toEqual({ [refreshToken]: "rt-1" });
+
+    secure.fails = false;
+    await first.setItem(refreshToken, "rt-2");
+    expect(preferences("InitiativeCredentials")).toEqual({});
+    expect((await launch()).getItem(refreshToken)).toBe("rt-2");
+  });
+
   it("starts a reinstalled app signed out, whatever the device still holds", async () => {
     secure.value = JSON.stringify({ [refreshToken]: "rt-before" });
 
@@ -100,7 +116,7 @@ describe("native storage", () => {
 
   it("opens signed out when the device can't read what it kept", async () => {
     await launch();
-    secure.value = "unreadable";
+    secure.fails = true;
 
     const { getItem } = await launch();
 
