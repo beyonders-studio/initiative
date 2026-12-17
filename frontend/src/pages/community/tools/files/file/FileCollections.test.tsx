@@ -120,4 +120,45 @@ describe("FileCollections", () => {
     expect(screen.getByRole("link", { name: "Theirs" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove from Theirs" })).not.toBeInTheDocument();
   });
+
+  it("asks before deleting a value saved since the file was read", async () => {
+    const empty = buildPropertySummary({
+      property_id: 21,
+      name: "Caption",
+      collection_id: 5,
+      value: null,
+    });
+    let removed = false;
+    server.use(
+      communityHttp.get("/collections", () =>
+        HttpResponse.json({
+          items: [
+            buildCollection({
+              id: 5,
+              name: "Shop",
+              metadata: [buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 })],
+            }),
+          ],
+        })
+      ),
+      communityHttp.put("/collections/:id/files/:fileId/metadata", () =>
+        HttpResponse.json({ items: [{ ...empty, value: "Brass lamp" }] })
+      ),
+      communityHttp.delete("/collections/:id/files", () => {
+        removed = true;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const file = { id: 4, initiative_id: 1, collection_ids: [5], properties: [empty] };
+    const user = userEvent.setup();
+    renderPage(() => <FileCollections file={file} />, { initialRoute: "/c/1" });
+
+    await user.click(await screen.findByRole("button", { name: "Shop's properties" }));
+    await user.type(await screen.findByRole("textbox"), "Brass lamp{Enter}");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Remove from Shop" }));
+
+    expect(await screen.findByText("Remove this file from Shop?")).toBeInTheDocument();
+    expect(removed).toBe(false);
+  });
 });

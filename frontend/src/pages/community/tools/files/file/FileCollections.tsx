@@ -49,12 +49,7 @@ export const FileCollections = ({
       {named.length > 0 ? (
         <span className="flex gap-1">
           {named.map((collection) => (
-            <span key={collection.id} className="inline-flex items-center">
-              <CollectionBadge collection={collection} file={file} />
-              {collection.metadata.length > 0 ? (
-                <MetadataInCollection collection={collection} file={file} />
-              ) : null}
-            </span>
+            <InCollection key={collection.id} collection={collection} file={file} />
           ))}
         </span>
       ) : (
@@ -65,11 +60,12 @@ export const FileCollections = ({
   );
 };
 
-/** A collection's name, and the button that takes the file out of it: beside
- *  the name on a touch screen, and over its end under the pointer or the focus
- *  elsewhere. Taking it out deletes the file's values of the collection's
- *  metadata, so a file that holds any is asked about first. */
-const CollectionBadge = ({
+/** One collection the file is in: its name, the button that takes the file out
+ *  of it, and the file's values of its metadata. The button is beside the name
+ *  on a touch screen, and over its end under the pointer or the focus
+ *  elsewhere. Taking the file out deletes those values, so a file that holds
+ *  any is asked about first. */
+const InCollection = ({
   collection,
   file,
 }: {
@@ -87,54 +83,65 @@ const CollectionBadge = ({
           : t("collections.removed", { count: 1 })
       ),
   });
-  const holdsValues = file.properties.some(
-    (each) => each.collection_id === collection.id && !isEmptyPropertyValue(each.value)
+  // One copy per read of the file, which a save's answer is held over.
+  const values = useMemo(
+    () => file.properties.filter((each) => each.collection_id === collection.id),
+    [file.properties, collection.id]
   );
+  // With what was saved since that read, which would be deleted too.
+  const shown = itemSaves(collectionMetadataSaves(collection.id), file.id).useShown(values);
+  const holdsValues = shown.some((each) => !isEmptyPropertyValue(each.value));
 
   return (
-    <span
-      className={cn(
-        badgeVariants({ variant: "secondary" }),
-        collection.can.edit && "group/collection relative gap-1 pointer-fine:pr-2.5 pr-1"
-      )}
-    >
-      <Link to={gp(collectionRoute(collection.initiative_id, collection.id))}>
-        {collection.name}
-      </Link>
-      {collection.can.edit ? (
-        <button
-          type="button"
-          disabled={remove.isPending}
-          onClick={() => (holdsValues ? setConfirming(true) : remove.mutate([file.id]))}
-          aria-label={t("collections.removeFromNamed", { name: collection.name })}
-          title={t("collections.removeFrom")}
-          className="pointer-fine:absolute pointer-fine:right-0.5 rounded-sm pointer-fine:bg-secondary p-0.5 text-muted-foreground pointer-fine:opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:group-hover/collection:opacity-100"
-        >
-          <X className="h-3 w-3" />
-        </button>
+    <span className="inline-flex items-center">
+      <span
+        className={cn(
+          badgeVariants({ variant: "secondary" }),
+          collection.can.edit && "group/collection relative gap-1 pointer-fine:pr-2.5 pr-1"
+        )}
+      >
+        <Link to={gp(collectionRoute(collection.initiative_id, collection.id))}>
+          {collection.name}
+        </Link>
+        {collection.can.edit ? (
+          <button
+            type="button"
+            disabled={remove.isPending}
+            onClick={() => (holdsValues ? setConfirming(true) : remove.mutate([file.id]))}
+            aria-label={t("collections.removeFromNamed", { name: collection.name })}
+            title={t("collections.removeFrom")}
+            className="pointer-fine:absolute pointer-fine:right-0.5 rounded-sm pointer-fine:bg-secondary p-0.5 text-muted-foreground pointer-fine:opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:group-hover/collection:opacity-100"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        ) : null}
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={t("collections.removeTitle", { name: collection.name })}
+          description={t("collections.removeDescription")}
+          confirmLabel={t("collections.removeFrom")}
+          onConfirm={() => remove.mutate([file.id])}
+          destructive
+        />
+      </span>
+      {collection.metadata.length > 0 ? (
+        <MetadataInCollection collection={collection} fileId={file.id} values={values} />
       ) : null}
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={t("collections.removeTitle", { name: collection.name })}
-        description={t("collections.removeDescription")}
-        confirmLabel={t("collections.removeFrom")}
-        onConfirm={() => remove.mutate([file.id])}
-        destructive
-      />
     </span>
   );
 };
 
+interface ValuesProps {
+  collection: CollectionRead;
+  fileId: number;
+  /** The file's values of the collection's metadata, as its read has them. */
+  values: PropertySummary[];
+}
+
 /** The file's values of one collection's metadata, opened from beside its
  *  name. */
-const MetadataInCollection = ({
-  collection,
-  file,
-}: {
-  collection: CollectionRead;
-  file: Pick<FileRead, "id" | "properties">;
-}) => {
+const MetadataInCollection = (props: ValuesProps) => {
   const { t } = useTranslation("files");
   return (
     <Popover>
@@ -142,13 +149,13 @@ const MetadataInCollection = ({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={t("collections.properties.of", { name: collection.name })}
+          aria-label={t("collections.properties.of", { name: props.collection.name })}
         >
           <ListPlus className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80">
-        <Values collection={collection} fileId={file.id} properties={file.properties} />
+        <Values {...props} />
       </PopoverContent>
     </Popover>
   );
@@ -157,23 +164,10 @@ const MetadataInCollection = ({
 /** Each saved on its own, from the values the file's read carries. Whoever may
  *  change the collection edits them; anyone else reads those that hold a
  *  value. */
-const Values = ({
-  collection,
-  fileId,
-  properties,
-}: {
-  collection: CollectionRead;
-  fileId: number;
-  properties: PropertySummary[];
-}) => {
+const Values = ({ collection, fileId, values }: ValuesProps) => {
   const { t } = useTranslation("files");
   // The collection's own metadata are its definitions: none are read.
   const env = usePropertyEnv({ initiativeId: collection.initiative_id, enabled: false });
-  // One copy per read of the file, which a save's answer is held over.
-  const values = useMemo(
-    () => properties.filter((each) => each.collection_id === collection.id),
-    [properties, collection.id]
-  );
   return (
     <section aria-label={t("collections.properties.heading")} className="space-y-3">
       <h2 className="font-medium text-sm">{t("collections.properties.heading")}</h2>
