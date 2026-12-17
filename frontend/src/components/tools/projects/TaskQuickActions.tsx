@@ -8,6 +8,7 @@ import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { useUpdateTaskInCommunity } from "@/hooks/useTasks";
 import { toast } from "@/lib/mascotToast";
+import { mayEdit, type ProjectTask, statusFrom } from "@/lib/partOfProject";
 import { Button } from "@/ui/button";
 import {
   DropdownMenuItem,
@@ -28,6 +29,8 @@ import { TaskAssigneeStack } from "./TaskAssigneeList";
 /** What a board offers its cards' menus: its columns, and moving a task
  *  between them as dropping it in one would. */
 export type BoardActions = {
+  /** The reader may change the project's own tasks. */
+  canEdit: boolean;
   statuses: TaskStatusRead[];
   moveTo: (taskId: number, taskStatusId: number) => void;
   /** Whether the column takes one more task. */
@@ -106,18 +109,22 @@ const AssignMeButton = ({ task }: { task: TaskListRead }) => {
 
 /** The menu beside a card's title on a board its reader may change. Moving
  *  it is what a drag does, for a finger or a keyboard that can't drag. */
-export const TaskCardActions = ({ item: task }: { item: TaskListRead }) => {
-  const { t } = useTranslation(["projects", "common"]);
+export const TaskCardActions = ({ item }: { item: ProjectTask }) => {
   const board = useContext(BoardActionsContext);
+  return board && mayEdit(item, board.canEdit) ? <CardActions task={item} board={board} /> : null;
+};
+
+const CardActions = ({ task, board }: { task: ProjectTask; board: BoardActions }) => {
+  const { t } = useTranslation(["projects", "common"]);
   const { canAssign, assigned, change, pending } = useAssignMe(task);
   // A fly-out needs room beside the menu to land in, which a card in a
   // phone's column hasn't: there the menu becomes the list of columns, with a
   // row back out, as the account menu does.
   const isMobile = !atLeast(useWidthClass(), "md");
   const [choosingColumn, setChoosingColumn] = useState(false);
-  const canMove = board !== null && board.statuses.length > 1;
+  const canMove = board.statuses.length > 1;
 
-  const columns = board ? (
+  const columns = (
     <DropdownMenuRadioGroup
       value={String(task.task_status_id)}
       onValueChange={(value) => {
@@ -126,9 +133,14 @@ export const TaskCardActions = ({ item: task }: { item: TaskListRead }) => {
       }}
     >
       {board.statuses.map((status) => {
-        const full = status.id !== task.task_status_id && board.isFull(status.id);
+        const full =
+          !task.ownProject && status.id !== task.task_status_id && board.isFull(status.id);
         return (
-          <DropdownMenuRadioItem key={status.id} value={String(status.id)} disabled={full}>
+          <DropdownMenuRadioItem
+            key={status.id}
+            value={String(status.id)}
+            disabled={full || !statusFrom(task, status)}
+          >
             <TaskStatusOption status={status} />
             {full ? (
               <span className="ml-auto text-muted-foreground text-xs">{t("kanban.full")}</span>
@@ -137,7 +149,7 @@ export const TaskCardActions = ({ item: task }: { item: TaskListRead }) => {
         );
       })}
     </DropdownMenuRadioGroup>
-  ) : null;
+  );
 
   return (
     <RowActionsMenu

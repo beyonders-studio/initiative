@@ -290,7 +290,7 @@ export const MyCalendar = ({ frame, framed = true }: MyCalendarProps) => {
     }
 
     for (const event of entriesQuery.data?.events ?? []) {
-      if (visibility.isCalendarHidden(event.community_id, event.calendar_id)) continue;
+      if (visibility.isEventHidden(event)) continue;
       entries.push(
         buildEventCalendarEntry(
           event,

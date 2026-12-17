@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import type { CalendarEventSummary } from "@/api/generated/initiativeAPI.schemas";
 import type { CalendarVisibility } from "@/lib/filters/calendarFilters";
 
 type Id = number | null | undefined;
@@ -94,6 +95,11 @@ export const useCalendarVisibility = (
       ...actions,
       isCalendarHidden: (communityId: Id, calendarId: number) =>
         calendars.has(keyOf(communityId, calendarId)),
+      /** An event stays while its calendar or any it is part of is shown. */
+      isEventHidden: (event: CalendarEventSummary) =>
+        [event.calendar_id, ...event.part_of_calendar_ids].every((id) =>
+          calendars.has(keyOf(event.community_id, id))
+        ),
       isProjectHidden: (communityId: Id, projectId: number) =>
         projects.has(keyOf(communityId, projectId)),
       /** Every calendar switched off in `communityId`, loaded on this page or not. */

@@ -181,14 +181,14 @@ async def test_a_value_is_read_with_its_definition(
 
 
 @pytest.mark.parametrize(
-    ("slim", "ceiling"), [(False, 6 + 16 * COMMUNITIES), (True, 6 + 8 * COMMUNITIES)]
+    ("slim", "ceiling"), [(False, 6 + 17 * COMMUNITIES), (True, 6 + 8 * COMMUNITIES)]
 )
 async def test_the_calendar_enters_each_community_once(
     client: AsyncClient, session: AsyncSession, slim: bool, ceiling: int
 ) -> None:
     """Events and tasks are read on one visit to each community, the
     communities named and the accounts read once for both. Slim, neither
-    reads its tags or properties."""
+    reads its tags or properties, nor an event the calendars it is part of."""
     user = await _member_of_three(session)
     sent = await _sent(
         client,

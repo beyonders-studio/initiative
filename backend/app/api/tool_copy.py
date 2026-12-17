@@ -648,14 +648,12 @@ async def _wiki_contents(
     for page, clone in pairs:
         clone.parent_page_id = placed_under(page.parent_page_id)
     copy.file_positions = {}
-    for file_id in source.file_positions or {}:
+    for key in source.file_positions or {}:
         wikis_service.place_file(
             copy,
-            int(file_id),
-            parent_page_id=placed_under(
-                wikis_service.file_parent(source, int(file_id))
-            ),
-            position=wikis_service.file_position(source, int(file_id)),
+            key,
+            parent_page_id=placed_under(wikis_service.file_parent(source, key)),
+            position=wikis_service.file_position(source, key),
         )
     copy.home_page_id = clones.get(source.home_page_id)
     copy.template_page_id = clones.get(source.template_page_id)

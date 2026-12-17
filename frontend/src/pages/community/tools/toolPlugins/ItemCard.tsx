@@ -317,7 +317,9 @@ export const ItemMenu = ({
   /** Where the card shows a counter. */
   onFullScreen?: () => void;
   onEdit: () => void;
-  onRemove: () => void;
+  /** Where the item is this page's own: another page's is copied and removed
+   *  there. */
+  onRemove?: () => void;
 }) => {
   const { t } = useTranslation(["plugins", "common"]);
   const declared = useDeclaredActions(table, row, language);
@@ -366,21 +368,25 @@ export const ItemMenu = ({
             <Pencil className="h-4 w-4" />
             {t("tool.item.edit", { name })}
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => duplicate.mutate(row.id)}
-            disabled={!row.can.contribute || duplicate.isPending}
-          >
-            <Copy className="h-4 w-4" />
-            {t("common:subToolDuplicate.action")}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={onRemove}
-            disabled={!row.can.contribute}
-            className="text-destructive"
-          >
-            <Trash2 className="h-4 w-4" />
-            {t("tool.item.remove", { name })}
-          </DropdownMenuItem>
+          {onRemove ? (
+            <>
+              <DropdownMenuItem
+                onSelect={() => duplicate.mutate(row.id)}
+                disabled={!row.can.contribute || duplicate.isPending}
+              >
+                <Copy className="h-4 w-4" />
+                {t("common:subToolDuplicate.action")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={onRemove}
+                disabled={!row.can.contribute}
+                className="text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("tool.item.remove", { name })}
+              </DropdownMenuItem>
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
       {declared.dialog}

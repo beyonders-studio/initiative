@@ -13,10 +13,14 @@ from types import SimpleNamespace
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.relationships import RelationshipType
 from app.core.tools import KINDS, Tool
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.testing import (
     create_file,
+    create_relationship,
+    create_resource_grant,
     create_tag,
     create_wiki,
     create_wiki_page,
@@ -502,6 +506,75 @@ async def test_a_file_is_filed_under_a_page_of_its_own_wiki(
     assert unfiled.status_code == 204, unfiled.text
     rows = (await client.get(tree, headers=a.headers)).json()["items"]
     assert rows[0]["title"] == "Borrowed" and rows[0]["parent_page_id"] is None
+
+
+async def test_a_page_part_of_another_wiki_is_one_of_its_rows(
+    client: AsyncClient, acting_user, session
+):
+    """A page joins another wiki by a ``part_of`` edge and is listed there as a
+    row of its own wiki's, without its sub-pages and with nothing under it. It
+    is placed there by whoever writes that wiki, which a copy of the wiki
+    keeps and its own wiki does not see; a page that is not part of the wiki is
+    not found. Who cannot open its own wiki is not shown it."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    b = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
+    )
+    await _wikis_enabled(session, a.initiative)
+    handbook = await create_wiki(session, a.initiative, a.user, name="Handbook")
+    rules = await create_wiki_page(session, handbook, a.user, title="Rules")
+    last = await create_wiki_page(session, handbook, a.user, title="Last", position=1)
+    home = await create_wiki(session, a.initiative, b.user, name="Home")
+    await create_wiki_page(session, home, b.user, title="Opening")
+    shared = await create_wiki_page(session, home, b.user, title="Shared", position=1)
+    await create_wiki_page(
+        session, home, b.user, title="Its own", parent_page_id=shared.id
+    )
+
+    async def rows(actor, wiki_id: int) -> list[tuple]:
+        listed = await client.get(a.g(f"/wikis/{wiki_id}/pages"), headers=actor.headers)
+        return [
+            (row["title"], row["wiki_id"], row["parent_page_id"])
+            for row in listed.json()["items"]
+        ]
+
+    async def place(**where) -> int:
+        moved = await client.post(
+            a.g(f"/wiki-pages/{shared.id}/move"),
+            headers=a.headers,
+            json={"wiki_id": handbook.id, **where},
+        )
+        return moved.status_code
+
+    assert await place(position=0) == 404
+    await create_relationship(
+        session,
+        a.guild,
+        source=("wiki_page", shared.id),
+        target=("wiki", handbook.id),
+        relationship_type=RelationshipType.part_of,
+    )
+    own_rows = await rows(b, home.id)
+    in_handbook = [("Rules", handbook.id, None), ("Last", handbook.id, None)]
+    assert await rows(a, handbook.id) == [*in_handbook, ("Shared", home.id, None)]
+
+    assert await place(position=0, parent_page_id=last.id) == 200
+    assert await place(position=0, parent_page_id=rules.id) == 200
+    filed = [in_handbook[0], ("Shared", home.id, rules.id), in_handbook[1]]
+    assert await rows(a, handbook.id) == filed
+    assert await rows(b, home.id) == own_rows
+    # A copy keeps the links whoever makes it may make.
+    await create_resource_grant(
+        session, handbook, level=ResourceAccessLevel.write, user=b.user
+    )
+    copy = await client.post(a.g(f"/wikis/{handbook.id}/duplicate"), headers=b.headers)
+    assert copy.status_code == 201, copy.text
+    assert [title for title, *_ in await rows(b, copy.json()["id"])] == [
+        title for title, *_ in filed
+    ]
+
+    await strip_non_owner_grants(session, home, b.user.id)
+    assert await rows(a, handbook.id) == in_handbook
 
 
 async def test_a_page_body_saved_over_rest_links_and_yields_to_a_live_session(

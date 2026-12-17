@@ -20,13 +20,29 @@ const spec = (overrides: Partial<TaskFilterSpec> = {}): TaskFilterSpec => ({
 });
 
 const fields = (conditions: ReturnType<typeof buildTaskConditions>) =>
-  conditions.map((c) => ("field" in c ? c.field : `group:${c.logic}`));
+  conditions.map((c) => ("field" in c ? c.field : "logic" in c ? `group:${c.logic}` : "linked"));
 
 describe("buildTaskConditions", () => {
   it("always scopes to the project", () => {
     expect(buildTaskConditions(spec(), { projectId: 7 })).toEqual([
       { field: "project_id", op: "eq", value: 7 },
     ]);
+  });
+
+  it("asks for the tasks part of a project without its statuses, which theirs are not", () => {
+    const conditions = buildTaskConditions(
+      spec({ status_ids: [4], status_categories: ["done"], tag_ids: [2] }),
+      { partOfProjectId: 7 }
+    );
+    expect(conditions[0]).toEqual({
+      linked: {
+        kind: "project",
+        type: "part_of",
+        direction: "outbound",
+        conditions: [{ field: "id", op: "eq", value: 7 }],
+      },
+    });
+    expect(fields(conditions)).toEqual(["linked", "tag_ids"]);
   });
 
   it("filters by status category, never by status id, for a portable view", () => {

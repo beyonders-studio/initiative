@@ -7,10 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Show a task in several projects.** Link a task to another project with **is part of** and it's on that project's board, table, Gantt and calendar too, marked with the project it's from. Events show in another calendar the same way, and pages in another wiki. Links you already have start to show.
+
+  ![A project's board with Map Castle Ravenloft's layout, marked From Castle Ravenloft, among its own tasks](docs/images/releases/several-projects-board.webp)
+
 ### Changed
 
 - **One set of rules for the API.** Scripts that use an API key need changes: an error's code is in `code`, every list is in `items` with one `sort` and one `conditions`, and no path ends in a slash. The [developer site](https://beyonders-studio.github.io/initiative/developers/api/) has the details.
 - **Patches reach `stable` at once.** If your server follows the `stable` image tag, a patch to the version it's on arrives the day it ships instead of after three days. New minor versions still wait.
+
+### Fixed
+
+- **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.
 
 ## [0.84.1] - 2026-12-16
 

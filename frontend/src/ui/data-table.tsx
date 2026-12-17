@@ -101,7 +101,8 @@ interface DataTableProps<TData extends RowData> {
    *  it somewhere else. */
   groupingControl?: boolean;
   helpText?: ReactNode | ((table: AppTable<TData>) => ReactNode);
-  enableRowSelection?: boolean;
+  /** Rows can be picked; a function says which, and is kept between renders. */
+  enableRowSelection?: boolean | ((row: AppRow<TData>) => boolean);
   onRowSelectionChange?: (selectedRows: TData[]) => void;
   getRowId?: (row: TData) => string;
   /** The rows nested under a row, drawn under it and folded with it. A row
@@ -321,6 +322,7 @@ export function DataTable<TData extends RowData>({
       cell: ({ row }) => (
         <Checkbox
           checked={row.getIsSelected()}
+          disabled={!row.getCanSelect()}
           onClick={(e) => {
             shiftKeyRef.current = e.shiftKey;
           }}
@@ -549,7 +551,7 @@ export function DataTable<TData extends RowData>({
           const next = { ...prev };
           for (let i = lo; i <= hi; i++) {
             const row = visibleRows[i];
-            if (!row.getIsGrouped()) {
+            if (!row.getIsGrouped() && row.getCanSelect()) {
               next[row.id] = true;
             }
           }

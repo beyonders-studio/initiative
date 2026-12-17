@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildDefaultTaskStatuses,
   buildInitiative,
+  buildProject,
   buildTag,
   buildTagSummary,
   buildTask,
@@ -23,6 +24,7 @@ import {
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
+import { asksForPartOf } from "@/__tests__/helpers/projectTasks";
 import { renderPage } from "@/__tests__/helpers/render";
 import type { TaskStatusRead, ToolLayoutSetRead } from "@/api/generated/initiativeAPI.schemas";
 import { toast } from "@/lib/mascotToast";
@@ -46,7 +48,7 @@ const captureTaskRequests = () => {
   server.use(
     communityHttp.get("/tasks", ({ request }) => {
       const raw = new URL(request.url).searchParams.get("conditions");
-      if (raw) lastConditions = JSON.parse(raw) as Condition[];
+      if (raw && !asksForPartOf(request)) lastConditions = JSON.parse(raw) as Condition[];
       return HttpResponse.json(buildTaskListResponse([]));
     })
   );
@@ -69,7 +71,7 @@ const section = ({
           taskStatuses={taskStatuses}
           canEditTaskDetails
           projectIsArchived={false}
-          taskHref={(taskId) => `/tasks/${taskId}`}
+          taskHref={(task) => `/tasks/${task.id}`}
         />
       </main>
     ),
@@ -272,8 +274,8 @@ describe("ProjectTasksSection layouts", () => {
       communityHttp.get("/layouts", () =>
         fail ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(buildToolLayoutSet())
       ),
-      communityHttp.get("/tasks", () => {
-        taskRequests += 1;
+      communityHttp.get("/tasks", ({ request }) => {
+        if (!asksForPartOf(request)) taskRequests += 1;
         return HttpResponse.json(buildTaskListResponse([]));
       })
     );
@@ -620,6 +622,40 @@ describe("ProjectTasksSection ticking tasks off", () => {
     replies = [];
     vi.mocked(fireTaskCompletionFeedback).mockClear();
     sizeTheTable();
+  });
+
+  it("keeps another project's task in a picked status or a picked category", async () => {
+    const theirs = buildDefaultTaskStatuses(2);
+    rememberView({
+      layout: "table",
+      filters: { table: { status_ids: [todo.id], status_categories: ["done"] } },
+    });
+    server.use(
+      communityHttp.get("/projects/2", () =>
+        HttpResponse.json(buildProject({ id: 2, task_statuses: theirs }))
+      ),
+      communityHttp.get("/tasks", ({ request }) =>
+        HttpResponse.json(
+          buildTaskListResponse(
+            asksForPartOf(request)
+              ? theirs.map((status) =>
+                  buildTask({
+                    project_id: 2,
+                    title: `Theirs, ${status.name}`,
+                    task_status_id: status.id,
+                    task_status: status,
+                  })
+                )
+              : []
+          )
+        )
+      )
+    );
+    section({ taskStatuses: statuses });
+
+    expect(await screen.findByText("Theirs, To Do")).toBeInTheDocument();
+    expect(screen.getByText("Theirs, Done")).toBeInTheDocument();
+    expect(screen.queryByText("Theirs, In Progress")).toBeNull();
   });
 
   it("ticks the box and celebrates before the server answers, without a toast", async () => {

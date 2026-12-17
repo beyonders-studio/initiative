@@ -48,6 +48,12 @@ def _part_of_edges():
     )
 
 
+def _nodes(ids: Iterable[int]) -> list[int]:
+    """Tasks as the edges to them are found: by node, which
+    ``ix_relationships_target`` holds, where an id alone reads every edge."""
+    return [node_id(SearchEntityType.task, task_id) for task_id in ids]
+
+
 async def _parents(
     session: AsyncSession, ids: Iterable[int]
 ) -> dict[int, tuple[int, str, float]]:
@@ -111,7 +117,7 @@ async def annotate(session: AsyncSession, tasks: list[Task]) -> None:
         .join(Task, Task.id == edge.source_id)
         .where(
             *_part_of_edges(),
-            edge.target_id.in_(ids),  # type: ignore[attr-defined]
+            edge.target_node.in_(_nodes(ids)),  # type: ignore[union-attr]
             Task.archived_at.is_(None),  # type: ignore[union-attr]
             Task.deleted_at.is_(None),  # type: ignore[union-attr]
         )
@@ -235,6 +241,7 @@ async def groups(session: AsyncSession, ids: list[int]) -> dict[int, list[Any]]:
             .join(part, part.id == edge.source_id)
             .where(
                 *_part_of_edges(),
+                edge.target_node.in_(_nodes(heads)),  # type: ignore[union-attr]
                 part.archived_at.is_(None),  # type: ignore[union-attr]
                 part.deleted_at.is_(None),  # type: ignore[union-attr]
             )

@@ -154,7 +154,8 @@ async def list_plugin_tool_rows(
 ) -> PluginToolRowList:
     """A page of a tool plug-in's rows: its tool's in an initiative, or an
     item's under the row it sits in, in their order, each with what its card
-    previews of its items where ``include_preview`` asks."""
+    previews of its items where ``include_preview`` asks. After a row's own items
+    come those part of it, whose ``parent_id`` names the row they sit in."""
     tools = routed_tools(session)
     located = rows_service.located_kind(tools, kind)
     under = rows_service.placed(located, initiative_id, parent_id)
@@ -177,6 +178,7 @@ async def list_plugin_tool_rows(
             search=search,
             tag_ids=tag_ids or (),
             sort=sort,
+            part_of=True,
         ),
         page,
         page_size,

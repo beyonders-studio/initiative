@@ -50,6 +50,19 @@ describe("the page after this one", () => {
     expect(screen.getByText("Travel")).toBeInTheDocument();
   });
 
+  it("opens another wiki's page that is part of this one in its own wiki", async () => {
+    const borrowed = buildWikiPage({ id: 40, wiki_id: 9, title: "Gods" });
+    server.use(
+      communityHttp.get("/wikis/:wikiId/pages", () =>
+        HttpResponse.json({ items: [...items, borrowed] })
+      )
+    );
+    setup(13);
+
+    const next = await screen.findByRole("link", { name: /Gods/ });
+    expect(next.getAttribute("href")).toMatch(/\/wikis\/9\/pages\/40$/);
+  });
+
   it("offers nothing at all when a wiki holds one page", async () => {
     server.use(
       communityHttp.get("/wikis/:wikiId/pages", () => HttpResponse.json({ items: [items[0]] }))

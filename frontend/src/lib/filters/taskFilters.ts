@@ -15,10 +15,11 @@ import type { SortingState } from "@tanstack/react-table";
 import type {
   FilterCondition,
   FilterGroup,
+  FilterLinked,
   ListTasksParams,
   TaskStatusCategory,
 } from "@/api/generated/initiativeAPI.schemas";
-import { TaskPriority } from "@/api/generated/initiativeAPI.schemas";
+import { RelationshipType, TaskPriority } from "@/api/generated/initiativeAPI.schemas";
 import type { DueFilterOption } from "@/components/tools/projects/projectTasksConfig";
 import { keptProperties, propertyConditions } from "@/lib/filters/listParams";
 import type { SortField } from "@/ui/layouts/layoutSet";
@@ -282,21 +283,38 @@ export function taskSpecConditions(spec: TaskFilterSpec): (FilterCondition | Fil
 }
 
 /** Compile a spec into the endpoint's `conditions`. */
-/** Where a task list reads from: one project, or every project in an
- *  initiative. */
-export type TaskScope = { projectId: number } | { initiativeId: number };
+/** Where a task list reads from: one project, the tasks that are part of one,
+ *  or every project in an initiative. */
+export type TaskScope =
+  | { projectId: number }
+  | { partOfProjectId: number }
+  | { initiativeId: number };
 
-const scopeCondition = (scope: TaskScope): FilterCondition =>
-  "projectId" in scope
-    ? { field: "project_id", op: "eq", value: scope.projectId }
-    : { field: "initiative_ids", op: "in_", value: [scope.initiativeId] };
+const scopeCondition = (scope: TaskScope): FilterCondition | FilterLinked => {
+  if ("projectId" in scope) return { field: "project_id", op: "eq", value: scope.projectId };
+  if ("initiativeId" in scope) {
+    return { field: "initiative_ids", op: "in_", value: [scope.initiativeId] };
+  }
+  return {
+    linked: {
+      kind: "project",
+      type: RelationshipType.part_of,
+      direction: "outbound",
+      conditions: [{ field: "id", op: "eq", value: scope.partOfProjectId }],
+    },
+  };
+};
 
 /** Compile a spec into the endpoint's `conditions`, inside its scope. */
 export function buildTaskConditions(
   spec: TaskFilterSpec,
   scope: TaskScope
-): (FilterCondition | FilterGroup)[] {
-  return [scopeCondition(scope), ...taskSpecConditions(spec)];
+): (FilterCondition | FilterGroup | FilterLinked)[] {
+  // A task from another project has that project's statuses, so a project's
+  // own pick out the ones it shows by the column each is in, not here.
+  const asked =
+    "partOfProjectId" in scope ? { ...spec, status_ids: [], status_categories: [] } : spec;
+  return [scopeCondition(scope), ...taskSpecConditions(asked)];
 }
 
 /**

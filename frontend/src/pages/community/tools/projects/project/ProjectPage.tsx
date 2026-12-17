@@ -3,7 +3,7 @@ import { FilePlus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { type TaskListRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
@@ -138,8 +138,8 @@ export const ProjectPage = () => {
   // cells both key off this. Declared with the other hooks, above the early
   // returns below.
   const taskHref = useCallback(
-    (taskId: number) => gp(taskRoute(initiativeId, projectId ?? 0, taskId)),
-    [gp, initiativeId, projectId]
+    (task: TaskListRead) => gp(taskRoute(task.initiative_id, task.project_id, task.id)),
+    [gp]
   );
 
   if (projectQuery.isLoading || taskStatusesQuery.isLoading) {

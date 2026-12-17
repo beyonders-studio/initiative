@@ -14,6 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.messages import CalendarEventMessages
+from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
 from app.testing import (
@@ -33,6 +34,7 @@ from app.testing.factories import (
     create_initiative,
     create_property_definition,
     create_property_value,
+    create_relationship,
     create_user,
 )
 
@@ -101,7 +103,8 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     legs alike. A weekly event that began before the window is there once a
     week, and one that ended before it is not; a repeating task's next
     occurrences come with it, up to its end; and a window whose repeats hold
-    more occurrences than a read expands is refused."""
+    more occurrences than a read expands is refused. An event names the other
+    calendars it is part of, not what is part of it."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     calendar = await _enable_events(session, a.initiative, a.user)
 
@@ -131,6 +134,32 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     body = response.json()
     assert {e["id"] for e in body["events"]} == {event.id}
     assert {t["id"] for t in body["tasks"]} == {task.id}
+
+    shared, inside = [
+        await create_calendar(session, a.initiative, a.user, name=name)
+        for name in ("Shared", "Inside")
+    ]
+    this, its = ("calendar_event", event.id), RelationshipType.part_of
+    for source, target in (
+        (this, ("calendar", shared.id)),
+        (("calendar", inside.id), this),
+    ):
+        await create_relationship(
+            session, a.guild, source=source, target=target, relationship_type=its
+        )
+    # The calendar it is part of lists it, as its own does.
+    for named in ({}, {"calendar_ids": shared.id}, {"calendar_ids": calendar.id}):
+        response = await client.get(
+            a.g("/calendar-entries"), headers=a.headers, params={**window, **named}
+        )
+        [linked] = response.json()["events"]
+        assert linked["part_of_calendar_ids"] == [shared.id]
+    response = await client.get(
+        a.g("/calendar-entries"),
+        headers=a.headers,
+        params={**window, "calendar_ids": inside.id},
+    )
+    assert response.json()["events"] == []
 
     # start_after/start_before bound the task leg even when the caller sends
     # no matching date filter in `conditions`.

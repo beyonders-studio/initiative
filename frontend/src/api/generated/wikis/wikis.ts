@@ -581,7 +581,8 @@ export const useDeleteWiki = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getDeleteWikiMutationOptions(options), queryClient);
 };
 /**
- * Every page of a wiki, in reading order.
+ * Every page of a wiki, in reading order, the pages of other wikis that are part
+ * of this one among them.
  *
  * The whole list in one response: the navigation draws all of it, and these
  * rows carry no bodies.
@@ -1575,6 +1576,9 @@ export const useDuplicateWikiPage = <TError = ErrorType<Problem>, TContext = unk
  *
  * Only the page's new neighbours are renumbered: a position means something
  * among the pages filed together and nothing across the wiki.
+ *
+ * With ``wiki_id``, where it sits in another wiki it is part of, which takes
+ * write access to that wiki and changes nothing in its own.
  * @summary Move wiki page
  */
 export const moveWikiPage = (

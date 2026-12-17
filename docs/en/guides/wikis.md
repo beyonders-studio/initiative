@@ -163,6 +163,18 @@ Nothing is copied. The file keeps its own address and its own sharing, opens in 
 
 To take one out, hover it, open **Page actions** and choose **Remove from this wiki**. The file stays in Files.
 
+## Show a page in another wiki
+
+The dog policy belongs to the board's wiki, and the volunteers' wiki needs it too. One page can sit in both lists, so there's only ever one version to keep right. You need to be able to edit the page and open the other wiki.
+
+1. Open the page and find its **Connections**.
+2. Select **Add link**.
+3. Search for the other wiki and pick it.
+4. Under **How the two relate**, choose **is part of**.
+5. Select **Add link**.
+
+The page joins the other wiki's list, where anyone who can edit that wiki can drag it into place. Selecting it there opens it in its own wiki. To take it out, [remove the link](mentions-and-links.md#remove-a-link).
+
 ## Add metadata or comments to a page
 
 - **Metadata**, above the page, holds the initiative's [metadata](initiatives.md) for this page.

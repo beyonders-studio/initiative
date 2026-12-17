@@ -60,14 +60,15 @@ export const Route = createFileRoute(
           listLayouts(set),
           keptView(views.items, projectViewSpec(communityId, projectId)).view
         );
-        const taskParams = buildTaskListParams(spec, { projectId });
-
+        // Its own tasks, and those of other projects that are part of it.
         // Deliberately not awaited: re-running the loader on a layout change must
         // not block the navigation on a task refetch.
-        void queryClient.ensureQueryData({
-          ...tasksQuery(communityId, taskParams),
-          staleTime: 30_000,
-        });
+        for (const scope of [{ projectId }, { partOfProjectId: projectId }]) {
+          void queryClient.ensureQueryData({
+            ...tasksQuery(communityId, buildTaskListParams(spec, scope)),
+            staleTime: 30_000,
+          });
+        }
       } catch {
         // Silently fail - component will fetch its own data
       }
