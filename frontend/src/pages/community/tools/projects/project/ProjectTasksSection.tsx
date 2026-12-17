@@ -64,6 +64,7 @@ import {
   useTasks,
   useUpdateTask,
 } from "@/hooks/useTasks";
+import { useTasksPartOfProject } from "@/hooks/useTasksPartOfProject";
 import { instanceTarget } from "@/hooks/useToolLayouts";
 import { sortParam } from "@/lib/filters/listParams";
 import {
@@ -76,6 +77,7 @@ import { isGanttScale } from "@/lib/gantt";
 import { BOARD_COLUMNS } from "@/lib/layouts/taskGroupings";
 import { blankTask, TASK_DETAIL } from "@/lib/layouts/taskLayout";
 import { toast } from "@/lib/mascotToast";
+import { atStatus, mayEdit, type ProjectTask, statusFrom } from "@/lib/partOfProject";
 import { getProjectColor } from "@/lib/projectColor";
 import { getItem, setItem } from "@/lib/storage";
 import { taskReadToListRow } from "@/lib/taskUtils";
@@ -98,6 +100,9 @@ import { TaskBulkEditDialog } from "./TaskBulkEditDialog";
 import { TaskBulkEditPanel } from "./TaskBulkEditPanel";
 import { ToolLayoutSelect } from "./ToolLayoutSelect";
 
+/** Whether archiving the project's done tasks reaches it: only its own. */
+const isArchivable = (task: ProjectTask) => !task.ownProject && task.archived_at === null;
+
 /** A status change on screen whose request has not answered yet. */
 type PendingStatus = { vars: UpdateTaskVariables; status: TaskStatusRead };
 
@@ -112,7 +117,7 @@ type ProjectTasksSectionProps = {
   taskStatuses: TaskStatusRead[];
   canEditTaskDetails: boolean;
   projectIsArchived: boolean;
-  taskHref: (taskId: number) => string;
+  taskHref: (task: TaskListRead) => string;
   initialComposerOpen?: boolean;
   onComposerOpenChange?: (isOpen: boolean) => void;
 };
@@ -221,7 +226,7 @@ export const ProjectTasksSection = ({
 
   const clearFilters = useCallback(() => setFilters(null), [setFilters]);
 
-  const [localOverride, setLocalOverride] = useState<TaskListRead[] | null>(null);
+  const [localOverride, setLocalOverride] = useState<ProjectTask[] | null>(null);
   const [isComposerOpen, setIsComposerOpen] = useState(initialComposerOpen ?? false);
   // An archived project takes no new tasks until it is unarchived.
   const canAddTasks = canEditTaskDetails && !projectIsArchived;
@@ -303,11 +308,11 @@ export const ProjectTasksSection = ({
     [appliedSpec, projectId]
   );
 
-  const tasksQuery = useTasks(taskListParams, {
-    enabled: Number.isFinite(projectId) && filtersLoaded && layoutsLoaded,
+  const listReady = Number.isFinite(projectId) && filtersLoaded && layoutsLoaded;
+  const tasksQuery = useTasks(taskListParams, { enabled: listReady });
+  const partOf = useTasksPartOfProject(projectId, appliedSpec, sortedTaskStatuses, {
+    enabled: listReady,
   });
-
-  const projectTasks = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data]);
   const collapsedStorageKey = useMemo(
     // A project's id is its community's own, so the key names both.
     () =>
@@ -333,6 +338,34 @@ export const ProjectTasksSection = ({
     const explicit = sortedTaskStatuses.find((status) => status.is_default);
     return explicit?.id ?? sortedTaskStatuses[0]?.id ?? null;
   }, [sortedTaskStatuses]);
+
+  /**
+   * Whether an updated row still belongs in the filtered list.
+   *
+   * Covers the filters that can be decided from the row on its own — status,
+   * its category, and the due window. Anything needing data the row does not
+   * carry (tags, properties) is left to the refetch; the point is that an edit
+   * which moves a task out of view does not leave it sitting there until the
+   * round trip lands.
+   */
+  const stillMatchesFilters = useCallback(
+    (task: Pick<TaskListRead, "task_status_id" | "task_status" | "due_date">) => {
+      const { status_ids, status_categories, due } = appliedSpec;
+      if (status_ids.length > 0 && !status_ids.includes(task.task_status_id)) return false;
+      if (status_categories.length > 0 && !status_categories.includes(task.task_status.category)) {
+        return false;
+      }
+      return matchesDueWindow(task.due_date, due);
+    },
+    [appliedSpec]
+  );
+
+  // The project's own tasks in its order, then other projects' that are part
+  // of it.
+  const projectTasks = useMemo<ProjectTask[]>(
+    () => [...(tasksQuery.data?.items ?? []), ...partOf.tasks.filter(stillMatchesFilters)],
+    [tasksQuery.data, partOf.tasks, stillMatchesFilters]
+  );
 
   // Rows changed here stand in for the server's until its next answer, which
   // replaces them.
@@ -383,12 +416,21 @@ export const ProjectTasksSection = ({
     [persistCollapsedStatuses]
   );
 
+  /** Change the project's own tasks on screen, in their order; `null` leaves
+   *  them. Other projects' have their own order, and stay after them. */
+  const changeOwnTasks = useCallback(
+    (change: (own: ProjectTask[]) => ProjectTask[] | null) =>
+      setLocalOverride((prev) => {
+        const base = prev ?? projectTasks;
+        const own = change(base.filter((task) => !task.ownProject));
+        return own && [...own, ...base.filter((task) => task.ownProject)];
+      }),
+    [projectTasks]
+  );
+
   const createTask = useCreateTask({
     onSuccess: (newTask) => {
-      setLocalOverride((prev) => [
-        ...(prev ?? projectTasks),
-        taskReadToListRow(newTask, communityId),
-      ]);
+      changeOwnTasks((own) => [...own, taskReadToListRow(newTask, communityId)]);
       toast.success(t("tasks.taskCreated"));
     },
   });
@@ -418,27 +460,6 @@ export const ProjectTasksSection = ({
   const leaving = useRef(false);
   const neverAsks = useCallback(async () => null, []);
 
-  /**
-   * Whether an updated row still belongs in the filtered list.
-   *
-   * Covers the filters that can be decided from the row on its own — status,
-   * its category, and the due window. Anything needing data the row does not
-   * carry (tags, properties) is left to the refetch; the point is that an edit
-   * which moves a task out of view does not leave it sitting there until the
-   * round trip lands.
-   */
-  const stillMatchesFilters = useCallback(
-    (task: Pick<TaskListRead, "task_status_id" | "task_status" | "due_date">) => {
-      const { status_ids, status_categories, due } = appliedSpec;
-      if (status_ids.length > 0 && !status_ids.includes(task.task_status_id)) return false;
-      if (status_categories.length > 0 && !status_categories.includes(task.task_status.category)) {
-        return false;
-      }
-      return matchesDueWindow(task.due_date, due);
-    },
-    [appliedSpec]
-  );
-
   // Patch the locally-overridden task list with a server-confirmed update so
   // the board/calendar reflects it immediately, dropping the task when it no
   // longer belongs.
@@ -447,15 +468,21 @@ export const ProjectTasksSection = ({
       setLocalOverride((prev) => {
         const base = prev ?? projectTasks;
         if (!base.length) return prev;
-        if (stillMatchesFilters(updatedTask)) {
-          return base.map((task) =>
-            task.id === updatedTask.id ? taskReadToListRow(updatedTask, communityId, task) : task
+        return base.flatMap((task) => {
+          if (task.id !== updatedTask.id) return [task];
+          const row = atStatus(
+            {
+              ...taskReadToListRow(updatedTask, communityId, task),
+              ownProject: task.ownProject,
+            },
+            updatedTask.task_status,
+            sortedTaskStatuses
           );
-        }
-        return base.filter((task) => task.id !== updatedTask.id);
+          return stillMatchesFilters(row) ? [row] : [];
+        });
       });
     },
-    [projectTasks, stillMatchesFilters, communityId]
+    [projectTasks, stillMatchesFilters, communityId, sortedTaskStatuses]
   );
 
   // Status changes shown before the server confirms them, keyed by task. Each
@@ -551,42 +578,48 @@ export const ProjectTasksSection = ({
     return base.flatMap((task) => {
       const pending = pendingStatuses.get(task.id);
       if (!pending) return [task];
-      const row = { ...task, task_status_id: pending.status.id, task_status: pending.status };
+      const row = atStatus(task, pending.status, sortedTaskStatuses);
       return stillMatchesFilters(row) ? [row] : [];
     });
-  }, [localOverride, projectTasks, pendingStatuses, stillMatchesFilters]);
+  }, [localOverride, projectTasks, pendingStatuses, stillMatchesFilters, sortedTaskStatuses]);
 
   // Show the new status at once and send it; the completion feedback goes out
   // with the click rather than the reply.
   const changeTaskStatus = useCallback(
     (taskId: number, taskStatusId: number) => {
-      const status = statusLookup.get(taskStatusId);
+      const column = statusLookup.get(taskStatusId);
       const current = tasks.find((task) => task.id === taskId);
-      if (current?.task_status_id !== taskStatusId && refuseFull(taskStatusId)) return;
+      if (!column || !current) return;
+      const status = statusFrom(current, column);
+      if (!status) return;
+      // A column's limit counts this project's own tasks.
+      if (
+        !current.ownProject &&
+        current.task_status_id !== taskStatusId &&
+        refuseFull(taskStatusId)
+      ) {
+        return;
+      }
+      const from = current.ownProject?.status ?? current.task_status;
       const vars: UpdateTaskVariables = {
         taskId,
-        data: { task_status_id: taskStatusId },
-        statusChange:
-          status && current
-            ? { from: current.task_status.category, to: status.category }
-            : undefined,
+        data: { task_status_id: status.id },
+        statusChange: { from: from.category, to: status.category },
       };
-      if (status) {
-        writePendingStatuses((next) => next.set(taskId, { vars, status }));
-      }
+      writePendingStatuses((next) => next.set(taskId, { vars, status }));
       mutateTaskStatus(vars);
     },
     [statusLookup, tasks, writePendingStatuses, mutateTaskStatus, refuseFull]
   );
   const activeTask = useMemo(
-    () => projectTasks.find((task) => task.id === activeTaskId) ?? null,
-    [projectTasks, activeTaskId]
+    () => tasks.find((task) => task.id === activeTaskId) ?? null,
+    [tasks, activeTaskId]
   );
 
   // Due-date windows are applied server-side now (see buildTaskConditions), so
   // the board, the archive count, and the CSV export all agree with the list.
   const groupedTasks = useMemo(() => {
-    const groups: Record<number, TaskListRead[]> = {};
+    const groups: Record<number, ProjectTask[]> = {};
     sortedTaskStatuses.forEach((status) => {
       groups[status.id] = [];
     });
@@ -633,9 +666,12 @@ export const ProjectTasksSection = ({
   const calendarEntries = useMemo(
     () =>
       statusFilteredTasks.flatMap((task): CalendarEntry[] =>
-        buildTaskCalendarEntries(task, getProjectColor(task.project_id), canEditTaskDetails, {
-          typed,
-        })
+        buildTaskCalendarEntries(
+          task,
+          getProjectColor(task.project_id),
+          mayEdit(task, canEditTaskDetails),
+          { typed }
+        )
       ),
     [statusFilteredTasks, canEditTaskDetails, typed]
   );
@@ -650,7 +686,7 @@ export const ProjectTasksSection = ({
 
   // Count of archivable done tasks (non-archived tasks in done category)
   const archivableDoneTasksCount = useMemo(() => {
-    return tasks.filter((task) => task.task_status.category === "done" && task.archived_at === null)
+    return tasks.filter((task) => task.task_status.category === "done" && isArchivable(task))
       .length;
   }, [tasks]);
 
@@ -659,9 +695,7 @@ export const ProjectTasksSection = ({
     const counts: Record<number, number> = {};
     sortedTaskStatuses.forEach((status) => {
       if (status.category === "done") {
-        counts[status.id] = (groupedTasks[status.id] ?? []).filter(
-          (t) => t.archived_at === null
-        ).length;
+        counts[status.id] = (groupedTasks[status.id] ?? []).filter(isArchivable).length;
       }
     });
     return counts;
@@ -728,12 +762,11 @@ export const ProjectTasksSection = ({
       if (!targetStatus) {
         return;
       }
-      let nextState: TaskListRead[] | null = null;
-      setLocalOverride((prev) => {
-        const base = prev ?? projectTasks;
+      let nextState: ProjectTask[] | null = null;
+      changeOwnTasks((base) => {
         const currentTask = base.find((task) => task.id === taskId);
         if (!currentTask) {
-          return prev;
+          return null;
         }
         const updatedTask: TaskListRead = {
           ...currentTask,
@@ -747,19 +780,18 @@ export const ProjectTasksSection = ({
         persistMove(taskId, targetStatus.id, nextState);
       }
     },
-    [persistMove, statusLookup, projectTasks]
+    [persistMove, statusLookup, changeOwnTasks]
   );
 
   const reorderListTasks = useCallback(
     (activeId: number, overId: number) => {
-      let nextState: TaskListRead[] | null = null;
+      let nextState: ProjectTask[] | null = null;
       let movedStatusId: number | null = null;
-      setLocalOverride((prev) => {
-        const base = prev ?? projectTasks;
+      changeOwnTasks((base) => {
         const oldIndex = base.findIndex((task) => task.id === activeId);
         const newIndex = base.findIndex((task) => task.id === overId);
         if (oldIndex === -1 || newIndex === -1) {
-          return prev;
+          return null;
         }
         movedStatusId = base[oldIndex].task_status_id;
         nextState = arrayMove(base, oldIndex, newIndex);
@@ -769,7 +801,7 @@ export const ProjectTasksSection = ({
         persistMove(activeId, movedStatusId, nextState);
       }
     },
-    [persistMove, projectTasks]
+    [persistMove, changeOwnTasks]
   );
 
   const sensors = useDragSensors();
@@ -788,18 +820,13 @@ export const ProjectTasksSection = ({
   };
 
   const handleKanbanDragEnd = (event: DragEndEvent) => {
-    if (!canReorderTasks) {
-      setActiveTaskId(null);
-      lastKanbanOverRef.current = null;
-      return;
-    }
     const { active } = event;
     const finalOver = resolveKanbanDropTarget(event, lastKanbanOverRef.current);
     const activeId = active.data.current?.taskId ?? Number(active.id);
     const currentTask = Number.isFinite(activeId)
       ? tasks.find((task) => task.id === activeId)
       : undefined;
-    if (!finalOver || !currentTask) {
+    if (!finalOver || !currentTask || !mayEdit(currentTask, canReorderTasks)) {
       setActiveTaskId(null);
       lastKanbanOverRef.current = null;
       return;
@@ -833,6 +860,23 @@ export const ProjectTasksSection = ({
       }
     } else if (overData?.type === "column") {
       targetStatusId = overData.statusId ?? targetStatusId;
+    }
+
+    if (currentTask.ownProject) {
+      // Its place among its project's tasks is that project's to change: here
+      // a drop only gives it the column's status, where that project has one.
+      const column = statusLookup.get(targetStatusId);
+      if (column && targetStatusId !== currentTask.task_status_id) {
+        if (statusFrom(currentTask, column)) changeTaskStatus(currentTask.id, targetStatusId);
+        else {
+          toast.info(
+            t("tasks.noMatchingStatus", { project: currentTask.project_name, name: column.name })
+          );
+        }
+      }
+      setActiveTaskId(null);
+      lastKanbanOverRef.current = null;
+      return;
     }
 
     // Released on itself: nothing to persist, but the overlay still has to go.
@@ -1004,6 +1048,7 @@ export const ProjectTasksSection = ({
             taskStatuses={sortedTaskStatuses}
             groupedTasks={groupedTasks}
             listParams={taskListParams}
+            partOfParams={partOf.params}
             collapsedStatusIds={collapsedStatuses}
             canReorderTasks={canReorderTasks}
             canEditTasks={canEditTaskDetails}
@@ -1069,6 +1114,7 @@ export const ProjectTasksSection = ({
                 initiativeId={initiativeId}
                 tasks={statusFilteredTasks}
                 listParams={taskListParams}
+                partOfParams={partOf.params}
                 taskStatuses={sortedTaskStatuses}
                 sensors={sensors}
                 canReorderTasks={canReorderTasks}
@@ -1115,13 +1161,15 @@ export const ProjectTasksSection = ({
             tasks={statusFilteredTasks}
             taskStatuses={sortedTaskStatuses}
             listParams={taskListParams}
+            partOfParams={partOf.params}
             scale={ganttScale}
             onScaleChange={setMode}
             grouping={grouping}
             onGroupingChange={setGrouping}
             viewGroupings={layout?.definition.groupings}
             taskHref={taskHref}
-            onReschedule={canEditTaskDetails ? rescheduleTask : undefined}
+            canEditTasks={canEditTaskDetails}
+            onReschedule={rescheduleTask}
           />
         ) : null}
         {kind === "calendar" ? (
@@ -1133,9 +1181,11 @@ export const ProjectTasksSection = ({
             onFocusDateChange={setCalendarFocusDate}
             onEntryClick={(entry) => {
               const meta = entry.meta as { taskId?: number } | undefined;
-              if (meta?.taskId) void navigate({ to: taskHref(meta.taskId) });
+              const task = tasks.find((each) => each.id === meta?.taskId);
+              if (task) void navigate({ to: taskHref(task) });
             }}
-            onEntryReschedule={canEditTaskDetails ? handleCalendarReschedule : undefined}
+            // Each entry says whether its task may be dragged.
+            onEntryReschedule={handleCalendarReschedule}
             weekStartsOn={weekStartsOn}
           />
         ) : null}

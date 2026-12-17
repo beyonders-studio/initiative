@@ -146,7 +146,7 @@ describe("a board grouped by type", () => {
         collapsedStatusIds={new Set()}
         canReorderTasks
         canEditTasks
-        taskHref={(taskId) => `/tasks/${taskId}`}
+        taskHref={(task) => `/tasks/${task.id}`}
         sensors={[]}
         activeTask={null}
         onDragStart={() => {}}

@@ -264,6 +264,8 @@
     "archivedSuccess_other": "{{count}} tasks archived",
     "archiveError": "Unable to archive tasks.",
     "noDoneTasksToArchive": "No done tasks to archive",
+    "fromProject": "From {{project}}",
+    "noMatchingStatus": "{{project}} has no status that matches {{name}}",
     "taskCreated": "Task created",
     "createError": "Unable to create task. Please try again once statuses load.",
     "bulkUpdated": "{{count}} task updated",

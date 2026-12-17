@@ -58,6 +58,7 @@ import {
   wholesOf,
 } from "@/lib/gantt";
 import { taskFields } from "@/lib/layouts/tasks";
+import { mayEdit, type ProjectTask } from "@/lib/partOfProject";
 import { getItem, removeItem, setItem } from "@/lib/storage";
 import { taskRoute } from "@/lib/tools";
 import type { TranslateFn } from "@/types/i18n";
@@ -191,16 +192,20 @@ type Chain = { title: string; ids: number[]; days: number };
 type ProjectTasksGanttViewProps = {
   initiativeId: number;
   projectId: number;
-  tasks: TaskListRead[];
+  tasks: ProjectTask[];
   taskStatuses: TaskStatusRead[];
   /** The list the tasks are, which their groups are worked out for. */
   listParams?: ListTasksParams;
+  /** The list of the ones among them from other projects. */
+  partOfParams?: ListTasksParams;
   scale: GanttScale;
   onScaleChange?: (scale: GanttScale) => void;
   grouping: GroupingState;
   onGroupingChange?: (grouping: GroupingState) => void;
   viewGroupings?: LayoutGrouping[] | null;
-  taskHref: (taskId: number) => string;
+  taskHref: (task: TaskListRead) => string;
+  /** The reader may change the project's own tasks. */
+  canEditTasks?: boolean;
   /** Writes a task's new dates; left out, the bars stay where they are. */
   onReschedule?: (task: Pick<TaskListRead, "id" | "recurrence">, dates: Dates) => Promise<boolean>;
   /** Drawn in the layout editor: nothing opens or moves. */
@@ -236,12 +241,14 @@ export const ProjectTasksGanttView = ({
   tasks,
   taskStatuses,
   listParams,
+  partOfParams,
   scale,
   onScaleChange,
   grouping,
   onGroupingChange,
   viewGroupings,
   taskHref,
+  canEditTasks = false,
   onReschedule,
   editing = false,
 }: ProjectTasksGanttViewProps) => {
@@ -264,6 +271,7 @@ export const ProjectTasksGanttView = ({
     kind: "gantt",
     grouping,
     params: listParams,
+    partOfParams,
     t: layoutT as TranslateFn,
   });
   // A project with one type shows none: it tells no task apart.
@@ -321,7 +329,8 @@ export const ProjectTasksGanttView = ({
           return band(each.key, held.length, tree(held, `${each.key}:`));
         })
       : tree(shown);
-    const others = links?.others ?? [];
+    // Other projects' tasks linked to these, less the ones listed above.
+    const others = (links?.others ?? []).filter((task) => !byId.has(task.id));
     if (others.length === 0) return [own, parents] as const;
     const outside = band(
       "outside",
@@ -355,31 +364,32 @@ export const ProjectTasksGanttView = ({
   const weekends = useMemo(() => (scale === "month" ? [] : weekendBands(range)), [range, scale]);
 
   // A repeating task's coming occurrences, as the calendars draw them.
-  const repeating = tasks.some((task) => task.recurrence && task.due_date);
+  const repeats = (task: TaskListRead) => Boolean(task.recurrence && task.due_date);
   const upcoming = useMemo(() => {
     const from = Math.max(range.start, floorToUnit(now, "day"));
     const to = Math.min(range.end, addUnits(from, "day", OCCURRENCE_DAYS));
     return { start_after: new Date(from).toISOString(), start_before: new Date(to).toISOString() };
   }, [range, now]);
-  const occurrences = useListCalendarEntries(
+  const ask = { include_events: false, tz: browserTimezone(), ...upcoming };
+  const ownNext = useListCalendarEntries(
     communityId,
-    {
-      initiative_id: initiativeId,
-      include_events: false,
-      conditions: listParams?.conditions,
-      tz: browserTimezone(),
-      ...upcoming,
-    },
-    { query: { enabled: repeating && !editing } }
+    { ...ask, initiative_id: initiativeId, conditions: listParams?.conditions },
+    { query: { enabled: !editing && tasks.some((task) => !task.ownProject && repeats(task)) } }
+  ).data?.task_occurrences;
+  // A task from another project may be in another initiative too.
+  const othersNext = useListCalendarEntries(
+    communityId,
+    { ...ask, conditions: partOfParams?.conditions },
+    { query: { enabled: !editing && tasks.some((task) => task.ownProject && repeats(task)) } }
   ).data?.task_occurrences;
   const nextOf = useMemo(() => {
     const found = new Map<number, GanttSpan[]>();
-    for (const occurrence of occurrences ?? []) {
+    for (const occurrence of [...(ownNext ?? []), ...(othersNext ?? [])]) {
       const span = spanOf(occurrence);
       if (span) found.set(occurrence.id, [...(found.get(occurrence.id) ?? []), span]);
     }
     return found;
-  }, [occurrences]);
+  }, [ownNext, othersNext]);
 
   // Opens on today, a third of the way in, and again on another scale. When
   // the window widens (tasks load, a filter changes) the dates in view stay.
@@ -406,7 +416,8 @@ export const ProjectTasksGanttView = ({
     dragRef.current = next;
     setDrag(next);
   };
-  const canMove = Boolean(onReschedule) && !editing;
+  const canMove = (task: ProjectTask) =>
+    Boolean(onReschedule) && !editing && mayEdit(task, canEditTasks);
 
   /** Save `dates`, drawn where they were dropped until it answers: whether
    *  they were saved. */
@@ -467,7 +478,7 @@ export const ProjectTasksGanttView = ({
     hold: DragHold,
     from?: number
   ) => {
-    if (event.button !== 0 || (!canMove && from !== undefined)) return;
+    if (event.button !== 0 || (!canMove(task) && from !== undefined)) return;
     event.stopPropagation();
     // Arrow-key moves not yet saved are saved before another change starts.
     if (settle.current !== undefined) release();
@@ -480,7 +491,7 @@ export const ProjectTasksGanttView = ({
     if (!current) return;
     const dx = event.clientX - current.originX;
     const moved = current.moved || Math.abs(dx) > DRAG_SLOP;
-    const days = canMove ? Math.round(dx / pxPerDay) : 0;
+    const days = canMove(current.task) ? Math.round(dx / pxPerDay) : 0;
     if (moved !== current.moved || days !== current.days) moveDrag({ ...current, moved, days });
   };
 
@@ -498,7 +509,7 @@ export const ProjectTasksGanttView = ({
       return;
     }
     if (!current.moved) {
-      if (!editing) void navigate({ to: taskHref(current.task.id) });
+      if (!editing) void navigate({ to: taskHref(current.task) });
       return;
     }
     const span = spanOf(current.task);
@@ -612,7 +623,7 @@ export const ProjectTasksGanttView = ({
     if (!row) return;
     const sideways = event.key === "ArrowLeft" || event.key === "ArrowRight";
     if (event.altKey && sideways) {
-      if (row.type !== "task" || !canMove) return;
+      if (row.type !== "task" || !canMove(row.task)) return;
       const hold = event.shiftKey && spanOf(row.task)?.kind === "bar" ? "end" : "move";
       nudge(row, hold, event.key === "ArrowRight" ? 1 : -1);
       event.preventDefault();
@@ -678,7 +689,7 @@ export const ProjectTasksGanttView = ({
   /** Where a row's task opens: this project's own, or another project's. */
   const hrefOf = (row: Extract<GanttRow, { type: "task" | "outside" }>) =>
     row.type === "task"
-      ? taskHref(row.task.id)
+      ? taskHref(row.task)
       : gp(taskRoute(row.task.initiative_id, row.task.project_id, row.task.id));
 
   // A link drawn from the dot at a task's end to another task's row: the task
@@ -696,7 +707,7 @@ export const ProjectTasksGanttView = ({
   };
   const startLink = (event: ReactPointerEvent<HTMLElement>, task: TaskListRead, index: number) => {
     const span = spanOf(task);
-    if (event.button !== 0 || !canMove || !span) return;
+    if (event.button !== 0 || !canMove(task) || !span) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const x1 = x(span.end);
@@ -717,9 +728,11 @@ export const ProjectTasksGanttView = ({
       if (edge.target_id !== linkFrom) continue;
       made.set(edge.source_id, (made.get(edge.source_id) ?? new Set()).add(edge.relationship_type));
     }
-    return (to: TaskListRead): LinkWay[] =>
-      to.id === linkFrom ? [] : LINK_WAYS.filter(({ kind }) => !made.get(to.id)?.has(kind));
-  }, [linkFrom, edges]);
+    return (to: ProjectTask): LinkWay[] =>
+      to.id === linkFrom || !mayEdit(to, canEditTasks)
+        ? []
+        : LINK_WAYS.filter(({ kind }) => !made.get(to.id)?.has(kind));
+  }, [linkFrom, edges, canEditTasks]);
   const endLink = (event: ReactPointerEvent<HTMLElement>) => {
     const from = linking;
     setLinking(null);
@@ -885,7 +898,7 @@ export const ProjectTasksGanttView = ({
           </div>
 
           <p id={`${markerId}-keys`} className="sr-only">
-            {t(canMove ? "tasks.ganttKeysMove" : "tasks.ganttKeys")}
+            {t(tasks.some(canMove) ? "tasks.ganttKeysMove" : "tasks.ganttKeys")}
           </p>
           <div
             ref={body}
@@ -1122,6 +1135,7 @@ export const ProjectTasksGanttView = ({
                   aria-expanded={row.hasParts ? row.open : undefined}
                   aria-label={[
                     row.task.title,
+                    row.task.ownProject && row.task.project_name,
                     span
                       ? `${dayLabel(span.start)} – ${dayLabel(addUnits(span.end, "day", -1))}`
                       : null,
@@ -1166,7 +1180,7 @@ export const ProjectTasksGanttView = ({
                       <span className="min-w-0 truncate">{row.task.title}</span>
                     ) : (
                       <Link
-                        to={taskHref(row.task.id)}
+                        to={taskHref(row.task)}
                         tabIndex={-1}
                         className={cn(
                           "min-w-0 truncate hover:underline",
@@ -1176,6 +1190,11 @@ export const ProjectTasksGanttView = ({
                         {row.task.title}
                       </Link>
                     )}
+                    {row.task.ownProject ? (
+                      <span className="max-w-2/5 shrink-0 truncate text-muted-foreground text-xs">
+                        {row.task.project_name}
+                      </span>
+                    ) : null}
                     {progress ? (
                       <span
                         className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums"
@@ -1190,7 +1209,7 @@ export const ProjectTasksGanttView = ({
                     width={width}
                     x={x}
                     span={spanIn(row.key, row.task)}
-                    canMove={canMove}
+                    canMove={canMove(row.task)}
                     dragging={drag?.key === row.key}
                     scheduleHint={t("tasks.ganttSchedule")}
                     linkHint={t("tasks.ganttLink")}
@@ -1211,7 +1230,7 @@ export const ProjectTasksGanttView = ({
                 </div>
               );
             })}
-            {canMove && arrows.length > 0 ? (
+            {onReschedule && canEditTasks && !editing && arrows.length > 0 ? (
               // Over the rows, so a click on an arrow reaches it: an unseen,
               // wider line on each, which takes its link back. The keyboard
               // does so from the task's Connections.

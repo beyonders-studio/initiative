@@ -108,7 +108,10 @@ const CATEGORY_FALLBACK: Record<TaskStatusCategory, readonly TaskStatusCategory[
 
 /** The column the server puts a task in when told only `category`: the
  *  project's first of it, or of the next category back. */
-const landingStatus = (statuses: readonly TaskStatusRead[], category: TaskStatusCategory) => {
+export const landingStatus = (
+  statuses: readonly TaskStatusRead[],
+  category: TaskStatusCategory
+) => {
   const ordered = [...statuses].sort((a, b) => a.position - b.position || a.id - b.id);
   for (const each of CATEGORY_FALLBACK[category]) {
     const found = ordered.find((status) => status.category === each);

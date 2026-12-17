@@ -300,6 +300,24 @@ describe("ToolPluginRowPage", () => {
     await user.click(within(confirm).getByRole("button", { name: "Remove Book" }));
     await waitFor(() => expect(sent).toEqual(["duplicate", "delete"]));
   });
+
+  it("leaves copying, removing and ordering another shelf's item to that shelf", async () => {
+    show(shelf, { can: ownerCan() });
+    server.use(
+      communityHttp.get(`/plugin-tools/${book}`, () =>
+        HttpResponse.json(page([middlemarch({ can: ownerCan(), parent_id: 6 })]))
+      )
+    );
+    const user = userEvent.setup();
+
+    await screen.findByRole("link", { name: "Middlemarch" });
+    expect(screen.getByRole("button", { name: "Drag to reorder" })).toBeDisabled();
+    await user.click(screen.getAllByRole("button", { name: "More actions" }).at(-1) as HTMLElement);
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Open full screen",
+      "Edit Book",
+    ]);
+  });
 });
 
 describe("a tool plug-in's actions", () => {

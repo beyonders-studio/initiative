@@ -41,13 +41,13 @@ export const useCounterSteps = <I extends { id: number }>(
 };
 
 /** The env of a project's views: one community, and its tasks' pages. */
-export const useProjectLayoutEnv = (
-  taskHref: (taskId: number) => string
-): LayoutEnv<{ id: number }> => {
+export const useProjectLayoutEnv = <I extends { id: number }>(
+  itemHref: (item: I) => string
+): LayoutEnv<I> => {
   const { t } = useTranslation(LAYOUT_NAMESPACES);
   const communityPath = useCommunityPath();
   return useMemo(
-    () => ({ t: t as TranslateFn, communityPath, itemHref: (task) => taskHref(task.id) }),
-    [t, communityPath, taskHref]
+    () => ({ t: t as TranslateFn, communityPath, itemHref }),
+    [t, communityPath, itemHref]
   );
 };

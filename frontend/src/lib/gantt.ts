@@ -13,6 +13,7 @@ import type {
   TaskListRead,
   TaskUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
+import type { ProjectTask } from "@/lib/partOfProject";
 import { addUnits, floorToUnit, type TimelineRange } from "@/ui/scene/timelineAxis";
 
 export const DAY = 86_400_000;
@@ -85,7 +86,7 @@ export type GanttRow =
       type: "task";
       /** Unique across the rows: a task in two groups has a row in each. */
       key: string;
-      task: TaskListRead;
+      task: ProjectTask;
       depth: number;
       /** Whether its parts are listed under it, and they are showing. */
       hasParts: boolean;
@@ -121,19 +122,19 @@ export const wholesOf = (
  *  folded (`folded` holds row keys). `prefix` keeps the keys of one group's
  *  rows apart from another's. */
 export const taskRows = (
-  tasks: readonly TaskListRead[],
+  tasks: readonly ProjectTask[],
   wholes: ReadonlyMap<number, number>,
   folded: ReadonlySet<string>,
   prefix = ""
 ): GanttRow[] => {
   const shown = new Set(tasks.map((task) => task.id));
-  const parts = new Map<number, TaskListRead[]>();
+  const parts = new Map<number, ProjectTask[]>();
   for (const task of tasks) {
     const whole = wholes.get(task.id);
     if (whole === undefined || !shown.has(whole)) continue;
     parts.set(whole, [...(parts.get(whole) ?? []), task]);
   }
-  const extent = (task: TaskListRead): Pick<GanttSpan, "start" | "end"> | null => {
+  const extent = (task: ProjectTask): Pick<GanttSpan, "start" | "end"> | null => {
     let found: Pick<GanttSpan, "start" | "end"> | null = null;
     for (const part of parts.get(task.id) ?? []) {
       for (const span of [spanOf(part), extent(part)]) {
@@ -146,7 +147,7 @@ export const taskRows = (
     return found;
   };
   const rows: GanttRow[] = [];
-  const visit = (task: TaskListRead, depth: number) => {
+  const visit = (task: ProjectTask, depth: number) => {
     const key = `${prefix}${task.id}`;
     const own = parts.get(task.id) ?? [];
     const open = !folded.has(key);

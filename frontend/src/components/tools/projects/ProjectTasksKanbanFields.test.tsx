@@ -47,7 +47,7 @@ const board = () =>
         taskStatuses={STATUSES}
         canEditTaskDetails
         projectIsArchived={false}
-        taskHref={(taskId) => `/tasks/${taskId}`}
+        taskHref={(task) => `/tasks/${task.id}`}
       />
     ),
     { routerSearch: { layout: "board" } }

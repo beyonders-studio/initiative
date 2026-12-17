@@ -264,6 +264,8 @@
     "archivedSuccess_other": "{{count}} tareas archivadas",
     "archiveError": "No se pudieron archivar las tareas.",
     "noDoneTasksToArchive": "No hay tareas terminadas para archivar",
+    "fromProject": "De {{project}}",
+    "noMatchingStatus": "{{project}} no tiene ningún estado que coincida con {{name}}",
     "taskCreated": "Tarea creada",
     "createError": "No se pudo crear la tarea. Por favor intenta de nuevo cuando los estados se carguen.",
     "bulkUpdated": "{{count}} tarea actualizada",

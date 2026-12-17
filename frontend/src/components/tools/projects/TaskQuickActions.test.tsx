@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildDefaultTaskStatuses,
+  buildProject,
+  buildProjectTaskStatus,
   buildTask,
   buildTaskAssignee,
   buildTaskListResponse,
@@ -18,6 +20,7 @@ import {
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
+import { asksForPartOf } from "@/__tests__/helpers/projectTasks";
 import { renderPage } from "@/__tests__/helpers/render";
 import type { TaskListRead } from "@/api/generated/initiativeAPI.schemas";
 import { ProjectTasksSection } from "@/pages/community/tools/projects/project/ProjectTasksSection";
@@ -39,7 +42,12 @@ const seed = (task: Partial<TaskListRead>) => {
     ...task,
   });
   server.use(
-    communityHttp.get("/tasks", () => HttpResponse.json(buildTaskListResponse([seeded]))),
+    // One from another project is in the project's list of those part of it.
+    communityHttp.get("/tasks", ({ request }) =>
+      HttpResponse.json(
+        buildTaskListResponse(asksForPartOf(request) === (seeded.project_id !== 1) ? [seeded] : [])
+      )
+    ),
     communityHttp.patch("/tasks/:taskId", async ({ request }) => {
       const { tz: _tz, ...body } = (await request.json()) as Record<string, unknown>;
       patches.push(body);
@@ -60,7 +68,7 @@ const project = ({ layout, canEdit = true }: { layout: "table" | "board"; canEdi
           taskStatuses={STATUSES}
           canEditTaskDetails={canEdit}
           projectIsArchived={false}
-          taskHref={(taskId) => `/tasks/${taskId}`}
+          taskHref={(task) => `/tasks/${task.id}`}
         />
       </main>
     ),
@@ -198,6 +206,35 @@ describe("a board card's menu", () => {
     } finally {
       window.innerWidth = wide;
     }
+  });
+
+  it("gives a task from another project its own project's status, to whoever may change it", async () => {
+    const theirs = buildDefaultTaskStatuses(2).map((status, index) => ({
+      ...status,
+      id: 900 + index,
+    }));
+    const review = buildProjectTaskStatus({ id: 950, name: "Review", category: "in_progress" });
+    seed({ id: 60, project_id: 2, project_name: "Website", task_status: review });
+    server.use(
+      communityHttp.get("/projects/:projectId", () =>
+        HttpResponse.json(
+          buildProject({ id: 2, name: "Website", task_statuses: [...theirs, review] })
+        )
+      )
+    );
+    project({ layout: "board", canEdit: false });
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("From Website")).toBeInTheDocument();
+    await openMenu(user);
+    (await screen.findByRole("menuitem", { name: "Move to" })).focus();
+    await user.keyboard("{ArrowRight}");
+    // This project has no Review, so it is shown in the first in progress.
+    expect(await screen.findByRole("menuitemradio", { name: "In Progress" })).toBeChecked();
+    screen.getByRole("menuitemradio", { name: "Done" }).focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(patches).toEqual([{ task_status_id: 902 }]));
   });
 
   it("is not there for a reader who cannot change the task", async () => {

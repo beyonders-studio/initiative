@@ -17,6 +17,7 @@ import { TaskStatusOption } from "@/components/tasks/TaskStatusOption";
 import { TaskTypeOption } from "@/components/tasks/TaskTypeOption";
 import { priorityVariant } from "@/components/tools/projects/projectTasksConfig";
 import { TaskAssigneeList } from "@/components/tools/projects/TaskAssigneeList";
+import type { ProjectTask } from "@/lib/partOfProject";
 import { getTaskDateStatusLabel, TASK_DATE_STATUSES } from "@/lib/taskDateStatus";
 import type { TranslateFn } from "@/types/i18n";
 import { Badge } from "@/ui/badge";
@@ -49,7 +50,7 @@ export type GroupMove =
 export type TaskGrouping = ItemGrouping<TaskListRead, GroupMove>;
 
 /** A task as a row of a grouped table. */
-export type TaskGroupRow = GroupRow<TaskListRead>;
+export type TaskGroupRow = GroupRow<ProjectTask>;
 
 const byId = <T extends { id: number }>(items: T[]) =>
   new Map(items.map((item) => [String(item.id), item]));

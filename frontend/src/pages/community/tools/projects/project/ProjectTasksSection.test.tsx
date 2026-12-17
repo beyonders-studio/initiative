@@ -23,6 +23,7 @@ import {
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
+import { asksForPartOf } from "@/__tests__/helpers/projectTasks";
 import { renderPage } from "@/__tests__/helpers/render";
 import type { TaskStatusRead, ToolLayoutSetRead } from "@/api/generated/initiativeAPI.schemas";
 import { toast } from "@/lib/mascotToast";
@@ -46,7 +47,7 @@ const captureTaskRequests = () => {
   server.use(
     communityHttp.get("/tasks", ({ request }) => {
       const raw = new URL(request.url).searchParams.get("conditions");
-      if (raw) lastConditions = JSON.parse(raw) as Condition[];
+      if (raw && !asksForPartOf(request)) lastConditions = JSON.parse(raw) as Condition[];
       return HttpResponse.json(buildTaskListResponse([]));
     })
   );
@@ -69,7 +70,7 @@ const section = ({
           taskStatuses={taskStatuses}
           canEditTaskDetails
           projectIsArchived={false}
-          taskHref={(taskId) => `/tasks/${taskId}`}
+          taskHref={(task) => `/tasks/${task.id}`}
         />
       </main>
     ),
@@ -272,8 +273,8 @@ describe("ProjectTasksSection layouts", () => {
       communityHttp.get("/layouts", () =>
         fail ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(buildToolLayoutSet())
       ),
-      communityHttp.get("/tasks", () => {
-        taskRequests += 1;
+      communityHttp.get("/tasks", ({ request }) => {
+        if (!asksForPartOf(request)) taskRequests += 1;
         return HttpResponse.json(buildTaskListResponse([]));
       })
     );

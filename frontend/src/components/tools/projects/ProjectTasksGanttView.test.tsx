@@ -54,7 +54,8 @@ const mount = (
         taskStatuses={buildDefaultTaskStatuses(1)}
         scale="week"
         grouping={[]}
-        taskHref={(id) => `/tasks/${id}`}
+        taskHref={(task) => `/tasks/${task.id}`}
+        canEditTasks
         onReschedule={onReschedule}
       />
     ),

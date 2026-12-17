@@ -264,6 +264,8 @@
     "archivedSuccess_other": "{{count}} tâches archivées",
     "archiveError": "Impossible d'archiver les tâches.",
     "noDoneTasksToArchive": "Aucune tâche terminée à archiver",
+    "fromProject": "De {{project}}",
+    "noMatchingStatus": "{{project}} n’a aucun statut correspondant à {{name}}",
     "taskCreated": "Tâche créée",
     "createError": "Impossible de créer la tâche. Réessayez une fois les statuts chargés.",
     "bulkUpdated": "{{count}} tâche mise à jour",

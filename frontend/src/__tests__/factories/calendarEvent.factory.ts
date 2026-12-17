@@ -51,5 +51,10 @@ export function buildCalendarEvent(overrides: Partial<CalendarEventRead> = {}): 
 export function buildCalendarEventSummary(
   overrides: Partial<CalendarEventSummary> = {}
 ): CalendarEventSummary {
-  return { ...buildCalendarEvent(), attendee_previews: [], ...overrides };
+  return {
+    ...buildCalendarEvent(),
+    attendee_previews: [],
+    part_of_calendar_ids: [],
+    ...overrides,
+  };
 }

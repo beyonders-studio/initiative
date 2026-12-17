@@ -36,6 +36,7 @@ import { useMoveTaskToGroup } from "@/hooks/useTasks";
 import { useTaskTypeChange } from "@/hooks/useTaskTypeChange";
 import { pluginFields, pluginParts, usePluginsOnItems } from "@/lib/layouts/plugins";
 import { TASK_LIST_SHAPE, taskFields } from "@/lib/layouts/tasks";
+import { mayEdit, type ProjectTask } from "@/lib/partOfProject";
 import { Badge } from "@/ui/badge";
 import { GroupBySelect } from "@/ui/data-table";
 import { cardOf } from "@/ui/layouts/draft";
@@ -57,10 +58,12 @@ type ProjectTasksKanbanViewProps = {
   projectId: number;
   initiativeId: number;
   taskStatuses: TaskStatusRead[];
-  groupedTasks: Record<number, TaskListRead[]>;
+  groupedTasks: Record<number, ProjectTask[]>;
   /** The list the board's tasks are, which its bands are worked out for. A
    *  board drawn from no list (a listing's preview) is never grouped. */
   listParams?: ListTasksParams;
+  /** The list of the ones among them from other projects. */
+  partOfParams?: ListTasksParams;
   collapsedStatusIds: Set<number>;
   canReorderTasks: boolean;
   /** The reader may change the tasks: each card offers what can be done with
@@ -68,7 +71,7 @@ type ProjectTasksKanbanViewProps = {
   canEditTasks?: boolean;
   /** Moves a task to a column from its card's menu, as dropping it there would. */
   onStatusChange?: (taskId: number, taskStatusId: number) => void;
-  taskHref: (taskId: number) => string;
+  taskHref: (task: TaskListRead) => string;
   sensors: DndContextProps["sensors"];
   activeTask: TaskListRead | null;
   onDragStart: (event: DragStartEvent) => void;
@@ -129,6 +132,7 @@ export const ProjectTasksKanbanView = ({
   taskStatuses,
   groupedTasks: givenGroups,
   listParams,
+  partOfParams,
   collapsedStatusIds,
   canReorderTasks,
   canEditTasks = false,
@@ -173,12 +177,11 @@ export const ProjectTasksKanbanView = ({
   const projectEnv = useProjectLayoutEnv(taskHref);
   const stepCounter = useCounterSteps(
     ContentKind.task,
-    useCallback(() => canEditTasks, [canEditTasks])
+    useCallback((task: ProjectTask) => mayEdit(task, canEditTasks), [canEditTasks])
   );
   const env = useMemo(
-    () =>
-      canEditTasks ? { ...projectEnv, itemActions: TaskCardActions, stepCounter } : projectEnv,
-    [projectEnv, canEditTasks, stepCounter]
+    () => ({ ...projectEnv, itemActions: TaskCardActions, stepCounter }),
+    [projectEnv, stepCounter]
   );
   // The handler changes with every list of tasks; the cards' menus hold one
   // that doesn't, so a refetch neither redraws every card nor closes a menu.
@@ -191,12 +194,13 @@ export const ProjectTasksKanbanView = ({
     () =>
       canMove
         ? {
+            canEdit: canEditTasks,
             statuses: taskStatuses,
             moveTo: (taskId, statusId) => moveRef.current?.(taskId, statusId),
             isFull: columnLimits.isFull,
           }
         : null,
-    [canMove, taskStatuses, columnLimits]
+    [canMove, canEditTasks, taskStatuses, columnLimits]
   );
   const fillOf = (statusId: number): ColumnFill | undefined => {
     const limit = columnLimits.limitOf(statusId);
@@ -245,6 +249,7 @@ export const ProjectTasksKanbanView = ({
     kind: "board",
     grouping,
     params: listParams,
+    partOfParams,
     t: projectEnv.t,
   });
   const bands = useMemo(() => (active ? boardBands(active, tasks) : null), [active, tasks]);
@@ -272,15 +277,18 @@ export const ProjectTasksKanbanView = ({
     const target = resolveKanbanDropTarget(event, wasOver);
     lastOver.current = null;
     const dragged = event.active.data.current;
+    const task = tasks.find((each) => each.id === dragged?.taskId);
     const from = dragged?.group;
     const to = target?.data?.group;
     const intoFull =
+      !task?.ownProject &&
       target?.data?.statusId !== undefined &&
       target.data.statusId !== dragged?.statusId &&
       columnLimits.isFull(target.data.statusId);
     const intoBand =
       active?.grouping.move !== undefined &&
-      canEditTasks &&
+      task !== undefined &&
+      mayEdit(task, canEditTasks) &&
       !intoFull &&
       typeof from === "string" &&
       typeof to === "string" &&

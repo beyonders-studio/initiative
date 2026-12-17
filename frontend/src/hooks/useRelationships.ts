@@ -30,6 +30,7 @@ import { createRelationship, removeRelationship, setRelated } from "@/api/relati
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
 import { idsByKind, type LinkedRef, sameIds } from "@/lib/relationships";
+import { isBuiltInTool } from "@/lib/tools";
 import type { MutationOpts } from "@/types/mutation";
 
 /**
@@ -62,7 +63,9 @@ const toolRefOf = (end: RelatedEnd): ToolRef | null =>
   end.tool && end.tool_id != null ? { tool: end.tool, id: end.tool_id } : null;
 
 /**
- * What changing a link invalidates: the graph, and the tool at each end of it.
+ * What changing a link invalidates: the graph, the tool at each end of it with
+ * what it holds, and the task and calendar lists, as a thing is listed in the
+ * places it is part of.
  *
  * Both ends, because a link is a fact about a pair and several tools still
  * serialise their own side of one — a project lists its files, a file
@@ -72,7 +75,15 @@ const toolRefOf = (end: RelatedEnd): ToolRef | null =>
 const invalidateEdge = (...ends: (ToolRef | null | undefined)[]) =>
   invalidate(
     q.relationships(),
-    ...ends.filter((end): end is ToolRef => Boolean(end)).map((end) => q.tool(end.tool, end.id))
+    q.taskLists(),
+    ...ends.flatMap((end) =>
+      end
+        ? [
+            q.tool(end.tool, end.id),
+            ...(isBuiltInTool(end.tool) ? [q.toolSubtree(end.tool, end.id)] : []),
+          ]
+        : []
+    )
   );
 
 /**

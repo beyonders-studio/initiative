@@ -36,6 +36,7 @@ import { useMoveTaskToGroup } from "@/hooks/useTasks";
 import { useTaskTypeChange } from "@/hooks/useTaskTypeChange";
 import { pluginFields, usePluginsOnItems } from "@/lib/layouts/plugins";
 import { TASK_LIST_SHAPE, taskColumnId, taskFields } from "@/lib/layouts/tasks";
+import { mayEdit, type ProjectTask, statusFrom } from "@/lib/partOfProject";
 import { flattenTaskTree, nestTaskRows, type TaskTreeRow, treeParents } from "@/lib/taskTree";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -59,9 +60,11 @@ type ProjectTasksListViewProps = {
    * views like My Tasks still use the unbound union).
    */
   initiativeId: number;
-  tasks: TaskListRead[];
+  tasks: ProjectTask[];
   /** The list `tasks` are, which its groups are worked out for. */
   listParams: ListTasksParams;
+  /** The list of the ones among them from other projects. */
+  partOfParams?: ListTasksParams;
   taskStatuses: TaskStatusRead[];
   sensors: DndContextProps["sensors"];
   canReorderTasks: boolean;
@@ -71,7 +74,7 @@ type ProjectTasksListViewProps = {
   onDragEnd: (event: DragEndEvent) => void;
   onDragCancel: () => void;
   onStatusChange: (taskId: number, taskStatusId: number) => void;
-  taskHref: (taskId: number) => string;
+  taskHref: (task: TaskListRead) => string;
   onTaskSelectionChange?: (selectedTasks: TaskListRead[]) => void;
   onExitSelection?: () => void;
   /** How the reader left the table: from {@link useProjectTaskTableState},
@@ -272,6 +275,9 @@ const NOT_GROUPED: string[] = [];
 
 const subRowsOf = (row: TaskTreeRow) => row.subRows;
 
+/** What is done to a selection is done to the project's own tasks. */
+const selectable = (row: AppRow<TaskTreeRow>) => !row.original.ownProject;
+
 /** How far one level of a task tree sits in from the one above: its fold
  *  control and the gap after it, so a subtask's control is under its
  *  parent's title. */
@@ -329,6 +335,7 @@ const ProjectTasksTableViewComponent = ({
   initiativeId,
   tasks,
   listParams,
+  partOfParams,
   taskStatuses,
   sensors,
   canReorderTasks,
@@ -349,11 +356,14 @@ const ProjectTasksTableViewComponent = ({
   editing = false,
 }: ProjectTasksListViewProps) => {
   const { t, i18n } = useTranslation(["projects", "comments", "tasks"]);
-  const statusDisabled = !canEditTaskDetails || taskActionsDisabled;
+  const statusDisabled = useCallback(
+    (task: ProjectTask) => !mayEdit(task, canEditTaskDetails) || taskActionsDisabled,
+    [canEditTaskDetails, taskActionsDisabled]
+  );
   const projectEnv = useProjectLayoutEnv(taskHref);
   const stepCounter = useCounterSteps(
     ContentKind.task,
-    useCallback(() => !statusDisabled, [statusDisabled])
+    useCallback((task: ProjectTask) => !statusDisabled(task), [statusDisabled])
   );
   const env = useMemo(() => ({ ...projectEnv, stepCounter }), [projectEnv, stepCounter]);
   const { mutate: moveTask, mutateAsync: moveTaskNow } = useMoveTaskToGroup();
@@ -388,6 +398,7 @@ const ProjectTasksTableViewComponent = ({
     kind: "table",
     grouping,
     params: listParams,
+    partOfParams,
     t: env.t,
   });
   const groupings = useMemo(() => offered.map((each) => each.grouping), [offered]);
@@ -444,7 +455,7 @@ const ProjectTasksTableViewComponent = ({
   );
   // In the order the rows are drawn, which a drag shifts them by.
   const sortableItems = useMemo(
-    () => flattenTaskTree(rows).map((row) => row.id.toString()),
+    () => flattenTaskTree(rows).flatMap((row) => (row.ownProject ? [] : [row.id.toString()])),
     [rows]
   );
   // Whether any task is listed under another, which gives every title the
@@ -455,7 +466,7 @@ const ProjectTasksTableViewComponent = ({
     const shared = sharedTaskColumns<TaskTreeRow>({
       fields,
       env,
-      isPriorityDisabled: () => statusDisabled,
+      isPriorityDisabled: statusDisabled,
     });
     return [
       {
@@ -492,14 +503,17 @@ const ProjectTasksTableViewComponent = ({
           // be full.
           const target = isDone ? statusLookup.inProgressStatus : statusLookup.doneStatus;
           const full =
+            !task.ownProject &&
             target !== undefined &&
             target.id !== task.task_status_id &&
             columnLimits.isFull(target.id);
+          const disabled =
+            statusDisabled(task) || full || (target !== undefined && !statusFrom(task, target));
           return (
             <Checkbox
               checked={isDone}
               onCheckedChange={(value) => {
-                if (statusDisabled) {
+                if (disabled) {
                   return;
                 }
                 const targetStatusId = value
@@ -510,7 +524,7 @@ const ProjectTasksTableViewComponent = ({
                 }
               }}
               className="h-6 w-6"
-              disabled={statusDisabled || full}
+              disabled={disabled}
               title={full ? t("kanban.statusFull", { name: target.name }) : undefined}
               aria-label={isDone ? t("table.markInProgress") : t("table.markDone")}
             />
@@ -534,7 +548,9 @@ const ProjectTasksTableViewComponent = ({
       },
       {
         ...shared.assignees,
-        cell: ({ row }) => <TaskAssigneesCell task={row.original} canEdit={!statusDisabled} />,
+        cell: ({ row }) => (
+          <TaskAssigneesCell task={row.original} canEdit={!statusDisabled(row.original)} />
+        ),
       },
       shared.startDate,
       shared.dueDate,
@@ -556,11 +572,12 @@ const ProjectTasksTableViewComponent = ({
           const task = row.original;
           const activeStatus =
             taskStatuses.find((status) => status.id === task.task_status_id) ?? task.task_status;
+          const disabled = statusDisabled(task);
           return (
             <Select
               value={String(task.task_status_id)}
               onValueChange={(value) => {
-                if (statusDisabled) {
+                if (disabled) {
                   return;
                 }
                 const nextId = Number(value);
@@ -568,21 +585,26 @@ const ProjectTasksTableViewComponent = ({
                   onStatusChange(task.id, nextId);
                 }
               }}
-              disabled={statusDisabled}
+              disabled={disabled}
             >
               <SelectTrigger
                 className="w-40 border-2"
                 style={statusTriggerStyle(activeStatus)}
-                disabled={statusDisabled}
+                disabled={disabled}
                 aria-label={t("table.statusColumn")}
               >
                 <TaskStatusOption status={activeStatus} />
               </SelectTrigger>
               <SelectContent>
                 {taskStatuses.map((status) => {
-                  const full = status.id !== task.task_status_id && columnLimits.isFull(status.id);
+                  const current = status.id === task.task_status_id;
+                  const full = !task.ownProject && !current && columnLimits.isFull(status.id);
                   return (
-                    <SelectItem key={status.id} value={String(status.id)} disabled={full}>
+                    <SelectItem
+                      key={status.id}
+                      value={String(status.id)}
+                      disabled={full || (!current && !statusFrom(task, status))}
+                    >
                       <TaskStatusOption status={status} />
                       {full ? (
                         <span className="text-muted-foreground text-xs">{t("kanban.full")}</span>
@@ -666,7 +688,7 @@ const ProjectTasksTableViewComponent = ({
   );
   // Grouped, a row drags into another group instead, where the grouping can
   // change what puts it there and the reader may change the task.
-  const moveEnabled = grouped?.move !== undefined && !statusDisabled;
+  const moveEnabled = grouped?.move !== undefined && tasks.some((task) => !statusDisabled(task));
 
   // Selection reports rows; a task in several groups holds one row in each,
   // so collapse them back to the tasks themselves.
@@ -679,15 +701,17 @@ const ProjectTasksTableViewComponent = ({
 
   const rowWrapper = useCallback(
     (props: DataTableRowWrapperProps<TaskTreeRow>) => {
-      if (dndEnabled) {
+      const task = props.row.original;
+      // Another project's task keeps its place among that project's.
+      if (dndEnabled && !task.ownProject) {
         return <SortableRowWrapperInner {...props} />;
       }
-      if (moveEnabled) {
+      if (moveEnabled && !statusDisabled(task)) {
         return <GroupDragRowWrapper {...props} />;
       }
       return <PlainRowWrapper {...props} />;
     },
-    [dndEnabled, moveEnabled]
+    [dndEnabled, moveEnabled, statusDisabled]
   );
 
   // A row dropped into another group: the one it was dragged from is the one
@@ -770,7 +794,7 @@ const ProjectTasksTableViewComponent = ({
           filterInputColumnKey="title"
           filterInputPlaceholder={t("table.filterPlaceholder")}
           enableResetSorting
-          enableRowSelection
+          enableRowSelection={selectable}
           onRowSelectionChange={handleSelectionChange}
           getRowId={groupRowId}
           getSubRows={subRowsOf}

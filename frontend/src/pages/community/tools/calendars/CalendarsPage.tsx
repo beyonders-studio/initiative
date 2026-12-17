@@ -541,7 +541,7 @@ export const CalendarsView = ({
     const entries: CalendarEntry[] = [];
 
     for (const event of entriesData?.events ?? []) {
-      if (visibility.isCalendarHidden(communityId, event.calendar_id)) continue;
+      if (visibility.isEventHidden(event)) continue;
       entries.push(
         buildEventCalendarEntry(
           event,

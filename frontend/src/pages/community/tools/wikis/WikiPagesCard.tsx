@@ -43,7 +43,8 @@ export const WikiPagesCard = ({ wikiId }: { wikiId: number }) => {
   const update = useUpdateWiki(wikiId);
 
   const wiki = wikiQuery.data;
-  const pages = pagesQuery.data?.items ?? [];
+  // Its own only: a page of another wiki that is part of this one is neither.
+  const pages = (pagesQuery.data?.items ?? []).filter((page) => page.wiki_id === wikiId);
 
   if (!wiki) return null;
 

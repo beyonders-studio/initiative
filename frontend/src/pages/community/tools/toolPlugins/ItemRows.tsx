@@ -233,6 +233,7 @@ export const ItemList = ({
             list={lists.list}
             rows={rows.data.items}
             initiativeId={items.initiativeId}
+            parentId={items.parentId}
             sorting={listView.sorting}
             onSortingChange={listView.setSorting}
           />
