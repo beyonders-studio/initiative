@@ -351,17 +351,10 @@ async def move_collection_file(
     )
     after = payload.after_file_id is not None
     beside = payload.after_file_id if after else payload.before_file_id
-    for each in (file_id, beside):
-        if not await collections_service.holds(session, collection.id, each):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=CollectionMessages.FILE_NOT_IN_COLLECTION,
-            )
-    if beside != file_id:
-        await collections_service.move_file(
-            session, collection, file_id, beside=beside, after=after
-        )
-        await session.commit()
+    await collections_service.move_file(
+        session, collection, file_id, beside=beside, after=after
+    )
+    await session.commit()
 
 
 @router.get(

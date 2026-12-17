@@ -1,5 +1,10 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import { type InfiniteData, keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -236,33 +241,43 @@ interface FileMove {
 
 /** Move a file in its collection's order, which everybody sees. `params` are
  *  the list's it was dragged in, whose pages show it moved at once. */
-export const useMoveCollectionFile = (collectionId: number, params: CollectionFilesParams) =>
-  useOptimisticMutation<InfiniteData<CollectionFileListResponse>, void, FileMove>({
-    queryKey: (communityId) => getListCollectionFilesQueryKey(communityId, collectionId, params),
-    apply: (feed, { fileId, beside }) => {
-      const files = feed.pages.flatMap((page) => page.items);
-      const placeOf = (id: number) => files.findIndex((file) => file.id === id);
-      const moved = arrayMove(files, placeOf(fileId), placeOf(beside));
-      let start = 0;
-      return {
-        ...feed,
-        pages: feed.pages.map((page) => {
-          const items = moved.slice(start, start + page.items.length);
-          start += page.items.length;
-          return { ...page, items };
-        }),
-      };
+export const useMoveCollectionFile = (collectionId: number, params: CollectionFilesParams) => {
+  const qc = useQueryClient();
+  // Moves are saved in the order they were made, each where the one before left
+  // the files, and only the last refetches what is shown.
+  const mutationKey = ["moveCollectionFile", collectionId];
+  return useOptimisticMutation<InfiniteData<CollectionFileListResponse>, void, FileMove>(
+    {
+      queryKey: (communityId) => getListCollectionFilesQueryKey(communityId, collectionId, params),
+      apply: (feed, { fileId, beside }) => {
+        const files = feed.pages.flatMap((page) => page.items);
+        const placeOf = (id: number) => files.findIndex((file) => file.id === id);
+        const moved = arrayMove(files, placeOf(fileId), placeOf(beside));
+        let start = 0;
+        return {
+          ...feed,
+          pages: feed.pages.map((page) => {
+            const items = moved.slice(start, start + page.items.length);
+            start += page.items.length;
+            return { ...page, items };
+          }),
+        };
+      },
+      mutationFn: (communityId, { fileId, beside, after }) =>
+        moveCollectionFile(
+          communityId,
+          collectionId,
+          fileId,
+          after ? { after_file_id: beside } : { before_file_id: beside }
+        ),
+      invalidate: () => {
+        if (qc.isMutating({ mutationKey }) <= 1) void invalidate(q.allCollections());
+      },
+      errorKey: "common:reorder.error",
     },
-    mutationFn: (communityId, { fileId, beside, after }) =>
-      moveCollectionFile(
-        communityId,
-        collectionId,
-        fileId,
-        after ? { after_file_id: beside } : { before_file_id: beside }
-      ),
-    invalidate: () => invalidate(q.allCollections()),
-    errorKey: "common:reorder.error",
-  });
+    { mutationKey, scope: { id: `moveCollectionFile:${collectionId}` } }
+  );
+};
 
 /** A file to upload into a collection, with the values of its metadata it
  *  starts with there. */

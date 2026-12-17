@@ -181,7 +181,8 @@ describe("a collection's page", () => {
   });
 
   it("moves a file in its own order, and only in that order", async () => {
-    let moved: unknown = null;
+    const moved: unknown[] = [];
+    let answer = () => {};
     const sorts: (string | null)[] = [];
     const files = ["Hero", "Footer", "Logo"].map((name, index) =>
       buildCollectionFile({ id: index + 4, name })
@@ -202,7 +203,10 @@ describe("a collection's page", () => {
         });
       }),
       communityHttp.post("/collections/:id/files/:file/move", async ({ request, params }) => {
-        moved = { file: params.file, ...((await request.json()) as object) };
+        moved.push({ file: params.file, ...((await request.json()) as object) });
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
         return new HttpResponse(null, { status: 204 });
       })
     );
@@ -210,8 +214,21 @@ describe("a collection's page", () => {
     renderCollection();
 
     expect(await screen.findAllByRole("button", { name: "Reorder" })).toHaveLength(3);
-    act(() => drag.finish({ active: { id: "4" }, over: { id: "5" } } as unknown as DragEndEvent));
-    await waitFor(() => expect(moved).toEqual({ file: "4", after_file_id: 5 }));
+    const drop = (id: string, over: string) =>
+      act(() => drag.finish({ active: { id }, over: { id: over } } as unknown as DragEndEvent));
+    drop("4", "5");
+    await waitFor(() => expect(moved).toEqual([{ file: "4", after_file_id: 5 }]));
+    // Moved again before that is saved, it waits its turn.
+    const shown = () =>
+      screen.getAllByRole("link", { name: /^(Hero|Footer|Logo)$/ }).map((row) => row.textContent);
+    expect(shown()).toEqual(["Footer", "Hero", "Logo"]);
+    drop("4", "6");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(moved).toHaveLength(1);
+    expect(shown()).toEqual(["Footer", "Logo", "Hero"]);
+    answer();
+    await waitFor(() => expect(moved[1]).toEqual({ file: "4", after_file_id: 6 }));
+    answer();
     expect(sorts[0]).toBe("position");
 
     // Sorted by a column, there is no order to drag a file into.

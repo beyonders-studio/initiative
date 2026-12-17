@@ -215,15 +215,24 @@ async def move_file(
     after: bool,
 ) -> None:
     """Put a file right before or right after another in the collection's
-    order. Both are in it, which the caller has checked.
+    order. One that is not in it, as far as the reader can see, is refused.
 
     Only the file moved is written: whoever moves it may be unable to open,
     and so to write, the files around it. The place halfway is worked out in
     the database, whose ``numeric`` keeps every digit of it."""
-    # The collection's row first, so two moves take turns.
+    # The collection's row first, so moves and removals take turns, and the
+    # files found in it are there until this commits.
     collection.updated_at = datetime.now(UTC)
     session.add(collection)
     await session.flush()
+    for each in (file_id, beside):
+        if not await holds(session, collection.id, each):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=CollectionMessages.FILE_NOT_IN_COLLECTION,
+            )
+    if beside == file_id:
+        return
     position = col(CollectionFile.position)
     others = (
         CollectionFile.collection_id == collection.id,
