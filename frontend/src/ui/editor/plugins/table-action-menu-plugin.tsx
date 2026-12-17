@@ -23,6 +23,7 @@ import { actionGroups } from "@/ui/editor/plugins/toolbar/menu-bar-plugin";
 import { useTableActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { FontSizePicker } from "@/ui/font-size-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Separator } from "@/ui/separator";
 import { themeVariables, useFileTheme } from "@/ui/theme";
 
 interface MenuPosition {
@@ -33,7 +34,7 @@ interface MenuPosition {
 }
 
 function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
-  const { t } = useTranslation("editor");
+  const { t } = useTranslation(["editor", "ui"]);
   const [editor] = useLexicalComposerContext();
   const fileTheme = useFileTheme();
   const [position, setPosition] = useState<MenuPosition | null>(null);
@@ -123,20 +124,24 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
             theme's colors in. */}
         <PopoverContent
           align="end"
-          className="flex w-auto max-w-[18rem] flex-col gap-3 p-3"
+          className="flex w-auto flex-col gap-2 p-3"
           style={fileTheme ? themeVariables(fileTheme) : undefined}
         >
-          <CellStyleGallery
-            style={position.style}
-            onChange={formatCells}
-            onPreview={(patch) => previewCellStyle(editor, patch)}
-          />
-          <CellColorControls style={position.style} onChange={formatCells} />
+          <div className="flex items-center justify-between">
+            <CellStyleGallery
+              style={position.style}
+              onChange={formatCells}
+              onPreview={(patch) => previewCellStyle(editor, patch)}
+            />
+            <FontSizePicker
+              value={position.style.fontSize ?? 16}
+              onChange={(fontSize) => formatCells({ fontSize })}
+            />
+            <CellColorControls style={position.style} onChange={formatCells} />
+          </div>
           <CellAlignControls style={position.style} onChange={formatCells} />
-          <FontSizePicker
-            value={position.style.fontSize ?? 16}
-            onChange={(fontSize) => formatCells({ fontSize })}
-          />
+          <Separator />
+          <p className="text-muted-foreground text-xs">{t("ui:cellFormat.borders")}</p>
           <CellBorderControls onBorder={borderCells} />
         </PopoverContent>
       </Popover>

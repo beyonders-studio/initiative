@@ -22,6 +22,7 @@ import {
   SmartChipPickerPlugins,
 } from "@/components/editor/plugins/picker/smart-chip-picker-plugin";
 import { SmartChipInsertDialog } from "@/components/editor/plugins/smart-chip-insert-dialog";
+import { SMART_CHIP_MENU } from "@/components/editor/plugins/smart-chip-menu";
 import {
   WidgetPickerPlugin,
   WidgetPlugin,
@@ -31,6 +32,7 @@ import { WikilinksPlugin } from "@/components/editor/plugins/wikilinks-plugin";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useSelfInCommunity } from "@/hooks/useCommunities";
+import { SMART_CHIP_KINDS } from "@/lib/smartChips";
 import { getUserDisplayName } from "@/lib/userDisplay";
 import type { CollaborationProvider } from "@/lib/yjs/CollaborationProvider";
 import { Editor as CoreEditor, type EditorProps as CoreEditorProps } from "@/ui/editor/editor";
@@ -131,14 +133,25 @@ export function Editor({
           id: "smart-chip",
           label: t("smartChips.insert"),
           icon: <RectangleEllipsis className="size-4" />,
-          run: (editor, showModal) =>
-            showModal(t("smartChips.insert"), (onClose) => (
-              <SmartChipInsertDialog
-                initiativeId={initiativeId}
-                activeEditor={editor}
-                onClose={onClose}
-              />
-            )),
+          run: () => undefined,
+          choices: SMART_CHIP_KINDS.map((kind) => {
+            const { icon, labelKey } = SMART_CHIP_MENU[kind];
+            const label = t(labelKey as never) as string;
+            return {
+              id: kind,
+              label,
+              icon,
+              run: (editor, showModal) =>
+                showModal(label, (onClose) => (
+                  <SmartChipInsertDialog
+                    chipKind={kind}
+                    initiativeId={initiativeId}
+                    activeEditor={editor}
+                    onClose={onClose}
+                  />
+                )),
+            };
+          }),
         },
         // A thing shown in full, or the tasks a filter matches — what `![[ ]]`
         // and the `/` menu's Embed make, for whoever reaches for the toolbar.

@@ -25,7 +25,12 @@ import commandSource from "@/ui/command.tsx?raw";
 const editor = { update: () => {} } as never;
 
 const page = () => () => (
-  <SmartChipInsertDialog initiativeId={7} activeEditor={editor} onClose={() => {}} />
+  <SmartChipInsertDialog
+    chipKind="calendar_event:when"
+    initiativeId={7}
+    activeEditor={editor}
+    onClose={() => {}}
+  />
 );
 
 describe("SmartChipInsertDialog", () => {
@@ -44,7 +49,7 @@ describe("SmartChipInsertDialog", () => {
 
   const pageWithThief = () => () => (
     <>
-      <SmartChipInsertDialog initiativeId={7} activeEditor={editor} onClose={() => {}} />
+      {page()()}
       <FocusThief />
     </>
   );

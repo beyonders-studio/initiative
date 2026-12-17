@@ -26,10 +26,12 @@ import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 export type CellAlign = "left" | "center" | "right";
 export type CellVAlign = "top" | "middle" | "bottom";
 
-export type BorderLineStyle = "thin" | "medium" | "thick" | "dashed" | "dotted" | "double";
+/** ``none`` is a side with its line taken off, where an absent one shows the
+ *  surface's default grid. */
+export type BorderLineStyle = "thin" | "medium" | "thick" | "dashed" | "dotted" | "double" | "none";
 
 /** The line styles a border can be drawn in, in the order a menu offers them. */
-export const BORDER_LINE_STYLES: readonly BorderLineStyle[] = [
+export const BORDER_LINE_STYLES: readonly Exclude<BorderLineStyle, "none">[] = [
   "thin",
   "medium",
   "thick",
@@ -43,6 +45,9 @@ export interface BorderEdge {
   /** A preset's name or ``#rrggbb`` (lowercase, validated). */
   color: string;
 }
+
+/** A side with its line taken off. */
+export const NO_LINE: BorderEdge = { style: "none", color: "#000000" };
 
 export type BorderSide = "top" | "right" | "bottom" | "left";
 
@@ -170,11 +175,7 @@ export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
 
 const sanitizeBorderEdge = (value: unknown): BorderEdge | undefined => {
   if (!isRecord(value)) return undefined;
-  if (
-    typeof value.style !== "string" ||
-    !BORDER_LINE_STYLES.includes(value.style as BorderLineStyle)
-  )
-    return undefined;
+  if (typeof value.style !== "string" || !Object.hasOwn(BORDER_CSS, value.style)) return undefined;
   const color = styleColor(value.color);
   return color ? { style: value.style as BorderLineStyle, color } : undefined;
 };
@@ -201,6 +202,7 @@ const BORDER_CSS: Record<BorderLineStyle, string> = {
   dotted: "1px dotted",
   // ``double`` needs >=3px to actually render two lines.
   double: "3px double",
+  none: "0 none",
 };
 
 const BORDER_CSS_PROPERTY = {
@@ -365,6 +367,10 @@ export const styleFromCss = (css: CSSStyleDeclaration): CellStyle | undefined =>
   });
 };
 
+/** Whether a cell sets a line of its own on `side`. */
+export const hasLine = (border: CellBorder | undefined, side: BorderSide): boolean =>
+  (border?.[side] ?? NO_LINE).style !== "none";
+
 /** What a border button draws over a block of cells: every side, the box
  *  round the block, one side, or none. */
 export type BorderPreset = "all" | "outer" | "none" | BorderSide;
@@ -376,20 +382,27 @@ export type BorderPreset = "all" | "outer" | "none" | BorderSide;
  * sides that lie on the block's edge (`onEdge`) and clears the rest. A single
  * side is turned on or off in every cell, keeping its other sides, as `turnOn`
  * says: decided once, from the cell in focus, so the whole block goes one way.
+ * A side taken off is left as `off`: absent on a spreadsheet, whose grid shows
+ * there, and {@link NO_LINE} in a document, whose grid is the table's lines.
  */
 export const borderAfterPreset = (
   preset: BorderPreset,
   edge: BorderEdge,
   current: CellBorder | undefined,
   onEdge: Record<BorderSide, boolean>,
-  turnOn: boolean
+  turnOn: boolean,
+  off?: BorderEdge
 ): CellBorder | undefined => {
-  if (preset === "none") return undefined;
+  if (preset === "none") return off && { top: off, right: off, bottom: off, left: off };
   if (preset === "all") return { top: edge, right: edge, bottom: edge, left: edge };
-  const next: CellBorder = preset === "outer" ? {} : { ...current };
+  const next: CellBorder = { ...current };
   if (preset === "outer") {
-    for (const side of BORDER_SIDES) if (onEdge[side]) next[side] = edge;
+    for (const side of BORDER_SIDES) {
+      if (onEdge[side]) next[side] = edge;
+      else if (hasLine(current, side)) delete next[side];
+    }
   } else if (turnOn) next[preset] = edge;
+  else if (off) next[preset] = off;
   else delete next[preset];
   return Object.keys(next).length > 0 ? next : undefined;
 };

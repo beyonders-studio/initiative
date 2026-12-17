@@ -3,6 +3,7 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { CLEAR_EDITOR_COMMAND } from "lexical";
 import {
   AlignLeftIcon,
+  Columns3Icon,
   EraserIcon,
   FileCodeIcon,
   LinkIcon,
@@ -39,7 +40,7 @@ import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { type ReadImport, useImportFile } from "@/ui/editor/plugins/actions/import-export-plugin";
 import {
   $isMarkdownSource,
-  useMarkdownToggle,
+  toggleMarkdownSource,
 } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { SUPPORT_SPEECH_RECOGNITION } from "@/ui/editor/plugins/actions/speech-to-text-plugin";
 import { useCurrentAlignment } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
@@ -56,6 +57,7 @@ import {
   useBlockFormatActions,
   useBlockInsertActions,
   useClearFormatting,
+  useColumnActions,
   useHistoryActions,
   useIndentActions,
   useNumberFormatActions,
@@ -70,9 +72,10 @@ import type { SuggestionMode } from "@/ui/editor/suggestions/suggestions-extensi
 import { MenuBar, type PageMenus } from "@/ui/menu-bar";
 
 /** An action as a menu entry, or the submenu it opens. */
-export const entry = (action: EditorAction) =>
-  action.submenu ? (
-    submenu(action.id, action.label, action.icon, action.submenu)
+export const entry = (action: EditorAction): ReactNode => {
+  const opens = action.choices?.map(entry) ?? action.submenu;
+  return opens ? (
+    submenu(action.id, action.label, action.icon, opens)
   ) : (
     <DropdownMenuItem key={action.id} onSelect={action.run}>
       {action.icon}
@@ -80,6 +83,7 @@ export const entry = (action: EditorAction) =>
       {action.shortcut ? <DropdownMenuShortcut>{action.shortcut}</DropdownMenuShortcut> : null}
     </DropdownMenuItem>
   );
+};
 
 /** A format the selection has or not, ticked while it has it. */
 const check = (action: EditorAction) => (
@@ -158,7 +162,7 @@ function MarkdownSourceItem({
 
 /**
  * A document's menus, where a word processor keeps each command: File, Edit,
- * View, Insert, Format and Tools. The toolbar under them keeps what is used
+ * View, Insert, Format, Layout and Tools. The toolbar under them keeps what is used
  * every few words.
  *
  * What a mode closes, its menus leave out: suggesting carries words and four
@@ -204,6 +208,7 @@ export function MenuBarPlugin({
   const lists = useBlockFormatActions(LIST_TYPES);
   const numberFormats = useNumberFormatActions();
   const table = useTableActions();
+  const columns = useColumnActions();
   const wrap = useWrapActions();
   const alignments = useAlignmentActions(useCurrentAlignment());
   const indents = useIndentActions();
@@ -211,7 +216,6 @@ export function MenuBarPlugin({
   const clearFormatting = useClearFormatting();
   const toggleLink = useToggleLink(setIsLinkEditMode);
   const importFile = useImportFile(readImport);
-  const toggleMarkdown = useMarkdownToggle(transformers);
 
   const clearDocument = () =>
     showModal(t("menus.clearDocumentTitle"), (onClose) => (
@@ -299,7 +303,7 @@ export function MenuBarPlugin({
           editing && (
             <MarkdownSourceItem
               key="markdown"
-              onToggle={toggleMarkdown}
+              onToggle={() => toggleMarkdownSource(editor, transformers)}
               suggestable={suggestable}
             />
           ),
@@ -326,17 +330,6 @@ export function MenuBarPlugin({
             ),
           editing && [
             submenu("styles", t("menus.paragraphStyles"), <PilcrowIcon />, choice(styles)),
-            submenu(
-              "align",
-              t("menus.alignIndent"),
-              <AlignLeftIcon />,
-              <>
-                {choice(alignments)}
-                <DropdownMenuSeparator />
-                {indents.map(entry)}
-              </>
-            ),
-            submenu("spacing", t("spacing.label"), <ListChevronsUpDownIcon />, <SpacingItems />),
             // Ticked while in that list; choosing it again ends the list, as
             // the toolbar's list buttons do. In a numbered list, how its
             // level counts.
@@ -356,22 +349,6 @@ export function MenuBarPlugin({
             ),
             // Google Docs' Format › Table, while the caret is in one.
             table && submenu("table", t("menus.table"), <TableIcon />, actionGroups(table)),
-            // Word's Format › Text wrapping, while a picture or a shape is
-            // selected; saying why where it can only be in line.
-            wrap &&
-              submenu(
-                "wrap",
-                t("wrap.label"),
-                wrap.find((action) => action.active)?.icon,
-                <>
-                  {wrap[0]?.disabled ? (
-                    <DropdownMenuLabel className="max-w-60 font-normal text-muted-foreground text-xs">
-                      {t("wrap.nested")}
-                    </DropdownMenuLabel>
-                  ) : null}
-                  {choice(wrap)}
-                </>
-              ),
             <DropdownMenuSeparator key="separator" />,
             <DropdownMenuItem key="clearFormatting" onSelect={clearFormatting}>
               <EraserIcon />
@@ -380,6 +357,37 @@ export function MenuBarPlugin({
             Children.toArray(page?.format).length > 0 && <DropdownMenuSeparator key="page" />,
           ],
           page?.format,
+        ],
+        // Word's Layout: how the page and its paragraphs sit.
+        layout: editing && [
+          columns && submenu("columns", t("columnsLayout"), <Columns3Icon />, choice(columns)),
+          submenu(
+            "align",
+            t("menus.alignIndent"),
+            <AlignLeftIcon />,
+            <>
+              {choice(alignments)}
+              <DropdownMenuSeparator />
+              {indents.map(entry)}
+            </>
+          ),
+          submenu("spacing", t("spacing.label"), <ListChevronsUpDownIcon />, <SpacingItems />),
+          // Word's Layout › Wrap Text, while a picture or a shape is
+          // selected; saying why where it can only be in line.
+          wrap &&
+            submenu(
+              "wrap",
+              t("wrap.label"),
+              wrap.find((action) => action.active)?.icon,
+              <>
+                {wrap[0]?.disabled ? (
+                  <DropdownMenuLabel className="max-w-60 font-normal text-muted-foreground text-xs">
+                    {t("wrap.nested")}
+                  </DropdownMenuLabel>
+                ) : null}
+                {choice(wrap)}
+              </>
+            ),
         ],
         tools: [
           editing && SUPPORT_SPEECH_RECOGNITION && (

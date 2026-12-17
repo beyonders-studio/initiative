@@ -3,6 +3,7 @@ import {
   $createParagraphNode,
   $getNodeByKey,
   $getSelection,
+  $isParagraphNode,
   $isRangeSelection,
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_LOW,
@@ -11,6 +12,7 @@ import {
   KEY_ARROW_LEFT_COMMAND,
   KEY_ARROW_RIGHT_COMMAND,
   KEY_ARROW_UP_COMMAND,
+  type LexicalNode,
 } from "lexical";
 
 import {
@@ -28,6 +30,8 @@ import { INSERT_LAYOUT_COMMAND, UPDATE_LAYOUT_COMMAND } from "@/ui/editor/plugin
 function getItemsCountFromTemplate(template: string): number {
   return template.trim().split(/\s+/).length;
 }
+
+const $isBlank = (node: LexicalNode) => $isParagraphNode(node) && node.isEmpty();
 
 const $onEscape = (before: boolean) => {
   const selection = $getSelection();
@@ -99,12 +103,14 @@ export const LayoutExtension = defineExtension({
                 container.append($createLayoutItemNode().append($createParagraphNode()));
               }
             } else if (itemsCount < prevItemsCount) {
-              for (let i = prevItemsCount - 1; i >= itemsCount; i--) {
-                const layoutItem = container.getChildAtIndex(i);
-
-                if ($isLayoutItemNode(layoutItem)) {
-                  layoutItem.remove();
-                }
+              // What the columns taken away hold goes in the last one kept.
+              const [last, ...dropped] = container
+                .getChildren()
+                .slice(itemsCount - 1)
+                .filter($isLayoutItemNode);
+              for (const item of dropped) {
+                last.append(...item.getChildren().filter((child) => !$isBlank(child)));
+                item.remove();
               }
             }
 

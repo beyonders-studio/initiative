@@ -34,7 +34,7 @@
   "checklist": "Checklist",
   "clearFormatting": "Clear Formatting",
   "collapseCallout": "Collapse callout",
-  "columnsLayout": "Columns Layout",
+  "columnsLayout": "Columns",
   "tableCommands": {
     "insertRowsAbove_one": "Insert row above",
     "insertRowsAbove_other": "Insert {{count}} rows above",
@@ -91,7 +91,6 @@
   "image": "Image",
   "indent": "Indent",
   "insert": "Insert",
-  "insertColumnsLayout": "Insert Columns Layout",
   "insertImage": "Insert Image",
   "insertLink": "Insert link",
   "insertTable": "Insert Table",
@@ -238,7 +237,6 @@
     "taskDue": "Task due date",
     "taskPriority": "Task priority",
     "taskStatus": "Task status",
-    "whichFact": "Which fact should the chip show?",
     "writeHint": "Click to write"
   },
   "summary": {

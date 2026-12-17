@@ -622,9 +622,26 @@ export const FilePage = () => {
         isOnline={isOnline}
       />
     ) : null;
+  const fullscreenLabel = t(isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen");
+  const FullscreenIcon = isFullscreen ? Minimize2 : Maximize2;
+  const fullscreenButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size={menus ? "icon-sm" : "sm"}
+      onClick={() => setIsFullscreen((value) => !value)}
+      aria-label={fullscreenLabel}
+      title={fullscreenLabel}
+      className={cn(!menus && !Actions && "ml-auto")}
+    >
+      <FullscreenIcon className="h-4 w-4" />
+      {menus ? null : fullscreenLabel}
+    </Button>
+  );
   // A body with menus takes the frame's controls into them, where a word
   // processor keeps each: export and history under File, the contents and
   // full screen under View, the theme under Format, the summary under Tools.
+  // Full screen is at their end too, where it is one press both ways.
   const pageMenus = menus
     ? {
         file: [exportAs, history.item],
@@ -661,7 +678,12 @@ export const FilePage = () => {
               </DropdownMenuCheckboxItem>,
             ]
           : [],
-        end: collaborationStatus,
+        end: (
+          <>
+            {collaborationStatus}
+            {fullscreenButton}
+          </>
+        ),
       }
     : undefined;
   const body = (
@@ -827,23 +849,7 @@ export const FilePage = () => {
                   <div className="flex flex-wrap items-center gap-2">
                     {collaborationStatus}
                     {Actions ? <Actions file={file} /> : null}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setIsFullscreen((value) => !value)}
-                      aria-label={t(
-                        isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen"
-                      )}
-                      className={cn(!Actions && "ml-auto")}
-                    >
-                      {isFullscreen ? (
-                        <Minimize2 className="h-4 w-4" />
-                      ) : (
-                        <Maximize2 className="h-4 w-4" />
-                      )}
-                      {t(isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen")}
-                    </Button>
+                    {fullscreenButton}
                   </div>
                 )}
                 <div className={cn("flex min-w-0 gap-4", isFullscreen && "min-h-0 flex-1")}>

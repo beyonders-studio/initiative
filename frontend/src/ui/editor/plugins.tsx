@@ -35,7 +35,7 @@ import { BulletedListPickerPlugin } from "@/ui/editor/plugins/picker/bulleted-li
 import { CalloutPickerPlugins } from "@/ui/editor/plugins/picker/callout-picker-plugin";
 import { CheckListPickerPlugin } from "@/ui/editor/plugins/picker/check-list-picker-plugin";
 import { CodePickerPlugin } from "@/ui/editor/plugins/picker/code-picker-plugin";
-import { ColumnsLayoutPickerPlugin } from "@/ui/editor/plugins/picker/columns-layout-picker-plugin";
+import { ColumnsLayoutPickerPlugins } from "@/ui/editor/plugins/picker/columns-layout-picker-plugin";
 import type { ComponentPickerOption } from "@/ui/editor/plugins/picker/component-picker-option";
 import { DiagramPickerPlugin } from "@/ui/editor/plugins/picker/diagram-picker-plugin";
 import { DividerPickerPlugin } from "@/ui/editor/plugins/picker/divider-picker-plugin";
@@ -347,7 +347,7 @@ export function Plugins({
         DiagramPickerPlugin(t),
         StatusPickerPlugin(t),
         ...pickerOptions,
-        ColumnsLayoutPickerPlugin(),
+        ...ColumnsLayoutPickerPlugins(t),
         AlignmentPickerPlugin({ alignment: "left", t }),
         AlignmentPickerPlugin({ alignment: "center", t }),
         AlignmentPickerPlugin({ alignment: "right", t }),

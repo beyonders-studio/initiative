@@ -1,11 +1,25 @@
 import { $createCodeNode, $isCodeNode } from "@lexical/code";
 import {
-  $convertFromMarkdownString,
   $convertToMarkdownString,
+  $generateNodesFromMarkdownString,
   type Transformer,
 } from "@lexical/markdown";
-import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $createTextNode, $getRoot } from "lexical";
+import { diffArrays } from "diff";
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $getState,
+  $isParagraphNode,
+  $isTextNode,
+  $parseSerializedNode,
+  $setState,
+  createState,
+  type LexicalEditor,
+  type LexicalNode,
+  type SerializedLexicalNode,
+} from "lexical";
 
 // Both directions use Lexical's CommonMark default (false). This is the
 // only configuration that round-trips:
@@ -21,40 +35,139 @@ import { $createTextNode, $getRoot } from "lexical";
 const PRESERVE_NEWLINES_ON_IMPORT = false;
 const PRESERVE_NEWLINES_ON_EXPORT = false;
 
+/** A block of the body, and the Markdown it was written as. */
+interface WrittenBlock {
+  markdown: string;
+  block: SerializedLexicalNode;
+}
+
+/**
+ * The body a Markdown source was written from. Markdown has no words for a
+ * widget's settings, a cell's fill or a picture's size, so a block whose
+ * Markdown nobody changed goes back as it was. It is kept on the source's code
+ * block, so it is saved and shared with it, whoever switches back and when.
+ */
+const writtenFrom = createState("writtenFrom", {
+  parse: (value) => (Array.isArray(value) ? (value as WrittenBlock[]) : undefined),
+});
+
 /** Whether the body is its own Markdown source, as the toggle below leaves it. */
 export const $isMarkdownSource = (): boolean => {
-  const firstChild = $getRoot().getFirstChild();
-  return $isCodeNode(firstChild) && firstChild.getLanguage() === "markdown";
+  const root = $getRoot();
+  const first = root.getFirstChild();
+  return (
+    $isCodeNode(first) &&
+    first.getLanguage() === "markdown" &&
+    (root.getChildrenSize() === 1 || $getState(first, writtenFrom) !== undefined)
+  );
 };
 
-/** Swaps the body for its Markdown source in a code block, or back. */
-export function useMarkdownToggle(transformers: Array<Transformer>) {
-  const [editor] = useLexicalComposerContext();
+/** An empty line, which Markdown reads as a paragraph of empty text. */
+const $isBlank = (node: LexicalNode): boolean =>
+  $isParagraphNode(node) &&
+  node.getChildren().every((child) => $isTextNode(child) && !child.getTextContent().trim());
 
-  return () => {
-    editor.update(() => {
-      const root = $getRoot();
-      const firstChild = root.getFirstChild();
-      if ($isMarkdownSource()) {
-        $convertFromMarkdownString(
-          firstChild?.getTextContent() ?? "",
-          transformers,
-          undefined, // node
-          PRESERVE_NEWLINES_ON_IMPORT
-        );
-      } else {
-        const markdown = $convertToMarkdownString(
-          transformers,
-          undefined, //node
-          PRESERVE_NEWLINES_ON_EXPORT
-        );
-        const codeNode = $createCodeNode("markdown");
-        codeNode.append($createTextNode(markdown));
-        root.clear().append(codeNode);
-        if (markdown.length === 0) {
-          codeNode.select();
-        }
+/** One block's own Markdown. It takes the block out of where it was. */
+const $markdownOf = (block: LexicalNode, transformers: Transformer[]): string =>
+  $convertToMarkdownString(
+    transformers,
+    $createParagraphNode().append(block),
+    PRESERVE_NEWLINES_ON_EXPORT
+  );
+
+/**
+ * The blocks a Markdown source reads as, with each block of `written` whose
+ * Markdown still reads as it did put back as it was. One that Markdown shows
+ * nothing of is kept too, since nobody reading the source could see it.
+ */
+function $readSource(
+  source: string,
+  written: readonly WrittenBlock[],
+  transformers: Transformer[]
+): LexicalNode[] {
+  const $read = (markdown: string) =>
+    $generateNodesFromMarkdownString(markdown, transformers, PRESERVE_NEWLINES_ON_IMPORT).filter(
+      (block) => !$isBlank(block)
+    );
+  const $write = (blocks: LexicalNode[]) => blocks.map((block) => $markdownOf(block, transformers));
+  const read = $read(source);
+  // Compared as Markdown writes them once read, so a block that does not come
+  // back word for word is still told to be unchanged.
+  const shown = written.map(({ markdown }) => $write($read(markdown)));
+
+  // Where each of the blocks shown is now, or undefined for one changed.
+  const at: (number | undefined)[] = [];
+  let next = 0;
+  for (const { value, added, removed } of diffArrays(shown.flat(), $write(read))) {
+    if (removed) at.push(...value.map(() => undefined));
+    else if (added) next += value.length;
+    else for (const _ of value) at.push(next++);
+  }
+
+  const body: LexicalNode[] = [];
+  const unseen: LexicalNode[] = [];
+  let placed = 0;
+  let from = 0;
+  let changed = false;
+  for (const [index, { block }] of written.entries()) {
+    const places = at.slice(from, from + shown[index].length);
+    from += places.length;
+    const [first] = places;
+    if (places.length === 0) {
+      const node = $parseSerializedNode(block);
+      // After a change, it follows what that change reads as.
+      if (!changed) body.push(node);
+      else if (!$isBlank(node)) unseen.push(node);
+    } else if (first !== undefined && places.every((place, i) => place === first + i)) {
+      body.push(...read.slice(placed, first), ...unseen.splice(0), $parseSerializedNode(block));
+      placed = first + places.length;
+      changed = false;
+    } else changed = true;
+  }
+  return [...body, ...read.slice(placed), ...unseen];
+}
+
+/** Swaps the body for its Markdown source in a code block, or back. */
+export function toggleMarkdownSource(editor: LexicalEditor, transformers: Transformer[]) {
+  const blocks = editor.read(() => editor.getEditorState().toJSON().root.children);
+  editor.update(() => {
+    const root = $getRoot();
+    const source = root.getFirstChild();
+    if (source && $isMarkdownSource()) {
+      const body = $readSource(
+        source.getTextContent(),
+        $getState(source, writtenFrom) ?? [],
+        transformers
+      );
+      for (const block of body.length > 0 ? body : [$createParagraphNode()]) {
+        source.insertBefore(block);
       }
-    });
-  };
+      source.remove();
+      if ($getSelection() !== null) root.selectStart();
+      return;
+    }
+    const markdown = $convertToMarkdownString(
+      transformers,
+      undefined, //node
+      PRESERVE_NEWLINES_ON_EXPORT
+    );
+    const codeNode = $createCodeNode("markdown");
+    codeNode.append($createTextNode(markdown));
+    const children = root.getChildren();
+    // An empty body is not worth keeping: what is written takes its place.
+    if (!children.every($isBlank)) {
+      $setState(
+        codeNode,
+        writtenFrom,
+        children.map((child, index) => ({
+          markdown: $markdownOf(child, transformers),
+          block: blocks[index],
+        }))
+      );
+    }
+    root.clear().append(codeNode);
+    if (markdown.length === 0 || $getSelection() !== null) {
+      codeNode.selectStart();
+    }
+  });
 }

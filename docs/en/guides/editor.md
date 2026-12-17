@@ -29,9 +29,10 @@ The rest is in the menus, with each one's keyboard shortcut beside it:
 
 - **File**: **Export as** and **Version history** in a text document, and **Import…**.
 - **Edit**: **Undo**, **Redo** and **Clear document…**.
-- **View**: **Show contents** and **Fullscreen** in a text document, and **Markdown source**.
+- **View**: **Show contents** and **Fullscreen** in a text document, and **Markdown source**. The arrows at the far end of the menus open full screen too.
 - **Insert**: **Link**, then pictures, tables, embeds, widgets and the rest of what's [below](#insert-anything-with).
-- **Format**: **Text** (**Bold** through **Subscript** and **Superscript**), **Paragraph styles**, **Align & indent**, **Line & paragraph spacing**, **Bullets & numbering**, **Clear formatting**, and **Theme** in a text document.
+- **Format**: **Text** (**Bold** through **Subscript** and **Superscript**), **Paragraph styles**, **Bullets & numbering**, **Clear Formatting**, and **Theme** in a text document.
+- **Layout**: **Columns**, **Align & indent** and **Line & paragraph spacing**, and **Text wrapping** while a picture or shape is selected.
 - **Tools**: **Dictate**, and a text document's **Summary**.
 
 **Line & paragraph spacing** works as it does in Word: pick **Single**, **1.15**, **1.5** or **Double** for the selected paragraphs, add or remove the space before and after them, or set any of the three in **Custom spacing…**. ++enter++ carries a paragraph's spacing on to the next one, text pasted from Word or Google Docs keeps its own, and PDF and Word exports keep it too.
@@ -55,7 +56,7 @@ The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a di
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.webp#only-light)
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.dark.webp#only-dark)
 
-The **Insert** menu (in a post, **Insert** at the end of the toolbar) has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip**, **Embed** and **Widget**.
+The **Insert** menu (in a post, **Insert** at the end of the toolbar) has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, the video and tweet embeds, **Smart chip**, **Embed** and **Widget**. An entry with an arrow opens its choices beside it. Columns are in the **Layout** menu.
 
 ## Add a callout
 
@@ -87,6 +88,10 @@ Click in a cell and open **Table actions** (the small arrow in the cell) to **In
 
 To merge cells, drag across them, open **Table actions** and choose **Merge cells**. **Unmerge cells** splits them back. It's how you get the heading over three columns and the row label that runs down two.
 
+A table fills the width of the page, in a PDF too. Drag the edge between two columns to set how wide they are.
+
+For the look of a cell, or of several you've dragged across, select **Format cells** beside **Table actions**. It has the words' style, size and colors, where they sit in the cell, its fill and its borders. **No border** takes the lines away on the page and in PDF and Word copies, for when you only want names and phone numbers to line up.
+
 ## Add a picture
 
 1. Choose **Insert** › **Image**, or type `/image`.
@@ -110,7 +115,7 @@ A picture or shape starts in line, sitting in the text like one very large lette
 2. Select **Text wrapping** on the bar that appears with it.
 3. Pick a layout.
 
-The same choice is under **Format** › **Text wrapping** in the menu bar, and in the menu you get by right-clicking it.
+The same choice is under **Layout** › **Text wrapping** in the menu bar, and in the menu you get by right-clicking it.
 
 | Layout | What the text does |
 |---|---|
@@ -147,11 +152,9 @@ Readers see the picture without the text in their way. Any code block set to Mer
 
 ## Lay text out in columns
 
-1. Choose **Insert** › **Columns Layout**.
-2. Pick a layout, from **2 columns (equal width)** to **4 columns (equal width)**.
-3. Confirm.
+Choose **Layout** › **Columns** and pick a layout, from **2 columns (equal width)** to **4 columns (equal width)**, or type `/columns`. Type into each column like a small page of its own.
 
-Type into each column like a small page of its own.
+To change the layout later, click in a column and pick another one. Go down to fewer columns and the words from the ones that went move into the last one left.
 
 ## Embed a YouTube video or a tweet
 
@@ -167,7 +170,7 @@ A link tells you something exists. A smart chip tells you what it's doing right 
 1. Type `/` and the fact you want, like `/task status`, and pick it.
 2. Pick the thing from the list. It opens on what you've worked on most recently, so there's often nothing to type.
 
-From the toolbar it's the other way round: **Insert** › **Smart chip**, pick the thing, then answer **Which fact should the chip show?**
+Or choose **Insert** › **Smart chip**, pick the fact, then pick the thing.
 
 | Smart chip | Shows |
 |---|---|
@@ -271,6 +274,8 @@ A wiki page lists its headings in the page tree instead. See [Wikis](wikis.md).
 ## See a page as Markdown
 
 **View** › **Markdown source** turns the whole page into its Markdown text. Choose it again to turn the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and choose it again.
+
+Whatever you leave alone in the Markdown comes back exactly as it was, with its colors, cell borders, picture sizes and widgets. A paragraph, table or picture you change there is read from its Markdown, so it keeps what Markdown can say (bold, links, headings) and loses the rest.
 
 It's greyed out while the page holds suggestions, because Markdown has no way to write one down. Accept or reject them first.
 

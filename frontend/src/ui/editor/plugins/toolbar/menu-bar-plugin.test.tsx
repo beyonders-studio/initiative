@@ -171,7 +171,44 @@ describe("the document's menus", () => {
   });
 });
 
-describe("Format › Text wrapping", () => {
+describe("Layout › Columns", () => {
+  it("changes the columns the caret is in, keeping what those taken away held", async () => {
+    const user = userEvent.setup();
+    const columns = documentOf({
+      type: "layout-container",
+      version: 1,
+      templateColumns: "1fr 1fr 1fr",
+      children: ["Left", "Middle", "Right"].map((words) => ({
+        type: "layout-item",
+        version: 1,
+        children: [{ type: "paragraph", version: 1, children: [textOf(words)] }],
+      })),
+    });
+    renderPage(() => (
+      <Editor editorSerializedState={columns} plugins={() => <CaretInFirstWord />} />
+    ));
+    const body = () => document.querySelector("[contenteditable]");
+    await waitFor(() => expect(body()?.textContent).toBe("LeftMiddleRight"));
+
+    await user.click(screen.getByRole("menuitem", { name: "Layout" }));
+    await user.keyboard("{ArrowDown}{ArrowRight}");
+    expect(
+      await screen.findByRole("menuitemradio", { name: "3 columns (equal width)" })
+    ).toHaveAttribute("aria-checked", "true");
+    screen.getByRole("menuitemradio", { name: "2 columns (equal width)" }).focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll("[contenteditable] p")].map((words) =>
+          [words.textContent, words.parentElement?.parentElement?.children.length].join(" of ")
+        )
+      ).toEqual(["Left of 2", "Middle of 2", "Right of 2"])
+    );
+  });
+});
+
+describe("Layout › Text wrapping", () => {
   it("changes the picture or the shape selected as it is chosen", async () => {
     let editor: LexicalEditor | null = null;
     function Keep() {
