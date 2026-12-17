@@ -29,6 +29,7 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.google.android.play.core.review.ReviewManager;
 import com.google.android.play.core.review.ReviewManagerFactory;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.List;
@@ -221,6 +222,7 @@ public class AppEnvironmentPlugin extends Plugin {
                 if (
                     address.isSiteLocalAddress() ||
                     address.isLinkLocalAddress() ||
+                    isUniqueLocal(address) ||
                     routes.stream().anyMatch(route -> !route.hasGateway() && !route.isDefaultRoute() && route.matches(address))
                 ) {
                     return true;
@@ -230,6 +232,11 @@ public class AppEnvironmentPlugin extends Plugin {
             // No address, so nothing to ask about.
         }
         return false;
+    }
+
+    /** IPv6's private range, fc00::/7, which isSiteLocalAddress() leaves out. */
+    private static boolean isUniqueLocal(InetAddress address) {
+        return address instanceof Inet6Address && (address.getAddress()[0] & 0xfe) == 0xfc;
     }
 
     /** Opens the phone's settings for this app, where a refused permission is allowed. */

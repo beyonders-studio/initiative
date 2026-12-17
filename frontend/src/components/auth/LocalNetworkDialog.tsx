@@ -1,6 +1,6 @@
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useServer } from "@/hooks/useServer";
@@ -52,21 +52,22 @@ export const LocalNetworkDialog = ({ open, onClose }: { open: boolean; onClose: 
 export const LocalNetworkNotice = () => {
   const { serverUrl, testServerConnection } = useServer();
   const [open, setOpen] = useState(false);
-  const shown = useRef(false);
 
   useEffect(() => {
     if (Capacitor.getPlatform() !== "android" || !serverUrl) return;
     let current = true;
+    // Of this server alone: another one starts afresh.
+    let shown = false;
     const check = async () => {
       const blocked = await localNetworkBlocked(serverUrl);
-      if (!blocked && !shown.current) return;
+      if (!blocked && !shown) return;
       const { valid } = await testServerConnection(serverUrl);
       if (!current) return;
       if (valid) {
         // Allowed since: what this launch could not load starts over.
-        if (shown.current) window.location.reload();
-      } else if (blocked && !shown.current) {
-        shown.current = true;
+        if (shown) window.location.reload();
+      } else if (blocked && !shown) {
+        shown = true;
         setOpen(true);
       }
     };
