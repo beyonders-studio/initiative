@@ -1337,8 +1337,8 @@ def _cell_style(cell: _Element) -> dict[str, Any]:
 
 def _border_edge(css: str) -> dict[str, str] | None:
     """One side of a cell's border, from CSS such as ``1px solid #000000``:
-    a solid line is thin, medium or thick by its width, as the editor reads
-    one (``borderFromCss``)."""
+    a solid line is thin, medium or thick by its width, and ``none`` takes
+    the side's line off, as the editor reads one (``borderFromCss``)."""
     width, line, color = 1.0, "", "#000000"
     for token in css.split():
         if token.startswith("#"):
@@ -1347,8 +1347,10 @@ def _border_edge(css: str) -> dict[str, str] | None:
             width = float(token[:-2])
         else:
             line = token
-    if line in ("", "none", "hidden"):
+    if not line:
         return None
+    if line in ("none", "hidden"):
+        return {"style": "none", "color": color}
     if line not in ("dashed", "dotted", "double"):
         line = "thin" if width < 1.5 else "medium" if width < 2.5 else "thick"
     return {"style": line, "color": color}

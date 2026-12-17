@@ -152,13 +152,29 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
     styled.add_paragraph("Loud ", style="Shout").add_run("quiet").bold = False
 
     tabled = Document()
-    table = tabled.add_table(rows=3, cols=3)
+    table = tabled.add_table(rows=3, cols=3, style="Table Grid")
     for row in range(3):
         for column in range(3):
             table.cell(row, column).text = f"{row}{column}"
     table.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
     table.cell(0, 0).merge(table.cell(0, 1))
     table.cell(1, 2).merge(table.cell(2, 2))
+
+    # Lines between its rows alone, a style that borders some of its rows, then
+    # no style named where the default one has every line.
+    ruled = Document()
+    for style in ("Table Grid", "Light Shading"):
+        table = ruled.add_table(rows=2, cols=1, style=style)
+        table.cell(0, 0).text = style
+    borders = OxmlElement("w:tblBorders")
+    for side in ("top", "left", "bottom", "right"):
+        line = OxmlElement(f"w:{side}")
+        line.set(qn("w:val"), "none")
+        borders.append(line)
+    ruled.tables[0]._tbl.tblPr.append(borders)
+    ruled.add_table(rows=1, cols=1)
+    del ruled.styles["Normal Table"].element.attrib[qn("w:default")]
+    ruled.styles["Table Grid"].element.set(qn("w:default"), "1")
 
     pictured = Document()
     pictured.add_picture(io.BytesIO(_png()), width=Inches(1))
@@ -197,6 +213,19 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
             ),
             {},
         ),
+        "a table's own borders": (
+            _saved(ruled),
+            (
+                '<table><tr><td style="border-top: none; border-right: none;'
+                ' border-left: none"><p>Table Grid</p></td></tr>'
+                '<tr><td style="border-right: none; border-bottom: none;'
+                ' border-left: none"><p /></td></tr></table>'
+                "<table><tr><td><p>Light Shading</p></td></tr>"
+                "<tr><td><p /></td></tr></table>"
+                "<table><tr><td><p /></td></tr></table>"
+            ),
+            {},
+        ),
         "a picture": (
             _saved(pictured),
             (
@@ -220,9 +249,12 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
             (
                 '<p style="text-align: justify">Even</p><table><tr>'
                 '<td style="background-color: #fff2cc; vertical-align: middle;'
-                " border-top: 2.00px solid #000000;"
+                " border-top: 2.00px solid #000000; border-right: none;"
+                " border-bottom: none;"
                 ' border-left: 0.67px dashed #ff0000">'
-                '<p style="text-align: right">5</p></td><td><p>plain</p></td>'
+                '<p style="text-align: right">5</p></td>'
+                '<td style="border-top: none; border-right: none;'
+                ' border-bottom: none; border-left: none"><p>plain</p></td>'
                 "</tr></table>"
             ),
             {},

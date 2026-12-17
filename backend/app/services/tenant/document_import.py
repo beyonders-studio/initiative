@@ -301,6 +301,9 @@ class _WordStyle:
     run: Element | None = None
     #: The ``text-align`` its paragraphs take.
     align: str = ""
+    #: The borders it gives a table, and whether it gives some cells their own.
+    borders: Element | None = None
+    cell_borders: bool = False
 
 
 class _Docx:
@@ -310,6 +313,8 @@ class _Docx:
         self.links: dict[str, str] = {}
         self.images: dict[str, str] = {}
         self.styles: dict[str, _WordStyle] = {}
+        #: The style of a table that names none.
+        self.default_table = ""
         #: ``numId`` → ``ilvl`` → whether that level is numbered.
         self.numbering: dict[str, dict[int, bool]] = {}
 
@@ -357,6 +362,8 @@ class _Docx:
                     name=_val(element.find(f"{_W}name")).lower(),
                     based_on=_val(element.find(f"{_W}basedOn")),
                     run=element.find(f"{_W}rPr"),
+                    borders=element.find(f"{_W}tblPr/{_W}tblBorders"),
+                    cell_borders=element.find(f".//{_W}tcBorders") is not None,
                 )
                 properties = element.find(f"{_W}pPr")
                 if properties is not None:
@@ -368,7 +375,11 @@ class _Docx:
                         style.num_id = _val(numbered.find(f"{_W}numId"))
                         ilvl = _val(numbered.find(f"{_W}ilvl"))
                         style.ilvl = int(ilvl) if ilvl.isdigit() else 0
-                self.styles[element.get(f"{_W}styleId") or ""] = style
+                style_id = element.get(f"{_W}styleId") or ""
+                self.styles[style_id] = style
+                default = element.get(f"{_W}default") in ("1", "true", "on")
+                if default and element.get(f"{_W}type") == "table":
+                    self.default_table = style_id
 
     def read_numbering(self) -> None:
         handle = _part(self.package, "word/numbering.xml")
@@ -505,31 +516,66 @@ class _Docx:
                 cells.append((column, span, state, cell))
                 column += span
             grid.append(cells)
+        width = max((c + span for cells in grid for c, span, _, _ in cells), default=0)
         out = container.block("table")
         for index, (row, cells) in enumerate(zip(rows, grid)):
             header = row.find(f"{_W}trPr/{_W}tblHeader") is not None
+            bare = self.bare_sides(table, row)
             tr = SubElement(out, "tr")
             for column, span, state, cell in cells:
                 if state == "continue":
                     continue
+                down = 1
+                while (
+                    state == "restart"
+                    and index + down < len(grid)
+                    and any(
+                        c == column and s == "continue"
+                        for c, _, s, _ in grid[index + down]
+                    )
+                ):
+                    down += 1
+                # The table's own side at each of the cell's.
+                at = {
+                    "top": "insideH" if index else "top",
+                    "right": "insideV" if column + span < width else "right",
+                    "bottom": "insideH" if index + down < len(grid) else "bottom",
+                    "left": "insideV" if column else "left",
+                }
                 td = _styled(
                     SubElement(tr, "th" if header else "td"),
-                    _docx_cell_css(cell.find(f"{_W}tcPr")),
+                    _docx_cell_css(
+                        cell.find(f"{_W}tcPr"),
+                        {side for side in at if at[side] in bare},
+                    ),
                 )
                 if span > 1:
                     td.set("colspan", str(span))
-                if state == "restart":
-                    down = 1
-                    while index + down < len(grid) and any(
-                        c == column and s == "continue"
-                        for c, _, s, _ in grid[index + down]
-                    ):
-                        down += 1
-                    if down > 1:
-                        td.set("rowspan", str(down))
+                if down > 1:
+                    td.set("rowspan", str(down))
                 inner = _Container(td)
                 for child in _children(cell):
                     self.block(inner, child, depth)
+
+    def bare_sides(self, table: Element, row: Element) -> set[str]:
+        """The sides of a table with no line at ``row``, ``insideH`` and
+        ``insideV`` among them: Word draws one only where the row, the table
+        or its style gives it. A style that borders some cells (a heading row,
+        every other row) is not read that far, so it leaves no side bare."""
+        named = _val(table.find(f"{_W}tblPr/{_W}tblStyle"))
+        styles = list(self.chain(named or self.default_table))
+        if any(style.cell_borders for style in styles):
+            return set()
+        given = [
+            row.find(f"{_W}tblPrEx/{_W}tblBorders"),
+            table.find(f"{_W}tblPr/{_W}tblBorders"),
+            *(style.borders for style in styles),
+        ]
+        return {
+            side
+            for side in _DOCX_SIDES
+            if _val(_docx_edge(given, side)) in _DOCX_NO_LINE
+        }
 
     # -- inline ---------------------------------------------------------------
 
@@ -616,11 +662,39 @@ def _val(element: Element | None) -> str:
     return (element.get(f"{_W}val") or "") if element is not None else ""
 
 
-def _docx_cell_css(properties: Element | None) -> dict[str, str]:
-    """A Word cell's own shading, vertical alignment and borders as CSS. What
-    its table or its table's style gives every cell is not read."""
+#: A table's sides, with each name Word writes one by.
+_DOCX_SIDES = {
+    "top": ("top",),
+    "right": ("right", "end"),
+    "bottom": ("bottom",),
+    "left": ("left", "start"),
+    "insideH": ("insideH",),
+    "insideV": ("insideV",),
+}
+#: The lines that are none, a side given nothing among them.
+_DOCX_NO_LINE = ("", "nil", "none")
+
+
+def _docx_edge(given: list[Element | None], side: str) -> Element | None:
+    """The line the first of ``given`` to name ``side`` gives it."""
+    return next(
+        (
+            edge
+            for borders in given
+            if borders is not None
+            for name in _DOCX_SIDES[side]
+            if (edge := borders.find(f"{_W}{name}")) is not None
+        ),
+        None,
+    )
+
+
+def _docx_cell_css(properties: Element | None, bare: set[str]) -> dict[str, str]:
+    """A Word cell's own shading, vertical alignment and borders as CSS, with
+    no line on a side in ``bare`` it gives none. A line its table or its
+    table's style gives every cell is not read: the page's own shows there."""
     if properties is None:
-        return {}
+        properties = Element(f"{_W}tcPr")
     css: dict[str, str] = {}
     shading = properties.find(f"{_W}shd")
     fill = (shading.get(f"{_W}fill") if shading is not None else None) or "auto"
@@ -630,20 +704,15 @@ def _docx_cell_css(properties: Element | None) -> dict[str, str]:
     if valign:
         css["vertical-align"] = valign
     borders = properties.find(f"{_W}tcBorders")
-    for side, names in (
-        ("top", ("top",)),
-        ("right", ("right", "end")),
-        ("bottom", ("bottom",)),
-        ("left", ("left", "start")),
-    ):
-        edges = (
-            [borders.find(f"{_W}{name}") for name in names]
-            if borders is not None
-            else []
-        )
-        edge = next((found for found in edges if found is not None), None)
+    for side in ("top", "right", "bottom", "left"):
+        edge = _docx_edge([borders], side)
+        if edge is None:
+            if side in bare:
+                css[f"border-{side}"] = "none"
+            continue
         line = _val(edge)
-        if edge is None or line in ("", "nil", "none"):
+        if line in _DOCX_NO_LINE:
+            css[f"border-{side}"] = "none"
             continue
         twin = "double" if line.startswith(("thinThick", "thickThin")) else "solid"
         color = edge.get(f"{_W}color") or "auto"

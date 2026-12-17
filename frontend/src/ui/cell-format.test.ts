@@ -4,6 +4,7 @@ import {
   borderAfterPreset,
   type CellStyle,
   cssColorToHex,
+  NO_LINE,
   pickCellStyle,
   portableStyle,
   sanitizeStyle,
@@ -175,7 +176,7 @@ describe("styleFromCss", () => {
         top: { style: "thin", color: "#475569" },
         right: { style: "medium", color: "#000000" },
         bottom: { style: "double", color: "#ff0000" },
-        left: { style: "dotted", color: "#00ff00" },
+        left: NO_LINE,
       },
     };
     const element = document.createElement("td");
@@ -188,7 +189,8 @@ describe("styleFromCss", () => {
       styleFromCss(
         inline(
           "font-weight: bold; font-size: 12pt; color: rgb(255, 0, 0); background-color: #FC0;" +
-            " text-align: start; border-bottom: 0.5pt solid windowtext; font-family: Arial, sans-serif"
+            " text-align: start; border-bottom: 0.5pt solid windowtext;" +
+            " border-left: none; border-right: 0pt solid #000000; font-family: Arial, sans-serif"
         )
       )
     ).toEqual({
@@ -197,7 +199,7 @@ describe("styleFromCss", () => {
       color: "#ff0000",
       fill: "#ffcc00",
       fontFamily: "Arial",
-      border: { bottom: { style: "thin", color: "#000000" } },
+      border: { right: NO_LINE, bottom: { style: "thin", color: "#000000" }, left: NO_LINE },
     });
     expect(styleFromCss(inline(""))).toBeUndefined();
     expect(styleFromCss(inline("color: rgb(0, 0, 0); background-color: #fff"))).toBeUndefined();

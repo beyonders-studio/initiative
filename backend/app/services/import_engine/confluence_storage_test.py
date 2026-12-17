@@ -177,6 +177,7 @@ def test_a_table_keeps_its_header_row_and_spans_and_flattens_a_nested_one():
         "border": {
             "top": {"style": "medium", "color": "#000000"},
             "left": {"style": "dashed", "color": "#ff0000"},
+            "bottom": {"style": "none", "color": "#000000"},
         }
     }
     assert plain["backgroundColor"] is None
