@@ -2,10 +2,10 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Initiative plug-in API",
-    "version": "11.8.0",
+    "version": "12.0.0",
     "x-initiative-source": {
       "version": "0.84.1",
-      "commit": "08bfbba7a9027197cd2c6711058fa0bbac57d066"
+      "commit": "07d6697898a04319fc6f076a31bc5f7d0aee29b1"
     }
   },
   "servers": [
@@ -569,7 +569,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -825,7 +825,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1245,7 +1245,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1537,7 +1537,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1860,7 +1860,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2172,7 +2172,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2502,7 +2502,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2796,7 +2796,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2932,10 +2932,10 @@
                   "type": "null"
                 }
               ],
-              "description": "What to order by: name, initiative, updated_at, added_at (when each was added to the collection), or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, newest added first.",
+              "description": "What to order by: name, initiative, updated_at, added_at (when each was added to the collection), position (the collection's own order), or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, newest added first.",
               "title": "Sort"
             },
-            "description": "What to order by: name, initiative, updated_at, added_at (when each was added to the collection), or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, newest added first."
+            "description": "What to order by: name, initiative, updated_at, added_at (when each was added to the collection), position (the collection's own order), or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, newest added first."
           },
           {
             "name": "archived",
@@ -2981,7 +2981,7 @@
           "files"
         ],
         "summary": "Add collection files",
-        "description": "Put files in a collection: each a file of its initiative the reader can\nopen, starting with ``metadata``'s values of the collection's metadata.\nOne already in it stays as it is. A person gives each value the\ncollection's file page requires.",
+        "description": "Put files in a collection: each a file of its initiative the reader can\nopen, starting with ``metadata``'s values of the collection's metadata.\nThey go at the top of its order, as listed here. One already in it stays\nas it is. A person gives each value the collection's file page requires.",
         "operationId": "add_collection_files",
         "security": [
           {
@@ -3301,7 +3301,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4180,7 +4180,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6610,6 +6610,109 @@
         ]
       }
     },
+    "/collections/{collection_id}/files/{file_id}/move": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Move collection file",
+        "description": "Move a file in its collection's order, which everybody who sees the\ncollection shares: right before or right after another file in it. Both\nare files the reader can open.",
+        "operationId": "move_collection_file",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionFileMove"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No credential, or one that isn't valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential doesn't allow this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thing, or not one the caller can see.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request doesn't fit. `errors` lists each field.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. `Retry-After` says how many seconds to wait.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "files:write",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Collection Id"
+            },
+            "description": "The collection's id."
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "File Id"
+            },
+            "description": "The file's id."
+          }
+        ]
+      }
+    },
     "/collections/{collection_id}/files/{file_id}/metadata": {
       "get": {
         "tags": [
@@ -7612,7 +7715,7 @@
           "wikis"
         ],
         "summary": "List wiki pages",
-        "description": "Every page of a wiki, in reading order.\n\nThe whole list in one response: the navigation draws all of it, and these\nrows carry no bodies.",
+        "description": "Every page of a wiki, in reading order, the pages of other wikis that are part\nof this one among them.\n\nThe whole list in one response: the navigation draws all of it, and these\nrows carry no bodies.",
         "operationId": "list_wiki_pages",
         "security": [
           {
@@ -8078,7 +8181,7 @@
           "wikis"
         ],
         "summary": "Move wiki page",
-        "description": "File a page and place it there in one request — what a drag is.\n\nOnly the page's new neighbours are renumbered: a position means something\namong the pages filed together and nothing across the wiki.",
+        "description": "File a page and place it there in one request — what a drag is.\n\nOnly the page's new neighbours are renumbered: a position means something\namong the pages filed together and nothing across the wiki.\n\nWith ``wiki_id``, where it sits in another wiki it is part of, which takes\nwrite access to that wiki and changes nothing in its own.",
         "operationId": "move_wiki_page",
         "security": [
           {
@@ -9882,7 +9985,7 @@
           "plugin-tools"
         ],
         "summary": "List plug-in tool rows",
-        "description": "A page of a tool plug-in's rows: its tool's in an initiative, or an\nitem's under the row it sits in, in their order, each with what its card\npreviews of its items where ``include_preview`` asks.",
+        "description": "A page of a tool plug-in's rows: its tool's in an initiative, or an\nitem's under the row it sits in, in their order, each with what its card\npreviews of its items where ``include_preview`` asks. After a row's own items\ncome those part of it, whose ``parent_id`` names the row they sit in.",
         "operationId": "list_plugin_tool_rows",
         "security": [
           {
@@ -11995,7 +12098,7 @@
           "relationships"
         ],
         "summary": "Create relationship",
-        "description": "Record one edge. 409 if it is already there.",
+        "description": "Record one edge. 409 if it is already there. One thing waits on\nanother in one way, so a kind of ``depends_on`` changes the one they have.",
         "operationId": "create_relationship",
         "security": [
           {
@@ -16648,6 +16751,14 @@
             "type": "array",
             "title": "Attendee Previews",
             "description": "The first few people asked."
+          },
+          "part_of_calendar_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Part Of Calendar Ids",
+            "description": "The other calendars it is part of, which show it too."
           }
         },
         "type": "object",
@@ -16675,7 +16786,8 @@
           "can",
           "created_at",
           "updated_at",
-          "attendee_previews"
+          "attendee_previews",
+          "part_of_calendar_ids"
         ],
         "title": "CalendarEventSummary"
       },
@@ -17675,6 +17787,37 @@
           "items"
         ],
         "title": "CollectionFileListResponse"
+      },
+      "CollectionFileMove": {
+        "properties": {
+          "before_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before File Id",
+            "description": "The file to put it right before."
+          },
+          "after_file_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After File Id",
+            "description": "The file to put it right after."
+          }
+        },
+        "type": "object",
+        "title": "CollectionFileMove",
+        "description": "Where a file goes in its collection's order: right before or right\nafter another file in it."
       },
       "CollectionFileSummary": {
         "properties": {
@@ -21420,7 +21563,7 @@
         "type": "object"
       },
       "FilterLinked": {
-        "description": "A row with a live link of ``type``, at either end, to an item that\nmatches its own conditions::\n\n    # depends on, or is depended on by, a task in project 4\n    FilterLinked(\n        linked=LinkedItems(\n            kind=\"task\",\n            type=RelationshipType.depends_on,\n            conditions=[FilterCondition(field=\"project_id\", value=4)],\n        )\n    )",
+        "description": "A row with a live link of ``type``, at either end unless a\n``direction`` says which, to an item that matches its own conditions::\n\n    # depends on, or is depended on by, a task in project 4\n    FilterLinked(\n        linked=LinkedItems(\n            kind=\"task\",\n            type=RelationshipType.depends_on,\n            conditions=[FilterCondition(field=\"project_id\", value=4)],\n        )\n    )",
         "properties": {
           "linked": {
             "$ref": "#/components/schemas/LinkedItems",
@@ -23775,6 +23918,17 @@
             "$ref": "#/components/schemas/RelationshipType",
             "description": "The kind of link."
           },
+          "direction": {
+            "default": "both",
+            "description": "Which end the row is at: ``outbound`` where the link runs from it (the\nrow is part of the item), ``inbound`` where it runs to it, or either.",
+            "enum": [
+              "inbound",
+              "outbound",
+              "both"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
           "conditions": {
             "default": [],
             "description": "What the linked items have to match, all of it.",
@@ -24311,6 +24465,12 @@
             "type": "array",
             "title": "Fields",
             "description": "The fields its rows have."
+          },
+          "finishes": {
+            "type": "boolean",
+            "title": "Finishes",
+            "description": "Whether its rows finish, so that something can wait on one.",
+            "default": false
           }
         },
         "type": "object",
@@ -27723,13 +27883,17 @@
         "enum": [
           "attached",
           "depends_on",
+          "starts_after_finish",
+          "starts_after_start",
+          "finishes_after_finish",
+          "finishes_after_start",
           "part_of",
           "tagged_with",
           "references",
           "related_to"
         ],
         "title": "RelationshipType",
-        "description": "What a link means.\n\n- ``attached``: the two are kept together.\n- ``depends_on``: the source can't go ahead until the target does.\n- ``part_of``: the source is a piece of the target.\n- ``tagged_with``: the source carries the target, a tag.\n- ``references``: the source's text names the target.\n- ``related_to``: the two belong together."
+        "description": "What a link means.\n\n- ``attached``: the two are kept together.\n- ``depends_on``: the source can't go ahead until the target is finished.\n  The next four are kinds of it, for a task that waits on a task, an event\n  or a project. Asking for ``depends_on`` finds them too, and two things\n  have one of the five at most each way: making another changes it.\n- ``starts_after_finish``: the source can't start until the target finishes.\n- ``starts_after_start``: the source can't start until the target starts.\n- ``finishes_after_finish``: the source can't finish until the target\n  finishes.\n- ``finishes_after_start``: the source can't finish until the target starts.\n- ``part_of``: the source is a piece of the target.\n- ``tagged_with``: the source carries the target, a tag.\n- ``references``: the source's text names the target.\n- ``related_to``: the two belong together."
       },
       "RemovalReason": {
         "type": "string",
@@ -30771,6 +30935,18 @@
             "title": "Position",
             "description": "Its place among the pages filed there, from 0. One past the end puts it last.",
             "default": 0
+          },
+          "wiki_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wiki Id",
+            "description": "The wiki to place it in, where that is another it is part of. Omitted, its own."
           }
         },
         "type": "object",
@@ -30826,7 +31002,7 @@
           "wiki_id": {
             "type": "integer",
             "title": "Wiki Id",
-            "description": "The wiki it is in."
+            "description": "The wiki it is in, which is not the one listed where the page is only part of\nthat one."
           },
           "community_id": {
             "title": "Community Id",
@@ -31059,7 +31235,7 @@
           "wiki_id": {
             "type": "integer",
             "title": "Wiki Id",
-            "description": "The wiki it is in."
+            "description": "The wiki it is in, which is not the one listed where the page is only part of\nthat one."
           },
           "community_id": {
             "title": "Community Id",
