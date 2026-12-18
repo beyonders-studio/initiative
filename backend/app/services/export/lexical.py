@@ -2152,13 +2152,8 @@ def render_docx(
     def add_block(block: dict) -> None:
         btype = block.get("type")
         if btype == "heading":
-            spaced(
-                document.add_heading(
-                    _plain_text(block.get("runs") or []),
-                    level=min(int(block.get("level") or 1), 9),
-                ),
-                block,
-            )
+            heading = document.add_heading(level=min(int(block.get("level") or 1), 9))
+            add_runs(spaced(heading, block), block.get("runs") or [])
         elif btype == "quote":
             add_runs(
                 spaced(document.add_paragraph(style="Quote"), block),

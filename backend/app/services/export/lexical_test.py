@@ -766,32 +766,33 @@ def test_a_chosen_font_reaches_word():
 
 
 def test_subscript_and_superscript_reach_word_and_a_markdown_file():
-    """Lexical's format bits for them; a Markdown file writes HTML's tags, and
-    the words given to a reader of their own stay plain."""
+    """Lexical's format bits for them, which reach a Word heading as they do a
+    paragraph; a Markdown file writes HTML's tags, and the words given to a
+    reader of their own stay plain."""
     import docx
 
+    words = [_text("H"), _text("2", 32), _text("O, x"), _text("2", 64)]
     state = _state(
         [
-            {
-                "type": "paragraph",
-                "children": [_text("H"), _text("2", 32), _text("O, x"), _text("2", 64)],
-            }
+            {"type": "heading", "tag": "h2", "children": words},
+            {"type": "paragraph", "children": words},
         ]
     )
     blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
-    assert blocks[0]["runs"][1] == {"text": "2", "subscript": True}
-    assert blocks[0]["runs"][3] == {"text": "2", "superscript": True}
+    assert blocks[1]["runs"][1] == {"text": "2", "subscript": True}
+    assert blocks[1]["runs"][3] == {"text": "2", "superscript": True}
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
-    (paragraph,) = docx.Document(io.BytesIO(out)).paragraphs
-    assert [(r.font.subscript, r.font.superscript) for r in paragraph.runs] == [
-        (None, None),
-        (True, False),
-        (None, None),
-        (False, True),
-    ]
+    for paragraph in docx.Document(io.BytesIO(out)).paragraphs:
+        assert [(r.font.subscript, r.font.superscript) for r in paragraph.runs] == [
+            (None, None),
+            (True, False),
+            (None, None),
+            (False, True),
+        ]
     content, _, _ = render_markdown({"title": "", "blocks": blocks}, lambda key: b"")
-    assert content.decode().strip() == "H<sub>2</sub>O, x<sup>2</sup>"
-    assert editor_markdown(state) == "H2O, x2"
+    marked = "H<sub>2</sub>O, x<sup>2</sup>"
+    assert content.decode().strip() == f"### {marked}\n\n{marked}"
+    assert editor_markdown(state) == "### H2O, x2\n\nH2O, x2"
 
 
 def test_a_paragraphs_spacing_indents_and_alignment_reach_word():
