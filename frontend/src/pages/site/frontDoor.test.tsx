@@ -195,6 +195,24 @@ describe("WelcomePage", () => {
     );
   });
 
+  it("goes on to the walkthrough's next scene from its scroll hint", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    // jsdom lays nothing out: the walkthrough's track starts at the top of
+    // the window and is 1000px longer than its pinned stage, which jsdom
+    // gives no height.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 1000, height: 1000 })
+    );
+    renderHome();
+
+    const hint = await screen.findByRole("button", { name: landing.tour.scroll });
+    scrollTo.mockClear();
+    fireEvent.click(hint);
+    // From the notes to the med spa's board, which starts 15% of the way in,
+    // and a little past it.
+    expect(scrollTo).toHaveBeenCalledWith({ top: expect.closeTo(180) });
+  });
+
   it("offers only signing in when registration is closed", async () => {
     server.use(stubBootstrap(false));
     renderHome();

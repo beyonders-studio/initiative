@@ -29,6 +29,7 @@
     "forms": "Altas de clientes, solicitudes e inscripciones, con cada respuesta guardada."
   },
   "tour": {
+    "scroll": "Desplazar",
     "notes": {
       "consults": "Confirmar las consultas del viernes",
       "restock": "Reponer relleno y crema anestésica",
