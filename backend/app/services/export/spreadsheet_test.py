@@ -399,7 +399,7 @@ def test_an_xlsx_date_with_a_time_of_day_shows_it() -> None:
     ]
 
 
-def test_csv_writes_a_formula_as_itself_when_its_value_cannot_be_worked_out(
+def test_csv_writes_a_formula_as_text_when_its_value_cannot_be_worked_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def refuse(*_: Any, **__: Any) -> Any:
@@ -408,7 +408,7 @@ def test_csv_writes_a_formula_as_itself_when_its_value_cannot_be_worked_out(
     monkeypatch.setattr(editor_engine, "sheet_values", refuse)
     content = _workbook(_sheet("S", {"0:0": 2, "0:1": "=A1*2"}))
     rows = list(csv.reader(io.StringIO(render_csv(content).decode("utf-8-sig"))))
-    assert rows == [["2", "=A1*2"]]
+    assert rows == [["2", "'=A1*2"]]
 
 
 def test_a_theme_font_reaches_the_workbook_by_its_name() -> None:
