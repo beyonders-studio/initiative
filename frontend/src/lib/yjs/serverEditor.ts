@@ -49,6 +49,8 @@ import type { CellValue } from "@/lib/spreadsheet/coords";
 import { createEvaluator, isFormula } from "@/lib/spreadsheet/formula";
 import { readRange } from "@/lib/spreadsheet/range";
 import { renderContent, sheetsRoot, writeWorkbook } from "@/lib/spreadsheet/workbookDoc";
+import { normalizeQueryRows } from "@/lib/widgets/normalize";
+import { BUILTIN_WIDGETS } from "@/lib/widgets/registry";
 import { COLLAB_EXCLUDED_PROPERTIES, documentExtension } from "@/ui/editor/document-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { readFormat } from "@/ui/editor/nodes/format-state";
@@ -67,6 +69,8 @@ import {
   isOpenPresetShape,
   isPresetShape,
 } from "@/ui/preset-shapes";
+import { readCell, renderCell } from "@/ui/scene/format";
+import { validateScene } from "@/ui/scene/validateScene";
 
 setHost(kitRecords);
 
@@ -544,6 +548,57 @@ function drawShapes(json: string): string {
   );
 }
 
+/** The built-in table widget's `render`, from the source the page runs in its
+ *  sandbox. Ours, so it runs here as it is. */
+const renderTable = new Function(`${BUILTIN_WIDGETS.table}\nreturn render;`)() as (
+  data: unknown,
+  config: unknown,
+  context: { locale: string }
+) => unknown;
+
+/**
+ * Table widgets drawn as the page draws them, for an export: for each
+ * `{columns, rows, options}`, a statement's answer and the widget's options,
+ * `{columns: [{label, end}], rows: [[text]]}`; `{empty}`, the line the widget
+ * shows when it has nothing to; or null for one it could not draw. Read in
+ * `locale`, its moments in `zone`.
+ */
+function widgetTables(json: string): string {
+  const { tables, locale, zone } = JSON.parse(json) as {
+    tables: Array<{
+      columns: Parameters<typeof normalizeQueryRows>[0];
+      rows: unknown[][];
+      options: Record<string, unknown>;
+    }>;
+    locale: string;
+    zone: string;
+  };
+  const reading = { locale, timeZone: zone };
+  return JSON.stringify(
+    tables.map(({ columns, rows, options }) => {
+      const drawn = validateScene(
+        renderTable({ source: "rows", ...normalizeQueryRows(columns, rows) }, options, { locale })
+      );
+      if (!drawn.ok) return null;
+      const { scene } = drawn.spec;
+      if (scene.kind === "empty") return { empty: scene.message ?? "" };
+      if (scene.kind !== "table") return null;
+      return {
+        columns: scene.columns.map((column) => ({
+          label: column.label ?? column.key,
+          end: column.align === "end",
+        })),
+        rows: scene.rows.map((row) =>
+          scene.columns.map((column) => {
+            const cell = readCell(row[column.key] ?? null);
+            return renderCell(cell.value, cell.format ?? column.format, reading);
+          })
+        ),
+      };
+    })
+  );
+}
+
 (globalThis as { serverEditor?: unknown }).serverEditor = {
   apply,
   bootstrap,
@@ -554,4 +609,5 @@ function drawShapes(json: string): string {
   sheetRender,
   sheetValues,
   sheetWrite,
+  widgetTables,
 };

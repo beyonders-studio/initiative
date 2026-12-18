@@ -24,11 +24,12 @@ export const readCell = (
 
 export const renderCell = (
   value: Exclude<TableCell, object>,
-  format: NumberFormat | undefined
+  format: NumberFormat | undefined,
+  options: FormatOptions = {}
 ): string => {
   if (value === null) return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") return formatValue(value, format);
+  if (typeof value === "number") return formatValue(value, format, options);
   return value;
 };
 
@@ -72,6 +73,9 @@ export interface FormatOptions {
   /** ISO 4217. Falls back to USD only when a scene asks for currency without
    *  the app having said which — the alternative is throwing. */
   currency?: string;
+  /** The zone a moment reads in, for a host whose own is not the viewer's:
+   *  the server writing an export. The browser's own otherwise. */
+  timeZone?: string;
 }
 
 export function formatValue(
@@ -108,7 +112,11 @@ export function formatValue(
     case "date":
     case "date-only":
       return dateTimeFormat(locale, {
-        ...(format === "date-only" ? { timeZone: "UTC" } : {}),
+        ...(format === "date-only"
+          ? { timeZone: "UTC" }
+          : options.timeZone
+            ? { timeZone: options.timeZone }
+            : {}),
         month: "short",
         day: "numeric",
         year: "numeric",

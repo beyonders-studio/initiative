@@ -50,6 +50,20 @@ await build({
   },
   plugins: [
     {
+      // A widget module's source as text, as the app's build hands it over.
+      name: "raw",
+      setup: (bundle) => {
+        bundle.onResolve({ filter: /\?raw$/ }, ({ path, resolveDir }) => ({
+          path: join(resolveDir, path.slice(0, -"?raw".length)),
+          namespace: "raw",
+        }));
+        bundle.onLoad({ filter: /./, namespace: "raw" }, ({ path }) => ({
+          contents: readFileSync(path, "utf8"),
+          loader: "text",
+        }));
+      },
+    },
+    {
       name: "lazy-views",
       setup: (bundle) =>
         bundle.onResolve({ filter: LAZY_VIEWS }, () => ({ path: join(STUB, "index.cjs") })),
