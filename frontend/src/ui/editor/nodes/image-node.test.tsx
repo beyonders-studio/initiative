@@ -13,8 +13,12 @@ import {
   type LexicalEditor,
   type SerializedEditorState,
 } from "lexical";
+import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { buildShareStanding } from "@/__tests__/factories";
+import { communityHttp } from "@/__tests__/helpers/communityHttp";
+import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
@@ -129,11 +133,12 @@ const captionOf = (state: SerializedEditorState | undefined): string => {
 };
 
 describe("a picture's format", () => {
-  it("is written back as it was read, with its alt text", () => {
+  it("is written back as it was read, with its alt text and its file", () => {
     const formatted = pictures("picture");
     const picture = formatted.root.children[0].children[0];
     Object.assign(picture, {
       altText: "A red barn",
+      fileId: 7,
       $: {
         outline: "#ff0000",
         dash: "dot",
@@ -280,6 +285,36 @@ describe("an image", () => {
         }
       }
     );
+  });
+
+  it("from a file the reader knows is there and cannot open offers to ask for it", async () => {
+    server.use(
+      communityHttp.get("/share-requests/standing", ({ request }) =>
+        new URL(request.url).searchParams.get("entity_id") === "5"
+          ? HttpResponse.json(buildShareStanding({ resource_id: 5 }))
+          : HttpResponse.json({ code: "SHARE_REQUEST_NOT_FOUND" }, { status: 404 })
+      )
+    );
+    const state = pictures("known", "unknown", "pasted");
+    Object.assign(state.root.children[0].children[0], { fileId: 5 });
+    Object.assign(state.root.children[1].children[0], { fileId: 6 });
+    renderPage(() => (
+      <Editor
+        readOnly
+        showToolbar={false}
+        editorSerializedState={state as unknown as SerializedEditorState}
+      />
+    ));
+
+    for (const name of ["known", "unknown", "pasted"]) {
+      fireEvent.error(await screen.findByAltText(name));
+    }
+
+    expect(await screen.findByText("You can't see this")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Request access" })).toHaveLength(1);
+    // A file the reader may not know of, and a picture from no file, are
+    // only gone.
+    expect(screen.getAllByAltText("Broken")).toHaveLength(2);
   });
 
   it("opens full size from a page being read", async () => {
