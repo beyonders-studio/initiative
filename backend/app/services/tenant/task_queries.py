@@ -763,6 +763,19 @@ def _confining_project_id(
     return None
 
 
+def _names_tasks(conditions: list[ConditionItem]) -> bool:
+    """Whether this request names the tasks it reads: a plain top-level ``id``
+    equality or ``in_``, which holds for every row returned, as
+    :func:`_confining_project_id` reads a project."""
+    return any(
+        isinstance(cond, FilterCondition)
+        and cond.field == "id"
+        and not cond.negate
+        and cond.op in (FilterOp.eq, FilterOp.in_)
+        for cond in conditions
+    )
+
+
 async def _allowed_project_ids(
     session: AsyncSession,
     user: User | None,
@@ -1334,10 +1347,16 @@ async def guild_task_query_builder(
             or_(Task.archived_at.is_(None), Task.archived_at == Project.archived_at)
         )
 
-    allowed_ids = (
-        projects
-        if projects is not None
-        else await _allowed_project_ids(
+    allowed_ids: Collection[int] | None
+    if projects is not None:
+        allowed_ids = projects
+    elif _names_tasks(q.user_conditions):
+        # Read as each is on its own, under the table's rules alone: what has
+        # been shared, and outside archived projects, is the spanning list's
+        # question, not that of a task named by id (a Gantt's far ends).
+        allowed_ids = None
+    else:
+        allowed_ids = await _allowed_project_ids(
             session,
             current_user,
             context,
@@ -1346,7 +1365,6 @@ async def guild_task_query_builder(
             # templates join the set.
             project_id=_confining_project_id(q.user_conditions),
         )
-    )
     if allowed_ids is not None:
         if not allowed_ids:
             return None

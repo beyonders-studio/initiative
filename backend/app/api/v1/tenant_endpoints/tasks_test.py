@@ -1334,6 +1334,18 @@ async def test_a_list_row_carries_its_relations(
         0,
     ]
 
+    # Named by id, as a Gantt asks for its far ends, a task is read as it is on
+    # its own: in an archived project too, and never where it can't be opened.
+    other_project.archived_at = datetime.now(UTC)
+    session.add(other_project)
+    await session.commit()
+    named = {"field": "id", "op": "in_", "value": [elsewhere.id, unseen.id]}
+    response = await client.get(
+        b.g("/tasks"), headers=b.headers, params={"conditions": json.dumps([named])}
+    )
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()["items"]] == [elsewhere.id]
+
 
 async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     client: AsyncClient, session: AsyncSession, acting_user
