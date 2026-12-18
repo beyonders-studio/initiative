@@ -194,17 +194,29 @@ async def install_counters(
     ``placements``; then make its tables and switch it on in every
     initiative, as the install route does once the install commits. A
     database a release's own seed filled may list it already, and a registry
-    publish does not replace another source's listing. Returns the
+    publish does not replace another source's listing. Where the version it
+    lists was built for another plug-in API, it is listed again at the next
+    major, as the registry's release built for this server is. Returns the
     community's tools. Committed."""
     from app.db.schema_provisioning import provision_community_tools
-    from app.services.marketplace.catalog import get_listing_by_uid
+    from app.services.marketplace.catalog import (
+        get_listing_by_uid,
+        get_listing_version,
+        version_runs_here,
+    )
     from app.services.marketplace.installs import resolve_listing_install
     from app.services.tenant import guild_plugins as guild_plugins_service
     from app.services.tenant.initiative_tools import write_installed_tools
     from app.testing.schema_harness import route_session_to_guild
 
-    if await get_listing_by_uid(session, COUNTERS_UID) is None:
+    listed = await get_listing_by_uid(session, COUNTERS_UID)
+    if listed is None:
         await list_counters(session)
+    else:
+        latest = await get_listing_version(session, listed.latest_version_id)
+        if latest is not None and not version_runs_here(latest):
+            major = int(latest.version.split(".", 1)[0])
+            await list_counters(session, version=f"{major + 1}.0.0")
     await route_session_to_guild(session, guild_id)
     listing, version = await resolve_listing_install(
         session, COUNTERS_UID, kind="plugin"

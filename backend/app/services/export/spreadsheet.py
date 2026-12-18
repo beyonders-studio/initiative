@@ -255,8 +255,7 @@ def render_csv(content: dict) -> bytes:
         try:
             shown = editor_engine.sheet_values({"sheets": sheets}, only=index)[index]
         except editor_engine.EditorError:
-            # Each formula is written as itself, as a reader that calculates
-            # takes it.
+            # Each formula is written as its text.
             pass
     filled = [coords for key in cells if (coords := _cell_coords(key)) is not None]
     rows = max((r for r, _ in filled), default=-1) + 1
@@ -275,7 +274,7 @@ def _csv_value(sheet: dict, shown: dict, r: int, c: int, value: Any) -> object:
     if isinstance(value, str) and value.startswith("="):
         result = _layer(shown, f"{r}:{c}")
         if not result:
-            return value
+            return neutralize_cell(value)
         value = result.get("error", result.get("value"))
     elif isinstance(value, str) and value.startswith("'"):
         # Text as typed, whatever it reads as.
