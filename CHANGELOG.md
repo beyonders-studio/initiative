@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Removing someone clears them everywhere.** A person taken out of an initiative comes off everything there that names them, even what the manager removing them can't open.
+- **Leaving takes you out of every initiative.** Whoever leaves a community, or is removed from it, is taken out of its initiatives and off what names them there.
 - **Markdown source keeps your formatting.** Switch a page to **Markdown source** and back, and everything you didn't change there keeps its colors, cell borders, picture sizes and widgets (#3923).
 - **Reports list a project's tasks.** In a **Report à la carte**, a project's PDF or spreadsheet holds its tasks, where it said the project had none.
 - **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.

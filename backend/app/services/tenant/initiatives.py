@@ -336,9 +336,9 @@ async def remove_user_from_guild_initiatives(
     """Take a user out of the community's content: every initiative, and the
     community's own tools.
 
-    Used by every "user leaves the guild for any reason" path: leave-guild,
-    deactivate, soft-delete, hard-delete, OIDC-sync revocation, and the
-    guild-admin Remove-from-guild action.
+    Run as the platform by the departures sweep, which every way of leaving
+    the guild arms (``app.services.tenant.departures``), and by an account's
+    erasure.
 
     Deleting each membership row runs ``tr_initiative_members_departure``,
     which drops every grant naming them in that initiative, owner rows

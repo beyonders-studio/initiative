@@ -23,6 +23,7 @@ from app.models.tenant.initiative import InitiativeMember
 from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.project import Project
 from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.services import sweep_timers
 from app.services.guild_sweeps import Scope, each_guild
 from app.services.tenant import expiry
 from app.services.tenant.personal_items import DEFAULT_RECENT_VIEWS, WINDOW
@@ -549,6 +550,7 @@ async def test_bookmarks_and_subscriptions_are_kept_until_they_come_off(
         f"/api/v1/communities/{a.guild.id}/leave", headers=a.headers
     )
     assert left.status_code == 204, left.text
+    await sweep_timers.process_due_timers()
 
     # Back in, nothing is waiting for them.
     await create_guild_membership(session, user=a.user, guild=a.guild)

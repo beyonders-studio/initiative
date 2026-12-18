@@ -43,6 +43,7 @@ from app.models.platform.guild import CommunityRole
 from app.models.platform.plugin_install import PluginInstallClaim
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.plugin_connection_secret import PluginConnectionSecret
+from app.services import sweep_timers
 from app.services.marketplace import plugin_installs
 from app.services.marketplace.registration_lookup import invalidate_registrations
 from app.services.tenant import plugin_connection_flows as flows
@@ -1166,11 +1167,12 @@ async def test_leaving_or_being_removed_ends_a_members_connections_but_not_a_blo
         f"/api/v1/communities/{a.guild.id}/leave", headers=leaver.headers
     )
     assert response.status_code == 204, response.text
+    await sweep_timers.process_due_timers()
     assert {row.user_id for row in await _rows(session, a.guild.id)} == {
         removed.user.id,
         blocked.user.id,
     }
-    assert [i.reason for i in recorded_revocations] == ["left_guild"]
+    assert [i.reason for i in recorded_revocations] == ["departed"]
     assert len(await _rows(session, b.guild.id)) == 1
 
     recorded_revocations.clear()
@@ -1178,15 +1180,17 @@ async def test_leaving_or_being_removed_ends_a_members_connections_but_not_a_blo
         admin.g(f"/users/{removed.user.id}"), headers=admin.headers
     )
     assert response.status_code == 204, response.text
+    await sweep_timers.process_due_timers()
     assert {row.user_id for row in await _rows(session, a.guild.id)} == {
         blocked.user.id
     }
-    assert [i.reason for i in recorded_revocations] == ["removed_from_guild"]
+    assert [i.reason for i in recorded_revocations] == ["departed"]
     assert set(recorded_revocations[0].sealed_tokens) == {"access_token"}
 
     await client.delete(
         f"/api/v1/communities/{a.guild.id}/leave", headers=blocked.headers
     )
+    await sweep_timers.process_due_timers()
     (row,) = await _rows(session, a.guild.id)
     assert row.user_id == blocked.user.id
     assert row.blocked_at is not None

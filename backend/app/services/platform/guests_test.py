@@ -25,7 +25,7 @@ from app.models.tenant.initiative import InitiativeMember
 from app.models.tenant.invite_grant import InviteGrant
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.schemas.platform.guild import CommunityInviteGrant
-from app.services import cross_guild
+from app.services import cross_guild, sweep_timers
 from app.services import permissions as permissions_service
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import guests, rules
@@ -143,9 +143,12 @@ async def test_a_guest_takes_no_seat_and_is_named_only_where_content_is_shared(
 
 
 async def test_an_ended_guest_is_swept_away(acting_user, session, monkeypatch):
-    a = await acting_user(guild_role=CommunityRole.admin)
+    """An ended guest leaves the community, and its departures sweep then
+    takes them out of its initiatives."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     await _platform(session)
     ended = await create_guest(session, a.guild, ends_in=-HOUR)
+    await create_initiative_member(session, a.initiative, ended)
     staying = await create_guest(session, a.guild)
     rejoined = await create_guest(session, a.guild, ends_in=-HOUR)
     guild_id, ended_id, staying_id = a.guild.id, ended.id, staying.id
@@ -170,6 +173,7 @@ async def test_an_ended_guest_is_swept_away(acting_user, session, monkeypatch):
     monkeypatch.setattr(guests, "each_guild", rejoin_first)
 
     await guests.end_expired_guests()
+    await sweep_timers.process_due_timers()
 
     session.expire_all()
     remaining = set(
@@ -183,6 +187,12 @@ async def test_an_ended_guest_is_swept_away(acting_user, session, monkeypatch):
     )
     assert ended_id not in remaining
     assert {staying_id, rejoined_id} <= remaining
+    await set_rls_context(session, SystemGuild(guild_id))
+    assert (
+        await session.exec(
+            select(InitiativeMember).where(InitiativeMember.user_id == ended_id)
+        )
+    ).all() == []
 
 
 async def test_boot_records_whether_this_is_the_demo(session):
@@ -857,6 +867,7 @@ async def test_a_guest_given_only_an_item_keeps_no_grant_on_leaving(
     gone = await client.delete(a.g(f"/users/{removed.id}"), headers=a.headers)
     assert gone.status_code == 204, gone.text
     await guests.end_expired_guests()
+    await sweep_timers.process_due_timers()
 
     session.expire_all()
     assert (

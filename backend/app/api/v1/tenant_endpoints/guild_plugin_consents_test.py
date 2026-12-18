@@ -21,6 +21,7 @@ from app.core.audit_events import AuditEventType
 from app.core.plugin_access_token import seal_install_token
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.plugin_member_consent import PluginMemberConsent
+from app.services import sweep_timers
 from app.services.marketplace.plugin_refs import ensure_plugin_ref
 from app.testing import emitted, route_session_to_guild
 from app.testing.plugin_clients import CLIENT, InstalledPlugin, install_plugin
@@ -201,6 +202,7 @@ async def test_the_seat_sees_and_ends_answers_that_last_as_long_as_the_relations
         f"/api/v1/communities/{installed.guild.id}/leave", headers=leaver.headers
     )
     assert left.status_code == 204, left.text
+    await sweep_timers.process_due_timers()
     assert await _rows_for(session, installed.guild.id, leaver.user.id) == []
 
     capfd.readouterr()

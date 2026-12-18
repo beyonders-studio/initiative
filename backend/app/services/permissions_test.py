@@ -16,9 +16,9 @@ from datetime import UTC, datetime
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import ColumnElement, delete
+from sqlalchemy import ColumnElement, delete, update
 from sqlalchemy.exc import DBAPIError
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.api import resource_access
 from app.core.errors import CodedError
@@ -36,7 +36,8 @@ from app.models.tenant.metadata import MetadataType, MetadataValue
 from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.project import Project
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
-from app.models.tenant.task import TaskAssignee
+from app.models.tenant.task import Task, TaskAssignee
+from app.services import sweep_timers
 from app.services.permissions import (
     DAC_RESOURCES,
     TOOL_CAN,
@@ -50,7 +51,6 @@ from app.services.permissions import (
 )
 from app.services.tenant import named_people
 from app.services.tenant.archive import archive_entity
-from app.services.tenant.initiatives import remove_user_from_guild_initiatives
 from app.testing import (
     create_access_grant,
     create_calendar,
@@ -63,6 +63,7 @@ from app.testing import (
     create_task,
     create_user,
     route_as,
+    strip_non_owner_grants,
     switch_tools,
 )
 from app.testing.factories import TOOL_FACTORIES
@@ -711,27 +712,61 @@ async def _still_named(session, person_id: int, named: dict) -> list[str]:
     return [name for name, q in checks.items() if (await session.exec(q)).first()]
 
 
+async def _held_assignee(session, project, person):
+    """A task in ``project`` naming ``person``, held by the platform."""
+    task = await create_task(session, project, assignees=[person])
+    await session.exec(
+        update(Task).where(col(Task.id) == task.id).values(held_at=datetime.now(UTC))
+    )
+    await session.commit()
+    return task.id
+
+
+async def _assigned(session, task_id: int) -> list[int]:
+    session.expire_all()
+    return list(
+        (
+            await session.exec(
+                select(TaskAssignee.user_id).where(TaskAssignee.task_id == task_id)
+            )
+        ).all()
+    )
+
+
 async def test_leaving_an_initiative_takes_you_off_its_content(
     client, session, role_session, acting_user
 ):
     """Every grant naming someone in an initiative goes with their membership
     of it, owner rows included, and they are taken off its content: archived
-    content, and content the manager removing them cannot reach, included."""
+    content, and content the manager removing them cannot read, included. A
+    held task keeps them."""
     w = await build_world(session, role_session, acting_user, Tool.project)
+    manager = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=w.guild,
+        initiative=w.initiative,
+        initiative_role="project_manager",
+    )
     member = w.co_member.user
     member_id = member.id
     await w.grant("owner", user=member)
     named = await _named_on(session, w.initiative, w.owner.user, member)
+    held = await _held_assignee(
+        session, await create_project(session, w.initiative, w.owner.user), member
+    )
+    # The project and the file reach only their owner; the calendar too.
+    await strip_non_owner_grants(session, named["calendar"], w.owner.user.id)
     await archive_entity(session, named["project"])
     await session.commit()
 
     response = await client.delete(
-        w.owner.g(f"/initiatives/{w.initiative.id}/members/{member_id}"),
-        headers=w.owner.headers,
+        manager.g(f"/initiatives/{w.initiative.id}/members/{member_id}"),
+        headers=manager.headers,
     )
     assert response.status_code == 204, response.text
 
     assert await _still_named(session, member_id, named) == []
+    assert await _assigned(session, held) == [member_id]
     # A person field stays, with the person cleared.
     value = (
         await session.exec(
@@ -744,37 +779,46 @@ async def test_leaving_an_initiative_takes_you_off_its_content(
     assert value.value_user_id is None
 
 
-async def test_leaving_the_community_takes_you_off_its_own_content(
-    session, role_session, acting_user
+async def test_leaving_the_community_takes_you_out_of_its_content(
+    client, session, role_session, acting_user
 ):
-    """The community's own tools, such as a calendar in no initiative, are
-    left the same way when someone leaves the community, and what they kept
-    about its items there goes with them."""
+    """Leaving ends the leaver's standing as it commits. The departures sweep
+    then takes them out of every initiative and off what names them there,
+    content they could not read included, and off the community's own tools,
+    such as a calendar in no initiative; what they kept about its items goes
+    with them. A held task keeps them."""
     w = await build_world(session, role_session, acting_user, Tool.project)
     member = w.co_member.user
-    member_id = member.id
-    named = await _named_on(
+    member_id, guild_id = member.id, w.guild.id
+    hidden = await _named_on(session, w.initiative, w.owner.user, member)
+    own = await _named_on(
         session, w.initiative, w.owner.user, member, initiative_id=None
     )
-    await create_resource_grant(session, named["calendar"], user=member)
+    await create_resource_grant(session, own["calendar"], user=member)
+    held = await _held_assignee(session, hidden["project"], member)
     session.add(
         PersonalItem(
             user_id=member_id,
             entity_type="project",
-            entity_id=named["project"].id,
+            entity_id=own["project"].id,
             subscribed_at=datetime.now(UTC),
         )
     )
     await session.commit()
 
-    s = await w.role_session("app_user")
-    await route_as(s, user_id=w.admin.user.id, guild_id=w.guild.id)
-    await remove_user_from_guild_initiatives(s, guild_id=w.guild.id, user_id=member_id)
-    await s.commit()
+    left = await client.delete(
+        f"/api/v1/communities/{guild_id}/leave", headers=w.co_member.headers
+    )
+    assert left.status_code == 204, left.text
+    after = await client.get(w.co_member.g("/initiatives"), headers=w.co_member.headers)
+    assert after.status_code == 403, after.text
 
-    assert await _still_named(session, member_id, named) == []
-    assert (
-        await session.exec(
-            select(PersonalItem).where(PersonalItem.user_id == member_id)
-        )
-    ).all() == []
+    await sweep_timers.process_due_timers()
+
+    assert await _still_named(session, member_id, hidden) == []
+    assert await _still_named(session, member_id, own) == []
+    for kept in (InitiativeMember, PersonalItem):
+        assert (
+            await session.exec(select(kept).where(kept.user_id == member_id))
+        ).all() == []
+    assert await _assigned(session, held) == [member_id]
