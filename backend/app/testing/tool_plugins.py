@@ -31,6 +31,7 @@ __all__ = [
     "counters_listing",
     "counters_tool_manifest",
     "counters_tool_set",
+    "for_served_plugin_api",
     "install_counters",
     "install_tool_plugin",
     "list_counters",
@@ -60,6 +61,16 @@ def counters_tool_manifest() -> dict[str, Any]:
     return copy.deepcopy(_frozen()["definition"])
 
 
+def for_served_plugin_api(definition: dict[str, Any]) -> dict[str, Any]:
+    """``definition`` built for the plug-in API this server serves, as a
+    release made for it is: the frozen one needs 11.1, which a server serving
+    another major refuses to install."""
+    from app.services.marketplace.plugin_api import PLUGIN_API_VERSION
+
+    served = ".".join(PLUGIN_API_VERSION.split(".")[:2])
+    return {**definition, "min_plugin_api": served}
+
+
 def counters_listing(
     definition: dict[str, Any] | None = None, *, version: str | None = None
 ) -> dict[str, Any]:
@@ -67,18 +78,13 @@ def counters_listing(
     project's publisher, at the version the conversion froze unless
     ``version`` says otherwise, declaring ``definition`` (the frozen one
     unless given) built for the plug-in API this server serves, as the
-    registry's release is: the frozen one needs 11.1, which a server serving
-    another major refuses to install."""
+    registry's release is (:func:`for_served_plugin_api`)."""
     from app.models.platform.publisher import (
         FIRST_PARTY_PUBLISHER_NAME,
         FIRST_PARTY_PUBLISHER_PREFIX,
     )
-    from app.services.marketplace.plugin_api import PLUGIN_API_VERSION
 
-    if definition is None:
-        definition = counters_tool_manifest()
-    served = ".".join(PLUGIN_API_VERSION.split(".")[:2])
-    definition = {**definition, "min_plugin_api": served}
+    definition = for_served_plugin_api(definition or counters_tool_manifest())
     return {
         "uid": COUNTERS_UID,
         "public_id": f"{FIRST_PARTY_PUBLISHER_PREFIX}.counters",
@@ -167,7 +173,7 @@ async def install_tool_plugin(
             public_id=f"test.{uid.lower()}",
             kind="plugin",
             name=declared["default_name"],
-            definition=declared,
+            definition=for_served_plugin_api(declared),
         )
     await post_commit.settle(session)
     response = await client.post(

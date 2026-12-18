@@ -30,6 +30,7 @@ from app.testing import (
     create_guild,
     create_guild_plugin,
     create_user,
+    for_served_plugin_api,
     switch_tools,
 )
 from app.testing.schema_harness import route_session_to_guild
@@ -452,7 +453,7 @@ def _counters_manifest(board):
         "description": "Numbers that move.",
         "version": "1.1.0",
         "definition": {
-            **counters_tool_manifest(),
+            **for_served_plugin_api(counters_tool_manifest()),
             "features": ["dashboards", "tool"],
             "dashboards": [board],
         },
