@@ -123,9 +123,13 @@ class TaskEdgeRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     id: int
-    source_id: int
-    target_id: int
-    relationship_type: RelationshipType
+    source_id: int = Field(
+        description="The task that waits on, or is part of, the other."
+    )
+    target_id: int = Field(description="The task it waits on, or is part of.")
+    relationship_type: RelationshipType = Field(
+        description="How the source is tied to the target."
+    )
 
 
 class NeighbourhoodNode(SanitizedBaseModel):
