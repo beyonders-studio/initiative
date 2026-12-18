@@ -25,6 +25,11 @@
          where an inline script would not be. -->
     <link rel="stylesheet" href="/theme-boot.css" />
     <script src="/theme-boot.js"></script>
+    <!-- A front-door page arrives with its words already in #root, for
+         readers that run no JavaScript (backend/app/main.py). A browser
+         that runs the app never paints them: the app replaces them. -->
+    <style>[data-prerendered]{display:none}</style>
+    <noscript><style>[data-prerendered]{display:block}</style></noscript>
   </head>
   <body>
     <div id="root"></div>

@@ -158,12 +158,16 @@ export async function fetchBillingCatalog(
  *  are rare and a reload is the ordinary way to see one. */
 const CATALOG_STALE_MS = 10 * 60 * 1000;
 
+/** Where the price book is kept: by portal and language. */
+export const billingCatalogKey = (portalUrl: string | null | undefined, lang: string | null) =>
+  ["billing-catalog", portalUrl ?? null, lang] as const;
+
 /** The price book in the reader's language. */
 export const useBillingCatalog = (portalUrl: string | null | undefined) => {
   const { i18n } = useTranslation();
   const lang = i18n.resolvedLanguage ?? i18n.language ?? null;
   return useQuery<BillingCatalog>({
-    queryKey: ["billing-catalog", portalUrl ?? null, lang],
+    queryKey: billingCatalogKey(portalUrl, lang),
     queryFn: () => fetchBillingCatalog(portalUrl as string, lang),
     enabled: Boolean(portalUrl),
     staleTime: CATALOG_STALE_MS,

@@ -35,7 +35,7 @@ from app.api.openapi import describe_operations
 from app.api.plugin_openapi import build_plugin_openapi, mark_plugin_scopes
 from app.api.v1.api import api_router
 from app.api.well_known import router as well_known_router
-from app.core import audit_context
+from app.core import audit_context, front_door
 from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.compression import TextCompressionMiddleware
 from app.core.config import API_V1_STR, PROJECT_NAME, settings
@@ -52,6 +52,7 @@ from app.core.rate_limit import limiter, rate_limited
 from app.core.request_audit import RequestAuditMiddleware, server_error
 from app.core.routing import MOUNTED, route_endpoint
 from app.core.security import (
+    SESSION_COOKIE_NAME,
     billing_support_handoff_enabled,
 )
 from app.core.smart_chips import SmartChipKind
@@ -890,19 +891,31 @@ if settings.ENABLE_MCP:
 
 
 @app.get("/{full_path:path}", include_in_schema=False)
-async def serve_spa(full_path: str) -> FileResponse:
+async def serve_spa(full_path: str, request: Request) -> Response:
     """The page for any other path: the SPA's document, whose router reads the
-    path. The built files never get here (app.core.static_files)."""
+    path, or what the front door answers there (app.core.front_door). The
+    built files never get here (app.core.static_files)."""
     if _is_reserved_path(full_path):
         raise HTTPException(status_code=404)
-    if static_index_path.is_file():
-        # A document is where `frame-src` means anything, so the registered plug-in
-        # origins are named here rather than on every response (see
-        # app.api.embed_csp). The middleware sets the app-wide policy with
-        # setdefault, so this one wins.
-        headers = {
-            "Cache-Control": "no-cache",
-            "Content-Security-Policy": await plugin_frame_policy(),
-        }
-        return FileResponse(static_index_path, headers=headers)
-    raise HTTPException(status_code=404, detail="SPA bundle not found")
+    answer = front_door.answers(static_index_path).get(full_path)
+    # The app's own address carries the front page only to a visit with no
+    # session, so a member opening the app isn't sent a page it never shows.
+    if full_path == "" and request.cookies.get(SESSION_COOKIE_NAME):
+        answer = None
+    if answer is not None and not answer[1].startswith("text/html"):
+        return Response(
+            answer[0], media_type=answer[1], headers={"Cache-Control": "no-cache"}
+        )
+    if answer is None and not static_index_path.is_file():
+        raise HTTPException(status_code=404, detail="SPA bundle not found")
+    # A document is where `frame-src` means anything, so the registered plug-in
+    # origins are named here rather than on every response (see
+    # app.api.embed_csp). The middleware sets the app-wide policy with
+    # setdefault, so this one wins.
+    headers = {
+        "Cache-Control": "no-cache",
+        "Content-Security-Policy": await plugin_frame_policy(),
+    }
+    if answer is not None:
+        return Response(answer[0], media_type=answer[1], headers=headers)
+    return FileResponse(static_index_path, headers=headers)

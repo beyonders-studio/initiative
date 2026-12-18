@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Search engines and AI assistants can read the front page.** The front page, **Download** and **Pricing** arrive with their words in the page for tools that don't run JavaScript, and `/sitemap.xml` lists them.
 - **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.
 - **Linked tasks load faster.** Lists of tasks that wait on others, and a Gantt with many links, take about half the time.
 - **Paste into documents on Android.** Press and hold in a document, wiki page or post for your phone's own menu, where **Paste** works. Press and hold a picture or shape for the editor's menu.
