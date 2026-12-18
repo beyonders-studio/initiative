@@ -51,6 +51,8 @@ _ITALIC = 2
 _STRIKE = 4
 _UNDERLINE = 8
 _CODE = 16
+_SUBSCRIPT = 32
+_SUPERSCRIPT = 64
 #: How a document names a brand font: its role, in the page's variable.
 BRAND_VAR = "var(--brand-"
 #: How a document names a preset color: its name, in the page's variable,
@@ -270,6 +272,10 @@ class _Parser:
                     run["underline"] = True
                 if fmt & _CODE:
                     run["code"] = True
+                if fmt & _SUBSCRIPT:
+                    run["subscript"] = True
+                elif fmt & _SUPERSCRIPT:
+                    run["superscript"] = True
                 if link:
                     run["link"] = link
                 # The font, colors and size the text is set in, which win over
@@ -1567,6 +1573,12 @@ def _md_runs(runs: list[dict], *, escape: bool) -> str:
                 text = f"*{text}*"
             if run.get("strike"):
                 text = f"~~{text}~~"
+            # Markdown has no mark of its own for these. A file takes HTML's,
+            # which most readers draw; words for a reader of their own don't.
+            if escape and run.get("subscript"):
+                text = f"<sub>{text}</sub>"
+            elif escape and run.get("superscript"):
+                text = f"<sup>{text}</sup>"
         if run.get("link"):
             text = f"[{text}](<{run['link']}>)"
         parts.append(text)
@@ -1759,6 +1771,11 @@ def render_docx(
             r.italic = bool(run.get("italic")) or None
             r.font.strike = bool(run.get("strike")) or None
             r.underline = bool(run.get("underline")) or None
+            # One element holds both, so only the one a run has is set.
+            if run.get("subscript"):
+                r.font.subscript = True
+            elif run.get("superscript"):
+                r.font.superscript = True
             if run.get("font"):
                 r.font.name = run["font"]
             if run.get("fontSize"):
@@ -2052,13 +2069,29 @@ def render_docx(
             size = {"width": Emu(int(room * 0.8))}
         run = paragraph.add_run()
         try:
-            shape = run.add_picture(io.BytesIO(read_blob(key)), **size)
+            blob = read_blob(key)
+            shape = run.add_picture(io.BytesIO(blob), **size)
         except Exception:
             # Unreadable/unsupported image: degrade to alt text rather than
             # failing the whole document.
             run.text = block.get("alt") or "[image]"
-        else:
-            format_picture(shape._inline, block)
+            return
+        format_picture(shape._inline, block)
+        whole, page = int(shape.height), int(text_height)
+        if not block.get("fill") or whole <= page:
+            return
+        # A widget's taller than the page goes on over the next, a page's
+        # height at a time: the picture on each, cropped to its part.
+        for top in range(0, whole, page):
+            if top:
+                shape = paragraph.add_run().add_picture(io.BytesIO(blob), **size)
+                format_picture(shape._inline, block)
+            bottom = min(whole, top + page)
+            shape.height = Emu(bottom - top)
+            crop = OxmlElement("a:srcRect")
+            crop.set("t", str(round(top / whole * 100_000)))
+            crop.set("b", str(round((whole - bottom) / whole * 100_000)))
+            shape._inline.find(f".//{qn('a:blip')}").addnext(crop)
 
     def format_picture(inline: Any, block: dict) -> None:
         """A picture named by its alt text, turned, flipped, bordered,
@@ -2135,13 +2168,8 @@ def render_docx(
     def add_block(block: dict) -> None:
         btype = block.get("type")
         if btype == "heading":
-            spaced(
-                document.add_heading(
-                    _plain_text(block.get("runs") or []),
-                    level=min(int(block.get("level") or 1), 9),
-                ),
-                block,
-            )
+            heading = document.add_heading(level=min(int(block.get("level") or 1), 9))
+            add_runs(spaced(heading, block), block.get("runs") or [])
         elif btype == "quote":
             add_runs(
                 spaced(document.add_paragraph(style="Quote"), block),

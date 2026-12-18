@@ -155,6 +155,12 @@ def test_nested_list_belongs_to_the_item_above_it():
 
 
 def test_widget_picture_fills_the_text_width():
+    """In Word too, where one taller than the page goes on over the next, a
+    page's height at a time, cropped to each part."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
     widget = {"type": "widget", "widget": {"id": "w1", "title": "Summary"}}
     [block], assets = blocks_from_editor_state(
         _state([widget]),
@@ -169,6 +175,26 @@ def test_widget_picture_fills_the_text_width():
         "frame": None,
     }.items() <= block.items()
     assert assets == [{"key": "widget.png", "name": "widget.png"}]
+    picture = io.BytesIO()
+    Image.new("RGB", (100, 500)).save(picture, format="PNG")
+    out = render_docx(
+        {"title": "", "blocks": [block], "assets": assets},
+        lambda key: picture.getvalue(),
+    )
+    document = docx.Document(io.BytesIO(out))
+    # 100 by 500 px across python-docx's 6 inches is 30 inches tall, on pages
+    # 9 inches tall.
+    inch = 914_400
+    assert [(s.width, s.height) for s in document.inline_shapes] == [
+        (6 * inch, 9 * inch),
+        (6 * inch, 9 * inch),
+        (6 * inch, 9 * inch),
+        (6 * inch, 3 * inch),
+    ]
+    assert [
+        (crop.get("t"), crop.get("b"))
+        for crop in document.element.body.iter(qn("a:srcRect"))
+    ] == [("0", "70000"), ("30000", "40000"), ("60000", "10000"), ("90000", "0")]
 
 
 def test_markdown_zips_when_assets_present():
@@ -763,6 +789,36 @@ def test_a_chosen_font_reaches_word():
     assert runs[" plain"] is None
     assert runs["Heading"] == "Acme Grotesk"
     assert runs["Body"] == "Verdana"
+
+
+def test_subscript_and_superscript_reach_word_and_a_markdown_file():
+    """Lexical's format bits for them, which reach a Word heading as they do a
+    paragraph; a Markdown file writes HTML's tags, and the words given to a
+    reader of their own stay plain."""
+    import docx
+
+    words = [_text("H"), _text("2", 32), _text("O, x"), _text("2", 64)]
+    state = _state(
+        [
+            {"type": "heading", "tag": "h2", "children": words},
+            {"type": "paragraph", "children": words},
+        ]
+    )
+    blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    assert blocks[1]["runs"][1] == {"text": "2", "subscript": True}
+    assert blocks[1]["runs"][3] == {"text": "2", "superscript": True}
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    for paragraph in docx.Document(io.BytesIO(out)).paragraphs:
+        assert [(r.font.subscript, r.font.superscript) for r in paragraph.runs] == [
+            (None, None),
+            (True, False),
+            (None, None),
+            (False, True),
+        ]
+    content, _, _ = render_markdown({"title": "", "blocks": blocks}, lambda key: b"")
+    marked = "H<sub>2</sub>O, x<sup>2</sup>"
+    assert content.decode().strip() == f"### {marked}\n\n{marked}"
+    assert editor_markdown(state) == "### H2O, x2\n\nH2O, x2"
 
 
 def test_a_paragraphs_spacing_indents_and_alignment_reach_word():

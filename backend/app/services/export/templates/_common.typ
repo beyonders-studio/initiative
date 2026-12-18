@@ -106,9 +106,11 @@
   }
 }
 
-// How wide and how tall the page's text runs; known only in `context`.
-#let text_width() = page.width - page.margin.left - page.margin.right
-#let text_height() = page.height - page.margin.top - page.margin.bottom
+// How wide and how tall the page's text runs; known only in `context`. A
+// page whose four margins are equal reads them back as one length.
+#let margin_at(side) = if type(page.margin) == dictionary { page.margin.at(side) } else { page.margin }
+#let text_width() = page.width - margin_at("left") - margin_at("right")
+#let text_height() = page.height - margin_at("top") - margin_at("bottom")
 
 // The page: its paper, in twips, and the margins the document sets, else
 // `margin`; the brand band and the footer on every page; the export's
@@ -250,6 +252,23 @@
   let wpx = b.at("width", default: none)
   let hpx = b.at("height", default: none)
   let size = if b.at("fill", default: false) {
+    // A widget's fills the width. One taller than a page goes on over the
+    // next, a page's height at a time, drawn at its own height in each part,
+    // as one in a shorter block is squeezed to the block's.
+    let path = "assets/" + asset
+    let (tall, high) = (measure(image(path, width: room)).height, text_height())
+    if tall > high {
+      let whole = image(path, width: room, height: tall, alt: alt)
+      return for k in range(calc.ceil(tall / high)) {
+        block(
+          width: room,
+          height: calc.min(high, tall - k * high),
+          clip: true,
+          breakable: false,
+          place(top, dy: -k * high, whole),
+        )
+      }
+    }
     (width: 100%)
   } else if wpx != none and hpx != none {
     // Unlocked, both sides as they were given, shrunk alike to fit.
@@ -277,6 +296,8 @@
       if r.at("italic", default: false) { body = emph(body) }
       if r.at("strike", default: false) { body = strike(body) }
       if r.at("underline", default: false) { body = underline(body) }
+      if r.at("subscript", default: false) { body = sub(body) }
+      if r.at("superscript", default: false) { body = super(body) }
       if "highlight" in r { body = highlight(fill: rgb(r.highlight), body) }
       if "fontSize" in r { body = text(size: r.fontSize * px, body) }
       if "font" in r { body = text(font: font_of(r.font), body) }

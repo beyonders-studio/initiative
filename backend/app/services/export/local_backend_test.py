@@ -271,7 +271,8 @@ async def test_file_template_interleaves_nested_lists():
 
 async def test_file_pdf_prints_on_the_documents_page():
     """Its paper and margins, its page breaks, and its tables and indents
-    measured against them; with none of its own, US Letter."""
+    measured against them, its margins equal on every side too; with none of
+    its own, US Letter."""
     import io
 
     from pypdf import PdfReader
@@ -294,13 +295,13 @@ async def test_file_pdf_prints_on_the_documents_page():
         "autoHyphenation": True,
     }
 
-    async def pages(**data):
+    async def pages(content=blocks, **data):
         request = RenderRequest(
             guild_id=1,
             template_id="document",
             format="pdf",
             batch=(
-                RenderItem(key="doc", data={"title": "T", "blocks": blocks, **data}),
+                RenderItem(key="doc", data={"title": "T", "blocks": content, **data}),
             ),
         )
         artifacts = await LocalRenderBackend().render(request)
@@ -328,6 +329,12 @@ async def test_file_pdf_prints_on_the_documents_page():
     assert contents < 100 and window > 842 / 2
     assert "NEXT" in second.extract_text()
     assert [round(s) for s in (await pages())[0].mediabox[2:]] == [612, 792]
+    # Equal on every side, the page gives its margins back as one length,
+    # which a resized table, like a picture, is measured against.
+    inch = dict.fromkeys(("top", "right", "bottom", "left"), 1440)
+    resized = {**table, "col_widths": [40, 40]}
+    (even,) = await pages([paragraph("PLAIN"), resized], page={**page, "pgMar": inch})
+    assert left(even)["PLAIN"] == [72]
 
 
 async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
@@ -476,6 +483,54 @@ async def test_file_pdf_stretches_only_an_unlocked_picture():
     # 200 by 50 px at the page's 0.625 pt a px; locked, the picture's 2:1;
     # in the cell, as wide as its 100px less 6pt a side, at 4:1.
     assert drawn == [("125", "31.25"), ("125", "62.5"), ("50.5", "12.625")]
+
+
+async def test_file_pdf_carries_a_tall_widget_over_pages():
+    """A widget's picture fills the text's width; one taller than a page goes
+    on over the next, a page's height at a time."""
+    import io
+    import re
+
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    picture = io.BytesIO()
+    Image.new("RGB", (100, 500), "red").save(picture, format="PNG")
+    widget = {"type": "widget", "widget": {"id": "w1", "title": "Tall"}}
+    blocks, _assets = blocks_from_editor_state(
+        {"root": {"type": "root", "children": [widget]}},
+        guild_id=1,
+        pictures={"w1": "/uploads/1/tall.png"},
+    )
+    page = {
+        "pgSz": {"w": 12_240, "h": 15_840},
+        "pgMar": dict.fromkeys(("top", "right", "bottom", "left"), 1440),
+    }
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={"title": "", "blocks": blocks, "page": page},
+                assets_inline={"tall.png": picture.getvalue()},
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    drawn = [
+        re.findall(
+            r"(\S+) 0 0 (\S+) 72 (\S+) cm\s*/\S+ Do",
+            p.get_contents().get_data().decode(),
+        )
+        for p in PdfReader(io.BytesIO(artifacts[0].content)).pages
+    ]
+    # 100 by 500 px across 6.5 inches is 32.5 inches tall: its top at the top
+    # of the text on the first page, and 9 inches higher on each after.
+    assert drawn == [[("468", "2340", str(720 + 648 * k - 2340))] for k in range(4)]
 
 
 async def test_tabular_formats_skip_template_resolution():
