@@ -288,6 +288,15 @@ describe("an image", () => {
   });
 
   it("from a file the reader knows is there and cannot open offers to ask for it", async () => {
+    vi.stubGlobal(
+      "Image",
+      class {
+        onerror: (() => void) | null = null;
+        set src(_value: string) {
+          queueMicrotask(() => this.onerror?.());
+        }
+      }
+    );
     server.use(
       communityHttp.get("/share-requests/standing", ({ request }) =>
         new URL(request.url).searchParams.get("entity_id") === "5"

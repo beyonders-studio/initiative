@@ -93,8 +93,10 @@ function useSuspenseImage(src: string) {
         imageCache.add(src);
         resolve(null);
       };
+      // Settled either way, so a refused picture mounts and reports its error.
       img.onerror = () => {
         imageCache.add(src);
+        resolve(null);
       };
     });
   }
