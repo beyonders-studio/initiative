@@ -33,8 +33,8 @@ const useRouterBlocker = (when: () => boolean): Blocker => {
 /**
  * Hand the UI kit what it takes from Initiative: the mascot's toasts, the
  * phone's camera, the router's links (an item's through its resolver) and
- * blocker, an item's picture, where an upload is read from, the phone's
- * browser sheet,
+ * blocker, an item's picture, where an upload is read from, the way to ask
+ * for something the reader cannot open, the phone's browser sheet,
  * the device's storage, the emoji data this app serves, the spelling
  * dictionary, the origins that are its own, how a person a field names is
  * drawn, the server's preview of a repeat's dates, the server's preset
@@ -65,6 +65,12 @@ export const connectKit = (): void => {
       }))
     ),
     uploadUrl: (path) => resolveUploadUrl(path) ?? path,
+    // Loaded with the first thing that could not be read.
+    AskWhereUnavailable: lazy(() =>
+      import("@/components/access/RequestAccess").then((module) => ({
+        default: module.AskWhereUnavailable,
+      }))
+    ),
     useBlocker: useRouterBlocker,
     openExternal: (url) => openExternal(url),
     storage: { getItem: (key) => getItem(key), setItem: (key, value) => setItem(key, value) },

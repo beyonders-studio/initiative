@@ -3,6 +3,7 @@ import { type ComponentType, createElement, type ReactNode, useSyncExternalStore
 import type {
   RecurrencePreview,
   RecurrencePreviewRequest,
+  SearchEntityType,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { CellStyleSpec } from "@/ui/cell-format";
 import { collator } from "@/ui/lib/intl";
@@ -18,10 +19,11 @@ import type { ItemRef } from "@/ui/scene/sceneSpec";
  * needs from that app arrives here. The reader's clock and week start change
  * while the app runs: the app writes them and components subscribe. The rest
  * is set once, at boot, with `setHost`: how to show a notice, take a picture,
- * link to a page or an item, hold a move away from one, open another site, keep a
- * preference, find the emoji data, load the spelling dictionary, recognise the
- * app's own origin, draw a person a field names, preview a repeat's dates,
- * name the colors the color pickers offer and sort a table's cells.
+ * link to a page or an item, hold a move away from one, offer to ask for
+ * something the reader cannot open, open another site, keep a preference,
+ * find the emoji data, load the spelling dictionary, recognise the app's own
+ * origin, draw a person a field names, preview a repeat's dates, name the
+ * colors the color pickers offer and sort a table's cells.
  */
 
 export type TimeFormatPreference = "system" | "12" | "24";
@@ -104,6 +106,14 @@ export interface Host {
   /** The address a picture stored in the community's uploads is drawn from;
    *  the stored path itself when unset. */
   uploadUrl?: (path: string) => string;
+  /** In place of something that could not be read: the way to ask for it
+   *  when the reader knows it is there and cannot open it, `children`
+   *  otherwise. `children` alone when unset. */
+  AskWhereUnavailable?: ComponentType<{
+    kind: SearchEntityType;
+    entityId: number;
+    children: ReactNode;
+  }>;
   /** Holds a move to another of the app's pages while `when` says, and asks
    *  the browser's own question before the tab closes then. A hook. */
   useBlocker: (when: () => boolean) => Blocker;

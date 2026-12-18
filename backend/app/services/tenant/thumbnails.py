@@ -13,7 +13,7 @@ drawn either way keeps the picture's size, turned upright, which a wall lays
 it out by.
 
 A thumbnail goes with its version, as its file does: it is one of the columns
-an upload is shown from.
+an upload is shown from, and it is read by whoever reads the file.
 
 A picture uploaded into a page asks the same worker, as it is uploaded, for
 the copies it is kept with (:func:`keep_copies`): one turned upright, for
@@ -197,6 +197,7 @@ async def _keep(
         created_by_kind=ActorKind.system,
         initiative_id=initiative_id,
     )
+    await attachments.keep_for_file(session, version.file_id, [version.thumbnail_url])
     version.thumbnail_state = "ready"
 
 

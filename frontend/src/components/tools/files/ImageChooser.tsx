@@ -14,11 +14,12 @@ import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { LoadMore } from "@/ui/load-more";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
-/** A picture taken from Files: the address of the version picked, and the
- *  file's name, which starts as its alt text. */
+/** A picture taken from Files: the address of the version picked, the
+ *  file's name, which starts as its alt text, and the file. */
 export interface ChosenImage {
   src: string;
   name: string;
+  fileId: number;
 }
 
 interface ImageChooserProps {
@@ -34,10 +35,10 @@ interface ImageChooserProps {
  * The pictures in Files, to put one somewhere: a page, a description, a
  * file's featured image.
  *
- * What goes in is the address of the version picked, a copy as it is now: a
- * newer version of the file does not change it, and nor does who the file is
- * shared with. A picture from another initiative is copied into the place it
- * goes when that is saved, as any picture pasted across initiatives is.
+ * What goes in is the address of the version picked, as it is now: a newer
+ * version of the file does not change it. Who reads it is who reads the file.
+ * A picture from another initiative is copied into the place it goes when
+ * that is saved, as any picture pasted across initiatives is.
  */
 export const ImageChooser = ({ initiativeId, onPick, picked = null }: ImageChooserProps) => {
   const { t } = useTranslation("files");
@@ -135,7 +136,9 @@ export const ImageChooser = ({ initiativeId, onPick, picked = null }: ImageChoos
                 fit="square"
                 selecting
                 selected={picked !== null && picked === file.file_url}
-                onActivate={() => onPick({ src: file.file_url ?? "", name: file.name })}
+                onActivate={() =>
+                  onPick({ src: file.file_url ?? "", name: file.name, fileId: file.id })
+                }
               />
             ))}
           </div>

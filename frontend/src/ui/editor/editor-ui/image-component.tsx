@@ -67,6 +67,7 @@ import {
 } from "@/ui/editor/nodes/format-state";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
+import { host } from "@/ui/host";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { useImageLightbox } from "@/ui/lightbox";
@@ -92,8 +93,10 @@ function useSuspenseImage(src: string) {
         imageCache.add(src);
         resolve(null);
       };
+      // Settled either way, so a refused picture mounts and reports its error.
       img.onerror = () => {
         imageCache.add(src);
+        resolve(null);
       };
     });
   }
@@ -159,6 +162,7 @@ export default function ImageComponent({
   src,
   original,
   edits,
+  fileId,
   altText,
   nodeKey,
   width,
@@ -174,6 +178,7 @@ export default function ImageComponent({
   format: Format;
   original: string;
   edits: PhotoEdits | null;
+  fileId: number | null;
   caption: LexicalEditor;
   captionState: string;
   nodeKey: NodeKey;
@@ -545,7 +550,15 @@ export default function ImageComponent({
           onDoubleClick={opensFullSize && isEditable ? openFullSize : undefined}
         >
           {isLoadError ? (
-            <BrokenImage />
+            // One picked from Files that the reader is refused offers to ask
+            // for the file, where they know it is there.
+            fileId !== null && host.AskWhereUnavailable ? (
+              <host.AskWhereUnavailable kind="file" entityId={fileId}>
+                <BrokenImage />
+              </host.AskWhereUnavailable>
+            ) : (
+              <BrokenImage />
+            )
           ) : opensFullSize && !isEditable ? (
             <button
               type="button"

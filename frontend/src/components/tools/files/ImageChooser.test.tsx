@@ -49,7 +49,7 @@ describe("ImageChooser", () => {
     renderWithProviders(<ImageChooser initiativeId={2} onPick={onPick} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Dawn" }));
-    expect(onPick).toHaveBeenCalledWith({ src: "/uploads/1/dawn-v2.png", name: "Dawn" });
+    expect(onPick).toHaveBeenCalledWith({ src: "/uploads/1/dawn-v2.png", name: "Dawn", fileId: 7 });
     expect(asked?.get("initiative_id")).toBe("2");
     expect(asked?.get("kind")).toBe("image");
   });

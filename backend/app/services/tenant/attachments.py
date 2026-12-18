@@ -645,8 +645,9 @@ async def claim_uploads(
     initiative, or for the whole guild where the row is in an initiative (or
     the reverse), is copied for the row's and the row rewritten to show the
     copy — on a person's session when they can read the file, or by the
-    sweep, which keeps the file's uploader on the copy. The rows given
-    together share one copy of a file per initiative, and an initiative's
+    sweep, which keeps the file's uploader on the copy. A version shown from
+    a copy keeps the copy for its file. The rows given together share one
+    copy of a file per initiative, and an initiative's
     copies are held to the storage quota together. Only files this session
     reads are touched; anything else is left as written.
 
@@ -666,6 +667,7 @@ async def claim_uploads(
     from app.db.initiative_rls import INITIATIVE_PATHS
     from app.db.plugin_rls import PLUGIN_TABLE_ACCESS
     from app.db.session import guild_context, install_context
+    from app.models.tenant.file import FileVersion
     from app.models.tenant.upload import Upload
     from app.services.tenant import body_states
     from app.services.tenant.collaboration import written_into
@@ -794,6 +796,10 @@ async def claim_uploads(
                         if body is not None
                         else None,
                     )
+        if isinstance(row, FileVersion) and copies.get(initiative_id):
+            # A version shown from a copy keeps it for its file, as it did the
+            # stored file the copy was made from.
+            await keep_for_file(session, row.file_id, [row.file_url, row.thumbnail_url])
     await session.flush()
 
 
@@ -1117,6 +1123,27 @@ def record_upload(
     # What billing is told the community stores, once this commits.
     billing_changes.storage_moved(session, guild_id)
     return f"{UPLOADS_URL_PREFIX}{guild_id}/{filename}"
+
+
+async def keep_for_file(session, file_id: int, urls: Iterable[str | None]) -> None:
+    """Keep the stored files these URLs name, a version of the uploaded file
+    ``file_id`` and its thumbnail, for that file: read only by whoever reads
+    it. One already kept for a file stays that file's."""
+    from sqlalchemy import update
+    from sqlmodel import col
+
+    from app.models.tenant.upload import Upload
+
+    names = upload_names(urls)
+    if names:
+        # The rows may have been added to this session and not written yet.
+        await session.flush()
+        await session.exec(
+            update(Upload)
+            .where(col(Upload.filename).in_(names), col(Upload.file_id).is_(None))
+            .values(file_id=file_id)
+            .execution_options(synchronize_session="evaluate")
+        )
 
 
 async def get_guild_storage_usage(guild_id: int) -> int:
