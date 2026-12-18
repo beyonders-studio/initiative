@@ -625,7 +625,9 @@ def ids_in[T](column: ColumnElement[T], ids: Iterable[T]) -> ColumnElement[bool]
             for i, part in enumerate(column.clauses)
         ]
         names = [f"v{i}" for i in range(len(arrays))]
-        return column.in_(select(func.unnest(*arrays).table_valued(*names)))
+        return column.in_(
+            select(func.unnest(*arrays).table_valued(*names).render_derived())
+        )
     return column == any_(bindparam(None, list(ids), type_=_array_of(column.type)))
 
 

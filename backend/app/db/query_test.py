@@ -471,7 +471,9 @@ def test_a_list_of_ids_is_one_array_of_the_columns_type():
     assert sent(op, [FilterOp.in_]) == "op = ANY ($1::filter_op[])"
     row = tuple_(_dummy_table.c.id, _dummy_table.c.name)
     assert sent(row, [(1, "a")]) == sent(row, [(1, "a"), (2, "b")])
-    assert "unnest($1::INTEGER[], $2::VARCHAR[])" in sent(row, [(1, "a")])
+    assert "unnest($1::INTEGER[], $2::VARCHAR[]) AS anon_1(v0, v1)" in sent(
+        row, [(1, "a")]
+    )
     statement = select(_dummy_table.c.id).where(~ids_in(_dummy_table.c.id, [1]))
     assert "NOT (dummy_items.id = ANY" in str(
         statement.compile(dialect=postgresql.dialect())
