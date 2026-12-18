@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![A document's Design tab, each theme drawn in its own colors and fonts, with Typewriter picked](docs/images/releases/editor-design.webp)
 
 - **PDFs on US Letter.** A PDF with no paper size of its own comes out on US Letter. Turn on **Metric units** in **My Settings › Preferences** for A4.
-- **Table widgets export as tables.** In a PDF, Word or Markdown file of a document or a wiki, a table widget is a table of every row it holds, its words wrapping in their cells and its header row at the top of each page.
+- **Table widgets export as tables.** In a PDF, Word or Markdown file of a document, a wiki or a **Report à la carte**, a table widget is a table of every row it holds, its words wrapping in their cells and its header row at the top of each page.
 - **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.
 - **Only things that can be finished block.** **is blocked by** isn't offered for files, wiki pages, contacts and people, which are never done. Links you already have stay.
 - **Version history lists the latest.** **Version history** in an item's menu shows its last five versions, with **See all versions** under them.
@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **iPhone asks before sharing the camera.** A page shown inside the iPhone app, such as a plug-in's, asks before it uses your camera. Install the app's new version to get this.
 - **The Android app reaches a server at home.** On Android 17, your phone asks before Initiative can use your own network. Install the app's new version, then choose **Allow**.
 - **Plug-ins stay on while they update.** A plug-in such as Hoard no longer turns off for up to 15 minutes after its service is updated.
+- **Reports list a project's tasks.** In a **Report à la carte**, a project's PDF or spreadsheet holds its tasks, where it said the project had none.
 - **Subscript and superscript in exported files.** PDF, Word and Markdown files keep them, and a heading in a Word file keeps its formatting.
 - **Exported widgets show all they hold.** In a PDF, Word or Markdown file, a widget shows the rows and columns you'd scroll to on the page too, going on over the next pages when it's taller than one, on its own background.
 - **Markdown source keeps your formatting.** Switch a page to **Markdown source** and back, and everything you didn't change there keeps its colors, cell borders, picture sizes and widgets (#3923).

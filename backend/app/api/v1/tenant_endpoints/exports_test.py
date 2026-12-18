@@ -1561,6 +1561,21 @@ async def test_a_documents_table_widgets_export_as_tables_of_what_its_exporter_r
         "so this shows the first 1."
     ) in _assert_export(resp, "md")
 
+    # A report of the initiative writes them as an export of the file does.
+    made = await _export(
+        client,
+        a,
+        "initiative",
+        initiative_id=a.initiative.id,
+        mode="report",
+        formats=json.dumps({"file": {"lexical": "md"}}),
+    )
+    assert made.status_code == 202, made.text
+    await _run_worker()
+    report = _zip(await _download(client, a, made.json()["id"]))
+    (written,) = [name for name in report.namelist() if name.endswith(".md")]
+    assert f"**Open tasks**\n\n{table}" in report.read(written).decode("utf-8")
+
     # A job reads them as its creator.
     monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
     made = await _export(client, a, "file", ids=[orders.id], format="md")
@@ -2646,6 +2661,9 @@ async def test_an_initiative_backup_is_one_importable_zip(
             assert archive.read(name).startswith(b"%PDF"), name
         if name.endswith(".ics"):
             assert archive.read(name).startswith(b"BEGIN:VCALENDAR"), name
+    (plan,) = [name for name in names if name.endswith("main_arc.pdf")]
+    pages = PdfReader(io.BytesIO(archive.read(plan))).pages
+    assert _pdf_has("".join(page.extract_text() for page in pages), "Fell the tower")
     assert any(
         "Campaign Notes" in archive.read(n).decode("utf-8")
         for n in names

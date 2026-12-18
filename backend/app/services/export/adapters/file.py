@@ -121,8 +121,8 @@ class DocumentAdapter(ToolExportAdapter):
 
     @property
     def prepares(self) -> bool:
-        # Only a selection carries pictures, so a backup gains nothing by
-        # holding an initiative's files at once.
+        # A document's widgets are read on their own, so a backup gains
+        # nothing by holding an initiative's files at once.
         return False
 
 
