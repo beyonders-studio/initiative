@@ -494,7 +494,9 @@ async def test_table_widgets_are_drawn_as_the_page_draws_them():
     ]
     # 2026-12-19 at midnight UTC, and an hour before it.
     day = 1_797_638_400_000
-    rows = [["Bake", day - 3_600_000, day, 1234.5, "x", "y", "z"]]
+    # Longer than a cell on the page shows: a printed cell takes all of it.
+    note = " ".join(["word"] * 50)
+    rows = [["Bake", day - 3_600_000, day, 1234.5, note, "y", "z"]]
     tables = [
         {"columns": columns, "rows": rows, "options": {"totals": "on"}},
         {"columns": columns, "rows": rows, "options": {"columns": "detailed"}},
@@ -505,7 +507,7 @@ async def test_table_widgets_are_drawn_as_the_page_draws_them():
         tables, locale="de", zone="Pacific/Auckland"
     )
     (american,) = await editor_engine.widget_tables(
-        tables[:1], locale="en", zone="America/Los_Angeles"
+        [{**tables[0], "truncated": True}], locale="en", zone="America/Los_Angeles"
     )
 
     assert standard == {
@@ -517,11 +519,12 @@ async def test_table_widgets_are_drawn_as_the_page_draws_them():
             {"label": "a", "end": False},
         ],
         "rows": [
-            ["Bake", "19. Dez. 2026", "19. Dez. 2026", "1.234,5", "x"],
+            ["Bake", "19. Dez. 2026", "19. Dez. 2026", "1.234,5", note],
             ["Gesamt", "—", "—", "1.234,5", "—"],
         ],
     }
     assert american and detailed
     assert american["rows"][0][1:3] == ["Dec 18, 2026", "Dec 19, 2026"]
+    assert american["capped"] == "1"
     assert [column["label"] for column in detailed["columns"]][4:] == ["a", "b", "c"]
     assert empty == {"empty": "Nichts anzuzeigen"}

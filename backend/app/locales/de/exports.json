@@ -14,6 +14,7 @@
   },
   "round": "Runde {{round}}",
   "pageOf": "von",
+  "widgetCapped": "Es passen mehr Zeilen als ein Widget auf einmal lädt – gezeigt werden die ersten {{rows}}.",
   "status": {
     "current": "Aktuell",
     "held": "Gehalten",

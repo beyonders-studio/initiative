@@ -70,6 +70,7 @@ import {
   isPresetShape,
 } from "@/ui/preset-shapes";
 import { readCell, renderCell } from "@/ui/scene/format";
+import type { TableCell } from "@/ui/scene/sceneSpec";
 import { validateScene } from "@/ui/scene/validateScene";
 
 setHost(kitRecords);
@@ -558,16 +559,18 @@ const renderTable = new Function(`${BUILTIN_WIDGETS.table}\nreturn render;`)() a
 
 /**
  * Table widgets drawn as the page draws them, for an export: for each
- * `{columns, rows, options}`, a statement's answer and the widget's options,
- * `{columns: [{label, end}], rows: [[text]]}`; `{empty}`, the line the widget
- * shows when it has nothing to; or null for one it could not draw. Read in
- * `locale`, its moments in `zone`.
+ * `{columns, rows, truncated, options}`, a statement's answer and the widget's
+ * options, `{columns: [{label, end}], rows: [[text]]}`, with `capped`, the
+ * count of rows read, when more matched; `{empty}`, the line the widget shows
+ * when it has nothing to; or null for one it could not draw. Read in `locale`,
+ * its moments in `zone`.
  */
 function widgetTables(json: string): string {
   const { tables, locale, zone } = JSON.parse(json) as {
     tables: Array<{
       columns: Parameters<typeof normalizeQueryRows>[0];
       rows: unknown[][];
+      truncated: boolean;
       options: Record<string, unknown>;
     }>;
     locale: string;
@@ -575,10 +578,13 @@ function widgetTables(json: string): string {
   };
   const reading = { locale, timeZone: zone };
   return JSON.stringify(
-    tables.map(({ columns, rows, options }) => {
-      const drawn = validateScene(
-        renderTable({ source: "rows", ...normalizeQueryRows(columns, rows) }, options, { locale })
-      );
+    tables.map(({ columns, rows, truncated, options }) => {
+      const written = renderTable(
+        { source: "rows", ...normalizeQueryRows(columns, rows) },
+        options,
+        { locale }
+      ) as { scene?: { rows?: Array<Record<string, TableCell>> } };
+      const drawn = validateScene(written);
       if (!drawn.ok) return null;
       const { scene } = drawn.spec;
       if (scene.kind === "empty") return { empty: scene.message ?? "" };
@@ -588,12 +594,17 @@ function widgetTables(json: string): string {
           label: column.label ?? column.key,
           end: column.align === "end",
         })),
-        rows: scene.rows.map((row) =>
+        rows: scene.rows.map((row, index) =>
           scene.columns.map((column) => {
             const cell = readCell(row[column.key] ?? null);
-            return renderCell(cell.value, cell.format ?? column.format, reading);
+            // A scene cuts text to what a cell on the page has room for; a
+            // printed cell wraps, so it takes all the widget wrote.
+            const whole = readCell(written.scene?.rows?.[index]?.[column.key] ?? null).value;
+            const value = typeof whole === "string" ? whole : cell.value;
+            return renderCell(value, cell.format ?? column.format, reading);
           })
         ),
+        ...(truncated ? { capped: renderCell(rows.length, undefined, reading) } : {}),
       };
     })
   );

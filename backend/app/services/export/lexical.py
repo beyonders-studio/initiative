@@ -188,15 +188,16 @@ def blocks_from_editor_state(
     return blocks, list(parser.assets.values())
 
 
-def _widget_table(table: dict[str, Any]) -> dict:
+def _widget_table(table: dict[str, Any]) -> list[dict]:
     """A table widget as a table: its labels a header row, in the look every
     exported table's header has, repeated on each page; its columns sharing the
-    text's width, a number column's cells to the right. With nothing to show,
-    the line the widget shows."""
+    text's width, a number column's cells to the right; and its note, when it
+    has one, under it. With nothing to show, the line the widget shows."""
     if "empty" in table:
-        return {"type": "paragraph", "runs": [{"text": table["empty"]}]}
+        return [{"type": "paragraph", "runs": [{"text": table["empty"]}]}]
     looks = [{"align": "right"} if column["end"] else {} for column in table["columns"]]
-    return {
+    note = table.get("note")
+    drawn = {
         "type": "table",
         "rows": [
             [[{"text": column["label"]}] for column in table["columns"]],
@@ -209,6 +210,7 @@ def _widget_table(table: dict[str, Any]) -> dict:
         "header_rows": 1,
         "auto_fit": "window",
     }
+    return [drawn, *([{"type": "paragraph", "runs": [{"text": note}]}] if note else [])]
 
 
 class _Parser:
@@ -493,7 +495,7 @@ class _Parser:
             table = self.tables.get(str(widget.get("id") or ""))
             picture = self.pictures.get(str(widget.get("id") or ""))
             if table is not None:
-                self.blocks.extend([*named, _widget_table(table)])
+                self.blocks.extend([*named, *_widget_table(table)])
             elif picture and (
                 # Taken at the width a page's text runs, so it fills it.
                 block := self.image_block({"src": picture, "altText": title}, fill=True)

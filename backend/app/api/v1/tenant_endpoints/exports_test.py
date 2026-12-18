@@ -54,6 +54,7 @@ from app.services.export import typst_pool
 from app.services.export import worker as export_worker
 from app.services.guild_sweeps import Scope, each_guild
 from app.services.platform import rules
+from app.services.query import executor as query_executor
 from app.services.storage import get_guild_storage
 from app.services.tenant import ical_service
 from app.services.worker_pool import PoolError
@@ -1490,8 +1491,9 @@ async def test_a_documents_table_widgets_export_as_tables_of_what_its_exporter_r
     """A table widget is written as a table of the rows its statement reads
     for the exporting person, in a request or a job, under its title, in every
     report format and from a file, a wiki page or a whole wiki: its header row
-    repeating, a number column to the right. One whose statement is refused
-    prints its title, and an export past the row bound is refused."""
+    repeating, a number column to the right, and a line under one that matched
+    more rows than it reads. One whose statement is refused prints its title,
+    and an export past the row bound is refused."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     await enable_all_tools(session, a.initiative)
     project = await create_project(session, a.initiative, a.user)
@@ -1549,6 +1551,15 @@ async def test_a_documents_table_widgets_export_as_tables_of_what_its_exporter_r
     ]
     assert written.rows[0]._tr.trPr.find(qn("w:tblHeader")) is not None
     assert written.rows[1].cells[1].paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.RIGHT
+
+    # Past what a widget reads at once, the first rows, and a line saying so.
+    with monkeypatch.context() as patched:
+        patched.setattr(query_executor, "QUERY_MAX_ROWS", 1)
+        resp = await _export(client, a, "file", ids=[orders.id], format="md")
+    assert (
+        "| Bake | 2 |\n\nMore rows match than a widget reads at once, "
+        "so this shows the first 1."
+    ) in _assert_export(resp, "md")
 
     # A job reads them as its creator.
     monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)

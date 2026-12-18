@@ -203,8 +203,9 @@ async def widget_tables(
     tables: list[dict[str, Any]], *, locale: str, zone: str
 ) -> list[dict[str, Any] | None]:
     """Table widgets drawn as the page draws them, for an export: for each
-    ``{"columns", "rows", "options"}``, a statement's answer and the widget's
-    options, ``{"columns": [{"label", "end"}], "rows": [[text]]}``;
+    ``{"columns", "rows", "truncated", "options"}``, a statement's answer and
+    the widget's options, ``{"columns": [{"label", "end"}], "rows": [[text]]}``,
+    with ``"capped"``, the count of rows read, when more matched;
     ``{"empty"}``, the line the widget shows when it has nothing to; or
     ``None`` for one it could not draw. Read in ``locale``, its moments in
     ``zone``."""

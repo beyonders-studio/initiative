@@ -162,14 +162,15 @@ async def _tables(
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """The table widgets of ``documents``, read as their page reads them for
     the exporting person, by document reference, then widget id. One they
-    cannot read is left out, and prints its title. Past ``EXPORT_MAX_ROWS``
-    rows in all, the export is refused, as one with that many rows of its own
-    is."""
+    cannot read is left out, and prints its title. One that matched more rows
+    than a widget reads at once says so under them, as its page does. Past
+    ``EXPORT_MAX_ROWS`` rows in all, the export is refused, as one with that
+    many rows of its own is."""
     from app.core.user_input_validators import resolve_zone
     from app.db.session import require_guild_context, routed_tools
     from app.services import editor_engine
     from app.services import query as query_service
-    from app.services.export.i18n import export_locale
+    from app.services.export.i18n import et, export_locale
     from app.services.export.limits import EXPORT_MAX_ROWS
     from app.services.tenant import widget_canvas
     from app.services.tenant.dashboard_definition import (
@@ -209,19 +210,25 @@ async def _tables(
             rows += len(answer.result.rows)
             if rows > EXPORT_MAX_ROWS:
                 raise ExportError(ExportMessages.EXPORT_TOO_LARGE)
-            table = answer.result.model_dump(mode="json", include={"columns", "rows"})
+            table = answer.result.model_dump(
+                mode="json", include={"columns", "rows", "truncated"}
+            )
             read.append((ref, widget_id, {**table, "options": options[widget_id]}))
     if not read:
         return {}
+    locale = export_locale(ctx.user)
     drawn = await editor_engine.widget_tables(
         [table for _, _, table in read],
-        locale=export_locale(ctx.user),
+        locale=locale,
         zone=resolve_zone(ctx.user.timezone).key,
     )
     tables: dict[str, dict[str, dict[str, Any]]] = {}
     for (ref, widget_id, _), table in zip(read, drawn, strict=True):
-        if table is not None:
-            tables.setdefault(ref, {})[widget_id] = table
+        if table is None:
+            continue
+        if "capped" in table:
+            table["note"] = et("widgetCapped", locale, rows=table.pop("capped"))
+        tables.setdefault(ref, {})[widget_id] = table
     return tables
 
 
