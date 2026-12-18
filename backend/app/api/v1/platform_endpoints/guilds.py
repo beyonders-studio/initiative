@@ -62,7 +62,7 @@ from app.core.security import (
     create_billing_portal_handoff_token,
 )
 from app.db import cohorts, post_commit
-from app.db.query import build_paginated_response
+from app.db.query import build_paginated_response, ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.demo.copies import account_copy as demo_account_copy
@@ -1358,7 +1358,7 @@ async def update_community_auth_settings(
             changes[cast(str, rule.per_initiative)] = frozenset(
                 (
                     await seat_session.exec(
-                        select(Initiative.id).where(col(Initiative.id).in_(chosen))
+                        select(Initiative.id).where(ids_in(col(Initiative.id), chosen))
                     )
                 ).all()
             )

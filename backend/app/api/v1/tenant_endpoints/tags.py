@@ -27,7 +27,7 @@ from app.core.tool_set import ToolSet
 from app.core.tools import KINDS, TAG_TARGETS, Tool
 from app.db.guild_standing import GuildContext, InstallContext
 from app.db.initiative_rls import governing_path
-from app.db.query import build_paginated_response, paginated_query
+from app.db.query import build_paginated_response, ids_in, paginated_query
 from app.db.session import routed_tools
 from app.db.tool_rows import joined_up, locate
 from app.models.platform.user import User
@@ -168,7 +168,7 @@ async def bulk_edit_tags(
             rows = (
                 await session.exec(
                     select(spec.entity.id, getattr(spec.entity, parent_fk)).where(
-                        spec.entity.id.in_(target_ids)
+                        ids_in(spec.entity.id, target_ids)
                     )
                 )
             ).all()
@@ -183,7 +183,7 @@ async def bulk_edit_tags(
             for row in (
                 await session.exec(
                     select(parent)
-                    .where(parent.id.in_(parent_ids))
+                    .where(ids_in(parent.id, parent_ids))
                     .options(selectinload(parent.initiative), undefer(parent.actions))
                 )
             ).all()
@@ -208,7 +208,7 @@ async def bulk_edit_tags(
         if chain:
             await session.exec(
                 sa_update(parent)
-                .where(parent.id.in_(parent_ids))
+                .where(ids_in(parent.id, parent_ids))
                 .values(updated_at=datetime.now(UTC))
             )
 

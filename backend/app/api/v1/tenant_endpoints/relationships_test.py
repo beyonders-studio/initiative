@@ -793,23 +793,6 @@ async def test_a_neighbourhood_walks_what_the_reader_may_open_as_far_as_asked(
     )
     assert response.status_code == 422
 
-    # A hop can name more far ends than one statement takes ids for, so they
-    # are looked up in pieces, and the answer is the same as in one.
-    centre_project = await create_project(session, a.initiative, a.user)
-    files = [await create_file(session, a.initiative, a.user) for _ in range(3)]
-    await _seed(
-        session,
-        a.guild.id,
-        *[(("project", centre_project.id), "attached", ("file", f.id)) for f in files],
-    )
-    with monkeypatch.context() as patch:
-        patch.setattr(relationships_service, "RESOLVE_CHUNK", 1)
-        nodes, edges = await _neighbourhood(
-            client, a, f"project:{centre_project.id}", hops=2
-        )
-    assert nodes == {("file", f.id): 1 for f in files}
-    assert len(edges) == 3
-
     # On a tight budget it walks on from the earliest links first.
     centre_project = await create_project(session, a.initiative, a.user)
     earlier, later, past_earlier, past_later = [

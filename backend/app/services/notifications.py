@@ -47,6 +47,7 @@ from app.core.user_input_validators import resolve_zone
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.guild_standing import ActorContext, InstallContext
+from app.db.query import ids_in
 from app.db.request_context import Platform, Unattributed
 from app.db.session import (
     SystemSessionLocal,
@@ -974,7 +975,7 @@ async def dequeue_task_assignment_events(
         delete(BatchedNotice).where(
             col(BatchedNotice.kind) == BatchedNoticeKind.task_assignment,
             col(BatchedNotice.target_id) == task_id,
-            col(BatchedNotice.user_id).in_(tuple(user_ids)),
+            ids_in(col(BatchedNotice.user_id), user_ids),
             col(BatchedNotice.processed_at).is_(None),
         )
     )
@@ -989,7 +990,7 @@ async def clear_batches_for_user(
     await session.exec(
         delete(BatchedNotice).where(
             col(BatchedNotice.user_id) == user_id,
-            col(BatchedNotice.kind).in_(tuple(kinds)),
+            ids_in(col(BatchedNotice.kind), kinds),
             col(BatchedNotice.processed_at).is_(None),
         )
     )
@@ -1908,7 +1909,7 @@ async def _left_out(
                 CalendarEventAnswer.user_id,
                 CalendarEventAnswer.occurrence_start,
             ).where(
-                CalendarEventAnswer.calendar_event_id.in_(ids),
+                ids_in(CalendarEventAnswer.calendar_event_id, ids),
                 CalendarEventAnswer.occurrence_start.is_not(None),  # type: ignore[union-attr]
                 CalendarEventAnswer.rsvp_status == RSVPStatus.declined,
             )
@@ -2266,7 +2267,7 @@ async def _send_scheduled(
             later[guild_id] = min(later.get(guild_id, at), at)
 
     users = (
-        (await session.exec(select(User).where(User.id.in_(list(people)))))
+        (await session.exec(select(User).where(ids_in(User.id, people))))
         .scalars()
         .all()
     )
@@ -2716,8 +2717,9 @@ async def reminder_scan(*, now: datetime) -> Scan:
                             EventReminderDispatch.user_id,
                             EventReminderDispatch.event_start_at,
                         ).where(
-                            EventReminderDispatch.event_id.in_(
-                                {row[1] for row in rows}
+                            ids_in(
+                                EventReminderDispatch.event_id,
+                                {row[1] for row in rows},
                             ),
                             EventReminderDispatch.event_start_at > lower,
                         )
@@ -2953,7 +2955,7 @@ def task_reminder_scan(*, now: datetime) -> Scan:
                     select(Task)
                     .join(TaskStatus, TaskStatus.id == Task.task_status_id)
                     .where(
-                        col(Task.id).in_(task_ids),
+                        ids_in(col(Task.id), task_ids),
                         col(Task.archived_at).is_(None),
                         TaskStatus.category != TaskStatusCategory.done,
                     )

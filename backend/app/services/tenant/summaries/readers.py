@@ -20,7 +20,7 @@ from sqlmodel import col, select
 
 from app.core.file_types import FileKind, spec_of
 from app.core.user_display import display_name
-from app.db.query import paginated_query
+from app.db.query import ids_in, paginated_query
 from app.db.session import routed_tools
 from app.db.tool_rows import ToolRow, locate, row_of
 from app.models.platform.user_profile_view import GuildMember
@@ -555,7 +555,7 @@ async def plugin_row(asked: Asked, row: ToolRow) -> SummaryRead:
             (
                 await session.exec(
                     select(GuildMember.id, GuildMember.display_name).where(
-                        col(GuildMember.id).in_(people)
+                        ids_in(col(GuildMember.id), people)
                     )
                 )
             ).all()

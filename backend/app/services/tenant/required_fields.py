@@ -30,6 +30,7 @@ from app.core.errors import CodedError
 from app.core.messages import ToolLayoutMessages
 from app.core.tools import Tool
 from app.db.guild_standing import ActorContext, by_a_person
+from app.db.query import ids_in
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
 from app.models.tenant.file import File
@@ -161,7 +162,7 @@ async def _filled(
                 select(MetadataValue.property_id).where(
                     MetadataValue.entity_type == metadata_service.link_for(row).target,
                     MetadataValue.entity_id == row.id,
-                    col(MetadataValue.property_id).in_(ids),
+                    ids_in(col(MetadataValue.property_id), ids),
                     or_(
                         *(
                             getattr(MetadataValue, column).is_not(None)
@@ -215,7 +216,7 @@ async def required_of(
     if ids:
         found = await session.exec(
             select(MetadataDefinition.id, MetadataDefinition.name).where(
-                col(MetadataDefinition.id).in_(ids),
+                ids_in(col(MetadataDefinition.id), ids),
                 MetadataDefinition.initiative_id == initiative_id,
                 col(MetadataDefinition.collection_id).is_not_distinct_from(
                     collection_id

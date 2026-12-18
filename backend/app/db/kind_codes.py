@@ -34,6 +34,7 @@ from app.core.relationships import PERSON
 from app.core.tools import KINDS
 from app.db import post_commit
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.models.platform.plugin_kind_code import FIRST_PLUGIN_KIND_CODE, PluginKindCode
 
 if TYPE_CHECKING:
@@ -139,7 +140,7 @@ async def assign_plugin_kind_codes(
     await advisory_lock(session, LockNamespace.PLUGIN_KIND_CODES)
     rows = await session.exec(
         select(PluginKindCode.kind, PluginKindCode.code).where(
-            col(PluginKindCode.kind).in_(wanted)
+            ids_in(col(PluginKindCode.kind), wanted)
         )
     )
     held = {kind: code for kind, code in rows.all()}

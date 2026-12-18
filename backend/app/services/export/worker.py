@@ -37,6 +37,7 @@ from app.core.messages import ExportMessages
 from app.core.user_display import name_here
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace
+from app.db.query import ids_in
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import UserStatus
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
@@ -88,7 +89,7 @@ async def _sweep(
                 DataJob.direction == DataJobDirection.export,
                 DataJob.status == DataJobStatus.running,
                 DataJob.updated_at < now - STALE_RUNNING,
-                col(DataJob.id).not_in(own),
+                ~ids_in(col(DataJob.id), own),
             )
             .with_for_update()
         )

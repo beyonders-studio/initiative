@@ -22,6 +22,7 @@ from app.core.notification_categories import (
     NotificationCategory,
 )
 from app.core.user_input_validators import resolve_zone
+from app.db.query import ids_in
 from app.models.platform.user_notification_prefs import (
     DigestCadence,
     EmailCadence,
@@ -694,7 +695,7 @@ async def load_prefs_for(
     rows = (
         await session.exec(
             select(UserNotificationPrefs).where(
-                UserNotificationPrefs.user_id.in_(user_ids)
+                ids_in(UserNotificationPrefs.user_id, user_ids)
             )
         )
     ).all()

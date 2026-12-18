@@ -30,6 +30,7 @@ from sqlalchemy import delete as sa_delete
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.db.query import ids_in
 from app.db.session import require_guild_context
 from app.models.platform.guild import AdminSurface
 from app.models.tenant.initiative import InitiativeMember
@@ -124,7 +125,7 @@ async def guild_member_ids(
         await session.exec(
             select(GuildMembership.user_id).where(
                 GuildMembership.guild_id == guild_id,
-                GuildMembership.user_id.in_(user_ids),
+                ids_in(GuildMembership.user_id, user_ids),
             )
         )
     )
@@ -187,7 +188,7 @@ async def bring_in_named(
             await session.exec(
                 select(InitiativeMember.user_id).where(
                     InitiativeMember.initiative_id == initiative_id,
-                    InitiativeMember.user_id.in_(named),
+                    ids_in(InitiativeMember.user_id, named),
                 )
             )
         ).all()
@@ -233,7 +234,7 @@ async def bring_in_named(
             sa_delete(ResourceGrant).where(
                 ResourceGrant.resource_type == governing.tool.value,
                 ResourceGrant.resource_id == governing.resource_id,
-                ResourceGrant.user_id.in_(gone & shared),
+                ids_in(ResourceGrant.user_id, gone & shared),
             )
         )
     return gone

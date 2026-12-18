@@ -204,7 +204,7 @@ async def purge_file_uploads(session, files: Iterable[Any]) -> set[str]:
         await session.exec(
             select(
                 FileVersion.id, FileVersion.file_url, FileVersion.thumbnail_url
-            ).where(FileVersion.file_id.in_(doomed_ids))
+            ).where(ids_in(FileVersion.file_id, doomed_ids))
         )
     ).all()
     shown = {row.file_url for row in versions if row.file_url}
@@ -314,7 +314,7 @@ async def _still_shown(
         )
         ids = set(leaving.get(model, ()))
         if ids:
-            stmt = stmt.where(~model.id.in_(ids))  # type: ignore[attr-defined]
+            stmt = stmt.where(~ids_in(model.id, ids))  # type: ignore[attr-defined]
         if (await session.exec(stmt.limit(1))).first() is not None:
             return True
     return False

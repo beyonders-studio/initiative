@@ -34,6 +34,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.relationships import Provenance, RelationshipType
 from app.core.search import SearchEntityType
+from app.db.query import ids_in
 from app.services.tenant import relationships as relationships_service
 from app.services.tenant.relationships import Endpoint
 
@@ -290,7 +291,7 @@ async def resolve_page_links(
         from sqlmodel import select
 
         rows = await session.exec(
-            select(WikiPage.id, WikiPage.title).where(WikiPage.id.in_(page_ids))
+            select(WikiPage.id, WikiPage.title).where(ids_in(WikiPage.id, page_ids))
         )
         titles = {page_id: title for page_id, title in rows.all() if page_id}
 

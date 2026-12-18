@@ -43,6 +43,7 @@ from app.core.messages import AIMessages, GuildMessages
 from app.core.rules import SURFACE_AI_CONNECTIONS, SURFACE_PLATFORM_AI
 from app.db import cohorts, post_commit
 from app.db import session as db_session
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import routed_guild_id, set_rls_context
 from app.models.platform.ai_connection import PlatformAIConnection
@@ -517,7 +518,7 @@ async def _community_names(
     wanted = set(ids)
     if not wanted:
         return {}
-    statement = select(Guild.id, Guild.name).where(col(Guild.id).in_(wanted))
+    statement = select(Guild.id, Guild.name).where(ids_in(col(Guild.id), wanted))
     if live:
         statement = statement.where(Guild.status != CommunityStatus.deleted)
     rows = await session.exec(statement)

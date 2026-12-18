@@ -162,7 +162,7 @@ def test_each_virtual_field_compiles_to_the_clause_it_always_did():
     assert "1234" not in tags
 
     initiatives = _sql(fields["initiative_ids"](FilterOp.in_, [3]))
-    assert "project_id IN" in initiatives and "initiative_id IN" in initiatives
+    assert "project_id IN" in initiatives and "initiative_id = ANY" in initiatives
 
     for field, op, value in (
         ("property_values", FilterOp.eq, {"property_id": 1, "value": "x"}),

@@ -84,6 +84,7 @@ from app.core.plugin_access_token import (
 from app.core.security import sign_eddsa
 from app.db import cohorts
 from app.db import session as db_session
+from app.db.query import ids_in
 from app.db.session import require_guild_context
 from app.models.platform.auth_session import AuthSession
 from app.models.platform.guild import Guild
@@ -484,7 +485,7 @@ async def _initiative_names(
         return {}
     rows = await session.exec(
         select(Initiative.id, Initiative.name).where(
-            col(Initiative.id).in_(initiative_ids),
+            ids_in(col(Initiative.id), initiative_ids),
             initiative_scope_clause(user_id, Initiative.id),
         )
     )
@@ -535,7 +536,7 @@ async def openings(
         int(row[0]): str(row[1])
         for row in (
             await session.exec(
-                select(Guild.id, Guild.name).where(col(Guild.id).in_(holding))
+                select(Guild.id, Guild.name).where(ids_in(col(Guild.id), holding))
             )
         ).all()
     }

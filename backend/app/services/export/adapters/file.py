@@ -45,6 +45,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.file_types import FileType, export_formats, is_stored
 from app.core.messages import ExportMessages
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.file import File
 from app.models.tenant.upload import Upload
@@ -103,7 +104,7 @@ class DocumentAdapter(ToolExportAdapter):
             (
                 await session.exec(
                     select(Upload.filename).where(
-                        Upload.filename.in_(set(named.values()))  # type: ignore[attr-defined]
+                        ids_in(Upload.filename, set(named.values()))
                     )
                 )
             ).all()

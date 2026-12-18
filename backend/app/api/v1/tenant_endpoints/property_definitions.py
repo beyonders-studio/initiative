@@ -35,6 +35,7 @@ from app.core.plugin_scopes import tool_resource
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
 from app.db.frozen import row_is_frozen
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.collection import Collection
 from app.models.tenant.initiative import Initiative
@@ -201,7 +202,7 @@ async def _editable_projects(
         return {}
     rows = await session.exec(
         select(Project)
-        .where(col(Project.id).in_(project_ids))
+        .where(ids_in(col(Project.id), project_ids))
         .options(joinedload(Project.initiative), undefer(Project.actions))
     )
     editable: dict[int, str] = {}
@@ -228,7 +229,7 @@ async def _editable_collections(
         return {}
     rows = await session.exec(
         select(Collection)
-        .where(col(Collection.id).in_(collection_ids))
+        .where(ids_in(col(Collection.id), collection_ids))
         .options(selectinload(Collection.initiative))
     )
     answers: dict[tuple[int, bool], bool] = {}
@@ -257,7 +258,7 @@ async def _definitions_or_404(
     definition the request may read but not change is refused by name once
     asked (:func:`_require_removable`), and then locked (:func:`_lock`)."""
     stmt = select(MetadataDefinition).where(
-        col(MetadataDefinition.id).in_(ids),
+        ids_in(col(MetadataDefinition.id), ids),
         MetadataDefinition.initiative_id == initiative_id,
         col(MetadataDefinition.install_id).is_(None),
     )
@@ -286,7 +287,7 @@ async def _lock(
     ids = [defn.id for defn in definitions]
     locked = await session.exec(
         select(MetadataDefinition.id)
-        .where(col(MetadataDefinition.id).in_(ids))
+        .where(ids_in(col(MetadataDefinition.id), ids))
         .with_for_update()
     )
     if set(locked.all()) != set(ids):
@@ -527,7 +528,9 @@ async def delete_property_definitions(
     await _require_removable(session, definitions, current_user, guild_context)
     await _lock(session, definitions)
     await session.exec(
-        delete(MetadataDefinition).where(col(MetadataDefinition.id).in_(payload.ids))
+        delete(MetadataDefinition).where(
+            ids_in(col(MetadataDefinition.id), payload.ids)
+        )
     )
     await saved_filters.follow(
         session, payload.initiative_id, dict.fromkeys(payload.ids)

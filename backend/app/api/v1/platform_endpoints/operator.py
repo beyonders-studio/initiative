@@ -36,6 +36,7 @@ from app.core.messages import (
 from app.core.user_display import handle_of
 from app.db.query import (
     build_paginated_response,
+    ids_in,
     paginated_query,
     parse_sort,
     sort_clauses,
@@ -301,7 +302,7 @@ async def _rows(users: list[User], actor: User) -> list[OperatorUserRead]:
             (
                 await system.exec(
                     select(GuildMembership.user_id)
-                    .where(GuildMembership.user_id.in_(ids))
+                    .where(ids_in(GuildMembership.user_id, ids))
                     .where(GuildMembership.display_name.is_not(None))
                     .distinct()
                 )
@@ -429,7 +430,7 @@ async def export_platform_users_csv(
     Support and above (``users.read``)."""
     stmt = select(User).order_by(User.created_at.asc())
     if user_id:
-        stmt = stmt.where(User.id.in_(user_id))
+        stmt = stmt.where(ids_in(User.id, user_id))
     result = await session.exec(stmt)
     users = list(result.all())
 

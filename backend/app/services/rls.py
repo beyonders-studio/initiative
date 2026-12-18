@@ -21,6 +21,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db.authorization import standing_arg
+from app.db.query import ids_in
 
 # Re-export the RLS context helper so callers can import from a single place.
 from app.db.session import require_guild_context, set_rls_context  # noqa: F401
@@ -145,7 +146,7 @@ async def members_permitted(
         tool,
     ).where(
         InitiativeMember.initiative_id == initiative_id,
-        InitiativeMember.user_id.in_(list(user_ids)),
+        ids_in(InitiativeMember.user_id, user_ids),
         _role_permits(tool),
     )
     return set((await session.exec(statement)).all())
@@ -164,7 +165,7 @@ async def roles_permitting(
         return set()
     statement = _with_permission_row(select(InitiativeRoleModel.id), tool).where(
         InitiativeRoleModel.initiative_id == initiative_id,
-        InitiativeRoleModel.id.in_(list(role_ids)),
+        ids_in(InitiativeRoleModel.id, role_ids),
         _role_permits(tool),
     )
     return set((await session.exec(statement)).all())

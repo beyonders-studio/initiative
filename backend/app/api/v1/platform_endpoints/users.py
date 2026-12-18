@@ -494,7 +494,7 @@ async def _search_members_for_plugin(
         matches, closest = users_service.member_match(term, match_names=False)
         base = base.where(matches)
     if user_id:
-        base = base.where(MemberProfile.id.in_(user_id))
+        base = base.where(ids_in(MemberProfile.id, user_id))
 
     count_stmt = select(func.count()).select_from(base.subquery())
     data_stmt = base.order_by(
@@ -620,7 +620,7 @@ async def search_users(
         matches, closest = users_service.member_match(term)
         base = base.where(matches)
     if user_id:
-        base = base.where(MemberProfile.id.in_(user_id))
+        base = base.where(ids_in(MemberProfile.id, user_id))
 
     count_stmt = select(func.count()).select_from(base.subquery())
     you_first = (
@@ -647,7 +647,7 @@ async def search_users(
                 await session.exec(
                     select(GuildMembership.user_id, GuildMembership.role).where(
                         GuildMembership.guild_id == guild_context.guild_id,
-                        GuildMembership.user_id.in_([user.id for user in users]),
+                        ids_in(GuildMembership.user_id, [user.id for user in users]),
                     )
                 )
             ).all()
@@ -1077,7 +1077,7 @@ async def export_users_csv(
         guild_id=guild_context.guild_id,
     ).order_by(MemberProfile.created_at.asc())
     if user_id:
-        stmt = stmt.where(MemberProfile.id.in_(user_id))
+        stmt = stmt.where(ids_in(MemberProfile.id, user_id))
     result = await session.exec(stmt)
     rows = result.all()
 

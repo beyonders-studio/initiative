@@ -37,6 +37,7 @@ from app.core.encryption import (
 from app.core.plugin_scopes import LEVEL_SCOPES, InstallLevel
 from app.db import cohorts
 from app.db.guild_standing import ISSUABLE_SCOPES_SQL
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.demo import pitches
@@ -158,14 +159,14 @@ async def read_links(
     links = (
         await session.exec(
             select(GuildInvite)
-            .where(GuildInvite.id.in_(invite_ids))
+            .where(ids_in(GuildInvite.id, invite_ids))
             .order_by(GuildInvite.id)
         )
     ).all()
     leads = (
         await session.exec(
             select(DemoLead)
-            .where(DemoLead.invite_id.in_([link.id for link in links]))
+            .where(ids_in(DemoLead.invite_id, [link.id for link in links]))
             .order_by(DemoLead.created_at, DemoLead.id)
         )
     ).all()

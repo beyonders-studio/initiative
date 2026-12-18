@@ -342,7 +342,7 @@ async def _purge_references(
             await session.exec(
                 delete(BatchedNotice).where(
                     col(BatchedNotice.target_type) == content,
-                    col(BatchedNotice.target_id).in_(ids),
+                    ids_in(col(BatchedNotice.target_id), ids),
                 )
             )
         model = MODELS_BY_TABLE.get(name)

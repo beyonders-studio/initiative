@@ -24,6 +24,7 @@ from app.core.messages import TaskMessages
 from app.core.tools import Tool
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.guild_standing import ActorContext, by_a_person
+from app.db.query import ids_in
 from app.db.session import routed_guild_id
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task
@@ -60,14 +61,14 @@ async def open_counts(
     query = (
         select(Task.task_status_id, func.count())
         .where(
-            col(Task.project_id).in_(project_ids),
+            ids_in(col(Task.project_id), project_ids),
             Task.archived_at.is_(None),
-            Task.task_status_id.in_(statuses),
+            ids_in(Task.task_status_id, statuses),
         )
         .group_by(Task.task_status_id)
     )
     if excluding:
-        query = query.where(Task.id.not_in(excluding))
+        query = query.where(~ids_in(Task.id, excluding))
     return {status_id: count for status_id, count in (await session.exec(query)).all()}
 
 
@@ -84,7 +85,7 @@ async def fills(
             .where(
                 ToolLayout.tool == Tool.project.value,
                 ToolLayout.kind == "board",
-                col(ToolLayout.tool_id).in_(project_ids),
+                ids_in(col(ToolLayout.tool_id), project_ids),
             )
         )
     ).all()

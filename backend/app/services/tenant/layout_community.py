@@ -18,11 +18,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import String, func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.user_display import handle_of
+from app.db.query import ids_in
 from app.services.tenant.tool_layouts import Remap, remapped_definition
 
 
@@ -93,7 +94,7 @@ async def carry_community(
         dict(
             (
                 await session.exec(
-                    select(Tag.id, Tag.name).where(col(Tag.id).in_(seen["tags"]))
+                    select(Tag.id, Tag.name).where(ids_in(col(Tag.id), seen["tags"]))
                 )
             ).all()
         )
@@ -104,7 +105,9 @@ async def carry_community(
         {
             profile.id: handle_of(profile)
             for profile in await session.exec(
-                select(MemberProfile).where(col(MemberProfile.id).in_(seen["users"]))
+                select(MemberProfile).where(
+                    ids_in(col(MemberProfile.id), seen["users"])
+                )
             )
         }
         if seen["users"]
@@ -115,7 +118,7 @@ async def carry_community(
             (
                 await session.exec(
                     select(GuildPlugin.id, GuildPlugin.listing_uid).where(
-                        col(GuildPlugin.id).in_(seen["installs"]),
+                        ids_in(col(GuildPlugin.id), seen["installs"]),
                         col(GuildPlugin.listing_uid).is_not(None),
                     )
                 )
@@ -170,7 +173,9 @@ async def placed_community(
             name.strip().lower(): tag_id
             for tag_id, name in (
                 await session.exec(
-                    select(Tag.id, Tag.name).where(func.lower(Tag.name).in_(wanted))
+                    select(Tag.id, Tag.name).where(
+                        ids_in(func.lower(Tag.name, type_=String), wanted)
+                    )
                 )
             ).all()
         }
@@ -181,7 +186,7 @@ async def placed_community(
             for install_id, listing in (
                 await session.exec(
                     select(GuildPlugin.id, GuildPlugin.listing_uid).where(
-                        col(GuildPlugin.listing_uid).in_(names.plugins)
+                        ids_in(col(GuildPlugin.listing_uid), names.plugins)
                     )
                 )
             ).all()

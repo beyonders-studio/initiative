@@ -27,6 +27,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.identity_boundary import STORED_MENTION
 from app.core.user_display import display_name
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.task import TaskStatusCategory
@@ -374,7 +375,7 @@ async def task_columns(
     declared = dict(
         await session.exec(
             select(GuildPlugin.id, GuildPlugin.definition["fields"]).where(
-                GuildPlugin.id.in_({install for install, _ in plugin_keys.values()})
+                ids_in(GuildPlugin.id, {install for install, _ in plugin_keys.values()})
             )
         )
         if plugin_keys

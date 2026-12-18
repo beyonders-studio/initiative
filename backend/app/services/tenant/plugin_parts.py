@@ -63,6 +63,7 @@ from app.core.config import API_V1_STR, settings
 from app.core.errors import CodedError
 from app.core.messages import PluginPartMessages
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.models.platform.guild import Guild
@@ -302,7 +303,7 @@ async def _move(
         return False
     conditions = [
         _JOBS.c.id == job_id,
-        _PARTS[part_id]["state"].astext.in_([state.value for state in from_states]),
+        ids_in(_PARTS[part_id]["state"].astext, [state.value for state in from_states]),
     ]
     if token_hash is not None:
         conditions.append(_PARTS[part_id]["token_hash"].astext == token_hash)

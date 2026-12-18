@@ -28,6 +28,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.search import SearchEntityType
 from app.core.tools import Tool, tool_envelope_type
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.initiative import Initiative, PermissionKey
@@ -637,7 +638,7 @@ async def _tasks_by_jira_key(session: AsyncSession, keys: set[str]) -> dict[str,
                     MetadataDefinition.name == JIRA_KEY_PROPERTY,
                     MetadataDefinition.name.like(f"{JIRA_KEY_PROPERTY} (%"),
                 ),
-                MetadataValue.value_text.in_(sorted(keys)),
+                ids_in(MetadataValue.value_text, keys),
                 Task.deleted_at.is_(None),
             )
             .order_by(Task.id)

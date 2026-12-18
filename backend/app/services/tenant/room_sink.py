@@ -83,6 +83,7 @@ from app.core.webhook_events import resource_name
 from app.db import cohorts
 from app.db.event_capture import OUTBOX_CHANNEL
 from app.db.plugin_tools import tool_set
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.schema_provisioning import schema_stamp, stamp_tools
 from app.db.session import set_rls_context
@@ -248,7 +249,7 @@ async def _open_new_rooms(
     members = set(
         await session.exec(
             select(InitiativeMember.user_id).where(
-                InitiativeMember.initiative_id.in_(moved)  # type: ignore[attr-defined]
+                ids_in(InitiativeMember.initiative_id, moved)
             )
         )
     )
@@ -336,7 +337,7 @@ async def missed_while_away(
                 EventOutbox.occurred_at > cutoff,
                 or_(
                     col(EventOutbox.initiative_id).is_(None),
-                    col(EventOutbox.initiative_id).in_(initiatives),
+                    ids_in(col(EventOutbox.initiative_id), initiatives),
                 ),
             )
             .limit(1)

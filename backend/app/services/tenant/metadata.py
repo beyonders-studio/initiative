@@ -605,14 +605,14 @@ async def write_values(
             delete(MetadataValue).where(
                 held,
                 ~_values_of(MetadataDefinition.type == MetadataType.signature)
-                | col(MetadataValue.property_id).in_(named_ids),
+                | ids_in(col(MetadataValue.property_id), named_ids),
             )
         )
     elif named_ids:
         await session.exec(
             delete(MetadataValue).where(
                 held,
-                MetadataValue.property_id.in_(named_ids),
+                ids_in(MetadataValue.property_id, named_ids),
             )
         )
     changed = removed is None or bool(removed or options or steps)
@@ -723,7 +723,7 @@ async def write_values(
     if files:
         readable = await session.exec(
             select(File.id).where(
-                col(File.id).in_(files), File.initiative_id == initiative_id
+                ids_in(col(File.id), files), File.initiative_id == initiative_id
             )
         )
         if files - set(readable.all()):
@@ -758,7 +758,7 @@ async def _in_turn(
             MetadataValue.value_number,
         ).where(
             _of(target, [entity_id]),
-            MetadataValue.property_id.in_(changed),
+            ids_in(MetadataValue.property_id, changed),
         )
     )
     return {value.property_id: value for value in held.all()}
@@ -1055,7 +1055,7 @@ async def promote(
             detail=PropertyMessages.PROMOTE_TYPES_DIFFER,
         )
     ids = [int(source.id or 0) for source in sources]
-    of_sources = col(MetadataValue.property_id).in_(ids)
+    of_sources = ids_in(col(MetadataValue.property_id), ids)
     movable = (
         await session.exec(
             select(func.count())
@@ -1143,7 +1143,7 @@ async def promote(
             *(table.c[column_name] for column_name in kept),
             table.c.created_at,
         )
-        .where(table.c.property_id.in_(ids))
+        .where(ids_in(table.c.property_id, ids))
         .ext(distinct_on(table.c.entity_type, table.c.entity_id, table.c.ref))
         .order_by(
             table.c.entity_type,
@@ -1161,7 +1161,7 @@ async def promote(
         )
     )
     await session.exec(
-        delete(MetadataDefinition).where(col(MetadataDefinition.id).in_(ids))
+        delete(MetadataDefinition).where(ids_in(col(MetadataDefinition.id), ids))
     )
     await saved_filters.follow(
         session, initiative_id, dict.fromkeys(ids, int(target.id or 0))
@@ -1487,7 +1487,7 @@ async def count_orphaned_values(
     stmt_text = select(func.count()).where(
         MetadataValue.property_id == defn_id,
         MetadataValue.value_text.is_not(None),
-        MetadataValue.value_text.not_in(valid_list) if valid_list else true(),
+        ~ids_in(MetadataValue.value_text, valid_list) if valid_list else true(),
     )
     # value_json (multi_select): not fully contained in the valid set means
     # at least one element is orphaned.
@@ -1672,7 +1672,7 @@ def build_property_value_predicate(
     if op == FilterOp.gte:
         return column >= coerced
     if op == FilterOp.in_:
-        return column.in_(tuple(coerced))
+        return ids_in(column, coerced)
     if op == FilterOp.ilike:
         return column.ilike(f"%{coerced}%")
     return None
@@ -1854,7 +1854,7 @@ async def load_definitions_by_ids(
     if not ids:
         return {}
     stmt = select(MetadataDefinition).where(
-        MetadataDefinition.id.in_(ids), col(MetadataDefinition.install_id).is_(None)
+        ids_in(MetadataDefinition.id, ids), col(MetadataDefinition.install_id).is_(None)
     )
     result = await session.exec(stmt)
     return {defn.id: defn for defn in result.all() if defn.id is not None}
@@ -2024,7 +2024,7 @@ async def _shown_people(session: AsyncSession, rows: Iterable[Any]) -> _People:
         {
             profile.id: profile
             for profile in await session.exec(
-                select(MemberProfile).where(col(MemberProfile.id).in_(named))
+                select(MemberProfile).where(ids_in(col(MemberProfile.id), named))
             )
         }
         if named
@@ -2215,7 +2215,7 @@ async def _installed(
         MetadataDefinition.install_id == install_id
     )
     if keys is not None:
-        query = query.where(col(MetadataDefinition.key).in_(list(keys)))
+        query = query.where(ids_in(col(MetadataDefinition.key), keys))
     return {str(defn.key): defn for defn in await session.exec(query) if defn.key}
 
 
@@ -2635,8 +2635,9 @@ async def write(
         await session.exec(
             delete(MetadataValue).where(
                 *where,
-                tuple_(MetadataValue.property_id, MetadataValue.ref).in_(
-                    [(definitions[key].id, ref) for key, ref in gone]
+                ids_in(
+                    tuple_(MetadataValue.property_id, MetadataValue.ref),
+                    [(definitions[key].id, ref) for key, ref in gone],
                 ),
             )
         )
@@ -2708,7 +2709,6 @@ async def kept_on(
     """What each install keeps on ``items`` (ids by item kind), as it wrote
     them (:func:`assembled`), by install, kind and item: what a backup
     carries. A person a value names is given by ``handle``."""
-    from app.db.query import ids_in
 
     people = _People(takes=_ROW_IDS.takes, gives=handle)
     kept: dict[int, dict[str, dict[int, dict[str, Any]]]] = {}
@@ -2720,7 +2720,7 @@ async def kept_on(
             select(MetadataDefinition, MetadataValue)
             .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
             .where(
-                col(MetadataDefinition.install_id).in_(list(install_ids)),
+                ids_in(col(MetadataDefinition.install_id), install_ids),
                 MetadataValue.entity_type == kind,
                 ids_in(MetadataValue.entity_id, ids),
             )
@@ -3281,8 +3281,9 @@ async def _plugin_summaries(
                 GuildPlugin.definition["permissions"],
                 GuildPlugin.definition["minimum_age"],
             ).where(
-                col(GuildPlugin.id).in_(
-                    sorted({int(defn.install_id or 0) for defn, _, _ in rows})
+                ids_in(
+                    col(GuildPlugin.id),
+                    {int(defn.install_id or 0) for defn, _, _ in rows},
                 )
             )
         )
@@ -3382,21 +3383,23 @@ async def filter_fields(
                 GuildPlugin.definition["fields"],
                 GuildPlugin.definition["permissions"],
                 GuildPlugin.definition["minimum_age"],
-            ).where(GuildPlugin.enabled.is_(True), col(GuildPlugin.id).in_(installs))
+            ).where(
+                GuildPlugin.enabled.is_(True), ids_in(col(GuildPlugin.id), installs)
+            )
         )
     }
     definitions = {
         (int(defn.install_id or 0), str(defn.key)): defn
         for defn in await session.exec(
             select(MetadataDefinition).where(
-                col(MetadataDefinition.install_id).in_(list(declares)),
-                col(MetadataDefinition.key).in_([key for _, key in wanted]),
+                ids_in(col(MetadataDefinition.install_id), declares),
+                ids_in(col(MetadataDefinition.key), [key for _, key in wanted]),
             )
         )
     }
     placements = await session.exec(
         select(PluginPlacement.install_id, PluginPlacement.initiative_id).where(
-            col(PluginPlacement.install_id).in_(list(declares))
+            ids_in(col(PluginPlacement.install_id), declares)
         )
     )
     offered = _Offered(context)
@@ -3454,7 +3457,7 @@ def filter_clause(
             ),
             col(Task.project_id).in_(
                 select(Project.id).where(
-                    col(Project.initiative_id).in_(sorted(field.initiatives))
+                    ids_in(col(Project.initiative_id), field.initiatives)
                 )
             ),
         )

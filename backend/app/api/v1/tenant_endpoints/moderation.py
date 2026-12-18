@@ -25,7 +25,7 @@ from app.api.deps import (
 )
 from app.core.messages import ModerationMessages
 from app.core.moderation import LegalBasis, ModerationAct, RemovalReason
-from app.db.query import build_paginated_response
+from app.db.query import build_paginated_response, ids_in
 from app.models.platform.user import User
 from app.models.tenant.moderation import ModerationAction
 from app.schemas.tenant.evidence import EvidenceRead
@@ -258,7 +258,7 @@ async def _people(session: AsyncSession, ids: set[int]) -> dict[int, ModerationP
     if not ids:
         return {}
     rows = (
-        await session.exec(select(MemberProfile).where(MemberProfile.id.in_(ids)))
+        await session.exec(select(MemberProfile).where(ids_in(MemberProfile.id, ids)))
     ).all()
     return {row.id: ModerationPerson(id=row.id, name=display_name(row)) for row in rows}
 

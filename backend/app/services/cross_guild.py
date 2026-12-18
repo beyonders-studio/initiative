@@ -23,7 +23,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core import auth_context
 from app.db import cohorts
 from app.db.guild_standing import GuildContext
-from app.db.query import effective_page_size, paginate_sequence
+from app.db.query import effective_page_size, ids_in, paginate_sequence
 from app.db.request_context import Platform, Unattributed
 from app.db.session import RLS_CONTEXT_MAX_AGE_SECONDS, set_rls_context
 from app.models.platform.guild import (
@@ -283,7 +283,7 @@ async def plan_visits(
         for user in (
             await session.exec(
                 select(User).where(
-                    col(User.id).in_(wanted), User.status != UserStatus.suspended
+                    ids_in(col(User.id), wanted), User.status != UserStatus.suspended
                 )
             )
         ).all()

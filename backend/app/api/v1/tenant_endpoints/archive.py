@@ -35,6 +35,7 @@ from app.core.messages import GuildMessages, InitiativeMessages, KindMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import ARCHIVE_TARGETS, KINDS, Tool, kind_refusal, plural_of
 from app.db.base import MODELS_BY_TABLE
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.db.tool_rows import ToolRow, load_row, locate
 from app.models.platform.guild import AdminSurface
@@ -171,7 +172,7 @@ async def _load_many(
     if not _read_together(entity_type):
         return [await _load(session, entity_type, entity_id) for entity_id in ids]
     model = ARCHIVE_REGISTRY[entity_type]
-    rows = (await session.exec(_query(entity_type).where(model.id.in_(ids)))).all()
+    rows = (await session.exec(_query(entity_type).where(ids_in(model.id, ids)))).all()
     found = {row.id: row for row in rows}
     if len(found) != len(ids):
         raise _not_found(entity_type)

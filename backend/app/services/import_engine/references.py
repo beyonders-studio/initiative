@@ -56,6 +56,7 @@ from app.core.references import (
 )
 from app.core.search import SearchEntityType
 from app.core.tools import Tool, tool_envelope_type
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.db.tool_rows import Located, locate, text_columns
 
@@ -387,7 +388,7 @@ async def resolve_references(
                 set(
                     (
                         await session.exec(
-                            select(Form.id).where(col(Form.id).in_(found))
+                            select(Form.id).where(ids_in(col(Form.id), found))
                         )
                     ).all()
                 )

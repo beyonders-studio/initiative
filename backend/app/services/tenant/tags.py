@@ -196,8 +196,9 @@ def tagged_entity_ids(
     the request.
     """
     conditions = [
-        EntityRelationship.target_node.in_(
-            [node_id(SearchEntityType.tag, tag_id) for tag_id in tag_ids]
+        ids_in(
+            EntityRelationship.target_node,
+            [node_id(SearchEntityType.tag, tag_id) for tag_id in tag_ids],
         ),
         *_live_tag_edge(spec),
     ]
@@ -322,7 +323,7 @@ async def validate_guild_tag_ids(
     unique = list(dict.fromkeys(tag_ids))
     if not unique:
         return []
-    result = await session.exec(select(Tag.id).where(Tag.id.in_(unique)))
+    result = await session.exec(select(Tag.id).where(ids_in(Tag.id, unique)))
     if len(set(result.all())) != len(unique):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -376,13 +377,14 @@ def _drop(spec: TagLinkSpec, entity_ids: Sequence[int], tag_ids: Sequence[int] |
     signal a tombstone exists to keep.
     """
     conditions = [
-        EntityRelationship.source_node.in_([spec.node_of(i) for i in entity_ids]),
+        ids_in(EntityRelationship.source_node, [spec.node_of(i) for i in entity_ids]),
         *_live_tag_edge(spec),
     ]
     if tag_ids is not None:
         conditions.append(
-            EntityRelationship.target_node.in_(
-                [node_id(SearchEntityType.tag, tag_id) for tag_id in tag_ids]
+            ids_in(
+                EntityRelationship.target_node,
+                [node_id(SearchEntityType.tag, tag_id) for tag_id in tag_ids],
             )
         )
     return sa_delete(EntityRelationship).where(and_(*conditions))
@@ -450,11 +452,13 @@ async def bulk_edit_tags(
     if add_tag_ids:
         existing = await session.exec(
             select(EntityRelationship.source_id, EntityRelationship.target_id).where(
-                EntityRelationship.source_node.in_(
-                    [spec.node_of(i) for i in entity_ids]
+                ids_in(
+                    EntityRelationship.source_node,
+                    [spec.node_of(i) for i in entity_ids],
                 ),
-                EntityRelationship.target_node.in_(
-                    [node_id(SearchEntityType.tag, t) for t in add_tag_ids]
+                ids_in(
+                    EntityRelationship.target_node,
+                    [node_id(SearchEntityType.tag, t) for t in add_tag_ids],
                 ),
                 *_live_tag_edge(spec),
             )

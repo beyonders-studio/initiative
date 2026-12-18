@@ -24,6 +24,7 @@ from app.api.deps import (
 from app.api.v1.tenant_endpoints import tool_lists
 from app.core.messages import KindMessages
 from app.core.tools import Tool, kind_refusal
+from app.db.query import ids_in
 from app.db.tool_rows import table_of
 from app.models.platform.user import User
 from app.models.tenant.tag import Tag
@@ -108,7 +109,9 @@ async def set_tool_tags(
     # a 500.
     tags_by_id = {
         tag.id: tag
-        for tag in (await session.exec(select(Tag).where(Tag.id.in_(tag_ids)))).all()
+        for tag in (
+            await session.exec(select(Tag).where(ids_in(Tag.id, tag_ids)))
+        ).all()
     }
     return ItemList(
         items=[

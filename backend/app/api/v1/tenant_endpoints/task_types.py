@@ -29,6 +29,7 @@ from app.core.task_type_gallery import GALLERY_BY_KEY
 from app.core.task_types import MAX_TASK_TYPES
 from app.core.tools import Tool
 from app.db import gucs
+from app.db.query import ids_in
 from app.db.session import raise_flag
 from app.models.platform.user import User
 from app.models.tenant.project import Project
@@ -270,7 +271,7 @@ async def copy_task_types(
     same_initiative = source_project.initiative_id == project.initiative_id
     pages = (
         await session.exec(
-            select(ToolLayout).where(col(ToolLayout.task_type_id).in_(list(copies)))
+            select(ToolLayout).where(ids_in(col(ToolLayout.task_type_id), copies))
         )
     ).all()
     for page in pages:

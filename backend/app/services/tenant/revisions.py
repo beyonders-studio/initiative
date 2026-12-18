@@ -25,6 +25,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.rules import MIN_GUILD_RETENTION_DAYS, SetBy
 from app.core.tool_set import ToolSet
+from app.db.query import ids_in
 from app.db.session import session_tools
 from app.db.soft_delete_filter import select_including_deleted
 from app.models.platform.rule import CommunityRule
@@ -154,7 +155,7 @@ async def purge_for_entities(
     await session.exec(
         delete(Revision).where(
             col(Revision.item_kind) == kind,
-            col(Revision.item_id).in_(item_ids),
+            ids_in(col(Revision.item_id), item_ids),
         )
     )
 

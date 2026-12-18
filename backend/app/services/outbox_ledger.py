@@ -49,6 +49,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import array
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.db.query import ids_in
 from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.notice_outbox import NoticeOutboxItem
 
@@ -118,7 +119,7 @@ async def claim[RowT: (EmailOutboxItem, NoticeOutboxItem)](
     claimed = await session.exec(
         update(model)
         .where(
-            table.c.user_id.in_(list(user_ids)),
+            ids_in(table.c.user_id, user_ids),
             *_due(table, now=now, still_open=still_open),
         )
         .values(claimed_at=now)

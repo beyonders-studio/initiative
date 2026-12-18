@@ -72,6 +72,7 @@ from app.core.tools import (
 )
 from app.core.user_display import handle_of
 from app.core.user_input_validators import resolve_zone
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.guild import CommunityJoinPolicy, Guild
 from app.models.platform.user import User
@@ -398,7 +399,9 @@ async def _task_rows(
     if tasks is None:
         return (
             await session.exec(
-                select(func.count()).select_from(Task).where(Task.project_id.in_(ids))
+                select(func.count())
+                .select_from(Task)
+                .where(ids_in(Task.project_id, ids))
             )
         ).one()
     return await count_matching_tasks(
@@ -423,7 +426,7 @@ async def _known_upload_bytes(
         await session.exec(
             select(func.coalesce(func.sum(FileVersion.file_size), 0))
             .join(File, File.current_version_id == FileVersion.id)
-            .where(File.id.in_(all_ids))
+            .where(ids_in(File.id, all_ids))
         )
     ).one()
     return int(total or 0)
@@ -1115,17 +1118,19 @@ class _ScopeBuilder:
         edges = (
             await self.session.exec(
                 select(EntityRelationship).where(
-                    EntityRelationship.source_node.in_(
+                    ids_in(
+                        EntityRelationship.source_node,
                         [
                             node_id(SearchEntityType.file, file_id)
                             for file_id in file_entries
-                        ]
+                        ],
                     ),
-                    EntityRelationship.target_node.in_(
+                    ids_in(
+                        EntityRelationship.target_node,
                         [
                             node_id(SearchEntityType.wiki, wiki_id)
                             for wiki_id in wiki_paths
-                        ]
+                        ],
                     ),
                     EntityRelationship.relationship_type
                     == RelationshipType.part_of.value,
@@ -1141,16 +1146,14 @@ class _ScopeBuilder:
         wikis = {
             wiki.id: wiki
             for wiki in (
-                await self.session.exec(
-                    select(Wiki).where(Wiki.id.in_(list(wiki_paths)))
-                )
+                await self.session.exec(select(Wiki).where(ids_in(Wiki.id, wiki_paths)))
             ).all()
         }
         page_slugs = dict(
             (
                 await self.session.exec(
                     select(WikiPage.id, WikiPage.slug).where(
-                        WikiPage.wiki_id.in_(list(wiki_paths))
+                        ids_in(WikiPage.wiki_id, wiki_paths)
                     )
                 )
             ).all()
@@ -1262,7 +1265,7 @@ class _ScopeBuilder:
         if roles:
             rows = await self.session.exec(
                 select(InitiativeRule).where(
-                    InitiativeRule.initiative_role_id.in_([r.id for r in roles]),
+                    ids_in(InitiativeRule.initiative_role_id, [r.id for r in roles]),
                     InitiativeRule.install_id.is_(None),
                 )
             )
@@ -1399,7 +1402,6 @@ class _ScopeBuilder:
             return
         from sqlmodel import col, select
 
-        from app.db.query import ids_in
         from app.models.tenant.collection import Collection, CollectionFile
         from app.models.tenant.file import File
         from app.models.tenant.metadata import MetadataType
@@ -1884,7 +1886,7 @@ class _ScopeBuilder:
 
         rows = await self.session.exec(
             select(Upload.filename, Upload.size_bytes, Upload.content_type).where(
-                Upload.filename.in_(storage_keys)
+                ids_in(Upload.filename, storage_keys)
             )
         )
         return {
@@ -2150,7 +2152,7 @@ async def estimate_backup(
                     select(func.count())
                     .select_from(File)
                     .where(
-                        File.id.in_(file_ids),
+                        ids_in(File.id, file_ids),
                         File.current_version_id.is_not(None),
                     )
                 )

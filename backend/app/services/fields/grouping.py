@@ -33,6 +33,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.core.user_display import display_name
 from app.core.user_input_validators import resolve_zone
+from app.db.query import ids_in
 from app.models.tenant.metadata import MetadataType
 from app.schemas.query import DateBucket
 from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX
@@ -291,7 +292,7 @@ async def _by_date(
     tz: str | None,
 ) -> dict[int, list[Group]]:
     rows = await session.exec(
-        select(ds.model.id, spec.column).where(ds.model.id.in_(ids))
+        select(ds.model.id, spec.column).where(ids_in(ds.model.id, ids))
     )
     return {row_id: _date_group(value, bucket, tz) for row_id, value in rows}
 
@@ -365,7 +366,7 @@ async def _by_reference(
     rows = await session.exec(
         select(ds.model.id, target.id, label, *rank[:-1])
         .join(target, target.id == spec.column)
-        .where(ds.model.id.in_(ids))
+        .where(ids_in(ds.model.id, ids))
     )
     return {
         row_id: [Group(str(key), name, _ranked(name, *rest))]
@@ -388,7 +389,7 @@ async def _by_relation(
         previous = model
     groups: dict[int, list[Group]] = {}
     for row_id, key, name, *rest in await session.exec(
-        statement.where(ds.model.id.in_(ids))
+        statement.where(ids_in(ds.model.id, ids))
     ):
         groups.setdefault(row_id, []).append(
             Group(str(key), name, _ranked(name, *rest))
@@ -411,7 +412,7 @@ async def _by_value(
     order = [group.key for group in _values_of(spec)]
     groups: dict[int, list[Group]] = {}
     for row_id, value in await session.exec(
-        select(ds.model.id, spec.column).where(ds.model.id.in_(ids))
+        select(ds.model.id, spec.column).where(ids_in(ds.model.id, ids))
     ):
         if value is None:
             continue
@@ -435,7 +436,9 @@ async def _by_bucket(
 ) -> dict[int, list[Group]]:
     assert spec.sort is not None  # buckets are read off the field's ordering
     rows = await session.exec(
-        select(ds.model.id, spec.sort(SortContext(tz=tz))).where(ds.model.id.in_(ids))
+        select(ds.model.id, spec.sort(SortContext(tz=tz))).where(
+            ids_in(ds.model.id, ids)
+        )
     )
     return {row_id: [Group(str(value), None, (value,))] for row_id, value in rows}
 

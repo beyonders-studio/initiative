@@ -42,6 +42,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.db.request_context import Unattributed
 from app.db.session import routed_guild_id, set_rls_context
 from app.models.platform.guild import LIVE_STATUS_VALUES, Guild
@@ -279,7 +280,7 @@ async def most_active(session: AsyncSession, initiative_id: int) -> list[int]:
             (
                 await system.exec(
                     select(User.id).where(
-                        User.id.in_(counted),  # type: ignore[union-attr]
+                        ids_in(User.id, counted),
                         User.count_toward_engagement_ranking.is_(False),  # type: ignore[attr-defined]
                     )
                 )
@@ -309,6 +310,6 @@ async def purge_for_entities(
         session,
         delete(EngagementLevel).where(  # type: ignore[arg-type]
             EngagementLevel.entity_type == entity_type,
-            EngagementLevel.entity_id.in_(ids),  # type: ignore[attr-defined]
+            ids_in(EngagementLevel.entity_id, ids),
         ),
     )

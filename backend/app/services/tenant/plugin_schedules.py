@@ -58,6 +58,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import PluginChannelMessages
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -163,7 +164,7 @@ async def reconcile(
     await session.exec(
         delete(PluginScheduleRun).where(
             col(PluginScheduleRun.install_id) == install_id,
-            col(PluginScheduleRun.schedule_id).not_in(list(declared)),
+            ~ids_in(col(PluginScheduleRun.schedule_id), declared),
         )
     )
     if declared:
@@ -197,7 +198,7 @@ async def _claim(session: AsyncSession, live_listings: list[str]) -> Row | None:
                 col(PluginScheduleRun.claimed_until) <= now,
             ),
             col(GuildPlugin.enabled).is_(True),
-            col(GuildPlugin.listing_uid).in_(live_listings),
+            ids_in(col(GuildPlugin.listing_uid), live_listings),
         )
         .order_by(col(PluginScheduleRun.next_due_at))
         .limit(1)
@@ -289,7 +290,7 @@ def next_due(live_listings: list[str] | None = None):
         .where(col(GuildPlugin.enabled).is_(True))
     )
     if live_listings is not None:
-        statement = statement.where(col(GuildPlugin.listing_uid).in_(live_listings))
+        statement = statement.where(ids_in(col(GuildPlugin.listing_uid), live_listings))
     return statement
 
 

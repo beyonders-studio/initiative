@@ -34,6 +34,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.identity_ref import IdentityEntity, IdentityPurpose
@@ -190,8 +191,9 @@ async def _subscription_refs(
             await session.exec(
                 select(WebhookSubscription.id)
                 .where(
-                    WebhookSubscription.id.in_(  # type: ignore[union-attr]
-                        {subscription_id for subscription_id, _ in wanted}
+                    ids_in(
+                        WebhookSubscription.id,
+                        {subscription_id for subscription_id, _ in wanted},
                     )
                 )
                 .with_for_update(key_share=True)
@@ -248,15 +250,16 @@ async def _held(session: AsyncSession, keys: Collection[_Key]) -> dict[_Key, str
             WebhookRef.entity_id,
             WebhookRef.ref,
         ).where(
-            tuple_(
-                WebhookRef.subscription_id,
-                WebhookRef.entity_type,
-                WebhookRef.entity_id,
-            ).in_(
+            ids_in(
+                tuple_(
+                    WebhookRef.subscription_id,
+                    WebhookRef.entity_type,
+                    WebhookRef.entity_id,
+                ),
                 [
                     (subscription_id, entity_type.value, entity_id)
                     for subscription_id, entity_type, entity_id in keys
-                ]
+                ],
             )
         )
     )

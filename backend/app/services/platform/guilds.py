@@ -935,8 +935,9 @@ async def list_memberships(
             for row in (
                 await session.exec(
                     select(GuildAdministration).where(
-                        GuildAdministration.guild_id.in_(
-                            [guild.id for guild in administered]
+                        ids_in(
+                            GuildAdministration.guild_id,
+                            [guild.id for guild in administered],
                         )
                     )
                 )
@@ -998,7 +999,7 @@ async def count_members_by_guild(
         await session.exec(
             select(GuildMembership.guild_id, func.count())
             .where(
-                GuildMembership.guild_id.in_(list(guild_ids)),
+                ids_in(GuildMembership.guild_id, guild_ids),
                 GuildMembership.guest_until.is_(None),
             )
             .group_by(GuildMembership.guild_id)
@@ -2062,7 +2063,7 @@ async def announce_on_hold(session: AsyncSession, guild_id: int) -> None:
     seat_holders = (
         await session.exec(
             select(User).where(
-                User.id.in_(await _superadmin_ids(session, guild_id))  # type: ignore[union-attr]
+                ids_in(User.id, await _superadmin_ids(session, guild_id))
             )
         )
     ).all()
@@ -2249,7 +2250,7 @@ async def _queue_plan_notice(
     locales = dict(
         (
             await session.exec(
-                select(User.id, User.locale).where(User.id.in_(recipients))  # type: ignore[union-attr]
+                select(User.id, User.locale).where(ids_in(User.id, recipients))
             )
         ).all()
     )
@@ -2909,7 +2910,7 @@ async def list_community_guilds(
             location[part].astext.ilike(needle) for part in ("text", "label")
         )
         if query_countries:
-            matches.append(location["country"].astext.in_(query_countries))
+            matches.append(ids_in(location["country"].astext, query_countries))
         filters.append(or_(*matches))
 
     count_statement = select(func.count()).select_from(Guild)

@@ -43,6 +43,7 @@ from app.core.messages import ExportMessages
 from app.core.tool_set import ToolRecord
 from app.core.user_display import display_name, handle_of
 from app.db.plugin_tools import DECLARED, TABULAR_FORMATS
+from app.db.query import ids_in
 from app.db.session import require_guild_context, routed_tools
 from app.db.tool_rows import ToolRow
 from app.models.platform.user import User
@@ -184,7 +185,7 @@ async def _portable_layouts(
         definition.id: definition
         for definition in await session.exec(
             select(MetadataDefinition).where(
-                col(MetadataDefinition.initiative_id).in_(initiatives),
+                ids_in(col(MetadataDefinition.initiative_id), initiatives),
                 col(MetadataDefinition.project_id).is_(None),
                 col(MetadataDefinition.collection_id).is_(None),
                 col(MetadataDefinition.install_id).is_(None),
@@ -273,7 +274,7 @@ class InstalledToolAdapter(ToolExportAdapter):
         kept = set(
             await session.exec(
                 select(table.c.id).where(
-                    table.c.id.in_(ids), archive_filter_clause(table.c, archived)
+                    ids_in(table.c.id, ids), archive_filter_clause(table.c, archived)
                 )
             )
         )
@@ -308,7 +309,7 @@ class InstalledToolAdapter(ToolExportAdapter):
 
         async def walk(table: Table, ids: list[int]) -> None:
             for item, column in _under(tool, table):
-                live = [item.c[column].in_(ids)]
+                live = [ids_in(item.c[column], ids)]
                 if "deleted_at" in item.c:
                     live.append(item.c.deleted_at.is_(None))
                 loaded = [
@@ -353,7 +354,7 @@ class InstalledToolAdapter(ToolExportAdapter):
         }
         profiles = (
             await session.exec(
-                select(MemberProfile).where(MemberProfile.id.in_(people))
+                select(MemberProfile).where(ids_in(MemberProfile.id, people))
             )
             if people
             else ()
@@ -378,10 +379,13 @@ class InstalledToolAdapter(ToolExportAdapter):
                 await session.exec(
                     select(ToolLayout)
                     .where(
-                        col(ToolLayout.tool).in_(
-                            [child.value for child in tool.children]
+                        ids_in(
+                            col(ToolLayout.tool),
+                            [child.value for child in tool.children],
                         ),
-                        col(ToolLayout.tool_id).in_([row["id"] for _, row in cells]),
+                        ids_in(
+                            col(ToolLayout.tool_id), [row["id"] for _, row in cells]
+                        ),
                     )
                     .order_by(col(ToolLayout.id))
                 )

@@ -23,6 +23,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.profile_decorations import SHIPPED_DECORATIONS
+from app.db.query import ids_in
 from app.models.platform.marketplace import MarketplaceListing
 from app.models.platform.user import User
 from app.models.platform.user_decoration import UserDecoration
@@ -337,7 +338,7 @@ async def install_pack(session: AsyncSession, *, user_id: int, pack: Pack) -> li
         await session.exec(
             select(UserDecoration.decoration_id, UserDecoration.source).where(
                 UserDecoration.user_id == user_id,
-                UserDecoration.decoration_id.in_(list(pack.decorations)),
+                ids_in(UserDecoration.decoration_id, pack.decorations),
             )
         )
     ).all()

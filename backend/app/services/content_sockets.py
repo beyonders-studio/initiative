@@ -91,6 +91,7 @@ from app.core.tools import Tool
 from app.db import post_commit
 from app.db import session as db_session
 from app.db.cohorts import request_sessionmaker
+from app.db.query import ids_in
 from app.db.session import RLS_CONTEXT_MAX_AGE_SECONDS
 from app.models.platform.user import Presence, User, UserStatus
 from app.services.auth import sessions as session_service
@@ -876,7 +877,7 @@ class ContentSockets:
                 if versioned:
                     rows = await system_session.exec(
                         select(User.id, User.token_version).where(
-                            col(User.id).in_(versioned)
+                            ids_in(col(User.id), versioned)
                         )
                     )
                     versions = {user_id: version for user_id, version in rows.all()}

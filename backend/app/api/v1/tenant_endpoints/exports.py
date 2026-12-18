@@ -37,6 +37,7 @@ from app.core.config import settings
 from app.core.messages import ExportMessages, InitiativeMessages
 from app.core.tools import Tool, tool_export_source
 from app.core.user_display import display_name
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
@@ -599,7 +600,7 @@ async def _require_reach(
     reached = (
         await session.exec(
             select(Initiative.id).where(
-                Initiative.id.in_(initiative_ids),
+                ids_in(Initiative.id, initiative_ids),
                 initiative_scope_clause(user.id, Initiative.id),
             )
         )
@@ -666,7 +667,7 @@ async def download_export_artifact(
     if job.source == InitiativeExportAdapter.source:
         held = await session.exec(
             select(Initiative.actions).where(
-                Initiative.id.in_(job.initiative_ids),
+                ids_in(Initiative.id, job.initiative_ids),
                 Initiative.deleted_at.is_(None),
             )
         )

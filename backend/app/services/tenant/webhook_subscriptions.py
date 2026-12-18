@@ -20,6 +20,7 @@ from app.core.plugin_scopes import plugin_scope
 from app.core.tool_set import ToolSet
 from app.db import cohorts
 from app.db.guild_standing import InstallContext
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import session_tools, set_rls_context
 from app.models.platform.guild import AdminSurface
@@ -256,7 +257,7 @@ async def dead_letter_counts(
     statement = (
         select(WebhookDelivery.subscription_id, func.count())
         .where(
-            WebhookDelivery.subscription_id.in_(subscription_ids),
+            ids_in(WebhookDelivery.subscription_id, subscription_ids),
             WebhookDelivery.dead_lettered_at.is_not(None),
         )
         .group_by(WebhookDelivery.subscription_id)

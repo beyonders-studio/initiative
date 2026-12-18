@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import exists, func, or_, tuple_, update
+from sqlalchemy import String, exists, func, or_, tuple_, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
@@ -28,6 +28,7 @@ from app.core import usernames
 from app.core.config import settings
 from app.core.image_headers import validate_image
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.demo import accounts
@@ -115,7 +116,10 @@ async def seat_cast(
         return {}
     personas = await session.exec(
         select(User).where(
-            tuple_(func.lower(User.username), User.discriminator).in_(list(named)),
+            ids_in(
+                tuple_(func.lower(User.username, type_=String), User.discriminator),
+                named,
+            ),
             accounts.unloginable(),
             User.id != actor_id,
             ~accounts.visitor(),
@@ -438,7 +442,7 @@ async def find_pitches(
         select(Guild.id, Guild.name, Guild.created_at)
         .where(
             Guild.created_by == host.id,
-            Guild.name.in_(list(names)),
+            ids_in(Guild.name, names),
             Guild.status != CommunityStatus.deleted.value,
             ~exists().where(DemoSandbox.guild_id == Guild.id),
         )

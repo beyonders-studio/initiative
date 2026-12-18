@@ -38,6 +38,7 @@ from app.core.rules import (
     StoredRule,
     writers,
 )
+from app.db.query import ids_in
 from app.db.request_context import RequestContext
 from app.db.session import routed_context
 from app.models.platform.rule import CommunityRule, PlatformRule
@@ -177,7 +178,7 @@ async def community_values(
     rows = (
         await session.exec(
             sa_select(CommunityRule, *held_columns).where(
-                CommunityRule.guild_id.in_(wanted),  # type: ignore[attr-defined]
+                ids_in(CommunityRule.guild_id, wanted),
                 CommunityRule.user_id.is_(None),  # type: ignore[union-attr]
                 *([CommunityRule.set_by == SetBy.community.value] if own else []),
             )

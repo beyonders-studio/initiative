@@ -30,6 +30,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import audit_context, metrics
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.models.platform.guild import LIVE_STATUS_VALUES, CommunityStatus, Guild
@@ -141,7 +142,7 @@ async def _communities(
 
     statement = select(Guild.id, Guild.status).order_by(col(Guild.id).asc())
     if only is not None:
-        statement = statement.where(col(Guild.id).in_(list(only)))
+        statement = statement.where(ids_in(col(Guild.id), only))
     async with cohorts.system_session(None) as session:
         await set_rls_context(session, Unattributed())
         rows = (await session.exec(statement)).all()

@@ -48,6 +48,7 @@ from app.core import blob_crypto
 from app.core.intake import EvidencePolicy, IntakeStream, meta
 from app.core.messages import EvidenceMessages
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.db.soft_delete_filter import select_including_deleted
@@ -477,9 +478,9 @@ async def listed(
         return {}
     conditions = []
     if report_ids:
-        conditions.append(Evidence.report_id.in_(tuple(report_ids)))  # type: ignore[union-attr]
+        conditions.append(ids_in(Evidence.report_id, report_ids))
     if case_task_ids:
-        conditions.append(Evidence.case_task_id.in_(tuple(case_task_ids)))  # type: ignore[union-attr]
+        conditions.append(ids_in(Evidence.case_task_id, case_task_ids))
     rows = (
         await session.exec(
             select(Evidence)
@@ -765,7 +766,7 @@ async def purge_cases_due(session: AsyncSession, guild_id: int) -> int:
             (
                 await session.exec(
                     delete(Evidence)
-                    .where(Evidence.case_task_id.in_(kept))  # type: ignore[union-attr]
+                    .where(ids_in(Evidence.case_task_id, kept))
                     .returning(Evidence.storage_key)
                 )
             )
@@ -845,9 +846,7 @@ async def held_cases(session: AsyncSession, task_ids: Sequence[int]) -> set[int]
     async with SystemSessionLocal() as shared:
         standing = set(
             (
-                await shared.exec(
-                    select(Guild.id).where(Guild.id.in_(list(by_subject)))  # type: ignore[union-attr]
-                )
+                await shared.exec(select(Guild.id).where(ids_in(Guild.id, by_subject)))
             ).all()
         )
     held: set[int] = set()
@@ -863,7 +862,7 @@ async def held_cases(session: AsyncSession, task_ids: Sequence[int]) -> set[int]
                     (
                         await other.exec(
                             select(ContentHold.case_task_id)
-                            .where(ContentHold.case_task_id.in_(ids))  # type: ignore[union-attr]
+                            .where(ids_in(ContentHold.case_task_id, ids))
                             .where(ContentHold.released_at.is_(None))  # type: ignore[union-attr]
                         )
                     ).all()
@@ -887,9 +886,7 @@ async def _remove_unnamed(
     still = set(
         (
             await session.exec(
-                select(Evidence.storage_key).where(
-                    Evidence.storage_key.in_(tuple(keys))  # type: ignore[union-attr]
-                )
+                select(Evidence.storage_key).where(ids_in(Evidence.storage_key, keys))
             )
         ).all()
     )
@@ -913,12 +910,12 @@ async def released_by_purge(
 
     conditions = []
     if task_ids:
-        conditions.append(Evidence.case_task_id.in_(tuple(task_ids)))  # type: ignore[union-attr]
+        conditions.append(ids_in(Evidence.case_task_id, task_ids))
     if initiative_ids:
         conditions.append(
             Evidence.report_id.in_(  # type: ignore[union-attr]
                 select(ModerationReport.id).where(
-                    ModerationReport.initiative_id.in_(tuple(initiative_ids))  # type: ignore[union-attr]
+                    ids_in(ModerationReport.initiative_id, initiative_ids)
                 )
             )
         )
@@ -936,8 +933,8 @@ async def released_by_purge(
         (
             await session.exec(
                 select(Evidence.storage_key)
-                .where(Evidence.storage_key.in_(tuple(keys)))  # type: ignore[union-attr]
-                .where(Evidence.id.not_in(tuple(i for i, _ in doomed)))  # type: ignore[union-attr]
+                .where(ids_in(Evidence.storage_key, keys))
+                .where(~ids_in(Evidence.id, (i for i, _ in doomed)))
             )
         ).all()
     )

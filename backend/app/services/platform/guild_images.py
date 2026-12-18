@@ -31,6 +31,7 @@ from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.image_headers import ValidatedImage
+from app.db.query import ids_in
 from app.models.platform.guild import LIVE_STATUS_VALUES, Guild
 from app.models.platform.guild_image import (
     PUBLISHED_VARIANTS,
@@ -129,8 +130,8 @@ async def image_urls(
     wanted = [variant.value for variant in variants]
     rows = await session.exec(
         select(GuildImage.guild_id, GuildImage.variant, GuildImage.sha256).where(
-            GuildImage.guild_id.in_(ids),
-            GuildImage.variant.in_(wanted),
+            ids_in(GuildImage.guild_id, ids),
+            ids_in(GuildImage.variant, wanted),
         )
     )
     found: dict[int, dict[GuildImageVariant, str]] = {}
@@ -209,7 +210,7 @@ async def clear_images(
     result = await session.exec(
         delete(GuildImage).where(
             GuildImage.guild_id == guild_id,
-            GuildImage.variant.in_([variant.value for variant in variants]),
+            ids_in(GuildImage.variant, [variant.value for variant in variants]),
         )
     )
     return int(result.rowcount or 0)

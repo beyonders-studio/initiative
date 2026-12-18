@@ -22,6 +22,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import ExportMessages
+from app.db.query import ids_in
 from app.db.session import require_guild_context
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
@@ -100,7 +101,7 @@ async def _reach(session: AsyncSession, events: list[CalendarEvent]) -> frozense
         return frozenset()
     rows = await session.exec(
         select(Calendar.initiative_id).where(
-            Calendar.id.in_(calendar_ids), Calendar.initiative_id.is_not(None)
+            ids_in(Calendar.id, calendar_ids), Calendar.initiative_id.is_not(None)
         )
     )
     return frozenset(rows)

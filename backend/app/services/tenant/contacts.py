@@ -22,6 +22,7 @@ from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.db.guild_standing import ActorContext, InstallContext
+from app.db.query import ids_in
 from app.models.platform.guild import AdminSurface
 from app.models.platform.user import User
 from app.models.tenant.contact import Contact
@@ -109,7 +110,7 @@ async def organizations_of(
         .join(Contact, col(Contact.id) == EntityRelationship.target_id)
         .where(
             EntityRelationship.source_type == kind,
-            col(EntityRelationship.source_id).in_(ids),
+            ids_in(col(EntityRelationship.source_id), ids),
             EntityRelationship.target_type == kind,
             EntityRelationship.relationship_type == RelationshipType.part_of.value,
             col(EntityRelationship.removed_at).is_(None),

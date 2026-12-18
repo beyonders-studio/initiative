@@ -26,6 +26,7 @@ from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.core.user_input_validators import resolve_zone
 from app.db.guild_standing import GuildContext
+from app.db.query import ids_in
 from app.db.session import require_guild_context
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
@@ -296,9 +297,9 @@ async def _in_calendars(
     )
     events = {event.id for ends in linked.values() for event in ends}
     return or_(
-        CalendarEvent.calendar_id.in_(calendar_ids),
-        CalendarEvent.id.in_(events),
-        CalendarEvent.series_id.in_(events),
+        ids_in(CalendarEvent.calendar_id, calendar_ids),
+        ids_in(CalendarEvent.id, events),
+        ids_in(CalendarEvent.series_id, events),
     )
 
 
@@ -349,7 +350,7 @@ async def guild_calendar_event_conditions(
         # An event leaves with the last calendar it is in, as on the page.
         kept = await session.exec(
             select(Calendar.id).where(
-                calendars, Calendar.id.not_in(exclude_calendar_ids)
+                calendars, ~ids_in(Calendar.id, exclude_calendar_ids)
             )
         )
         clauses.append(await _in_calendars(session, kept.all()))
@@ -542,7 +543,7 @@ async def set_event_attendees(
             sa_delete(CalendarEventAttendee)
             .where(
                 CalendarEventAttendee.calendar_event_id == event.id,
-                CalendarEventAttendee.user_id.not_in(wanted),
+                ~ids_in(CalendarEventAttendee.user_id, wanted),
             )
             .returning(CalendarEventAttendee.user_id)
         )
@@ -550,7 +551,9 @@ async def set_event_attendees(
     if removed:
         await session.exec(
             sa_delete(CalendarEventAnswer).where(
-                CalendarEventAnswer.user_id.in_([user_id for (user_id,) in removed]),
+                ids_in(
+                    CalendarEventAnswer.user_id, [user_id for (user_id,) in removed]
+                ),
                 _answers_given_to(event),
             )
         )

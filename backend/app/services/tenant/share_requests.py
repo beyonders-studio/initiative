@@ -34,6 +34,7 @@ from app.core.tools import Tool
 from app.db.authorization import standing_arg
 from app.db.base import MODELS_BY_TABLE
 from app.db.presence import entity_presence
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.db.tool_rows import locate
 from app.models.platform.notification import NotificationType
@@ -173,7 +174,7 @@ def _hidden(place, file_id, conditions, place_ids: list[int]):
             (entity_presence.c.kind == "file") & (entity_presence.c.id == file_id),
         )
         .where(
-            place.in_(place_ids),
+            ids_in(place, place_ids),
             entity_presence.c.trashed.is_(False),
             ~exists().where(File.id == file_id),
             *conditions,
@@ -317,7 +318,7 @@ async def tell_answerers(
                 await session.exec(
                     select(ResourceGrant.resource_id, ResourceGrant.user_id).where(
                         ResourceGrant.resource_type == tool.value,
-                        ResourceGrant.resource_id.in_(list(by_id)),  # type: ignore[attr-defined]
+                        ids_in(ResourceGrant.resource_id, by_id),
                         ResourceGrant.level == ResourceAccessLevel.owner.value,
                         ResourceGrant.user_id.is_not(None),  # type: ignore[union-attr]
                     )
@@ -403,7 +404,7 @@ async def answerable(
     if batch_id is not None:
         stmt = stmt.where(ShareRequest.batch_id == batch_id)
     if ids is not None:
-        stmt = stmt.where(ShareRequest.id.in_(ids))  # type: ignore[union-attr]
+        stmt = stmt.where(ids_in(ShareRequest.id, ids))
     if lock:
         stmt = stmt.with_for_update()
     if tool is not None and resource_id is not None:
@@ -436,7 +437,7 @@ async def names(
         else:
             table, label = located.table, "name"
         rows = await session.exec(
-            select(table.c.id, table.c[label]).where(table.c.id.in_(ids))
+            select(table.c.id, table.c[label]).where(ids_in(table.c.id, ids))
         )
         out.update({(kind, rid): name or "" for rid, name in rows.all()})
     return out
@@ -478,7 +479,7 @@ async def answer(
         (
             await session.exec(
                 select(InitiativeMember.user_id, InitiativeMember.initiative_id).where(
-                    InitiativeMember.user_id.in_({r.user_id for r in found})  # type: ignore[attr-defined]
+                    ids_in(InitiativeMember.user_id, {r.user_id for r in found})
                 )
             )
         ).all()
@@ -632,7 +633,7 @@ async def settle_reached(
             await session.exec(
                 select(InitiativeMember.user_id, InitiativeMember.role_id).where(
                     InitiativeMember.initiative_id == subject.initiative_id,
-                    InitiativeMember.user_id.in_([r.user_id for r in pending]),
+                    ids_in(InitiativeMember.user_id, [r.user_id for r in pending]),
                 )
             )
         ).all()

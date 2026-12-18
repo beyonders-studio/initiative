@@ -30,7 +30,7 @@ from app.core.messages import (
 )
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
-from app.db.query import build_paginated_response, paginated_query
+from app.db.query import build_paginated_response, ids_in, paginated_query
 from app.db.session import routed_guild_id
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
@@ -590,7 +590,7 @@ async def _case_grants(guild_id: int, task_id: int) -> list[AccessGrantRead]:
         grants = (
             await system.exec(
                 select(AccessGrant)
-                .where(col(AccessGrant.id).in_(grant_ids))
+                .where(ids_in(col(AccessGrant.id), grant_ids))
                 .order_by(AccessGrant.requested_at.desc(), AccessGrant.id.desc())
             )
         ).all()
@@ -824,7 +824,7 @@ async def reorder_tasks(
     task_ids = [item.id for item in reorder_in.items]
     tasks_stmt = (
         select(Task)
-        .where(Task.id.in_(tuple(task_ids)))
+        .where(ids_in(Task.id, task_ids))
         .options(selectinload(Task.assignees), selectinload(Task.task_status))
     )
     tasks_result = await session.exec(tasks_stmt)

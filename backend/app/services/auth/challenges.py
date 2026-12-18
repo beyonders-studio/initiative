@@ -33,6 +33,7 @@ from sqlmodel import select
 
 from app.core.clock import utcnow
 from app.core.encryption import SALT_EMAIL, decrypt_field, encrypt_field
+from app.db.query import ids_in
 from app.models.platform.auth_challenge import AuthChallenge
 
 #: Bytes of randomness behind the value handed to the client.
@@ -218,7 +219,7 @@ async def claim_attempt(
         update(AuthChallenge)
         .where(
             AuthChallenge.challenge_hash == digest,
-            AuthChallenge.purpose.in_([p.value for p in purposes]),
+            ids_in(AuthChallenge.purpose, [p.value for p in purposes]),
             AuthChallenge.consumed_at.is_(None),
             AuthChallenge.expires_at > utcnow(),
             AuthChallenge.attempts < MAX_ATTEMPTS,

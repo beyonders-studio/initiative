@@ -49,6 +49,7 @@ from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.core.tools import BULK_EXPORT_TOOLS, Tool, tool_envelope_type
 from app.db import gucs
+from app.db.query import ids_in
 from app.db.session import raise_flag, routed_guild_id, routed_tools
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
@@ -1165,7 +1166,7 @@ async def _place_plugins(
     if may_place:
         uids = {tool.listing_uid for tool in held.values()} | placed
         plugins = await session.exec(
-            select(GuildPlugin).where(col(GuildPlugin.listing_uid).in_(uids))
+            select(GuildPlugin).where(ids_in(col(GuildPlugin.listing_uid), uids))
         )
         for plugin in plugins.all():
             before = await guild_plugins_service.placed_initiative_ids(

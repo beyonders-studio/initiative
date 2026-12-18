@@ -45,6 +45,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.errors import CodedError
 from app.core.messages import GuildMessages, ImportEngineMessages
 from app.core.rules import SURFACE_PLUGINS
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.schemas.tenant.backup_export import (
@@ -340,8 +341,8 @@ async def _apply_rules(
         (role.initiative_id, role.name): int(role.id or 0)
         for role in await session.exec(
             select(InitiativeRoleModel).where(
-                col(InitiativeRoleModel.initiative_id).in_(
-                    list(context.initiatives.values())
+                ids_in(
+                    col(InitiativeRoleModel.initiative_id), context.initiatives.values()
                 )
             )
         )

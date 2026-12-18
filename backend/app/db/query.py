@@ -18,8 +18,24 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import Select, and_, any_, asc, bindparam, desc, func, not_, or_
+from sqlalchemy import (
+    ColumnElement,
+    Enum,
+    Select,
+    String,
+    and_,
+    any_,
+    asc,
+    bindparam,
+    desc,
+    func,
+    not_,
+    or_,
+    select,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.sql.elements import Tuple
+from sqlalchemy.types import TypeEngine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import CodedError
@@ -440,7 +456,7 @@ def build_filter_clause(col: Any, op: FilterOp, value: Any):
     if op == FilterOp.in_:
         if not value:
             return None
-        return col.in_(tuple(value) if not isinstance(value, tuple) else value)
+        return ids_in(col, value)
     if op == FilterOp.ilike:
         return col.ilike(f"%{value}%")
     if op == FilterOp.is_null:
@@ -584,14 +600,38 @@ def build_paginated_response(
     }
 
 
-def ids_in(column: Any, ids: Iterable[Any]) -> Any:
+def ids_in[T](column: ColumnElement[T], ids: Iterable[T]) -> ColumnElement[bool]:
     """``column = ANY(:ids)`` — one bound array of the column's type, however
-    many ids there are.
+    many ids there are. ``~ids_in(...)`` is its NOT IN.
 
     For id sets that grow with the data (a whole roster, a subtree): ``in_``
     binds one parameter per value, and a statement carries at most 32,767.
     And for a page's ids: ``in_`` writes a different statement for each count,
     where this is one text, prepared and planned once for a page of 20 and a
     page of 7 alike.
+
+    Text of a set length goes as plain ``VARCHAR``, as SQLAlchemy sends one
+    value: cast to ``VARCHAR(32)``, Postgres cuts a longer value to 32
+    characters, and it would match a row it is not. An enum is text with a
+    length to SQLAlchemy and keeps its own type.
+
+    A row of columns (``tuple_``) takes rows of values, sent as one array a
+    column and read back as rows: ``(a, b) IN (SELECT * FROM unnest($1, $2))``.
     """
-    return column == any_(bindparam(None, list(ids), type_=ARRAY(column.type)))
+    if isinstance(column, Tuple):
+        rows: list[Any] = list(ids)
+        arrays = [
+            bindparam(None, [row[i] for row in rows], type_=_array_of(part.type))
+            for i, part in enumerate(column.clauses)
+        ]
+        names = [f"v{i}" for i in range(len(arrays))]
+        return column.in_(
+            select(func.unnest(*arrays).table_valued(*names).render_derived())
+        )
+    return column == any_(bindparam(None, list(ids), type_=_array_of(column.type)))
+
+
+def _array_of(item: TypeEngine[Any]) -> ARRAY:
+    if isinstance(item, String) and not isinstance(item, Enum) and item.length:
+        item = String()
+    return ARRAY(item)

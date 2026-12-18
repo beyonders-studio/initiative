@@ -49,6 +49,7 @@ from app.core.intake import (
 from app.core.tools import Tool
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.db.soft_delete_filter import select_including_deleted
@@ -402,7 +403,7 @@ async def _ensure_field_definitions(
         for definition in await session.exec(
             select(MetadataDefinition).where(
                 MetadataDefinition.of_initiative(initiative_id),
-                MetadataDefinition.name.in_([field.value for field in wanted]),
+                ids_in(MetadataDefinition.name, [field.value for field in wanted]),
             )
         )
     }
@@ -890,7 +891,7 @@ async def _cases_about(
 
     found: dict[int, dict[int, tuple[str, bool]]] = {}
     filed = await session.exec(
-        _open_case_task().where(IntakeCase.filer_user_id.in_(list(user_ids)))
+        _open_case_task().where(ids_in(IntakeCase.filer_user_id, user_ids))
     )
     for task_id, stream, filer in filed.all():
         found.setdefault(int(filer), {})[int(task_id)] = (stream, True)
@@ -904,7 +905,7 @@ async def _cases_about(
         )
         .join(MetadataDefinition, MetadataDefinition.id == MetadataValue.property_id)
         .where(MetadataDefinition.name == CaseField.subject_user.value)
-        .where(MetadataValue.value_number.in_(list(user_ids)))
+        .where(ids_in(MetadataValue.value_number, user_ids))
     )
     for task_id, stream, _filer, subject in subjects.all():
         cases = found.setdefault(int(subject), {})
@@ -938,7 +939,7 @@ async def open_cases_for(user_id: int) -> list[AccountCase]:
             await session.exec(
                 select(Task.id, Task.project_id, Project.initiative_id)
                 .join(Project, Project.id == Task.project_id)
-                .where(Task.id.in_(list(cases)))
+                .where(ids_in(Task.id, cases))
                 .order_by(Task.id.desc())
             )
         ).all()
@@ -1092,7 +1093,7 @@ async def release_subject_guild(task_id: int, guild_id: int) -> None:
                 relied_on = (
                     await shared.exec(
                         select(AccessGrant.id)
-                        .where(col(AccessGrant.id).in_(linked))
+                        .where(ids_in(col(AccessGrant.id), linked))
                         .where(AccessGrant.guild_id == guild_id)
                         .where(AccessGrant.status != AccessGrantStatus.denied.value)
                         .limit(1)

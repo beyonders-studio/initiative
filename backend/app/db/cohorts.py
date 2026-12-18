@@ -153,7 +153,7 @@ def _build_makers(
         instrument_engine(
             engine, f"{label}/{cohort}" if divided else label, log_text=log_text
         )
-        if label == "query":
+        if label in ("request", "query"):
             prepare_query_engine(engine)
         if divided:
             tag_engine(engine, cohort)

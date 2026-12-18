@@ -27,6 +27,7 @@ from app.core.errors import CodedError
 from app.core.messages import AuthMessages, GuildMessages, UserMessages
 from app.core.security import billing_support_handoff_enabled, has_usable_password
 from app.db import cohorts, post_commit
+from app.db.query import ids_in
 from app.db.session import set_rls_context
 from app.models.platform.billing import BillingAccess
 from app.models.platform.guild import CommunityRole, GuildMembership
@@ -1244,7 +1245,7 @@ async def _birthdates_on_file(user_ids: list[int]) -> set[int]:
         return set()
     async with SystemSessionLocal() as system_session:
         rows = await system_session.exec(
-            select(UserBirthdate.user_id).where(UserBirthdate.user_id.in_(user_ids))
+            select(UserBirthdate.user_id).where(ids_in(UserBirthdate.user_id, user_ids))
         )
         return set(rows.all())
 

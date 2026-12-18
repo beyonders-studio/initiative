@@ -19,6 +19,7 @@ from sqlmodel import col, select
 
 from app.api.deps import GuildContext, require_surface
 from app.db import session as db_session
+from app.db.query import ids_in
 from app.models.platform.guild import AdminSurface
 from app.models.platform.marketplace import MarketplaceListing
 from app.schemas.base import DecimalNumber, SanitizedBaseModel
@@ -64,7 +65,7 @@ async def read_credits(
                 (
                     await session.exec(
                         select(MarketplaceListing.uid, MarketplaceListing.name).where(
-                            col(MarketplaceListing.uid).in_(listed)
+                            ids_in(col(MarketplaceListing.uid), listed)
                         )
                     )
                 ).all()

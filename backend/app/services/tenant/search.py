@@ -39,7 +39,7 @@ from app.core.tools import Kind, Tool, kind_refusal
 from app.db.authorization import standing_arg
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.plugin_rls import SEARCH_ENTRY_READ_SCOPE
-from app.db.query import build_paginated_response
+from app.db.query import build_paginated_response, ids_in
 from app.db.schema_provisioning import search_operator_available
 from app.db.search_index import MENTION_LEXEME, entity_types
 from app.models.platform.user_profile_view import GuildMember
@@ -82,19 +82,21 @@ def writable_column(user_id: int | None, *, install: InstallContext | None = Non
     if install is not None:
         writable = (
             writable
-            & SearchEntry.entity_type.in_(
+            & ids_in(
+                SearchEntry.entity_type,
                 [
                     kind
                     for kind, resource in SEARCH_ENTRY_READ_SCOPE.items()
                     if resource.value in install.install_write
-                ]
+                ],
             )
-            & SearchEntry.dac_tool.in_(
+            & ids_in(
+                SearchEntry.dac_tool,
                 [
                     tool.value
                     for tool in Tool
                     if tool_resource(tool).value in install.install_write
-                ]
+                ],
             )
         )
     return writable.label("can_write")
@@ -354,7 +356,7 @@ class Filters:
 
     def clause(self) -> ColumnElement[bool]:
         """This narrowing as a predicate."""
-        clause: ColumnElement[bool] = SearchEntry.entity_type.in_(self.entity_types)
+        clause: ColumnElement[bool] = ids_in(SearchEntry.entity_type, self.entity_types)
         if self.initiative_id is not None:
             clause = clause & (SearchEntry.initiative_id == self.initiative_id)
         if not self.include_archived:

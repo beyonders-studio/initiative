@@ -71,7 +71,7 @@ from app.core.messages import QueryMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tool_set import ToolRecord, ToolSet
 from app.core.tools import Tool
-from app.db.query import build_paginated_response
+from app.db.query import build_paginated_response, ids_in
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.collection import Collection, CollectionFile
@@ -634,7 +634,7 @@ async def reader_order(
     )
     statement = select(spec.model.id).where(*await list_conditions(spec, request))
     if ids is not None:
-        statement = statement.where(col(spec.model.id).in_(list(ids)))
+        statement = statement.where(ids_in(col(spec.model.id), ids))
     if spec.refine is not None:
         statement = spec.refine(request)(statement)
     statement = statement.order_by(*spec.default_order(request))

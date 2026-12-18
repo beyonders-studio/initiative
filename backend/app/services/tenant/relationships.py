@@ -50,6 +50,7 @@ from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.db import reference_targets
 from app.db.blocking import UNSTARTED_WHEN
+from app.db.query import ids_in
 from app.db.session import install_context, require_actor_context, routed_tools
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.relationship import EntityRelationship
@@ -366,7 +367,7 @@ async def _writable_ends(
         rows = await session.exec(
             reference_targets.visible_ids(
                 kind, user_id, tools=tools, need_write=True
-            ).where(reference_targets.id_column(kind, tools=tools).in_(list(nodes)))
+            ).where(ids_in(reference_targets.id_column(kind, tools=tools), nodes))
         )
         writable.update(nodes[row[0]] for row in rows.all())
     return writable
@@ -650,7 +651,7 @@ async def related_for_many(
 
     def arm(anchor, other_kind_column):
         return select(*columns).where(
-            anchor.in_(nodes),
+            ids_in(anchor, nodes),
             EntityRelationship.relationship_type.in_(found_by(relationship_type)),
             other_kind_column == other_kind,
             EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
@@ -675,7 +676,7 @@ async def related_for_many(
     if model is not None and edges:
         found = await session.exec(
             select(model).where(
-                model.id.in_({other for _, other, _ in edges})  # type: ignore[attr-defined]
+                ids_in(model.id, {other for _, other, _ in edges})  # type: ignore[attr-defined]
             )
         )
         entities = {row.id: row for row in found.all()}
@@ -714,7 +715,7 @@ async def counts_for_many(
 
     def arm(anchor):
         return select(anchor.label("anchor")).where(
-            anchor.in_(nodes),
+            ids_in(anchor, nodes),
             EntityRelationship.relationship_type.in_(found_by(relationship_type)),
             EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
         )
@@ -831,11 +832,6 @@ MAX_NEIGHBOURHOOD_HOPS = 3
 #: first.
 HOP_BUDGET = 40
 
-#: How many far ends one lookup asks about. A hop is bounded in what it walks on
-#: from, not in what those name — forty busy tags can name tens of thousands —
-#: and each id is a bound parameter, of which a statement takes a limited number.
-RESOLVE_CHUNK = 1000
-
 
 @dataclass(frozen=True)
 class Crossing:
@@ -876,7 +872,7 @@ async def _edges_for_many(
 
     def arm(column, other_column):
         stmt = select(EntityRelationship).where(
-            column.in_(nodes),
+            ids_in(column, nodes),
             EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
         )
         if not include_tags:
@@ -949,16 +945,11 @@ async def neighbourhood(
         for end in wanted:
             by_kind.setdefault(end.kind, {})[end.id] = end
         for kind, kind_ends in by_kind.items():
-            unique = list(kind_ends)
-            for offset in range(0, len(unique), RESOLVE_CHUNK):
-                resolved = await reference_targets.resolve_many(
-                    session,
-                    kind,
-                    unique[offset : offset + RESOLVE_CHUNK],
-                    user_id=user_id,
-                )
-                for entity_id, found in resolved.items():
-                    ends[kind_ends[entity_id]] = found
+            resolved = await reference_targets.resolve_many(
+                session, kind, list(kind_ends), user_id=user_id
+            )
+            for entity_id, found in resolved.items():
+                ends[kind_ends[entity_id]] = found
 
         frontier = []
         for crossing in crossings:
@@ -992,8 +983,8 @@ async def purge_for_entities(
         return
     await session.exec(
         delete(EntityRelationship).where(  # type: ignore[arg-type]
-            EntityRelationship.source_node.in_(nodes)  # type: ignore[union-attr]
-            | EntityRelationship.target_node.in_(nodes)  # type: ignore[union-attr]
+            ids_in(EntityRelationship.source_node, nodes)
+            | ids_in(EntityRelationship.target_node, nodes)
         )
     )
 
@@ -1059,13 +1050,13 @@ async def copy_links(
     rows = [
         *await session.exec(
             select(EntityRelationship).where(
-                EntityRelationship.source_node.in_(nodes),  # type: ignore[union-attr]
+                ids_in(EntityRelationship.source_node, nodes),
                 live,
             )
         ),
         *await session.exec(
             select(EntityRelationship).where(
-                EntityRelationship.target_node.in_(nodes),  # type: ignore[union-attr]
+                ids_in(EntityRelationship.target_node, nodes),
                 live,
             )
         ),
