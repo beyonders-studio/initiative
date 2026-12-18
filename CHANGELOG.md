@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Version history lists the latest.** **Version history** in an item's menu shows its last five versions, with **See all versions** under them.
 - **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.
 - **Agree to new terms.** Where a server has its own terms, a new version asks you to agree the next time you open Initiative, and shows which version.
+- **Plug-in API 12.0.** This release serves plug-in API 12.0, so a plug-in installs or updates only from a release built with initiative-plugin-sdk 12, which has the four dependency link types. Installed plug-ins keep working; GitHub 10.0.0, Counters 2.0.0 and Shopify 2.0.0 are built for it.
 
 ### Security
 

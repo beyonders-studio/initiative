@@ -66,14 +66,19 @@ def counters_listing(
     """Counters' listing as the registry publishes it: under its uid and this
     project's publisher, at the version the conversion froze unless
     ``version`` says otherwise, declaring ``definition`` (the frozen one
-    unless given)."""
+    unless given) built for the plug-in API this server serves, as the
+    registry's release is: the frozen one needs 11.1, which a server serving
+    another major refuses to install."""
     from app.models.platform.publisher import (
         FIRST_PARTY_PUBLISHER_NAME,
         FIRST_PARTY_PUBLISHER_PREFIX,
     )
+    from app.services.marketplace.plugin_api import PLUGIN_API_VERSION
 
     if definition is None:
         definition = counters_tool_manifest()
+    served = ".".join(PLUGIN_API_VERSION.split(".")[:2])
+    definition = {**definition, "min_plugin_api": served}
     return {
         "uid": COUNTERS_UID,
         "public_id": f"{FIRST_PARTY_PUBLISHER_PREFIX}.counters",
