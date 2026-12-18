@@ -35,7 +35,8 @@ Each matched install is also checked under the secret the version it is
 pinned to names, before it is queued: the vendor value, or its routed
 connection's own field (``{<key>}``). A listing whose current version names a
 connection's field skips step 1, and refuses (401) a delivery that nothing
-matches or that no matched install's secret verifies.
+matches or that no matched install's secret verifies, either one no sooner
+than :data:`REFUSAL_FLOOR_SECONDS`.
 
 The index row that routes a delivery is written only when a community's
 connect stored the routed value, which the plug-in's ``after_connect`` hook
@@ -47,12 +48,14 @@ delivery maps is written to the platform's connection.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import functools
 import hashlib
 import hmac
 import json
 import logging
+import time
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -142,6 +145,8 @@ ATTEMPTS = 8
 EMAIL_DELIVERY_TTL = timedelta(days=7)
 #: The longest an email waits between two tries.
 EMAIL_RETRY_CEILING = timedelta(hours=1)
+#: Least time a connection-secret 401 takes, above checking a few matched installs.
+REFUSAL_FLOOR_SECONDS = 0.25
 
 _DIGESTS = {"hmac_sha256": hashlib.sha256, "hmac_sha1": hashlib.sha1}
 
@@ -812,6 +817,7 @@ async def receive(public_id: str, headers: Mapping[str, str], body: bytes) -> in
 
     ``headers`` are the request's, with lowercased names.
     """
+    started = time.monotonic()
     registration = (await registration_lookup.load_registrations()).get(public_id)
     if registration is None or not registration.live or not registration.listing_uid:
         return 404
@@ -866,6 +872,10 @@ async def receive(public_id: str, headers: Mapping[str, str], body: bytes) -> in
         for install in installs
     ]
     if by_connection and not any(owed):
+        if not installs:
+            # The signature check a matched install's refusal makes.
+            _verified(verify, "unmatched", headers, body)
+        await asyncio.sleep(started + REFUSAL_FLOOR_SECONDS - time.monotonic())
         metrics.plugin_hook_deliveries.labels(outcome="refused").inc()
         return 401
     metrics.plugin_hook_deliveries.labels(outcome="queued").inc()
