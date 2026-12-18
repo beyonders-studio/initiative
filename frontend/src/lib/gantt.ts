@@ -8,7 +8,6 @@
  */
 
 import type {
-  LinkedTaskRead,
   RelationshipType,
   TaskEdgeRead,
   TaskListRead,
@@ -83,7 +82,7 @@ export const ganttWindow = (
  *  task one of them is linked to. */
 export type GanttRow =
   | { type: "group"; key: string; count: number; open: boolean; label?: string }
-  | { type: "outside"; key: string; task: LinkedTaskRead }
+  | { type: "outside"; key: string; task: TaskListRead }
   | {
       type: "task";
       /** Unique across the rows: a task in two groups has a row in each. */

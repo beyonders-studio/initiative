@@ -1262,6 +1262,91 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
 # ---------------------------------------------------------------------------
 
 
+async def test_a_list_row_carries_its_relations(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A list row carries its dependencies and part-of links to other tasks,
+    either way, where the reader can open the other task, and a link between
+    two listed tasks is on both rows. Its parent, parts, tags and blockers are
+    read from the same links."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    first, second, part = [await create_task(session, a.project) for _ in range(3)]
+    other_project = await create_project(session, a.initiative, a.user, name="Other")
+    elsewhere = await create_task(session, other_project, title="Elsewhere")
+    # Shared with the initiative, where the reader is; the closed initiative's
+    # project is not, whatever its sharing says.
+    for project in (a.project, other_project):
+        await create_resource_grant(session, project, all_initiative_members=True)
+    closed = await create_initiative(session, a.guild, a.user, name="Closed")
+    unseen = await create_task(
+        session, await create_project(session, closed, a.user, name="Unseen")
+    )
+    doc = await create_file(session, a.initiative, a.user)
+    tag = await create_tag(session, a.guild)
+    await assign_tag(session, first, tag, commit=True)
+    for source, kind, target in (
+        (first, RelationshipType.depends_on, ("task", second.id)),
+        (part, RelationshipType.part_of, ("task", first.id)),
+        (first, RelationshipType.depends_on, ("task", elsewhere.id)),
+        (second, RelationshipType.depends_on, ("task", unseen.id)),
+        (second, RelationshipType.attached, ("file", doc.id)),
+    ):
+        await create_relationship(
+            session,
+            a.guild,
+            source=("task", source.id),
+            target=target,
+            relationship_type=kind,
+        )
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+
+    response = await client.get(
+        b.g("/tasks"),
+        headers=b.headers,
+        params={"conditions": json.dumps([_in_project(a.project)])},
+    )
+    assert response.status_code == 200, response.text
+    rows = {row["id"]: row for row in response.json()["items"]}
+
+    def held(task) -> set[tuple[int, str, int]]:
+        return {
+            (each["source_id"], each["relationship_type"], each["target_id"])
+            for each in rows[task.id]["relations"]
+        }
+
+    waits = (first.id, "depends_on", second.id)
+    whole = (part.id, "part_of", first.id)
+    outside = (first.id, "depends_on", elsewhere.id)
+    assert held(first) == {waits, whole, outside}
+    assert (held(second), held(part)) == ({waits}, {whole})
+    assert rows[part.id]["parent"] == {"id": first.id, "title": first.title}
+    assert rows[first.id]["subtask_progress"] == {"completed": 0, "total": 1}
+    assert [each["id"] for each in rows[first.id]["tags"]] == [tag.id]
+    assert [rows[task.id]["blocked_by_open_count"] for task in (first, second)] == [
+        2,
+        0,
+    ]
+
+    # Named by id, as a Gantt asks for its far ends, a task is read as it is on
+    # its own: in an archived project too, and never where it can't be opened.
+    other_project.archived_at = datetime.now(UTC)
+    session.add(other_project)
+    await session.commit()
+    named = {"field": "id", "op": "in_", "value": [elsewhere.id, unseen.id]}
+    response = await client.get(
+        b.g("/tasks"), headers=b.headers, params={"conditions": json.dumps([named])}
+    )
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()["items"]] == [elsewhere.id]
+
+
 async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     client: AsyncClient, session: AsyncSession, acting_user
 ):

@@ -18,7 +18,6 @@ import { useTranslation } from "react-i18next";
 import { useListCalendarEntries } from "@/api/generated/calendar-entries/calendar-entries";
 import {
   type LayoutGrouping,
-  type LinkedTaskRead,
   type ListTasksParams,
   RelationshipType,
   SearchEntityType,
@@ -27,7 +26,6 @@ import {
   type TaskStatusRead,
   type TaskUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
-import { useListTaskEdges } from "@/api/generated/relationships/relationships";
 import { readTask } from "@/api/generated/tasks/tasks";
 import { TaskTypeMark } from "@/components/tasks/TaskTypeOption";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -36,6 +34,7 @@ import { useProjectTaskTypes } from "@/hooks/useProjects";
 import { useOwnedDefinitions } from "@/hooks/useProperties";
 import { useRelate, useUnrelate } from "@/hooks/useRelationships";
 import { useTaskGroupings } from "@/hooks/useTaskGroupings";
+import { useTasks } from "@/hooks/useTasks";
 import { useCommunityPath } from "@/lib/communityUrl";
 import {
   arrowFor,
@@ -271,8 +270,41 @@ export const ProjectTasksGanttView = ({
   });
   // A project with one type shows none: it tells no task apart.
   const typed = (useProjectTaskTypes(projectId).data?.length ?? 0) > 1;
-  const links = useListTaskEdges(communityId, { project_id: projectId }).data;
-  const edges = links?.edges;
+  // The links drawn, from the rows' own: those of the project's own tasks, and
+  // those between two listed tasks, once each and oldest first (a task part
+  // of several is nested under its first).
+  const edges = useMemo(() => {
+    const listed = new Map(tasks.map((task) => [task.id, task]));
+    const own = (id: number) => listed.has(id) && !listed.get(id)?.ownProject;
+    const found = new Map<number, TaskEdgeRead>();
+    // A row from an offline cache older than `relations` has none.
+    for (const edge of tasks.flatMap((task) => task.relations ?? [])) {
+      const { source_id: source, target_id: target } = edge;
+      if (own(source) || own(target) || (listed.has(source) && listed.has(target))) {
+        found.set(edge.id, edge);
+      }
+    }
+    return [...found.values()].sort((a, b) => a.id - b.id);
+  }, [tasks]);
+  // The far ends not listed, archived ones too: other projects' tasks, and the
+  // project's own the filters hide. Sorted, so the same ends are one request.
+  const unlisted = useMemo(() => {
+    const listed = new Set(tasks.map((task) => task.id));
+    const ends = new Set(edges.flatMap((edge) => [edge.source_id, edge.target_id]));
+    return [...ends].filter((id) => !listed.has(id)).sort((a, b) => a - b);
+  }, [tasks, edges]);
+  const far = useTasks(
+    {
+      conditions: [{ field: "id", op: "in_", value: unlisted }],
+      include_archived: true,
+      page_size: 0,
+    },
+    { enabled: unlisted.length > 0 }
+  ).data?.items;
+  const outside = useMemo(
+    () => (far ?? []).filter((task) => task.project_id !== projectId),
+    [far, projectId]
+  );
   const gp = useCommunityPath();
 
   // Dates written but not yet answered for, drawn where they were dropped.
@@ -303,7 +335,7 @@ export const ProjectTasksGanttView = ({
   const outsideLabel = t("tasks.ganttOutside");
   // The rows, and the key of every task with parts, folded or not.
   const [rows, parents] = useMemo(() => {
-    const wholes = wholesOf(shown, edges ?? []);
+    const wholes = wholesOf(shown, edges);
     const byId = new Map(shown.map((task) => [task.id, task]));
     const parents: string[] = [];
     const tree = (held: TaskListRead[], prefix?: string) => {
@@ -324,17 +356,16 @@ export const ProjectTasksGanttView = ({
           return band(each.key, held.length, tree(held, `${each.key}:`));
         })
       : tree(shown);
-    // Other projects' tasks linked to these, less the ones listed above.
-    const others = (links?.others ?? []).filter((task) => !byId.has(task.id));
-    if (others.length === 0) return [own, parents] as const;
-    const outside = band(
+    // Other projects' tasks linked to these.
+    if (outside.length === 0) return [own, parents] as const;
+    const others = band(
       "outside",
-      others.length,
-      others.map((task): GanttRow => ({ type: "outside", key: `outside:${task.id}`, task })),
+      outside.length,
+      outside.map((task): GanttRow => ({ type: "outside", key: `outside:${task.id}`, task })),
       outsideLabel
     );
-    return [[...own, ...outside], parents] as const;
-  }, [shown, tasks, edges, links, folded, active, outsideLabel]);
+    return [[...own, ...others], parents] as const;
+  }, [shown, tasks, edges, outside, folded, active, outsideLabel]);
   const allOpen = parents.every((key) => !folded.has(key));
 
   const now = useMemo(() => Date.now(), []);
@@ -343,11 +374,11 @@ export const ProjectTasksGanttView = ({
     () =>
       ganttWindow(
         // Other projects' linked tasks are drawn on the same axis.
-        [...shown, ...(links?.others ?? [])].flatMap((task) => spanOf(task) ?? []),
+        [...shown, ...outside].flatMap((task) => spanOf(task) ?? []),
         scale,
         now
       ),
-    [shown, links, scale, now]
+    [shown, outside, scale, now]
   );
   const width = Math.round(((range.end - range.start) / DAY) * pxPerDay);
   const x = useCallback(
@@ -433,20 +464,20 @@ export const ProjectTasksGanttView = ({
   // Moving a task later offers to move what waits on it, through the chain,
   // by as many days: through every task of the project, the ones a filter
   // hides among them.
-  const project = useMemo(() => {
-    const others = new Set((links?.others ?? []).map((each) => each.id));
-    return new Set(
-      [
-        ...tasks.map((each) => each.id),
-        ...(edges ?? []).flatMap((e) => [e.source_id, e.target_id]),
-      ].filter((id) => !others.has(id))
-    );
-  }, [tasks, edges, links]);
+  const project = useMemo(
+    () =>
+      new Set(
+        [...tasks, ...(far ?? [])]
+          .filter((each) => each.project_id === projectId)
+          .map((each) => each.id)
+      ),
+    [tasks, far, projectId]
+  );
   const [chain, setChain] = useState<Chain | null>(null);
   const commit = async ({ task, hold }: Drag, days: number) => {
     // Only once its own move is saved: one asked about and kept back, or
     // refused, leaves what waits on it where it is.
-    if (!(await write(task, draggedDates(task, hold, days))) || days <= 0 || !edges) return;
+    if (!(await write(task, draggedDates(task, hold, days))) || days <= 0) return;
     const ids = waitingOn(task.id, hold, edges, project);
     if (ids.length > 0) setChain({ title: task.title, ids, days });
   };
@@ -517,7 +548,7 @@ export const ProjectTasksGanttView = ({
   const leading = later > 0 ? drag?.task.id : undefined;
   const hold = drag?.hold;
   const following = useMemo(
-    () => new Set(leading && hold && edges ? waitingOn(leading, hold, edges, project) : []),
+    () => new Set(leading && hold ? waitingOn(leading, hold, edges, project) : []),
     [leading, hold, edges, project]
   );
 
@@ -726,7 +757,7 @@ export const ProjectTasksGanttView = ({
     const ways = [...waysOn(linking.on), RelationshipType.part_of];
     setMenu({ task: target.task.id, other: linking.task.id, ways, x, y });
   };
-  const made = (edges ?? []).filter(
+  const made = edges.filter(
     (edge) => edge.source_id === menu?.task && edge.target_id === menu.other
   );
   const link = ({ task, other }: LinkMenu, way: RelationshipType) =>
@@ -737,7 +768,7 @@ export const ProjectTasksGanttView = ({
     });
   const titleOf = (id: number) =>
     tasks.find((each) => each.id === id)?.title ??
-    links?.others.find((each) => each.id === id)?.title ??
+    outside.find((each) => each.id === id)?.title ??
     "";
   const linkingOver = linking ? Math.floor(linking.y2 / ROW_HEIGHT) : -1;
 
@@ -751,7 +782,7 @@ export const ProjectTasksGanttView = ({
         return span ? [[task.id, span] as const] : [];
       })
     );
-    return criticalPath(spans, edges ?? []);
+    return criticalPath(spans, edges);
   }, [critical, shown, edges]);
 
   // A dependency's arrow, between the first rows each task is drawn in.
@@ -762,7 +793,7 @@ export const ProjectTasksGanttView = ({
       const span = spanOf(row.task);
       if (span) at.set(row.task.id, { index, span, y: index * ROW_HEIGHT + ROW_HEIGHT / 2 });
     });
-    return (edges ?? []).flatMap((edge) => {
+    return edges.flatMap((edge) => {
       const waits = at.get(edge.source_id);
       const blocks = at.get(edge.target_id);
       if (!waits || !blocks) return [];
@@ -805,7 +836,7 @@ export const ProjectTasksGanttView = ({
             {t(allOpen ? "tasks.ganttFoldAll" : "tasks.ganttUnfoldAll")}
           </Button>
         ) : null}
-        {(edges ?? []).some((edge) => waitsOf(edge.relationship_type)) ? (
+        {edges.some((edge) => waitsOf(edge.relationship_type)) ? (
           <Toggle variant="outline" size="sm" pressed={critical} onPressedChange={setCritical}>
             {t("tasks.ganttCriticalPath")}
           </Toggle>
@@ -1498,7 +1529,7 @@ const OutsideRow = ({
   dayLabel: (at: number) => string;
 }) => {
   const span = spanOf(row.task);
-  const task: LinkedTaskRead = row.task;
+  const task = row.task;
   return (
     // biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics
     <div
@@ -1526,7 +1557,10 @@ const OutsideRow = ({
           <Link
             to={href}
             tabIndex={-1}
-            className={cn("min-w-0 truncate hover:underline", task.done && "text-muted-foreground")}
+            className={cn(
+              "min-w-0 truncate hover:underline",
+              task.task_status.category === "done" && "text-muted-foreground"
+            )}
           >
             {task.title}
           </Link>

@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Search engines and AI assistants can read the front page.** The front page, **Download** and **Pricing** arrive with their words in the page for tools that don't run JavaScript, and `/sitemap.xml` lists them.
 - **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.
-- **Linked tasks load faster.** Lists of tasks that wait on others, and a Gantt with many links, take about half the time.
+- **Linked tasks load faster.** Lists of tasks that wait on others, and a Gantt with many links, take about half the time, and a project's Gantt opens without loading its links again.
 - **Paste into documents on Android.** Press and hold in a document, wiki page or post for your phone's own menu, where **Paste** works. Press and hold a picture or shape for the editor's menu.
 - **A wiki page's name shows on a phone.** The buttons beside it move to a row of their own under it.
 - **iPhone asks before sharing the camera.** A page shown inside the iPhone app, such as a plug-in's, asks before it uses your camera. Install the app's new version to get this.

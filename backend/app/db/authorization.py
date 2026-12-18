@@ -1321,6 +1321,28 @@ $function$
 
 """
 
+#: A tool's own row, read: its initiative, the tool's switch and scope, the
+#: reader's role and the row's sharing, the four its read policy asks, in that
+#: order. Asked as one call, they read the statement's standing once where
+#: the policy read it four times, and a statement reaching the table plans one
+#: call rather than four.
+RESOURCE_OPEN = """\
+CREATE OR REPLACE FUNCTION resource_open(p_tool text, p_scope text, p_view_key text, p_default boolean, p_resource_id integer, p_initiative_id integer, p_user_id integer, p_st standing)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+AS $function$
+BEGIN
+    RETURN
+        initiative_access(p_initiative_id, p_user_id, false, p_st)
+        AND tool_open(p_tool, p_scope, false, p_initiative_id, p_st)
+        AND initiative_role_permits(p_initiative_id, p_user_id, p_view_key, p_default, p_st)
+        AND resource_access(p_tool, p_resource_id, p_user_id, p_initiative_id, false, p_st);
+END
+$function$
+
+"""
+
 _WRITE_RUNGS = sql_values(level.value for level in WRITE_LEVELS)
 _OWNER = ResourceAccessLevel.owner.value
 
@@ -1802,6 +1824,7 @@ def guild_authorization_functions(tools: ToolSet) -> tuple[tuple[str, str], ...]
         ("initiative_role_permits", _initiative_role_permits(tools)),
         ("resource_level", RESOURCE_LEVEL),
         ("resource_access", RESOURCE_ACCESS),
+        ("resource_open", RESOURCE_OPEN),
         ("resource_actions", _resource_actions(tools)),
         ("resource_shares", _resource_shares(tools)),
         ("resource_granted", RESOURCE_GRANTED),
@@ -1829,6 +1852,7 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "initiative_role_permits": "(integer, integer, text, boolean, public.standing)",
     "resource_level": "(text, integer, integer, integer, public.standing)",
     "resource_access": "(text, integer, integer, integer, boolean, public.standing)",
+    "resource_open": "(text, text, text, boolean, integer, integer, integer, public.standing)",
     "resource_actions": "(text, integer, integer, integer, timestamp with time zone, timestamp with time zone, public.standing)",
     "resource_shares": "(text, integer, integer, integer, public.standing)",
     "resource_granted": "(text, integer, integer, boolean, public.standing)",

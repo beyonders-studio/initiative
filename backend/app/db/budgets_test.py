@@ -306,11 +306,23 @@ TABLE_READ_NODES = 120
 #: (``Legs.ai_reaches``) in the initiative tables it reads.
 TABLE_READ_NODES_OVER = {"metadata_values": 475}
 
+#: Plan nodes one read of the edge table plans: 20 while every end was a
+#: function call; 40 on 2026-12-17, once an end that is a task, an event or a
+#: project is read from its own table, which reads the standing once for the
+#: statement where the call read it for every end.
+LINK_READ_NODES = 40
+
+#: What a link read keeps of its plan, in KB: the policies of the tables its
+#: ends are read from are planned into it, and a connection keeps it for as
+#: long as it keeps the statement. The read a list makes of its tasks' links
+#: (``task_queries._row_links``) kept 268 KB on 2026-12-17.
+LINK_READ_PLAN_KB = 300
+
 
 async def test_a_read_of_any_table_plans_little(session: AsyncSession):
     """Read once, as the community's member role, each table plans within
-    :data:`TABLE_READ_NODES`. The edge table plans a handful: whether a
-    thing is there for a member to know of is a function call."""
+    :data:`TABLE_READ_NODES`, and the edge table within
+    :data:`LINK_READ_NODES`."""
     guild = await create_guild(session)
     await session.commit()
     schema = guild_schema_name(guild.id)
@@ -340,13 +352,46 @@ async def test_a_read_of_any_table_plans_little(session: AsyncSession):
         planned[table] = _nodes(plan[0]["Plan"])
     await session.rollback()
 
-    assert planned["relationships"] <= 20, planned["relationships"]
+    assert planned["relationships"] <= LINK_READ_NODES, planned["relationships"]
     over = {
         table: nodes
         for table, nodes in planned.items()
         if nodes > TABLE_READ_NODES_OVER.get(table, TABLE_READ_NODES)
     }
     assert not over, f"one read of each plans {over} nodes, over {TABLE_READ_NODES}"
+
+
+async def test_a_link_read_keeps_a_small_plan(session: AsyncSession):
+    """The read a list makes of its tasks' links, planned as the community's
+    member role plans it, keeps no more than :data:`LINK_READ_PLAN_KB`."""
+    guild = await create_guild(session)
+    await session.commit()
+    schema = guild_schema_name(guild.id)
+    sql = str(
+        task_queries._row_links([1]).compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    for statement in (
+        f'SET LOCAL search_path = "{schema}", public',
+        f'SET LOCAL ROLE "{guild_role_name(guild.id)}"',
+        "SET LOCAL plan_cache_mode = force_generic_plan",
+        f"PREPARE kept AS {sql}",
+        "EXPLAIN EXECUTE kept",
+        "RESET ROLE",
+    ):
+        await session.exec(text(statement))
+    kept = (
+        await session.exec(
+            text(
+                "SELECT sum(total_bytes) / 1024 FROM pg_backend_memory_contexts"
+                " WHERE name = 'CachedPlan' AND ident LIKE 'PREPARE kept AS %'"
+            )
+        )
+    ).scalar()
+    await session.exec(text("DEALLOCATE kept"))
+    await session.rollback()
+    assert kept is not None and kept <= LINK_READ_PLAN_KB, kept
 
 
 def _rows_read(plan: dict, relation: str) -> int:
@@ -439,8 +484,8 @@ async def test_a_property_filter_reads_only_the_listed_rows_values(
 async def test_a_list_reads_only_its_own_rows_edges(
     acting_user, session: AsyncSession, role_session
 ):
-    """Sorting three tasks by tag, counting which carry none, or finding what
-    they wait on reads those tasks' own edges, not every edge in the
+    """Sorting three tasks by tag, counting which carry none, or reading the
+    links a list row reads reads those tasks' own edges, not every edge in the
     community. Each edge read is one the edge table's policies pass on, so a
     list that read them all would cost a small list as much as the busiest
     community."""
@@ -463,12 +508,13 @@ async def test_a_list_reads_only_its_own_rows_edges(
     await route_session_to_guild(session, a.guild.id)
     for table in ("tasks", "relationships"):
         await session.exec(text(f"ANALYZE {table}"))
+    on_small = Task.project_id == small.id
+    small_ids = (await session.exec(select(Task.id).where(on_small))).scalars().all()
     await session.commit()
 
     member = await role_session("app_user")
     await establish_guild_access(member, a.user, a.guild.id)
     spec = tags_service.TAG_LINKS["task"]
-    on_small = Task.project_id == small.id
     for name, query in (
         (
             "sorting by tag",
@@ -483,8 +529,8 @@ async def test_a_list_reads_only_its_own_rows_edges(
             .where(on_small, tags_service.untagged_clause(spec, Task.id)),
         ),
         (
-            "finding blockers",
-            select(task_queries._blockers_expression()).where(on_small),
+            "reading their links",
+            task_queries._row_links(small_ids),
         ),
     ):
         sql = str(
