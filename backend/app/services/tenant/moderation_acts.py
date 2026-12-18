@@ -739,8 +739,9 @@ async def _standing(
             )
             .where(ids_in(ModerationAction.initiative_id, initiatives))
             .where(
-                tuple_(ModerationAction.target_type, ModerationAction.target_id).in_(
-                    targets
+                ids_in(
+                    tuple_(ModerationAction.target_type, ModerationAction.target_id),
+                    targets,
                 )
             )
             .where(

@@ -243,7 +243,7 @@ async def _moved(
     rows = await session.exec(
         select(Revision.item_kind, Revision.item_id, Revision.source, Revision.changes)
         .where(
-            tuple_(Revision.item_kind, Revision.item_id).in_(items),
+            ids_in(tuple_(Revision.item_kind, Revision.item_id), items),
             # The item's own row, not one filed on it.
             ids_in(col(Revision.source), catalogs),
             col(Revision.occurred_at) >= since,

@@ -250,15 +250,16 @@ async def _held(session: AsyncSession, keys: Collection[_Key]) -> dict[_Key, str
             WebhookRef.entity_id,
             WebhookRef.ref,
         ).where(
-            tuple_(
-                WebhookRef.subscription_id,
-                WebhookRef.entity_type,
-                WebhookRef.entity_id,
-            ).in_(
+            ids_in(
+                tuple_(
+                    WebhookRef.subscription_id,
+                    WebhookRef.entity_type,
+                    WebhookRef.entity_id,
+                ),
                 [
                     (subscription_id, entity_type.value, entity_id)
                     for subscription_id, entity_type, entity_id in keys
-                ]
+                ],
             )
         )
     )

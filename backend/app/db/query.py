@@ -31,8 +31,11 @@ from sqlalchemy import (
     func,
     not_,
     or_,
+    select,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.sql.elements import Tuple
+from sqlalchemy.types import TypeEngine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import CodedError
@@ -611,8 +614,22 @@ def ids_in[T](column: ColumnElement[T], ids: Iterable[T]) -> ColumnElement[bool]
     value: cast to ``VARCHAR(32)``, Postgres cuts a longer value to 32
     characters, and it would match a row it is not. An enum is text with a
     length to SQLAlchemy and keeps its own type.
+
+    A row of columns (``tuple_``) takes rows of values, sent as one array a
+    column and read back as rows: ``(a, b) IN (SELECT * FROM unnest($1, $2))``.
     """
-    item = column.type
+    if isinstance(column, Tuple):
+        rows: list[Any] = list(ids)
+        arrays = [
+            bindparam(None, [row[i] for row in rows], type_=_array_of(part.type))
+            for i, part in enumerate(column.clauses)
+        ]
+        names = [f"v{i}" for i in range(len(arrays))]
+        return column.in_(select(func.unnest(*arrays).table_valued(*names)))
+    return column == any_(bindparam(None, list(ids), type_=_array_of(column.type)))
+
+
+def _array_of(item: TypeEngine[Any]) -> ARRAY:
     if isinstance(item, String) and not isinstance(item, Enum) and item.length:
         item = String()
-    return column == any_(bindparam(None, list(ids), type_=ARRAY(item)))
+    return ARRAY(item)

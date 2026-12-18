@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, insert, or_, text, tuple_, update
+from sqlalchemy import String, func, insert, or_, text, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -316,7 +316,12 @@ async def read_people(
     )
     named = []
     if handles:
-        named.append(tuple_(func.lower(User.username), User.discriminator).in_(handles))
+        named.append(
+            ids_in(
+                tuple_(func.lower(User.username, type_=String), User.discriminator),
+                handles,
+            )
+        )
     if known:
         named.append(ids_in(User.id, known))
     if not named:

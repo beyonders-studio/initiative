@@ -528,7 +528,9 @@ async def sweep_collections(
             sa_update(MetadataValue)
             .where(
                 on,
-                tuple_(MetadataValue.entity_id, MetadataValue.value_user_id).in_(gone),
+                ids_in(
+                    tuple_(MetadataValue.entity_id, MetadataValue.value_user_id), gone
+                ),
             )
             .values(value_user_id=None)
         )

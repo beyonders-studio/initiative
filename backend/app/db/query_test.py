@@ -19,6 +19,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Table,
+    tuple_,
 )
 from sqlalchemy.dialects import postgresql
 from sqlmodel import select
@@ -122,7 +123,7 @@ def test_apply_filters():
                 )
             ],
             None,
-            ["NOT IN", "'low'"],
+            ["NOT (dummy_items.priority = ANY", "'low'"],
             [],
         ),
         (
@@ -146,7 +147,7 @@ def test_apply_filters():
             "in",
             [C(field="priority", op=FilterOp.in_, value=["high", "urgent"])],
             None,
-            ["IN", "'high'", "'urgent'"],
+            ["priority = ANY", "'high'", "'urgent'"],
             [],
         ),
         (
@@ -452,7 +453,7 @@ def test_a_handler_receives_the_conditions_op_and_value():
 def test_a_list_of_ids_is_one_array_of_the_columns_type():
     """One text whatever the count, so one prepared statement and one plan;
     text of a set length is compared whole, never cut to the column's length,
-    and an enum keeps its own type."""
+    an enum keeps its own type, and rows go as one array a column."""
 
     def sent(column, ids) -> str:
         statement = select(_dummy_table.c.id).where(ids_in(column, ids))
@@ -468,6 +469,9 @@ def test_a_list_of_ids_is_one_array_of_the_columns_type():
     assert sent(_dummy_table.c.name, ["a"]) == "dummy_items.name = ANY ($1::VARCHAR[])"
     op = Column("op", Enum(FilterOp, name="filter_op"))
     assert sent(op, [FilterOp.in_]) == "op = ANY ($1::filter_op[])"
+    row = tuple_(_dummy_table.c.id, _dummy_table.c.name)
+    assert sent(row, [(1, "a")]) == sent(row, [(1, "a"), (2, "b")])
+    assert "unnest($1::INTEGER[], $2::VARCHAR[])" in sent(row, [(1, "a")])
     statement = select(_dummy_table.c.id).where(~ids_in(_dummy_table.c.id, [1]))
     assert "NOT (dummy_items.id = ANY" in str(
         statement.compile(dialect=postgresql.dialect())

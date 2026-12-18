@@ -2635,8 +2635,9 @@ async def write(
         await session.exec(
             delete(MetadataValue).where(
                 *where,
-                tuple_(MetadataValue.property_id, MetadataValue.ref).in_(
-                    [(definitions[key].id, ref) for key, ref in gone]
+                ids_in(
+                    tuple_(MetadataValue.property_id, MetadataValue.ref),
+                    [(definitions[key].id, ref) for key, ref in gone],
                 ),
             )
         )

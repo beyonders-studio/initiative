@@ -1038,8 +1038,9 @@ async def target_previews(
                 SearchEntry.dac_id,
             )
             .where(
-                tuple_(SearchEntry.entity_type, SearchEntry.entity_id).in_(
-                    sorted(pairs)
+                ids_in(
+                    tuple_(SearchEntry.entity_type, SearchEntry.entity_id),
+                    pairs,
                 )
             )
             # The first chunk. Long text is split across rows, and the title is

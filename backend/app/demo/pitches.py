@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import exists, func, or_, tuple_, update
+from sqlalchemy import String, exists, func, or_, tuple_, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
@@ -116,7 +116,10 @@ async def seat_cast(
         return {}
     personas = await session.exec(
         select(User).where(
-            tuple_(func.lower(User.username), User.discriminator).in_(list(named)),
+            ids_in(
+                tuple_(func.lower(User.username, type_=String), User.discriminator),
+                named,
+            ),
             accounts.unloginable(),
             User.id != actor_id,
             ~accounts.visitor(),

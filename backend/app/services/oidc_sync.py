@@ -11,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
 from app.db import post_commit
+from app.db.query import ids_in
 from app.models.platform.guild import GUILD_ADMIN_ROLES, CommunityRole, GuildMembership
 from app.models.platform.oidc_claim_mapping import (
     ClaimRuleAuthor,
@@ -406,9 +407,12 @@ async def sync_oidc_assignments(
                         == ClaimRuleInitiative.initiative_role_id,
                     )
                     .where(
-                        tuple_(
-                            ClaimRuleInitiative.rule_id, ClaimRuleInitiative.version
-                        ).in_(keys)
+                        ids_in(
+                            tuple_(
+                                ClaimRuleInitiative.rule_id, ClaimRuleInitiative.version
+                            ),
+                            keys,
+                        )
                     )
                     .order_by(
                         InitiativeRoleModel.is_manager.desc(),

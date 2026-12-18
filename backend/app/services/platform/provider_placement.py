@@ -388,7 +388,9 @@ async def rule_initiatives(
         ClaimRuleInitiative.rule_id,
         ClaimRuleInitiative.initiative_id,
         ClaimRuleInitiative.initiative_role_id,
-    ).where(tuple_(ClaimRuleInitiative.rule_id, ClaimRuleInitiative.version).in_(keys))
+    ).where(
+        ids_in(tuple_(ClaimRuleInitiative.rule_id, ClaimRuleInitiative.version), keys)
+    )
     if named:
         stmt = (
             stmt.add_columns(Initiative.name, InitiativeRoleModel.display_name)
@@ -460,9 +462,12 @@ async def set_rule_initiative(
                 await session.exec(
                     select(ClaimRuleInitiative.rule_id)
                     .where(
-                        tuple_(
-                            ClaimRuleInitiative.rule_id, ClaimRuleInitiative.version
-                        ).in_(alike),
+                        ids_in(
+                            tuple_(
+                                ClaimRuleInitiative.rule_id, ClaimRuleInitiative.version
+                            ),
+                            alike,
+                        ),
                         ClaimRuleInitiative.initiative_id == initiative_id,
                     )
                     .limit(1)
