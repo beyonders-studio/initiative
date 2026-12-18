@@ -2359,8 +2359,11 @@ export const RelationshipType = {
 export interface TaskEdgeRead {
   /** Its id. */
   id: number;
+  /** The task that waits on, or is part of, the other. */
   source_id: number;
+  /** The task it waits on, or is part of. */
   target_id: number;
+  /** How the source is tied to the target. */
   relationship_type: RelationshipType;
 }
 

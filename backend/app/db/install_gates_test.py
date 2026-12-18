@@ -22,7 +22,7 @@ from sqlmodel import col, select
 from app.core.file_types import FileType
 from app.core.tool_set import BUILTIN_TOOLS
 from app.core.tools import Tool
-from app.db.authorization import IN_POLICY
+from app.db.authorization import IN_POLICY, RESOURCE_OPEN
 from app.db.guild_ddl import PLUGIN_POLICY_TABLES, render_guild_rls_ddl
 from app.db.install_standing_test import (
     _install,
@@ -52,9 +52,11 @@ from app.testing import (
 )
 
 #: The install, as a policy reads it: on its own, inside a fold of legs that
-#: ask nothing of the row (``Legs.fold``), or in the call that asks it with a
-#: tool's other legs on its own row (``tool_open``).
-_INSTALL_LEGS = (IN_POLICY.bare("install_id"), "tool_open(")
+#: ask nothing of the row (``Legs.fold``), in the call that asks it with a
+#: tool's other legs on its own row (``tool_open``), or in the one call a tool
+#: table's read makes of all its legs (``resource_open``, which asks
+#: ``tool_open``).
+_INSTALL_LEGS = (IN_POLICY.bare("install_id"), "tool_open(", "resource_open(")
 
 
 # ---------------------------------------------------------------------------
@@ -108,6 +110,7 @@ def test_every_table_a_plugin_reaches_asks_the_install():
     into its parent, and that parent's own read asks. The refused tables
     refuse every command. And the plug-in policies are restrictive: they
     narrow what the table's own policies admit, and admit nothing."""
+    assert "tool_open(" in RESOURCE_OPEN
     policies = _policies()
     missing = [
         (table, command)
