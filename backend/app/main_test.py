@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 import jwt
 import pytest
@@ -17,7 +18,7 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 import app.main as main_module
-from app.core import audit_context
+from app.core import audit_context, front_door
 from app.core.config import API_V1_STR, Settings, settings
 from app.core.errors import (
     ERRORS_PAGE,
@@ -26,6 +27,7 @@ from app.core.errors import (
     validation_problem,
 )
 from app.core.messages import AuthMessages, CommonMessages, KindMessages
+from app.core.security import SESSION_COOKIE_NAME
 from app.main import (
     McpMiddleware,
     SecurityHeadersMiddleware,
@@ -224,6 +226,36 @@ async def test_every_document_frames_the_registered_plugins(
     assert "https://framed.example.test" not in api.headers.get(
         "content-security-policy", ""
     )
+
+
+async def test_the_front_page_goes_only_to_a_visit_without_a_session(
+    client: AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A member opening the app at its own address isn't sent the front page
+    rendered ahead; a visit with no session, a crawler's, is."""
+    index = tmp_path / "index.html"
+    index.write_text('<html><head></head><body><div id="root"></div></body></html>')
+    pages = tmp_path / "pages.json"
+    welcome = {"title": "Welcome", "description": "Hello.", "markup": "<h1>Hello</h1>"}
+    pages.write_text(
+        json.dumps({"plain": {"/welcome": welcome}, "plans": {"/welcome": welcome}})
+    )
+    monkeypatch.setattr(main_module, "static_index_path", index)
+    monkeypatch.setattr(front_door, "PRERENDERED_PAGES", pages)
+    front_door.answers.cache_clear()
+    try:
+        visitor = await client.get("/")
+        member = await client.get("/", headers={"Cookie": f"{SESSION_COOKIE_NAME}=x"})
+        elsewhere = await client.get("/c/7/projects")
+    finally:
+        front_door.answers.cache_clear()
+
+    assert "<h1>Hello</h1>" in visitor.text
+    assert "<h1>Hello</h1>" not in member.text
+    assert "<h1>Hello</h1>" not in elsewhere.text
+    for response in (visitor, member, elsewhere):
+        assert response.status_code == 200
+        assert "frame-src" in response.headers["content-security-policy"]
 
 
 async def test_register_validation_error_omits_input(client: AsyncClient) -> None:
