@@ -643,12 +643,11 @@ async def claim_uploads(
     A file not yet saved into anything takes the row's initiative and is
     claimed. One already kept there is left as it is. One kept for another
     initiative, or for the whole guild where the row is in an initiative (or
-    the reverse), or one kept for an uploaded file (``file_id``) shown by
-    anything but that file's own versions, is copied for the row's and the
-    row rewritten to show the copy — on a person's session when they can read
-    the file, or by the sweep, which keeps the file's uploader on the copy. A
-    version shown from a copy keeps the copy for its file. The rows given
-    together share one copy of a file per initiative, and an initiative's
+    the reverse), is copied for the row's and the row rewritten to show the
+    copy — on a person's session when they can read the file, or by the
+    sweep, which keeps the file's uploader on the copy. A version shown from
+    a copy keeps the copy for its file. The rows given together share one
+    copy of a file per initiative, and an initiative's
     copies are held to the storage quota together. Only files this session
     reads are touched; anything else is left as written.
 
@@ -724,19 +723,9 @@ async def claim_uploads(
             .execution_options(populate_existing=True)
         )
     }
-
-    def wants_copy(row: Any, initiative_id: int | None, upload: Upload) -> bool:
-        """Whether ``row`` shows ``upload``, already claimed, from a copy of
-        its own: it is kept for another initiative, or for an uploaded file
-        ``row`` is not a version of."""
-        return upload.initiative_id != initiative_id or (
-            upload.file_id is not None
-            and not (isinstance(row, FileVersion) and row.file_id == upload.file_id)
-        )
-
     now = datetime.now(UTC)
     wanted: dict[int | None, set[str]] = {}
-    for row, _columns, initiative_id, shown in showing:
+    for _row, _columns, initiative_id, shown in showing:
         for name, url in shown.items():
             upload = uploads.get(name)
             if upload is None:
@@ -751,7 +740,7 @@ async def claim_uploads(
                         if claimed in uploads:
                             uploads[claimed].initiative_id = initiative_id
                             uploads[claimed].claimed_at = now
-            elif wants_copy(row, initiative_id, upload):
+            elif upload.initiative_id != initiative_id:
                 wanted.setdefault(initiative_id, set()).add(url)
     await session.flush()
 
@@ -787,13 +776,10 @@ async def claim_uploads(
         for initiative_id, urls in wanted.items()
     }
     for row, columns, initiative_id, _shown in showing:
-        swaps = {
-            url: copy
-            for url, copy in copies.get(initiative_id, {}).items()
-            if wants_copy(row, initiative_id, uploads[Path(url).name])
-        }
         for column in columns:
-            value = replace_upload_urls(getattr(row, column), swaps)
+            value = replace_upload_urls(
+                getattr(row, column), copies.get(initiative_id, {})
+            )
             if value != getattr(row, column):
                 setattr(row, column, value)
                 flag_modified(row, column)
@@ -810,7 +796,7 @@ async def claim_uploads(
                         if body is not None
                         else None,
                     )
-        if isinstance(row, FileVersion) and swaps:
+        if isinstance(row, FileVersion) and copies.get(initiative_id):
             # A version shown from a copy keeps it for its file, as it did the
             # stored file the copy was made from.
             await keep_for_file(session, row.file_id, [row.file_url, row.thumbnail_url])

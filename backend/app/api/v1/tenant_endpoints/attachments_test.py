@@ -544,17 +544,17 @@ async def test_a_saved_picture_is_one_file_only_its_initiative_reads(
     assert await _status(client, c, url) == 404
 
 
-async def test_a_files_versions_are_its_own_and_a_task_shows_a_copy(
+async def test_a_files_versions_are_its_own_where_a_page_shows_them(
     client: AsyncClient, session, acting_user
 ):
     """The stored file of each version an uploaded file is given, a
     duplicate's included, is kept for that file and read by its readers
-    alone. A task showing one gets a copy of its own, which the task's
-    initiative reads."""
+    alone. A page of the same initiative showing one shows it as it is, no
+    copy made: read by the file's readers alone."""
     from pathlib import Path
 
     from app.models.tenant.file import File
-    from app.testing import create_task, strip_non_owner_grants
+    from app.testing import create_file, strip_non_owner_grants
     from app.testing.schema_harness import route_session_to_guild
 
     a = await acting_user(
@@ -597,14 +597,20 @@ async def test_a_files_versions_are_its_own_and_a_task_shows_a_copy(
     assert await _status(client, peer, first["file_url"]) == 404
     assert await _status(client, peer, latest["file_url"]) == 404
 
-    task = await create_task(session, a.project)
+    page = await create_file(session, a.initiative, a.user)
     await session.commit()
-    await _set_description(client, a, task.id, f"![Dawn]({latest['file_url']})")
+    response = await client.patch(
+        a.g(f"/files/{page.id}"),
+        headers=a.headers,
+        json={"content": _lexical(latest["file_url"])},
+    )
 
-    response = await client.get(a.g(f"/tasks/{task.id}"), headers=a.headers)
-    shown = response.json()["description"].removeprefix("![Dawn](").removesuffix(")")
-    assert shown != latest["file_url"]
-    assert await _status(client, peer, shown) == 200
+    assert response.status_code == 200, response.text
+    assert (
+        response.json()["content"]["root"]["children"][0]["src"] == latest["file_url"]
+    )
+    assert len(await _uploads(session, a.guild.id)) == len(kept)
+    assert await _status(client, a, latest["file_url"]) == 200
     assert await _status(client, peer, latest["file_url"]) == 404
 
 
