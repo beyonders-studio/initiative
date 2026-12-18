@@ -93,6 +93,7 @@ import { isCloudOrigin } from "@/lib/cloud";
 import { TASK_CARD, taskFields } from "@/lib/layouts/tasks";
 import { TOOL_ICONS, TOOLS, toolNavLabelKey } from "@/lib/tools";
 import { DarkBand } from "@/pages/site/DarkBand";
+import { prefersReducedMotion } from "@/pages/site/effects";
 import type { TranslateFn } from "@/types/i18n";
 import { Badge } from "@/ui/badge";
 import { BoardColumn, boardStackClass } from "@/ui/board-column";
@@ -1054,7 +1055,10 @@ const VolunteersPage = ({ shown }: { shown: boolean }) => {
       setAddedAt(null);
       return;
     }
-    const timer = window.setTimeout(() => setAddedAt(Date.now()), reducedMotion() ? 0 : 1400);
+    const timer = window.setTimeout(
+      () => setAddedAt(Date.now()),
+      prefersReducedMotion() ? 0 : 1400
+    );
     return () => window.clearTimeout(timer);
   }, [shown]);
   const pickup = t("landing:tour.app.volunteers.pickup");
@@ -1648,10 +1652,6 @@ const useScrolledScene = (
   return { scene, go };
 };
 
-const reducedMotion = () =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** The tagline's look, the hero's. */
 const HEADING = "font-extrabold tracking-tight";
 const LEAD = "text-white";
@@ -1726,7 +1726,7 @@ const Still = () => {
 
 export const Walkthrough = () => {
   const wide = atLeast(useWidthClass(), "md");
-  const [still] = useState(reducedMotion);
+  const [still] = useState(prefersReducedMotion);
 
   return (
     // Clipped rather than hidden: a hidden overflow would stop the stage

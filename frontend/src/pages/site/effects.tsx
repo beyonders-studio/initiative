@@ -84,7 +84,7 @@ export const reveal = (visible: boolean, hidden = "translate-y-8 opacity-0") =>
 // Typing
 // ---------------------------------------------------------------------------
 
-const prefersReducedMotion = () =>
+export const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
