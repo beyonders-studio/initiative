@@ -26,7 +26,7 @@ from app.models.tenant.custom_role import (
 )
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.initiative import Initiative, InitiativeMember
-from app.services import oidc_sync
+from app.services import oidc_sync, sweep_timers
 from app.services.oidc_sync import sync_oidc_assignments
 from app.services.platform import provider_placement, rules
 from app.services.tenant import custom_roles as custom_roles_service
@@ -345,6 +345,7 @@ async def test_leaving_the_tenant_hands_back_what_its_rules_granted(
         provider_id=provider.id,
         claims={NARROWED_CLAIM: "elsewhere.example"},
     )
+    await sweep_timers.process_due_timers()
     await post_commit.settle_all()
 
     assert result.guilds_removed == [guild_id]
@@ -357,7 +358,7 @@ async def test_leaving_the_tenant_hands_back_what_its_rules_granted(
             )
         )
     ).all() == []
-    assert [i.reason for i in revoked] == ["claim_sync"]
+    assert [i.reason for i in revoked] == ["departed"]
 
 
 async def test_auto_join_still_covers_what_the_claims_do_not(session: AsyncSession):

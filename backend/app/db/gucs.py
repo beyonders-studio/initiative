@@ -345,10 +345,24 @@ RESTRUCTURING = Guc("app.restructuring", Kind.BOOL)
 #: one call that writes an envelope, and lowered after it.
 IMPORTING = Guc("app.importing", Kind.BOOL)
 
+#: Who is leaving which initiative, while ``fn_initiative_departure`` runs
+#: (``app.db.guild_ddl``): the ``departure_*`` policies admit that
+#: initiative's rows to its statements, whoever removed the membership. Set
+#: and cleared by the function itself.
+DEPARTING_USER = Guc("app.departing_user", Kind.INT)
+DEPARTING_INITIATIVE = Guc("app.departing_initiative", Kind.INT)
+
 
 #: Raised for one transaction by the code that needs them
-#: (``app.db.session.raise_flag``), never by a routing.
-FLAGS: tuple[Guc, ...] = (PURGING, RESTRUCTURING, IMPORTING)
+#: (``app.db.session.raise_flag``, or the SQL function that reads them), never
+#: by a routing.
+FLAGS: tuple[Guc, ...] = (
+    PURGING,
+    RESTRUCTURING,
+    IMPORTING,
+    DEPARTING_USER,
+    DEPARTING_INITIATIVE,
+)
 
 #: Everything a routing writes: every variable declared above but the flags, in
 #: the order they are declared.

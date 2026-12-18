@@ -192,27 +192,12 @@ async def _end_plugin_access_everywhere(session: AsyncSession, *, user_id: int) 
     )
 
 
-async def _leave_guild(
-    guild_session: AsyncSession, guild_id: int, *, user_id: int
-) -> None:
-    """Take an account out of one guild's content and its plug-ins.
-
-    ``guild_session`` is a system session routed into ``guild_id``.
-    """
-    from app.services.tenant import initiatives as initiatives_service
-
-    await initiatives_service.remove_user_from_guild_initiatives(
-        guild_session, guild_id=guild_id, user_id=user_id
-    )
-    await _end_plugin_access(guild_session, guild_id, user_id=user_id)
-
-
 async def _erase_in_guild(
     guild_session: AsyncSession, guild_id: int, *, user_id: int
 ) -> None:
     """Erase an account from one guild: its half of every account erasure.
 
-    Leaves the guild as :func:`_leave_guild` does, takes the account's name out
+    Leaves the guild as its departures sweep does, takes the account's name out
     of content that embedded it as literal text, and deletes or un-attributes
     every per-person row the guild holds. Authorship stays: ``created_by`` is a
     weak reference — a plain integer, with no foreign key that fires across the
@@ -229,12 +214,15 @@ async def _erase_in_guild(
     from app.models.tenant.metadata import MetadataValue
     from app.models.tenant.view_preference import ViewPreference
     from app.models.tenant.webhook_ref import WebhookRef
+    from app.services.tenant import departures
     from app.services.tenant import relationships as relationships_service
     from app.services.tenant.mention_parser import anonymize_user_mentions
 
     # Releases their owner grants (content is left unowned) and drops their
     # initiative memberships and plug-in access.
-    await _leave_guild(guild_session, guild_id, user_id=user_id)
+    await departures.leave(
+        guild_session, guild_id=guild_id, user_id=user_id, reason="account_closed"
+    )
     # Written under the guild role that staged them, before the switch below.
     await guild_session.flush()
 
@@ -343,17 +331,21 @@ async def _drop_user_memberships(
     ``actor_user_id`` is who closed the account — the person themselves, or an
     operator doing it for them — and is what each departure record names.
 
-    ``erase`` runs :func:`_erase_in_guild` in EVERY guild schema rather than
-    :func:`_leave_guild` in the guilds they belong to: an erased account's
-    content survives leaving a guild, and an account anonymized earlier has no
-    membership rows left to enumerate (issue #794).
+    Without ``erase``, the membership rows go, and each guild's departures
+    sweep is armed in the same transaction to take the account out of the
+    guild's content once it commits.
 
-    Each guild's half is done and committed first, guild by guild, and the
-    shared membership rows are deleted in the caller's transaction after. A
-    guild that fails stops the closure before any membership goes, and running
-    it again finishes it.
+    ``erase`` runs :func:`_erase_in_guild` in EVERY guild schema: an erased
+    account's content survives leaving a guild, and an account anonymized
+    earlier has no membership rows left to enumerate (issue #794). Each
+    guild's half is done and committed first, guild by guild, and the shared
+    membership rows are deleted in the caller's transaction after. A guild
+    that fails stops the closure before any membership goes, and running it
+    again finishes it.
     """
     from app.models.platform.guild import Guild
+    from app.services import sweep_timers
+    from app.services.tenant import departures
 
     if erase:
         guild_ids = list((await session.exec(select(Guild.id))).all())
@@ -365,9 +357,10 @@ async def _drop_user_memberships(
     # transaction that removes the rows.
     await _hold_seats_or_refuse(session, user_id)
 
-    await _in_each_guild(
-        guild_ids, _erase_in_guild if erase else _leave_guild, user_id=user_id
-    )
+    if erase:
+        await _in_each_guild(guild_ids, _erase_in_guild, user_id=user_id)
+    else:
+        await sweep_timers.arm_now(session, departures.KIND, guild_ids)
 
     memberships = (
         await session.exec(
@@ -404,8 +397,8 @@ async def deactivate_user(
     acting on the account.
     """
     user = await _drop_user_memberships(session, user_id, actor_user_id=actor_user_id)
-    # Owned content is released (left unowned for a guild admin to claim)
-    # inside ``_drop_user_memberships`` above.
+    # Owned content is released (left unowned for a guild admin to claim) by
+    # each community's departures sweep, armed above.
     user.status = UserStatus.deactivated
     user.token_version += 1
     user.updated_at = datetime.now(UTC)

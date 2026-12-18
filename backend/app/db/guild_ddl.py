@@ -2303,10 +2303,13 @@ _DEPARTURE_SECTION = """\
 -- fields. Anything they owned there becomes unowned, and a
 -- community admin can claim it. A trigger, so this happens however the
 -- membership is removed. Leaving the community runs the same function once
--- more for the community's own content (no initiative).
+-- more for the community's own content (no initiative). What the platform
+-- holds keeps them.
 --
--- departure_*: the trigger may read and remove a row that names someone who
--- is not a member of the row's initiative, whoever removed the membership.
+-- departure_*: while the trigger runs, it may read the departing initiative's
+-- rows, and the tables they hang off, and remove or empty the departing
+-- person's rows there, whoever removed the membership
+-- (app.departing_user, app.departing_initiative).
 -- ==========================================================================="""
 
 
@@ -2316,11 +2319,42 @@ def _quoted(name: str) -> str:
     return _DIALECT.identifier_preparer.quote(name)
 
 
+def _held(table: str, tools: ToolSet) -> str | None:
+    """Whether a row ``t`` of ``table`` is held, or is on a row that is. A
+    hold stamps everything inside what it holds
+    (``app.services.platform.holds``), so the row itself, the row it hangs
+    off, or the thing it names by ``(entity_type, entity_id)`` says so."""
+    from app.db.holds import holdable_tables
+
+    held = holdable_tables(tools)
+    if table in held:
+        return "t.held_at IS NOT NULL"
+    path = paths_for(tools)[table]
+    if path.dac is not None and path.dac.via:
+        fk, parent = path.dac.via[0]
+        if parent not in held:
+            return None
+        return (
+            f"EXISTS (SELECT 1 FROM %1$I.{parent} h WHERE h.id = t.{fk}"
+            " AND h.held_at IS NOT NULL)"
+        )
+    if "entity_type" not in tools.tables[table].c:
+        return None
+    arms = " ".join(
+        f"WHEN '{kind}' THEN (SELECT h.held_at IS NOT NULL"
+        f" FROM %1$I.{parent} h WHERE h.id = t.entity_id)"
+        for kind, parent in sorted(entity_tables(tools).items())
+        if parent in held
+    )
+    return f"(CASE t.entity_type {arms} END)" if arms else None
+
+
 def _departs(named: NamedPerson, tools: ToolSet) -> str:
     """One statement of ``member_departs``: take the person off ``named``'s
-    rows in the initiative. Outside a trigger (the community's own content,
-    on leaving it), archived or trashed content is left as it is, and a
-    ``frozen_kept`` column's always is."""
+    rows in the initiative, but not off a held row or one on a held row.
+    Outside a trigger (the community's own content, on leaving it), archived
+    or trashed content is left as it is, and a ``frozen_kept`` column's
+    always is."""
     initiative = initiative_of(
         named.table, "t", qualify="%1$I.", paths=paths_for(tools)
     )
@@ -2331,7 +2365,11 @@ def _departs(named: NamedPerson, tools: ToolSet) -> str:
     else:
         head = f"DELETE FROM %1$I.{named.table} t"
         frozen = freeze_leg(named.table, "DELETE", tools, alias="t")
-    kept = f" AND NOT ({named.kept})" if named.kept else ""
+    kept = "".join(
+        f" AND NOT COALESCE({leg}, false)"
+        for leg in (named.kept, _held(named.table, tools))
+        if leg
+    )
     inside = "pg_trigger_depth() > 0 OR "
     if named.frozen_kept:
         # Archived or trashed by its own stamp as well as by what it is under.
@@ -2369,8 +2407,14 @@ $member_departs$;
 CREATE OR REPLACE FUNCTION fn_initiative_departure() RETURNS trigger
     LANGUAGE plpgsql AS $departure$
 BEGIN
+    PERFORM set_config('{gucs.DEPARTING_USER.name}', OLD.user_id::text, true);
+    PERFORM set_config(
+        '{gucs.DEPARTING_INITIATIVE.name}', OLD.initiative_id::text, true
+    );
     EXECUTE format('SELECT %I.member_departs($1, $2, $3)', TG_TABLE_SCHEMA)
         USING TG_TABLE_SCHEMA, OLD.user_id, OLD.initiative_id;
+    PERFORM set_config('{gucs.DEPARTING_USER.name}', '', true);
+    PERFORM set_config('{gucs.DEPARTING_INITIATIVE.name}', '', true);
     RETURN NULL;
 END;
 $departure$;
@@ -2384,45 +2428,57 @@ INITIATIVE_DEPARTURE_TRIGGER = (
 )
 
 
-def _departure_policies(tools: ToolSet) -> str:
+def _departure_initiative(t: str, tools: ToolSet) -> str:
+    """The initiative a row of ``t`` belongs to, for its departure legs. Asked
+    of :data:`ENTITY_INITIATIVE_FN` where the first hop is a kind, so a read
+    of ``t`` does not plan the walk. Either way it reads only up the walk, so
+    no table's leg reads a table whose leg reads it back."""
     paths = paths_for(tools)
     kinds = {table: kind for kind, table in entity_tables(tools).items()}
+    dac = paths[t].dac
+    hops = dac.via if dac is not None else ()
+    if hops and hops[0][1] in kinds:
+        fk, parent = hops[0]
+        return f"{ENTITY_INITIATIVE_FN}('{kinds[parent]}', {t}.{fk})"
+    return initiative_of(t, t, paths=paths)
+
+
+def _departure_tables(tools: ToolSet) -> list[str]:
+    """Every table a departure reads to find a named person's rows in the
+    initiative: each table that names a person, the tables up its walk, and
+    for one that names its item as ``(entity_type, entity_id)``, each item
+    kind's table and the tables up that one's."""
+    paths = paths_for(tools)
+    kinds = entity_tables(tools)
+    found: set[str] = set()
+
+    def walk(table: str) -> None:
+        found.add(table)
+        dac = paths[table].dac
+        found.update(parent for _, parent in (dac.via if dac is not None else ()))
+
+    for named in named_people(tools):
+        walk(named.table)
+        if "entity_type" in tools.tables[named.table].c:
+            for kind in tools.content_kinds:
+                walk(kinds[kind])
+    return sorted(found)
+
+
+def _departure_policies(tools: ToolSet) -> str:
+    """``departure_read`` on every table a departure reads, for the departing
+    initiative's rows; ``departure_update`` or ``departure_delete`` on each
+    table that names a person, for the departing person's rows there. Each
+    is true only while ``fn_initiative_departure`` runs, and the trigger
+    depth is asked first, so every other read stops there."""
     by_table: dict[str, list[NamedPerson]] = {}
     for named in named_people(tools):
         by_table.setdefault(named.table, []).append(named)
     lines: list[str] = []
-    for t, columns in by_table.items():
-        dac = paths[t].dac
-        hops = dac.via if dac is not None else ()
-        if hops and hops[0][1] in kinds:
-            # True only inside a trigger, so the walk to the initiative is
-            # asked of the function rather than inlined into every read of
-            # the table, which would plan it each time.
-            fk, parent = hops[0]
-            initiative = f"{ENTITY_INITIATIVE_FN}('{kinds[parent]}', {t}.{fk})"
-        else:
-            initiative = initiative_of(t, t, paths=paths)
-        gone = [
-            " (SELECT 1 FROM initiative_members m"
-            f" WHERE m.user_id = {t}.{_quoted(n.column)}"
-            f" AND m.initiative_id = {initiative})"
-            for n in columns
-        ]
-        departed = f"pg_trigger_depth() > 0 AND {initiative} IS NOT NULL AND " + (
-            f"NOT EXISTS{gone[0]}"
-            if len(gone) == 1
-            else "(" + " OR ".join(f"NOT EXISTS{g}" for g in gone) + ")"
-        )
-        emptied = " OR ".join(f"{_quoted(n.column)} IS NULL" for n in columns)
-        write = (
-            f"departure_update ON {t} AS PERMISSIVE FOR UPDATE"
-            f"  USING ({departed})"
-            f" WITH CHECK (pg_trigger_depth() > 0 AND "
-            + (emptied if len(columns) == 1 else f"({emptied})")
-            + ");"
-            if columns[0].clear
-            else f"departure_delete ON {t} AS PERMISSIVE FOR DELETE"
-            f"  USING ({departed});"
+    for t in _departure_tables(tools):
+        departing = (
+            f"pg_trigger_depth() > 0"
+            f" AND {_departure_initiative(t, tools)} = {gucs.DEPARTING_INITIATIVE}"
         )
         lines += [
             f"DROP POLICY IF EXISTS departure_read ON {t};",
@@ -2430,10 +2486,25 @@ def _departure_policies(tools: ToolSet) -> str:
             f"DROP POLICY IF EXISTS departure_delete ON {t};",
             (
                 f"CREATE POLICY departure_read ON {t} AS PERMISSIVE FOR SELECT"
-                f"  USING ({departed});"
+                f"  USING ({departing});"
             ),
-            f"CREATE POLICY {write}",
         ]
+        columns = by_table.get(t)
+        if not columns:
+            continue
+        named_them = " OR ".join(
+            f"{t}.{_quoted(n.column)} = {gucs.DEPARTING_USER}" for n in columns
+        )
+        theirs = f"{departing} AND ({named_them})"
+        emptied = " OR ".join(f"{_quoted(n.column)} IS NULL" for n in columns)
+        lines.append(
+            f"CREATE POLICY departure_update ON {t} AS PERMISSIVE FOR UPDATE"
+            f"  USING ({theirs})"
+            f" WITH CHECK (pg_trigger_depth() > 0 AND ({emptied}));"
+            if columns[0].clear
+            else f"CREATE POLICY departure_delete ON {t} AS PERMISSIVE FOR DELETE"
+            f"  USING ({theirs});"
+        )
     return "\n".join(lines)
 
 
