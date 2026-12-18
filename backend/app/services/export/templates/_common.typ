@@ -252,6 +252,23 @@
   let wpx = b.at("width", default: none)
   let hpx = b.at("height", default: none)
   let size = if b.at("fill", default: false) {
+    // A widget's fills the width. One taller than a page goes on over the
+    // next, a page's height at a time, drawn at its own height in each part,
+    // as one in a shorter block is squeezed to the block's.
+    let path = "assets/" + asset
+    let (tall, high) = (measure(image(path, width: room)).height, text_height())
+    if tall > high {
+      let whole = image(path, width: room, height: tall, alt: alt)
+      return for k in range(calc.ceil(tall / high)) {
+        block(
+          width: room,
+          height: calc.min(high, tall - k * high),
+          clip: true,
+          breakable: false,
+          place(top, dy: -k * high, whole),
+        )
+      }
+    }
     (width: 100%)
   } else if wpx != none and hpx != none {
     // Unlocked, both sides as they were given, shrunk alike to fit.

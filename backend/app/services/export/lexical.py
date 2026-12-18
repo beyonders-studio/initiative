@@ -2069,13 +2069,29 @@ def render_docx(
             size = {"width": Emu(int(room * 0.8))}
         run = paragraph.add_run()
         try:
-            shape = run.add_picture(io.BytesIO(read_blob(key)), **size)
+            blob = read_blob(key)
+            shape = run.add_picture(io.BytesIO(blob), **size)
         except Exception:
             # Unreadable/unsupported image: degrade to alt text rather than
             # failing the whole document.
             run.text = block.get("alt") or "[image]"
-        else:
-            format_picture(shape._inline, block)
+            return
+        format_picture(shape._inline, block)
+        whole, page = int(shape.height), int(text_height)
+        if not block.get("fill") or whole <= page:
+            return
+        # A widget's taller than the page goes on over the next, a page's
+        # height at a time: the picture on each, cropped to its part.
+        for top in range(0, whole, page):
+            if top:
+                shape = paragraph.add_run().add_picture(io.BytesIO(blob), **size)
+                format_picture(shape._inline, block)
+            bottom = min(whole, top + page)
+            shape.height = Emu(bottom - top)
+            crop = OxmlElement("a:srcRect")
+            crop.set("t", str(round(top / whole * 100_000)))
+            crop.set("b", str(round((whole - bottom) / whole * 100_000)))
+            shape._inline.find(f".//{qn('a:blip')}").addnext(crop)
 
     def format_picture(inline: Any, block: dict) -> None:
         """A picture named by its alt text, turned, flipped, bordered,

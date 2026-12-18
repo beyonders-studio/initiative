@@ -155,6 +155,12 @@ def test_nested_list_belongs_to_the_item_above_it():
 
 
 def test_widget_picture_fills_the_text_width():
+    """In Word too, where one taller than the page goes on over the next, a
+    page's height at a time, cropped to each part."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
     widget = {"type": "widget", "widget": {"id": "w1", "title": "Summary"}}
     [block], assets = blocks_from_editor_state(
         _state([widget]),
@@ -169,6 +175,26 @@ def test_widget_picture_fills_the_text_width():
         "frame": None,
     }.items() <= block.items()
     assert assets == [{"key": "widget.png", "name": "widget.png"}]
+    picture = io.BytesIO()
+    Image.new("RGB", (100, 500)).save(picture, format="PNG")
+    out = render_docx(
+        {"title": "", "blocks": [block], "assets": assets},
+        lambda key: picture.getvalue(),
+    )
+    document = docx.Document(io.BytesIO(out))
+    # 100 by 500 px across python-docx's 6 inches is 30 inches tall, on pages
+    # 9 inches tall.
+    inch = 914_400
+    assert [(s.width, s.height) for s in document.inline_shapes] == [
+        (6 * inch, 9 * inch),
+        (6 * inch, 9 * inch),
+        (6 * inch, 9 * inch),
+        (6 * inch, 3 * inch),
+    ]
+    assert [
+        (crop.get("t"), crop.get("b"))
+        for crop in document.element.body.iter(qn("a:srcRect"))
+    ] == [("0", "70000"), ("30000", "40000"), ("60000", "10000"), ("90000", "0")]
 
 
 def test_markdown_zips_when_assets_present():
