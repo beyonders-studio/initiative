@@ -235,7 +235,7 @@ It reads the page's own initiative, and each reader sees only the numbers they c
 
 To make a widget taller or shorter, drag the bar along its bottom edge, or select the bar and press the up and down arrow keys. Double-click the bar to fit it to what it holds again.
 
-A text document exported on its own page, from **File** › **Export as** or **Send to…**, shows each widget in its Word, PDF or Markdown copy as a picture of it as you see it. Exported from anywhere else, a copy shows the widget's title.
+In a Word, PDF or Markdown copy of a text document or a wiki, a table widget is a table of every row it holds, with its header row at the top of each page. A document exported on its own page, from **File** › **Export as** or **Send to…**, shows any other widget as a picture of it as you see it. Exported from anywhere else, a copy shows that widget's title.
 
 ## Give a document a theme
 

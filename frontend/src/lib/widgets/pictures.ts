@@ -77,14 +77,25 @@ const subscribe = (listener: () => void) => {
 export const usePictureRequest = (id: string) =>
   useSyncExternalStore(subscribe, () => requests.get(id));
 
-/** The ids of the widgets a document's body holds. */
+/** The ids of the widgets a document's body holds, but its tables: the server
+ *  writes a table widget as a table. */
 const widgetIds = (content: unknown): string[] => {
   const ids: string[] = [];
   const stack: unknown[] = [(content as { root?: unknown } | null)?.root];
   while (stack.length > 0) {
-    const node = stack.pop() as { type?: unknown; widget?: { id?: unknown }; children?: unknown };
+    const node = stack.pop() as {
+      type?: unknown;
+      widget?: { id?: unknown; type?: unknown };
+      children?: unknown;
+    };
     if (!node || typeof node !== "object") continue;
-    if (node.type === "widget" && typeof node.widget?.id === "string") ids.push(node.widget.id);
+    if (
+      node.type === "widget" &&
+      typeof node.widget?.id === "string" &&
+      node.widget.type !== "table"
+    ) {
+      ids.push(node.widget.id);
+    }
     if (Array.isArray(node.children)) stack.push(...node.children);
   }
   return ids;

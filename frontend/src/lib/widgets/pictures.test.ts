@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { scrolledPast } from "@/lib/widgets/pictures";
+import { pictureWidgets, scrolledPast, WIDGET_ID_ATTR } from "@/lib/widgets/pictures";
 
 /** A part of a widget's copy, scrolling as `overflow` says, with its sizes. */
 const part = (overflow: [string, string], sizes: Record<string, number>) => {
@@ -26,5 +26,18 @@ describe("scrolledPast", () => {
     document.body.append(copy);
     expect(scrolledPast(copy)).toEqual({ across: 100, down: 500 });
     copy.remove();
+  });
+});
+
+describe("pictureWidgets", () => {
+  it("takes no picture of a table widget, which the server writes as a table", async () => {
+    const block = document.createElement("div");
+    block.setAttribute(WIDGET_ID_ATTR, "w1");
+    document.body.append(block);
+    const content = {
+      root: { children: [{ type: "widget", widget: { id: "w1", type: "table" } }] },
+    };
+    await expect(pictureWidgets(1, content, "pdf")).resolves.toEqual({});
+    block.remove();
   });
 });

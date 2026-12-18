@@ -50,6 +50,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.errors import CodedError
 from app.core.file_types import FileType, is_stored
 from app.core.messages import ExportMessages
+from app.core.references import format_ref
+from app.core.search import SearchEntityType
 from app.core.tools import KINDS, Tool
 from app.models.platform.user import User
 from app.models.tenant.file import File
@@ -63,6 +65,7 @@ from app.services.export.adapters._common import (
 )
 from app.services.export.adapters.file import (
     DocumentAdapter,
+    DocumentWidgets,
     FileAdapter,
     WidgetPictures,
     build_file_item,
@@ -99,6 +102,20 @@ class WikiAdapter(DocumentAdapter):
     def force_zip(self, ctx: BuildContext, /) -> bool:
         """A wiki and the files filed in it are one download."""
         return _one_page(ctx.filters) is None
+
+    def documents(self, loaded: Loaded, ctx: BuildContext, /) -> list[tuple[str, dict]]:
+        """The page asked for, or each page the wiki's file shows and each
+        document filed in it."""
+        _wiki, pages, files = loaded
+        one = _one_page(ctx.filters) is not None
+        return [
+            *(
+                (format_ref(SearchEntityType.wiki_page, page.id), page.content or {})
+                for page in pages
+                if one or not page.is_draft
+            ),
+            *(doc for file in files for doc in FileAdapter().documents(file, ctx)),
+        ]
 
     async def load(
         self,
@@ -215,7 +232,15 @@ class WikiAdapter(DocumentAdapter):
         if _one_page(ctx.filters) is not None:
             (page,) = pages
             theme = ctx.theme_of(wiki)
-            return (document_item(page.title, page.content or {}, theme, ctx),)
+            return (
+                document_item(
+                    format_ref(SearchEntityType.wiki_page, page.id),
+                    page.title,
+                    page.content or {},
+                    theme,
+                    ctx,
+                ),
+            )
         if ctx.format == "json":
             filed, uploads = filed_file_records(wiki, pages, files, ctx)
             return (build_wiki_item(wiki, pages, ctx.now, files=filed), *uploads)
@@ -317,11 +342,13 @@ def build_wiki_file_item(
     # Each page starts a page of its own in a PDF or a Word file.
     blocks: list[dict[str, Any]] = []
     assets: dict[str, dict[str, Any]] = {}
+    widgets = ctx.prepared or DocumentWidgets()
     for page, depth in _reading_order([page for page in pages if not page.is_draft]):
         page_blocks, page_assets = blocks_from_editor_state(
             _page_state(page, depth),
             guild_id=ctx.guild_id,
             theme=theme,
+            tables=widgets.tables.get(format_ref(SearchEntityType.wiki_page, page.id)),
         )
         if blocks:
             blocks.append({"type": "pagebreak"})

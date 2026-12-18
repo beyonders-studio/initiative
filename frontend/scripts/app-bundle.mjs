@@ -1,7 +1,8 @@
 // What it takes to bundle the app's own code with esbuild rather than Vite:
-// the `@` alias, Vite's build-time globals, assets read as nothing, and the
-// libraries only the browser's views use left out. build-editor-server.mjs and
-// build-prerender.mjs each add where their bundle runs.
+// the `@` alias, Vite's build-time globals and `?raw` imports, assets read as
+// nothing, and the libraries only the browser's views use left out.
+// build-editor-server.mjs and build-prerender.mjs each add where their bundle
+// runs.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +33,20 @@ export const APP_BUNDLE = {
     ...Object.fromEntries(VIEWS_ONLY.map((name) => [name, STUB])),
   },
   plugins: [
+    {
+      // A module's source as text, as Vite hands over a `?raw` import.
+      name: "raw",
+      setup: (bundle) => {
+        bundle.onResolve({ filter: /\?raw$/ }, ({ path, resolveDir }) => ({
+          path: join(resolveDir, path.slice(0, -"?raw".length)),
+          namespace: "raw",
+        }));
+        bundle.onLoad({ filter: /./, namespace: "raw" }, ({ path }) => ({
+          contents: readFileSync(path, "utf8"),
+          loader: "text",
+        }));
+      },
+    },
     {
       name: "lazy-views",
       setup: (bundle) =>

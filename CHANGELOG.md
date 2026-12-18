@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![A document's Design tab, each theme drawn in its own colors and fonts, with Typewriter picked](docs/images/releases/editor-design.webp)
 
 - **PDFs on US Letter.** A PDF with no paper size of its own comes out on US Letter. Turn on **Metric units** in **My Settings › Preferences** for A4.
+- **Table widgets export as tables.** In a PDF, Word or Markdown file of a document or a wiki, a table widget is a table of every row it holds, its words wrapping in their cells and its header row at the top of each page.
 - **Sign up from the apps.** The phone and desktop apps open on a card with a full-width **Sign up** button, which asks the same questions as the website. Servers that use passkeys or emailed codes without passwords show it too.
 - **Only things that can be finished block.** **is blocked by** isn't offered for files, wiki pages, contacts and people, which are never done. Links you already have stay.
 - **Version history lists the latest.** **Version history** in an item's menu shows its last five versions, with **See all versions** under them.

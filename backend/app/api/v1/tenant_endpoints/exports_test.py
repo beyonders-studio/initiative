@@ -19,6 +19,8 @@ from typing import Any
 
 import docx
 import pytest
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml.ns import qn
 from httpx2 import AsyncClient, Response
 from openpyxl import load_workbook
 from pypdf import PdfReader
@@ -31,6 +33,7 @@ from app.core.auth_context import AI_HEADER
 from app.core.config import settings
 from app.core.file_types import FileType
 from app.core.login_methods import LoginMethod
+from app.core.messages import ExportMessages
 from app.core.relationships import RelationshipType
 from app.core.rules import PLATFORM_RULES
 from app.core.search import SearchEntityType
@@ -51,6 +54,7 @@ from app.services.export import typst_pool
 from app.services.export import worker as export_worker
 from app.services.guild_sweeps import Scope, each_guild
 from app.services.platform import rules
+from app.services.query import executor as query_executor
 from app.services.storage import get_guild_storage
 from app.services.tenant import ical_service
 from app.services.worker_pool import PoolError
@@ -1479,6 +1483,96 @@ async def test_a_documents_widgets_export_as_the_pictures_its_exporter_took(
     )
     envelope = json.loads(_assert_export(resp, "json"))
     assert envelope["content"] == notes.content
+
+
+async def test_a_documents_table_widgets_export_as_tables_of_what_its_exporter_reads(
+    client: AsyncClient, acting_user, session, monkeypatch
+):
+    """A table widget is written as a table of the rows its statement reads
+    for the exporting person, in a request or a job, under its title, in every
+    report format and from a file, a wiki page or a whole wiki: its header row
+    repeating, a number column to the right, and a line under one that matched
+    more rows than it reads. One whose statement is refused prints its title,
+    and an export past the row bound is refused."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    await enable_all_tools(session, a.initiative)
+    project = await create_project(session, a.initiative, a.user)
+    for title in ("Bake", "Ship"):
+        await create_task(session, project, title=title)
+
+    def widget(widget_id: str, title: str, sql: str) -> dict:
+        binding = {"source": "query", "sql": sql}
+        return {
+            "type": "widget",
+            "widget": {
+                "id": widget_id,
+                "type": "table",
+                "title": title,
+                "binding": binding,
+            },
+            "text": title,
+        }
+
+    body = {
+        "root": {
+            "type": "root",
+            "children": [
+                widget(
+                    "w1", "Open tasks", "SELECT title, 2 AS n FROM tasks ORDER BY title"
+                ),
+                widget("w2", "Broken", "SELECT nothing FROM nowhere"),
+            ],
+        }
+    }
+    orders = await create_file(
+        session, a.initiative, a.user, name="Orders", content=body
+    )
+    wiki = await create_wiki(session, a.initiative, a.user, name="Handbook")
+    page = await create_wiki_page(session, wiki, a.user, title="Orders", content=body)
+    table = "| title | n |\n| --- | ---: |\n| Bake | 2 |\n| Ship | 2 |"
+
+    for source, ids, filters in (
+        ("file", [orders.id], {}),
+        ("wiki", [wiki.id], {"filters": json.dumps({"page": {"id": page.id}})}),
+    ):
+        resp = await _export(client, a, source, ids=ids, format="md", **filters)
+        text = _assert_export(resp, "md")
+        assert f"**Open tasks**\n\n{table}" in text
+        assert "**Broken**" in text
+    whole = _zip(await _export(client, a, "wiki", ids=[wiki.id], format="md"))
+    assert table in whole.read(whole.namelist()[0]).decode("utf-8")
+
+    resp = await _export(client, a, "file", ids=[orders.id], format="docx")
+    (written,) = docx.Document(io.BytesIO(resp.content)).tables
+    assert [[cell.text for cell in row.cells] for row in written.rows] == [
+        ["title", "n"],
+        ["Bake", "2"],
+        ["Ship", "2"],
+    ]
+    assert written.rows[0]._tr.trPr.find(qn("w:tblHeader")) is not None
+    assert written.rows[1].cells[1].paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.RIGHT
+
+    # Past what a widget reads at once, the first rows, and a line saying so.
+    with monkeypatch.context() as patched:
+        patched.setattr(query_executor, "QUERY_MAX_ROWS", 1)
+        resp = await _export(client, a, "file", ids=[orders.id], format="md")
+    assert (
+        "| Bake | 2 |\n\nMore rows match than a widget reads at once, "
+        "so this shows the first 1."
+    ) in _assert_export(resp, "md")
+
+    # A job reads them as its creator.
+    monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
+    made = await _export(client, a, "file", ids=[orders.id], format="md")
+    assert made.status_code == 202, made.text
+    await _run_worker()
+    assert table in (await _download(client, a, made.json()["id"])).text
+
+    monkeypatch.setattr(export_limits, "EXPORT_MAX_ROWS", 1)
+    made = await _export(client, a, "file", ids=[orders.id], format="pdf")
+    await _run_worker()
+    job = await _job(client, a, made.json()["id"])
+    assert job["error"] == ExportMessages.EXPORT_TOO_LARGE
 
 
 async def test_an_uploaded_file_exports_as_its_stored_bytes(
