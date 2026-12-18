@@ -338,7 +338,9 @@ class ProvisioningBundle:
                 "schema": _digest(schema_ddl, self.operations["schema"]),
                 "checks": _digest(checks_ddl, self.operations["checks"]),
                 "grants": _digest(*grants),
-                "rls": _digest(rls_ddl, self.operations["rls"]),
+                "rls": _digest(
+                    rls_ddl, self.operations["rls"], self.operations["comment_read"]
+                ),
                 "capture": _digest(capture_ddl, self.operations["capture"]),
                 "search": _digest(search_ddl, self.operations["search"]),
                 "timers": _digest(timer_ddl, self.operations["timers"]),
@@ -445,6 +447,7 @@ async def get_provisioning_bundle() -> ProvisioningBundle:
             render_guild_schema_ddl,
             split_operations,
         )
+        from app.db.operations_schema import render_comment_read
         from app.db.registry_checks import (
             render_guild_registry_check_ddl,
             render_guild_registry_validate_ddl,
@@ -472,6 +475,8 @@ async def get_provisioning_bundle() -> ProvisioningBundle:
             "schema": await render_guild_schema_ddl(engine, OPERATIONS_TABLES),
             "checks": operations_checks,
             "rls": operations_rls,
+            # Not in the share: it changes a policy every community has.
+            "comment_read": render_comment_read(),
             "capture": operations_capture,
             "search": operations_search,
             "timers": render_guild_timer_ddl(operations=True),
@@ -491,7 +496,7 @@ async def get_provisioning_bundle() -> ProvisioningBundle:
                 "schema": _digest(schema_ddl, operations["schema"]),
                 "checks": _digest(checks_ddl, operations["checks"]),
                 "grants": _digest(*grants),
-                "rls": _digest(rls_ddl, operations["rls"]),
+                "rls": _digest(rls_ddl, operations["rls"], operations["comment_read"]),
                 "capture": _digest(capture_ddl, operations["capture"]),
                 "search": _digest(search_ddl, operations["search"]),
                 "timers": _digest(timer_ddl, operations["timers"]),
@@ -1137,6 +1142,7 @@ async def _apply_parts(
     if "rls" in parts:
         await apply_guild_rls(conn, schema, bundle)  # initiative-level RLS policies
         await then_operations("rls")
+        await then_operations("comment_read")
     if "capture" in parts:
         await apply_guild_capture(conn, schema, bundle)  # change-capture triggers
         await then_operations("capture")

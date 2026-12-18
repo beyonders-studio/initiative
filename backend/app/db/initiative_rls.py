@@ -25,7 +25,7 @@ the tool (:func:`item_paths`), read off the model metadata.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
@@ -778,7 +778,9 @@ def _entity_readable(
     return f"(CASE {kind} {arms} ELSE {otherwise} END)"
 
 
-def comments_path(tools: ToolSet) -> InitiativePath:
+def comments_path(
+    tools: ToolSet, read_inline: Collection[str] | None = None
+) -> InitiativePath:
     """A comment is said on one subject — a task, a wiki page, a collection or
     any tool entity — which the row names as ``(subject_type, subject_id)``.
 
@@ -794,12 +796,18 @@ def comments_path(tools: ToolSet) -> InitiativePath:
     list's counts and a thread read many comments at once. A tool plug-in's
     kind keeps the call: its tables are not every reader's to name (a guest's
     role holds the built-in tables alone), and a statement naming a table its
-    role cannot read is refused whole.
+    role cannot read is refused whole. ``read_inline`` narrows the inline
+    reads to those tables, for a community where a role that reads comments
+    holds no others (the operations community's filer).
     """
 
     parents = comment_parents(tools).values()
     editors = f"'{CommentAudience.editors.value}'"
-    built_in = [(p.kind, p.table) for p in parents if p.kind in COMMENT_PARENTS]
+    built_in = [
+        (p.kind, p.table)
+        for p in parents
+        if p.kind in COMMENT_PARENTS and (read_inline is None or p.table in read_inline)
+    ]
 
     def folded(t: str, w: WriteFlag, sw: WriteFlag) -> str:
         said_to_editors = f"{t}.audience = {editors}"

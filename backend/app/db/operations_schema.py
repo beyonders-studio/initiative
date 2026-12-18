@@ -160,6 +160,19 @@ FILER_ROWS: dict[str, str] = {
     ),
 }
 
+
+def render_comment_read() -> str:
+    """This community's rule for reading comments, applied over the one every
+    community has: the filer reads comments, and a statement naming a table
+    their role cannot read is refused whole, so a comment is read inline
+    through its subject's table only where the filer holds that table."""
+    from app.core.tool_set import BUILTIN_TOOLS
+    from app.db.initiative_rls import comments_path
+
+    read = comments_path(BUILTIN_TOOLS, FILER_TABLE_ACCESS).predicate("comments", False)
+    return f"ALTER POLICY initiative_member_select ON comments USING ({read});\n"
+
+
 #: What anybody reads of the published ideas: each one's title, description
 #: and status, and the values of the two fields the board's binding names,
 #: never its assignees, other fields or tags; the Ideas board's statuses; the
