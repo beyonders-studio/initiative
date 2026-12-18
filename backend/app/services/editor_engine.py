@@ -32,6 +32,7 @@ __all__ = [
     "sheet_range",
     "sheet_values",
     "shutdown",
+    "widget_tables",
 ]
 
 _BACKEND = Path(__file__).resolve().parents[2]
@@ -196,3 +197,18 @@ def draw_shapes(shapes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rectangle for a name the editor does not know (``serverEditor.ts``).
     Blocks: for a caller already off the event loop, as a renderer is."""
     return _answer({"op": "draw_shapes", "shapes": shapes})["shapes"]
+
+
+async def widget_tables(
+    tables: list[dict[str, Any]], *, locale: str, zone: str
+) -> list[dict[str, Any] | None]:
+    """Table widgets drawn as the page draws them, for an export: for each
+    ``{"columns", "rows", "options"}``, a statement's answer and the widget's
+    options, ``{"columns": [{"label", "end"}], "rows": [[text]]}``;
+    ``{"empty"}``, the line the widget shows when it has nothing to; or
+    ``None`` for one it could not draw. Read in ``locale``, its moments in
+    ``zone``."""
+    reply = await _ask(
+        {"op": "widget_tables", "tables": tables, "locale": locale, "zone": zone}
+    )
+    return reply["tables"]

@@ -533,6 +533,42 @@ async def test_file_pdf_carries_a_tall_widget_over_pages():
     assert drawn == [[("468", "2340", str(720 + 648 * k - 2340))] for k in range(4)]
 
 
+async def test_file_pdf_repeats_a_table_widgets_header_on_each_page():
+    """A table widget is a table under its title, its header row heading each
+    page it runs onto."""
+    import io
+
+    from pypdf import PdfReader
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    widget = {"type": "widget", "widget": {"id": "w1", "title": "Orders"}}
+    table = {
+        "columns": [{"label": "Order", "end": False}, {"label": "Total", "end": True}],
+        "rows": [[f"Order {n}", f"{n}.00"] for n in range(120)],
+    }
+    blocks, _assets = blocks_from_editor_state(
+        {"root": {"type": "root", "children": [widget]}},
+        guild_id=1,
+        tables={"w1": table},
+    )
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(RenderItem(key="doc", data={"title": "", "blocks": blocks}),),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    # Spaces left out: a reader of the PDF's text puts some inside words.
+    pages = [
+        ["".join(line.split()) for line in page.extract_text().split("\n")]
+        for page in PdfReader(io.BytesIO(artifacts[0].content)).pages
+    ]
+    assert len(pages) > 1
+    assert pages[0][:2] == ["Orders", "OrderTotal"]
+    assert all(lines[0] == "OrderTotal" for lines in pages[1:])
+
+
 async def test_tabular_formats_skip_template_resolution():
     """A csv/xlsx render must not require a .typ template — the payload's
     columns/rows are the whole input."""

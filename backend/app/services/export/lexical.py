@@ -157,6 +157,7 @@ def blocks_from_editor_state(
     guild_id: int,
     theme: Theme | None = None,
     pictures: dict[str, str] | None = None,
+    tables: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
@@ -164,9 +165,10 @@ def blocks_from_editor_state(
     ``{"key": <storage key>, "name": <archive-safe file name>}``.
     ``theme`` is the document's, for text and cells set in one of its colors
     or fonts; without one, those are left out. ``pictures`` holds, by widget
-    id, the address of each widget's picture.
+    id, the address of each widget's picture, and ``tables`` each table
+    widget as ``editor_engine.widget_tables`` draws it.
     """
-    parser = _Parser(guild_id, theme, pictures or {})
+    parser = _Parser(guild_id, theme, pictures or {}, tables or {})
     root = (content or {}).get("root") or {}
     for node in root.get("children") or []:
         parser.block(node, top=True)
@@ -186,13 +188,41 @@ def blocks_from_editor_state(
     return blocks, list(parser.assets.values())
 
 
+def _widget_table(table: dict[str, Any]) -> dict:
+    """A table widget as a table: its labels a header row, in the look every
+    exported table's header has, repeated on each page; its columns sharing the
+    text's width, a number column's cells to the right. With nothing to show,
+    the line the widget shows."""
+    if "empty" in table:
+        return {"type": "paragraph", "runs": [{"text": table["empty"]}]}
+    looks = [{"align": "right"} if column["end"] else {} for column in table["columns"]]
+    return {
+        "type": "table",
+        "rows": [
+            [[{"text": column["label"]}] for column in table["columns"]],
+            *([[{"text": text}] for text in row] for row in table["rows"]),
+        ],
+        "styles": [
+            [{**_HEADER_LOOK, **look} for look in looks],
+            *(looks for _ in table["rows"]),
+        ],
+        "header_rows": 1,
+        "auto_fit": "window",
+    }
+
+
 class _Parser:
     def __init__(
-        self, guild_id: int, theme: Theme | None, pictures: dict[str, str]
+        self,
+        guild_id: int,
+        theme: Theme | None,
+        pictures: dict[str, str],
+        tables: dict[str, dict[str, Any]],
     ) -> None:
         self.guild_id = guild_id
         self.theme = theme
         self.pictures = pictures
+        self.tables = tables
         self.colors = theme.colors.model_dump() if theme else {}
         self.fonts = theme.fonts.model_dump() if theme else {}
         self.blocks: list[dict] = []
@@ -455,16 +485,22 @@ class _Parser:
             self.flush_paragraph()
             widget = node.get("widget") if isinstance(node.get("widget"), dict) else {}
             title = str(widget.get("title") or node.get("text") or "")
+            named = (
+                [{"type": "paragraph", "runs": [{"text": title, "bold": True}]}]
+                if title
+                else []
+            )
+            table = self.tables.get(str(widget.get("id") or ""))
             picture = self.pictures.get(str(widget.get("id") or ""))
-            if picture and (
+            if table is not None:
+                self.blocks.extend([*named, _widget_table(table)])
+            elif picture and (
                 # Taken at the width a page's text runs, so it fills it.
                 block := self.image_block({"src": picture, "altText": title}, fill=True)
             ):
                 self.blocks.append(block)
-            elif title:
-                self.blocks.append(
-                    {"type": "paragraph", "runs": [{"text": title, "bold": True}]}
-                )
+            else:
+                self.blocks.extend(named)
         elif ntype in ("youtube", "tweet"):
             url = _embed_url(node)
             if url:
@@ -479,7 +515,7 @@ class _Parser:
     def nested(self, children: list) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits."""
-        inner = _Parser(self.guild_id, self.theme, self.pictures)
+        inner = _Parser(self.guild_id, self.theme, self.pictures, self.tables)
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()
