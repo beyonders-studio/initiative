@@ -318,11 +318,21 @@ LINK_READ_NODES = 40
 #: (``task_queries._row_links``) kept 268 KB on 2026-12-17.
 LINK_READ_PLAN_KB = 300
 
+#: Plan nodes one read of the comments table plans: 5 while it asked
+#: ``entity_access`` of every comment; 82 on 2026-12-18, once a comment on a
+#: built-in kind is read through its subject's own table.
+COMMENT_READ_NODES = 82
+
+#: What a list's comment counts keep of their plan, in KB, as
+#: :data:`LINK_READ_PLAN_KB`: 82 while each comment asked the call; 520 on
+#: 2026-12-18, once each is read through its subject's own table.
+COMMENT_COUNTS_PLAN_KB = 560
+
 
 async def test_a_read_of_any_table_plans_little(session: AsyncSession):
     """Read once, as the community's member role, each table plans within
-    :data:`TABLE_READ_NODES`, and the edge table within
-    :data:`LINK_READ_NODES`."""
+    :data:`TABLE_READ_NODES`, the edge table within :data:`LINK_READ_NODES`
+    and the comments table within :data:`COMMENT_READ_NODES`."""
     guild = await create_guild(session)
     await session.commit()
     schema = guild_schema_name(guild.id)
@@ -353,6 +363,7 @@ async def test_a_read_of_any_table_plans_little(session: AsyncSession):
     await session.rollback()
 
     assert planned["relationships"] <= LINK_READ_NODES, planned["relationships"]
+    assert planned["comments"] <= COMMENT_READ_NODES, planned["comments"]
     over = {
         table: nodes
         for table, nodes in planned.items()
@@ -361,14 +372,27 @@ async def test_a_read_of_any_table_plans_little(session: AsyncSession):
     assert not over, f"one read of each plans {over} nodes, over {TABLE_READ_NODES}"
 
 
-async def test_a_link_read_keeps_a_small_plan(session: AsyncSession):
-    """The read a list makes of its tasks' links, planned as the community's
-    member role plans it, keeps no more than :data:`LINK_READ_PLAN_KB`."""
+@pytest.mark.parametrize(
+    ("read", "ceiling"),
+    [
+        (lambda: task_queries._row_links([1]), LINK_READ_PLAN_KB),
+        (
+            lambda: select(Task.id, task_queries._comment_count_expression()).where(
+                Task.id.in_([1])
+            ),
+            COMMENT_COUNTS_PLAN_KB,
+        ),
+    ],
+    ids=["links", "comment counts"],
+)
+async def test_a_list_read_keeps_a_small_plan(session: AsyncSession, read, ceiling):
+    """What a list reads of its tasks' links and comments, each planned as the
+    community's member role plans it, keeps no more than its ceiling."""
     guild = await create_guild(session)
     await session.commit()
     schema = guild_schema_name(guild.id)
     sql = str(
-        task_queries._row_links([1]).compile(
+        read().compile(
             dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
         )
     )
@@ -391,7 +415,7 @@ async def test_a_link_read_keeps_a_small_plan(session: AsyncSession):
     ).scalar()
     await session.exec(text("DEALLOCATE kept"))
     await session.rollback()
-    assert kept is not None and kept <= LINK_READ_PLAN_KB, kept
+    assert kept is not None and kept <= ceiling, kept
 
 
 def _rows_read(plan: dict, relation: str) -> int:

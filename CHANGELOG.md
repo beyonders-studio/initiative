@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tables without borders.** **No border** removes a document table's lines on the page and in PDF and Word files, and a table pasted or imported without lines arrives without them. Where one still shows them, choose **No border** again (#3923).
 - **Tables fill the page in a PDF.** A document's table is as wide in its PDF as in the editor, unless you've set its columns' widths by dragging their edges (#3923).
 - **Linked tasks load faster.** Lists of tasks that wait on others and a Gantt with many links load in about half the time.
+- **Busy threads load faster.** Task lists whose tasks have many comments load in about a quarter of the time, and posts, files, collections and wikis count their comments faster too.
 - **Search engines read the front page.** The front page, **Download** and **Pricing** carry their words for search engines and AI assistants that don't run JavaScript, and `/sitemap.xml` lists them.
 - **A wiki page's name shows on a phone.** The buttons beside it move to a row of their own under it.
 - **Headings you can read in dark mode.** The **Typewriter** and **Classic** themes' headings are lighter on a dark page.
@@ -68,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Critical tar alert closed.** The alert affected embedded views and the phone apps. Update your server if your members use them.
 - **Sign-in in your device's secure storage.** The phone, Windows and Linux apps keep your sign-in with the device's own protection, such as the Keychain on an iPhone. You stay signed in. Install the app's new version to get this.
+- **Plug-ins acting for you stay within your own sharing.** A plug-in acting for you reaches what is shared with you, at your own level, and no longer what is shared with the plug-in itself.
+- **CSV exports keep formulas as text.** A spreadsheet formula whose value can't be worked out is written to its CSV export as text.
 - **Plug-in webhooks refuse in the same time.** A delivery signed with a connection's own secret, such as a shop's, is refused in the same time whichever connection it names.
 
 ## [0.84.1] - 2026-12-16

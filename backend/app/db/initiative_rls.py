@@ -755,6 +755,29 @@ def _entity_call(kind: str, entity_id: str, write: WriteFlag, share: WriteFlag) 
     )
 
 
+def _entity_readable(
+    kind: str,
+    entity_id: str,
+    tables: Iterable[tuple[str, str]],
+    otherwise: str = "false",
+) -> str:
+    """A row on a ``(kind, entity_id)`` pair is read by whoever can see the
+    thing it is on: one ``EXISTS`` into that thing's own table, whose SELECT
+    policies decide it, for each ``(kind, table)`` of ``tables``; any other
+    kind answers ``otherwise``.
+
+    The lookup :data:`ENTITY_ACCESS_FN` makes for a read (:func:`_entity_arm`),
+    written inline so the planner sees it: a statement reading many such rows
+    reads the standing once and builds the readable set once, where a call
+    runs again for every row.
+    """
+    arms = " ".join(
+        f"WHEN '{each}' THEN EXISTS (SELECT 1 FROM {table} e WHERE e.id = {entity_id})"
+        for each, table in tables
+    )
+    return f"(CASE {kind} {arms} ELSE {otherwise} END)"
+
+
 def comments_path(tools: ToolSet) -> InitiativePath:
     """A comment is said on one subject — a task, a wiki page, a collection or
     any tool entity — which the row names as ``(subject_type, subject_id)``.
@@ -765,18 +788,31 @@ def comments_path(tools: ToolSet) -> InitiativePath:
     passes read for the sharing flag on every command (``DAC_WRITE_COMMANDS``).
     A comment said to the subject's editors (a suggestion's conversation)
     asks what editing the subject asks, on every command.
+
+    Read, any other comment on a built-in kind is read through its subject's
+    own table (:func:`_entity_readable`), which is all the call asks of it: a
+    list's counts and a thread read many comments at once. A tool plug-in's
+    kind keeps the call: its tables are not every reader's to name (a guest's
+    role holds the built-in tables alone), and a statement naming a table its
+    role cannot read is refused whole.
     """
 
     parents = comment_parents(tools).values()
     editors = f"'{CommentAudience.editors.value}'"
+    built_in = [(p.kind, p.table) for p in parents if p.kind in COMMENT_PARENTS]
 
     def folded(t: str, w: WriteFlag, sw: WriteFlag) -> str:
         said_to_editors = f"{t}.audience = {editors}"
+        kind, subject = f"{t}.subject_type", f"{t}.subject_id"
+        if w is False and sw is False:
+            call = _entity_call(kind, subject, False, False)
+            return (
+                f"(CASE WHEN {said_to_editors}"
+                f" THEN {_entity_call(kind, subject, True, True)}"
+                f" ELSE {_entity_readable(kind, subject, built_in, call)} END)"
+            )
         return _entity_call(
-            f"{t}.subject_type",
-            f"{t}.subject_id",
-            _or(w, said_to_editors),
-            _or(sw, said_to_editors),
+            kind, subject, _or(w, said_to_editors), _or(sw, said_to_editors)
         )
 
     def locate(r: str) -> str:
@@ -1311,25 +1347,6 @@ $revision_readable$;
 """
 
 
-def _entity_readable(t: str, tools: ToolSet) -> str:
-    """A row on a ``(entity_type, entity_id)`` pair is read by whoever can see
-    the thing it is on: one ``EXISTS`` into that thing's own table, whose
-    SELECT policies decide it. A kind that is no tool or nothing inside one
-    reads as nothing.
-
-    The same lookup :data:`ENTITY_ACCESS_FN` makes for a read, written inline
-    so the planner sees it. A filter reads thousands of values; inline, a scan
-    builds the readable set once, where a call would run once per value.
-    """
-    tables = entity_tables(tools)
-    arms = " ".join(
-        f"WHEN '{kind}' THEN EXISTS (SELECT 1 FROM {tables[kind]} re "
-        f"WHERE re.id = {t}.entity_id)"
-        for kind in tools.content_kinds
-    )
-    return f"(CASE {t}.entity_type {arms} ELSE false END)"
-
-
 def metadata_values_path(tools: ToolSet) -> InitiativePath:
     """A metadata value is reached through the thing it is on and what its
     definition's owner adds, read off the definition in one ``EXISTS``.
@@ -1358,6 +1375,9 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
 
     The system engine reaches every value.
     """
+    # A kind that is no tool or nothing inside one reads as nothing.
+    tables = entity_tables(tools)
+    content = [(kind, tables[kind]) for kind in tools.content_kinds]
 
     def build(t: str, w: bool) -> str:
         own = f"(md.install_id = {_P.install_id} AND {_P.this_guild} AND {_P.auth_ok})"
@@ -1373,7 +1393,8 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
                 f"WHERE md.id = {t}.property_id AND (CASE WHEN {on_install}"
                 f" THEN md.install_id IS NOT NULL AND {t}.entity_id = md.install_id"
                 f" ELSE (md.install_id IS NULL OR {t}.entity_type IN ({items}))"
-                f" AND {_entity_readable(t, tools)} END)"
+                f" AND {_entity_readable(f'{t}.entity_type', f'{t}.entity_id', content)}"
+                " END)"
                 f" AND (md.install_id IS NULL OR {own} OR (NOT {on_install}"
                 f" AND ({_P.admin} OR {t}.entity_type = ANY (md.shown_on))))))"
             )
@@ -1577,10 +1598,7 @@ def relationships_path(tools: ToolSet) -> InitiativePath:
         for kind in (tool.kind, *(child.value for child in tool.children))
     )
     # The kinds that start and finish, which the views read the most links
-    # between. Read, such an end is looked up in its own table, which is what
-    # the function asks of it with both flags off; inline, the statement reads
-    # the standing once and each project once, where the call read them again
-    # for every end.
+    # between. Read, such an end is looked up in its own table.
     timed = [
         (kind, table)
         for kind, table in sorted(entity_tables(tools).items())
@@ -1588,13 +1606,9 @@ def relationships_path(tools: ToolSet) -> InitiativePath:
     ]
 
     def read(t: str, end: str) -> str:
-        arms = " ".join(
-            f"WHEN '{kind}' THEN EXISTS (SELECT 1 FROM {table} e"
-            f" WHERE e.id = {t}.{end}_id)"
-            for kind, table in timed
-        )
-        call = _entity_call(f"{t}.{end}_type", f"{t}.{end}_id", False, False)
-        return f"(CASE {t}.{end}_type {arms} ELSE {call} END)"
+        kind, end_id = f"{t}.{end}_type", f"{t}.{end}_id"
+        call = _entity_call(kind, end_id, False, False)
+        return _entity_readable(kind, end_id, timed, call)
 
     def build(t: str, w: bool) -> str:
         # A write asks write of the end the edge describes, where somebody is
@@ -1746,20 +1760,6 @@ def _named_tool_gate(t: str, write: bool, tools: ToolSet) -> str:
     )
 
 
-def _reached_as_its_row(
-    t: str, kind_column: str, id_column: str, tables: dict[str, str]
-) -> str:
-    """A row naming a kind of ``tables`` (kind to table) by ``kind_column``
-    and ``id_column`` is reached as the row it names is: that row's own policy
-    decides."""
-    arms = " ".join(
-        f"WHEN '{kind}' THEN EXISTS (SELECT 1 FROM {table} sk"
-        f" WHERE sk.id = {t}.{id_column})"
-        for kind, table in tables.items()
-    )
-    return f"(CASE {t}.{kind_column} {arms} ELSE true END)"
-
-
 def plugin_row_tables(tools: ToolSet) -> dict[str, str]:
     """Each kind the community's tool plug-ins bring, with its table."""
     return {
@@ -1775,17 +1775,21 @@ def plugin_row_tables(tools: ToolSet) -> dict[str, str]:
 def plugin_entry_written(t: str, tools: ToolSet) -> str:
     """The community admin writes a search entry about a tool plug-in's row
     only while that row reads as there."""
-    return _reached_as_its_row(t, "entity_type", "entity_id", plugin_row_tables(tools))
+    tables = plugin_row_tables(tools).items()
+    return _entity_readable(f"{t}.entity_type", f"{t}.entity_id", tables, "true")
 
 
 def _unstamped_leg(t: str, kind_column: str, id_column: str, tools: ToolSet) -> str:
     """An entry that stamps no sharing, about a kind no sharing governs (a
     collection), a comment on one or a tool plug-in's row, is reached as the
-    row it describes is."""
+    row it describes is. A comment is asked of :data:`ENTITY_ACCESS_FN`, which
+    reads it the same way and plans the comment's read rule inside itself,
+    rather than every kind a comment is said on into each search."""
     tables = {k.value: k.table for k in tools.child_kinds if k.standalone}
-    tables["comment"] = "comments"
     tables |= plugin_row_tables(tools)
-    reached = _reached_as_its_row(t, kind_column, id_column, tables)
+    kind, entity = f"{t}.{kind_column}", f"{t}.{id_column}"
+    otherwise = f"({kind} <> 'comment' OR {_entity_call(kind, entity, False, False)})"
+    reached = _entity_readable(kind, entity, tables.items(), otherwise)
     return f"({t}.dac_tool IS NOT NULL OR {reached})"
 
 
@@ -1804,7 +1808,9 @@ def _own_read_leg(t: str, kind_column: str, id_column: str, *, by_table: bool) -
         (table if by_table else KIND_BY_TABLE[table].value): table
         for table in sorted(OWN_READ_TABLES)
     }
-    reached = _reached_as_its_row(t, kind_column, id_column, tables)
+    reached = _entity_readable(
+        f"{t}.{kind_column}", f"{t}.{id_column}", tables.items(), "true"
+    )
     return f"({_P.system} OR {reached})"
 
 
