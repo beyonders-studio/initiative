@@ -218,7 +218,7 @@ async def copy_contents(
     if current is not None:
         # The copy is its copier's: a member, or the plug-in or Initiative the
         # insert trigger names when no member is acting.
-        file_versions.copy_version(
+        await file_versions.copy_version(
             session,
             current,
             copy,

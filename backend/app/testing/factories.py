@@ -2253,6 +2253,7 @@ def _file_overrides(overrides: dict[str, Any]) -> dict[str, Any]:
             "file_content_type",
             "file_size",
             "original_filename",
+            "thumbnail_url",
         )
         if key in overrides
     }

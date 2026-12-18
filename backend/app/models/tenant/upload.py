@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import CheckConstraint, Column, DateTime, String
+from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Integer, String
 from sqlmodel import Field
 
 from app.models.tenant._mixins import CreatedByMixin, HoldMixin
@@ -43,4 +43,16 @@ class Upload(HoldMixin, CreatedByMixin, table=True):
     # it is shown by content that belongs to the whole guild.
     initiative_id: int | None = Field(
         default=None, foreign_key="initiatives.id", nullable=True, index=True
+    )
+    # The uploaded file this is a version or thumbnail of, whose readers alone
+    # read it. NULL for every other stored file; a file purged while
+    # something else still shows this one leaves it to its initiative.
+    file_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("files.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
     )

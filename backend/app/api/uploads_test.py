@@ -14,15 +14,18 @@ from app.services.storage import USER_CONTENT_CSP
 from app.testing.factories import (
     create_access_grant,
     create_auth_provider,
+    create_file,
     create_guild,
     create_guild_auth_policy,
     create_guild_membership,
     create_initiative,
     create_initiative_member,
+    create_resource_grant,
     create_upload,
     create_user,
     get_auth_headers,
     get_auth_token,
+    strip_non_owner_grants,
 )
 from app.testing.schema_harness import route_session_to_guild
 
@@ -526,3 +529,62 @@ async def test_an_upload_is_reached_through_the_initiative_that_shows_it(
     assert [await status(uploader, name) for name in kept] == [200, 200, 200]
     assert [await status(member, name) for name in kept] == [404, 200, 200]
     assert [await status(outsider, name) for name in kept] == [404, 404, 200]
+
+
+async def test_a_files_versions_are_read_where_the_file_is(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """An uploaded file's version and thumbnail are read by whoever reads the
+    file, and stop being read when a share on it is taken back. A picture in
+    a page of the same initiative stays its initiative's."""
+    from datetime import datetime
+
+    owner = await create_user(session)
+    guild = await create_guild(session, creator=owner)
+    await create_guild_membership(session, user=owner, guild=guild)
+    member = await create_user(session)
+    await create_guild_membership(session, user=member, guild=guild)
+    initiative = await create_initiative(session, guild, owner)
+    await create_initiative_member(session, initiative, member)
+    names = ["dawn.png", "thumbnail-dawn.webp", "in-a-page.png"]
+    for name in names:
+        _stage_upload(guild.id, name)
+        await create_upload(
+            session,
+            guild,
+            owner,
+            filename=name,
+            content_type="image/png",
+            initiative_id=initiative.id,
+            claimed_at=datetime.now(UTC),
+        )
+    # Shared with its owner alone.
+    file = await create_file(
+        session,
+        initiative,
+        owner,
+        file_url=f"/uploads/{guild.id}/dawn.png",
+        thumbnail_url=f"/uploads/{guild.id}/thumbnail-dawn.webp",
+        file_content_type="image/png",
+    )
+
+    async def statuses(user) -> list[int]:
+        return [
+            (
+                await client.get(
+                    f"/uploads/{guild.id}/{name}", headers=get_auth_headers(user)
+                )
+            ).status_code
+            for name in names
+        ]
+
+    assert await statuses(owner) == [200, 200, 200]
+    assert await statuses(member) == [404, 404, 200]
+
+    await create_resource_grant(session, file, user=member)
+    assert await statuses(member) == [200, 200, 200]
+
+    await strip_non_owner_grants(session, file, owner.id)
+    await session.commit()
+    assert await statuses(member) == [404, 404, 200]
+    assert await statuses(owner) == [200, 200, 200]

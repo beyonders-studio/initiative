@@ -544,6 +544,70 @@ async def test_a_saved_picture_is_one_file_only_its_initiative_reads(
     assert await _status(client, c, url) == 404
 
 
+async def test_a_files_versions_are_its_own_and_a_task_shows_a_copy(
+    client: AsyncClient, session, acting_user
+):
+    """The stored file of each version an uploaded file is given, a
+    duplicate's included, is kept for that file and read by its readers
+    alone. A task showing one gets a copy of its own, which the task's
+    initiative reads."""
+    from pathlib import Path
+
+    from app.models.tenant.file import File
+    from app.testing import create_task, strip_non_owner_grants
+    from app.testing.schema_harness import route_session_to_guild
+
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    peer = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+
+    async def upload(path: str, **data: str) -> dict:
+        response = await client.post(
+            a.g(path),
+            headers=a.headers,
+            data=data,
+            files={"file": ("dawn.png", io.BytesIO(TINY_PNG), "image/png")},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    first = await upload(
+        "/files/upload", name="Dawn", initiative_id=str(a.initiative.id)
+    )
+    await route_session_to_guild(session, a.guild.id)
+    file = await session.get(File, first["id"])
+    assert await _status(client, peer, first["file_url"]) == 200
+    await strip_non_owner_grants(session, file, a.user.id)
+    await session.commit()
+    await upload(f"/files/{file.id}/versions")
+    latest = (await client.get(a.g(f"/files/{file.id}"), headers=a.headers)).json()
+    duplicate = await client.post(a.g(f"/files/{file.id}/duplicate"), headers=a.headers)
+    assert duplicate.status_code == 201, duplicate.text
+
+    kept = {u.filename: u.file_id for u in await _uploads(session, a.guild.id)}
+    assert [
+        kept[Path(f["file_url"]).name] for f in (first, latest, duplicate.json())
+    ] == [file.id, file.id, duplicate.json()["id"]]
+    assert await _status(client, peer, first["file_url"]) == 404
+    assert await _status(client, peer, latest["file_url"]) == 404
+
+    task = await create_task(session, a.project)
+    await session.commit()
+    await _set_description(client, a, task.id, f"![Dawn]({latest['file_url']})")
+
+    response = await client.get(a.g(f"/tasks/{task.id}"), headers=a.headers)
+    shown = response.json()["description"].removeprefix("![Dawn](").removesuffix(")")
+    assert shown != latest["file_url"]
+    assert await _status(client, peer, shown) == 200
+    assert await _status(client, peer, latest["file_url"]) == 404
+
+
 async def test_a_picture_shown_in_another_initiative_is_copied_there(
     client: AsyncClient, session, acting_user
 ):

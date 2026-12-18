@@ -1884,13 +1884,19 @@ def uploads_path() -> InitiativePath:
     reaches it. Once claimed, its ``initiative_id`` is gated like any
     :func:`direct` row, and a NULL there is content belonging to the whole
     guild — a guild calendar and what hangs off it — which every member reads.
+
+    A version or thumbnail of an uploaded file (``file_id`` set) is reached,
+    besides, only where its file is: the walk to the ``files`` row runs that
+    row's own policy, as :func:`via` does for a child.
     """
     return InitiativePath(
         predicate=lambda t, w: (
-            f"(CASE WHEN {t}.claimed_at IS NULL"
+            f"((CASE WHEN {t}.claimed_at IS NULL"
             f" THEN (({t}.created_by_kind = 'member'"
             f" AND {t}.created_by = {gucs.USER_ID.once}) OR {_P.system})"
             f" ELSE {_access(f'{t}.initiative_id', w)} END)"
+            f" AND ({t}.file_id IS NULL"
+            f" OR EXISTS (SELECT 1 FROM files WHERE files.id = {t}.file_id)))"
         ),
         initiative_expr=lambda r: f"{r}.initiative_id",
     )
