@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Critical tar alert closed.** The alert affected embedded views and the phone apps. Update your server if your members use them.
 - **Sign-in in your device's secure storage.** The phone, Windows and Linux apps keep your sign-in with the device's own protection, such as the Keychain on an iPhone. You stay signed in. Install the app's new version to get this.
+- **Plug-ins acting for you stay within your own sharing.** A plug-in acting for you reaches what is shared with you, at your own level, and no longer what is shared with the plug-in itself.
 - **CSV exports keep formulas as text.** A spreadsheet formula whose value can't be worked out is written to its CSV export as text.
 
 ## [0.84.1] - 2026-12-16
