@@ -689,13 +689,18 @@ def _explicit_logins_services(
 ) -> Generator[ssl.SSLContext]:
     """Run what the explicit-logins deployment runs beside the image, and stop
     it after: PgBouncer in transaction mode, with a database for each of
-    ``servers`` (a name and an owner URL), at an address for each cohort too;
+    ``servers`` (a name and an owner URL), for the platform pools and one more
+    at an address for each cohort, so each cohort keeps its own server pool;
     Garage with an ``uploads`` bucket; and Caddy serving :data:`PROXIED_AT`
     over HTTPS from its own certificate authority, whose root the context
     yielded trusts."""
     tag = os.getpid()
+    host, port = POOLER.split(":")
+    pooler_hosts = [host, *(COHORT_HOST.format(cohort=c) for c in range(COHORTS))]
+    poolers = [f"{pooler_host}:{port}" for pooler_host in pooler_hosts]
     names = [
-        f"upgrade-from-release-{part}-{tag}" for part in ("pooler", "store", "proxy")
+        f"upgrade-from-release-{part}-{tag}"
+        for part in (*(f"pooler{i}" for i in range(len(poolers))), "store", "proxy")
     ]
     databases = []
     for name, server in servers.items():
@@ -703,25 +708,25 @@ def _explicit_logins_services(
         databases.append(
             f"{name} = host={url.hostname} port={url.port} dbname={DATABASE}"
         )
-    host, port = POOLER.split(":")
-    pooler_hosts = [host, *(COHORT_HOST.format(cohort=c) for c in range(COHORTS))]
-    poolers = [f"{pooler_host}:{port}" for pooler_host in pooler_hosts]
-    pooler_config = "\n".join(
-        [
-            "[databases]",
-            *databases,
-            "[pgbouncer]",
-            f"listen_addr = {','.join(pooler_hosts)}",
-            f"listen_port = {port}",
-            "auth_type = scram-sha-256",
-            "auth_file = /etc/pgbouncer/userlist.txt",
-            "pool_mode = transaction",
-            "max_prepared_statements = 500",
-            "max_client_conn = 500",
-            "default_pool_size = 20",
-            "ignore_startup_parameters = extra_float_digits",
-        ]
-    )
+
+    def pooler_config(listen_host: str) -> str:
+        return "\n".join(
+            [
+                "[databases]",
+                *databases,
+                "[pgbouncer]",
+                f"listen_addr = {listen_host}",
+                f"listen_port = {port}",
+                "auth_type = scram-sha-256",
+                "auth_file = /etc/pgbouncer/userlist.txt",
+                "pool_mode = transaction",
+                "max_prepared_statements = 500",
+                "max_client_conn = 500",
+                "default_pool_size = 20",
+                "ignore_startup_parameters = extra_float_digits",
+            ]
+        )
+
     store_config = "\n".join(
         [
             'metadata_dir = "/tmp/meta"',
@@ -738,7 +743,8 @@ def _explicit_logins_services(
     )
     with tempfile.TemporaryDirectory(prefix="upgrade-from-release-") as scratch:
         config = Path(scratch)
-        (config / "pgbouncer.ini").write_text(pooler_config + "\n")
+        for i, pooler_host in enumerate(pooler_hosts):
+            (config / f"pgbouncer{i}.ini").write_text(pooler_config(pooler_host) + "\n")
         (config / "userlist.txt").write_text(
             "".join(f'"{role}" "{role}"\n' for role in ("app_user", "app_admin"))
         )
@@ -750,17 +756,18 @@ def _explicit_logins_services(
         ):
             _free(address)
         try:
-            pooler, store, proxy = names
-            _docker(
-                "-d",
-                "--name",
-                pooler,
-                "-v",
-                f"{config}/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro",
-                "-v",
-                f"{config}/userlist.txt:/etc/pgbouncer/userlist.txt:ro",
-                POOLER_IMAGE,
-            )
+            *pooler_names, store, proxy = names
+            for i, pooler in enumerate(pooler_names):
+                _docker(
+                    "-d",
+                    "--name",
+                    pooler,
+                    "-v",
+                    f"{config}/pgbouncer{i}.ini:/etc/pgbouncer/pgbouncer.ini:ro",
+                    "-v",
+                    f"{config}/userlist.txt:/etc/pgbouncer/userlist.txt:ro",
+                    POOLER_IMAGE,
+                )
             _docker(
                 "-d",
                 "--name",
