@@ -147,14 +147,16 @@ query_engine = create_async_engine(
 
 
 def prepare_query_engine(target: AsyncEngine) -> AsyncEngine:
-    """Ready a pool for reader-written SQL.
+    """Ready a pool of the request login, whose routed roles include some that
+    may not call ``set_config`` (``app.db.bootstrap.ensure_set_config_narrowed``):
+    the query role, and the operations community's filer and ideas roles.
 
-    Its statements run as the query role, which may not call ``set_config``
-    (``app.db.bootstrap.ensure_set_config_narrowed``). asyncpg turns JIT off
-    around its own type lookups with ``set_config`` whenever it believes the
-    server has JIT; each connection here is told it has none, so a lookup made
-    while the query role is current reads the catalog and nothing more. The
-    executor turns JIT off for each transaction itself.
+    asyncpg turns JIT off around its own type lookups with ``set_config``
+    whenever it believes the server has JIT, and it looks a type up the first
+    time a connection sends one, such as an ``int4[]`` of ids; each connection
+    here is told it has none, so a lookup made while such a role is current
+    reads the catalog and nothing more. Each routed transaction and the query
+    executor turn JIT off themselves.
     """
 
     def no_jit(dbapi_connection, _record) -> None:
@@ -266,6 +268,7 @@ instrument_engine(system_engine, "system")
 instrument_engine(provisioning_engine, "provisioning", flag_slow=False)
 # What a reader writes is theirs, so its text stays out of the log.
 instrument_engine(query_engine, "query", log_text=False)
+prepare_query_engine(engine)
 prepare_query_engine(query_engine)
 if settings.DB_COHORTS > 1:
     cohorts.tag_engine(engine, cohorts.PLATFORM)

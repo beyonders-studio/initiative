@@ -799,8 +799,10 @@ def _worker_engines() -> _WorkerEngines:
         superuser=_make("superuser"),
         system=_make("app_admin"),
         query=prepare_query_engine(_make("app_user")),
-        app=_make("app_user"),
-        cohort_request=tuple(_make("app_user") for _ in range(_TEST_COHORTS)),
+        app=prepare_query_engine(_make("app_user")),
+        cohort_request=tuple(
+            prepare_query_engine(_make("app_user")) for _ in range(_TEST_COHORTS)
+        ),
         cohort_system=tuple(_make("app_admin") for _ in range(_TEST_COHORTS)),
         cohort_query=tuple(
             prepare_query_engine(_make("app_user")) for _ in range(_TEST_COHORTS)
