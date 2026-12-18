@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![A wiki page's Design tab while it's being written, with Typewriter picked as the theme for the whole wiki](docs/images/releases/wiki-design.webp)
 
 - **Insert pictures and links you already have.** **Insert › Picture** takes one from **This initiative** as well as your computer or the web, and **Link** offers what you opened lately.
+- **A scroll hint on the front page.** The walkthrough at the top of the front page shows **Scroll** at its bottom left until its last scene. Select it to go on to the next scene.
 
 ### Changed
 

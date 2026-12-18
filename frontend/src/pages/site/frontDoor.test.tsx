@@ -195,6 +195,16 @@ describe("WelcomePage", () => {
     );
   });
 
+  it("goes on to the walkthrough's next scene from its scroll hint", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    renderHome();
+
+    const hint = await screen.findByRole("button", { name: landing.tour.scroll });
+    scrollTo.mockClear();
+    fireEvent.click(hint);
+    expect(scrollTo).toHaveBeenCalledWith({ top: expect.any(Number) });
+  });
+
   it("offers only signing in when registration is closed", async () => {
     server.use(stubBootstrap(false));
     renderHome();

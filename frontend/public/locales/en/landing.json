@@ -29,6 +29,7 @@
     "forms": "Client intake, requests and sign-ups, with every answer kept."
   },
   "tour": {
+    "scroll": "Scroll",
     "notes": {
       "consults": "Confirm Friday's consults",
       "restock": "Restock filler and numbing cream",
