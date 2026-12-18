@@ -8,12 +8,12 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildDefaultTaskStatuses, buildTask } from "@/__tests__/factories";
+import { buildDefaultTaskStatuses, buildTask, buildTaskListResponse } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { layOutVirtualList } from "@/__tests__/helpers/layOutVirtualList";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import type { LinkedTaskRead, TaskEdgeRead } from "@/api/generated/initiativeAPI.schemas";
+import type { TaskEdgeRead, TaskListRead } from "@/api/generated/initiativeAPI.schemas";
 import { DAY, PX_PER_DAY } from "@/lib/gantt";
 
 import { ProjectTasksGanttView } from "./ProjectTasksGanttView";
@@ -42,19 +42,44 @@ const partOf = (source_id: number, target_id: number) =>
     relationship_type: "part_of",
   }) as TaskEdgeRead;
 
+/** Another project's task, as the task list reads it. */
+const theirTask = (overrides: Partial<TaskListRead> = {}) =>
+  buildTask({
+    id: 99,
+    title: "Their task",
+    start_date: at("2026-03-01"),
+    due_date: at("2026-03-02"),
+    project_id: 2,
+    project_name: "Other project",
+    initiative_id: 1,
+    ...overrides,
+  });
+
+/** The view over `tasks`, each carrying the `edges` it is an end of; the task
+ *  list answers the read of the far ends by id with `others`. */
 const mount = (
   tasks: ReturnType<typeof buildTask>[],
   edges: TaskEdgeRead[] = [],
   onReschedule = vi.fn(async (_task: unknown, _dates: unknown) => true),
-  others: LinkedTaskRead[] = []
+  others: TaskListRead[] = []
 ) => {
-  server.use(communityHttp.get("/relationships/tasks", () => HttpResponse.json({ edges, others })));
+  const asked = vi.fn();
+  server.use(
+    communityHttp.get("/tasks", ({ request }) => {
+      asked(JSON.parse(new URL(request.url).searchParams.get("conditions") ?? "[]"));
+      return HttpResponse.json(buildTaskListResponse(others));
+    })
+  );
+  const rows = tasks.map((task) => ({
+    ...task,
+    relations: edges.filter((edge) => edge.source_id === task.id || edge.target_id === task.id),
+  }));
   const view = renderPage(
     () => (
       <ProjectTasksGanttView
         initiativeId={1}
         projectId={1}
-        tasks={tasks}
+        tasks={rows}
         taskStatuses={buildDefaultTaskStatuses(1)}
         scale="week"
         grouping={[]}
@@ -65,7 +90,7 @@ const mount = (
     ),
     { initialRoute: "/c/1" }
   );
-  return { ...view, onReschedule };
+  return { ...view, onReschedule, asked };
 };
 
 /** The ways the open menu offers to link two tasks, or the ones made. */
@@ -349,7 +374,9 @@ describe("ProjectTasksGanttView", () => {
     server.use(communityHttp.get("/tasks/:id", () => HttpResponse.json(after)));
     const { onReschedule } = mount(
       [first, last],
-      [waits(after.id, first.id), waits(last.id, after.id)]
+      [waits(after.id, first.id), waits(last.id, after.id)],
+      undefined,
+      [after]
     );
     const bar = await screen.findByTitle(/^First ·/);
 
@@ -374,6 +401,8 @@ describe("ProjectTasksGanttView", () => {
       [after.id, at("2026-03-08")],
       [last.id, at("2026-03-11")],
     ]);
+    // The project's own task, hidden, is not another project's.
+    expect(screen.queryByText("Linked from other projects")).toBeNull();
   });
 
   it("offers nothing to move when the task's own move is not saved", async () => {
@@ -414,22 +443,22 @@ describe("ProjectTasksGanttView", () => {
       start_date: at("2026-03-02"),
       due_date: at("2026-03-03"),
     });
-    const theirs: LinkedTaskRead = {
-      id: 99,
-      title: "Their task",
-      start_date: at("2026-03-01"),
-      due_date: at("2026-03-02"),
-      project_id: 2,
-      project_name: "Other project",
-      initiative_id: 1,
-      done: false,
+    // One from another project, filed in this one, whose own link to a task
+    // not listed is not drawn.
+    const filed = {
+      ...buildTask({ title: "Filed", project_id: 3 }),
+      ownProject: { canEdit: true },
     };
-    mount([first, after, side], [waits(after.id, first.id), waits(first.id, 99)], undefined, [
-      theirs,
-    ]);
+    const { asked } = mount(
+      [first, after, side, filed as typeof side],
+      [waits(after.id, first.id), waits(first.id, 99), waits(filed.id, 98)],
+      undefined,
+      [theirTask()]
+    );
 
     expect(await screen.findByText("Linked from other projects")).toBeVisible();
     expect(screen.getByRole("row", { name: /^Their task, Other project/ })).toBeVisible();
+    expect(asked).toHaveBeenCalledWith([{ field: "id", op: "in_", value: [99] }]);
     fireEvent.click(await screen.findByRole("button", { name: "Critical path" }));
     const track = (title: RegExp) => screen.getByTitle(title).closest('[role="gridcell"]');
     await waitFor(() => expect(track(/^Side ·/)).toHaveClass("opacity-30"));
@@ -486,17 +515,7 @@ describe("ProjectTasksGanttView", () => {
       start_date: at("2026-03-02"),
       due_date: at("2026-03-04"),
     });
-    const theirs: LinkedTaskRead = {
-      id: 99,
-      title: "Their task",
-      start_date: at("2026-03-01"),
-      due_date: at("2026-03-02"),
-      project_id: 2,
-      project_name: "Other project",
-      initiative_id: 1,
-      done: false,
-    };
-    mount([mine], [waits(mine.id, 99)], undefined, [theirs]);
+    mount([mine], [waits(mine.id, 99)], undefined, [theirTask()]);
     const heading = await screen.findByRole("button", { name: "Linked from other projects" });
 
     fireEvent.click(heading);

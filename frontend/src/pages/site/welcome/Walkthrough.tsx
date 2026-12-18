@@ -346,6 +346,7 @@ const task = (
   completed_at: null,
   tags: [],
   properties: [],
+  relations: [],
   ...more,
 });
 

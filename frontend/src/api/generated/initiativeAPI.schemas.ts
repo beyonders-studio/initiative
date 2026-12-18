@@ -2320,6 +2320,51 @@ export interface TaskParentSummary {
 }
 
 /**
+ * What a link means.
+ *
+ * - ``attached``: the two are kept together.
+ * - ``depends_on``: the source can't go ahead until the target is finished.
+ *   The next four are kinds of it, for a task that waits on a task, an event
+ *   or a project. Asking for ``depends_on`` finds them too, and two things
+ *   have one of the five at most each way: making another changes it.
+ * - ``starts_after_finish``: the source can't start until the target finishes.
+ * - ``starts_after_start``: the source can't start until the target starts.
+ * - ``finishes_after_finish``: the source can't finish until the target
+ *   finishes.
+ * - ``finishes_after_start``: the source can't finish until the target starts.
+ * - ``part_of``: the source is a piece of the target.
+ * - ``tagged_with``: the source carries the target, a tag.
+ * - ``references``: the source's text names the target.
+ * - ``related_to``: the two belong together.
+ */
+export type RelationshipType = (typeof RelationshipType)[keyof typeof RelationshipType];
+
+export const RelationshipType = {
+  attached: "attached",
+  depends_on: "depends_on",
+  starts_after_finish: "starts_after_finish",
+  starts_after_start: "starts_after_start",
+  finishes_after_finish: "finishes_after_finish",
+  finishes_after_start: "finishes_after_start",
+  part_of: "part_of",
+  tagged_with: "tagged_with",
+  references: "references",
+  related_to: "related_to",
+} as const;
+
+/**
+ * One edge from or to a task of a project, as it is stored: the source
+ * depends on, is part of, or is related to the target.
+ */
+export interface TaskEdgeRead {
+  /** Its id. */
+  id: number;
+  source_id: number;
+  target_id: number;
+  relationship_type: RelationshipType;
+}
+
+/**
  * Lightweight schema for task list endpoints - excludes heavy nested data
  */
 export interface TaskListRead {
@@ -2419,6 +2464,12 @@ export interface TaskListRead {
   tags: TagSummary[];
   /** Its custom property values. */
   properties: PropertySummary[];
+  /**
+   * Its dependencies and part-of links to other tasks, either way, oldest
+   * first, where the reader can open the other task too. A link between two
+   * listed tasks is on both rows.
+   */
+  relations: TaskEdgeRead[];
 }
 
 export interface ProjectCan {
@@ -12474,39 +12525,6 @@ export interface ItemListRecentActivityEntry {
 }
 
 /**
- * What a link means.
- *
- * - ``attached``: the two are kept together.
- * - ``depends_on``: the source can't go ahead until the target is finished.
- *   The next four are kinds of it, for a task that waits on a task, an event
- *   or a project. Asking for ``depends_on`` finds them too, and two things
- *   have one of the five at most each way: making another changes it.
- * - ``starts_after_finish``: the source can't start until the target finishes.
- * - ``starts_after_start``: the source can't start until the target starts.
- * - ``finishes_after_finish``: the source can't finish until the target
- *   finishes.
- * - ``finishes_after_start``: the source can't finish until the target starts.
- * - ``part_of``: the source is a piece of the target.
- * - ``tagged_with``: the source carries the target, a tag.
- * - ``references``: the source's text names the target.
- * - ``related_to``: the two belong together.
- */
-export type RelationshipType = (typeof RelationshipType)[keyof typeof RelationshipType];
-
-export const RelationshipType = {
-  attached: "attached",
-  depends_on: "depends_on",
-  starts_after_finish: "starts_after_finish",
-  starts_after_start: "starts_after_start",
-  finishes_after_finish: "finishes_after_finish",
-  finishes_after_start: "finishes_after_start",
-  part_of: "part_of",
-  tagged_with: "tagged_with",
-  references: "references",
-  related_to: "related_to",
-} as const;
-
-/**
  * The far end of an edge, as the caller's side sees it.
  *
  * Enough to draw the thing and link to it, because a list of edges is a list of
@@ -13019,25 +13037,6 @@ export interface LinkedProvider {
   id: number;
   provider: LoginProviderEntry;
   last_used_at: string | null;
-}
-
-/**
- * A task of another project at the far end of one of those edges, as a
- * Gantt draws it beside the project's own.
- */
-export interface LinkedTaskRead {
-  /** Its id. */
-  id: number;
-  /** Its title. */
-  title: string;
-  start_date: string | null;
-  due_date: string | null;
-  /** The project it is in. */
-  project_id: number;
-  project_name: string;
-  /** The initiative it is in. */
-  initiative_id: number;
-  done: boolean;
 }
 
 /**
@@ -18153,26 +18152,6 @@ export interface TaskCreate {
   parent_task_id?: number | null;
 }
 
-/**
- * One edge from or to a task of a project, as it is stored: the source
- * depends on, is part of, or is related to the target.
- */
-export interface TaskEdgeRead {
-  /** Its id. */
-  id: number;
-  source_id: number;
-  target_id: number;
-  relationship_type: RelationshipType;
-}
-
-/**
- * A project's task edges, and the other projects' tasks they reach.
- */
-export interface TaskEdgesRead {
-  edges: TaskEdgeRead[];
-  others: LinkedTaskRead[];
-}
-
 export interface TaskListResponse {
   /** How many there are on every page together. */
   total_count: number;
@@ -21617,11 +21596,6 @@ export type ReplaceRelationshipSliceParams = {
   entity: string;
   relationship_type: RelationshipType;
   other_type: string;
-};
-
-export type ListTaskEdgesParams = {
-  /** The project whose tasks' edges to list */
-  project_id: number;
 };
 
 export type GetRelationsNeighbourhoodParams = {
