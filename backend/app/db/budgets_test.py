@@ -319,9 +319,9 @@ LINK_READ_NODES = 40
 LINK_READ_PLAN_KB = 300
 
 #: Plan nodes one read of the comments table plans: 5 while it asked
-#: ``entity_access`` of every comment; 81 on 2026-12-18, once a comment is
-#: read through its subject's own table, whatever it is said on.
-COMMENT_READ_NODES = 81
+#: ``entity_access`` of every comment; 82 on 2026-12-18, once a comment on a
+#: built-in kind is read through its subject's own table.
+COMMENT_READ_NODES = 82
 
 #: What a list's comment counts keep of their plan, in KB, as
 #: :data:`LINK_READ_PLAN_KB`: 82 while each comment asked the call; 520 on

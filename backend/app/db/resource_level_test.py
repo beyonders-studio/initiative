@@ -58,6 +58,7 @@ from app.testing import (
     route_system,
 )
 from app.testing.schema_harness import route_session_to_guild
+from app.testing.tool_plugins import install_tool_plugin
 
 OWNER = ResourceAccessLevel.owner.value
 WRITE = ResourceAccessLevel.write.value
@@ -235,13 +236,14 @@ async def test_the_level_the_gate_and_the_column_agree(
 
 
 async def test_each_standing_reads_the_comments_the_call_admits(
-    session, acting_user, role_session
+    session, acting_user, role_session, client
 ):
-    """Read, a comment's rule reads what it is said on from that thing's own
-    table, and asks ``entity_access`` only of a comment said to the editors.
-    On a thing of every kind a comment is said on, each standing, a member of
-    no initiative and a guest given one project read exactly the comments the
-    call admits."""
+    """Read, a comment's rule reads a built-in thing it is said on from that
+    thing's own table, and asks ``entity_access`` of a comment said to the
+    editors. On a thing of every kind a comment is said on, in a community
+    with a tool plug-in whose tables a guest's role cannot read, each
+    standing, a member of no initiative and a guest given one project read
+    exactly the comments the call admits."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -279,6 +281,8 @@ async def test_each_standing_reads_the_comments_the_call_admits(
     guest_id = guest.id
     await create_resource_grant(session, private, user=guest)
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    seat = await acting_user(guild=a.guild, guild_role=CommunityRole.superadmin)
+    await install_tool_plugin(client, session, seat)
 
     s = await role_session("app_admin")
     await route_system(s, guild_id=a.guild.id)

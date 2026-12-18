@@ -789,23 +789,27 @@ def comments_path(tools: ToolSet) -> InitiativePath:
     A comment said to the subject's editors (a suggestion's conversation)
     asks what editing the subject asks, on every command.
 
-    Read, any other comment is read through its subject's own table
-    (:func:`_entity_readable`), which is all the call asks of it: a list's
-    counts and a thread read many comments at once.
+    Read, any other comment on a built-in kind is read through its subject's
+    own table (:func:`_entity_readable`), which is all the call asks of it: a
+    list's counts and a thread read many comments at once. A tool plug-in's
+    kind keeps the call: its tables are not every reader's to name (a guest's
+    role holds the built-in tables alone), and a statement naming a table its
+    role cannot read is refused whole.
     """
 
     parents = comment_parents(tools).values()
     editors = f"'{CommentAudience.editors.value}'"
-    subjects = [(p.kind, p.table) for p in parents]
+    built_in = [(p.kind, p.table) for p in parents if p.kind in COMMENT_PARENTS]
 
     def folded(t: str, w: WriteFlag, sw: WriteFlag) -> str:
         said_to_editors = f"{t}.audience = {editors}"
         kind, subject = f"{t}.subject_type", f"{t}.subject_id"
         if w is False and sw is False:
+            call = _entity_call(kind, subject, False, False)
             return (
                 f"(CASE WHEN {said_to_editors}"
                 f" THEN {_entity_call(kind, subject, True, True)}"
-                f" ELSE {_entity_readable(kind, subject, subjects)} END)"
+                f" ELSE {_entity_readable(kind, subject, built_in, call)} END)"
             )
         return _entity_call(
             kind, subject, _or(w, said_to_editors), _or(sw, said_to_editors)
