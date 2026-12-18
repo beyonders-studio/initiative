@@ -464,11 +464,11 @@ class Settings(BaseSettings):
     # cohort's communities, so the catalog each database connection caches is
     # a K-th of the whole. 1 is one shared pool.
     DB_COHORTS: int = 1
-    # The database name each cohort's connections ask for, with ``{cohort}``
-    # standing for its number: ``initiative_c{cohort}`` behind a pooler that
-    # gives each cohort an alias of its own. Unset, every cohort connects to
-    # the database DATABASE_URL_APP names.
-    DB_COHORT_DATABASE: str | None = None
+    # The host each cohort's connections reach, with ``{cohort}`` standing for
+    # its number: ``initiative-postgres-pooler-{cohort}`` behind a pooler for
+    # each cohort. Unset, every cohort connects to the host its login's URL
+    # names. A replica in DATABASE_URL_QUERY keeps its own host.
+    DB_COHORT_HOST: str | None = None
 
     SECRET_KEY: str
     # Optional: the *previous* SECRET_KEY, set only while rotating the encryption
@@ -538,21 +538,21 @@ class Settings(BaseSettings):
             raise ValueError("must not be negative")
         return value
 
-    @field_validator("DB_COHORT_DATABASE")
+    @field_validator("DB_COHORT_HOST")
     @classmethod
     def _names_the_cohort(cls, value: str | None) -> str | None:
         if not value:
             return None
         if "{cohort}" not in value:
             raise ValueError(
-                "DB_COHORT_DATABASE must contain {cohort}, which stands for the "
+                "DB_COHORT_HOST must contain {cohort}, which stands for the "
                 "cohort's number"
             )
         try:
             value.format(cohort=0)
         except (KeyError, IndexError, ValueError) as exc:
             raise ValueError(
-                "DB_COHORT_DATABASE may contain {cohort} and nothing else in braces"
+                "DB_COHORT_HOST may contain {cohort} and nothing else in braces"
             ) from exc
         return value
 

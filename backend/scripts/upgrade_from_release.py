@@ -142,6 +142,9 @@ POOLER_IMAGE = "docker.io/edoburu/pgbouncer:v1.24.1-p1@sha256:3db3d7223e93af52b4
 STORE_IMAGE = "docker.io/dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
 PROXY_IMAGE = "docker.io/library/caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b"
 POOLER = "127.0.0.1:6432"
+#: Where each cohort's pools reach the pooler, as behind a pooler for each
+#: cohort: the same PgBouncer, listening on an address for each.
+COHORT_HOST = "127.0.0.1{cohort}"
 STORE = "http://127.0.0.1:3900"
 HOSTNAME = "initiative.test"
 PROXIED_AT = f"https://{HOSTNAME}:8443"
@@ -667,7 +670,7 @@ def _explicit_logins(name: str) -> dict[str, str]:
         "DATABASE_URL_ADMIN": f"postgresql+asyncpg://app_admin:app_admin@{pooled}",
         "DATABASE_URL_QUERY": f"postgresql+asyncpg://app_user:app_user@{pooled}",
         "DB_COHORTS": str(COHORTS),
-        "DB_COHORT_DATABASE": f"{name}_c{{cohort}}",
+        "DB_COHORT_HOST": COHORT_HOST,
         "STORAGE_BACKEND": "s3",
         "S3_BUCKET": "uploads",
         "S3_ENDPOINT_URL": STORE,
@@ -686,36 +689,44 @@ def _explicit_logins_services(
 ) -> Generator[ssl.SSLContext]:
     """Run what the explicit-logins deployment runs beside the image, and stop
     it after: PgBouncer in transaction mode, with a database for each of
-    ``servers`` (a name and an owner URL) and one for each of its cohorts;
+    ``servers`` (a name and an owner URL), for the platform pools and one more
+    at an address for each cohort, so each cohort keeps its own server pool;
     Garage with an ``uploads`` bucket; and Caddy serving :data:`PROXIED_AT`
     over HTTPS from its own certificate authority, whose root the context
     yielded trusts."""
     tag = os.getpid()
+    host, port = POOLER.split(":")
+    pooler_hosts = [host, *(COHORT_HOST.format(cohort=c) for c in range(COHORTS))]
+    poolers = [f"{pooler_host}:{port}" for pooler_host in pooler_hosts]
     names = [
-        f"upgrade-from-release-{part}-{tag}" for part in ("pooler", "store", "proxy")
+        f"upgrade-from-release-{part}-{tag}"
+        for part in (*(f"pooler{i}" for i in range(len(poolers))), "store", "proxy")
     ]
     databases = []
     for name, server in servers.items():
         url = urlsplit(server)
-        target = f"host={url.hostname} port={url.port} dbname={DATABASE}"
-        aliases = [name, *(f"{name}_c{cohort}" for cohort in range(COHORTS))]
-        databases += [f"{alias} = {target}" for alias in aliases]
-    pooler_config = "\n".join(
-        [
-            "[databases]",
-            *databases,
-            "[pgbouncer]",
-            f"listen_addr = {POOLER.split(':')[0]}",
-            f"listen_port = {POOLER.split(':')[1]}",
-            "auth_type = scram-sha-256",
-            "auth_file = /etc/pgbouncer/userlist.txt",
-            "pool_mode = transaction",
-            "max_prepared_statements = 500",
-            "max_client_conn = 500",
-            "default_pool_size = 20",
-            "ignore_startup_parameters = extra_float_digits",
-        ]
-    )
+        databases.append(
+            f"{name} = host={url.hostname} port={url.port} dbname={DATABASE}"
+        )
+
+    def pooler_config(listen_host: str) -> str:
+        return "\n".join(
+            [
+                "[databases]",
+                *databases,
+                "[pgbouncer]",
+                f"listen_addr = {listen_host}",
+                f"listen_port = {port}",
+                "auth_type = scram-sha-256",
+                "auth_file = /etc/pgbouncer/userlist.txt",
+                "pool_mode = transaction",
+                "max_prepared_statements = 500",
+                "max_client_conn = 500",
+                "default_pool_size = 20",
+                "ignore_startup_parameters = extra_float_digits",
+            ]
+        )
+
     store_config = "\n".join(
         [
             'metadata_dir = "/tmp/meta"',
@@ -732,29 +743,31 @@ def _explicit_logins_services(
     )
     with tempfile.TemporaryDirectory(prefix="upgrade-from-release-") as scratch:
         config = Path(scratch)
-        (config / "pgbouncer.ini").write_text(pooler_config + "\n")
+        for i, pooler_host in enumerate(pooler_hosts):
+            (config / f"pgbouncer{i}.ini").write_text(pooler_config(pooler_host) + "\n")
         (config / "userlist.txt").write_text(
             "".join(f'"{role}" "{role}"\n' for role in ("app_user", "app_admin"))
         )
         (config / "garage.toml").write_text(store_config + "\n")
         for address in (
-            POOLER,
+            *poolers,
             STORE.removeprefix("http://"),
             f"127.0.0.1:{urlsplit(PROXIED_AT).port}",
         ):
             _free(address)
         try:
-            pooler, store, proxy = names
-            _docker(
-                "-d",
-                "--name",
-                pooler,
-                "-v",
-                f"{config}/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro",
-                "-v",
-                f"{config}/userlist.txt:/etc/pgbouncer/userlist.txt:ro",
-                POOLER_IMAGE,
-            )
+            *pooler_names, store, proxy = names
+            for i, pooler in enumerate(pooler_names):
+                _docker(
+                    "-d",
+                    "--name",
+                    pooler,
+                    "-v",
+                    f"{config}/pgbouncer{i}.ini:/etc/pgbouncer/pgbouncer.ini:ro",
+                    "-v",
+                    f"{config}/userlist.txt:/etc/pgbouncer/userlist.txt:ro",
+                    POOLER_IMAGE,
+                )
             _docker(
                 "-d",
                 "--name",
@@ -787,7 +800,8 @@ def _explicit_logins_services(
                 "--internal-certs",
                 "--disable-redirects",
             )
-            _listening(POOLER)
+            for address in poolers:
+                _listening(address)
             _listening(STORE.removeprefix("http://"))
             deadline = time.monotonic() + 60
             while True:
@@ -896,7 +910,7 @@ def _ready(setup: Setup, seconds: int = 60) -> str | None:
 
 #: Run inside ``--image`` once it serves, with its own code and settings: a
 #: connection from every pool of every cohort, each to its own cohort's
-#: database, and an object written, read back and removed through the storage
+#: pooler or the replica, and an object written, read back and removed through the storage
 #: uploads use. Prints what failed, one line each.
 _IN_THE_IMAGE = """
 import asyncio
@@ -919,13 +933,14 @@ async def pools():
             try:
                 async with maker(guild_id)() as session:
                     await session.execute(text("SELECT 1"))
-                    database = session.bind.url.database
+                    host = session.bind.url.host
             except Exception as error:
                 print(f"cohort {cohort}'s {kind} pool: {error!r}")
                 continue
-            template = settings.DB_COHORT_DATABASE
-            if template and database != template.format(cohort=cohort):
-                print(f"cohort {cohort}'s {kind} pool connected to {database}")
+            template = settings.DB_COHORT_HOST
+            replica = settings.DATABASE_URL_QUERY and kind in ("read", "query")
+            if template and not replica and host != template.format(cohort=cohort):
+                print(f"cohort {cohort}'s {kind} pool connected to {host}")
 
 
 def objects():

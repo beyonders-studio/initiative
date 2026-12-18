@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Only things that can be finished block.** **is blocked by** isn't offered for files, wiki pages, contacts and people, which are never done. Links you already have stay.
 - **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.
 - **Plug-in API 12.0.** Plug-ins install and update only from releases built with initiative-plugin-sdk 12, which has the four dependency link types. Installed plug-ins keep working; GitHub 10.0.0, Counters 2.0.0 and Shopify 2.0.0 are built for it.
+- **A pooler for each group of communities.** `DB_COHORT_HOST` replaces `DB_COHORT_DATABASE`: it names the host each group's connections reach, such as a pooler of its own, where the old setting named a database. A server that set `DB_COHORT_DATABASE` sets `DB_COHORT_HOST` instead.
 
 ### Fixed
 
