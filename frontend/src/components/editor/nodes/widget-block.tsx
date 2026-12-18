@@ -41,6 +41,7 @@ import { catalogEntry, type PlacedWidget } from "@/lib/widgets/definition";
 import {
   PICTURE_SETTLE_MS,
   PICTURE_WAIT_MS,
+  scrolledPast,
   usePictureRequest,
   WIDGET_ID_ATTR,
 } from "@/lib/widgets/pictures";
@@ -186,8 +187,8 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
  * The widget drawn for its picture, off the page: `width` wide, so its words
  * print the size of the page's, in the reader's colors as light mode draws
  * them, in the document's theme. Handed to `onDrawn` once it holds still (its
- * data in, its sandbox run, its charts grown in), or when the longest wait is
- * up.
+ * data in, its sandbox run, its charts grown in) with nothing left to scroll,
+ * or when the longest wait is up.
  */
 function WidgetPicture({
   width,
@@ -205,6 +206,8 @@ function WidgetPicture({
   const { user } = useAuth();
   const fileTheme = useFileTheme();
   const ref = useRef<HTMLDivElement>(null);
+  // Grown by what still scrolls in it, so its picture shows all it holds.
+  const [grown, setGrown] = useState<{ width: number; height: number }>();
   const palette: Record<string, string> = effectiveThemeColors(
     user?.color_theme ?? DEFAULT_THEME,
     "light"
@@ -226,9 +229,22 @@ function WidgetPicture({
       clearTimeout(still);
       clearTimeout(longest);
     };
-    const drawn = () => {
+    const done = () => {
       stop();
       onDrawn(element);
+    };
+    const drawn = () => {
+      const { across, down } = scrolledPast(element);
+      // A pixel over is rounding, not more to show.
+      if (across <= 1 && down <= 1) {
+        done();
+      } else {
+        // The observer sees it grow, and it is waited on again.
+        setGrown({
+          width: element.offsetWidth + Math.max(0, across),
+          height: element.offsetHeight + Math.max(0, down),
+        });
+      }
     };
     const wait = () => {
       clearTimeout(still);
@@ -243,7 +259,7 @@ function WidgetPicture({
       attributes: true,
       characterData: true,
     });
-    const longest = setTimeout(drawn, PICTURE_WAIT_MS);
+    const longest = setTimeout(done, PICTURE_WAIT_MS);
     wait();
     return stop;
   }, [onDrawn]);
@@ -258,8 +274,9 @@ function WidgetPicture({
         ...style,
         ...palette,
         ...(fileTheme ? themeVariables(fileTheme) : {}),
-        left: -2 * width,
+        left: -2 * (grown?.width ?? width),
         width,
+        ...grown,
       }}
     >
       {children}

@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Android app reaches a server at home.** On Android 17, your phone asks before Initiative can use your own network. Install the app's new version, then choose **Allow**.
 - **Plug-ins stay on while they update.** A plug-in such as Hoard no longer turns off for up to 15 minutes after its service is updated.
 - **Subscript and superscript in exported files.** PDF, Word and Markdown files keep them, and a heading in a Word file keeps its formatting.
+- **Exported widgets show all they hold.** In a PDF, Word or Markdown file, a widget shows the rows and columns you'd scroll to on the page too, going on over the next pages when it's taller than one, on its own background.
 - **Markdown source keeps your formatting.** Switch a page to **Markdown source** and back, and everything you didn't change there keeps its colors, cell borders, picture sizes and widgets (#3923).
 - **Tables without borders.** **No border** removes a document table's lines on the page and in PDF and Word files, and a table you paste, or import from Word, OpenDocument or Confluence, comes in without the lines it didn't have. Where a table still shows them, choose **No border** again (#3923).
 - **Tables fill the page in a PDF.** A document's table is as wide in its PDF as in the editor, unless you've set its columns' widths by dragging their edges (#3923).
