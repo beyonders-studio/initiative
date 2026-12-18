@@ -27,7 +27,6 @@ behalf answers to them too:
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import and_, or_
 from sqlmodel import select
 
 from app.api.actor_route import ActorRoute
@@ -48,34 +47,27 @@ from app.core.relationships import (
     WAITS_FOR_START,
     Provenance,
     RelationshipType,
-    node_id,
 )
 from app.core.search import SearchEntityType
 from app.core.tool_set import ToolSet
 from app.core.tools import KINDS
 from app.db import reference_targets
 from app.db.guild_standing import InstallContext
-from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.db.tool_rows import locate
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
-from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
-from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
 from app.schemas.kinds import require_kind
 from app.schemas.query import ItemList
 from app.schemas.tenant.relationship import (
     EndpointRef,
-    LinkedTaskRead,
     NeighbourhoodEdge,
     NeighbourhoodNode,
     NeighbourhoodRead,
     RelatedEnd,
     RelationshipCreate,
     RelationshipRead,
-    TaskEdgeRead,
-    TaskEdgesRead,
 )
 from app.services.tenant import relationships as relationships_service
 from app.services.tenant.relationships import Endpoint
@@ -276,110 +268,6 @@ async def list_relationships(
             for rendered in (_render(row, anchor=anchor, titles=titles) for row in rows)
             if rendered is not None
         ]
-    )
-
-
-@router.get("/tasks", response_model=TaskEdgesRead)
-async def list_task_edges(
-    session: RLSSessionDep,
-    guild_context: GuildContextDep,
-    project_id: int = Query(description="The project whose tasks' edges to list"),
-) -> TaskEdgesRead:
-    """Every live edge from or to a task of a project, to another task the
-    reader can open, those between two tasks of other projects that are part of
-    this one, and the tasks it reaches that are another project's: what a Gantt
-    draws its arrows, nesting and outside rows from."""
-    edge = EntityRelationship
-    live = (
-        edge.source_type == SearchEntityType.task.value,
-        edge.removed_at.is_(None),  # type: ignore[union-attr]
-    )
-    task_ids = set(
-        (await session.exec(select(Task.id).where(Task.project_id == project_id))).all()
-    )
-    part_ids = (
-        await session.exec(
-            select(edge.source_id).where(
-                *live,
-                edge.relationship_type == RelationshipType.part_of.value,
-                edge.target_node == node_id(SearchEntityType.project, project_id),
-            )
-        )
-    ).all()
-    nodes, part_nodes = (
-        [node_id(SearchEntityType.task, task_id) for task_id in ids]
-        for ids in (task_ids, part_ids)
-    )
-
-    # Either end in one pass: the policy asks after both ends of every edge
-    # read, so one read from each end costs twice. Oldest first: a task part of
-    # several is nested under the first, as ``task_hierarchy`` reads its parent.
-    rows = (
-        await session.exec(
-            select(edge.id, edge.source_id, edge.target_id, edge.relationship_type)
-            .where(
-                *live,
-                edge.target_type == SearchEntityType.task.value,
-                or_(
-                    ids_in(edge.source_node, nodes),
-                    ids_in(edge.target_node, nodes),
-                    and_(
-                        ids_in(edge.source_node, part_nodes),
-                        ids_in(edge.target_node, part_nodes),
-                    ),
-                ),
-            )
-            .order_by(edge.id)
-        )
-    ).all()
-    outside = {
-        end
-        for _, *ends, _ in rows
-        if not task_ids.isdisjoint(ends)
-        for end in ends
-        if end not in task_ids
-    }
-    others = (
-        (
-            await session.exec(
-                select(
-                    Task.id,
-                    Task.title,
-                    Task.start_date,
-                    Task.due_date,
-                    Task.project_id,
-                    Project.name,
-                    Project.initiative_id,
-                    TaskStatus.category,
-                )
-                .join(Project, Project.id == Task.project_id)
-                .join(TaskStatus, TaskStatus.id == Task.task_status_id)
-                .where(ids_in(Task.id, outside))
-            )
-        ).all()
-        if outside
-        else []
-    )
-    return TaskEdgesRead(
-        edges=[
-            TaskEdgeRead(
-                id=id, source_id=source, target_id=target, relationship_type=kind
-            )
-            for id, source, target, kind in rows
-        ],
-        others=[
-            LinkedTaskRead(
-                id=task,
-                title=title,
-                start_date=start,
-                due_date=due,
-                project_id=project,
-                project_name=name,
-                initiative_id=initiative,
-                done=category == TaskStatusCategory.done,
-            )
-            for task, title, start, due, project, name, initiative, category in others
-        ],
     )
 
 

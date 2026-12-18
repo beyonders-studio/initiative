@@ -29,6 +29,7 @@ from app.schemas.tenant.property import (
     PropertiesOnUpdate,
     PropertySummary,
 )
+from app.schemas.tenant.relationship import TaskEdgeRead
 from app.schemas.tenant.tag import TagSummary
 from app.schemas.tenant.task_status import TaskStatusRead
 from app.schemas.tenant.task_type import TaskTypeRead
@@ -387,6 +388,10 @@ class TaskListRead(TaskBase, CreatedByRead):
     with none."""
     tags: list[TagSummary] = []
     properties: list[PropertySummary] = []
+    relations: list[TaskEdgeRead] = []
+    """Its dependencies and part-of links to other tasks, either way, oldest
+    first, where the reader can open the other task too. A link between two
+    listed tasks is on both rows."""
 
 
 class ColumnFillRead(SanitizedBaseModel):

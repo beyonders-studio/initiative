@@ -26,5 +26,7 @@ export const taskReadToListRow = (
     initiative_id: project?.initiative_id ?? null,
     initiative_name: project?.initiative?.name ?? null,
     initiative_color: project?.initiative?.color ?? null,
+    // A task's links are read with the list, so the row keeps the ones it had.
+    relations: previous?.relations ?? [],
   };
 };

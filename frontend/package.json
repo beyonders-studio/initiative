@@ -29,7 +29,8 @@
     "generate:api": "./scripts/generate-api.sh",
     "build:crypto": "./scripts/build-crypto.sh",
     "prepare": "cd .. && husky ./frontend/.husky",
-    "build:editor-server": "node scripts/build-editor-server.mjs"
+    "build:editor-server": "node scripts/build-editor-server.mjs",
+    "build:prerender": "node scripts/build-prerender.mjs"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^9.0.0",

@@ -690,7 +690,9 @@ def _table_block(table: str, path: InitiativePath, tools: ToolSet) -> str:
             if path.folded is not None
             else path.predicate(table, write)
         )
-        if path.dac is not None:
+        if command == "SELECT" and path.whole_read is not None:
+            pred = path.whole_read(table)
+        elif path.dac is not None:
             # What the command asks of sharing is per table: changing content
             # takes write on the resource, where responding to it (a comment,
             # a reaction) and keeping a reader's own record of it do not.

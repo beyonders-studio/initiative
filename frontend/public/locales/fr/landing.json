@@ -29,6 +29,7 @@
     "forms": "Accueil des clients, demandes et inscriptions, chaque réponse gardée."
   },
   "tour": {
+    "scroll": "Défiler",
     "notes": {
       "consults": "Confirmer les consultations de vendredi",
       "restock": "Recommander filler et crème anesthésiante",

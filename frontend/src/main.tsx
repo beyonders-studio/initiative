@@ -125,6 +125,15 @@ async function bootstrap() {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
 
+  // A page rendered ahead (the backend's app/core/front_door.py) names itself
+  // in the head. Each page sets its own once it is drawn, and puts back what
+  // it found when it is left: the shell's, which the page carries.
+  const shell = document.querySelector<HTMLElement>("[data-prerendered]")?.dataset;
+  if (shell?.title) document.title = shell.title;
+  if (shell?.description) {
+    document.querySelector('meta[name="description"]')?.setAttribute("content", shell.description);
+  }
+
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <Suspense fallback={null}>

@@ -84,7 +84,7 @@ export const reveal = (visible: boolean, hidden = "translate-y-8 opacity-0") =>
 // Typing
 // ---------------------------------------------------------------------------
 
-const prefersReducedMotion = () =>
+export const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -308,6 +308,14 @@ export const LANDING_KEYFRAMES = `
     0% { transform: rotateY(0deg); opacity: 1; filter: brightness(1); text-shadow: none; }
     50% { transform: rotateY(-12deg) translateZ(4px); opacity: 1; filter: brightness(1.05); text-shadow: -3px 0 8px rgb(251 191 36 / .3); }
     100% { transform: rotateY(92deg); opacity: 0; filter: brightness(.55); text-shadow: none; }
+  }
+  /* The walkthrough's scroll hint: a drop falls out of the coin, flattening
+     and fading into the accent as it goes. */
+  @keyframes coinDrop {
+    0% { background-color: #fff; opacity: 1; transform: translateY(0) scaleY(1); z-index: 1; }
+    48% { opacity: 1; }
+    80% { background-color: #fde68a; opacity: 0; }
+    100% { opacity: 0; transform: translateY(200%) scaleY(0); z-index: 7; }
   }
   /* The header's in-page links glide rather than jump. Scoped to the landing
      page by living in its own style block, and dropped for anybody who has

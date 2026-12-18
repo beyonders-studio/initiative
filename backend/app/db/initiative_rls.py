@@ -63,6 +63,7 @@ from app.db.authorization import (
     sql_values,
     tool_switched_on,
 )
+from app.db.blocking import UNSTARTED_WHEN
 from app.db.presence import present, present_to_member
 from app.models.platform.guild import AdminSurface, community_surface
 from app.models.tenant.batched_notice import BatchedNoticeKind
@@ -264,6 +265,23 @@ def _tool_gate(
     return "(" + " AND ".join(legs) + ")"
 
 
+def _resource_open(tool: ToolRecord) -> Callable[[str], str]:
+    """The read rule of ``tool``'s own table whole: its membership and
+    :func:`_tool_gate`'s legs at SELECT, as one call (``resource_open``)."""
+
+    def read(t: str) -> str:
+        call = (
+            f"resource_open('{tool.kind}', '{scope_name(tool.scope)}',"
+            f" '{tool.view_permission}', {str(tool.spec.on_by_default).lower()},"
+            f" {t}.id, {t}.initiative_id, {gucs.USER_ID}, {STANDING})"
+        )
+        if tool.installed:
+            return f"({tool_present(f"'{tool.kind}'", False)} AND {call})"
+        return call
+
+    return read
+
+
 def _dac_self(tool: ToolRecord | None, *, aliased: bool = False) -> DacPath:
     """The row IS the shared resource, of ``tool``; a table that is no tool's
     renders nothing. ``aliased`` is a caller reaching the table under an alias
@@ -365,6 +383,10 @@ class InitiativePath:
     #: and renders no separate ``dac`` leg; ``predicate`` is the read form of
     #: the same call.
     folded: FoldedBuilder | None = None
+    #: The read rule whole, for a tool's own table: membership and sharing as
+    #: one call (:func:`_resource_open`), which the renderer uses alone for
+    #: SELECT. ``predicate`` and ``dac`` are the same legs one by one.
+    whole_read: Callable[[str], str] | None = None
     #: What a row responding to this one (a comment, an edge end) asks of its
     #: initiative, where that is less than writing the row itself; ``None``
     #: when the two are the same. Read by :func:`_entity_arm`.
@@ -443,6 +465,7 @@ def direct(tool: ToolRecord | None = None) -> InitiativePath:
         # thing, which is why the tool tables all take this path.
         parents=_no_parents,
         dac=_dac_self(tool),
+        whole_read=None if tool is None else _resource_open(tool),
     )
 
 
@@ -481,6 +504,7 @@ def direct_or_guild(tool: ToolRecord) -> InitiativePath:
         initiative_expr=lambda r: f"{r}.initiative_id",
         parents=_no_parents,
         dac=_dac_self(tool),
+        whole_read=_resource_open(tool),
         # Commenting on a guild-level row is a member's, as adding an event to
         # it is: the writer rule above is for the row itself.
         responding=lambda t, w: _access(f"{t}.initiative_id", w),
@@ -1552,6 +1576,25 @@ def relationships_path(tools: ToolSet) -> InitiativePath:
         for tool in tools.installed
         for kind in (tool.kind, *(child.value for child in tool.children))
     )
+    # The kinds that start and finish, which the views read the most links
+    # between. Read, such an end is looked up in its own table, which is what
+    # the function asks of it with both flags off; inline, the statement reads
+    # the standing once and each project once, where the call read them again
+    # for every end.
+    timed = [
+        (kind, table)
+        for kind, table in sorted(entity_tables(tools).items())
+        if table in UNSTARTED_WHEN
+    ]
+
+    def read(t: str, end: str) -> str:
+        arms = " ".join(
+            f"WHEN '{kind}' THEN EXISTS (SELECT 1 FROM {table} e"
+            f" WHERE e.id = {t}.{end}_id)"
+            for kind, table in timed
+        )
+        call = _entity_call(f"{t}.{end}_type", f"{t}.{end}_id", False, False)
+        return f"(CASE {t}.{end}_type {arms} ELSE {call} END)"
 
     def build(t: str, w: bool) -> str:
         # A write asks write of the end the edge describes, where somebody is
@@ -1600,7 +1643,7 @@ def relationships_path(tools: ToolSet) -> InitiativePath:
             f"({t}.relationship_type = '{RelationshipType.part_of.value}'"
             f" AND {present(f'{t}.source_type', f'{t}.source_id')})"
         )
-        return f"({target} AND ({source} OR {filed}))"
+        return f"({read(t, 'target')} AND ({read(t, 'source')} OR {filed}))"
 
     def locate(r: str) -> str:
         """The initiative this edge belongs to, either end answering.

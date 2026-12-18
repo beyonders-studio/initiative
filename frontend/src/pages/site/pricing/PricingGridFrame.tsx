@@ -106,6 +106,10 @@ export const PricingGridFrame = ({
     return () => window.clearTimeout(timer);
   }, [arrived, timeoutMs]);
 
+  // Rendered ahead, for a reader that runs no scripts: a frame would show it
+  // nothing, and the page links to the plans under it.
+  if (typeof window === "undefined") return null;
+
   // A portal on the app's or the server's origin is linked, not framed.
   if ((gaveUp && !arrived) || isOwnOrigin(portalUrl)) {
     return (
