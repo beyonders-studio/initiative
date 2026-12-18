@@ -64,7 +64,10 @@ def test_a_page_carries_its_words_title_and_address(
     answers = front_door.answers(index)
 
     document = answers["download"][0].decode()
-    assert '<div id="root"><div data-prerendered><p>Get it</p></div></div>' in document
+    assert (
+        '<div id="root"><div data-prerendered data-title="Initiative" '
+        'data-description="Generic."><p>Get it</p></div></div>'
+    ) in document
     assert "<title>Download</title>" in document
     assert (
         '<meta name="description" content="About Download &amp; more." />' in document

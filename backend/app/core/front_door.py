@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from functools import cache
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
 from app.core.config import settings
@@ -29,6 +29,12 @@ PRERENDERED_PAGES = Path("prerender") / "pages.json"
 PORTAL_PLACEHOLDER = "https://billing.invalid"
 _ROOT = '<div id="root"></div>'
 _HTML = "text/html; charset=utf-8"
+_TITLE = ("<title>", "</title>")
+_DESCRIPTION = ('<meta name="description" content="', '"')
+
+
+def _between(document: str, opening: str, closing: str) -> str:
+    return unescape(document.partition(opening)[2].partition(closing)[0])
 
 
 def _replace_between(document: str, opening: str, closing: str, value: str) -> str:
@@ -47,12 +53,19 @@ def _document(index: str, address: str, page: dict[str, str]) -> bytes:
         markup = markup.replace(
             PORTAL_PLACEHOLDER, escape(settings.BILLING_URL.rstrip("/"))
         )
+    # The shell's own title and description ride along, for the app to put
+    # back when it starts (``frontend/src/main.tsx``): its screens begin from
+    # them, not from the page it came in on.
+    shell = (
+        f'data-title="{escape(_between(index, *_TITLE))}" '
+        f'data-description="{escape(_between(index, *_DESCRIPTION))}"'
+    )
     document = index.replace(
-        _ROOT, f'<div id="root"><div data-prerendered>{markup}</div></div>', 1
+        _ROOT, f'<div id="root"><div data-prerendered {shell}>{markup}</div></div>', 1
     )
     for opening, closing, value in (
-        ("<title>", "</title>", page["title"]),
-        ('<meta name="description" content="', '"', page["description"]),
+        (*_TITLE, page["title"]),
+        (*_DESCRIPTION, page["description"]),
         ('<meta property="og:title" content="', '"', page["title"]),
         ('<meta property="og:description" content="', '"', page["description"]),
     ):
