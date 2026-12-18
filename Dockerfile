@@ -27,6 +27,9 @@ ENV VITE_OTA_DEV_PUBLIC_KEY=$VITE_OTA_DEV_PUBLIC_KEY
 RUN pnpm run build
 # The document editor for the server (backend/app/services/editor_engine.py).
 RUN pnpm build:editor-server
+# The front door's pages rendered ahead, for readers that run no JavaScript
+# (backend/app/core/front_door.py).
+RUN pnpm build:prerender
 # Capacitor-flavored OTA bundle (base "", __IS_CAPACITOR__=true) shipped at /app/ota so the
 # native app can download the web bundle matching this backend version. build:capacitor
 # overwrites dist/, so stash the browser build first, then zip the capacitor build with
@@ -142,6 +145,7 @@ RUN echo "$IMAGE_CHANNEL" > ./IMAGE_CHANNEL
 COPY CHANGELOG.md ./CHANGELOG.md
 COPY --from=frontend-build /frontend/dist ./static
 COPY --from=frontend-build /frontend/dist-editor/editor.js ./editor/editor.js
+COPY --from=frontend-build /frontend/dist-prerender/pages.json ./prerender/pages.json
 COPY --from=frontend-build /ota/ ./ota/
 COPY backend/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh && mkdir -p /app/uploads

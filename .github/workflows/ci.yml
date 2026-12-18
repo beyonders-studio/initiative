@@ -608,6 +608,12 @@ jobs:
       - name: TypeScript Check
         run: scripts/ci/check tsc
 
+      - name: Render the front door ahead
+        # The image renders it too (Dockerfile): a page that no longer renders
+        # outside a browser fails here first.
+        working-directory: frontend
+        run: pnpm build:prerender
+
       - name: Run tests
         run: |
           cd frontend
