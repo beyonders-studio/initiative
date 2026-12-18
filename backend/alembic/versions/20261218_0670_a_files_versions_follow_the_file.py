@@ -22,7 +22,13 @@ down_revision = "20261217_0669"
 branch_labels = None
 depends_on = None
 
-_KEPT_FOR_FILES = """
+#: Each version's stored file and thumbnail, kept for its file. The policies
+#: of both tables bind this revision's own role, and none admits it: the read
+#: of one is held to them as much as the write of the other.
+KEEP_FOR_FILES = (
+    "ALTER TABLE uploads NO FORCE ROW LEVEL SECURITY",
+    "ALTER TABLE file_versions NO FORCE ROW LEVEL SECURITY",
+    """
 UPDATE uploads SET file_id = kept.file_id
 FROM (
   SELECT DISTINCT ON (stored_name) split_part(url, '/', -1) AS stored_name, file_id
@@ -32,19 +38,19 @@ FROM (
   ORDER BY stored_name, file_id
 ) AS kept
 WHERE uploads.filename = kept.stored_name
-"""
+""",
+    "ALTER TABLE file_versions FORCE ROW LEVEL SECURITY",
+    "ALTER TABLE uploads FORCE ROW LEVEL SECURITY",
+)
 
 
 def upgrade() -> None:
-    # The policies bind this revision's own role, and none admits it.
     apply_to_all_guild_schemas(
         op.get_bind(),
         "ALTER TABLE uploads ADD COLUMN file_id integer"
         " REFERENCES files(id) ON DELETE SET NULL",
         "CREATE INDEX ix_uploads_file_id ON uploads (file_id)",
-        "ALTER TABLE uploads NO FORCE ROW LEVEL SECURITY",
-        _KEPT_FOR_FILES,
-        "ALTER TABLE uploads FORCE ROW LEVEL SECURITY",
+        *KEEP_FOR_FILES,
     )
 
 
