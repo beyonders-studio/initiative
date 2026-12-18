@@ -2181,17 +2181,18 @@ class TestCheckedTypedConnection:
         )
 
     async def test_a_checked_shop_is_stored_and_signs_its_own_webhooks(
-        self, client: AsyncClient, acting_user, session, vendor, shop
+        self, client: AsyncClient, acting_user, session, vendor, shop, monkeypatch
     ):
         """A shop the plug-in refuses stores nothing, and the plug-in's word on
         what to fix reaches the admin who saved. Otherwise the plug-in is sent
         what was typed and answers the shop's id, its webhooks' secret and its
         account; all of it is stored and the shop's id routes. A delivery is
         checked under that secret alone: one signed with anything else, or
-        naming a shop nobody connected, is refused. Each community that checks
-        the shop keeps it, and both hold its route. Saving again checks the
-        merged values and revokes the shop they replace; clearing revokes the
-        rest. Each revocation is sent the values the shop held, its secrets
+        naming a shop nobody connected, is refused no sooner than the refusal
+        floor, and one that verifies is taken at once. Each community that
+        checks the shop keeps it, and both hold its route. Saving again checks
+        the merged values and revokes the shop they replace; clearing revokes
+        the rest. Each revocation is sent the values the shop held, its secrets
         included."""
         from app.services import sweep_timers
 
@@ -2232,18 +2233,24 @@ class TestCheckedTypedConnection:
         assert (await _reload(session, seat.guild.id, plugin.id)).config_state == "ok"
         assert (await _indexed(session, seat.guild.id, plugin.id)).hook_route == "s-42"
 
+        monkeypatch.setattr(plugin_hooks, "REFUSAL_FLOOR_SECONDS", 0.2)
         for secret, store in [
             (VENDOR_VALUES["webhook_secret"], "s-42"),
             ("hook-secret-1", "s-99"),
         ]:
             body, headers = _shop_delivery(secret, store=store)
+            sent = time.monotonic()
             refused = await client.post(HOOK_ROUTE, content=body, headers=headers)
             assert refused.status_code == 401
+            assert time.monotonic() - sent >= 0.2, store
         assert await _deliveries(session, seat.guild.id) == []
 
+        monkeypatch.setattr(plugin_hooks, "REFUSAL_FLOOR_SECONDS", 5.0)
         body, headers = _shop_delivery("hook-secret-1")
+        sent = time.monotonic()
         taken = await client.post(HOOK_ROUTE, content=body, headers=headers)
         assert taken.status_code == 202, taken.text
+        assert time.monotonic() - sent < 5.0
         await _delivered(session, seat.guild.id)
         assert [name for name, _, _ in vendor.hooks[hooks:]] == [
             "after_connect",
