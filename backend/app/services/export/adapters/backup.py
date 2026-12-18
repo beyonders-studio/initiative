@@ -720,36 +720,31 @@ class _ScopeBuilder:
         if ids:
             fmt = self._tool_format(section)
             whole = section.one_report and fmt != "json"
-            batched = adapter.prepares or section.preload is not None or whole
+            # Each entity is prepared in the format it is written in, as an
+            # export of it alone is: with its batch where its tool gains by
+            # that, and on its own otherwise.
+            together = adapter.prepares or whole
+            batched = together or section.preload is not None
             for batch in [ids] if batched else [[entity_id] for entity_id in ids]:
                 entities = []
                 for entity_id in batch:
                     await self._refresh_access()
                     entities.append(await self._fetch(section, entity_id))
                 ctx = BuildContext(
-                    format="json",
+                    format=fmt,
                     user=self.user,
                     guild_id=self.guild_id,
                     now=self.now,
                     brand=await brand_service.theme(self.session),
                     filters=_filters(self.params, section),
                 )
-                ctx = replace(
-                    ctx, prepared=await adapter.prepare(self.session, entities, ctx)
-                )
-                self.reach |= await adapter.prepared_reach(
-                    self.session, replace(ctx, format=fmt)
-                )
+                if together:
+                    ctx = await self._prepared(adapter, entities, ctx)
                 if section.preload is not None:
                     await section.preload(self, entities)
                 if whole:
                     # The initiative's entities as one file, as a selection of
                     # them exports.
-                    ctx = replace(ctx, format=fmt)
-                    ctx = replace(
-                        ctx,
-                        prepared=await adapter.prepare(self.session, entities, ctx),
-                    )
                     for item in adapter.batch(entities, ctx):
                         self._append_report(
                             item,
@@ -759,11 +754,27 @@ class _ScopeBuilder:
                         )
                     continue
                 for entity_id, entity in zip(batch, entities):
+                    written = ctx
+                    if not together:
+                        if section.format_for is not None:
+                            written = replace(
+                                ctx, format=section.format_for(self, entity)
+                            )
+                        written = await self._prepared(adapter, [entity], written)
                     await self._add_entity(
-                        section, initiative, folder, entity_id, entity, ctx
+                        section, initiative, folder, entity_id, entity, written
                     )
         if section.finish is not None:
             await section.finish(self, initiative, ids)
+
+    async def _prepared(
+        self, adapter: ToolExportAdapter, entities: list[Any], ctx: BuildContext
+    ) -> BuildContext:
+        """``ctx`` holding what ``adapter`` prepares for ``entities`` in its
+        format; the initiatives that reaches join the export's."""
+        ctx = replace(ctx, prepared=await adapter.prepare(self.session, entities, ctx))
+        self.reach |= await adapter.prepared_reach(self.session, ctx)
+        return ctx
 
     async def _fetch(self, section: BackupSection, entity_id: int) -> Any:
         if section.fetch is not None:
@@ -787,7 +798,8 @@ class _ScopeBuilder:
         entity: Any,
         ctx: BuildContext,
     ) -> None:
-        """One entity: its envelope (and manifest entry), or its report file."""
+        """One entity: its envelope (and manifest entry), or its report file,
+        in the format ``ctx`` is prepared in."""
         adapter = section.adapter
         title = adapter.title(entity)
         path_stem = f"{folder}/{section.folder}/{_slug(entity_id, title)}"
@@ -795,12 +807,8 @@ class _ScopeBuilder:
             self, entity, initiative, path_stem
         ):
             return
-        fmt = (
-            section.format_for(self, entity)
-            if section.format_for is not None
-            else self._tool_format(section)
-        )
-        item = adapter.item(entity, replace(ctx, format=fmt))
+        fmt = ctx.format
+        item = adapter.item(entity, ctx)
         if fmt != "json":
             self._append_report(item, f"{path_stem}.{fmt}", fmt, adapter.template_id)
             return
