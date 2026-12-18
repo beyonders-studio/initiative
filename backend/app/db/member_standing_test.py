@@ -648,3 +648,49 @@ async def test_a_member_token_changes_a_community_row_as_the_member_would(
     s, _context = await _route(role_session, installed, member.user.id, [scope])
     assert (await s.exec(rename)).first() is not None
     await s.rollback()
+
+
+async def test_a_member_token_reaches_no_grant_naming_its_install(
+    session, acting_user, role_session
+):
+    """A grant naming the install reaches the install acting as itself, and
+    not a member token: a member who only reads a community contact the
+    install owns cannot rename it through the token."""
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=["contacts:write"]
+    )
+    member = await _member(acting_user, installed)
+    await _consent(session, installed, member.user.id)
+
+    await route_session_to_guild(session, installed.guild.id)
+    contact = Contact(initiative_id=None, name="Bloom & Co")
+    session.add(contact)
+    await session.flush()
+    rename = text(
+        "UPDATE contacts SET name = 'Renamed' WHERE id = :id RETURNING id"
+    ).bindparams(id=contact.id)
+    await create_resource_grant(
+        session,
+        contact,
+        level=ResourceAccessLevel.owner,
+        plugin_install_id=installed.plugin.id,
+        commit=False,
+    )
+    await create_resource_grant(session, contact, all_initiative_members=True)
+
+    s, _context = await _route(
+        role_session, installed, member.user.id, ["contacts:write"]
+    )
+    assert (await s.exec(rename)).first() is None
+    await s.rollback()
+
+    s = await role_session("app_user")
+    await route_as_install(
+        s,
+        guild_id=installed.guild.id,
+        install_id=installed.plugin.id,
+        client_id=CLIENT,
+        scopes=["contacts:write"],
+    )
+    assert (await s.exec(rename)).first() is not None
+    await s.rollback()

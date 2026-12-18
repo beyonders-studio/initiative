@@ -1229,7 +1229,9 @@ p_tool IS NULL
 #: naming them, one on an initiative role they hold, one shared with every
 #: member of an initiative they are in (or of the community, on a row that
 #: belongs to no initiative, unless they are a guest), or one naming the
-#: installed plug-in the request is for. Written over the row alias ``g``.
+#: installed plug-in the request is for, when it acts as itself: a member
+#: token (``p_user_id`` set) reaches the member's own grants alone. Written
+#: over the row alias ``g``.
 GRANT_REACHES_READER = f"""\
 g.resource_type = p_tool
               AND g.resource_id = p_resource_id
@@ -1241,7 +1243,8 @@ g.resource_type = p_tool
                     AND {_B.this_guild}
                     AND ((g.initiative_id IS NULL AND NOT {_B.guest})
                          OR g.initiative_id = ANY ({_B.field("member_initiatives")})))
-                OR (g.plugin_install_id IS NOT NULL
+                OR (p_user_id IS NULL
+                    AND g.plugin_install_id IS NOT NULL
                     AND g.plugin_install_id = {_B.install_id})
               )"""
 
