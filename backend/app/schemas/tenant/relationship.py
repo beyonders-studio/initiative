@@ -128,31 +128,6 @@ class TaskEdgeRead(SanitizedBaseModel):
     relationship_type: RelationshipType
 
 
-class LinkedTaskRead(SanitizedBaseModel):
-    """A task of another project at the far end of one of those edges, as a
-    Gantt draws it beside the project's own."""
-
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
-
-    id: int
-    title: str
-    start_date: datetime | None = None
-    due_date: datetime | None = None
-    project_id: int
-    project_name: str
-    initiative_id: int
-    done: bool
-
-
-class TaskEdgesRead(SanitizedBaseModel):
-    """A project's task edges, and the other projects' tasks they reach."""
-
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
-
-    edges: list[TaskEdgeRead]
-    others: list[LinkedTaskRead]
-
-
 class NeighbourhoodNode(SanitizedBaseModel):
     """One thing in a neighbourhood, and how many hops out it was found."""
 

@@ -80,6 +80,7 @@ __all__ = [
     "tag_links",
     "tag_summaries",
     "tagged_entity_ids",
+    "tags_of",
     "untagged_clause",
     "validate_guild_tag_ids",
 ]
@@ -265,24 +266,31 @@ async def tags_for(
             )
         )
     ).all()
-    if not rows:
-        return {entity_id: [] for entity_id in ids}
+    grouped = await tags_of(session, [(nodes[node], tag_id) for node, tag_id in rows])
+    return {entity_id: grouped.get(entity_id, []) for entity_id in ids}
 
+
+async def tags_of(
+    session: AsyncSession, pairs: Sequence[tuple[int, int]]
+) -> dict[int, list[Tag]]:
+    """The tags ``(entity id, tag id)`` pairs name, by entity, in one query.
+
+    A tag the reader cannot see — trashed, and so filtered by the session-wide
+    rule — is not an assignment, exactly as the junction era decided by joining
+    tags on every read.
+    """
+    if not pairs:
+        return {}
     found = (
         await session.exec(
-            select(Tag).where(ids_in(Tag.id, {tag_id for _, tag_id in rows}))
+            select(Tag).where(ids_in(Tag.id, {tag_id for _, tag_id in pairs}))
         )
     ).all()
     by_id = {tag.id: tag for tag in found}
-
-    grouped: dict[int, list[Tag]] = {entity_id: [] for entity_id in ids}
-    for node, tag_id in rows:
-        # A tag the reader cannot see — trashed, and so filtered by the
-        # session-wide rule — is not an assignment, exactly as the junction era
-        # decided by joining tags on every read.
-        tag = by_id.get(tag_id)
-        if tag is not None:
-            grouped[nodes[node]].append(tag)
+    grouped: dict[int, list[Tag]] = {}
+    for entity_id, tag_id in pairs:
+        if (tag := by_id.get(tag_id)) is not None:
+            grouped.setdefault(entity_id, []).append(tag)
     return grouped
 
 

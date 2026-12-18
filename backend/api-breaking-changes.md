@@ -345,7 +345,6 @@ wording in English.
 - GET /api/v1/c/{community_id}/reactions/suggested response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/reactions/{target_type}/{target_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - GET /api/v1/c/{community_id}/relationships/neighbourhood response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
-- GET /api/v1/c/{community_id}/relationships/tasks response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - DELETE /api/v1/c/{community_id}/relationships/{relationship_id} response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - POST /api/v1/c/{community_id}/reports/{report_id}/settle response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
 - PUT /api/v1/c/{community_id}/resource-grants/bulk response property `detail` list-of-types was widened by adding types `string and null` to media type `application/problem+json` of response `422`
@@ -930,7 +929,11 @@ leave out.
 - GET /api/v1/c/{community_id}/relationships/neighbourhood added the new `finishes_after_start` enum value to the `edges/items/relationship_type` response property for the response status `200`
 - GET /api/v1/c/{community_id}/relationships/neighbourhood added the new `starts_after_finish` enum value to the `edges/items/relationship_type` response property for the response status `200`
 - GET /api/v1/c/{community_id}/relationships/neighbourhood added the new `starts_after_start` enum value to the `edges/items/relationship_type` response property for the response status `200`
-- GET /api/v1/c/{community_id}/relationships/tasks added the new `finishes_after_finish` enum value to the `edges/items/relationship_type` response property for the response status `200`
-- GET /api/v1/c/{community_id}/relationships/tasks added the new `finishes_after_start` enum value to the `edges/items/relationship_type` response property for the response status `200`
-- GET /api/v1/c/{community_id}/relationships/tasks added the new `starts_after_finish` enum value to the `edges/items/relationship_type` response property for the response status `200`
-- GET /api/v1/c/{community_id}/relationships/tasks added the new `starts_after_start` enum value to the `edges/items/relationship_type` response property for the response status `200`
+
+### The Gantt reads its links from the task list
+
+`GET /relationships/tasks` is gone. Each row of the task list carries its
+`relations`, the dependency and part-of links the Gantt draws, and the Gantt
+asks the task list for the other projects' tasks they reach.
+
+- GET /api/v1/c/{community_id}/relationships/tasks api path removed without deprecation
