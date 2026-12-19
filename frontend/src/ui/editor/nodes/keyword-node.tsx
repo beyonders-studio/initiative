@@ -1,4 +1,4 @@
-import type { EditorConfig, SerializedTextNode } from "lexical";
+import type { SerializedTextNode } from "lexical";
 import { TextNode } from "lexical";
 
 export type SerializedKeywordNode = SerializedTextNode;
@@ -27,13 +27,6 @@ export class KeywordNode extends TextNode {
       type: "keyword",
       version: 1,
     };
-  }
-
-  createDOM(config: EditorConfig): HTMLElement {
-    const dom = super.createDOM(config);
-    dom.style.cursor = "default";
-    dom.className = "keyword text-purple-900 font-bold";
-    return dom;
   }
 
   canInsertTextBefore(): boolean {
