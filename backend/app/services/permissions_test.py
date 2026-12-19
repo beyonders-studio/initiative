@@ -49,6 +49,7 @@ from app.services.permissions import (
     listing_scope_clause,
     require_access,
 )
+from app.services.platform import guilds as guilds_service
 from app.services.tenant import named_people
 from app.services.tenant.archive import archive_entity
 from app.testing import (
@@ -822,3 +823,28 @@ async def test_leaving_the_community_takes_you_out_of_its_content(
             await session.exec(select(kept).where(kept.user_id == member_id))
         ).all() == []
     assert await _assigned(session, held) == [member_id]
+
+
+async def test_coming_back_before_the_sweep_brings_nothing_back(
+    client, session, role_session, acting_user
+):
+    """Somebody who leaves and joins again before the departures sweep
+    reaches them is cleared as they join: what they held is not theirs
+    again."""
+    w = await build_world(session, role_session, acting_user, Tool.project)
+    member_id, guild_id = w.co_member.user.id, w.guild.id
+    left = await client.delete(
+        f"/api/v1/communities/{guild_id}/leave", headers=w.co_member.headers
+    )
+    assert left.status_code == 204, left.text
+
+    await guilds_service.ensure_membership(
+        session, guild_id=guild_id, user_id=member_id
+    )
+    await session.commit()
+
+    assert (
+        await session.exec(
+            select(InitiativeMember).where(InitiativeMember.user_id == member_id)
+        )
+    ).all() == []

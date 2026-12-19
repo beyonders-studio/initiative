@@ -466,6 +466,14 @@ async def ensure_membership(
         session, guild_id=guild_id
     ) and await is_known_under_age(session, user_id=user_id):
         raise AgeConfirmationRequiredError(GuildMessages.AGE_BELOW_MINIMUM)
+    if via != "created":
+        # Somebody coming back may have left before the departures sweep
+        # reached them: what the community kept for them goes first, or it
+        # would be theirs again once they are a member. A community being
+        # created holds nothing yet, nor has its schema.
+        from app.services.tenant import departures
+
+        await departures.finish(guild_id=guild_id, user_id=user_id)
     next_position = await _next_membership_position(session, user_id=user_id)
     membership = GuildMembership(
         guild_id=guild_id,
