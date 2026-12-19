@@ -53,7 +53,8 @@ _REMOVED: tuple[tuple[Any, tuple[ColumnElement[bool], ...]], ...] = (
 
 def _gone(user_id: Any) -> ColumnElement[bool]:
     """``user_id`` has no membership in the routed community."""
-    return col(user_id).not_in(
+    # NULL (a grant to a role or to everyone) is NOT IN an empty roster.
+    return col(user_id).is_not(None) & col(user_id).not_in(
         select(GuildMembership.user_id).where(
             GuildMembership.guild_id == literal_column(str(gucs.GUILD_ID))
         )
