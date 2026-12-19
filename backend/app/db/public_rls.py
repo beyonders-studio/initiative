@@ -1421,8 +1421,9 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             # on (guest_until, role), to ask whether that row is live (0488), and
             # on joined_at, to read the surfaces the member holds (0607).
             plugin_install_base=None,
-            # Their own row (guest_reads_own_membership), for the standing.
-            guest_base=frozenset({SELECT}),
+            # Their own row (guest_reads_own_membership), for the standing, and
+            # leaving (0671).
+            guest_base=frozenset({SELECT, DELETE}),
         ),
     ),
     # Every mail name a community has had, never deleted, so none is given to
