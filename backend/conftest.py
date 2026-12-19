@@ -531,10 +531,12 @@ def _isolated_uploads_dir(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def _reset_app_caches():
     """Start and end every test with no cached plug-in service registrations, no
-    cached install references and no kept tool sets.
+    cached install references, no kept tool sets and no community's last
+    install tools.
 
-    The request path reads all three through in-process caches (see
-    ``registration_lookup``, ``plugin_refs`` and ``plugin_tools.kept_tool_set``).
+    The request path reads all four through in-process caches (see
+    ``registration_lookup``, ``plugin_refs``, ``plugin_tools.kept_tool_set``
+    and ``session.apply_install_standing``).
     Test databases are rebuilt per test while those caches are module state, so
     without this a row created in one test would still be answering reads in
     the next. A kept tool set carries its plug-in kinds' codes, and a code a
@@ -542,16 +544,19 @@ def _reset_app_caches():
     test could pack node ids with a code the database does not hold.
     """
     from app.db import plugin_tools
+    from app.db import session as db_session
     from app.services.marketplace.plugin_refs import forget_cached_install_refs
     from app.services.marketplace.registration_lookup import invalidate_registrations
 
     invalidate_registrations()
     forget_cached_install_refs()
     plugin_tools._SETS.clear()
+    db_session._INSTALL_TOOLS.clear()
     yield
     invalidate_registrations()
     forget_cached_install_refs()
     plugin_tools._SETS.clear()
+    db_session._INSTALL_TOOLS.clear()
 
 
 @pytest.fixture(autouse=True)
