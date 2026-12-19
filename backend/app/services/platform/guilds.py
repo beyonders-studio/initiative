@@ -473,7 +473,7 @@ async def ensure_membership(
         # created holds nothing yet, nor has its schema.
         from app.services.tenant import departures
 
-        await departures.finish(guild_id=guild_id, user_id=user_id)
+        await departures.finish(session, guild_id=guild_id, user_id=user_id)
     next_position = await _next_membership_position(session, user_id=user_id)
     membership = GuildMembership(
         guild_id=guild_id,

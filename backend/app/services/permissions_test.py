@@ -23,6 +23,7 @@ from sqlmodel import col, select
 from app.api import resource_access
 from app.core.errors import CodedError
 from app.core.tools import Tool
+from app.db import cohorts
 from app.db import session as db_session
 from app.db.guild_standing import GuildContext
 from app.db.request_context import Member
@@ -825,12 +826,14 @@ async def test_leaving_the_community_takes_you_out_of_its_content(
     assert await _assigned(session, held) == [member_id]
 
 
+@pytest.mark.parametrize("own_pool", [False, True])
 async def test_coming_back_before_the_sweep_brings_nothing_back(
-    client, session, role_session, acting_user
+    client, session, role_session, acting_user, own_pool
 ):
     """Somebody who leaves and joins again before the departures sweep
     reaches them is cleared as they join: what they held is not theirs
-    again."""
+    again. A join made on a session from the community's own system pool is
+    cleared on that session."""
     w = await build_world(session, role_session, acting_user, Tool.project)
     member_id, guild_id = w.co_member.user.id, w.guild.id
     left = await client.delete(
@@ -838,10 +841,17 @@ async def test_coming_back_before_the_sweep_brings_nothing_back(
     )
     assert left.status_code == 204, left.text
 
-    await guilds_service.ensure_membership(
-        session, guild_id=guild_id, user_id=member_id
-    )
-    await session.commit()
+    if own_pool:
+        async with cohorts.system_session(guild_id) as joining:
+            await guilds_service.ensure_membership(
+                joining, guild_id=guild_id, user_id=member_id
+            )
+            await joining.commit()
+    else:
+        await guilds_service.ensure_membership(
+            session, guild_id=guild_id, user_id=member_id
+        )
+        await session.commit()
 
     assert (
         await session.exec(

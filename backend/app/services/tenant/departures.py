@@ -26,7 +26,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import cohorts, gucs
 from app.db.request_context import SystemGuild
-from app.db.session import set_rls_context
+from app.db.session import (
+    restore_rls_context,
+    save_rls_context,
+    set_rls_context,
+)
 from app.models.platform.guild import GuildMembership
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.initiative import InitiativeMember
@@ -106,17 +110,37 @@ async def visit(session: AsyncSession, guild_id: int) -> None:
         await session.commit()
 
 
-async def finish(*, guild_id: int, user_id: int) -> None:
+async def finish(session: AsyncSession, *, guild_id: int, user_id: int) -> None:
     """Clear what the community still holds for ``user_id`` from a departure
-    the sweep has not reached, as the platform, on a session of its own that
-    commits ahead of the caller's. For a join, before its membership is
-    written, while the caller holds the community's seat lock
-    (``guilds.lock_guild_seats``): taking it here would wait on the caller."""
-    async with cohorts.system_session(guild_id) as session:
+    the sweep has not reached, as the platform. For a join, before its
+    membership is written, under the seat lock it takes
+    (``guilds.lock_guild_seats``); ``session`` is a system session.
+
+    On ``session`` itself, routed back as it was once done, when it is from
+    the community's own system pool: a second connection from a pool the
+    caller holds one of could wait on the caller. Else on a session from that
+    pool, committed ahead of the caller's."""
+    if session.bind is cohorts.system_sessionmaker(guild_id).kw["bind"]:
+        saved = save_rls_context(session)
         await set_rls_context(session, SystemGuild(guild_id))
-        if (await session.exec(select(_left(user_id)))).one():
-            await leave(session, guild_id=guild_id, user_id=user_id)
-            await session.commit()
+        try:
+            await _finish(session, guild_id=guild_id, user_id=user_id)
+        except BaseException:
+            # A failed transaction takes no more statements; the next is
+            # routed as the caller's.
+            await restore_rls_context(session, saved, apply=False)
+            raise
+        await restore_rls_context(session, saved)
+        return
+    async with cohorts.system_session(guild_id) as own:
+        await set_rls_context(own, SystemGuild(guild_id))
+        await _finish(own, guild_id=guild_id, user_id=user_id)
+        await own.commit()
+
+
+async def _finish(session: AsyncSession, *, guild_id: int, user_id: int) -> None:
+    if (await session.exec(select(_left(user_id)))).one():
+        await leave(session, guild_id=guild_id, user_id=user_id)
 
 
 async def leave(
