@@ -160,8 +160,8 @@
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
     "@capacitor/cli": "^9.2.0",
-    "@playwright/mcp": "0.0.87",
-    "@playwright/test": "1.66.0",
+    "@playwright/mcp": "0.0.88",
+    "@playwright/test": "1.66.1",
     "@tanstack/router-plugin": "^1.170.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
