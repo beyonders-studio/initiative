@@ -52,10 +52,6 @@ vi.mock("@/hooks/useProjects", () => ({
   useGlobalProjects: () => projectsResult,
 }));
 
-vi.mock("@tanstack/react-router", () => ({
-  useRouter: () => ({ navigate: vi.fn() }),
-}));
-
 vi.mock("@/lib/storage", () => ({
   getItem: () => null,
   setItem: vi.fn(),

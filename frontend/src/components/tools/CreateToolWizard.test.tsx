@@ -46,10 +46,6 @@ vi.mock("@/hooks/useInitiativeAccess", () => ({
   useCreatableInitiatives: () => initiativesResult,
 }));
 
-vi.mock("@tanstack/react-router", () => ({
-  useRouter: () => ({ navigate: vi.fn() }),
-}));
-
 vi.mock("@/lib/storage", () => ({
   getItem: () => null,
   setItem: vi.fn(),

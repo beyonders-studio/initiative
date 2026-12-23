@@ -6,16 +6,17 @@
  * that the name reaches the DOM whole and the badge carries the CSS that lets
  * the browser cut it, which is exactly what a character cap took away.
  */
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { buildTagSummary } from "@/__tests__/factories";
+import { renderWithProviders } from "@/__tests__/helpers/render";
 import { TagBadge, TagBadgeList } from "@/components/tags/TagBadge";
 
 const tag = (name: string) => ({ id: 1, name, color: "#3b82f6" });
 
 const badgeFor = (name: string) => {
-  const { container } = render(<TagBadge tag={tag(name)} />);
+  const { container } = renderWithProviders(<TagBadge tag={tag(name)} />);
   return container.firstElementChild as HTMLElement;
 };
 
@@ -48,7 +49,7 @@ describe("TagBadge", () => {
   });
 
   it("keeps the remove control at full size while the label gives way", () => {
-    const { container } = render(
+    const { container } = renderWithProviders(
       <TagBadge tag={tag("a-name-long-enough-to-squeeze")} onRemove={() => {}} />
     );
 
@@ -57,7 +58,9 @@ describe("TagBadge", () => {
   });
 
   it("draws a preset by its theme's color, and no color as a muted badge", () => {
-    const { container, rerender } = render(<TagBadge tag={{ id: 1, name: "a", color: "blue" }} />);
+    const { container, rerender } = renderWithProviders(
+      <TagBadge tag={{ id: 1, name: "a", color: "blue" }} />
+    );
     const badge = container.firstElementChild as HTMLElement;
     expect(badge.style.backgroundColor).toBe("var(--preset-blue)");
 
@@ -76,7 +79,7 @@ describe("TagBadgeList", () => {
   ])("shows $shown of $count tags at limit $limit", ({ count, limit, shown, more }) => {
     const tags = Array.from({ length: count }, () => buildTagSummary());
 
-    render(<TagBadgeList tags={tags} limit={limit} />);
+    renderWithProviders(<TagBadgeList tags={tags} limit={limit} />);
 
     expect(screen.queryAllByText(/^Tag \d+$/)).toHaveLength(shown);
     const overflow = screen.queryByText(/^\+\d+$/);

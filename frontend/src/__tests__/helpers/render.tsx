@@ -6,6 +6,7 @@ import {
   createRoute,
   createRouter,
   defaultStringifySearch,
+  RouterContextProvider,
   RouterProvider,
 } from "@tanstack/react-router";
 import { type RenderOptions, render } from "@testing-library/react";
@@ -212,7 +213,17 @@ export function renderWithProviders(
     queryClient: qc,
   });
 
-  const result = render(ui, { wrapper: Wrapper, ...renderOptions });
+  // A router to link and navigate with, holding no page of its own: the
+  // component is drawn as it is, in the same pass.
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  const result = render(ui, {
+    wrapper: ({ children }) => (
+      <Wrapper>
+        <RouterContextProvider router={router}>{children}</RouterContextProvider>
+      </Wrapper>
+    ),
+    ...renderOptions,
+  });
 
   return { ...result, queryClient };
 }
@@ -273,7 +284,9 @@ export function renderPage(
     initialEntries: [initialEntry],
   });
 
-  const router = createRouter({ routeTree, history });
+  // A move to a page this tree does not hold draws nothing; a test reads where
+  // it went from `router.state`.
+  const router = createRouter({ routeTree, history, defaultNotFoundComponent: () => null });
 
   const result = render(
     <Wrapper>

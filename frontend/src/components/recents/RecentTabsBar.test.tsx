@@ -1,6 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -10,17 +9,6 @@ import {
   buildRecentWikiItem,
 } from "@/__tests__/factories/recent.factory";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-
-// Mock the TanStack Router ``Link`` to a plain anchor so we don't need a
-// router context just to verify the href shape. The component is purely
-// presentational; routing semantics belong to integration tests.
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  ),
-}));
 
 import { RecentTabsBar } from "./RecentTabsBar";
 

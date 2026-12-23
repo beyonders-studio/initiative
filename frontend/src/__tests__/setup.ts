@@ -234,6 +234,9 @@ if (!HTMLElement.prototype.setPointerCapture) {
 if (!HTMLElement.prototype.scrollIntoView) {
   HTMLElement.prototype.scrollIntoView = () => {};
 }
+// jsdom's own scrollTo only reports that it is not implemented, and the router
+// scrolls the window on every move.
+window.scrollTo = () => {};
 
 // jsdom has no layout engine, so a Range cannot measure itself. The document
 // editor measures the caret to place its floating toolbars.
@@ -283,6 +286,10 @@ beforeAll(async () => {
   try {
     const { connectKit } = await import("@/lib/kitHost");
     connectKit();
+    // The app's spelling dictionary comes from a CDN, and a test reaches no
+    // further than MSW: the checker stays off, as the kit leaves it without one.
+    const { setHost } = await import("@/ui/host");
+    setHost({ spellCheckDictionary: undefined });
   } catch {
     // The kit's defaults stand.
   }
