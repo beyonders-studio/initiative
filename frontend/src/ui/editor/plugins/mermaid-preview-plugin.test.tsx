@@ -1,7 +1,7 @@
 import { $createCodeNode } from "@lexical/code";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { $createTextNode, $getRoot, type LexicalEditor } from "lexical";
 import { useMemo } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,13 +44,15 @@ function Harness({ readOnly }: { readOnly: boolean }) {
 }
 
 function writeCode(language: string, text: string) {
-  editor.update(
-    () => {
-      $getRoot()
-        .clear()
-        .append($createCodeNode(language).append($createTextNode(text)));
-    },
-    { discrete: true }
+  act(() =>
+    editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createCodeNode(language).append($createTextNode(text)));
+      },
+      { discrete: true }
+    )
   );
 }
 
@@ -95,14 +97,16 @@ describe("a Mermaid code block", () => {
 
     writeCode("mermaid", "flowchart LR\n  A --> B");
     await waitFor(() => expect(container.querySelector(".mermaid-preview")).not.toBeNull());
-    editor.update(
-      () => {
-        const code = $getRoot().getFirstChild();
-        if (code && "setLanguage" in code) {
-          (code as ReturnType<typeof $createCodeNode>).setLanguage("javascript");
-        }
-      },
-      { discrete: true }
+    act(() =>
+      editor.update(
+        () => {
+          const code = $getRoot().getFirstChild();
+          if (code && "setLanguage" in code) {
+            (code as ReturnType<typeof $createCodeNode>).setLanguage("javascript");
+          }
+        },
+        { discrete: true }
+      )
     );
     await waitFor(() => expect(container.querySelector(".mermaid-preview")).toBeNull());
   });
@@ -114,13 +118,16 @@ describe("a Mermaid code block", () => {
     );
     renderPage(() => <Harness readOnly={false} />);
     await waitFor(() => expect(editor).toBeTruthy());
-    editor.update(
-      () =>
-        $convertFromMarkdownString(
-          "```mermaid\nflowchart LR\n  A --> B\n```",
-          markdownTransformers([])
-        ),
-      { discrete: true }
+    // Async: the editor's own listeners answer the change after it commits.
+    await act(async () =>
+      editor.update(
+        () =>
+          $convertFromMarkdownString(
+            "```mermaid\nflowchart LR\n  A --> B\n```",
+            markdownTransformers([])
+          ),
+        { discrete: true }
+      )
     );
     editor.getEditorState().read(() => {
       const code = $getRoot().getFirstChild() as ReturnType<typeof $createCodeNode>;

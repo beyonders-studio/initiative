@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   $createNodeSelection,
   $getRoot,
@@ -69,11 +69,13 @@ async function selectedStar(document: SerializedEditorState) {
       .find((node) => node.getType() === "shape");
     return shape?.getKey() ?? "";
   });
-  editor.update(() => {
-    const selection = $createNodeSelection();
-    selection.add(key);
-    $setSelection(selection);
-  });
+  act(() =>
+    editor.update(() => {
+      const selection = $createNodeSelection();
+      selection.add(key);
+      $setSelection(selection);
+    })
+  );
   // Its frame is up, so it can be moved.
   await waitFor(() => expect(root.querySelector(".ring-primary")).not.toBeNull());
   const shape = screen.getByRole("img", { name: "A star" });
