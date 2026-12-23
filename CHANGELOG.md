@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-23
+
 ### Added
 
 - **Show a task in several projects.** Link a task to another project with **is part of** and it shows on that project's board, table, Gantt and calendar, marked with where it's from. Events and wiki pages work the same way, links you already have included.
