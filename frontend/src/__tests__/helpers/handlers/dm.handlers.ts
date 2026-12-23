@@ -40,4 +40,6 @@ export const dmHandlers = [
   // Read by the sidebar's unread badge, so every suite that draws the sidebar
   // asks it — including ones that are not about messages at all.
   http.get("/api/v1/me/dm/conversations", () => HttpResponse.json({ conversations: [] })),
+  // An open conversation marks itself read.
+  http.post("/api/v1/me/dm/conversations/:id/read", () => new HttpResponse(null, { status: 204 })),
 ];

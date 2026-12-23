@@ -8,6 +8,7 @@ import { dmHandlers } from "./dm.handlers";
 import { fileHandlers } from "./file.handlers";
 import { formHandlers } from "./form.handlers";
 import { initiativeHandlers } from "./initiative.handlers";
+import { itemHandlers } from "./item.handlers";
 import { notificationHandlers } from "./notification.handlers";
 import { personalItemHandlers } from "./personalItem.handlers";
 import { pluginHandlers } from "./plugin.handlers";
@@ -44,4 +45,5 @@ export const handlers = [
   ...shareHandlers,
   ...versionHandlers,
   ...pluginHandlers,
+  ...itemHandlers,
 ];
