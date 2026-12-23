@@ -146,7 +146,7 @@
     "react-i18next": "^17.1.13",
     "react-markdown": "^10.1.0",
     "react-pdf": "^11.0.0",
-    "recharts": "3.11.2",
+    "recharts": "3.11.3",
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "robot-toast": "^2.2.0",
