@@ -38,9 +38,6 @@ export const taskHandlers = [
     return HttpResponse.json(buildTask());
   }),
 
-  // No column has a limit.
-  communityHttp.get("/tasks/column-limits", () => HttpResponse.json({ items: [] })),
-
   // Most tasks are not cases, and the server says so with a 404.
   communityHttp.get("/tasks/:id/case", () =>
     HttpResponse.json({ code: "TASK_NOT_A_CASE" }, { status: 404 })
