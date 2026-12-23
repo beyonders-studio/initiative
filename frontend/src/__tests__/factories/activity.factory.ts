@@ -2,7 +2,7 @@ import type { ActivityEntry } from "@/api/generated/initiativeAPI.schemas";
 
 import { buildUserPublic } from "./user.factory";
 
-/** An entry of the community's activity feed (`GET /activity/`): a task one
+/** An entry of the community's activity feed (`GET /activity`): a task one
  *  person commented on, unless told otherwise. */
 export function buildActivityEntry(overrides: Partial<ActivityEntry> = {}): ActivityEntry {
   return {

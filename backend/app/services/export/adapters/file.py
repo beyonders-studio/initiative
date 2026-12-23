@@ -36,6 +36,7 @@ caller's RLS session.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -44,7 +45,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.file_types import FileType, export_formats, is_stored
 from app.core.messages import ExportMessages
+from app.core.references import format_ref
+from app.core.search import SearchEntityType
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.file import File
 from app.models.tenant.upload import Upload
@@ -77,9 +81,159 @@ class WidgetPictures(BaseModel):
     ] = Field(default_factory=dict, max_length=MAX_WIDGETS)
 
 
-class FileAdapter(ToolExportAdapter):
-    tool = Tool.file
+@dataclass(frozen=True)
+class DocumentWidgets:
+    """What an export draws its documents' widgets from."""
+
+    #: The address of each widget's picture, by widget id.
+    pictures: dict[str, str] = field(default_factory=dict)
+    #: Each table widget as ``editor_engine.widget_tables`` draws it, by the
+    #: reference of the document holding it (``file:12``), then widget id.
+    tables: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+
+
+class DocumentAdapter(ToolExportAdapter):
+    """A tool whose text is the editor's: its table widgets written as tables,
+    its other widgets drawn from pictures."""
+
     template_id = "document"  # the Lexical PDF template
+
+    def documents(self, entity: Any, ctx: BuildContext, /) -> list[tuple[str, dict]]:
+        """The documents ``entity`` writes, as their reference and their
+        editor state."""
+        if file_type_of(entity) != FileType.lexical.value:
+            return []
+        return [(format_ref(SearchEntityType.file, entity.id), entity.content or {})]
+
+    async def prepare(
+        self, session: AsyncSession, entities: list[Any], ctx: BuildContext, /
+    ) -> DocumentWidgets:
+        if ctx.format == "json":
+            return DocumentWidgets()
+        return DocumentWidgets(
+            pictures=await _pictures(session, ctx),
+            tables=await _tables(
+                session,
+                [doc for entity in entities for doc in self.documents(entity, ctx)],
+                ctx,
+            ),
+        )
+
+    @property
+    def prepares(self) -> bool:
+        # A document's widgets are read on their own, so a backup gains
+        # nothing by holding an initiative's files at once.
+        return False
+
+
+async def _pictures(session: AsyncSession, ctx: BuildContext) -> dict[str, str]:
+    """The widget pictures the export draws, by widget id: those the exporting
+    person may read, which for a picture nothing has saved yet means one they
+    stored themselves."""
+    widgets = getattr(ctx.filters, "widgets", None)
+    if widgets is None:
+        return {}
+    prefix = f"/uploads/{ctx.guild_id}/"
+    named = {
+        widget_id: url.removeprefix(prefix)
+        for widget_id, url in widgets.pictures.items()
+        if url.startswith(prefix) and "/" not in url.removeprefix(prefix)
+    }
+    if not named:
+        return {}
+    readable = set(
+        (
+            await session.exec(
+                select(Upload.filename).where(
+                    ids_in(Upload.filename, set(named.values()))
+                )
+            )
+        ).all()
+    )
+    return {
+        widget_id: prefix + name
+        for widget_id, name in named.items()
+        if name in readable
+    }
+
+
+async def _tables(
+    session: AsyncSession, documents: list[tuple[str, dict]], ctx: BuildContext
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """The table widgets of ``documents``, read as their page reads them for
+    the exporting person, by document reference, then widget id. One they
+    cannot read is left out, and prints its title. One that matched more rows
+    than a widget reads at once says so under them, as its page does. Past
+    ``EXPORT_MAX_ROWS`` rows in all, the export is refused, as one with that
+    many rows of its own is."""
+    from app.core.user_input_validators import resolve_zone
+    from app.db.session import require_guild_context, routed_tools
+    from app.services import editor_engine
+    from app.services import query as query_service
+    from app.services.export.i18n import et, export_locale
+    from app.services.export.limits import EXPORT_MAX_ROWS
+    from app.services.tenant import widget_canvas
+    from app.services.tenant.dashboard_definition import (
+        DashboardDefinitionError,
+        normalize_placed_widget,
+        placed_widgets,
+    )
+
+    tools = routed_tools(session)
+    read: list[tuple[str, str, dict[str, Any]]] = []
+    rows = 0
+    for ref, content in documents:
+        options: dict[str, dict] = {}
+        for raw in placed_widgets(content):
+            try:
+                widget = normalize_placed_widget(raw, tools)
+            except DashboardDefinitionError:
+                continue
+            if widget["type"] == "table":
+                options[widget["id"]] = widget.get("options") or {}
+        if not options:
+            continue
+        canvas = await widget_canvas.load_canvas(
+            session, ref, ctx.user, require_guild_context(session)
+        )
+        canvas = replace(
+            canvas,
+            bindings={k: v for k, v in canvas.bindings.items() if k in options},
+        )
+        try:
+            answered = await widget_canvas.canvas_widget_data(session, canvas)
+        except query_service.QueryError:
+            continue
+        for widget_id, answer in answered.widgets.items():
+            if answer.result is None:
+                continue
+            rows += len(answer.result.rows)
+            if rows > EXPORT_MAX_ROWS:
+                raise ExportError(ExportMessages.EXPORT_TOO_LARGE)
+            table = answer.result.model_dump(
+                mode="json", include={"columns", "rows", "truncated"}
+            )
+            read.append((ref, widget_id, {**table, "options": options[widget_id]}))
+    if not read:
+        return {}
+    locale = export_locale(ctx.user)
+    drawn = await editor_engine.widget_tables(
+        [table for _, _, table in read],
+        locale=locale,
+        zone=resolve_zone(ctx.user.timezone).key,
+    )
+    tables: dict[str, dict[str, dict[str, Any]]] = {}
+    for (ref, widget_id, _), table in zip(read, drawn, strict=True):
+        if table is None:
+            continue
+        if "capped" in table:
+            table["note"] = et("widgetCapped", locale, rows=table.pop("capped"))
+        tables.setdefault(ref, {})[widget_id] = table
+    return tables
+
+
+class FileAdapter(DocumentAdapter):
+    tool = Tool.file
     # Ordered, so the union the route publishes reads in one stable order.
     formats = tuple(
         dict.fromkeys(
@@ -108,56 +262,8 @@ class FileAdapter(ToolExportAdapter):
     def rows(self, file: File, /) -> int:
         return _file_count(file)
 
-    async def prepare(
-        self, session: AsyncSession, entities: list[Any], ctx: BuildContext, /
-    ) -> dict[str, str]:
-        """The widget pictures the export draws, by widget id: those the
-        exporting person may read, which for a picture nothing has saved yet
-        means one they stored themselves."""
-        widgets = getattr(ctx.filters, "widgets", None)
-        if widgets is None or ctx.format == "json":
-            return {}
-        prefix = f"/uploads/{ctx.guild_id}/"
-        named = {
-            widget_id: url.removeprefix(prefix)
-            for widget_id, url in widgets.pictures.items()
-            if url.startswith(prefix) and "/" not in url.removeprefix(prefix)
-        }
-        if not named:
-            return {}
-        readable = set(
-            (
-                await session.exec(
-                    select(Upload.filename).where(
-                        Upload.filename.in_(set(named.values()))  # type: ignore[attr-defined]
-                    )
-                )
-            ).all()
-        )
-        return {
-            widget_id: prefix + name
-            for widget_id, name in named.items()
-            if name in readable
-        }
-
-    @property
-    def prepares(self) -> bool:
-        # Only a selection carries pictures, so a backup gains nothing by
-        # holding an initiative's files at once.
-        return False
-
     def item(self, file: File, ctx: BuildContext, /) -> RenderItem:
-        from app.services.export.i18n import export_locale
-
-        return build_file_item(
-            file,
-            ctx.format,
-            guild_id=ctx.guild_id,
-            date=ctx.date,
-            loc=export_locale(ctx.user),
-            brand=ctx.brand,
-            pictures=ctx.prepared or {},
-        )
+        return build_file_item(file, ctx.format, ctx)
 
 
 def _file_count(file: File) -> int:
@@ -171,43 +277,57 @@ def _file_count(file: File) -> int:
     return 1
 
 
-def build_file_item(
-    file: File,
-    format: str,
-    *,
-    guild_id: int,
-    date: str,
-    loc: str,
-    brand: Theme,
-    pictures: dict[str, str] | None = None,
+def document_item(
+    ref: str, name: str, content: dict, theme: Theme, ctx: BuildContext
 ) -> RenderItem:
-    """One file's render item — a selection export is just a batch of
-    these (the engine zips a batch of N into a single download). A document
-    or a spreadsheet is drawn in its own theme, else in ``brand``, and a
-    document's widgets as ``pictures`` holds them."""
-    from app.services.export.i18n import et
+    """One document's render item: ``content``, the editor's state, on the
+    page it sets, in ``theme``, its widgets as the export prepared them for
+    the document ``ref`` names."""
+    from app.services.export.i18n import et, export_locale
+    from app.services.export.lexical import blocks_from_editor_state, page_setup
 
-    file_type = file_type_of(file)
-    stem = export_stem(file.name, date)
-    theme = Theme.model_validate(file.theme) if file.theme else brand
-
-    if file_type == FileType.lexical.value and format != "json":
-        from app.services.export.lexical import blocks_from_editor_state
-
-        blocks, assets = blocks_from_editor_state(
-            file.content or {}, guild_id=guild_id, theme=theme, pictures=pictures
-        )
-        data = {
-            # Title/footer are the file's own name (user data).
-            "title": file.name,
-            "footer": file.name,
+    loc = export_locale(ctx.user)
+    stem = export_stem(name, ctx.date)
+    widgets = ctx.prepared or DocumentWidgets()
+    blocks, assets = blocks_from_editor_state(
+        content,
+        guild_id=ctx.guild_id,
+        theme=theme,
+        pictures=widgets.pictures,
+        tables=widgets.tables.get(ref),
+    )
+    return RenderItem(
+        key=stem,
+        data={
+            # Title/footer are the document's own name (user data).
+            "title": name,
+            "footer": name,
             "page_of": et("pageOf", loc),
+            "page": page_setup(content.get("root", {}).get("$")),
+            "lang": loc[:2],
             "stem": stem,
             "blocks": blocks,
             "assets": assets,
             "theme": theme.model_dump(mode="json"),
-        }
-        return RenderItem(key=stem, data=data)
+        },
+    )
+
+
+def build_file_item(file: File, format: str, ctx: BuildContext) -> RenderItem:
+    """One file's render item — a selection export is just a batch of
+    these (the engine zips a batch of N into a single download). A document
+    or a spreadsheet is drawn in its own theme, else in the brand."""
+    file_type = file_type_of(file)
+    theme = ctx.theme_of(file)
+
+    if file_type == FileType.lexical.value and format != "json":
+        return document_item(
+            format_ref(SearchEntityType.file, file.id),
+            file.name,
+            file.content or {},
+            theme,
+            ctx,
+        )
     if file_type == FileType.excalidraw.value:
         # Importable backup: the scene wrapped as the standard Excalidraw
         # file shape INSIDE the generic envelope — a future import
@@ -263,7 +383,7 @@ def build_file_item(
                 "url": (file.content or {}).get("url", ""),
             }
 
-    return RenderItem(key=stem, data=data)
+    return RenderItem(key=export_stem(file.name, ctx.date), data=data)
 
 
 def _envelope(file: File, *, content: dict) -> dict:

@@ -3,13 +3,14 @@ the wiki importer's walker reads (:func:`confluence_storage.storage_to_lexical`)
 
 Both formats are a zip holding the body as XML: ``word/document.xml``, or
 ``content.xml``. Each is read here into plain XHTML, its headings, paragraphs
-and their formatting and alignment, lists, tables and their cells' fill,
-borders and vertical alignment (as inline CSS), links and pictures, and the
-walker makes that the editor's own document, so a converted file is built by
-the same rules an imported page is. A picture is named by its path inside the zip, as an
+and their formatting, alignment, indents and page breaks, lists, tables and
+their cells' fill, borders and vertical alignment (as inline CSS), links and
+pictures, and the walker makes that the editor's own document, so a converted
+file is built by the same rules an imported page is. A picture is named by its path inside the zip, as an
 attachment by its filename, and handed back with its bytes for the caller to
-store. Page layout, headers and footers, footnotes, comments, text boxes and
-embedded objects are not read. A tracked insertion reads as written and a
+store. The paper, margins and hyphenation of its first section are handed back
+too, as the editor's document keeps them. Headers and footers, footnotes,
+comments, text boxes and embedded objects are not read. A tracked insertion reads as written and a
 tracked deletion as gone.
 
 The XML is read through defusedxml, one top-level block at a time, and
@@ -25,7 +26,7 @@ import zipfile
 import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import IO
+from typing import IO, Any
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from defusedxml import DefusedXmlException
@@ -35,6 +36,7 @@ from fastapi import status
 from app.core.body_limit import DOCUMENT_MAX_REQUEST_BYTES
 from app.core.file_types import FileType
 from app.core.messages import FileMessages
+from app.services.export.lexical import _PX_TO_PT, page_setup
 from app.services.tenant.attachments import MAX_IMAGE_BYTES
 from app.services.tenant.files import FileContentError
 
@@ -69,6 +71,8 @@ class ReadDocument:
     xhtml: str
     #: Each picture the body shows, by its path in the zip.
     pictures: dict[str, bytes] = field(default_factory=dict)
+    #: The page it sets (``page_setup``), as the document's root keeps it.
+    page: dict[str, Any] = field(default_factory=dict)
 
 
 def read_document(file_type: FileType, data: bytes) -> ReadDocument:
@@ -110,7 +114,9 @@ def read_document(file_type: FileType, data: bytes) -> ReadDocument:
             # not parse, declares what defusedxml refuses, or nests past
             # what a walk can follow.
             raise FileContentError(FileMessages.INVALID_FILE) from exc
-    return ReadDocument(tostring(root, encoding="unicode"), pictures)
+    return ReadDocument(
+        tostring(root, encoding="unicode"), pictures, page_setup(reader.page)
+    )
 
 
 def _too_large() -> FileContentError:
@@ -234,6 +240,24 @@ def _styled(element: Element, css: dict[str, str]) -> Element:
     return element
 
 
+def _line_css(align: str, left: float, right: float, *, breaks: bool) -> dict[str, str]:
+    """A paragraph's alignment, its indents, given in twips, in the editor's
+    pixels, and whether it starts a page, as CSS."""
+    css = {"text-align": align} if align else {}
+    for side, twips in (("left", left), ("right", right)):
+        if twips > 0:
+            css[f"margin-{side}"] = f"{round(twips / 20 / _PX_TO_PT, 2):g}px"
+    if breaks:
+        css["break-before"] = "page"
+    return css
+
+
+def _page(width: int, height: int, margins: dict[str, int]) -> dict[str, Any]:
+    """A section's paper and margins, given in twips, for ``page_setup``."""
+    turned = {"orient": "landscape"} if width > height else {}
+    return {"pgSz": {"w": width, "h": height, **turned}, "pgMar": margins}
+
+
 # ── Word ─────────────────────────────────────────────────────────────────────
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -301,6 +325,12 @@ class _WordStyle:
     run: Element | None = None
     #: The ``text-align`` its paragraphs take.
     align: str = ""
+    #: The indents it sets, and whether its paragraphs start a page.
+    indents: dict[str, int] = field(default_factory=dict)
+    breaks: bool | None = None
+    #: The borders it gives a table, and whether it gives some cells their own.
+    borders: Element | None = None
+    cell_borders: bool = False
 
 
 class _Docx:
@@ -310,20 +340,27 @@ class _Docx:
         self.links: dict[str, str] = {}
         self.images: dict[str, str] = {}
         self.styles: dict[str, _WordStyle] = {}
-        #: ``numId`` → ``ilvl`` → whether that level is numbered.
-        self.numbering: dict[str, dict[int, bool]] = {}
+        #: The style of a table that names none.
+        self.default_table = ""
+        #: ``numId`` → ``ilvl`` → whether that level is numbered, and its left
+        #: indent.
+        self.numbering: dict[str, dict[int, tuple[bool, int]]] = {}
+        self.page: dict[str, Any] = {}
+        self.body = _Container(Element("div"))
+        #: Whether a page break in the paragraph being read is one: the page
+        #: breaks between blocks, not inside a table or a list.
+        self.breaks = False
 
     def read(self) -> Element:
         self.read_relationships()
         self.read_styles()
         self.read_numbering()
-        root = Element("div")
-        body = _Container(root)
         with self.package.open("word/document.xml") as handle:
             for element in _elements(handle, f"{_W}body"):
                 for block in _unwrapped(element):
-                    self.block(body, block, 0)
-        return root
+                    self.block(self.body, block, 0)
+        self.read_settings()
+        return self.body.element
 
     # -- the package's other parts -------------------------------------------
 
@@ -357,10 +394,14 @@ class _Docx:
                     name=_val(element.find(f"{_W}name")).lower(),
                     based_on=_val(element.find(f"{_W}basedOn")),
                     run=element.find(f"{_W}rPr"),
+                    borders=element.find(f"{_W}tblPr/{_W}tblBorders"),
+                    cell_borders=element.find(f".//{_W}tcBorders") is not None,
                 )
                 properties = element.find(f"{_W}pPr")
                 if properties is not None:
                     style.align = _DOCX_ALIGN.get(_val(properties.find(f"{_W}jc")), "")
+                    style.indents = _docx_indents(properties)
+                    style.breaks = _on(properties.find(f"{_W}pageBreakBefore"))
                     outline = _val(properties.find(f"{_W}outlineLvl"))
                     style.outline = int(outline) if outline.isdigit() else None
                     numbered = properties.find(f"{_W}numPr")
@@ -368,29 +409,64 @@ class _Docx:
                         style.num_id = _val(numbered.find(f"{_W}numId"))
                         ilvl = _val(numbered.find(f"{_W}ilvl"))
                         style.ilvl = int(ilvl) if ilvl.isdigit() else 0
-                self.styles[element.get(f"{_W}styleId") or ""] = style
+                style_id = element.get(f"{_W}styleId") or ""
+                self.styles[style_id] = style
+                default = element.get(f"{_W}default") in ("1", "true", "on")
+                if default and element.get(f"{_W}type") == "table":
+                    self.default_table = style_id
 
     def read_numbering(self) -> None:
         handle = _part(self.package, "word/numbering.xml")
         if handle is None:
             return
-        abstract: dict[str, dict[int, bool]] = {}
+        abstract: dict[str, dict[int, tuple[bool, int]]] = {}
         nums: dict[str, str] = {}
         with handle:
             for element in _elements(handle):
                 if element.tag == f"{_W}abstractNum":
-                    levels: dict[int, bool] = {}
+                    levels: dict[int, tuple[bool, int]] = {}
                     for lvl in element.findall(f"{_W}lvl"):
                         ilvl = lvl.get(f"{_W}ilvl") or ""
                         if ilvl.isdigit():
                             fmt = _val(lvl.find(f"{_W}numFmt"))
-                            levels[int(ilvl)] = fmt not in ("", "bullet", "none")
+                            levels[int(ilvl)] = (
+                                fmt not in ("", "bullet", "none"),
+                                _docx_indents(lvl.find(f"{_W}pPr")).get("left", 0),
+                            )
                     abstract[element.get(f"{_W}abstractNumId") or ""] = levels
                 elif element.tag == f"{_W}num":
                     nums[element.get(f"{_W}numId") or ""] = _val(
                         element.find(f"{_W}abstractNumId")
                     )
         self.numbering = {num: abstract.get(ref, {}) for num, ref in nums.items()}
+
+    def read_settings(self) -> None:
+        handle = _part(self.package, "word/settings.xml")
+        if handle is None:
+            return
+        with handle:
+            for element in _elements(handle):
+                if element.tag == f"{_W}autoHyphenation":
+                    self.page["autoHyphenation"] = _on(element)
+
+    def section(self, section: Element | None) -> None:
+        """The paper and margins of the first section the body ends, which
+        are the document's."""
+        size = section.find(f"{_W}pgSz") if section is not None else None
+        if section is None or size is None or self.page:
+            return
+        margins = section.find(f"{_W}pgMar")
+        self.page = _page(
+            _int(size.get(f"{_W}w")),
+            _int(size.get(f"{_W}h")),
+            {}
+            if margins is None
+            else {
+                # Below zero, the text may run under the header.
+                side: _int((margins.get(f"{_W}{side}") or "").removeprefix("-"))
+                for side in ("top", "right", "bottom", "left")
+            },
+        )
 
     def chain(self, style_id: str) -> Iterator[_WordStyle]:
         """A style, then the styles it is based on."""
@@ -409,6 +485,8 @@ class _Docx:
             self.paragraph(container, element)
         elif tag == f"{_W}tbl":
             self.table(container, element, depth + 1)
+        elif tag == f"{_W}sectPr":
+            self.section(element)
 
     def paragraph(self, container: _Container, paragraph: Element) -> None:
         properties = paragraph.find(f"{_W}pPr")
@@ -420,22 +498,48 @@ class _Docx:
         align = _DOCX_ALIGN.get(direct) or next(
             (style.align for style in self.chain(style_id) if style.align), ""
         )
+        own = _docx_indents(properties)
+        indents = dict(own)
+        for style in self.chain(style_id):
+            indents = style.indents | indents
         # A heading's look is its level; a paragraph's style formats its text.
         base: list[Element] = []
+        self.breaks = container is self.body
         if heading is not None:
-            target = container.block(_heading_tag(heading))
+            target = styled = container.block(_heading_tag(heading))
         else:
             base = [s.run for s in self.chain(style_id) if s.run is not None]
             base.reverse()
             numbered = self.list_level(properties, style_id)
             if numbered is None:
-                target = container.block("p")
+                target = styled = container.block("p")
             else:
-                level, ordered, num_id = numbered
-                target = SubElement(container.item(level, ordered, num_id), "p")
-        self.inline(
-            _styled(target, {"text-align": align} if align else {}), paragraph, base
+                level, ordered, num_id, list_left = numbered
+                styled = container.item(level, ordered, num_id)
+                target = SubElement(styled, "p")
+                # The list indents its items; what an item adds is its own.
+                indents["left"] = own.get("left", 0) - list_left
+                self.breaks = False
+        starts = [
+            _on(properties.find(f"{_W}pageBreakBefore"))
+            if properties is not None
+            else None,
+            *(style.breaks for style in self.chain(style_id)),
+        ]
+        _styled(
+            styled,
+            _line_css(
+                align,
+                indents.get("left", 0),
+                indents.get("right", 0),
+                breaks=next((on for on in starts if on is not None), False)
+                and self.breaks
+                and len(self.body.element) > 1,
+            ),
         )
+        self.inline(target, paragraph, base)
+        if properties is not None:
+            self.section(properties.find(f"{_W}sectPr"))
 
     def heading_level(self, properties: Element | None, style_id: str) -> int | None:
         direct = (
@@ -456,9 +560,9 @@ class _Docx:
 
     def list_level(
         self, properties: Element | None, style_id: str
-    ) -> tuple[int, bool, str] | None:
-        """The level a list paragraph sits at, whether it is numbered, and
-        the list it belongs to."""
+    ) -> tuple[int, bool, str, int] | None:
+        """The level a list paragraph sits at, whether it is numbered, the
+        list it belongs to, and the left indent that gives it."""
         num_id, ilvl = "", 0
         numbered = properties.find(f"{_W}numPr") if properties is not None else None
         if numbered is not None:
@@ -474,7 +578,10 @@ class _Docx:
                     break
         if not num_id or num_id == "0":
             return None
-        return ilvl, self.numbering.get(num_id, {}).get(ilvl, False), num_id
+        levels = self.numbering.get(num_id, {})
+        # A list style of Word's own has the one level, however deep it sits.
+        ordered, left = levels.get(ilvl) or levels.get(0) or (False, 0)
+        return ilvl, ordered, num_id, left
 
     def table(self, container: _Container, table: Element, depth: int) -> None:
         rows = [row for row in _children(table) if row.tag == f"{_W}tr"]
@@ -505,31 +612,68 @@ class _Docx:
                 cells.append((column, span, state, cell))
                 column += span
             grid.append(cells)
+        width = max((c + span for cells in grid for c, span, _, _ in cells), default=0)
         out = container.block("table")
+        if fit := _docx_fit(table, rows):
+            out.set("data-auto-fit", fit)
         for index, (row, cells) in enumerate(zip(rows, grid)):
             header = row.find(f"{_W}trPr/{_W}tblHeader") is not None
+            bare = self.bare_sides(table, row)
             tr = SubElement(out, "tr")
             for column, span, state, cell in cells:
                 if state == "continue":
                     continue
+                down = 1
+                while (
+                    state == "restart"
+                    and index + down < len(grid)
+                    and any(
+                        c == column and s == "continue"
+                        for c, _, s, _ in grid[index + down]
+                    )
+                ):
+                    down += 1
+                # The table's own side at each of the cell's.
+                at = {
+                    "top": "insideH" if index else "top",
+                    "right": "insideV" if column + span < width else "right",
+                    "bottom": "insideH" if index + down < len(grid) else "bottom",
+                    "left": "insideV" if column else "left",
+                }
                 td = _styled(
                     SubElement(tr, "th" if header else "td"),
-                    _docx_cell_css(cell.find(f"{_W}tcPr")),
+                    _docx_cell_css(
+                        cell.find(f"{_W}tcPr"),
+                        {side for side in at if at[side] in bare},
+                    ),
                 )
                 if span > 1:
                     td.set("colspan", str(span))
-                if state == "restart":
-                    down = 1
-                    while index + down < len(grid) and any(
-                        c == column and s == "continue"
-                        for c, _, s, _ in grid[index + down]
-                    ):
-                        down += 1
-                    if down > 1:
-                        td.set("rowspan", str(down))
+                if down > 1:
+                    td.set("rowspan", str(down))
                 inner = _Container(td)
                 for child in _children(cell):
                     self.block(inner, child, depth)
+
+    def bare_sides(self, table: Element, row: Element) -> set[str]:
+        """The sides of a table with no line at ``row``, ``insideH`` and
+        ``insideV`` among them: Word draws one only where the row, the table
+        or its style gives it. A style that borders some cells (a heading row,
+        every other row) is not read that far, so it leaves no side bare."""
+        named = _val(table.find(f"{_W}tblPr/{_W}tblStyle"))
+        styles = list(self.chain(named or self.default_table))
+        if any(style.cell_borders for style in styles):
+            return set()
+        given = [
+            row.find(f"{_W}tblPrEx/{_W}tblBorders"),
+            table.find(f"{_W}tblPr/{_W}tblBorders"),
+            *(style.borders for style in styles),
+        ]
+        return {
+            side
+            for side in _DOCX_SIDES
+            if _val(_docx_edge(given, side)) in _DOCX_NO_LINE
+        }
 
     # -- inline ---------------------------------------------------------------
 
@@ -581,6 +725,8 @@ class _Docx:
                 tag == f"{_W}br" and child.get(f"{_W}type") in (None, "textWrapping")
             ):
                 SubElement(target, "br")
+            elif tag == f"{_W}br" and child.get(f"{_W}type") == "page" and self.breaks:
+                SubElement(target, "br", style="break-after: page")
             elif tag == f"{_W}drawing":
                 self.drawing(target, child)
             elif tag == f"{_MC}AlternateContent":
@@ -616,11 +762,39 @@ def _val(element: Element | None) -> str:
     return (element.get(f"{_W}val") or "") if element is not None else ""
 
 
-def _docx_cell_css(properties: Element | None) -> dict[str, str]:
-    """A Word cell's own shading, vertical alignment and borders as CSS. What
-    its table or its table's style gives every cell is not read."""
+#: A table's sides, with each name Word writes one by.
+_DOCX_SIDES = {
+    "top": ("top",),
+    "right": ("right", "end"),
+    "bottom": ("bottom",),
+    "left": ("left", "start"),
+    "insideH": ("insideH",),
+    "insideV": ("insideV",),
+}
+#: The lines that are none, a side given nothing among them.
+_DOCX_NO_LINE = ("", "nil", "none")
+
+
+def _docx_edge(given: list[Element | None], side: str) -> Element | None:
+    """The line the first of ``given`` to name ``side`` gives it."""
+    return next(
+        (
+            edge
+            for borders in given
+            if borders is not None
+            for name in _DOCX_SIDES[side]
+            if (edge := borders.find(f"{_W}{name}")) is not None
+        ),
+        None,
+    )
+
+
+def _docx_cell_css(properties: Element | None, bare: set[str]) -> dict[str, str]:
+    """A Word cell's own shading, vertical alignment and borders as CSS, with
+    no line on a side in ``bare`` it gives none. A line its table or its
+    table's style gives every cell is not read: the page's own shows there."""
     if properties is None:
-        return {}
+        properties = Element(f"{_W}tcPr")
     css: dict[str, str] = {}
     shading = properties.find(f"{_W}shd")
     fill = (shading.get(f"{_W}fill") if shading is not None else None) or "auto"
@@ -630,20 +804,15 @@ def _docx_cell_css(properties: Element | None) -> dict[str, str]:
     if valign:
         css["vertical-align"] = valign
     borders = properties.find(f"{_W}tcBorders")
-    for side, names in (
-        ("top", ("top",)),
-        ("right", ("right", "end")),
-        ("bottom", ("bottom",)),
-        ("left", ("left", "start")),
-    ):
-        edges = (
-            [borders.find(f"{_W}{name}") for name in names]
-            if borders is not None
-            else []
-        )
-        edge = next((found for found in edges if found is not None), None)
+    for side in ("top", "right", "bottom", "left"):
+        edge = _docx_edge([borders], side)
+        if edge is None:
+            if side in bare:
+                css[f"border-{side}"] = "none"
+            continue
         line = _val(edge)
-        if edge is None or line in ("", "nil", "none"):
+        if line in _DOCX_NO_LINE:
+            css[f"border-{side}"] = "none"
             continue
         twin = "double" if line.startswith(("thinThick", "thickThin")) else "solid"
         color = edge.get(f"{_W}color") or "auto"
@@ -656,6 +825,40 @@ def _docx_cell_css(properties: Element | None) -> dict[str, str]:
             )
         )
     return css
+
+
+def _docx_indents(properties: Element | None) -> dict[str, int]:
+    """The left and right indents a paragraph's properties set, in twips."""
+    indent = properties.find(f"{_W}ind") if properties is not None else None
+    if indent is None:
+        return {}
+    return {
+        side: _int(raw)
+        for side in ("left", "right")
+        for name in _DOCX_SIDES[side]
+        if (raw := indent.get(f"{_W}{name}")) is not None
+    }
+
+
+def _docx_fit(table: Element, rows: list[Element]) -> str:
+    """How Word fits a table, where it is plain: ``window``, the width of the
+    text, or ``contents``, where neither the table nor any of its cells asks
+    for a width. Most tables ask for none but give their cells one."""
+    width = table.find(f"{_W}tblPr/{_W}tblW")
+    if width is None:
+        return ""
+    kind = width.get(f"{_W}type")
+    if kind == "pct":
+        return "window" if width.get(f"{_W}w") in ("5000", "100%") else ""
+    layout = table.find(f"{_W}tblPr/{_W}tblLayout")
+    sized = any(
+        _int(cell_width.get(f"{_W}w"))
+        for row in rows
+        for cell in _cells(row)
+        if (cell_width := cell.find(f"{_W}tcPr/{_W}tcW")) is not None
+    )
+    fixed = layout is not None and layout.get(f"{_W}type") == "fixed"
+    return "contents" if kind == "auto" and not fixed and not sized else ""
 
 
 def _int(raw: str | None) -> int:
@@ -743,6 +946,8 @@ class _OdtStyle:
     levels: dict[int, bool] = field(default_factory=dict)
     #: The ``text-align`` its paragraphs take.
     align: str = ""
+    #: The indents and the page break it sets, as OpenDocument writes them.
+    paragraph: dict[str, str] = field(default_factory=dict)
     #: A table cell style's look, as CSS.
     cell: dict[str, str] = field(default_factory=dict)
 
@@ -752,6 +957,10 @@ class _Odt:
         self.package = package
         self.pictures: list[str] = []
         self.styles: dict[str, _OdtStyle] = {}
+        self.page: dict[str, Any] = {}
+        #: Each page layout's properties, by name.
+        self.layouts: dict[str, dict[str, Any]] = {}
+        self.body = _Container(Element("div"))
         #: How many separate lists the body has started.
         self.lists = 0
         #: How much more the tables may add, counted as rows and cells are
@@ -768,20 +977,47 @@ class _Odt:
                         f"{_OFFICE}automatic-styles",
                     ):
                         self.read_styles(element)
-        root = Element("div")
-        body = _Container(root)
+                    elif element.tag == f"{_OFFICE}master-styles":
+                        # The first is the one a document starts in.
+                        master = element.find(f"{_STYLE}master-page")
+                        if master is not None:
+                            name = master.get(f"{_STYLE}page-layout-name") or ""
+                            self.page |= self.layouts.get(name, {})
         with self.package.open("content.xml") as handle:
             for element in _elements(handle, f"{_OFFICE}text"):
                 if element.tag == f"{_OFFICE}automatic-styles":
                     self.read_styles(element)
                 else:
-                    self.block(body, element, 0)
-        return root
+                    self.block(self.body, element, 0)
+        return self.body.element
 
     def read_styles(self, styles: Element) -> None:
         for element in styles:
             name = element.get(f"{_STYLE}name") or ""
-            if element.tag == f"{_STYLE}style":
+            # The document's hyphenation is its default paragraph's.
+            if name == "Standard" or (
+                element.tag == f"{_STYLE}default-style"
+                and element.get(f"{_STYLE}family") == "paragraph"
+            ):
+                text = element.find(f"{_STYLE}text-properties")
+                hyphenate = text.get(f"{_FO}hyphenate") if text is not None else None
+                if hyphenate:
+                    self.page["autoHyphenation"] = hyphenate == "true"
+            if element.tag == f"{_STYLE}page-layout":
+                properties = element.find(f"{_STYLE}page-layout-properties")
+                if properties is not None:
+                    every = properties.get(f"{_FO}margin")
+                    self.layouts[name] = _page(
+                        round(_twips(properties.get(f"{_FO}page-width"))),
+                        round(_twips(properties.get(f"{_FO}page-height"))),
+                        {
+                            side: round(
+                                _twips(properties.get(f"{_FO}margin-{side}") or every)
+                            )
+                            for side in ("top", "right", "bottom", "left")
+                        },
+                    )
+            elif element.tag == f"{_STYLE}style":
                 style = _OdtStyle(
                     parent=element.get(f"{_STYLE}parent-style-name") or ""
                 )
@@ -792,6 +1028,11 @@ class _Odt:
                 if paragraph is not None:
                     raw = paragraph.get(f"{_FO}text-align") or ""
                     style.align = _ODT_ALIGN.get(raw, "")
+                    style.paragraph = {
+                        key: raw
+                        for key in ("margin-left", "margin-right", "break-before")
+                        if (raw := paragraph.get(f"{_FO}{key}"))
+                    }
                 cell = element.find(f"{_STYLE}table-cell-properties")
                 if cell is not None:
                     style.cell = _odt_cell_css(cell)
@@ -823,11 +1064,27 @@ class _Odt:
             on.update(style.formats)
         return tuple(tag for tag in _FORMATS if on.get(tag))
 
-    def aligned(self, target: Element, element: Element) -> Element:
-        """``target`` aligned as the paragraph ``element``'s style says."""
+    def laid_out(
+        self, container: _Container, target: Element, element: Element
+    ) -> Element:
+        """``target``, just put in ``container``, aligned, indented and
+        starting a page as the paragraph ``element``'s style says."""
         name = element.get(f"{_TEXT}style-name") or ""
         align = next((s.align for _, s in self.chain(name) if s.align), "")
-        return _styled(target, {"text-align": align} if align else {})
+        says: dict[str, str] = {}
+        for _, style in self.chain(name):
+            says = style.paragraph | says
+        return _styled(
+            target,
+            _line_css(
+                align,
+                _twips(says.get("margin-left")),
+                _twips(says.get("margin-right")),
+                breaks=says.get("break-before") == "page"
+                and container is self.body
+                and len(container.element) > 1,
+            ),
+        )
 
     # -- blocks ---------------------------------------------------------------
 
@@ -838,14 +1095,14 @@ class _Odt:
             target = container.block(
                 _heading_tag(int(outline) if outline.isdigit() else 1)
             )
-            self.inline(self.aligned(target, element), element, ())
+            self.inline(self.laid_out(container, target, element), element, ())
         elif tag == f"{_TEXT}p":
             style = element.get(f"{_TEXT}style-name") or ""
             if any(name == "Title" for name, _ in self.chain(style)):
                 target, formats = container.block("h1"), ()
             else:
                 target, formats = container.block("p"), self.formats(style)
-            self.inline(self.aligned(target, element), element, formats)
+            self.inline(self.laid_out(container, target, element), element, formats)
         elif tag == f"{_TEXT}list":
             if element.get(f"{_TEXT}continue-numbering") != "true" and not (
                 element.get(f"{_TEXT}continue-list")
@@ -1084,11 +1341,20 @@ def _odt_cell_css(properties: Element) -> dict[str, str]:
     return css
 
 
-def _pixels(raw: str | None) -> int:
+def _length(raw: str | None) -> float:
+    """An OpenDocument length in pixels at 96 dpi; 0 for anything else."""
     match = _LENGTH.match((raw or "").strip())
     if not match or match.group(2) not in _PX_PER_UNIT:
         return 0
     try:
-        return round(float(match.group(1)) * _PX_PER_UNIT[match.group(2)])
+        return float(match.group(1)) * _PX_PER_UNIT[match.group(2)]
     except ValueError:
         return 0
+
+
+def _pixels(raw: str | None) -> int:
+    return round(_length(raw))
+
+
+def _twips(raw: str | None) -> float:
+    return _length(raw) * 15

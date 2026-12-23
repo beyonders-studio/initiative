@@ -48,8 +48,10 @@ describe("the posts board's filters", () => {
     const feed: URLSearchParams[] = [];
     const rail: URLSearchParams[] = [];
     server.use(
-      communityHttp.get("/tags/", () => HttpResponse.json([buildTag({ id: 7, name: "Lore" })])),
-      communityHttp.get("/posts/", ({ request }) => {
+      communityHttp.get("/tags", () =>
+        HttpResponse.json({ items: [buildTag({ id: 7, name: "Lore" })] })
+      ),
+      communityHttp.get("/posts", ({ request }) => {
         feed.push(new URL(request.url).searchParams);
         return HttpResponse.json(buildPage([]));
       }),

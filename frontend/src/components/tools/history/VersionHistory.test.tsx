@@ -52,7 +52,7 @@ const BODIES: Record<string, unknown> = { 20: doc("Second draft"), 10: doc("Firs
 const serve = (revisions: RevisionRead[] = REVISIONS) =>
   server.use(
     communityHttp.get(`/history/file/${FILE}`, () =>
-      HttpResponse.json({ items: revisions, next_before: null })
+      HttpResponse.json({ items: revisions, next_cursor: null })
     ),
     communityHttp.get(`/history/file/${FILE}/:revision/body`, ({ params }) =>
       HttpResponse.json({ content: BODIES[String(params.revision)] })
@@ -91,7 +91,10 @@ const documentBody = (overrides: Partial<BodyHistory> = {}): BodyHistory => ({
 
 const openHistory = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole("button", { name: "Item menu" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Version history" }));
+  (await screen.findByRole("menuitem", { name: "Version history" })).focus();
+  await user.keyboard("{ArrowRight}");
+  (await screen.findByRole("menuitem", { name: "See all versions" })).focus();
+  await user.keyboard("{Enter}");
   return screen.findByRole("dialog");
 };
 
@@ -105,6 +108,33 @@ const versionsIn = async (sheet: HTMLElement) => {
       (button) => button.hasAttribute("aria-expanded") && !button.hasAttribute("aria-haspopup")
     );
 };
+
+describe("the latest versions, in the item's menu", () => {
+  it("are read past a sitting longer than a page", async () => {
+    const sitting = (id: number, hours: number) =>
+      buildRevision({ id, occurred_at: at(hours), editors: [] });
+    server.use(
+      communityHttp.get(`/history/file/${FILE}`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has("cursor")
+            ? { items: [sitting(20, 4), sitting(10, 1)], next_cursor: null }
+            : { items: [sitting(40, 4.2), sitting(30, 4.1)], next_cursor: 30 }
+        )
+      )
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<Page save={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Item menu" }));
+    (await screen.findByRole("menuitem", { name: "Version history" })).focus();
+    await user.keyboard("{ArrowRight}");
+
+    // The sitting, the one before it, and the way to the rest.
+    const menu = (await screen.findByRole("menuitem", { name: "See all versions" })).parentElement;
+    await waitFor(() =>
+      expect(within(menu as HTMLElement).getAllByRole("menuitem")).toHaveLength(3)
+    );
+  });
+});
 
 describe("version history with a body", () => {
   it("draws the version chosen on the page, the current one too, and the live body once none is", async () => {
@@ -298,7 +328,9 @@ describe("version history of an uploaded file", () => {
 
   it("lists every upload the file keeps: shown, put back and deleted from there", async () => {
     serve(UPLOADS);
-    server.use(communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json(kept)));
+    server.use(
+      communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json({ items: kept }))
+    );
     const save = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
     renderWithProviders(<Page save={save} uploads={{ canDelete: true }} />);
@@ -322,7 +354,9 @@ describe("version history of an uploaded file", () => {
 
   it("offers deleting to nobody else, and putting back only an older upload", async () => {
     serve(UPLOADS);
-    server.use(communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json(kept)));
+    server.use(
+      communityHttp.get(`/files/${FILE}/versions`, () => HttpResponse.json({ items: kept }))
+    );
     const user = userEvent.setup();
     renderWithProviders(<Page save={vi.fn()} uploads={{ canDelete: false }} />);
 

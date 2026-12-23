@@ -6,6 +6,24 @@ icon: lucide/book-a
 
 Initiative gives a handful of ordinary words specific jobs. These are the ones where guessing from the everyday meaning will send you somewhere wrong. Every other word is explained on the page that owns it, and the search box at the top of this site will find it faster than this page can.
 
+### Words from other apps
+
+If you've used another project tool, you already know most of this under different names.
+
+| What you called it | What it is here |
+|---|---|
+| Workspace, organization, site | A **community** |
+| Team, department, folder | An **initiative** |
+| Board, list, project | A **project**. Board is one of the ways to look at it. |
+| Card, item, issue, ticket, work item | A **task** |
+| Column, list on a board, section, stage | A **status** |
+| Epic, parent item | A **task** with subtasks under it |
+| Label | A **tag** |
+| Custom field | A **property**, for one project, or **metadata**, for a whole initiative |
+| Watcher, follower | Somebody who **subscribes** |
+
+The one to look out for is "project". Elsewhere it can mean the whole big effort, which here is the initiative.
+
 ### Community
 
 A **workspace**: one separate space for one group of people and all of their work. It means a workspace here, rather than a forum. Your book club and your work team would be two communities, and neither can see into the other. See [Communities](../guides/communities.md).

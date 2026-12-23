@@ -34,6 +34,7 @@ class BulkResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     updated_count: int
+    """How many it was about."""
 
 
 class BulkDeleteRequest(SanitizedBaseModel):
@@ -41,6 +42,7 @@ class BulkDeleteRequest(SanitizedBaseModel):
     them or none."""
 
     entity_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
+    """Their ids."""
 
 
 class BulkEditRequest(BulkDeleteRequest):
@@ -49,6 +51,7 @@ class BulkEditRequest(BulkDeleteRequest):
     takes, and is held to that."""
 
     changes: dict[str, Any]
+    """The fields to change, as the kind's own ``PATCH`` takes them."""
 
 
 def installed_kinds(tools: ToolSet, *, items: bool = True) -> frozenset[str]:

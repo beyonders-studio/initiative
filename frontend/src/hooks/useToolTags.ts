@@ -1,5 +1,6 @@
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { setToolTags } from "@/api/generated/tools/tools";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
 import type { MutationOpts } from "@/types/mutation";
@@ -22,7 +23,7 @@ export const useSetToolTags = (
       mutationFn: (communityId, { id, tagIds }) =>
         setToolTags(communityId, tool, id, {
           tag_ids: tagIds,
-        }),
+        }).then(itemsOf),
       invalidate: (_data, vars) => invalidate(q.tool(tool, vars.id)),
       errorKey: "tags:toolTagsError",
     },

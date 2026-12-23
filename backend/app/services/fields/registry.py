@@ -31,13 +31,25 @@ from collections.abc import Callable, Mapping
 from functools import cache, lru_cache
 from typing import Any
 
-from sqlalchemy import BigInteger, and_, case, exists, literal, or_, select
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    Integer,
+    and_,
+    any_,
+    case,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+)
 from sqlalchemy.orm import aliased
 
 from app.core.errors import CodedError
 from app.core.identity_boundary import filter_people
 from app.core.messages import QueryMessages
-from app.core.relationships import node_of
+from app.core.relationships import found_by, node_of
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.db.query import Joins, apply_filters, iter_joins, iter_leaf_conditions
 from app.models.tenant.metadata import PERSON_TYPES, MetadataValue
@@ -200,12 +212,33 @@ def joins(dataset_name: str, ctx: FieldContext) -> Joins:
                 value.entity_id.in_(ids),
             )
         edge = aliased(EntityRelationship)
+        live = and_(
+            edge.relationship_type.in_(found_by(cond.linked.type)),
+            edge.removed_at.is_(None),  # type: ignore[union-attr]
+        )
+        if cond.linked.direction != "both":
+            row, row_kind, other_node = (
+                (edge.source_id, edge.source_type, edge.target_node)
+                if cond.linked.direction == "outbound"
+                else (edge.target_id, edge.target_type, edge.source_node)
+            )
+            far = ids.subquery()
+            code = ctx.tools.endpoint_codes[other.kind]
+            nodes = select(literal(node_of(code, 0), BigInteger).op("|")(far.c.id))
+            # Each list is read before what it narrows, so the items' own edges
+            # are found by node and the rows by id. Joined instead, every row's
+            # edges answer to the policy first, which a large community's list
+            # never finishes.
+            return row_id == _any_of(
+                select(row).where(
+                    live, row_kind == kind, other_node == _any_of(nodes, BigInteger)
+                )
+            )
         outbound = and_(edge.source_id == row_id, edge.source_type == kind)
         # An edge never joins a thing to itself, so the row is at one end.
         far_end = case((outbound, edge.target_id), else_=edge.source_id)
         return exists().where(
-            edge.relationship_type == cond.linked.type.value,
-            edge.removed_at.is_(None),  # type: ignore[union-attr]
+            live,
             or_(
                 and_(outbound, edge.target_type == other.kind),
                 and_(edge.target_node == node, edge.source_type == other.kind),
@@ -214,6 +247,11 @@ def joins(dataset_name: str, ctx: FieldContext) -> Joins:
         )
 
     return compile_join
+
+
+def _any_of(ids: Any, type_: Any = Integer) -> Any:
+    """Any of what ``ids`` selects, read once and before what compares with it."""
+    return any_(func.array(ids.correlate(None).scalar_subquery(), type_=ARRAY(type_)))
 
 
 def _matching_ids(kind: str, conditions: list, ctx: FieldContext) -> Any:
@@ -284,7 +322,7 @@ def _read_people(
 
 
 def sort_fields(dataset_name: str, ctx: SortContext) -> dict[str, Any]:
-    """The ``allowed_fields`` mapping ``apply_sorting`` consumes.
+    """What a list of ``dataset_name`` orders by, each with its column.
 
     Sorting lives in the same declaration as filtering because a field's
     orderability is a fact about the field, and because the query surface needs

@@ -25,7 +25,7 @@ import {
 } from "lexical";
 import { describe, expect, it } from "vitest";
 
-import { type CellStyle, pickCellStyle, styleFromCss } from "@/ui/cell-format";
+import { type CellStyle, NO_LINE, pickCellStyle, styleFromCss } from "@/ui/cell-format";
 import {
   $borderCells,
   $getCellStyle,
@@ -34,6 +34,9 @@ import {
 } from "@/ui/editor/extensions/table-cell-format-extension";
 import {
   $distributeColumns,
+  $getAutoFit,
+  $setAutoFit,
+  $setColumnWidth,
   $sortTable,
   TableCommandsExtension,
 } from "@/ui/editor/extensions/table-commands-extension";
@@ -195,6 +198,23 @@ describe("a table cell's format", () => {
     });
     expect(pasted.style.fontWeight).toBe("600");
   });
+
+  it("has no line on a side a cell pasted from Word leaves out", () => {
+    const table = document.createElement("table");
+    table.className = "MsoTableGrid";
+    const td = table.insertRow().insertCell();
+    td.style.borderTop = "1pt solid #000000";
+    update(makeEditor(), () => {
+      const cell = TableCellFormatExtension.html?.import?.td(td)?.conversion(td)?.node;
+      if (Array.isArray(cell) || !$isTableCellNode(cell)) throw new Error("no cell pasted");
+      expect($getCellStyle(cell).border).toEqual({
+        top: { style: "thin", color: "#000000" },
+        right: NO_LINE,
+        bottom: NO_LINE,
+        left: NO_LINE,
+      });
+    });
+  });
 });
 
 describe("drawing a border over cells", () => {
@@ -211,16 +231,49 @@ describe("drawing a border over cells", () => {
       expect($getCellStyle(grid[1][1]).border).toEqual({ right: edge, bottom: edge });
       expect($getCellStyle(grid[2][2]).border).toBeUndefined();
 
-      // One side goes the way the first cell says, for every cell.
+      // One side is the block's own, taken off where it has its line.
       $borderCells([grid[1][0], grid[1][1]], "left", edge);
-      expect($getCellStyle(grid[1][0]).border).toEqual({ bottom: edge });
+      expect($getCellStyle(grid[1][0]).border).toEqual({ left: NO_LINE, bottom: edge });
       expect($getCellStyle(grid[1][1]).border).toEqual({ right: edge, bottom: edge });
+    });
+  });
+
+  it("takes a line off both cells it is between, and draws one back on its own", () => {
+    const editor = makeEditor();
+    update(editor, () => {
+      const grid = $table(2, 2);
+      const none = { top: NO_LINE, right: NO_LINE, bottom: NO_LINE, left: NO_LINE };
+      $borderCells([grid[0][0]], "none", edge);
+      expect($getCellStyle(grid[0][0]).border).toEqual(none);
+      expect($getCellStyle(grid[0][1]).border).toEqual({ left: NO_LINE });
+      expect($getCellStyle(grid[1][0]).border).toEqual({ top: NO_LINE });
+      expect($getCellStyle(grid[1][1]).border).toBeUndefined();
+
+      $borderCells(grid.flat(), "none", edge);
+      $borderCells(grid[0], "bottom", edge);
+      expect($getCellStyle(grid[0][0]).border).toEqual({ ...none, bottom: edge });
+      // A box round a table with no lines leaves it with none inside.
+      $borderCells(grid.flat(), "outer", edge);
+      expect($getCellStyle(grid[1][1]).border).toEqual({ ...none, right: edge, bottom: edge });
     });
   });
 });
 
 describe("the table's commands", () => {
   const $firstTable = () => $getRoot().getFirstChildOrThrow() as TableNode;
+
+  it("keep a column's width once set, where the table filled the page", () => {
+    const editor = makeEditor();
+    update(editor, () => {
+      $table(2, 2);
+      $firstTable().setColWidths([100, 100]);
+      $setAutoFit(editor, $firstTable(), "window");
+      expect($getAutoFit($firstTable())).toBe("window");
+      $setColumnWidth(editor, $firstTable(), 1, 1, 150);
+      expect($getAutoFit($firstTable())).toBe("fixed");
+      expect($firstTable().getColWidths()?.[1]).toBe(150);
+    });
+  });
 
   it("sort the rows under the header by a column, as the host orders them", () => {
     const editor = makeEditor();

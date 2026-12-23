@@ -25,28 +25,52 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 
 from app.core.references import REFERENCEABLE_TYPES
 from app.core.search import SearchEntityType
 from app.core.tools import KINDS, Kind
 
+#: Which way an edge runs relative to the thing being asked about. ``inbound``
+#: is the "what links here" question a backlinks panel asks.
+Direction = Literal["inbound", "outbound", "both"]
 
+
+# The primitives: small, stable, and each one carries a rule or a weight.
+#
+# A member earns its place by something depending on telling it apart from its
+# neighbours — a read, a rule, an adjacency weight — not by a model being able
+# to learn it. Splitting one later is impossible, because the fact that would
+# distinguish the halves was never recorded, while merging two is one UPDATE.
 class RelationshipType(str, Enum):
-    """The primitives. Small, stable, and each one carries a rule or a weight.
+    """What a link means.
 
-    A member earns its place by something depending on telling it apart from
-    its neighbours — a read, a rule, an adjacency weight — not by a model being
-    able to learn it. Finer words that obey an existing primitive's rule are
-    :data:`SUBTYPES`, not members here: splitting a primitive later is
-    impossible, because the fact that would distinguish the halves was never
-    recorded, while merging two is one UPDATE.
+    - ``attached``: the two are kept together.
+    - ``depends_on``: the source can't go ahead until the target is finished.
+      The next four are kinds of it, for a task that waits on a task, an event
+      or a project. Asking for ``depends_on`` finds them too, and two things
+      have one of the five at most each way: making another changes it.
+    - ``starts_after_finish``: the source can't start until the target finishes.
+    - ``starts_after_start``: the source can't start until the target starts.
+    - ``finishes_after_finish``: the source can't finish until the target
+      finishes.
+    - ``finishes_after_start``: the source can't finish until the target starts.
+    - ``part_of``: the source is a piece of the target.
+    - ``tagged_with``: the source carries the target, a tag.
+    - ``references``: the source's text names the target.
+    - ``related_to``: the two belong together.
     """
 
     #: A project and a file placed together. Symmetric: it describes the
     #: pair, not either end.
     attached = "attached"
-    #: X cannot proceed until Y. Precedence.
+    #: X cannot proceed until Y. Precedence, which ends of the two left unsaid.
     depends_on = "depends_on"
+    #: The same, saying which end of X waits for which end of Y.
+    starts_after_finish = "starts_after_finish"
+    starts_after_start = "starts_after_start"
+    finishes_after_finish = "finishes_after_finish"
+    finishes_after_start = "finishes_after_start"
     #: X is a piece of Y. Composition — a different fact from precedence, and
     #: they predict different things.
     part_of = "part_of"
@@ -60,6 +84,26 @@ class RelationshipType(str, Enum):
     references = "references"
     #: These belong together and there is no better word for it.
     related_to = "related_to"
+
+
+#: The kinds of ``depends_on``, which say which end of the source waits for
+#: which end of the target.
+NAMES_ENDS: tuple[RelationshipType, ...] = (
+    RelationshipType.starts_after_finish,
+    RelationshipType.starts_after_start,
+    RelationshipType.finishes_after_finish,
+    RelationshipType.finishes_after_start,
+)
+
+#: ``depends_on`` and the kinds of it: what holds for a dependency is asked of
+#: all of these.
+DEPENDENCIES: tuple[RelationshipType, ...] = (RelationshipType.depends_on, *NAMES_ENDS)
+
+#: The dependencies that wait for the target to start. The rest wait for it to
+#: finish.
+WAITS_FOR_START: frozenset[RelationshipType] = frozenset(
+    {RelationshipType.starts_after_start, RelationshipType.finishes_after_start}
+)
 
 
 @dataclass(frozen=True)
@@ -101,7 +145,7 @@ class RelationshipSpec:
 #: service all read this rather than restating any of it.
 SPECS: dict[RelationshipType, RelationshipSpec] = {
     RelationshipType.attached: RelationshipSpec(symmetric=True),
-    RelationshipType.depends_on: RelationshipSpec(transitive=True, asymmetric=True),
+    **{t: RelationshipSpec(transitive=True, asymmetric=True) for t in DEPENDENCIES},
     RelationshipType.part_of: RelationshipSpec(transitive=True, asymmetric=True),
     RelationshipType.tagged_with: RelationshipSpec(asymmetric=True),
     RelationshipType.references: RelationshipSpec(),
@@ -127,23 +171,12 @@ DERIVED_TYPES: frozenset[RelationshipType] = frozenset({RelationshipType.referen
 #: says ``tags`` because that is what the relation is, wherever it is kept.
 FACETS: dict[RelationshipType, str] = {
     RelationshipType.attached: "attachments",
-    RelationshipType.depends_on: "dependencies",
+    **dict.fromkeys(DEPENDENCIES, "dependencies"),
     RelationshipType.part_of: "parts",
     RelationshipType.tagged_with: "tags",
     RelationshipType.references: "references",
     RelationshipType.related_to: "relationships",
 }
-
-
-#: Finer words for an edge that obeys its primitive's rule — ``impeded_by``
-#: under ``depends_on``, ``uses`` under ``attached``. A subtype is a word the UI
-#: may show and a feature a scorer may read; rules, adjacency weights and the
-#: RLS legs read the PRIMITIVE only, so this can grow forever without ever
-#: re-partitioning the primitive pool.
-#:
-#: Ships EMPTY. The column exists from the first release so the API and read
-#: schemas do not move later; the first member lands when a surface asks for it.
-SUBTYPES: dict[str, RelationshipType] = {}
 
 
 class Provenance(str, Enum):
@@ -239,6 +272,13 @@ class Related:
     id: int
     entity: object | None
     linked_at: datetime
+
+
+def found_by(relationship_type: RelationshipType) -> tuple[str, ...]:
+    """The stored types that asking for ``relationship_type`` finds: itself, and
+    for ``depends_on`` the kinds of it."""
+    asked = relationship_type is RelationshipType.depends_on
+    return tuple(t.value for t in (DEPENDENCIES if asked else (relationship_type,)))
 
 
 def is_symmetric(relationship_type: RelationshipType) -> bool:

@@ -35,14 +35,17 @@ from app.core.errors import CodedError
 from app.core.messages import CollectionMessages
 from app.core.tools import KINDS, Tool
 from app.db.frozen import row_is_frozen
+from app.db.query import ids_in
 from app.models.tenant.collection import Collection
 from app.models.tenant.file import File
 from app.models.tenant.initiative import Initiative
 from app.schemas.kinds import BulkResponse
+from app.schemas.query import ItemList
 from app.schemas.tenant.collection import (
     MAX_FILES_PER_CHANGE,
     CollectionCan,
     CollectionCreate,
+    CollectionFileMove,
     CollectionFilesAdd,
     CollectionListResponse,
     CollectionMetadataBulkSetRequest,
@@ -145,17 +148,19 @@ async def _read(
     return read
 
 
-@router.get("/shapes", response_model=list[CollectionShapeGroup])
+@router.get("/shapes", response_model=ItemList[CollectionShapeGroup])
 async def list_collection_shapes(
     current_user: ActorUserDep,
     guild_context: FilesRead,
-) -> list[CollectionShapeGroup]:
+) -> ItemList[CollectionShapeGroup]:
     """The ready-made shapes a new collection can start as, grouped, in the
     reader's language: the lists each shows and opens on, and its metadata."""
-    return collections_service.shapes(getattr(current_user, "locale", None) or "en")
+    return ItemList(
+        items=collections_service.shapes(getattr(current_user, "locale", None) or "en")
+    )
 
 
-@router.get("/", response_model=CollectionListResponse)
+@router.get("", response_model=CollectionListResponse)
 async def list_collections(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -186,7 +191,7 @@ async def list_collections(
     return CollectionListResponse(items=await _serialize(session, rows, guild_context))
 
 
-@router.post("/", response_model=CollectionRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CollectionRead, status_code=status.HTTP_201_CREATED)
 async def create_collection(
     payload: CollectionCreate,
     session: ActorSessionDep,
@@ -248,6 +253,7 @@ async def read_collection(
     current_user: ActorUserDep,
     guild_context: FilesRead,
 ) -> CollectionRead:
+    """One collection."""
     await resource_access.load_child(session, Collection, collection_id)
     return await _read(session, collection_id, guild_context)
 
@@ -297,8 +303,8 @@ async def add_collection_files(
 ) -> CollectionRead:
     """Put files in a collection: each a file of its initiative the reader can
     open, starting with ``metadata``'s values of the collection's metadata.
-    One already in it stays as it is. A person gives each value the
-    collection's file page requires."""
+    They go at the top of its order, as listed here. One already in it stays
+    as it is. A person gives each value the collection's file page requires."""
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )
@@ -306,7 +312,7 @@ async def add_collection_files(
     added = await collections_service.add_files(
         session, collection, payload.file_ids, added_by=guild_context.user_id
     )
-    files = (await session.exec(select(File).where(col(File.id).in_(added)))).all()
+    files = (await session.exec(select(File).where(ids_in(col(File.id), added)))).all()
     try:
         for file in files:
             await metadata_service.set_values(
@@ -327,15 +333,41 @@ async def add_collection_files(
     return await _read(session, collection_id, guild_context)
 
 
+@router.post(
+    "/{collection_id}/files/{file_id}/move", status_code=status.HTTP_204_NO_CONTENT
+)
+async def move_collection_file(
+    collection_id: int,
+    file_id: int,
+    payload: CollectionFileMove,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: FilesWrite,
+) -> None:
+    """Move a file in its collection's order, which everybody who sees the
+    collection shares: right before or right after another file in it. Both
+    are files the reader can open."""
+    collection = await resource_access.load_child(
+        session, Collection, collection_id, access="write"
+    )
+    after = payload.after_file_id is not None
+    beside = payload.after_file_id if after else payload.before_file_id
+    await collections_service.move_file(
+        session, collection, file_id, beside=beside, after=after
+    )
+    await session.commit()
+
+
 @router.get(
-    "/{collection_id}/files/{file_id}/metadata", response_model=list[PropertySummary]
+    "/{collection_id}/files/{file_id}/metadata",
+    response_model=ItemList[PropertySummary],
 )
 async def get_collection_file_metadata(
     collection_id: int,
     file_id: int,
     session: ActorSessionDep,
     guild_context: FilesRead,
-) -> list[PropertySummary]:
+) -> ItemList[PropertySummary]:
     """One file's values of the collection's metadata, for a file in the
     collection the reader can open."""
     collection = await resource_access.load_child(session, Collection, collection_id)
@@ -344,7 +376,7 @@ async def get_collection_file_metadata(
     summaries = await metadata_service.summaries_by_id(
         session, Tool.file.value, [file_id], collection_id=collection.id
     )
-    return summaries.get(file_id, [])
+    return ItemList(items=summaries.get(file_id, []))
 
 
 async def _write_metadata(
@@ -414,7 +446,8 @@ async def set_collection_metadata_in_bulk(
 
 
 @router.put(
-    "/{collection_id}/files/{file_id}/metadata", response_model=list[PropertySummary]
+    "/{collection_id}/files/{file_id}/metadata",
+    response_model=ItemList[PropertySummary],
 )
 async def set_collection_file_metadata(
     collection_id: int,
@@ -423,7 +456,7 @@ async def set_collection_file_metadata(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FilesWrite,
-) -> list[PropertySummary]:
+) -> ItemList[PropertySummary]:
     """Replace one file's values of the collection's metadata, or with
     ``merge`` write only the ones named, as ``PUT /properties`` does for a
     property. The file is one in the collection the reader can open, and the
@@ -433,7 +466,7 @@ async def set_collection_file_metadata(
     summaries = await metadata_service.summaries_by_id(
         session, Tool.file.value, [file_id], collection_id=collection_id
     )
-    return summaries.get(file_id, [])
+    return ItemList(items=summaries.get(file_id, []))
 
 
 @router.delete("/{collection_id}/files", status_code=status.HTTP_204_NO_CONTENT)
@@ -443,7 +476,12 @@ async def remove_collection_files(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
     file_ids: Annotated[
-        list[int], Query(min_length=1, max_length=MAX_FILES_PER_CHANGE)
+        list[int],
+        Query(
+            min_length=1,
+            max_length=MAX_FILES_PER_CHANGE,
+            description="The files to take out.",
+        ),
     ],
 ) -> None:
     """Take files out of a collection. The files stay where they are. A

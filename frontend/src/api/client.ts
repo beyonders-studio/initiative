@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import axios, { type AxiosRequestConfig, type AxiosResponse } from "axios";
 
+import { getErrorCode } from "@/lib/errorMessage";
 import { readRefreshToken, storeRefreshToken } from "@/lib/nativeSession";
 import { getStoredServerUrl } from "@/lib/serverStorage";
 import { getItem, removeItem, setItem } from "@/lib/storage";
@@ -574,8 +575,8 @@ export const settleProof = (proved: boolean) => {
 // A community step-up 401 means "this community requires another sign-in factor" —
 // the session itself is fine, so it must neither trigger a renewal nor the
 // signed-out toast; the page handles it.
-const isStepUpChallenge = (error: { response?: { data?: { detail?: unknown } } }): boolean =>
-  error.response?.data?.detail === "COMMUNITY_AUTH_STEP_UP_REQUIRED";
+const isStepUpChallenge = (error: unknown): boolean =>
+  getErrorCode(error) === "COMMUNITY_AUTH_STEP_UP_REQUIRED";
 
 // The other half of the same idea: this community wants a factor of the
 // account's own — a code from its authenticator app, or a passkey — which no
@@ -598,16 +599,11 @@ const FACTOR_CHALLENGE_KINDS: Record<string, FactorChallengeDetail["kind"]> = {
 };
 
 /** Whether the refusal came from the deployment rather than a community. */
-const isPlatformFactorChallenge = (error: {
-  response?: { data?: { detail?: unknown } };
-}): boolean => error.response?.data?.detail === "PLATFORM_AUTH_FACTOR_REQUIRED";
+const isPlatformFactorChallenge = (error: unknown): boolean =>
+  getErrorCode(error) === "PLATFORM_AUTH_FACTOR_REQUIRED";
 
-const factorChallengeKind = (error: {
-  response?: { data?: { detail?: unknown } };
-}): FactorChallengeDetail["kind"] | null => {
-  const detail = error.response?.data?.detail;
-  return typeof detail === "string" ? (FACTOR_CHALLENGE_KINDS[detail] ?? null) : null;
-};
+const factorChallengeKind = (error: unknown): FactorChallengeDetail["kind"] | null =>
+  FACTOR_CHALLENGE_KINDS[getErrorCode(error) ?? ""] ?? null;
 
 // Community context lives in the request URL (/c/{communityId}/…), per tab — there is
 // no ambient community context to guard a response against, so the only response
@@ -618,23 +614,20 @@ apiClient.interceptors.response.use(undefined, async (error) => {
   // fine, so like the challenges below this neither renews nor reads as signed
   // out — and unlike the deployment's ask, it is one community's door rather
   // than every request.
-  const ageDetail = error.response?.data?.detail;
+  const code = getErrorCode(error);
   // Suspended since this tab loaded: the account is re-read, and the app
   // shell gives way to the time-out screen.
-  if (ageDetail === "ACCOUNT_SUSPENDED") {
+  if (code === "ACCOUNT_SUSPENDED") {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(AUTH_ACCOUNT_SUSPENDED_EVENT));
     }
     return Promise.reject(error);
   }
-  if (
-    ageDetail === "COMMUNITY_AGE_CONFIRMATION_REQUIRED" ||
-    ageDetail === "COMMUNITY_AGE_BELOW_MINIMUM"
-  ) {
+  if (code === "COMMUNITY_AGE_CONFIRMATION_REQUIRED" || code === "COMMUNITY_AGE_BELOW_MINIMUM") {
     if (typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent<AgeChallengeDetail>(AUTH_AGE_REQUIRED_EVENT, {
-          detail: { answerStands: ageDetail === "COMMUNITY_AGE_BELOW_MINIMUM" },
+          detail: { answerStands: code === "COMMUNITY_AGE_BELOW_MINIMUM" },
         })
       );
     }
@@ -654,7 +647,7 @@ apiClient.interceptors.response.use(undefined, async (error) => {
         typeof rawCommunityId === "string" && /^\d+$/.test(rawCommunityId)
           ? Number(rawCommunityId)
           : null;
-      const factorOnly = error.response?.data?.detail === "PROOF_FACTOR_REQUIRED";
+      const factorOnly = code === "PROOF_FACTOR_REQUIRED";
       window.dispatchEvent(
         new CustomEvent<FactorChallengeDetail>(AUTH_FACTOR_REQUIRED_EVENT, {
           // Each carried only when it is true: a community's ask is the

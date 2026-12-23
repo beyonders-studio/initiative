@@ -75,7 +75,8 @@ export const WikiPageActions = ({
   });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  if (!canWrite) {
+  // Another wiki's page is managed in that wiki: here it is only listed.
+  if (!canWrite || page.wiki_id !== wiki.id) {
     return null;
   }
 

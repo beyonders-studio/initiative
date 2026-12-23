@@ -297,7 +297,7 @@ class TestTheToken:
             f"{BASE}/config", headers=_headers(elsewhere, pinned)
         )
         assert response.status_code == 404
-        assert response.json()["detail"] == PluginChannelMessages.INSTALL_NOT_FOUND
+        assert response.json()["code"] == PluginChannelMessages.INSTALL_NOT_FOUND
         assert GUILD_TOKEN not in response.text
 
 
@@ -466,7 +466,7 @@ class TestEvents:
         ):
             response = await client.post(f"{BASE}/events", headers=headers, json=event)
             assert response.status_code == status, (case, response.text)
-            assert response.json()["detail"] == detail, case
+            assert response.json()["code"] == detail, case
         assert await _kept(session, guild.id) == []
 
         response = await client.post(
@@ -530,13 +530,13 @@ async def _with_task(
     )
     headers = install_headers(installed, PROJECTS)
     project = await client.post(
-        guild_url(installed.guild.id, "/projects/"),
+        guild_url(installed.guild.id, "/projects"),
         headers=headers,
         json={"name": "The plug-in's", "initiative_id": installed.placed.id},
     )
     assert project.status_code == 201, project.text
     task = await client.post(
-        guild_url(installed.guild.id, "/tasks/"),
+        guild_url(installed.guild.id, "/tasks"),
         headers=headers,
         json={"project_id": project.json()["id"], "title": "The plug-in's"},
     )
@@ -807,19 +807,17 @@ class TestMetadata:
             ),
         ):
             response = await put(task_id, ["projects:read"], **body)
-            got = (response.status_code, response.json()["detail"])
+            got = (response.status_code, response.json()["code"])
             assert got == want, (case, response.text)
 
         project = await create_project(session, installed.unplaced, installed.seat.user)
         elsewhere = await create_task(session, project)
         unplaced = await put(elsewhere.id, ["projects:read"], values={"k": 1})
         assert unplaced.status_code == 404, unplaced.text
-        assert (
-            unplaced.json()["detail"] == PluginChannelMessages.METADATA_ITEM_NOT_FOUND
-        )
+        assert unplaced.json()["code"] == PluginChannelMessages.METADATA_ITEM_NOT_FOUND
         unscoped = await put(task_id, [], values={"k": 1})
         assert unscoped.status_code == 403, unscoped.text
-        assert unscoped.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+        assert unscoped.json()["code"] == PluginMessages.SCOPE_REQUIRED
         assert await _stored(session, installed.guild.id) == []
 
         full = {f"k{i}": i for i in range(32)}
@@ -1064,7 +1062,7 @@ class TestShownValues:
             [{"field": "project_id", "op": "eq", "value": task.project_id}]
         )
         listed = await client.get(
-            member.g(f"/tasks/?conditions={conditions}"), headers=member.headers
+            member.g(f"/tasks?conditions={conditions}"), headers=member.headers
         )
         assert [_drawn(row["properties"]) for row in listed.json()["items"]] == [shown]
         outsider = await acting_user(
@@ -1206,7 +1204,7 @@ class TestShownValues:
                 ]
             )
             got = await client.get(
-                actor.g(f"/tasks/?conditions={conditions}"), headers=actor.headers
+                actor.g(f"/tasks?conditions={conditions}"), headers=actor.headers
             )
             assert got.status_code == 200, got.text
             return {row["id"] for row in got.json()["items"]}
@@ -1245,7 +1243,7 @@ class TestShownValues:
             ]
         )
         unreached = await client.get(
-            member.g(f"/tasks/?conditions={conditions}"), headers=member.headers
+            member.g(f"/tasks?conditions={conditions}"), headers=member.headers
         )
         assert unreached.status_code == 200, unreached.text
         assert unreached.json()["items"] == []
@@ -1425,8 +1423,7 @@ class TestShownValues:
             response = await put(refused)
             assert response.status_code == 400, response.text
             assert (
-                response.json()["detail"]
-                == PluginChannelMessages.METADATA_VALUE_INVALID
+                response.json()["code"] == PluginChannelMessages.METADATA_VALUE_INVALID
             )
 
         calendar = await create_calendar(session, installed.placed, seat.user)

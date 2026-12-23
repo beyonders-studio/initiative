@@ -234,7 +234,7 @@ async def test_the_page_names_the_plugin_asking_and_where_it_may_open(
         ),
     ):
         refused = await client.get(CLIENT_URL, params=_query(_request(**overrides)))
-        if refused.status_code != 400 or refused.json().get("detail") != code:
+        if refused.status_code != 400 or refused.json().get("code") != code:
             answered_here.append((overrides, refused.status_code, refused.text))
     assert not answered_here, answered_here
 
@@ -278,7 +278,7 @@ async def test_the_page_names_the_plugin_asking_and_where_it_may_open(
     not_offered = await client.get(
         CLIENT_URL, params=_query(_request(client_id="tests.quiet"))
     )
-    assert not_offered.json()["detail"] == PluginSignInMessages.NOT_OFFERED
+    assert not_offered.json()["code"] == PluginSignInMessages.NOT_OFFERED
 
     places = await client.get(
         PLACES_URL, params=_query(_request()), headers=installed.seat.headers

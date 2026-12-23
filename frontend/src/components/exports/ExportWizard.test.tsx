@@ -551,7 +551,7 @@ describe("ExportWizard", () => {
     expect(JSON.parse(sent!.get("filters")!)).toEqual({
       tasks: {
         conditions: JSON.stringify(taskSpecConditions(tasks)),
-        sorting: JSON.stringify(taskSorting),
+        sort: "status_position",
         columns: ["title", "priority"],
         include_archived: true,
       },

@@ -45,6 +45,7 @@ from app.core.messages import PostMessages
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.db.guild_standing import ActorContext
+from app.db.query import ids_in
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
@@ -258,7 +259,7 @@ async def publish_due_posts(session: AsyncSession, *, now: datetime) -> list[int
         (
             await session.exec(
                 select(Post)
-                .where(Post.id.in_(post_ids))
+                .where(ids_in(Post.id, post_ids))
                 .options(*posts_service.list_loader_options())
             )
         )

@@ -187,13 +187,13 @@ async def _tell_decided(
         await grant_cases.activate(case)
 
 
-@router.post("/", response_model=AccessGrantRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=AccessGrantRead, status_code=status.HTTP_201_CREATED)
 async def create_access_request(
     payload: AccessGrantCreate,
     session: SystemSessionDep,
     current_user: AccessRequestDep,
 ) -> AccessGrantRead:
-    """Request time-bound access to a guild (requires ``access.request``;
+    """Request time-bound access to a community (requires ``access.request``;
     anything but a ``moderate`` grant also takes ``access.request_any``).
 
     A body may ask for content, settings, or both; each becomes its own pending
@@ -298,12 +298,12 @@ async def break_glass_access(
     session: SystemSessionDep,
     current_user: BreakGlassDep,
 ) -> AccessGrantRead:
-    """Self-issue a time-bound break-glass grant to a guild (requires
+    """Self-issue a time-bound break-glass grant to a community (requires
     ``data.bypass``).
 
-    Repurposes the old standing all-guild bypass: instead of ambient god-mode,
+    Repurposes the old standing all-community bypass: instead of ambient god-mode,
     the holder records scoped, expiring, self-approved PAM grants in one step.
-    The grants are the audit trail; the holder then routes into the guild via
+    The grants are the audit trail; the holder then routes into the community via
     the normal PAM path until they expire.
 
     **Two grants, not one.** Write access to the community's content, and its
@@ -402,7 +402,7 @@ async def break_glass_access(
     return read
 
 
-@router.get("/", response_model=AccessGrantListResponse)
+@router.get("", response_model=AccessGrantListResponse)
 async def list_access_grants(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -510,6 +510,8 @@ async def approve_access_grant(
     session: SystemSessionDep,
     current_user: AccessApproveDep,
 ) -> AccessGrantRead:
+    """Approve a request for access, for as long as was asked or for
+    ``duration_minutes``. Nobody approves their own."""
     grant = await service.get_grant(session, grant_id)
     if grant is None:
         raise HTTPException(
@@ -560,6 +562,7 @@ async def deny_access_grant(
     session: SystemSessionDep,
     current_user: AccessApproveDep,
 ) -> AccessGrantRead:
+    """Turn down a request for access."""
     grant = await service.get_grant(session, grant_id)
     if grant is None:
         raise HTTPException(
@@ -597,6 +600,7 @@ async def revoke_access_grant(
     session: SystemSessionDep,
     current_user: AccessApproveDep,
 ) -> AccessGrantRead:
+    """End an approved grant now, before it runs out."""
     grant = await service.get_grant(session, grant_id)
     if grant is None:
         raise HTTPException(

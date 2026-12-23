@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { laterForUpdates } from "../../support";
 import { shootHelp } from "../shoot";
 import { signInAs } from "../signedIn";
+import { pageDownTo } from "./frame";
 import { api } from "./request";
 
 test.beforeEach(async ({ page }) => laterForUpdates(page));
@@ -29,31 +30,10 @@ test("home customize", async ({ page }) => {
   await expect(done).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove My tasks" })).toBeVisible();
 
-  // A clear frame over the page marks the crop: from under the shell's bar of
-  // open tabs, which change with whatever was opened last, to the top of the
-  // third widget.
-  await page
-    .locator("[data-canvas-handle]")
-    .nth(2)
-    .evaluate((third) => {
-      const area = third.closest("main")?.parentElement;
-      const bar = area?.previousElementSibling;
-      if (!area || !bar) throw new Error("No shell bar above the page");
-      const top = bar.getBoundingClientRect().bottom;
-      const { left, width } = area.getBoundingClientRect();
-      const frame = document.createElement("div");
-      frame.dataset.shotFrame = "";
-      Object.assign(frame.style, {
-        position: "fixed",
-        left: `${left}px`,
-        top: `${top}px`,
-        width: `${width}px`,
-        height: `${third.getBoundingClientRect().top + 60 - top}px`,
-        pointerEvents: "none",
-      });
-      document.body.append(frame);
-    });
-  await shootHelp(page, "your-space/home-customize", page.locator("[data-shot-frame]"));
+  // Down to the top of the third widget.
+  const third = await page.locator("[data-canvas-handle]").nth(2).boundingBox();
+  if (!third) throw new Error("Home has no third widget");
+  await shootHelp(page, "your-space/home-customize", await pageDownTo(page, third.y + 60));
 
   await done.click();
   await expect(customize).toBeVisible();

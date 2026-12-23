@@ -61,6 +61,7 @@ from app.core.tools import Tool
 from app.core.user_input_validators import validate_mail_label
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityStatus, Guild
@@ -386,7 +387,7 @@ async def _into_project(
                 select(Task)
                 .where(
                     Task.project_id == route.project_id,
-                    col(Task.email_message_id).in_(refs),
+                    ids_in(col(Task.email_message_id), refs),
                 )
                 .order_by(col(Task.id))
                 .limit(1)

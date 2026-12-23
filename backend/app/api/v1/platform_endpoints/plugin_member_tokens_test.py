@@ -246,23 +246,23 @@ async def test_a_request_is_made_only_where_the_install_and_token_reach(
     elsewhere = await _foreign_ref(installed.guild.id, member.user.id)
     foreign = await _ask(client, installed, member=elsewhere)
     assert foreign.status_code == 422
-    assert foreign.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+    assert foreign.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
 
     as_member = _installation_token(installed, user_id=member.user.id, purpose="node-1")
     by_member = await _ask(client, installed, member=member_ref, token=as_member)
     assert by_member.status_code == 401
-    assert by_member.json()["detail"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
+    assert by_member.json()["code"] == AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS
 
     unplaced = await _ask(
         client, installed, member=member_ref, initiative_id=installed.unplaced.id
     )
     assert unplaced.status_code == 422
-    assert unplaced.json()["detail"] == PluginMessages.CONSENT_INITIATIVE_NOT_PLACED
+    assert unplaced.json()["code"] == PluginMessages.CONSENT_INITIATIVE_NOT_PLACED
 
     narrowed = _installation_token(installed, initiative_id=installed.placed.id)
     beyond = await _ask(client, installed, member=member_ref, token=narrowed)
     assert beyond.status_code == 403
-    assert beyond.json()["detail"] == PluginMessages.CONSENT_OUTSIDE_TOKEN
+    assert beyond.json()["code"] == PluginMessages.CONSENT_OUTSIDE_TOKEN
 
     within = await _ask(
         client,
@@ -277,7 +277,7 @@ async def test_a_request_is_made_only_where_the_install_and_token_reach(
         client, installed, member=outsider_ref, initiative_id=installed.placed.id
     )
     assert bound.status_code == 422, bound.text
-    assert bound.json()["detail"] == PluginMessages.CONSENT_MEMBER_NOT_IN_INITIATIVE
+    assert bound.json()["code"] == PluginMessages.CONSENT_MEMBER_NOT_IN_INITIATIVE
 
     # App-wide, the same member can still be asked.
     plugin_wide = await _ask(client, installed, member=outsider_ref)
@@ -315,7 +315,7 @@ async def test_the_member_answers_and_nobody_else_sees_or_answers_it(
     assert theirs.json()["consents"] == []
     not_theirs = await _answer(client, other, installed, consent_id, "read")
     assert not_theirs.status_code == 404
-    assert not_theirs.json()["detail"] == GuildPluginMessages.CONSENT_NOT_FOUND
+    assert not_theirs.json()["code"] == GuildPluginMessages.CONSENT_NOT_FOUND
 
     secret, _row = await api_keys_service.create_api_key(
         session, user=member.user, name="script"
@@ -327,11 +327,11 @@ async def test_the_member_answers_and_nobody_else_sees_or_answers_it(
         json={"access": "read"},
     )
     assert by_key.status_code == 403
-    assert by_key.json()["detail"] == "SESSION_REQUIRED"
+    assert by_key.json()["code"] == "SESSION_REQUIRED"
 
     more = await _answer(client, member, installed, consent_id, "read_write")
     assert more.status_code == 400
-    assert more.json()["detail"] == GuildPluginMessages.CONSENT_EXCEEDS_REQUEST
+    assert more.json()["code"] == GuildPluginMessages.CONSENT_EXCEEDS_REQUEST
 
     granted = await _answer(client, member, installed, consent_id, "read")
     assert granted.status_code == 200, granted.text
@@ -637,7 +637,7 @@ async def test_new_requests_of_one_member_are_limited_and_repeats_are_not(
 
     sixth = await _ask(client, installed, member=member_ref, purpose="node-5")
     assert sixth.status_code == 429
-    assert sixth.json()["detail"] == PluginMessages.CONSENT_RATE_LIMITED
+    assert sixth.json()["code"] == PluginMessages.CONSENT_RATE_LIMITED
 
     repeat = await _ask(client, installed, member=member_ref, purpose="node-0")
     assert repeat.status_code == 200, repeat.text
@@ -691,4 +691,4 @@ async def test_an_install_is_limited_however_it_asks(
 
     refused = await _ask(client, installed, member=member_ref, purpose="node-1")
     assert refused.status_code == 429
-    assert refused.json()["detail"] == PluginMessages.CONSENT_RATE_LIMITED
+    assert refused.json()["code"] == PluginMessages.CONSENT_RATE_LIMITED

@@ -6,6 +6,7 @@ import { type TaskPriority, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useListTags } from "@/api/generated/tags/tags";
 import { useListTaskTypes } from "@/api/generated/task-types/task-types";
 import { getSearchUsersQueryOptions } from "@/api/generated/users/users";
+import { itemsOf } from "@/api/items";
 import { useAuth } from "@/hooks/useAuth";
 import {
   handlesIn,
@@ -81,11 +82,19 @@ export const useSmartTitle = ({
   const hasCommunity = communityId != null;
 
   const tags = useListTags(communityId ?? 0, {
-    query: { staleTime: 60 * 1000, enabled: enabled && hasCommunity && text.includes("#") },
+    query: {
+      staleTime: 60 * 1000,
+      enabled: enabled && hasCommunity && text.includes("#"),
+      select: itemsOf,
+    },
   });
 
   const types = useListTaskTypes(communityId ?? 0, projectId, {
-    query: { staleTime: 60 * 1000, enabled: enabled && hasCommunity && text.includes(":") },
+    query: {
+      staleTime: 60 * 1000,
+      enabled: enabled && hasCommunity && text.includes(":"),
+      select: itemsOf,
+    },
   });
 
   // Looked up once typing pauses, rather than for every letter of a name.

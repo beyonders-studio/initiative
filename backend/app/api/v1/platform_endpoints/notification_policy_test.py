@@ -103,7 +103,7 @@ async def test_the_owner_sets_the_deployments_answers_and_push_off_drops_tokens(
         headers=headers,
     )
     assert declined.status_code == 403
-    assert declined.json()["detail"] == "PUSH_NOTIFICATIONS_DISABLED"
+    assert declined.json()["code"] == "PUSH_NOTIFICATIONS_DISABLED"
 
     back_on = await client.put(PLATFORM, json=_all(), headers=headers)
     assert back_on.status_code == 200

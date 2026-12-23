@@ -23,9 +23,14 @@ import {
 
 import { TaskBlockersHoverCard } from "./TaskBlockersHoverCard";
 
-const blockerRow = (title: string, isOpen: boolean): RelationshipRead => ({
-  id: 1,
-  relationship_type: "depends_on",
+const blockerRow = (
+  title: string,
+  isOpen: boolean | null,
+  id = 1,
+  relationship_type: RelationshipRead["relationship_type"] = "depends_on"
+): RelationshipRead => ({
+  id,
+  relationship_type,
   direction: "outbound",
   provenance: "manual",
   confidence: null,
@@ -70,9 +75,15 @@ describe("TaskBlockersHoverCard", () => {
   it("costs no request until somebody asks what the things are", async () => {
     const asked = vi.fn();
     server.use(
-      communityHttp.get("/relationships/", () => {
+      communityHttp.get("/relationships", () => {
         asked();
-        return HttpResponse.json([blockerRow("Ship the API", true)]);
+        return HttpResponse.json({
+          items: [
+            blockerRow("Ship the API", true),
+            blockerRow("Kickoff", true, 2, "starts_after_start"),
+            blockerRow("The brief", null, 3),
+          ],
+        });
       })
     );
     const user = userEvent.setup();
@@ -85,5 +96,8 @@ describe("TaskBlockersHoverCard", () => {
 
     expect(await screen.findByText("Ship the API")).toBeInTheDocument();
     await waitFor(() => expect(asked).toHaveBeenCalled());
+    // What waits another way says how, and what can't be finished isn't listed.
+    expect(screen.getByText("Starts before this starts")).toBeInTheDocument();
+    expect(screen.queryByText("The brief")).not.toBeInTheDocument();
   });
 });

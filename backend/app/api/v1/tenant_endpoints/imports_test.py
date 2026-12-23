@@ -488,13 +488,13 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
         client, a, {**doc_envelope, "type": "initiative-wands"}, a.initiative.id
     )
     assert unknown.status_code == 400
-    assert unknown.json()["detail"] == "IMPORT_UNKNOWN_TYPE"
+    assert unknown.json()["code"] == "IMPORT_UNKNOWN_TYPE"
 
     future = await _import_envelope(
         client, a, {**doc_envelope, "schema_version": 99}, a.initiative.id
     )
     assert future.status_code == 400
-    assert future.json()["detail"] == "IMPORT_SCHEMA_VERSION_UNSUPPORTED"
+    assert future.json()["code"] == "IMPORT_SCHEMA_VERSION_UNSUPPORTED"
 
     not_a_link = await _import_envelope(
         client,
@@ -503,7 +503,7 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
         a.initiative.id,
     )
     assert not_a_link.status_code == 400
-    assert not_a_link.json()["detail"] == "FILE_SMART_LINK_URL_INVALID"
+    assert not_a_link.json()["code"] == "FILE_SMART_LINK_URL_INVALID"
 
     # A plain member-role actor lacks create_files (defaults False).
     b = await acting_user(
@@ -514,14 +514,14 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
     )
     denied = await _import_envelope(client, b, doc_envelope, a.initiative.id)
     assert denied.status_code == 403
-    assert denied.json()["detail"] == "IMPORT_PERMISSION_REQUIRED"
+    assert denied.json()["code"] == "IMPORT_PERMISSION_REQUIRED"
 
     # A guild member outside the initiative: a private initiative's row reads
     # as absent to them, so there is nothing to import into.
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     hidden = await _import_envelope(client, outsider, doc_envelope, a.initiative.id)
     assert hidden.status_code == 404
-    assert hidden.json()["detail"] == "IMPORT_INVALID_PARAMS"
+    assert hidden.json()["code"] == "IMPORT_INVALID_PARAMS"
 
     # The byte bound lives in ASGI middleware, not the handler: an honest
     # Content-Length is refused before any body is read, and a chunked
@@ -547,7 +547,7 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
         content=big_body,
     )
     assert declared.status_code == 413
-    assert declared.json()["detail"] == "IMPORT_TOO_LARGE"
+    assert declared.json()["code"] == "IMPORT_TOO_LARGE"
 
     # Chunked transfer (no Content-Length): the streaming backstop cuts the
     # request off mid-body instead of buffering it all.
@@ -561,7 +561,7 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
         content=chunks(),
     )
     assert chunked.status_code == 413
-    assert chunked.json()["detail"] == "IMPORT_TOO_LARGE"
+    assert chunked.json()["code"] == "IMPORT_TOO_LARGE"
 
     # An under-cap request still works — the bound didn't break the route.
     envelope = {
@@ -576,7 +576,7 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
     await switch_tools(session, a.initiative, {Tool.wiki: False})
     disabled = await _import_envelope(client, a, envelope, a.initiative.id)
     assert disabled.status_code == 400
-    assert disabled.json()["detail"] == "IMPORT_TOOL_DISABLED"
+    assert disabled.json()["code"] == "IMPORT_TOOL_DISABLED"
     await switch_tools(session, a.initiative, {Tool.wiki: True})
 
     monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
@@ -585,7 +585,7 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
     assert first.status_code == 202
     second = await _import_envelope(client, a, envelope, a.initiative.id)
     assert second.status_code == 429
-    assert second.json()["detail"] == "IMPORT_JOB_LIMIT_REACHED"
+    assert second.json()["code"] == "IMPORT_JOB_LIMIT_REACHED"
 
     job_id = first.json()["id"]
     cancelled = await client.delete(a.g(f"/imports/jobs/{job_id}"), headers=a.headers)
@@ -1234,7 +1234,7 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
     for caller in (admin, member):
         denied = await _upload_backup(client, caller, zip_bytes)
         assert denied.status_code == 403, caller.membership.role
-        assert denied.json()["detail"] == "IMPORT_SUPERADMIN_REQUIRED"
+        assert denied.json()["code"] == "IMPORT_SUPERADMIN_REQUIRED"
 
     refused = await client.post(
         admin.g("/resumable-uploads"),
@@ -1246,16 +1246,16 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
         },
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "IMPORT_SUPERADMIN_REQUIRED"
+    assert refused.json()["code"] == "IMPORT_SUPERADMIN_REQUIRED"
 
     garbage = await _upload_backup(client, a, b"not a zip at all")
     assert garbage.status_code == 400
-    assert garbage.json()["detail"] == "IMPORT_ZIP_INVALID"
+    assert garbage.json()["code"] == "IMPORT_ZIP_INVALID"
 
     traversal = _make_backup_zip(_minimal_manifest(), {"../escape.txt": b"x"})
     escaped = await _upload_backup(client, a, traversal)
     assert escaped.status_code == 400
-    assert escaped.json()["detail"] == "IMPORT_ZIP_INVALID"
+    assert escaped.json()["code"] == "IMPORT_ZIP_INVALID"
 
     # A backup is held to the bundle bounds.
     with monkeypatch.context() as bounded:
@@ -1267,19 +1267,19 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
         )
         too_many = await _upload_backup(client, a, bomb)
     assert too_many.status_code == 400
-    assert too_many.json()["detail"] == "IMPORT_TOO_LARGE"
+    assert too_many.json()["code"] == "IMPORT_TOO_LARGE"
 
     future = _make_backup_zip({**_minimal_manifest(), "schema_version": 99})
     unsupported = await _upload_backup(client, a, future)
     assert unsupported.status_code == 400
-    assert unsupported.json()["detail"] == "IMPORT_SCHEMA_VERSION_UNSUPPORTED"
+    assert unsupported.json()["code"] == "IMPORT_SCHEMA_VERSION_UNSUPPORTED"
 
     # An archive from before 0.78 names tools, kinds and references as they
     # were then, so it is refused rather than half restored.
     old = _make_backup_zip({**_minimal_manifest(), "app_version": "0.77.1"})
     too_old = await _upload_backup(client, a, old)
     assert too_old.status_code == 400
-    assert too_old.json()["detail"] == "IMPORT_ARCHIVE_TOO_OLD"
+    assert too_old.json()["code"] == "IMPORT_ARCHIVE_TOO_OLD"
 
     # An asset storage_key is both the uploads-row identity and the storage
     # write target, and the backends key by basename. One carrying path
@@ -1314,7 +1314,7 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
     )
     resp = await _upload_backup(client, a, nested_key)
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "IMPORT_ZIP_INVALID"
+    assert resp.json()["code"] == "IMPORT_ZIP_INVALID"
     # A file entry naming its asset with path components is refused the same.
     nested_entry = _make_backup_zip(
         _minimal_manifest(entries=[_file_entry("nested/keep.pdf")]),
@@ -1322,7 +1322,7 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
     )
     resp = await _upload_backup(client, a, nested_entry)
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "IMPORT_ZIP_INVALID"
+    assert resp.json()["code"] == "IMPORT_ZIP_INVALID"
     blob = get_guild_storage(a.guild.id).open_readable("keep.pdf")
     assert blob is not None and blob.path.read_bytes() == original
     await route_session_to_guild(session, a.guild.id)
@@ -1356,8 +1356,8 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
     monkeypatch.setattr(import_limits, "IMPORT_MAX_BACKUP_UPLOAD_BYTES", 64)
     resp = await _upload_backup(client, a, _make_backup_zip(_minimal_manifest()))
     assert resp.status_code == 413
-    assert resp.json()["detail"] == "IMPORT_TOO_LARGE"
-    jobs = (await client.get(a.g("/data-jobs/"), headers=a.headers)).json()
+    assert resp.json()["code"] == "IMPORT_TOO_LARGE"
+    jobs = (await client.get(a.g("/data-jobs"), headers=a.headers)).json()["items"]
     assert jobs == []
 
 
@@ -1547,7 +1547,7 @@ async def test_backup_staged_expiry_and_cancel(client, acting_user, session):
         json={"people_map": {"stranger#4321": "not-an-id"}},
     )
     assert bad.status_code == 400
-    assert bad.json()["detail"] == "IMPORT_INVALID_PARAMS"
+    assert bad.json()["code"] == "IMPORT_INVALID_PARAMS"
 
     await route_session_to_guild(session, a.guild.id)
     row = await session.get(DataJob, job_id)
@@ -1562,7 +1562,7 @@ async def test_backup_staged_expiry_and_cancel(client, acting_user, session):
         a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
     )
     assert raced.status_code == 409
-    assert raced.json()["detail"] == "IMPORT_NOT_CONFIRMABLE"
+    assert raced.json()["code"] == "IMPORT_NOT_CONFIRMABLE"
     await session.refresh(row)
     assert row.status == DataJobStatus.expired
     assert row.file_ref is None
@@ -1576,7 +1576,7 @@ async def test_backup_staged_expiry_and_cancel(client, acting_user, session):
         a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
     )
     assert late.status_code == 409
-    assert late.json()["detail"] == "IMPORT_NOT_CONFIRMABLE"
+    assert late.json()["code"] == "IMPORT_NOT_CONFIRMABLE"
 
     second = await _upload_backup(client, a, zip_bytes)
     second_id = second.json()["id"]
@@ -2428,7 +2428,7 @@ async def test_the_people_step_asks_about_everyone_an_envelope_names(
         a.g(f"/imports/jobs/{job['id']}/confirm"), headers=admin.headers, json={}
     )
     assert stolen.status_code == 403, stolen.text
-    assert stolen.json()["detail"] == "IMPORT_NOT_CONFIRMABLE"
+    assert stolen.json()["code"] == "IMPORT_NOT_CONFIRMABLE"
 
     confirm = await client.post(
         a.g(f"/imports/jobs/{job['id']}/confirm"), headers=a.headers, json={}
@@ -3304,9 +3304,9 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     ).all()
     held = (
         await session.exec(
-            select(CollectionFile.collection_id, CollectionFile.file_id).where(
-                CollectionFile.initiative_id == restored_id
-            )
+            select(CollectionFile.collection_id, CollectionFile.file_id)
+            .where(CollectionFile.initiative_id == restored_id)
+            .order_by(CollectionFile.position)
         )
     ).all()
     assert [
@@ -3314,11 +3314,11 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
             c.name,
             c.description,
             names.get(c.cover_file_id or 0),
-            sorted(names[f] for cid, f in held if cid == c.id),
+            [names[f] for cid, f in held if cid == c.id],
         )
         for c in collections
     ] == [
-        ("Photos", "Studio shots", "Sunset", ["Dunes", "Sunset"]),
+        ("Photos", "Studio shots", "Sunset", ["Sunset", "Dunes"]),
         ("Photos", None, None, ["Dunes"]),
     ]
     values = (
@@ -3426,13 +3426,13 @@ async def test_a_wiki_zip_imports_back_with_its_settings_and_its_filed_files(
         client, a, zipped(**{"q.json": contact}), a.initiative.id, "initiative-wiki"
     )
     assert wrong.status_code == 400
-    assert wrong.json()["detail"] == "IMPORT_WRONG_TOOL"
+    assert wrong.json()["code"] == "IMPORT_WRONG_TOOL"
 
     empty = await _import_archive(
         client, a, zipped(**{"readme.txt": "hi"}), a.initiative.id
     )
     assert empty.status_code == 400
-    assert empty.json()["detail"] == "IMPORT_ARCHIVE_NO_ENVELOPE"
+    assert empty.json()["code"] == "IMPORT_ARCHIVE_NO_ENVELOPE"
 
     target = await _second_initiative(session, a)
     settings = {
@@ -3442,6 +3442,15 @@ async def test_a_wiki_zip_imports_back_with_its_settings_and_its_filed_files(
         "show_updated_at": False,
         "reading_width": WikiReadingWidth.comfortable,
         "accent_color": "#336699",
+        "theme": {
+            "name": "Ours",
+            "colors": {
+                "primary": "#1e3a5f",
+                "secondary": "#7f1d1d",
+                "accent": "#a16207",
+            },
+            "fonts": {"heading": "Georgia", "body": "Georgia"},
+        },
     }
     wiki = await create_wiki(session, a.initiative, a.user, name="Guide", **settings)
     start = await create_wiki_page(session, wiki, a.user, title="Start")
@@ -3617,7 +3626,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     )
     resp = await _connect(client, a)
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "IMPORT_SOURCE_AUTH"
+    assert resp.json()["code"] == "IMPORT_SOURCE_AUTH"
 
     async def never_called(*args, **kw):  # pragma: no cover - must not run
         raise AssertionError("no request should be made for a refused address")
@@ -3626,11 +3635,11 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     monkeypatch.setattr(atlassian_service, "request_public_target", never_called)
     resp = await _connect(client, a, site_url="http://acme.atlassian.net")
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "IMPORT_SOURCE_UNREACHABLE"
+    assert resp.json()["code"] == "IMPORT_SOURCE_UNREACHABLE"
 
     nothing = await _start_confluence(client, a, initiative_id=a.initiative.id, keys=())
     assert nothing.status_code == 400
-    assert nothing.json()["detail"] == "IMPORT_SOURCE_NOTHING_SELECTED"
+    assert nothing.json()["code"] == "IMPORT_SOURCE_NOTHING_SELECTED"
     bad_key = await _start_confluence(
         client, a, initiative_id=a.initiative.id, keys=("DOCS/../x",)
     )
@@ -3639,7 +3648,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     monkeypatch.setattr(atlassian_service, "request_public_target", _jira_site())
     nothing = await _start_jira(client, a, initiative_id=a.initiative.id, keys=())
     assert nothing.status_code == 400
-    assert nothing.json()["detail"] == "IMPORT_SOURCE_NOTHING_SELECTED"
+    assert nothing.json()["code"] == "IMPORT_SOURCE_NOTHING_SELECTED"
     # A project key must be shaped like a Jira key: it is used in a URL path
     # and a JQL clause.
     malformed = await _start_jira(
@@ -3653,7 +3662,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     target = await _second_initiative(session, a, tools={Tool.project: False})
     disabled = await _start_jira(client, a, initiative_id=target.id)
     assert disabled.status_code == 400
-    assert disabled.json()["detail"] == "IMPORT_TOOL_DISABLED"
+    assert disabled.json()["code"] == "IMPORT_TOOL_DISABLED"
 
     first = await _start_jira(client, a, initiative_id=a.initiative.id)
     assert first.status_code == 202, first.text
@@ -3679,7 +3688,7 @@ async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
             json={"exclude_properties": bad},
         )
         assert resp.status_code == 400, (bad, resp.text)
-        assert resp.json()["detail"] == "IMPORT_INVALID_PARAMS", bad
+        assert resp.json()["code"] == "IMPORT_INVALID_PARAMS", bad
 
 
 # ---------------------------------------------------------------------------
@@ -4469,11 +4478,11 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
 
     unknown = await _preview_foreign(client, a, "trello", "anything")
     assert unknown.status_code == 400
-    assert unknown.json()["detail"] == "IMPORT_UNKNOWN_SOURCE"
+    assert unknown.json()["code"] == "IMPORT_UNKNOWN_SOURCE"
 
     unreadable = await _preview_foreign(client, a, "vikunja", "this is not json }{{{")
     assert unreadable.status_code == 400
-    assert unreadable.json()["detail"] == "IMPORT_FILE_UNREADABLE"
+    assert unreadable.json()["code"] == "IMPORT_FILE_UNREADABLE"
 
     other = await _second_initiative(session, a)
     b = await acting_user(
@@ -4496,7 +4505,7 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
 
     resp = await start(b, other.id)
     assert resp.status_code == 403
-    assert resp.json()["detail"] == "IMPORT_PERMISSION_REQUIRED"
+    assert resp.json()["code"] == "IMPORT_PERMISSION_REQUIRED"
     assert (await start(a, 9_999_999)).status_code == 404
 
     resp = await client.post(
@@ -5049,7 +5058,7 @@ async def test_a_confluence_export_holds_room_and_becomes_a_wiki(
         client, a, b"not a zip", initiative_id=a.initiative.id
     )
     assert not_zip.status_code == 400
-    assert not_zip.json()["detail"] == "IMPORT_ZIP_INVALID"
+    assert not_zip.json()["code"] == "IMPORT_ZIP_INVALID"
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("notes.txt", "hello")
@@ -5057,7 +5066,7 @@ async def test_a_confluence_export_holds_room_and_becomes_a_wiki(
         client, a, buffer.getvalue(), initiative_id=a.initiative.id
     )
     assert no_pages.status_code == 400
-    assert no_pages.json()["detail"] == "IMPORT_ZIP_INVALID"
+    assert no_pages.json()["code"] == "IMPORT_ZIP_INVALID"
 
     resp = await _upload_export(client, a, export, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text

@@ -93,7 +93,7 @@ async def test_staff_are_offered_what_their_rung_allows_and_never_their_own_acco
             json={"username": "renamed"} if method == "PATCH" else None,
         )
         assert response.status_code == 403, (path, response.text)
-        assert response.json()["detail"] == "OPERATOR_CANNOT_ACT_ON_SELF", path
+        assert response.json()["code"] == "OPERATOR_CANNOT_ACT_ON_SELF", path
 
 
 async def test_support_signs_an_account_out_everywhere(client, session, capfd):
@@ -213,7 +213,7 @@ async def test_cases_an_account_has_are_counted_and_listed(
         f"{USERS}/{member.id}/cases", headers=get_auth_headers(support)
     )
     assert listed.status_code == 200, listed.text
-    by_task = {case["task_id"]: case for case in listed.json()}
+    by_task = {case["task_id"]: case for case in listed.json()["items"]}
     assert by_task[filed.task_id]["filed"] is True
     assert by_task[about.task_id]["filed"] is False
     assert by_task[about.task_id]["community_id"] == staff.guild.id

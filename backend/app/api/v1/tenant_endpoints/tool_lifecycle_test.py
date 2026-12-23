@@ -41,6 +41,7 @@ from app.testing import (
     create_wiki_page,
     enable_all_tools,
     grant_role_permission,
+    refusal_body,
     route_session_to_guild,
 )
 
@@ -121,8 +122,12 @@ async def test_a_copy_takes_write_or_a_template_and_keeps_its_sharing_beside(
         )
         path = paths[tool] = a.g(f"/{tool.route_segment}/{entity.id}/duplicate")
 
-        assert await copy(path, reader) == (403, tool.write_required().body), tool
-        assert await copy(path, writer) == (403, tool.create_denied().body), tool
+        assert await copy(path, reader) == (403, refusal_body(tool.write_required())), (
+            tool
+        )
+        assert await copy(path, writer) == (403, refusal_body(tool.create_denied())), (
+            tool
+        )
 
         beside = await client.post(path, headers=a.headers)
         moved = await client.post(
@@ -133,7 +138,7 @@ async def test_a_copy_takes_write_or_a_template_and_keeps_its_sharing_beside(
         if tool is Tool.file:
             assert sigil.status_code == 201, sigil.text
         else:
-            assert sigil.json()["detail"] == "RESERVED_SIGIL_IN_NAME", tool
+            assert sigil.json()["code"] == "RESERVED_SIGIL_IN_NAME", tool
         assert beside.status_code == 201, (tool, beside.text)
         assert moved.status_code == 201, (tool, moved.text)
         beside, moved = beside.json(), moved.json()
@@ -164,7 +169,7 @@ async def test_a_copy_takes_write_or_a_template_and_keeps_its_sharing_beside(
         kept = await client.post(
             path, headers=a.headers, json={"target_initiative_id": elsewhere.id}
         )
-        assert kept.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN", (tool, kept.text)
+        assert kept.json()["code"] == "INITIATIVE_CONTENT_KEPT_IN", (tool, kept.text)
         again = await client.post(path, headers=a.headers, json={"name": "Plan again"})
         assert again.status_code == 201, (tool, again.text)
 

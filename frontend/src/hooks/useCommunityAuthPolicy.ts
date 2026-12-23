@@ -38,14 +38,15 @@ import type {
   CommunityClaimRulesResponse,
   CommunityClaimRuleUpdate,
   CommunityProviderConnectionCreate,
-  CommunityProviderConnectionRead,
   CommunityProviderConnectionUpdate,
-  ConnectableProviderRead,
   CustomRoleClaimRuleCreate,
-  CustomRoleClaimRuleRead,
   CustomRoleClaimRuleUpdate,
+  ItemListCommunityProviderConnectionRead,
+  ItemListConnectableProviderRead,
+  ItemListCustomRoleClaimRuleRead,
   LoginProvidersResponse,
 } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { queryClient } from "@/lib/queryClient";
 import type { QueryOpts } from "@/types/query";
@@ -108,20 +109,20 @@ export const useUpdateCommunityAuthSettings = (communityId: number) => {
 /** Which of the platform's providers this community counts as its own. */
 export const useCommunityProviderConnections = (
   communityId: number,
-  options?: QueryOpts<CommunityProviderConnectionRead[]>
+  options?: QueryOpts<ItemListCommunityProviderConnectionRead>
 ) => {
   return useListCommunityProviderConnections(communityId, {
-    query: { enabled: communityId > 0, ...options },
+    query: { enabled: communityId > 0, ...options, select: itemsOf },
   });
 };
 
 /** The providers this community may choose from — on offer, or already in use. */
 export const useConnectableProviders = (
   communityId: number,
-  options?: QueryOpts<ConnectableProviderRead[]>
+  options?: QueryOpts<ItemListConnectableProviderRead>
 ) => {
   return useListConnectableProviders(communityId, {
-    query: { enabled: communityId > 0, ...options },
+    query: { enabled: communityId > 0, ...options, select: itemsOf },
   });
 };
 
@@ -212,10 +213,10 @@ export const useDeleteClaimRule = (communityId: number) =>
 /** Which custom role each group gives, in the order a sign-in reads them. */
 export const useCustomRoleClaimRules = (
   communityId: number,
-  options?: QueryOpts<CustomRoleClaimRuleRead[]>
+  options?: QueryOpts<ItemListCustomRoleClaimRuleRead>
 ) => {
   return useListCustomRoleClaimRules(communityId, {
-    query: { enabled: communityId > 0, ...options },
+    query: { enabled: communityId > 0, ...options, select: itemsOf },
   });
 };
 

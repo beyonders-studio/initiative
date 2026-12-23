@@ -224,13 +224,10 @@ const numberIn = (row: Row, column: string): number | null => {
 };
 
 /** What a revision of a row filed on `item` says came or went, or null for a
- *  row that names nothing here: `present` is whether it is there after. */
-const filedBy = (
-  revision: RevisionRead,
-  row: Row,
-  item: ItemRef
-): (Omit<Filed, "was" | "is"> & { present: boolean }) | null => {
+ *  row that names nothing here: whether it was there before, and is after. */
+const filedBy = (revision: RevisionRead, row: Row, item: ItemRef): Filed | null => {
   const { source, action } = revision;
+  const there = { was: action === "deleted", is: action === "created" };
   if (source === "relationships") {
     // The end that is not this item.
     const side = row.source_type === item.kind && row.source_id === item.id ? "target" : "source";
@@ -242,18 +239,23 @@ const filedBy = (
       kind,
       id,
       relation: typeof row.relationship_type === "string" ? row.relationship_type : undefined,
-      // A link a person takes back stays, marked as taken back.
-      present: action === "updated" ? row.removed_at == null : action === "created",
+      ...there,
+      // A link a person takes back stays, marked as taken back, and one made
+      // another kind was there all along.
+      ...(action === "updated" && {
+        was: before(revision, row).removed_at == null,
+        is: row.removed_at == null,
+      }),
     };
   }
   if (Object.hasOwn(PEOPLE_ON, source)) {
     const id = numberIn(row, "user_id");
-    return id === null ? null : { source, kind: "user", id, present: action === "created" };
+    return id === null ? null : { source, kind: "user", id, ...there };
   }
   if (source === "collection_files") {
     const kind = item.kind === "collection" ? "file" : "collection";
     const id = numberIn(row, `${kind}_id`);
-    return id === null ? null : { source, kind, id, present: action === "created" };
+    return id === null ? null : { source, kind, id, ...there };
   }
   return null;
 };
@@ -312,15 +314,10 @@ export const changesIn = (revisions: readonly RevisionRead[], item: ItemRef): Ch
       changes.other = true;
       continue;
     }
-    const { present, ...end } = filed;
-    const key = `${end.source}:${end.kind}:${end.id}`;
+    const key = `${filed.source}:${filed.kind}:${filed.id}`;
     const first = changes.filed.get(key);
-    changes.filed.set(key, {
-      ...end,
-      relation: end.relation ?? first?.relation,
-      was: first ? first.was : !present,
-      is: present,
-    });
+    if (!first && filed.was && filed.is) changes.other = true;
+    changes.filed.set(key, { ...filed, was: first?.was ?? filed.was });
   }
   // What came back as it was is no change.
   for (const [column, { from, to }] of changes.fields) {

@@ -25,10 +25,19 @@ The import reads exports from **Todoist**, **TickTick** and **Vikunja**. Export 
 9. If the window asks **Who are these people here?**, pick who each person in the file is here. Handles that match a member are filled in already; leave one blank and their name stays as plain text.
 10. Select **Start import** again.
 
+![The Import window asking where the work is coming from: an Initiative backup, Jira & Confluence, Todoist, TickTick or Vikunja](../images/importing/choose-app.webp#only-light)
+![The Import window asking where the work is coming from: an Initiative backup, Jira & Confluence, Todoist, TickTick or Vikunja](../images/importing/choose-app.dark.webp#only-dark)
+
 The import runs in the background, so you can close the window. You get a notification when it's done, and the report stays on the **Data** tab. Each list or project arrives as a new project with its dates, priorities, tags, assignees, checklists, comments and when things were finished. Its own sections or lists become your statuses, so nothing has to be mapped onto columns by hand. Anyone assigned or named in it is added to the initiative, if you manage it, and gets access to what came in.
 
 !!! note "Todoist leaves out what you finished"
     Todoist's export holds outstanding work only, so completed tasks won't come across. The import window says so before you upload, rather than after.
+
+### If your app isn't on the list
+
+A plain list of tasks can still save you some typing. Paste it into one task's checklist and each line becomes its own item, then [make the ones that matter into tasks](projects-and-tasks.md#subtasks). For a long list, somebody comfortable with scripts can add the tasks through the [API](../account/api-keys-and-integrations.md).
+
+If the words here are different from the ones you're used to, the glossary has [what each one is called in Initiative](../reference/glossary.md#words-from-other-apps).
 
 ## Import from Jira and Confluence
 

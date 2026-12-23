@@ -41,7 +41,7 @@ from app.core.palette import PRESET_HEX
 from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
 from app.schemas.tenant.brand import Theme
 from app.services import editor_engine
-from app.services.export.stamp import markdown_stamp, stamp_docx
+from app.services.export.stamp import A4, LETTER, markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant.files_spreadsheet import _normalize_style
 
@@ -51,6 +51,8 @@ _ITALIC = 2
 _STRIKE = 4
 _UNDERLINE = 8
 _CODE = 16
+_SUBSCRIPT = 32
+_SUPERSCRIPT = 64
 #: How a document names a brand font: its role, in the page's variable.
 BRAND_VAR = "var(--brand-"
 #: How a document names a preset color: its name, in the page's variable,
@@ -122,12 +124,40 @@ def _callout(variant: str, blocks: list[dict], *, collapsed: bool = False) -> di
 # ---------------------------------------------------------------------------
 
 
+def page_setup(state: Any) -> dict:
+    """The page a document sets in its root's node state (``$``), named and
+    measured as Word's is, in twips: its paper (``pgSz``), its margins
+    (``pgMar``) and whether words break across lines (``autoHyphenation``).
+    Each is left out where it is not one a page can have."""
+    state = state if isinstance(state, dict) else {}
+    page: dict[str, Any] = {}
+    size = state.get("pgSz")
+    if isinstance(size, dict) and all(_whole(size.get(s), 1440, 31_680) for s in "wh"):
+        turned = {"orient": "landscape"} if size.get("orient") == "landscape" else {}
+        page["pgSz"] = {"w": int(size["w"]), "h": int(size["h"]), **turned}
+    # With no paper of its own it is exported on either of these.
+    paper = page.get("pgSz") or {side: min(LETTER[side], A4[side]) for side in "wh"}
+    sides = ("top", "right", "bottom", "left")
+    margins = state.get("pgMar")
+    if (
+        isinstance(margins, dict)
+        and all(_whole(margins.get(side), 0, 31_680) for side in sides)
+        and margins["left"] + margins["right"] < paper["w"]
+        and margins["top"] + margins["bottom"] < paper["h"]
+    ):
+        page["pgMar"] = {side: int(margins[side]) for side in sides}
+    if state.get("autoHyphenation") is True:
+        page["autoHyphenation"] = True
+    return page
+
+
 def blocks_from_editor_state(
     content: dict,
     *,
     guild_id: int,
     theme: Theme | None = None,
     pictures: dict[str, str] | None = None,
+    tables: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
@@ -135,9 +165,10 @@ def blocks_from_editor_state(
     ``{"key": <storage key>, "name": <archive-safe file name>}``.
     ``theme`` is the document's, for text and cells set in one of its colors
     or fonts; without one, those are left out. ``pictures`` holds, by widget
-    id, the address of each widget's picture.
+    id, the address of each widget's picture, and ``tables`` each table
+    widget as ``editor_engine.widget_tables`` draws it.
     """
-    parser = _Parser(guild_id, theme, pictures or {})
+    parser = _Parser(guild_id, theme, pictures or {}, tables or {})
     root = (content or {}).get("root") or {}
     for node in root.get("children") or []:
         parser.block(node, top=True)
@@ -157,13 +188,43 @@ def blocks_from_editor_state(
     return blocks, list(parser.assets.values())
 
 
+def _widget_table(table: dict[str, Any]) -> list[dict]:
+    """A table widget as a table: its labels a header row, in the look every
+    exported table's header has, repeated on each page; its columns sharing the
+    text's width, a number column's cells to the right; and its note, when it
+    has one, under it. With nothing to show, the line the widget shows."""
+    if "empty" in table:
+        return [{"type": "paragraph", "runs": [{"text": table["empty"]}]}]
+    looks = [{"align": "right"} if column["end"] else {} for column in table["columns"]]
+    note = table.get("note")
+    drawn = {
+        "type": "table",
+        "rows": [
+            [[{"text": column["label"]}] for column in table["columns"]],
+            *([[{"text": text}] for text in row] for row in table["rows"]),
+        ],
+        "styles": [
+            [{**_HEADER_LOOK, **look} for look in looks],
+            *(looks for _ in table["rows"]),
+        ],
+        "header_rows": 1,
+        "auto_fit": "window",
+    }
+    return [drawn, *([{"type": "paragraph", "runs": [{"text": note}]}] if note else [])]
+
+
 class _Parser:
     def __init__(
-        self, guild_id: int, theme: Theme | None, pictures: dict[str, str]
+        self,
+        guild_id: int,
+        theme: Theme | None,
+        pictures: dict[str, str],
+        tables: dict[str, dict[str, Any]],
     ) -> None:
         self.guild_id = guild_id
         self.theme = theme
         self.pictures = pictures
+        self.tables = tables
         self.colors = theme.colors.model_dump() if theme else {}
         self.fonts = theme.fonts.model_dump() if theme else {}
         self.blocks: list[dict] = []
@@ -243,6 +304,10 @@ class _Parser:
                     run["underline"] = True
                 if fmt & _CODE:
                     run["code"] = True
+                if fmt & _SUBSCRIPT:
+                    run["subscript"] = True
+                elif fmt & _SUPERSCRIPT:
+                    run["superscript"] = True
                 if link:
                     run["link"] = link
                 # The font, colors and size the text is set in, which win over
@@ -352,6 +417,10 @@ class _Parser:
             self.blocks.append(self.list_block(node))
         elif ntype == "horizontalrule":
             self.blocks.append({"type": "hr"})
+        elif ntype == "pagebreak":
+            # Only the page breaks: one inside another block is left out.
+            if top:
+                self.blocks.append({"type": "pagebreak"})
         elif ntype == "table":
             self.blocks.append(self.table_block(node))
         elif ntype == "callout":
@@ -418,16 +487,22 @@ class _Parser:
             self.flush_paragraph()
             widget = node.get("widget") if isinstance(node.get("widget"), dict) else {}
             title = str(widget.get("title") or node.get("text") or "")
+            named = (
+                [{"type": "paragraph", "runs": [{"text": title, "bold": True}]}]
+                if title
+                else []
+            )
+            table = self.tables.get(str(widget.get("id") or ""))
             picture = self.pictures.get(str(widget.get("id") or ""))
-            if picture and (
+            if table is not None:
+                self.blocks.extend([*named, *_widget_table(table)])
+            elif picture and (
                 # Taken at the width a page's text runs, so it fills it.
                 block := self.image_block({"src": picture, "altText": title}, fill=True)
             ):
                 self.blocks.append(block)
-            elif title:
-                self.blocks.append(
-                    {"type": "paragraph", "runs": [{"text": title, "bold": True}]}
-                )
+            else:
+                self.blocks.extend(named)
         elif ntype in ("youtube", "tweet"):
             url = _embed_url(node)
             if url:
@@ -442,7 +517,7 @@ class _Parser:
     def nested(self, children: list) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits."""
-        inner = _Parser(self.guild_id, self.theme, self.pictures)
+        inner = _Parser(self.guild_id, self.theme, self.pictures, self.tables)
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()
@@ -498,7 +573,8 @@ class _Parser:
         the grid those spans sit in. A table whose cells are formatted carries
         ``styles``, each cell's format as the spreadsheet's ``CellStyle``, row
         by row; one with header rows at its top, ``header_rows``; one whose
-        columns were resized, ``col_widths`` in px; one whose paragraphs set
+        columns were resized, ``col_widths`` in px; one fitted to its contents
+        or to the text's width, ``auto_fit``; one whose paragraphs set
         their spacing or alignment, ``cell_paragraphs``: each cell's
         paragraphs' own ``spacing`` and ``align``, row by row, its paragraphs
         parted by a ``"paragraph"`` run where its runs show them as a line
@@ -579,6 +655,10 @@ class _Parser:
             )
         ):
             block["col_widths"] = widths
+        state = node.get("$")
+        fit = state.get("autoFit") if isinstance(state, dict) else None
+        if fit in ("contents", "window"):
+            block["auto_fit"] = fit
         return block
 
     def cell_style(self, cell: dict, *, header: bool) -> dict:
@@ -707,21 +787,26 @@ class _Parser:
 
 #: What a paragraph keeps of its spacing in its node state, by the key the
 #: export calls it: its line spacing, a multiple of a single line, and the
-#: space before and after it, in the editor's pixels. Each is taken only
-#: within what a page can hold, as the editor sets it.
+#: space before and after it and its indents, in the editor's pixels. Each is
+#: taken only within what a page can hold, as the editor sets it.
 _SPACING = {
     "lineSpacing": ("line", 0.5, 5),
     "spaceBefore": ("before", 0, 400),
     "spaceAfter": ("after", 0, 400),
+    "indentLeft": ("left", 0, 1000),
+    "indentRight": ("right", 0, 1000),
 }
+
+#: How far the editor moves a block for each step of its ``indent``, in px.
+_INDENT_STEP = 40
 
 
 def _whole(value: Any, low: int, high: int) -> bool:
     return (
         isinstance(value, int | float)
         and not isinstance(value, bool)
-        and float(value).is_integer()
         and low <= value <= high
+        and float(value).is_integer()
     )
 
 
@@ -770,9 +855,7 @@ def _align(node: dict) -> dict:
 def _spacing(node: dict) -> dict:
     """A paragraph's own spacing, as ``{"spacing": {...}}``; nothing where it
     sets none and keeps the look of its style."""
-    state = node.get("$")
-    if not isinstance(state, dict):
-        return {}
+    state = node.get("$") if isinstance(node.get("$"), dict) else {}
     spacing = {
         name: value
         for key, (name, low, high) in _SPACING.items()
@@ -780,6 +863,10 @@ def _spacing(node: dict) -> dict:
         and not isinstance(value, bool)
         and low <= value <= high
     }
+    # A list item's is how deep it is nested.
+    steps = _span(node.get("indent"), least=0) if node.get("type") != "listitem" else 0
+    if steps:
+        spacing["left"] = min(spacing.get("left", 0) + steps * _INDENT_STEP, 1000)
     return {"spacing": spacing} if spacing else {}
 
 
@@ -1524,6 +1611,12 @@ def _md_runs(runs: list[dict], *, escape: bool) -> str:
                 text = f"*{text}*"
             if run.get("strike"):
                 text = f"~~{text}~~"
+            # Markdown has no mark of its own for these. A file takes HTML's,
+            # which most readers draw; words for a reader of their own don't.
+            if escape and run.get("subscript"):
+                text = f"<sub>{text}</sub>"
+            elif escape and run.get("superscript"):
+                text = f"<sup>{text}</sup>"
         if run.get("link"):
             text = f"[{text}](<{run['link']}>)"
         parts.append(text)
@@ -1577,6 +1670,7 @@ _DOCX_BORDER = {
     "dashed": ("dashed", 6),
     "dotted": ("dotted", 6),
     "double": ("double", 6),
+    "none": ("nil", 0),
 }
 
 
@@ -1646,12 +1740,13 @@ def render_docx(
     bold cuts of the fonts a reader may not have (the app's own, a brand's
     upload); those the file names are embedded in it."""
     import docx
+    from docx.enum.section import WD_ORIENT
     from docx.enum.table import WD_ALIGN_VERTICAL
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
     from docx.opc.constants import RELATIONSHIP_TYPE
     from docx.oxml import OxmlElement, parse_xml
     from docx.oxml.ns import nsdecls, qn
-    from docx.shared import Emu, Pt, RGBColor
+    from docx.shared import Emu, Pt, RGBColor, Twips
     from docx.text.paragraph import Paragraph
 
     document = docx.Document()
@@ -1670,11 +1765,30 @@ def render_docx(
     if title:
         document.add_heading(title, level=0)
     section = document.sections[0]
-    # The width the page's text runs, which a picture is never wider than.
+    page = data.get("page") or {}
+    if size := page.get("pgSz"):
+        section.page_width, section.page_height = Twips(size["w"]), Twips(size["h"])
+        if size.get("orient"):
+            section.orientation = WD_ORIENT.LANDSCAPE
+    for side, margin in (page.get("pgMar") or {}).items():
+        setattr(section, f"{side}_margin", Twips(margin))
+    if page.get("autoHyphenation"):
+        tab_stop = document.settings.element.find(qn("w:defaultTabStop"))
+        tab_stop.addnext(OxmlElement("w:autoHyphenation"))
+        # Words break by the rules of their language.
+        for lang in document.styles.element.iter(qn("w:lang")):
+            lang.set(qn("w:val"), data.get("lang") or "en")
+    # The width and height the page's text runs, which a picture is never
+    # past.
     text_width = Emu(
         int(section.page_width or 0)
         - int(section.left_margin or 0)
         - int(section.right_margin or 0)
+    )
+    text_height = Emu(
+        int(section.page_height or 0)
+        - int(section.top_margin or 0)
+        - int(section.bottom_margin or 0)
     )
     body = document.element.body
     numbering = document.part.numbering_part.element
@@ -1695,6 +1809,11 @@ def render_docx(
             r.italic = bool(run.get("italic")) or None
             r.font.strike = bool(run.get("strike")) or None
             r.underline = bool(run.get("underline")) or None
+            # One element holds both, so only the one a run has is set.
+            if run.get("subscript"):
+                r.font.subscript = True
+            elif run.get("superscript"):
+                r.font.superscript = True
             if run.get("font"):
                 r.font.name = run["font"]
             if run.get("fontSize"):
@@ -1726,10 +1845,10 @@ def render_docx(
                 r._r.addprevious(link)
                 link.append(r._r)
 
-    def spaced(paragraph, block: dict):
+    def spaced(paragraph, block: dict, left: float = 0):
         """``paragraph`` in its block's own spacing and alignment, where it
         sets any: Word keeps a line spacing as a multiple, as the editor
-        does."""
+        does. Its left indent is on top of ``left``, its style's, in points."""
         if block.get("align") in alignments:
             paragraph.alignment = alignments[block["align"]]
         spacing = block.get("spacing") or {}
@@ -1740,6 +1859,10 @@ def render_docx(
             fmt.space_before = Pt(spacing["before"] * _PX_TO_PT)
         if "after" in spacing:
             fmt.space_after = Pt(spacing["after"] * _PX_TO_PT)
+        if "left" in spacing:
+            fmt.left_indent = Pt(left + spacing["left"] * _PX_TO_PT)
+        if "right" in spacing:
+            fmt.right_indent = Pt(spacing["right"] * _PX_TO_PT)
         return paragraph
 
     def restarted(style: str, number_format: str | None) -> int:
@@ -1764,7 +1887,7 @@ def render_docx(
         return num.numId
 
     def add_list(block: dict, level: int = 0) -> None:
-        # Word's list styles go three deep.
+        # Word's list styles go three deep, each a quarter inch further in.
         depth = f" {min(level + 1, 3)}" if level else ""
         style = ("List Number" if block.get("ordered") else "List Bullet") + depth
         num_id = (
@@ -1775,12 +1898,14 @@ def render_docx(
         for item in block.get("items") or []:
             if block.get("checklist"):
                 # A box in place of the bullet.
+                left = 18 * (level + 1)
                 paragraph = document.add_paragraph(style="List Paragraph")
-                paragraph.paragraph_format.left_indent = Pt(18 * (level + 1))
+                paragraph.paragraph_format.left_indent = Pt(left)
                 paragraph.add_run("☑ " if item.get("checked") else "☐ ")
             else:
+                left = 18 * min(level + 1, 3)
                 paragraph = document.add_paragraph(style=style)
-            spaced(paragraph, item)
+            spaced(paragraph, item, left)
             if num_id is not None:
                 num_pr = paragraph._p.get_or_add_pPr().get_or_add_numPr()
                 num_pr.get_or_add_ilvl().val = 0
@@ -1906,14 +2031,23 @@ def render_docx(
             rows=len(grid), cols=max((len(line) for line in grid), default=1)
         )
         table.style = "Table Grid"
-        widths = block.get("col_widths")
+        fit = block.get("auto_fit")
+        widths = block.get("col_widths") if fit != "contents" else None
         if widths:
-            # px to points, narrowed to the page if the table is wider.
-            scale = _PX_TO_PT * min(1.0, text_width.pt / (sum(widths) * _PX_TO_PT))
+            # px to points, narrowed to the page if the table is wider, or
+            # filling its width.
+            scale = text_width.pt / sum(widths)
+            scale = scale if fit == "window" else min(_PX_TO_PT, scale)
             widths = [w * scale for w in widths]
-            table.autofit = False
             for column, width in zip(table.columns, widths, strict=False):
                 column.width = Pt(width)
+        if widths or fit:
+            table.autofit = fit is not None
+        if fit == "window":
+            # In fiftieths of a percent of the text's width.
+            table_width = table._tbl.tblPr.find(qn("w:tblW"))
+            table_width.set(qn("w:type"), "pct")
+            table_width.set(qn("w:w"), "5000")
         placed: set[tuple[int, int]] = set()
         for r_idx, line in enumerate(grid):
             for c_idx, owner in enumerate(line):
@@ -1936,6 +2070,11 @@ def render_docx(
                     sum(widths[c_idx : c_idx + colspan]) if widths else None,
                     cell_paragraphs[owner[0]][owner[1]] if cell_paragraphs else None,
                 )
+        if fit == "contents":
+            # No cell asks for a width, so each column takes what it holds.
+            for cell_width in table._tbl.iter(qn("w:tcW")):
+                cell_width.set(qn("w:type"), "auto")
+                cell_width.set(qn("w:w"), "0")
         # Header rows repeat at the top of each page the table runs onto.
         for row in table.rows[: block.get("header_rows") or 0]:
             row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
@@ -1957,7 +2096,7 @@ def render_docx(
         elif width_px and height_px:
             # Unlocked, both sides as they were given, shrunk alike to fit.
             width, height = Pt(width_px * _PX_TO_PT), Pt(height_px * _PX_TO_PT)
-            scale = min(1, room / width, Pt(9 * 72) / height)
+            scale = min(1, room / width, text_height / height)
             size = {
                 "width": Emu(int(width * scale)),
                 "height": Emu(int(height * scale)),
@@ -1968,13 +2107,29 @@ def render_docx(
             size = {"width": Emu(int(room * 0.8))}
         run = paragraph.add_run()
         try:
-            shape = run.add_picture(io.BytesIO(read_blob(key)), **size)
+            blob = read_blob(key)
+            shape = run.add_picture(io.BytesIO(blob), **size)
         except Exception:
             # Unreadable/unsupported image: degrade to alt text rather than
             # failing the whole document.
             run.text = block.get("alt") or "[image]"
-        else:
-            format_picture(shape._inline, block)
+            return
+        format_picture(shape._inline, block)
+        whole, page = int(shape.height), int(text_height)
+        if not block.get("fill") or whole <= page:
+            return
+        # A widget's taller than the page goes on over the next, a page's
+        # height at a time: the picture on each, cropped to its part.
+        for top in range(0, whole, page):
+            if top:
+                shape = paragraph.add_run().add_picture(io.BytesIO(blob), **size)
+                format_picture(shape._inline, block)
+            bottom = min(whole, top + page)
+            shape.height = Emu(bottom - top)
+            crop = OxmlElement("a:srcRect")
+            crop.set("t", str(round(top / whole * 100_000)))
+            crop.set("b", str(round((whole - bottom) / whole * 100_000)))
+            shape._inline.find(f".//{qn('a:blip')}").addnext(crop)
 
     def format_picture(inline: Any, block: dict) -> None:
         """A picture named by its alt text, turned, flipped, bordered,
@@ -2051,13 +2206,8 @@ def render_docx(
     def add_block(block: dict) -> None:
         btype = block.get("type")
         if btype == "heading":
-            spaced(
-                document.add_heading(
-                    _plain_text(block.get("runs") or []),
-                    level=min(int(block.get("level") or 1), 9),
-                ),
-                block,
-            )
+            heading = document.add_heading(level=min(int(block.get("level") or 1), 9))
+            add_runs(spaced(heading, block), block.get("runs") or [])
         elif btype == "quote":
             add_runs(
                 spaced(document.add_paragraph(style="Quote"), block),

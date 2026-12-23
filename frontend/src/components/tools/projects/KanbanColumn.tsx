@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import type { TaskListRead, TaskStatusRead } from "@/api/generated/initiativeAPI.schemas";
 import { TASK_CARD } from "@/lib/layouts/tasks";
+import { mayEdit } from "@/lib/partOfProject";
 import { BoardColumn, boardStackClass } from "@/ui/board-column";
 import { Button } from "@/ui/button";
 import { type LayoutContext, LayoutTree } from "@/ui/layouts/tree";
@@ -159,7 +160,7 @@ export const KanbanCards = ({
               {paddingTop > 0 && <div style={{ height: paddingTop }} />}
               {virtualItems.map((virtualRow) => {
                 const task = tasks[virtualRow.index];
-                return canWrite ? (
+                return mayEdit(task, canWrite) ? (
                   <KanbanTaskCardSortable
                     key={task.id}
                     data-index={virtualRow.index}
@@ -185,7 +186,7 @@ export const KanbanCards = ({
               <KanbanTaskCard
                 key={task.id}
                 task={task}
-                canWrite={canWrite}
+                canWrite={mayEdit(task, canWrite)}
                 view={view}
                 group={group}
               />

@@ -190,6 +190,7 @@ async def create_announcement(
     session: UserSessionDep,
     _author: AuthorDep,
 ) -> AnnouncementOperatorRead:
+    """Create an announcement."""
     announcement = await announcements_service.create(session, payload=payload)
     await announcements_service.prune_unreferenced_images(session)
     await session.commit()
@@ -204,6 +205,7 @@ async def update_announcement(
     session: UserSessionDep,
     _author: AuthorDep,
 ) -> AnnouncementOperatorRead:
+    """Change an announcement. A field left out stays as it is."""
     announcement = await _load(session, announcement_id)
     await announcements_service.update(
         session, announcement=announcement, payload=payload
@@ -220,6 +222,7 @@ async def delete_announcement(
     session: UserSessionDep,
     _author: AuthorDep,
 ) -> Response:
+    """Delete an announcement, with the record of who has seen it."""
     announcement = await _load(session, announcement_id)
     key = await announcements_service.delete_announcement(
         session, announcement=announcement

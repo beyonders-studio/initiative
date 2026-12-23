@@ -30,7 +30,12 @@ trap 'rm -rf "$work"' EXIT
 
 gh release download "$release" --pattern openapi.json --dir "$work/release"
 (cd backend && uv run --no-sync python scripts/export_openapi.py "$work/current.json")
-cp "$ACCEPTED" "$work/accepted.md"
+# oasdiff names two added or removed types in either order from run to run, so
+# each such line is accepted the other way round too.
+{
+  cat "$ACCEPTED"
+  sed -nE 's/(types `)([a-z]+) and ([a-z]+)`/\1\3 and \2`/p' "$ACCEPTED"
+} >"$work/accepted.md"
 
 # Path parameters are matched by name: the spec drops a route's converter,
 # so /exports/{job_id:int} and /exports/{tool} would otherwise read as one

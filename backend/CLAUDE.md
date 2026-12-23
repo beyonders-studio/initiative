@@ -17,16 +17,22 @@ skill, and a built-in announcement the `announcements` skill.
 
 Python uses 4-space indentation, full type hints, `snake_case` modules/functions, and `PascalCase` SQLModel or schema classes; keep routing thin and push validation to `schemas` and `services`.
 
-## Error codes
+## Errors
 
-Every `HTTPException` detail is a constant from `backend/app/core/messages.py`. These constants are machine-readable codes (e.g., `EMAIL_ALREADY_REGISTERED`) that the frontend maps to localized messages.
+Every refusal is answered with the standard body (RFC 9457), which `app/core/errors.py` builds: `code` is for programs, `detail` its English wording.
 
-**Rules:**
+1. Raise `HTTPException(status_code=…, detail=AuthMessages.INCORRECT_CREDENTIALS)`, or a `CodedError` from a service. The code is a constant in `backend/app/core/messages.py`; a class there holds one area's.
+2. Word each code in `errors.json`, in every locale.
+3. Tests read the code: `assert response.json()["code"] == "EMAIL_ALREADY_REGISTERED"`.
 
-1. **Add new constants** to the appropriate class in `messages.py` (`AuthMessages`, `GuildMessages`, `OidcMessages`, or create new classes as needed).
-2. **Use constants in HTTPException** — `raise HTTPException(status_code=400, detail=AuthMessages.INCORRECT_CREDENTIALS)`.
-3. **Map codes in `errors.json`** — add a corresponding entry in `frontend/public/locales/en/errors.json` so the frontend can display a localized message.
-4. **Tests assert on constants** — use `assert response.json()["detail"] == "EMAIL_ALREADY_REGISTERED"`, not substring matching on human-readable text.
+## API conventions
+
+`app/api/openapi_test.py` reads the OpenAPI document and fails on most of these.
+
+1. **A list answers an object.** `ItemList[T]` when it comes whole, a subclass of `PageMeta` when it comes in pages (`app/schemas/query.py`).
+2. **One filter and one sort.** A list takes `conditions` (the JSON filter) and `sort` (`due_date,-priority`), read by `parse_conditions` and `parse_sort`.
+3. **No path ends in a slash.** `PATCH` keeps what a body leaves out, `PUT` replaces the whole thing, and making something answers 201.
+4. **What people read is public.** A field's description is the docstring under it and an operation's is its handler's, so both say what it is for a caller. What only we need to know goes in a comment. `app/api/openapi.py` describes the names that mean the same everywhere (`id`, `created_at`), and the plug-in API describes every field.
 
 ## Logging
 
@@ -148,7 +154,7 @@ from app.models.platform.guild import CommunityRole
 async def test_something(client, acting_user):
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     # a.user / a.headers / a.guild / a.membership / a.initiative / a.project
-    response = await client.get(a.g("/initiatives/"), headers=a.headers)
+    response = await client.get(a.g("/initiatives"), headers=a.headers)
     assert response.status_code == 200
 
     # Second actor joining the same workspace at lower privilege:
@@ -248,6 +254,6 @@ A user reaches a guild they don't belong to only through a **time-bound, per-gui
 ## Guild Architecture Notes
 
 - Guild membership has two roles (`admin`, `member`). Guild admins own memberships, invites, initiative/project configuration, and can delete their guild; they cannot delete users from the entire app. Keep server-side checks scoped to guild roles, not platform roles.
-- The platform rule `community_creation_enabled` (Settings → Platform → Community; seeded once from `DISABLE_GUILD_CREATION`) governs community creation. Off, POST `/communities/` returns 403 for anyone without `communities.manage` and the frontend hides “Create community” affordances (`UserRead.can_create_communities`). It has no say in sign-up: `public_registration_enabled` (**Let anyone sign up**) alone decides Initiative's own sign-up, each provider's `allow_jit` decides whether it makes accounts, and an invite gets through either way.
+- The platform rule `community_creation_enabled` (Settings → Platform → Community; seeded once from `DISABLE_GUILD_CREATION`) governs community creation. Off, POST `/communities` returns 403 for anyone without `communities.manage` and the frontend hides “Create community” affordances (`UserRead.can_create_communities`). It has no say in sign-up: `public_registration_enabled` (**Let anyone sign up**) alone decides Initiative's own sign-up, each provider's `allow_jit` decides whether it makes accounts, and an invite gets through either way.
 - Every new guild automatically **provisions its `guild_<id>` schema + per-guild roles** (`provision_guild_schema`), seeds its settings row + mandatory plug-ins, and makes the creator a guild admin. It gets **no initiative** — naming the first one is the owner's decision, and the guild home's empty state is where they make it (`scripts/seed_dev_data.py` provisions its own through the same sequence the create endpoint uses). Be mindful when writing migrations or services so this invariant holds — guild deletion must drop the schema + roles (`deprovision_guild`) *and* clean up the shared rows (memberships, invites, OIDC mappings, access grants) that cascade off `public.guilds`.
 

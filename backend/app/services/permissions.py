@@ -44,6 +44,7 @@ from app.core.tools import Tool, ToolRefusals
 from app.db.authorization import standing_arg
 from app.db.frozen import ancestor_is_frozen, row_is_frozen
 from app.db.guild_standing import ActorContext, InstallContext
+from app.db.query import ids_in
 from app.db.tool_rows import ToolRow
 from app.models.platform.guild import GuildMembership
 from app.models.tenant.initiative import InitiativeMember, InitiativeRoleModel
@@ -169,7 +170,7 @@ async def grants_of(
         await session.exec(
             select(ResourceGrant).where(
                 ResourceGrant.resource_type == kind,
-                ResourceGrant.resource_id.in_(ids),  # type: ignore[attr-defined]
+                ids_in(ResourceGrant.resource_id, ids),
             )
         )
     ).all():
@@ -375,7 +376,7 @@ async def replace_resource_grants(
                     await session.exec(
                         select(GuildMembership.user_id).where(
                             GuildMembership.guild_id == guild_id,
-                            GuildMembership.user_id.in_(list(user_levels)),
+                            ids_in(GuildMembership.user_id, user_levels),
                         )
                     )
                 ).all()
@@ -386,7 +387,7 @@ async def replace_resource_grants(
                     await session.exec(
                         select(InitiativeMember.user_id).where(
                             InitiativeMember.initiative_id == initiative_id,
-                            InitiativeMember.user_id.in_(list(user_levels)),
+                            ids_in(InitiativeMember.user_id, user_levels),
                         )
                     )
                 ).all()
@@ -403,7 +404,7 @@ async def replace_resource_grants(
                 await session.exec(
                     select(InitiativeRoleModel.id).where(
                         InitiativeRoleModel.initiative_id == initiative_id,
-                        InitiativeRoleModel.id.in_(list(role_levels)),
+                        ids_in(InitiativeRoleModel.id, role_levels),
                     )
                 )
             ).all()

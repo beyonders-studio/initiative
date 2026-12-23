@@ -282,6 +282,10 @@
         "24": "24 heures (13:30)"
       }
     },
+    "metricUnits": {
+      "label": "Unités métriques",
+      "description": "Centimètres et papier A4 dans les documents, au lieu des pouces et du format Letter US."
+    },
     "recentTabsLimit": "Éléments récents dans la barre d'onglets",
     "recentTabsLimitDescription": "Nombre d'éléments récemment ouverts à conserver dans la barre d'onglets de l'en-tête (1–100).",
     "language": "Langue",
@@ -1150,6 +1154,8 @@
     "noRelease": "Aucune version indiquée",
     "updateBadge": "Mise à jour vers {{version}}",
     "updateHelp": "Sa fiche a publié {{version}}. Ce déploiement l'applique dès que le service du plug-in l'exécute.",
+    "incompatibleBadge": "{{version}} ne fonctionne pas ici",
+    "incompatibleHelp": "Sa dernière version, {{version}}, ne fonctionne pas sur ce serveur. Il lui faut un Initiative plus récent, ou une version du plug-in faite pour celui-ci.",
     "unheldBadge": "Version absente ici",
     "unheldHelp": "Son service exécute une version que ce déploiement n'a pas ou ne peut pas exécuter : rien ne passe par lui tant qu'il n'en exécute pas une qu'il a.",
     "noReleaseHelp": "Son service n'a pas indiqué quelle version il est. Il n'est pas actif tant qu'il ne l'a pas fait.",

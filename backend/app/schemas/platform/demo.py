@@ -17,8 +17,8 @@ class DemoRedeem(SanitizedBaseModel):
 
     token: str = Field(min_length=1, max_length=128)
     captcha_token: str | None = None
-    #: An address to leave for a follow-up, kept apart from the account.
     email: EmailStr | None = None
+    """An address to leave for a follow-up, kept apart from the account."""
 
 
 class DemoRedemption(Token):

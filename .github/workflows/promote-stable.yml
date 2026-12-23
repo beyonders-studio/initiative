@@ -4,6 +4,9 @@ name: Promote Stable
 # 72 hours ago, with no open issue labelled regression against its version
 # (issue-version.yml labels bug reports by version). A security fix may skip
 # the wait. It retags the release's digest and builds nothing.
+#
+# A patch to the line stable is already on (0.84.1 while stable is 0.84.0)
+# needs none of this: Build and Release moves stable to it as it publishes.
 
 on:
   workflow_dispatch:

@@ -129,7 +129,7 @@ async def test_a_plugins_content_is_owned_while_it_is_live(
     assert body["owner_id"] is None and body["owner"] is None
 
     listed = await client.get(
-        admin.g(f"/projects/?initiative_id={admin.initiative.id}"),
+        admin.g(f"/projects?initiative_id={admin.initiative.id}"),
         headers=admin.headers,
     )
     row = next(p for p in listed.json()["items"] if p["id"] == project.id)
@@ -141,7 +141,7 @@ async def test_a_plugins_content_is_owned_while_it_is_live(
     assert doc.json()["owner"] is None
 
     docs = await client.get(
-        admin.g(f"/files/?initiative_id={admin.initiative.id}"),
+        admin.g(f"/files?initiative_id={admin.initiative.id}"),
         headers=admin.headers,
     )
     row = next(d for d in docs.json()["items"] if d["id"] == file.id)
@@ -269,7 +269,7 @@ async def test_content_goes_only_to_a_plugin_that_may_own_all_of_it(
     for why, other in ineligible.items():
         moved = await transfer(member.user.id, other.id)
         assert moved.status_code == 422, (why, moved.text)
-        assert moved.json()["detail"] == UserMessages.OWNER_PLUGIN_NOT_ELIGIBLE, why
+        assert moved.json()["code"] == UserMessages.OWNER_PLUGIN_NOT_ELIGIBLE, why
     assert await _owner(
         session, admin.guild.id, Tool.project, project.id
     ) == ownership_service.Owner(user_id=member.user.id)

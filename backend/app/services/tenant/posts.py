@@ -22,6 +22,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.post import Post, board_time, pin_is_live
 from app.models.tenant.post_poll import PostPoll
@@ -160,7 +161,7 @@ async def annotate_read_state(
         (
             await session.exec(
                 select(PostRead.post_id).where(
-                    PostRead.post_id.in_(ids), PostRead.user_id == user_id
+                    ids_in(PostRead.post_id, ids), PostRead.user_id == user_id
                 )
             )
         ).all()
@@ -208,7 +209,9 @@ async def annotate_read_counts(session: AsyncSession, rows: Sequence[Post]) -> N
         return
     pairs = (
         await session.exec(
-            select(PostRead.post_id, PostRead.user_id).where(PostRead.post_id.in_(ids))
+            select(PostRead.post_id, PostRead.user_id).where(
+                ids_in(PostRead.post_id, ids)
+            )
         )
     ).all()
     by_post: dict[int, set[int]] = {}
@@ -274,7 +277,7 @@ async def load_member_profiles(
     rows = (
         await session.exec(
             select(MemberProfile)
-            .where(MemberProfile.id.in_(tuple(user_ids)))
+            .where(ids_in(MemberProfile.id, user_ids))
             .order_by(MemberProfile.username.asc())
         )
     ).all()
@@ -313,7 +316,7 @@ async def mark_read(
     readable = (
         await session.exec(
             select(Post.id).where(
-                Post.id.in_(tuple(post_ids)),
+                ids_in(Post.id, post_ids),
                 or_(
                     Post.created_by_kind != ActorKind.member, Post.created_by != user_id
                 ),

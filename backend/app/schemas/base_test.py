@@ -15,6 +15,7 @@ from app.schemas.base import (
     MAX_PLAIN_TEXT_LENGTH,
     MAX_TITLE_LENGTH,
     RESERVED_SIGILS,
+    DocumentedModel,
     RawTextStr,
     RichTextStr,
     SanitizedBaseModel,
@@ -140,7 +141,7 @@ def test_every_schema_extends_sanitized_base() -> None:
             attr = getattr(module, attr_name)
             if not isinstance(attr, type):
                 continue
-            if attr is BaseModel or attr is SanitizedBaseModel:
+            if attr in (BaseModel, DocumentedModel, SanitizedBaseModel):
                 continue
             if not issubclass(attr, BaseModel):
                 continue

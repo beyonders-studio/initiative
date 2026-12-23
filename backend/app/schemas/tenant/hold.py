@@ -16,18 +16,16 @@ NOTE_LENGTH = 2000
 class HoldCreate(SanitizedBaseModel):
     """Hold something for the platform."""
 
-    #: The kind of thing held — a ``SearchEntityType``, or a kind of a tool
-    #: plug-in the community has — and its id.
     target_type: str = PydanticField(min_length=1, max_length=32)
+    """The kind of thing held."""
     target_id: int
     reason: HoldReason
-    #: Required for ``illegal_content``.
     legal_basis: LegalBasis | None = None
-    #: Who asked, a reference number. Read only by the platform.
+    """Required for ``illegal_content``."""
     note: str | None = PydanticField(default=None, max_length=NOTE_LENGTH)
-    #: The operations case a platform moderator is holding it under. A
-    #: community moderator's hold opens its own.
+    """Who asked, or a reference number. Only the server's staff read it."""
     case_task_id: int | None = None
+    """The operations case it is held under."""
 
 
 class HoldPlaced(SanitizedBaseModel):
@@ -49,8 +47,8 @@ class ContentHoldRead(SanitizedBaseModel):
     id: int
     target_type: str
     target_id: int
-    #: What the held thing is called, where it has a name.
     label: str | None = None
+    """What the held thing is called, where it has a name."""
     case_task_id: int | None = None
     placed_via: HoldVia
     reason: HoldReason

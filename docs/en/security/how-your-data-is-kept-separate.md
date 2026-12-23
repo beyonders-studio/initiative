@@ -6,8 +6,6 @@ icon: lucide/lock
 
 Many communities can share one Initiative server, and each community's content is out of reach of the others. Inside a community, an initiative's content is out of reach of members who aren't in it. PostgreSQL enforces both on every request, with a schema for each community and row-level security inside it, so the boundaries hold in the database as well as in the application.
 
-This page is for whoever has to check that: an IT team, an evaluator, somebody running a server. [Security & privacy](index.md) has the short version.
-
 ## Each community has its own schema
 
 Every community's content lives in its own PostgreSQL schema. That holds its initiatives and everything in them: projects, tasks, documents, calendars, counters, posts, tags, comments and the rest of every tool's content. The schema is created with the community and dropped when the community is erased for good.
@@ -69,7 +67,7 @@ A member of a community who isn't in an initiative gets **404 Not Found** for th
 | Browser session | A cookie named `session_token`: `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` starts with `https`. It lasts `AUTH_ACCESS_TTL_MINUTES` (15 by default) and is renewed while you use the app. |
 | Renewal | A `refresh_token` cookie with the same flags, sent only to `/api/v1/auth`. A session ends after `AUTH_REFRESH_TTL_DAYS` (30 by default) without use. |
 | Changes made with the cookie | Must come from a page this deployment serves: `Sec-Fetch-Site: same-origin`, or an `Origin` on the CORS allowlist. Requests that carry an `Authorization` header, such as API keys and the apps, aren't affected. |
-| Phone and desktop apps | Keep their sign-in in the app's own storage (Capacitor Preferences), in a separate group that Android backups leave out. |
+| Phone and desktop apps | Keep their sign-in in the device's secure storage: the Keychain on iPhone, a file encrypted with AES-256-GCM under a Keystore key on Android, and a file encrypted by Windows (DPAPI) or by the desktop's keyring on Linux. On a Mac, and on Linux without a keyring, it's an unencrypted file that only your account on that computer can read. A backup restored to another phone doesn't carry it, so you sign in again there. |
 | What a token carries | Who you are. Your communities, roles and grants are looked up again on each request, so a change applies to your next request. |
 | Single sign-on | OpenID Connect, with PKCE (`S256`). |
 | Passwords | At least 12 characters, checked against known breaches while that check is on (it is by default), and stored only as a one-way hash. The breach check sends only the first 5 characters of the password's SHA-1 hash. |
@@ -92,9 +90,3 @@ The encrypted fields:
 - the credentials an import uses
 - notes on held content, and the text of moderation removals
 - community storage keys
-
-## Related
-
-- [Security & privacy](index.md): the short version.
-- [Data & compliance](data-and-compliance.md): what's kept, what leaves the server, and your rights over it.
-- [Sharing & access](../sharing/index.md): how you set the initiative and item layers yourself.

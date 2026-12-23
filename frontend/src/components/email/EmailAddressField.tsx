@@ -17,6 +17,7 @@ import {
   useReadCommunityEmail,
 } from "@/api/generated/communities/communities";
 import { setCommunityPluginEmailAddress } from "@/api/generated/plugins/plugins";
+import { itemsOf } from "@/api/items";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { toast } from "@/lib/mascotToast";
@@ -37,7 +38,9 @@ export const EmailAddressField = ({ target, canEdit }: EmailAddressFieldProps) =
   const communityId = useActiveCommunityId();
   const email = useReadCommunityEmail(communityId).data;
   const receives = Boolean(email?.domain && email.enabled);
-  const addresses = useListEmailAddresses(communityId, { query: { enabled: receives } });
+  const addresses = useListEmailAddresses(communityId, {
+    query: { enabled: receives, select: itemsOf },
+  });
   const current = addresses.data?.find((row) => row[target.kind] === target.id)?.name ?? "";
 
   const [name, setName] = useState(current);

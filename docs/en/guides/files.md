@@ -32,7 +32,8 @@ Making files takes a role in the initiative that can create them. If you don't s
 
 The file opens, ready to type in. You own it, and everyone in the initiative can view it unless you changed that in step 6. [Sharing projects & files](../sharing/sharing-projects-and-files.md) covers the rest.
 
-![The New file dialog, on its New file tab](../images/files/create-file.png){ width="520" }
+![The New file dialog, on its New file tab](../images/files/new-file.webp#only-light)
+![The New file dialog, on its New file tab](../images/files/new-file.dark.webp#only-dark)
 
 ## Upload a file from your computer
 
@@ -78,18 +79,21 @@ An upload keeps every version you give it, numbered and dated, so the copy from 
 To upload a new version:
 
 1. Open the file.
-2. Select **More actions**, then **Version history**.
+2. Select **More actions**, then **Version history** › **See all versions**.
 3. Select **Upload new version**.
 4. Pick the file.
 
 The new one becomes the file, and the old ones stay in the list.
 
-Every version is listed under **Uploaded versions**, newest first. Pick one to look at it: a line at the top of the file says you're viewing an older version, and **Download** saves that one. Pick it again to go back to the current one. To make an older one the file again, open its menu and select **Restore this version**. The versions after it stay in the list.
+Every version is listed under **Upload new version**, newest first. Pick one to look at it: a line at the top of the file says you're viewing an older version, and **Download** saves that one. Pick it again to go back to the current one. To make an older one the file again, open its menu and select **Restore this version**. The versions after it stay in the list.
+
+![An uploaded poster with Version history open beside it: Upload new version at the top, and its three numbered versions](../images/files/uploaded-file.webp#only-light)
+![An uploaded poster with Version history open beside it: Upload new version at the top, and its three numbered versions](../images/files/uploaded-file.dark.webp#only-dark)
 
 To delete a version for good (whoever can delete the file can):
 
 1. Open **Version history**.
-2. Under **Uploaded versions**, open that version's menu.
+2. Open the menu beside that version.
 3. Select **Delete version** with its number.
 4. Select **Delete version** again to confirm.
 
@@ -100,7 +104,7 @@ Delete the newest one and the one before it becomes the file. The last version l
 Every save of a text document, spreadsheet or whiteboard is kept, so the paragraph somebody deleted at 11pm on a Sunday is still there on Monday morning. Anyone who can edit the file can look back through its history. People who can only read it don't see it.
 
 1. Open the file.
-2. Select **More actions**, then **Version history**.
+2. Select **More actions**, then **Version history** › **See all versions**.
 3. Pick a version.
 
 The file shows that version, read-only, beside the list. Turn on **Show changes** to mark what changed since the version before it: words added and taken out of a document, the cells that changed in a spreadsheet, and the drawings that came, went or changed on a whiteboard. Each change is in the color of whoever made it, with their names underneath (gray where several people worked on the same version at once). To compare with an older version, pick it under **Since**. Where [AI features](../account/ai-features.md#summarize-what-changed-between-two-versions) are on, **Summarize changes** beside it sums up what changed in a document. Pick the version again, or close the list, to get back to the file as it is.
@@ -150,7 +154,7 @@ Changes save themselves. While **Live collaboration** is ticked (it starts ticke
 
 If your connection drops, keep going. A live file says you're offline and syncs what you did once you're back.
 
-**View** › **Fullscreen** gives a text document or spreadsheet the whole window, and choosing it again gives the window back. A whiteboard has **Fullscreen** and **Exit fullscreen** above it.
+The arrows at the far end of a text document's or spreadsheet's top row give it the whole window, and selecting them again gives the window back. **View** › **Fullscreen** does the same. A whiteboard has **Fullscreen** and **Exit fullscreen** above it.
 
 ## Give a file a featured image
 
@@ -168,13 +172,16 @@ Already have the picture in a text document? Select it and choose **Make this th
 
 Spreadsheets cover the everyday essentials. One holds up to 64 sheets, each up to 100,000 rows and 1,000 columns, which should cover the bake sale.
 
+![A spreadsheet with its tabs and formula bar along the top, and its sheets along the bottom](../images/files/spreadsheet.webp#only-light)
+![A spreadsheet with its tabs and formula bar along the top, and its sheets along the bottom](../images/files/spreadsheet.dark.webp#only-dark)
+
 ### Add a formula
 
 1. Select a cell.
 2. Type `=` and the formula, like `=SUM(B2:B20)`.
 3. Press ++enter++.
 
-Click other cells while you type to point at them, and a formula can read another sheet: `=SUM(Data!A1:A20)`. **Insert function** (the **Σ** in the toolbar, or **Insert** › **Insert function**) inserts the common ones (**SUM**, **AVERAGE**, **MIN**, **MAX**, **COUNT**, **IF**, **ROUND** and a few more). Select a range first and an aggregate like **SUM** fills it in for you. The usual spreadsheet functions all work when typed.
+Click other cells while you type to point at them, and a formula can read another sheet: `=SUM(Data!A1:A20)`. **Insert** › **Insert function** adds the common ones (**SUM**, **AVERAGE**, **MIN**, **MAX**, **COUNT**, **IF**, **ROUND** and a few more). Select a range first and an aggregate like **SUM** fills it in for you. The usual spreadsheet functions all work when typed.
 
 ### Add, rename, move or hide a sheet
 
@@ -197,9 +204,9 @@ Each sheet in the file arrives as a new sheet here.
 ### Format cells
 
 1. Select the cells.
-2. Use the toolbar: the font and its size, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Text color**, **Fill color**, **Borders**, **Merge cells**, alignment, and a **Number format** (**Number**, **Currency**, **Percent**, **Date**) with its **Decimal places**, **Thousands separator** and how **Negative numbers** look.
+2. Pick from the **Home** tab: the font and its size, colors, **Borders**, where the words sit, **Merge cells**, and a **Number format** (**Number**, **Currency**, **Percent**, **Date**) with its **Decimal places**, **Thousands separator** and how **Negative numbers** look.
 
-The **Format** menu has the number formats, the text styles and **Merge cells** too, and **Format** › **Clear formatting** puts the cells back to plain.
+**Home** also has ready-made cell styles, each drawn as it will look, and **Clear formatting** puts the cells back to plain. The **Design** tab gives the whole spreadsheet [a theme](editor.md#give-a-document-a-theme).
 
 ### Freeze the header rows
 
@@ -210,18 +217,18 @@ The **Format** menu has the number formats, the text styles and **Merge cells** 
 
 ### Find and replace
 
-1. Press ++ctrl+f++ (++cmd+f++ on a Mac).
-2. Type what to look for.
+1. Type in the **Find** box in the top row, or press ++ctrl+f++ (++cmd+f++ on a Mac).
+2. Choose **Tools** › **Find and replace**.
 3. Type the new text in **Replace with**, then select **Replace** or **Replace all**.
 
-**Match case** and **Whole cell** narrow the search.
+**Match case** and **Whole cell**, under the arrow in the **Find** box, narrow the search.
 
 ### Put a chart over a spreadsheet
 
 A [dashboard widget](dashboards.md) can sit over a spreadsheet's cells, so the totals get a chart right beside them that keeps up as the numbers change.
 
 1. Select the cells it should read.
-2. Select **Insert widget** in the toolbar (the chart), or choose **Insert** › **Insert widget**.
+2. Choose **Insert** › **Widget**.
 3. Pick a widget and select **Add Chart** (or whichever widget you picked).
 4. Its settings open on the cells you selected. Pick what to count or total, and select **Save**.
 

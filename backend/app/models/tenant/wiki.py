@@ -125,9 +125,9 @@ class Wiki(
             String(length=16), nullable=False, server_default=WikiPageOrder.manual.value
         ),
     )
-    #: Where the files borrowed into this wiki sit in its list, as
-    #: ``{"<file id>": position}`` on the same scale a page's ``position``
-    #: uses. A file is not the wiki's to own — it belongs to whatever else
+    #: Where the files and other wikis' pages borrowed into this wiki sit in
+    #: its list, as ``{"<file id>": position}`` or ``{"wiki_page:<page id>":
+    #: position}`` on the same scale a page's ``position`` uses. A file is not the wiki's to own — it belongs to whatever else
     #: it is in too — so where it sits is a fact about THIS wiki and is kept
     #: here, rather than on the file or on the edge that put it in. A
     #: file nobody has placed yet sorts to the end, which is where it
@@ -168,6 +168,9 @@ class Wiki(
     accent_color: str | None = Field(
         default=None, sa_column=Column(String(length=32), nullable=True)
     )
+    #: The theme every page is drawn in (``app.schemas.tenant.brand.Theme``), as
+    #: a file keeps its own; NULL for the community's brand.
+    theme: dict | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
     #: A page whose body seeds every new page. Nullable, and declared
     #: ``use_alter`` for the same reason ``home_page_id`` is — the two tables
     #: point at each other. ``SET NULL`` so deleting the template leaves the

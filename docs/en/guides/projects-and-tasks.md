@@ -20,7 +20,25 @@ You need a role in the initiative that can create projects. If there's no **Add 
 6. To change who can see it, open **Advanced options**. Everyone in the initiative can view it unless you say otherwise.
 7. Select **Create project**.
 
+![The Create project dialog with a name typed in, and everyone in the initiative set to Viewer under Advanced options](../images/projects/new-project.webp#only-light)
+![The Create project dialog with a name typed in, and everyone in the initiative set to Viewer under Advanced options](../images/projects/new-project.dark.webp#only-dark)
+
 The project opens, empty and full of promise, and you're its owner. Everyone it's shared with can find it on the initiative's **Projects** tab.
+
+Not sure whether you need a project at all, or a whole new initiative? See [Deciding what goes where](../concepts/deciding-what-goes-where.md).
+
+### Let your team change the tasks
+
+A new project is view-only for everybody but you and the initiative's Moderators. Giving somebody a task doesn't change that, so people can't tick off their own tasks until they can edit the project.
+
+1. Open the project and select **Settings**.
+2. Select **Access**.
+3. Beside **All initiative members**, change **Viewer** to **Editor**.
+
+![A project's Access tab, with the menu beside All initiative members open on Viewer and Editor](../images/projects/let-the-team-edit.webp#only-light)
+![A project's Access tab, with the menu beside All initiative members open on Viewer and Editor](../images/projects/let-the-team-edit.dark.webp#only-dark)
+
+Everyone in the initiative can now add tasks, change them and finish them. To let only some people do that, [share it with them by name](../sharing/sharing-projects-and-files.md#share-something-with-one-person) as **Editor**. You can also set this under **Advanced options** while you're making the project.
 
 ## Add a task
 
@@ -38,7 +56,8 @@ Nothing is saved until **Create task**, so closing the dialog throws the draft a
 
 If the task's type asks for certain fields, they sit at the top of the dialog and **Create task** waits until they're filled. See [Required fields](layouts.md#required-fields).
 
-![The Create task dialog, with the due date, repeat, priority, tag and assignee read out of the title](../../images/releases/title-details.webp)
+![The Create task dialog, with the due date, repeat, priority, tag and assignee read out of the title](../../images/releases/title-details.webp#only-light)
+![The Create task dialog, with the due date, repeat, priority, tag and assignee read out of the title](../../images/releases/title-details.dark.webp#only-dark)
 
 ### From anywhere else
 
@@ -50,6 +69,19 @@ If the task's type asks for certain fields, they sit at the top of the dialog an
 ### From your home page
 
 The **My tasks** widget on your home page can have a line for adding tasks to one project of your choice. Type a title in it and select **Add**. The task is assigned to you, so it turns up in your list straight away. See [Your space](your-space.md).
+
+## Write a task somebody else can finish
+
+The person doing the task has only what you wrote down, so write it for somebody who wasn't in the room.
+
+| | Hard to finish | Easy to finish |
+|---|---|---|
+| **Title**: start with what to do | "Menus" | "Print 40 spring menus" |
+| **Description**: say what done looks like | "You know the ones" | "Both sides, on the cream paper, in the rack by the door" |
+| **Assignees**: give it to one person | Everybody, so nobody | Priya |
+| **Due date**: pick a real one | "ASAP" | Thursday |
+
+If two people each have a part, give them a [subtask](#subtasks) each.
 
 ## Type the details into the title { #typing-the-details-into-the-title }
 
@@ -79,6 +111,9 @@ It reads the language you've set the app in, and it works in the home page's add
 Open a task by selecting its title in any view. Anyone who can edit the project can change it; everyone else sees its values without the boxes around them.
 
 There's no **Save** button. Each field saves the moment you change it, and emptying one by mistake brings up a note with **Undo** in it.
+
+![A task's page: the description, checklist and comments on the left, and its status, priority, people and dates on the right](../images/projects/task.webp#only-light)
+![A task's page: the description, checklist and comments on the left, and its status, priority, people and dates on the right](../images/projects/task.dark.webp#only-dark)
 
 A task can hold:
 
@@ -136,23 +171,39 @@ To put a task that already exists under another one:
 
 1. Open the task that should become the subtask.
 2. Under **Connections**, select **Add link**.
-3. Find the parent task under **Thing**.
-4. Under **Relationship**, choose **is part of**.
+3. Search for the parent task and pick it.
+4. Under **How the two relate**, choose **is part of**.
 5. Select **Add link**.
 
 You can also drag one task onto another on the [Gantt](project-views.md#gantt), or move a card between bands on a board grouped by **Parent task**.
 
 ## Say what a task is waiting on
 
-A task that can't start until another one is finished is **blocked by** it.
+A task that can't start until another one is finished is **blocked by** it. You say so in a sentence.
 
 1. Open the task that has to wait.
 2. Under **Connections**, select **Add link**.
-3. Find the task it's waiting on under **Thing**.
-4. Under **Relationship**, choose **is blocked by**.
+3. Search for the task it's waiting on and pick it.
+4. Under **How the two relate**, choose **starts after**. The sentence already ends in **finishes**.
 5. Select **Add link**.
 
-The waiting task shows how many open tasks are holding it up, and the count drops as each one gets done. Nothing stops anybody finishing a blocked task anyway, because sometimes the thing it was waiting on turns out not to matter. On the Gantt, an arrow runs from each task to the ones waiting on it. More on links in [Mentions & links](mentions-and-links.md#connections).
+![The Add a link dialog with a task picked and the sentence This task starts after Order more delivery crates finishes](../images/projects/add-link.webp#only-light)
+![The Add a link dialog with a task picked and the sentence This task starts after Order more delivery crates finishes](../images/projects/add-link.dark.webp#only-dark)
+
+That covers most waiting. For the rest, change either half of the sentence:
+
+| The sentence | For when |
+|---|---|
+| **starts after** … **finishes** | The cake has to cool before anybody frosts it |
+| **starts after** … **starts** | Photos can begin as soon as somebody starts decorating |
+| **finishes after** … **finishes** | The invoice can't be closed until the last delivery is |
+| **finishes after** … **starts** | The old oven stays on until the new one is running |
+
+**starts before** and **finishes before** say the same things from the other task's side. An event or a project can be waited on in all four ways too. To change a link, add it again with the new wording and it replaces the old one.
+
+A task has started once it's in a column of the **In Progress** stage, and finished once it's in one of the **Done** stage ([how stages work](project-setup.md#statuses)).
+
+The waiting task shows how many things are holding it up, and the count drops as each one stops. Nothing stops anybody finishing a blocked task anyway, because sometimes the thing it was waiting on turns out not to matter. On the Gantt, an arrow runs from each task to the ones waiting on it. More on links in [Mentions & links](mentions-and-links.md#connections).
 
 ## Make a task repeat
 
@@ -209,6 +260,24 @@ The one thing that catches people out: every project has its own statuses, so a 
 - Each of its properties keeps its value where the new project has a property with the same name and type. The rest are dropped.
 - Moving it into another initiative drops the old initiative's metadata from it, and anyone assigned who can't open the new project comes off it.
 - If the new project's page for this type requires something the task doesn't have, a small box asks for just those fields before the move goes through.
+
+## Show a task in more than one project
+
+The bounce house is on the party's list, and the treasurer would like it on the budget's list too, where they can keep an eye on it. Leave the task in one project and make it part of the other, and it shows in both. You need to be able to edit the task and open the other project.
+
+1. Open the task and find its **Connections**.
+2. Select **Add link**.
+3. Search for the other project and pick it.
+4. Under **How the two relate**, choose **is part of**.
+5. Select **Add link**.
+
+It's one task and not a copy, so finishing it in one place finishes it in both. The other project's table, board, Gantt and calendar all show it, and on every one but the calendar the name of its own project is beside it. Anyone who can't open its own project doesn't see it there.
+
+![A board with a card marked From Castle Ravenloft among the project's own tasks](../../images/releases/several-projects-board.webp)
+
+On a board it sits in the column with the same name as its status, or else in the first column of the same stage. Drag it to another column and its status changes in its own project. If that project has no status to match, Initiative tells you and the task stays where it was.
+
+To take it off the other project, [remove the link](mentions-and-links.md#remove-a-link). The task itself doesn't go anywhere.
 
 ## Duplicate a task
 

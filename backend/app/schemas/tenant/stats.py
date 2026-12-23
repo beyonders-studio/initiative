@@ -24,20 +24,20 @@ class HeatmapDayData(SanitizedBaseModel):
 
 
 class CommunityTaskBreakdown(SanitizedBaseModel):
-    """Task completion breakdown by guild."""
+    """Task completion breakdown by community."""
 
     community_id: int = Field(
         ...,
-        description="Guild ID",
+        description="Community ID",
         validation_alias=AliasChoices("community_id", "guild_id"),
     )
     community_name: str = Field(
         ...,
-        description="Guild name",
+        description="Community name",
         validation_alias=AliasChoices("community_name", "guild_name"),
     )
     completed_count: int = Field(
-        ..., description="Number of completed tasks in this guild"
+        ..., description="Number of completed tasks in this community"
     )
 
 
@@ -77,6 +77,6 @@ class UserStatsResponse(SanitizedBaseModel):
     )
     community_breakdown: list[CommunityTaskBreakdown] = Field(
         ...,
-        description="Task completion breakdown by guild",
+        description="Task completion breakdown by community",
         validation_alias=AliasChoices("community_breakdown", "guild_breakdown"),
     )

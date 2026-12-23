@@ -262,7 +262,7 @@ async def test_coming_in_the_named_way_and_counted_as_theirs_admits(
         claim_values=["acme.com"],
     )
     await create_guild_auth_policy(session, guild, provider)
-    initiatives = f"/api/v1/c/{guild.id}/initiatives/"
+    initiatives = f"/api/v1/c/{guild.id}/initiatives"
     headers = _arrived_as(member, provider.id, {"hd": ["acme.com"]})
 
     allowed = await client.get(initiatives, headers=headers)
@@ -272,7 +272,7 @@ async def test_coming_in_the_named_way_and_counted_as_theirs_admits(
         initiatives, headers=_arrived_as(member, provider.id, {"hd": ["elsewhere.com"]})
     )
     assert blocked.status_code == 401, blocked.text
-    assert blocked.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
+    assert blocked.json()["code"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
 
     blocked = await client.get(
         initiatives, headers=_arrived_as(member, provider.id, None)
@@ -308,11 +308,11 @@ async def test_coming_in_the_named_way_and_counted_as_theirs_admits(
     )
     await session.commit()
     allowed = await client.get(
-        f"/api/v1/c/{ours_guild.id}/initiatives/",
+        f"/api/v1/c/{ours_guild.id}/initiatives",
         headers=_arrived_as(member, ours.id, {NARROWED_CLAIM: [NARROWED_VALUE]}),
     )
     blocked = await client.get(
-        f"/api/v1/c/{ours_guild.id}/initiatives/",
+        f"/api/v1/c/{ours_guild.id}/initiatives",
         headers=_arrived_as(member, theirs.id, None),
     )
     assert allowed.status_code == 200, allowed.text

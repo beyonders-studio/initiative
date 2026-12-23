@@ -282,6 +282,10 @@
         "24": "24-Stunden (13:30)"
       }
     },
+    "metricUnits": {
+      "label": "Metrische Einheiten",
+      "description": "Zentimeter und A4-Papier in Dokumenten statt Zoll und US Letter."
+    },
     "recentTabsLimit": "Aktuelle Elemente in der Tab-Leiste",
     "recentTabsLimitDescription": "Wie viele kürzlich geöffnete Elemente in der Tab-Leiste der Kopfzeile behalten werden (1–100).",
     "language": "Sprache",
@@ -1150,6 +1154,8 @@
     "noRelease": "Keine Version gemeldet",
     "updateBadge": "Update auf {{version}}",
     "updateHelp": "Sein Eintrag hat {{version}} veröffentlicht. Dieses Deployment wendet sie an, sobald der Dienst des Plug-ins sie ausführt.",
+    "incompatibleBadge": "{{version}} läuft hier nicht",
+    "incompatibleHelp": "Seine neueste Version, {{version}}, läuft auf diesem Server nicht. Sie braucht ein neueres Initiative oder eine Version des Plug-ins, die für dieses gemacht ist.",
     "unheldBadge": "Version hier nicht vorhanden",
     "unheldHelp": "Sein Dienst führt eine Version aus, die dieses Deployment nicht hat oder nicht ausführen kann. Bis er eine passende ausführt, läuft nichts darüber.",
     "noReleaseHelp": "Sein Dienst hat nicht gemeldet, welche Version er ist. Bis dahin ist er nicht aktiv.",

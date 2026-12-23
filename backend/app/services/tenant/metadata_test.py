@@ -1,18 +1,14 @@
-"""The property value validator, the property-filter parser and compiler."""
+"""The property value validator."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy.dialects import postgresql
 
 from app.models.tenant.metadata import MetadataDefinition, MetadataType
-from app.schemas.query import FilterOp
 from app.services.tenant.metadata import (
     _validate_value_for_type,
-    build_property_filter_clauses,
-    parse_property_filters,
 )
 
 _OPTIONS = [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]
@@ -83,60 +79,3 @@ def test_a_value_is_stored_in_its_types_column_and_a_wrong_shape_is_refused():
         with pytest.raises(HTTPException) as exc_info:
             _validate_value_for_type(_make_definition(prop_type), bad)
         assert exc_info.value.status_code == 400, (prop_type, bad)
-
-
-def test_property_filters_parse_and_malformed_ones_are_refused():
-    for raw, parsed in [
-        (None, []),
-        ("", []),
-        ('[{"property_id": 5, "op": "eq", "value": "x"}]', [(5, FilterOp.eq, "x")]),
-        # ``op`` defaults to ``eq``; an is_null filter's value to "is empty".
-        ('[{"property_id": 1, "value": "x"}]', [(1, FilterOp.eq, "x")]),
-        ('[{"property_id": 1, "op": "is_null"}]', [(1, FilterOp.is_null, True)]),
-        (
-            '[{"property_id": 1, "op": "is_null", "value": false}]',
-            [(1, FilterOp.is_null, False)],
-        ),
-    ]:
-        got = [(f.property_id, f.op, f.value) for f in parse_property_filters(raw)]
-        assert got == parsed, raw
-
-    # Unreadable JSON and too many predicates are held through a request in
-    # ``properties_surface_test``.
-    for raw, match in [
-        ('[{"op": "eq", "value": "x"}]', None),
-        ('[{"property_id": 1, "op": "weird", "value": "x"}]', None),
-        ('[{"property_id": 1, "op": "is_null", "value": "yes"}]', "must be a boolean"),
-        ('[{"property_id": 1, "op": "is_null", "value": 1}]', "must be a boolean"),
-    ]:
-        with pytest.raises(ValueError, match=match):
-            parse_property_filters(raw)
-
-
-def _sql(clause) -> str:
-    return str(
-        clause.compile(
-            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
-        )
-    )
-
-
-def test_a_filter_on_a_property_not_loaded_matches_nothing():
-    """Not loaded is not there, or not shown to the reader: either way a
-    clause no row satisfies, kept beside the others rather than dropped."""
-    known = _make_definition(MetadataType.text)
-    known.id = 1
-    for raw in (
-        '[{"property_id": 9, "op": "eq", "value": "x"}]',
-        '[{"property_id": 9, "op": "is_null"}]',
-        '[{"property_id": 9, "op": "is_null", "value": false}]',
-    ):
-        parsed = parse_property_filters(raw) + parse_property_filters(
-            '[{"property_id": 1, "op": "eq", "value": "x"}]'
-        )
-
-        clauses = build_property_filter_clauses("task", parsed, {1: known})
-
-        assert len(clauses) == 2, raw
-        assert _sql(clauses[0]) == "CAST(NULL AS BOOLEAN)", raw
-        assert "property_id = 1" in _sql(clauses[1]), raw

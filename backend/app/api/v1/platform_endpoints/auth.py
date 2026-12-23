@@ -62,7 +62,7 @@ from app.core.encryption import (
     decrypt_field,
     normalize_email,
 )
-from app.core.errors import CodedError
+from app.core.errors import CodedError, problem
 from app.core.identify import identify
 from app.core.login_methods import LoginMethod
 from app.core.messages import (
@@ -178,7 +178,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def _refresh_rejected(detail: str) -> JSONResponse:
+def _refresh_rejected(code: str) -> JSONResponse:
     """A 401 for a failed refresh that also clears the stale auth cookies.
 
     The clearing must ride on the *returned* response: mutating the injected
@@ -186,11 +186,7 @@ def _refresh_rejected(detail: str) -> JSONResponse:
     headers (FastAPI builds a fresh response for the exception), so the browser
     would keep resending a dead refresh token. Returning the response directly is
     the only way the delete-cookie headers reach the client."""
-    response = JSONResponse(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        content={"detail": detail},
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    response = problem(401, code, headers={"WWW-Authenticate": "Bearer"})
     clear_refresh_cookie(response)
     clear_session_cookie(response)
     return response
@@ -240,6 +236,8 @@ async def register_user(
     session: SystemSessionDep,
     invite_code: str | None = Query(default=None),
 ) -> UserRead:
+    """Create an account with an email address and a password. Where sign-up is
+    closed, it takes an ``invite_code``."""
     # Registering here mints a password account, so it is the password method's
     # own door. A deployment that does not permit passwords onboards through an
     # identity provider, or through the passkey door below.
@@ -743,6 +741,8 @@ async def finish_passkey_sign_up(
 
 @router.get("/bootstrap")
 async def bootstrap_status(session: SessionDep) -> dict[str, bool]:
+    """Whether anybody has an account here yet, whether sign-up is open, and
+    whether this is a demo."""
     return {
         "has_users": await any_account_exists(session),
         "public_registration_enabled": await app_settings_service.registration_open(
@@ -1277,7 +1277,7 @@ async def list_login_providers(
     """The sign-in providers the login page offers — non-secret metadata only.
 
     Listed in both postures — an operator-global provider signs a person into
-    their account and is authoritative for no guild — and empty on instances
+    their account and is authoritative for no community — and empty on instances
     with no SSO configured. Strictly read-only: the platform entry, like every
     other, is its registry row (the source of truth) — no write path is
     reachable from here. Registry rows are read on the system engine
@@ -1952,6 +1952,7 @@ async def confirm_verification(
     system_session: SystemSessionDep,
     payload: VerificationConfirmRequest,
 ) -> VerificationSendResponse:
+    """Confirm an email address with the token from the email sent to it."""
     # The account and the token are both the system engine's (the caller holds
     # a token, not a session), so the address it proves and the token it spends
     # commit together.
@@ -2123,6 +2124,8 @@ async def reset_password(
     session: SessionDep,
     system_session: SystemSessionDep,
 ) -> VerificationSendResponse:
+    """Set a new password with the token from a password reset email. The token
+    works once; a password that is refused does not use it up."""
     await require_login_method(session, LoginMethod.password)
     # Run the policy first so an invalid candidate doesn't burn the
     # reset token; ``consume_token`` is one-shot.

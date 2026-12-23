@@ -34,7 +34,7 @@
   "checklist": "Liste de contrôle",
   "clearFormatting": "Effacer la mise en forme",
   "collapseCallout": "Replier l'encadré",
-  "columnsLayout": "Disposition en colonnes",
+  "columnsLayout": "Colonnes",
   "tableCommands": {
     "insertRowsAbove_one": "Insérer une ligne au-dessus",
     "insertRowsAbove_other": "Insérer {{count}} lignes au-dessus",
@@ -71,7 +71,8 @@
     "lower-alpha": "a. b. c.",
     "upper-alpha": "A. B. C.",
     "lower-roman": "i. ii. iii.",
-    "upper-roman": "I. II. III."
+    "upper-roman": "I. II. III.",
+    "label": "Style de numérotation"
   },
   "diagram": "Diagramme",
   "diagramError": "Ce diagramme contient une erreur : {{message}}",
@@ -87,11 +88,9 @@
   "fontSize": "Taille de police",
   "format": "Format",
   "formatCells": "Mettre en forme les cellules",
-  "horizontalRule": "Règle horizontale",
   "image": "Image",
   "indent": "Augmenter le retrait",
   "insert": "Insérer",
-  "insertColumnsLayout": "Insérer une disposition en colonnes",
   "insertImage": "Insérer une image",
   "insertLink": "Insérer un lien",
   "insertTable": "Insérer un tableau",
@@ -238,8 +237,18 @@
     "taskDue": "Date d'échéance",
     "taskPriority": "Priorité",
     "taskStatus": "Statut de la tâche",
-    "whichFact": "Quelle information la puce doit-elle afficher ?",
-    "writeHint": "Cliquez pour écrire"
+    "writeHint": "Cliquez pour écrire",
+    "samples": {
+      "status": "Terminé",
+      "assignee": "Sam",
+      "due": "Vendredi",
+      "priority": "Haute",
+      "checklist": "Fait",
+      "progress": "4 sur 9",
+      "when": "3 mars",
+      "phone": "555-0100",
+      "email": "sam@example.com"
+    }
   },
   "summary": {
     "title": "Résumé",
@@ -258,7 +267,7 @@
     "shorten": "Raccourcir",
     "fix": "Corriger l'orthographe et la grammaire",
     "translate": "Traduire…",
-    "continue": "Continuer à écrire",
+    "continue": "Écrire la suite",
     "preview": "Texte suggéré",
     "writing": "Écriture…",
     "discard": "Ignorer",
@@ -267,7 +276,15 @@
     "replace": "Remplacer",
     "changed": "Le texte a changé pendant l'écriture. Insérez ceci en dessous ou ignorez-le.",
     "cannotKeep": "L'aide à la rédaction ne peut pas remettre cette sélection telle quelle : elle couvre plusieurs éléments de liste ou un titre, ou contient par exemple une image. Sélectionnez plutôt du texte à l'intérieur de l'un d'eux.",
-    "error": "Impossible d'écrire cela. Veuillez réessayer."
+    "error": "Impossible d'écrire cela. Veuillez réessayer.",
+    "notes": {
+      "rewrite": "Dit le texte sélectionné autrement",
+      "shorten": "Dit le texte sélectionné en moins de mots",
+      "fix": "Corrige le texte sélectionné",
+      "translate": "Met le texte sélectionné dans une autre langue",
+      "continue": "Écrit les phrases suivantes à partir de votre curseur"
+    },
+    "selectFirst": "{{title}} (sélectionnez d’abord du texte)"
   },
   "syncing": "Synchronisation du document...",
   "placeholder": "Appuyez sur / pour les commandes...",
@@ -313,6 +330,7 @@
     "apply": "Appliquer"
   },
   "columnLayouts": {
+    "one": "Une colonne",
     "twoEqual": "2 colonnes (largeur égale)",
     "twoQuarterLeft": "2 colonnes (25 % - 75 %)",
     "threeEqual": "3 colonnes (largeur égale)",
@@ -345,14 +363,12 @@
     "clearDocumentConfirm": "Tout son contenu est supprimé. Annuler le rétablit.",
     "markdownSource": "Source Markdown",
     "link": "Lien",
-    "paragraphStyles": "Styles de paragraphe",
-    "alignIndent": "Aligner et mettre en retrait",
-    "lists": "Puces et numérotation",
     "dictate": "Dicter",
     "stopDictating": "Arrêter la dictée",
     "replaced_one": "{{count}} occurrence remplacée",
     "replaced_other": "{{count}} occurrences remplacées",
-    "table": "Tableau"
+    "import": "Importer…",
+    "findReplace": "Rechercher et remplacer"
   },
   "suggestions": {
     "mode": "Mode : {{mode}}",
@@ -436,6 +452,120 @@
     "nested": "Le texte n’habille qu’une image ou une forme placée dans un paragraphe ou un titre simple, pas dans une liste, un tableau, une citation, un encadré ou une colonne.",
     "fromLeft": "Depuis la gauche",
     "fromLine": "Depuis la ligne",
-    "px": "px"
-  }
+    "px": "px",
+    "command": "Habillage",
+    "selectFirst": "Habillage (sélectionnez d’abord une image ou une forme)"
+  },
+  "ribbon": {
+    "home": "Accueil",
+    "insert": "Insertion",
+    "design": "Création",
+    "layout": "Mise en page",
+    "tools": "Outils",
+    "tableDesign": "Création de tableau",
+    "tableLayout": "Mise en page du tableau",
+    "font": "Police",
+    "paragraph": "Paragraphe",
+    "styles": "Styles",
+    "code": "Code",
+    "tables": "Tableaux",
+    "illustrations": "Illustrations",
+    "live": "Depuis Initiative",
+    "text": "Texte",
+    "pageSetup": "Mise en page",
+    "arrange": "Organiser",
+    "voice": "Voix",
+    "editing": "Édition",
+    "ai": "IA",
+    "options": "Options",
+    "rowsAndColumns": "Lignes et colonnes",
+    "merge": "Fusionner",
+    "cellSize": "Taille de la cellule",
+    "data": "Données"
+  },
+  "largerText": "Texte plus grand",
+  "smallerText": "Texte plus petit",
+  "picture": "Image",
+  "video": "Vidéo",
+  "pictureFrom": {
+    "label": "Insérer une image depuis",
+    "computer": "Mon ordinateur",
+    "computerNote": "Importer un fichier",
+    "camera": "Prendre une photo",
+    "library": "Photothèque",
+    "initiative": "Cette initiative",
+    "initiativeNote": "Une image déjà dans Fichiers",
+    "web": "Adresse web",
+    "webNote": "Collez un lien vers une image"
+  },
+  "linkTo": {
+    "recent": "Récents",
+    "address": "Adresse web",
+    "addressNote": "Saisissez ou collez un lien"
+  },
+  "page": {
+    "margins": "Marges",
+    "marginsNamed": {
+      "normal": "Normales",
+      "narrow": "Étroites",
+      "moderate": "Modérées",
+      "wide": "Larges"
+    },
+    "everySide": "{{size}} de chaque côté",
+    "endsAndSides": "Haut et bas {{ends}}, côtés {{sides}}",
+    "orientation": "Orientation",
+    "portrait": "Portrait",
+    "landscape": "Paysage",
+    "size": "Format de papier",
+    "papers": {
+      "letter": "Letter",
+      "legal": "Legal",
+      "tabloid": "Tabloid",
+      "a4": "A4",
+      "a3": "A3",
+      "a5": "A5"
+    },
+    "breaks": "Sauts",
+    "break": "Saut de page",
+    "breakNote": "La suite commence sur une nouvelle page",
+    "columnBreak": "Saut de colonne",
+    "columnBreakNote": "La suite commence dans la colonne suivante",
+    "hyphenation": "Coupure de mots",
+    "noHyphens": "Aucune",
+    "noHyphensNote": "Les mots longs passent à la ligne suivante",
+    "hyphenate": "Automatique",
+    "hyphenateNote": "Les mots longs sont coupés en fin de ligne",
+    "left": "Gauche",
+    "right": "Droite",
+    "before": "Avant",
+    "after": "Après",
+    "indentLeft": "Retrait à gauche",
+    "indentRight": "Retrait à droite"
+  },
+  "autoFit": {
+    "label": "Ajustement automatique",
+    "contents": "Ajuster au contenu",
+    "contentsNote": "Des colonnes aussi larges que leurs mots",
+    "window": "Ajuster à la page",
+    "windowNote": "Le tableau remplit la page",
+    "fixed": "Largeur fixe",
+    "fixedNote": "Les colonnes restent comme vous les réglez"
+  },
+  "columnWidth": "Largeur de colonne",
+  "sort": "Trier",
+  "view": {
+    "layout": "Disposition",
+    "page": "Page",
+    "web": "Web",
+    "read": "Mode lecture",
+    "ruler": "Règle",
+    "gridlines": "Quadrillage du tableau",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "actualSize": "Taille réelle",
+    "pageWidth": "Largeur de la page"
+  },
+  "delete": "Supprimer",
+  "shading": "Trame de fond"
 }

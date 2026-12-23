@@ -48,7 +48,7 @@ async def test_an_upload_is_stored_as_what_its_bytes_are(
 
     async def upload(named: str, contents: bytes, declared: str):
         return await client.post(
-            a.g("/attachments/"),
+            a.g("/attachments"),
             headers=a.headers,
             files={"file": (named, io.BytesIO(contents), declared)},
         )
@@ -56,19 +56,19 @@ async def test_an_upload_is_stored_as_what_its_bytes_are(
     oversized = b"\x89PNG\r\n\x1a\n" + b"X" * (11 * 1024 * 1024)
     response = await upload("big.png", oversized, "image/png")
     assert response.status_code == 413
-    assert response.json()["detail"] == "ATTACHMENT_TOO_LARGE"
+    assert response.json()["code"] == "ATTACHMENT_TOO_LARGE"
     assert requested == [MAX_IMAGE_BYTES + 1]
 
     # Its header says 10,000 by 10,000; nothing decodes it to find out.
     huge = TINY_PNG[:16] + (10_000).to_bytes(4, "big") * 2 + TINY_PNG[24:]
     response = await upload("huge.png", huge, "image/png")
     assert response.status_code == 413
-    assert response.json()["detail"] == "IMAGE_TOO_LARGE"
+    assert response.json()["code"] == "IMAGE_TOO_LARGE"
 
     program = b"MZ\x90\x00this is a program, not a picture"
     response = await upload("payload.png", program, "image/png")
     assert response.status_code == 400
-    assert response.json()["detail"] == "ATTACHMENT_INVALID_IMAGE"
+    assert response.json()["code"] == "ATTACHMENT_INVALID_IMAGE"
 
     svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>'
     for named, declared, contents, kind, extension in (
@@ -206,7 +206,7 @@ async def test_a_pasted_picture_goes_once_no_description_or_comment_shows_it(
     assert not await _stored(session, guild_id, in_comment)
 
     response = await client.post(
-        a.g("/attachments/"),
+        a.g("/attachments"),
         headers=a.headers,
         files={"file": ("doc.png", io.BytesIO(TINY_PNG), "image/png")},
     )
@@ -544,6 +544,76 @@ async def test_a_saved_picture_is_one_file_only_its_initiative_reads(
     assert await _status(client, c, url) == 404
 
 
+async def test_a_files_versions_are_its_own_where_a_page_shows_them(
+    client: AsyncClient, session, acting_user
+):
+    """The stored file of each version an uploaded file is given, a
+    duplicate's included, is kept for that file and read by its readers
+    alone. A page of the same initiative showing one shows it as it is, no
+    copy made: read by the file's readers alone."""
+    from pathlib import Path
+
+    from app.models.tenant.file import File
+    from app.testing import create_file, strip_non_owner_grants
+    from app.testing.schema_harness import route_session_to_guild
+
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    peer = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+
+    async def upload(path: str, **data: str) -> dict:
+        response = await client.post(
+            a.g(path),
+            headers=a.headers,
+            data=data,
+            files={"file": ("dawn.png", io.BytesIO(TINY_PNG), "image/png")},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    first = await upload(
+        "/files/upload", name="Dawn", initiative_id=str(a.initiative.id)
+    )
+    await route_session_to_guild(session, a.guild.id)
+    file = await session.get(File, first["id"])
+    assert await _status(client, peer, first["file_url"]) == 200
+    await strip_non_owner_grants(session, file, a.user.id)
+    await session.commit()
+    await upload(f"/files/{file.id}/versions")
+    latest = (await client.get(a.g(f"/files/{file.id}"), headers=a.headers)).json()
+    duplicate = await client.post(a.g(f"/files/{file.id}/duplicate"), headers=a.headers)
+    assert duplicate.status_code == 201, duplicate.text
+
+    kept = {u.filename: u.file_id for u in await _uploads(session, a.guild.id)}
+    assert [
+        kept[Path(f["file_url"]).name] for f in (first, latest, duplicate.json())
+    ] == [file.id, file.id, duplicate.json()["id"]]
+    assert await _status(client, peer, first["file_url"]) == 404
+    assert await _status(client, peer, latest["file_url"]) == 404
+
+    page = await create_file(session, a.initiative, a.user)
+    await session.commit()
+    response = await client.patch(
+        a.g(f"/files/{page.id}"),
+        headers=a.headers,
+        json={"content": _lexical(latest["file_url"])},
+    )
+
+    assert response.status_code == 200, response.text
+    assert (
+        response.json()["content"]["root"]["children"][0]["src"] == latest["file_url"]
+    )
+    assert len(await _uploads(session, a.guild.id)) == len(kept)
+    assert await _status(client, a, latest["file_url"]) == 200
+    assert await _status(client, peer, latest["file_url"]) == 404
+
+
 async def test_a_picture_shown_in_another_initiative_is_copied_there(
     client: AsyncClient, session, acting_user
 ):
@@ -716,7 +786,7 @@ async def test_a_plugin_copies_only_a_picture_it_reads_through_content(
     assert saved.status_code == 200, saved.text
 
     response = await client.post(
-        guild_url(installed.guild.id, "/files/"),
+        guild_url(installed.guild.id, "/files"),
         headers=install_headers(installed, scopes),
         json={
             "name": "Elsewhere",
@@ -811,5 +881,5 @@ async def test_the_quota_counts_files_the_uploader_cannot_read(
     )
 
     assert response.status_code == 507
-    assert response.json()["detail"] == "ATTACHMENT_STORAGE_QUOTA_EXCEEDED"
+    assert response.json()["code"] == "ATTACHMENT_STORAGE_QUOTA_EXCEEDED"
     assert [path for path in tmp_path.rglob("*") if path.is_file()] == []

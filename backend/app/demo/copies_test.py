@@ -110,7 +110,7 @@ async def pitch(demo, client, acting_user, session):
         },
     )
     installed = await client.post(
-        a.g("/plugins/"), headers=a.headers, json={"listing_uid": PITCH_PLUGIN}
+        a.g("/plugins"), headers=a.headers, json={"listing_uid": PITCH_PLUGIN}
     )
     assert installed.status_code == 201, installed.text
     queued = await client.get(a.g("/exports/community"), headers=a.headers)
@@ -158,7 +158,7 @@ async def test_two_openings_make_two_copies_apart(pitch, client, session):
     token = await link()
     busy = await client.post(REDEEM, json={"token": token})
     assert busy.status_code == 503
-    assert busy.json()["detail"] == DemoMessages.DEMO_BUSY
+    assert busy.json()["code"] == DemoMessages.DEMO_BUSY
     pooled = {await copies.build_copy(), await copies.build_copy()}
 
     first, first_headers, first_me = await _open(client, token)
@@ -178,14 +178,14 @@ async def test_two_openings_make_two_copies_apart(pitch, client, session):
     for opened in (first, second):
         assert bea in await _roster(session, opened["community_id"])
     other = await client.get(
-        f"/api/v1/c/{second['community_id']}/initiatives/", headers=first_headers
+        f"/api/v1/c/{second['community_id']}/initiatives", headers=first_headers
     )
     assert other.status_code == 403
     created = await client.post(
-        "/api/v1/communities/", json={"name": "Mine"}, headers=second_headers
+        "/api/v1/communities", json={"name": "Mine"}, headers=second_headers
     )
     assert created.status_code == 403
-    assert created.json()["detail"] == GuildMessages.COMMUNITY_CREATION_DEMO_ACCOUNT
+    assert created.json()["code"] == GuildMessages.COMMUNITY_CREATION_DEMO_ACCOUNT
     # The link opens copies; accepting it as an invite joins nobody to the pitch.
     joined = await client.post(
         "/api/v1/communities/invite/accept",
@@ -193,7 +193,7 @@ async def test_two_openings_make_two_copies_apart(pitch, client, session):
         headers=second_headers,
     )
     assert joined.status_code == 400
-    assert joined.json()["detail"] == GuildMessages.INVITE_NOT_FOUND
+    assert joined.json()["code"] == GuildMessages.INVITE_NOT_FOUND
 
 
 async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session):
@@ -234,7 +234,7 @@ async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session):
             ).all()
         )
         assert initiatives and joined == initiatives, role
-        tasks = await client.get(f"/api/v1/c/{copy_id}/tasks/", headers=headers)
+        tasks = await client.get(f"/api/v1/c/{copy_id}/tasks", headers=headers)
         assert tasks.status_code == 200, tasks.text
         assert [t["title"] for t in tasks.json()["items"]] == ["Proof the dough"]
 
@@ -343,7 +343,7 @@ async def test_a_failed_opening_spends_nothing(pitch, client, session, monkeypat
     )
     response = await client.post(REDEEM, json={"token": token})
     assert response.status_code == 404
-    assert response.json()["detail"] == DemoMessages.DEMO_LINK_NOT_FOUND
+    assert response.json()["code"] == DemoMessages.DEMO_LINK_NOT_FOUND
 
 
 async def test_the_export_gc_keeps_what_a_pitch_publishes(pitch, client, session):
@@ -603,7 +603,7 @@ async def test_a_link_ends_when_used_up_or_when_its_pitch_does(pitch, client, se
     promoted = await client.post(f"{guest_url}/member", headers=headers)
     for response in (extended, promoted):
         assert response.status_code == 400, response.text
-        assert response.json()["detail"] == GuildMessages.CANNOT_CHANGE_OWN_ROLE
+        assert response.json()["code"] == GuildMessages.CANNOT_CHANGE_OWN_ROLE
 
     await route_session_to_guild(session, copy_id)
     job = await session.get(DataJob, opened["import_job_id"])
@@ -632,7 +632,7 @@ async def test_a_link_ends_when_used_up_or_when_its_pitch_does(pitch, client, se
     await session.commit()
     response = await client.post(REDEEM, json={"token": unopened})
     assert response.status_code == 404
-    assert response.json()["detail"] == DemoMessages.DEMO_LINK_NOT_FOUND
+    assert response.json()["code"] == DemoMessages.DEMO_LINK_NOT_FOUND
 
 
 # --- publishing a pitch ----------------------------------------------------------
@@ -652,7 +652,7 @@ async def test_a_pitch_admin_publishes_it(pitch, client, session, acting_user):
     assert published.status_code == 202, published.text
     refused = await client.post(member.g("/demo/publish"), headers=member.headers)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == DemoMessages.DEMO_PITCH_ADMIN_REQUIRED
+    assert refused.json()["code"] == DemoMessages.DEMO_PITCH_ADMIN_REQUIRED
 
     before = (await client.get(editor.g("/demo/pitch"), headers=editor.headers)).json()
     await export_worker.jobs.process()
@@ -668,7 +668,7 @@ async def test_a_community_that_is_no_pitch_publishes_nothing(
     a = await acting_user(guild_role=CommunityRole.admin)
     published = await client.post(a.g("/demo/publish"), headers=a.headers)
     assert published.status_code == 404
-    assert published.json()["detail"] == DemoMessages.DEMO_PITCH_NOT_FOUND
+    assert published.json()["code"] == DemoMessages.DEMO_PITCH_NOT_FOUND
     status = await client.get(a.g("/demo/pitch"), headers=a.headers)
     assert status.json() == {"is_pitch": False, "last_published_at": None}
 
@@ -773,7 +773,7 @@ async def test_the_demo_api_answers_only_the_operations_install_with_admin_stand
         headers=headers,
     )
     assert taken.status_code == 409
-    assert taken.json()["detail"] == DemoMessages.DEMO_PERSONA_TAKEN
+    assert taken.json()["code"] == DemoMessages.DEMO_PERSONA_TAKEN
     assert await accounts.by_handle(session, "ada#0001") is None
 
     elsewhere = await create_guild(session)
@@ -967,7 +967,7 @@ async def test_a_pitch_from_the_api_its_links_and_its_deletion(
         headers=headers,
     )
     assert gone.status_code == 404
-    assert gone.json()["detail"] == DemoMessages.DEMO_PITCH_NOT_FOUND
+    assert gone.json()["code"] == DemoMessages.DEMO_PITCH_NOT_FOUND
     after = await client.post(
         _api(ops, "pitches/find"), json={"names": ["Alumni"]}, headers=headers
     )

@@ -38,6 +38,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.user_input_validators import resolve_zone
+from app.db.query import ids_in
 from app.models.tenant.project import Project
 from app.models.tenant.tag import Tag
 from app.models.tenant.task import (
@@ -458,7 +459,7 @@ async def reschedule_hourly(
 
 async def retag(session: AsyncSession, task_id: int, tag_ids: list[int]) -> None:
     """Give the task these tags, leaving out any trashed since."""
-    live = (await session.exec(select(Tag.id).where(Tag.id.in_(tag_ids)))).all()
+    live = (await session.exec(select(Tag.id).where(ids_in(Tag.id, tag_ids)))).all()
     await tags_service.replace_entity_tags(session, _TAGS, task_id, sorted(live))
 
 

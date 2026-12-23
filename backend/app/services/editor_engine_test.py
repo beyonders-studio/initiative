@@ -194,6 +194,22 @@ async def test_an_applied_edit_reads_back_as_written():
     assert _without_defaults(rendered) == _without_defaults(edited)
 
 
+async def test_a_pages_setup_reads_back_as_written():
+    """The paper and margins sit on the document itself, not on a block."""
+    state = await editor_engine.bootstrap(DOCUMENT)
+    set_up = copy.deepcopy(DOCUMENT)
+    set_up["root"]["$"] = {
+        "pgSz": {"w": 15840, "h": 12240, "orient": "landscape"},
+        "pgMar": {"top": 720, "right": 720, "bottom": 720, "left": 720},
+    }
+
+    rendered = await editor_engine.render(
+        _merged(state, await editor_engine.apply(state, set_up))
+    )
+
+    assert _without_defaults(rendered) == _without_defaults(set_up)
+
+
 def _list(*words: str) -> dict:
     return {
         "type": "list",
@@ -463,3 +479,52 @@ def test_shapes_are_drawn_as_the_page_draws_them():
     assert (line["shape"], line["open"], line["ink"]) == ("line", True, None)
     assert line["tailEnd"] == {"type": "triangle", "width": "lg", "length": "med"}
     assert [marker["paint"] for marker in line["markers"]] == ["fill"]
+
+
+async def test_table_widgets_are_drawn_as_the_page_draws_them():
+    """In the reader's language, a moment on its day in their zone and a date
+    on its own; the widget's first five columns, or all of them, a number's to
+    the right, and its totals; the widget's own line for no rows."""
+    columns = [
+        {"name": "Task", "type": "text"},
+        {"name": "Due", "type": "date"},
+        {"name": "Day", "type": "date", "date_only": True},
+        {"name": "Hours", "type": "number"},
+        *({"name": name, "type": "text"} for name in "abc"),
+    ]
+    # 2026-12-19 at midnight UTC, and an hour before it.
+    day = 1_797_638_400_000
+    # Longer than a cell on the page shows: a printed cell takes all of it.
+    note = " ".join(["word"] * 50)
+    rows = [["Bake", day - 3_600_000, day, 1234.5, note, "y", "z"]]
+    tables = [
+        {"columns": columns, "rows": rows, "options": {"totals": "on"}},
+        {"columns": columns, "rows": rows, "options": {"columns": "detailed"}},
+        {"columns": columns, "rows": [], "options": {}},
+    ]
+
+    standard, detailed, empty = await editor_engine.widget_tables(
+        tables, locale="de", zone="Pacific/Auckland"
+    )
+    (american,) = await editor_engine.widget_tables(
+        [{**tables[0], "truncated": True}], locale="en", zone="America/Los_Angeles"
+    )
+
+    assert standard == {
+        "columns": [
+            {"label": "Task", "end": False},
+            {"label": "Due", "end": False},
+            {"label": "Day", "end": False},
+            {"label": "Hours", "end": True},
+            {"label": "a", "end": False},
+        ],
+        "rows": [
+            ["Bake", "19. Dez. 2026", "19. Dez. 2026", "1.234,5", note],
+            ["Gesamt", "—", "—", "1.234,5", "—"],
+        ],
+    }
+    assert american and detailed
+    assert american["rows"][0][1:3] == ["Dec 18, 2026", "Dec 19, 2026"]
+    assert american["capped"] == "1"
+    assert [column["label"] for column in detailed["columns"]][4:] == ["a", "b", "c"]
+    assert empty == {"empty": "Nichts anzuzeigen"}

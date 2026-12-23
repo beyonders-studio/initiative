@@ -6,9 +6,9 @@ import type { DetailLayoutWrite, ListLayoutWrite } from "@/api/generated/initiat
 import { communityHttp } from "../communityHttp";
 
 export const toolLayoutHandlers = [
-  communityHttp.get("/layouts/", () => HttpResponse.json(buildToolLayoutSet())),
+  communityHttp.get("/layouts", () => HttpResponse.json(buildToolLayoutSet())),
 
-  communityHttp.put("/layouts/", async ({ request }) =>
+  communityHttp.put("/layouts", async ({ request }) =>
     HttpResponse.json(
       buildSavedLayoutSet(
         buildToolLayoutSet(),

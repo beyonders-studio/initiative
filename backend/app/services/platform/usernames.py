@@ -10,7 +10,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Iterator
 
-from sqlalchemy import func
+from sqlalchemy import String, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -18,6 +18,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core import usernames
 from app.core.messages import UsernameMessages
 from app.core.usernames import UsernameError
+from app.db.query import ids_in
 from app.models.platform.user import User
 
 # How many random draws to try before asking the table which numbers are free.
@@ -109,13 +110,13 @@ async def suggest(
         ]
     candidates += [usernames.random_name() for _ in range(count * 3)]
     candidates = [c for c in dict.fromkeys(candidates) if usernames.is_valid(c)]
-    name = func.lower(User.username)
+    name = func.lower(User.username, type_=String)
     full = set(
         (
             await session.exec(
                 select(name)
                 .where(
-                    name.in_(candidates),
+                    ids_in(name, candidates),
                     col(User.discriminator).between(
                         usernames.DISCRIMINATOR_MIN, usernames.DISCRIMINATOR_MAX
                     ),

@@ -16,7 +16,6 @@ and each change is held to the table's declaration
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -43,6 +42,7 @@ from app.core.tools import (
     Tool,
 )
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.db.session import require_guild_context, routed_tools
 from app.db.tool_rows import locate
 from app.models.tenant.metadata import MetadataDefinition, MetadataType
@@ -268,7 +268,7 @@ async def rows_by_instance(
         select(ToolLayout).where(
             ToolLayout.initiative_id == initiative_id,
             ToolLayout.tool == tool.value,
-            col(ToolLayout.tool_id).in_(tool_ids),
+            ids_in(col(ToolLayout.tool_id), tool_ids),
         )
     )
     found: dict[int, list[ToolLayout]] = {}
@@ -296,7 +296,7 @@ async def item_types_by_instance(
         return {}
     rows = await session.exec(
         select(TaskType)
-        .where(col(TaskType.project_id).in_(tool_ids))
+        .where(ids_in(col(TaskType.project_id), tool_ids))
         .order_by(col(TaskType.position), col(TaskType.id))
     )
     found: dict[int, list[TaskType]] = {}
@@ -759,7 +759,7 @@ async def _require_requireable_properties(
             MetadataDefinition.project_id,
             MetadataDefinition.type,
         ).where(
-            col(MetadataDefinition.id).in_(ids),
+            ids_in(col(MetadataDefinition.id), ids),
             MetadataDefinition.initiative_id == target.initiative_id,
         )
     )
@@ -952,33 +952,14 @@ def _remapped_conditions(entries: list[Any], remap: Remap) -> list[Any]:
 
 
 def remapped_property_filters(spec: dict[str, Any], remap: Remap) -> dict[str, Any]:
-    """``spec``'s conditions on properties as ``remap`` has them, and the rest
-    of it as it is: a preset's filters, a person's view's, or a task list
-    embedded in a document.
-
-    Every place a filter is kept holds them in one of two spellings: a list,
-    ``properties``, or that list as JSON text, ``property_filters``, as a
-    tool's list sends it in its query string and a person's view of one keeps
-    it. Either is all-of, so a condition left out leaves the others as they
-    were, and a list with none left asks nothing of a property: the same as
-    one that never had any. The text is dropped then, as a list that clears its
-    property filters drops it."""
-    spec = dict(spec)
-    if isinstance(spec.get("properties"), list):
-        spec["properties"] = _remapped_conditions(spec["properties"], remap)
-    encoded = spec.get("property_filters")
-    if isinstance(encoded, str):
-        try:
-            entries = json.loads(encoded)
-        except ValueError:
-            entries = None
-        if isinstance(entries, list):
-            kept = _remapped_conditions(entries, remap)
-            if not kept:
-                spec.pop("property_filters")
-            elif kept != entries:
-                spec["property_filters"] = json.dumps(kept, separators=(",", ":"))
-    return spec
+    """``spec``'s conditions on properties, its ``properties``, as ``remap`` has
+    them, and the rest of it as it is: a preset's filters, a person's view's, or
+    a task list embedded in a document. They are all-of, so a condition left out
+    leaves the others as they were, and a list with none left asks nothing of a
+    property."""
+    if not isinstance(spec.get("properties"), list):
+        return spec
+    return {**spec, "properties": _remapped_conditions(spec["properties"], remap)}
 
 
 def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, Any]:
@@ -1302,7 +1283,7 @@ async def drop_for_instances(
     if ids:
         await session.exec(
             delete(ToolLayout).where(
-                ToolLayout.tool == tool, col(ToolLayout.tool_id).in_(ids)
+                ToolLayout.tool == tool, ids_in(col(ToolLayout.tool_id), ids)
             )
         )
 
@@ -1332,7 +1313,7 @@ async def add_to_saved_details(
     rows = await session.exec(
         select(ToolLayout)
         .where(
-            col(ToolLayout.initiative_id).in_(ids),
+            ids_in(col(ToolLayout.initiative_id), ids),
             ToolLayout.kind == kind,
             *(_of(only) if only is not None else ()),
         )
@@ -1391,7 +1372,7 @@ async def add_to_saved_lists(
     rows = await session.exec(
         select(ToolLayout)
         .where(
-            col(ToolLayout.initiative_id).in_(ids),
+            ids_in(col(ToolLayout.initiative_id), ids),
             col(ToolLayout.kind).in_(TASK_FIELD_LISTS),
             *(_of(only) if only is not None else ()),
         )

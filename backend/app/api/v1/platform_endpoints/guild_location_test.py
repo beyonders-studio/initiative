@@ -30,9 +30,9 @@ async def test_an_admin_sets_replaces_and_clears_the_location(
     admin = await acting_user(guild_role=CommunityRole.admin, guild=guild)
     member = await acting_user(guild_role=CommunityRole.member, guild=guild)
 
-    response = await client.get("/api/v1/communities/", headers=admin.headers)
+    response = await client.get("/api/v1/communities", headers=admin.headers)
     assert response.status_code == 200
-    [read] = [item for item in response.json() if item["id"] == guild.id]
+    [read] = [item for item in response.json()["items"] if item["id"] == guild.id]
     assert read["location"] is None
 
     for case, location in (
@@ -167,8 +167,8 @@ async def test_members_and_the_directory_read_and_search_the_location(
     member = await acting_user(guild_role=CommunityRole.member, guild=gardeners)
     browser = await acting_user("member")
 
-    mine = await client.get("/api/v1/communities/", headers=member.headers)
-    [read] = [item for item in mine.json() if item["id"] == gardeners.id]
+    mine = await client.get("/api/v1/communities", headers=member.headers)
+    [read] = [item for item in mine.json()["items"] if item["id"] == gardeners.id]
     assert read["location"]["text"] == "Seattle, Washington 98109"
     directory = await client.get(
         "/api/v1/communities/directory", headers=browser.headers

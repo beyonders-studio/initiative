@@ -65,10 +65,12 @@ from app.core.errors import CodedError
 from app.core.messages import WebhookSubscriptionMessages
 from app.core.plugin_scopes import PluginScopeAccess
 from app.db.guild_standing import InstallContext
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.webhook_subscription import WebhookSubscription
+from app.schemas.query import ItemList
 from app.schemas.tenant.webhook_subscription import (
     WebhookSubscriptionCreate,
     WebhookSubscriptionCreated,
@@ -141,7 +143,9 @@ async def _subscriber_plugins(
     if not install_ids:
         return {}
     installs = (
-        await session.exec(select(GuildPlugin).where(GuildPlugin.id.in_(install_ids)))
+        await session.exec(
+            select(GuildPlugin).where(ids_in(GuildPlugin.id, install_ids))
+        )
     ).all()
     named: dict[int, str] = {}
     for install in installs:
@@ -253,23 +257,19 @@ async def create_subscription(
     session: ActorSessionDep,
     guild_context: SubscriptionsByEventType,
 ) -> WebhookSubscriptionCreated:
-    """Register a new webhook subscription.
+    """Register a webhook subscription: send one target the changes to one initiative,
+    or to the whole community.
 
-    The HMAC secret is included in the response *only here*; subsequent reads
-    omit it. The receiver must persist it from this response or rotate the
-    subscription if they lose it.
+    The answer holds the HMAC secret deliveries are signed with. It is sent only here,
+    so keep it.
 
-    A subscription is the community's configuration: delivery carries the change
-    log of the scope it names, the initiative it was registered against or, for
-    one a guild admin registers, the whole community.
+    A member needs write access to the initiative, and a community-wide subscription
+    takes an administrator. An installed plug-in registers one as itself: each event
+    type needs the read scope of its tool, a token narrowed to one initiative registers
+    for that initiative only, and a community-wide one needs a token that isn't
+    narrowed. Otherwise it is refused with 403 (``PLUGIN_SCOPE_REQUIRED``).
 
-    An installed plug-in registers one as its community, naming no person: each
-    event type needs the read scope of its tool, a token narrowed to one
-    initiative registers for that initiative only, and a community-wide one
-    needs a token that is not narrowed. Otherwise 403 (``PLUGIN_SCOPE_REQUIRED``).
-
-    Target policy: ``target_url`` must be https and resolve to a public unicast
-    address; private, loopback and link-local addresses are rejected.
+    ``target_url`` must be https and resolve to a public address.
     """
     await _validate_target_url(str(payload.target_url))
 
@@ -325,13 +325,13 @@ async def _named_one(
     return named[0]
 
 
-@router.get("/subscriptions", response_model=list[WebhookSubscriptionRead])
+@router.get("/subscriptions", response_model=ItemList[WebhookSubscriptionRead])
 async def list_subscriptions(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> list[WebhookSubscriptionRead]:
-    """List subscriptions in the caller's guild. ``hmac_secret`` is
+) -> ItemList[WebhookSubscriptionRead]:
+    """List subscriptions in the caller's community. ``hmac_secret`` is
     intentionally absent from the response — it is returned once, on create."""
     rows = await subscriptions_service.list_subscriptions(
         session, guild_id=guild_context.guild_id
@@ -339,8 +339,10 @@ async def list_subscriptions(
     counts = await subscriptions_service.dead_letter_counts(
         session, subscription_ids=[row.id for row in rows]
     )
-    return await _named(
-        session, rows, guild_id=guild_context.guild_id, dead_letter_counts=counts
+    return ItemList(
+        items=await _named(
+            session, rows, guild_id=guild_context.guild_id, dead_letter_counts=counts
+        )
     )
 
 
@@ -354,18 +356,15 @@ async def update_subscription(
     session: ActorSessionDep,
     guild_context: SubscriptionsByEventType,
 ) -> WebhookSubscriptionRead:
-    """Partial-update target_url, event_types, fields, or active flag.
-    ``fields`` sent as ``null`` clears them, so every change is delivered.
+    """Change a subscription's target, events, fields or whether it is active.
 
-    Who may is the UPDATE policy — initiative write access, or guild admin for
-    a community-wide subscription. An installed plug-in reaches only the
-    subscriptions it registered, and any other is a 404; what one ends up as
-    asks the same of its standing as registering it would (403,
-    ``PLUGIN_SCOPE_REQUIRED``). ``target_url`` (when provided) is
-    re-validated: it must resolve to a public address.
+    It takes what registering it would: write access to the initiative, or an
+    administrator for a community-wide one. An installed plug-in reaches only the
+    subscriptions it registered, and any other is a 404.
 
-    An installed plug-in does not read the delivery ledger, so its answer
-    counts no dead letters: it is the receiver, and sees what arrives.
+    ``fields`` sent as ``null`` clears them, so every change is delivered. A
+    ``target_url`` is checked as it is on registering. An installed plug-in's answer
+    counts no dead letters.
     """
     if payload.target_url is not None:
         await _validate_target_url(str(payload.target_url))
@@ -405,13 +404,12 @@ async def delete_subscription(
     session: ActorSessionDep,
     guild_context: SubscriptionByEventType,
 ) -> None:
-    """Hard-delete a subscription. Who may is the DELETE policy, the same gates
-    that govern the content it watches; a cross-guild lookup is a 404. An
-    installed plug-in reaches only the subscriptions it registered, and any other
-    is a 404.
+    """Delete a subscription.
 
-    The names it minted for itself go with it. One a plug-in registered is
-    named in that plug-in's sector, which outlives any single subscription."""
+    It takes what registering it would. An installed plug-in reaches only the
+    subscriptions it registered, and any other is a 404. The references it was given for
+    people and things go with it, and an installed plug-in keeps its own.
+    """
     await subscriptions_service.delete_subscription(
         session,
         subscription_id=subscription_id,

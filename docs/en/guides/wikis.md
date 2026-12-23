@@ -41,6 +41,9 @@ Open a wiki from the **Wikis** tab and it takes over the sidebar: your usual nav
 - **Search this wiki**, above the list, finds a page by its title.
 - **Previous** and **Next**, at the foot of each page, walk through the wiki in order.
 
+![A wiki open on its home page, with the list of pages in the sidebar and the page's links down the right](../images/wikis/wiki.webp#only-light)
+![A wiki open on its home page, with the list of pages in the sidebar and the page's links down the right](../images/wikis/wiki.dark.webp#only-dark)
+
 The wiki opens on its home page. If nobody has chosen one, it opens on the first page in the list.
 
 ## Add a page
@@ -50,7 +53,7 @@ The wiki opens on its home page. If nobody has chosen one, it opens on the first
 3. Type the title where it says "What this page is about".
 4. Write the page.
 
-The page is written in the same editor as a text document, with the same toolbar, so [Writing & formatting](editor.md) covers everything you can put on it. Several people can write on the same page at once, each with their own cursor, and it saves as you go.
+The page is written in the same editor as a text document, with the same tabs, so [Writing & formatting](editor.md) covers everything you can put on it. Several people can write on the same page at once, each with their own cursor, and it saves as you go.
 
 A new page lands at the end of the list. To file it under another page, [drag it](#file-a-page-under-another-page).
 
@@ -59,9 +62,9 @@ A new page lands at the end of the list. To file it under another page, [drag it
 Writing in a wiki needs edit access to it.
 
 1. Open the page.
-2. Select **Edit this page** (the pencil) above it.
+2. Select **Viewing** above it. The page opens for editing.
 3. Make your changes.
-4. Select **View as a reader** to go back to reading.
+4. Select **Editing** in the top row, then **Viewing**, to go back to reading.
 
 On a computer you can also hover the page in the list, open **Page actions** and choose **Edit this page**.
 
@@ -69,8 +72,8 @@ On a computer you can also hover the page in the list, open **Page actions** and
 
 Your edits can wait for somebody else's say-so instead of landing straight away.
 
-1. Open the page and select **Edit this page**.
-2. Select **Editing** at the start of the toolbar, then **Suggesting**.
+1. Open the page in [**Editing**](#edit-a-page).
+2. Select **Editing** in the top row, then **Suggesting**.
 3. Edit.
 
 Each change waits, in your color, for someone who can edit the wiki to accept or reject it. Readers of the wiki, and anyone reading the page rather than editing it, see it without suggestions. [Suggest changes instead of making them](editor.md#suggest-changes-instead-of-making-them) has the rest.
@@ -120,7 +123,7 @@ A copy called "(Copy)" appears beside it, with its tags, links and metadata. The
 Every save of a page is kept, so when somebody rewrites "The register that hates everyone" into something polite, the original is still there. Anyone who can edit the wiki can look back through a page's history.
 
 1. Open the page.
-2. Select **More actions** (the three dots above the page), then **Version history**.
+2. Select **More actions** (the three dots above the page), then **Version history** › **See all versions**. While you're editing, it's under **File**.
 3. Pick a version.
 
 The page shows that version, read-only, and **Show changes** marks the words added and taken out since the version before it, each in the color of whoever made it. To compare with an older version, pick it under **Since**. Where [AI features](../account/ai-features.md#summarize-what-changed-between-two-versions) are on, **Summarize changes** beside it sums up what changed. Pick the version again, or close the list, to get back to the page as it is. A draft's history counts too, from its first save, and publishing it shows up as a change of its own.
@@ -160,6 +163,18 @@ Nothing is copied. The file keeps its own address and its own sharing, opens in 
 
 To take one out, hover it, open **Page actions** and choose **Remove from this wiki**. The file stays in Files.
 
+## Show a page in another wiki
+
+The dog policy belongs to the board's wiki, and the volunteers' wiki needs it too. One page can sit in both lists, so there's only ever one version to keep right. You need to be able to edit the page and open the other wiki.
+
+1. Open the page and find its **Connections**.
+2. Select **Add link**.
+3. Search for the other wiki and pick it.
+4. Under **How the two relate**, choose **is part of**.
+5. Select **Add link**.
+
+The page joins the other wiki's list, where anyone who can edit that wiki can drag it into place. Selecting it there opens it in its own wiki. To take it out, [remove the link](mentions-and-links.md#remove-a-link).
+
 ## Add metadata or comments to a page
 
 - **Metadata**, above the page, holds the initiative's [metadata](initiatives.md) for this page.
@@ -194,6 +209,8 @@ Exporting is for whoever can also delete the wiki.
 **PDF (.zip)**, **Markdown (.zip)** and **Word (.zip)** give you the whole wiki as one document: every page under a heading with its title, nested as deep as the page sits, drafts left out. **Importable file (.zip)** keeps every page, the tree, the home page and the files kept in it.
 
 Either way the download is a zip: the wiki, plus the files filed in it, each in the format that suits it (spreadsheets as Excel, uploads as themselves). A file you couldn't export on its own stays behind. An initiative with **Keep content in this initiative** switched on exports nothing.
+
+To download only the page you're on, select **More actions** (the **…** beside its name) › **Export as**, or **File** › **Export as** while you're writing, and pick **PDF document**, **Word (DOCX)** or **Markdown**. It comes as the file itself rather than a zip, on the paper the page sets in **Layout**.
 
 To bring an importable file back in, here or on another server, open the **Wikis** tab, select **More actions** › **Import from file** and pick the zip. The files go back under the same pages.
 

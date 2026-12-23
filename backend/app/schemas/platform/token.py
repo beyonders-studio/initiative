@@ -4,11 +4,9 @@ from app.schemas.base import SanitizedBaseModel
 class Token(SanitizedBaseModel):
     access_token: str
     token_type: str = "bearer"
-    #: Returned only to a caller that presented its refresh token in the body
-    #: rather than as a cookie — a native client, which keeps it in the
-    #: platform's secure storage and so needs the rotated one back. A browser
-    #: gets it as a cookie it never reads, and this stays absent.
     refresh_token: str | None = None
+    """Only for a client that sent its refresh token in the body. A browser gets it as a
+    cookie."""
 
 
 class SessionAssurance(SanitizedBaseModel):

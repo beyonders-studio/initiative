@@ -8,11 +8,8 @@
  * is read: `me` is whoever is reading, and "due this week" is this week.
  */
 
-import type {
-  ListTasksParams,
-  SmartChipKind,
-  SortField,
-} from "@/api/generated/initiativeAPI.schemas";
+import type { ListTasksParams, SmartChipKind } from "@/api/generated/initiativeAPI.schemas";
+import { sortParam } from "@/lib/filters/listParams";
 import {
   buildTaskListParams,
   EMPTY_TASK_FILTERS,
@@ -23,6 +20,7 @@ import {
   taskTableSorting,
 } from "@/lib/filters/taskFilters";
 import { isSmartChipKind } from "@/lib/smartChips";
+import type { SortField } from "@/ui/layouts/layoutSet";
 
 /** How an embed draws: one thing as a card or as chosen facts; a set of tasks
  *  as a list, a table or a count. */
@@ -76,7 +74,7 @@ export const taskQueryParams = (
       : { initiativeId: query.initiative_id },
     { page: count ? 1 : page, page_size: count ? 1 : EMBED_PAGE_SIZE }
   ),
-  ...(query.sort.length > 0 && { sorting: query.sort }),
+  ...(query.sort.length > 0 && { sort: sortParam(query.sort) }),
 });
 
 const MODES = new Set<EmbedMode>([...ITEM_MODES, ...TASK_MODES]);

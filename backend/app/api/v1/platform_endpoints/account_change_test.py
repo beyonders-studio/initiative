@@ -161,7 +161,7 @@ async def test_a_link_reads_freely_and_signs_the_account_out_once(
 
     again = await client.post(SIGN_OUT, json={"token": token})
     assert again.status_code == 400
-    assert again.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+    assert again.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
 
     for purpose, minutes in (
         (UserTokenPurpose.account_change, -1),
@@ -173,7 +173,7 @@ async def test_a_link_reads_freely_and_signs_the_account_out_once(
         for route in (READ, SIGN_OUT, UNDO):
             response = await client.post(route, json={"token": token})
             assert response.status_code == 400, response.text
-            assert response.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+            assert response.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
 
 
 async def test_a_link_holds_only_while_its_address_stands_on_the_same_proof(
@@ -311,7 +311,7 @@ async def test_undoing_a_primary_change_moves_it_back_unless_it_moved_again(
     # The primary has moved since that change, so its other notice stands down.
     response = await client.post(UNDO, json={"token": stale["first@example.com"]})
     assert response.status_code == 409, response.text
-    assert response.json()["detail"] == "ACCOUNT_CHANGE_MOVED_ON"
+    assert response.json()["code"] == "ACCOUNT_CHANGE_MOVED_ON"
 
     # A minted address takes no mail, so the copy to an older address puts the
     # primary on that address rather than back on the minted one.
@@ -481,7 +481,7 @@ async def test_undoing_a_passkey_removes_it_unless_it_is_the_last_way_in(
             assert await session.get(UserPasskey, passkey_id) is None
         else:
             assert response.status_code == 409, response.text
-            assert response.json()["detail"] == "ACCOUNT_CHANGE_MOVED_ON"
+            assert response.json()["code"] == "ACCOUNT_CHANGE_MOVED_ON"
             assert await session.get(UserPasskey, passkey_id) is not None
 
 

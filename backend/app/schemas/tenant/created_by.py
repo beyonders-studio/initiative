@@ -18,8 +18,11 @@ class CreatedByRead(SanitizedBaseModel):
     because only a person is a :data:`PersonId`."""
 
     created_by: PersonId | None = None
+    """The person who made it; ``null`` when a plug-in or Initiative did."""
     created_by_kind: ActorKind
+    """Whether a member, a plug-in or Initiative made it."""
     created_by_install: int | None = None
+    """The installed plug-in that made it; ``null`` when a person or Initiative did."""
 
     @model_validator(mode="after")
     def _install(self) -> Self:

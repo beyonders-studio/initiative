@@ -34,7 +34,7 @@ from app.testing.plugin_clients import (
 
 async def _file(client: Any, session: Any, installed: Any, headers: dict) -> int:
     created = await client.post(
-        guild_url(installed.guild.id, "/files/"),
+        guild_url(installed.guild.id, "/files"),
         headers=headers,
         json={"name": "The plug-in's", "initiative_id": installed.placed.id},
     )
@@ -44,13 +44,13 @@ async def _file(client: Any, session: Any, installed: Any, headers: dict) -> int
 
 async def _task(client: Any, session: Any, installed: Any, headers: dict) -> int:
     project = await client.post(
-        guild_url(installed.guild.id, "/projects/"),
+        guild_url(installed.guild.id, "/projects"),
         headers=headers,
         json={"name": "The plug-in's", "initiative_id": installed.placed.id},
     )
     assert project.status_code == 201, project.text
     task = await client.post(
-        guild_url(installed.guild.id, "/tasks/"),
+        guild_url(installed.guild.id, "/tasks"),
         headers=headers,
         json={"project_id": project.json()["id"], "title": "The plug-in's"},
     )
@@ -62,14 +62,14 @@ async def _event(client: Any, session: Any, installed: Any, headers: dict) -> in
     await route_session_to_guild(session, guild_of(installed.placed))
     await switch_tools(session, installed.placed, {Tool.calendar: True})
     calendar = await client.post(
-        guild_url(installed.guild.id, "/calendars/"),
+        guild_url(installed.guild.id, "/calendars"),
         headers=headers,
         json={"name": "The plug-in's", "initiative_id": installed.placed.id},
     )
     assert calendar.status_code == 201, calendar.text
     start = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
     event = await client.post(
-        guild_url(installed.guild.id, "/calendar-events/"),
+        guild_url(installed.guild.id, "/calendar-events"),
         headers=headers,
         json={
             "calendar_id": calendar.json()["id"],
@@ -145,10 +145,10 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             url, headers=install_headers(installed, [f"{tool}:read"]), json=body
         )
         assert read_only.status_code == 403, (kind, read_only.text)
-        assert read_only.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+        assert read_only.json()["code"] == PluginMessages.SCOPE_REQUIRED
         written = await client.put(url, headers=headers, json=body)
         assert written.status_code == 200, (kind, written.text)
-        [value] = written.json()
+        [value] = written.json()["items"]
         assert value["property_id"] == note.id
         assert value["value"] == "Set by the plug-in"
         signed = await client.put(
@@ -157,7 +157,7 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             json={"values": [{"property_id": approved.id, "value": "A plug-in"}]},
         )
         assert signed.status_code == 403, (kind, signed.text)
-        assert signed.json()["detail"] == PropertyMessages.SIGNER_ONLY
+        assert signed.json()["code"] == PropertyMessages.SIGNER_ONLY
 
         written = await client.put(
             url,
@@ -165,7 +165,7 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             json={"values": [{"property_id": owner.id, "value": seat_ref}]},
         )
         assert written.status_code == 200, (kind, written.text)
-        [value] = written.json()
+        [value] = written.json()["items"]
         assert value["value"]["id"] == seat_ref
         assert_names_nobody(written.text, hidden_ids)
         read = await client.get(path, headers=headers)
@@ -216,16 +216,22 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             json={"values": [{"property_id": owner.id, "value": named}]},
         )
         assert response.status_code == 422, (named, response.text)
-        assert response.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+        assert response.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
 
     def _filters(op: str, value: Any) -> dict:
         return {
-            "property_filters": json.dumps(
-                [{"property_id": owner.id, "op": op, "value": value}]
+            "conditions": json.dumps(
+                [
+                    {
+                        "field": "property_values",
+                        "op": op,
+                        "value": {"property_id": owner.id, "value": value},
+                    }
+                ]
             )
         }
 
-    files = guild_url(guild_id, "/files/")
+    files = guild_url(guild_id, "/files")
     named = await client.get(files, headers=headers, params=_filters("eq", seat_ref))
     assert named.status_code == 200, named.text
     assert [f["id"] for f in named.json()["items"]] == [file_id]
@@ -234,7 +240,7 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             files, headers=headers, params=_filters("eq", unknown)
         )
         assert refused.status_code == 422, (unknown, refused.text)
-        assert refused.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+        assert refused.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
     # Asking whether anyone is set names nobody.
     unset = await client.get(files, headers=headers, params=_filters("is_null", True))
     assert unset.status_code == 200, unset.text
@@ -259,7 +265,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
     scopes = ["files:write", "projects:write", "properties:write"]
     installed = await install_plugin(session, acting_user, role_session, granted=scopes)
     guild_id = installed.guild.id
-    url = guild_url(guild_id, "/property-definitions/")
+    url = guild_url(guild_id, "/property-definitions")
     stage = await create_property_definition(
         session,
         installed.placed,
@@ -272,7 +278,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         url, headers=install_headers(installed, ["projects:read"])
     )
     assert by_tool.status_code == 200, by_tool.text
-    [listed] = by_tool.json()
+    [listed] = by_tool.json()["items"]
     assert listed["id"] == stage.id
     assert [option["value"] for option in listed["options"]] == ["draft"]
     unrelated = await client.get(
@@ -290,11 +296,11 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         url, headers=install_headers(installed, ["properties:read"]), json=body
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     properties = install_headers(installed, ["properties:write"])
     created = await client.post(url, headers=properties, json=body)
     assert created.status_code == 201, created.text
-    definition_url = f"{url}{created.json()['id']}"
+    definition_url = f"{url}/{created.json()['id']}"
     added = await client.patch(
         definition_url,
         headers=properties,
@@ -309,12 +315,12 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         definition_url, headers=properties, json={"name": "Customer"}
     )
     assert renamed.status_code == 403, renamed.text
-    assert renamed.json()["detail"] == InitiativeMessages.MANAGER_REQUIRED
+    assert renamed.json()["code"] == InitiativeMessages.MANAGER_REQUIRED
 
     files = install_headers(installed, ["files:write"])
     file_id = await _file(client, session, installed, files)
     collection = await client.post(
-        guild_url(guild_id, "/collections/"),
+        guild_url(guild_id, "/collections"),
         headers=files,
         json={
             "initiative_id": installed.placed.id,
@@ -332,7 +338,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
     }
     refused = await client.post(url, headers=properties, json=body)
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     created = await client.post(url, headers=files, json=body)
     assert created.status_code == 201, created.text
     written = await client.put(
@@ -341,18 +347,18 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         json={"values": [{"property_id": created.json()["id"], "value": 42}]},
     )
     assert written.status_code == 200, written.text
-    assert [v["value"] for v in written.json()] == [42]
+    assert [v["value"] for v in written.json()["items"]] == [42]
 
     projects = install_headers(installed, ["projects:write"])
     project = await client.post(
-        guild_url(guild_id, "/projects/"),
+        guild_url(guild_id, "/projects"),
         headers=projects,
         json={"name": "The plug-in's", "initiative_id": installed.placed.id},
     )
     assert project.status_code == 201, project.text
     project_id = project.json()["id"]
     task = await client.post(
-        guild_url(guild_id, "/tasks/"),
+        guild_url(guild_id, "/tasks"),
         headers=projects,
         json={"project_id": project_id, "title": "The plug-in's"},
     )
@@ -365,7 +371,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
     }
     refused = await client.post(url, headers=properties, json=body)
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     created = await client.post(url, headers=projects, json=body)
     assert created.status_code == 201, created.text
     written = await client.put(
@@ -374,4 +380,6 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         json={"values": [{"property_id": created.json()["id"], "value": 8}]},
     )
     assert written.status_code == 200, written.text
-    assert [(v["value"], v["project_id"]) for v in written.json()] == [(8, project_id)]
+    assert [(v["value"], v["project_id"]) for v in written.json()["items"]] == [
+        (8, project_id)
+    ]

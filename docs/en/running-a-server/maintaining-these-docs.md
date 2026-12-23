@@ -80,7 +80,7 @@ Each shot saves a light and a dark copy, `docs/en/images/<section>/<name>.webp` 
 ![Alt text](../images/<section>/<name>.dark.webp#only-dark)
 ```
 
-That path is from a page in a section folder; from `docs/en/index.md` it's `images/<section>/<name>.webp`. A shot signs in as a seeded community admin, and `signInAs(page, "user1@example.com")` switches to somebody whose view the picture needs.
+That path is from a page in a section folder; from `docs/en/index.md` it's `images/<section>/<name>.webp`. A shot signs in as a seeded community admin, and `signInAs(page, "user1@example.com")` switches to somebody whose view the picture needs. `openBakery(page)`, in `frontend/e2e/shots/help/bakery.ts`, opens Fairview Bakery, the example these pages use, and makes it the first time.
 
 A picture has to match the app as it stands, so retake it when the screen it shows changes, and remove it when the screen is gone.
 
@@ -112,7 +112,7 @@ developers/build.sh serve                                         # preview at h
 SDK_DOCS=../initiative-plugin-sdk/docs developers/build.sh serve  # with an SDK checkout's pages
 ```
 
-The two API reference pages are drawn from those specs by [Scalar](https://scalar.com), in `developers/docs/reference/viewer.html`, so a new route turns up there with nothing to add. Its version is pinned with an integrity hash; change both together.
+The two API reference pages are drawn from those specs by [Scalar](https://scalar.com), in `developers/docs/reference/viewer.html`, so a new route turns up there with nothing to add. Its version is pinned with an integrity hash; change both together. `developers/docs/stylesheets/viewer.css` restyles it by that version's class names, and `viewer.html` shows only the route in the address. After an upgrade, look at a route, a tag and a phone-width window.
 
 It needs `uv`, for the backend's dependencies, as well as Zensical. Everything it fetches or exports is ignored by git.
 

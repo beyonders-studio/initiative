@@ -21,6 +21,7 @@ import { useRouteGuardSync } from "@/hooks/useRouteGuardSync";
 import { ServerProvider, useServer } from "@/hooks/useServer";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { connectKit } from "@/lib/kitHost";
+import { localNetworkBlocked } from "@/lib/localNetwork";
 import { prepareOfflineCache } from "@/lib/offlineBoot";
 import { bindOnlineManagerToDevice } from "@/lib/onlineStatus";
 import { queryClient } from "@/lib/queryClient";
@@ -97,6 +98,9 @@ async function bootstrap() {
       console.debug("SplashScreen.hide failed (plugin unavailable):", error);
     }
 
+    // Before anything is sent to the server: a launch it doesn't answer can end the session.
+    if (storedUrl) await localNetworkBlocked(storedUrl, true);
+
     // Ask the store early, so plan wording and buttons are settled by the time
     // anything shows them. Not awaited: nothing waits on it to render.
     void sellsOnThisDevice();
@@ -120,6 +124,15 @@ async function bootstrap() {
     ) : (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
+
+  // A page rendered ahead (the backend's app/core/front_door.py) names itself
+  // in the head. Each page sets its own once it is drawn, and puts back what
+  // it found when it is left: the shell's, which the page carries.
+  const shell = document.querySelector<HTMLElement>("[data-prerendered]")?.dataset;
+  if (shell?.title) document.title = shell.title;
+  if (shell?.description) {
+    document.querySelector('meta[name="description"]')?.setAttribute("content", shell.description);
+  }
 
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>

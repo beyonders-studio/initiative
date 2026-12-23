@@ -22,6 +22,7 @@ from sqlalchemy import ColumnElement, func, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db.authorization import standing_arg
+from app.db.query import ids_in
 from app.models.platform.guild import CommunityRole, GuildMembership
 
 
@@ -81,7 +82,7 @@ async def guild_role_map(
     rows = await session.exec(
         select(GuildMembership.user_id, GuildMembership.role).where(
             GuildMembership.guild_id == guild_id,
-            GuildMembership.user_id.in_(ids),
+            ids_in(GuildMembership.user_id, ids),
         )
     )
     return {user_id: role for user_id, role in rows.all()}

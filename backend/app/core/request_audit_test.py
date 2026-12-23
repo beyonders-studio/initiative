@@ -47,9 +47,9 @@ async def test_each_response_carries_the_id_of_its_own_request(
     assert answered.headers[REQUEST_ID_HEADER] != "two words"
     assert audit_context.clean_request_id(answered.headers[REQUEST_ID_HEADER])
 
-    route = "/api/v1/c/{community_id}/initiatives/"
+    route = "/api/v1/c/{community_id}/initiatives"
     before = _requests_counted(route, "401")
-    answered = await client.get("/api/v1/c/424242/initiatives/")
+    answered = await client.get("/api/v1/c/424242/initiatives")
     assert answered.status_code == 401
     assert _requests_counted(route, "401") == before + 1
     assert (

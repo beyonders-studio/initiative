@@ -28,6 +28,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
 from app.core.clock import utcnow
+from app.db.query import ids_in
 from app.db.session import routed_guild_id
 from app.models.tenant.plugin_member_consent import (
     ConsentAccess,
@@ -167,7 +168,7 @@ async def list_install_consents(
         PluginMemberConsent.install_id == install_id
     )
     if user_ids is not None:
-        stmt = stmt.where(PluginMemberConsent.user_id.in_(user_ids))
+        stmt = stmt.where(ids_in(PluginMemberConsent.user_id, user_ids))
     rows = (await session.exec(stmt)).all()
     return sorted(
         rows,

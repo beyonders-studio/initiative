@@ -32,6 +32,7 @@ import {
   tableSortFields,
   taskTableSorting,
 } from "@/lib/filters/taskFilters";
+import type { ProjectTask } from "@/lib/partOfProject";
 import { truncateText } from "@/lib/text";
 import { entityRefRoute } from "@/lib/tools";
 import { Badge } from "@/ui/badge";
@@ -54,6 +55,14 @@ import { summarizeStored } from "@/ui/recurrence/recurrence";
 
 // A table's title cell carries what the card shows as fields of their own,
 // where the table has no column for it.
+/** Which project a task is from, in a list of a project it is part of. */
+const FromProject = ({ task, env }: { task: ProjectTask; env: Pick<LayoutEnv, "t"> }) =>
+  task.ownProject ? (
+    <span className="block truncate font-normal text-muted-foreground text-xs">
+      {env.t("projects:tasks.fromProject", { project: task.project_name })}
+    </span>
+  ) : null;
+
 const TitleCell = ({
   title,
   task,
@@ -97,6 +106,7 @@ const TitleCell = ({
         {recurrence ? (
           <p className="text-muted-foreground text-xs">{truncateText(recurrence, 100)}</p>
         ) : null}
+        <FromProject task={task} env={env} />
         <TaskChecklistProgress progress={task.checklist_progress} className="mt-2 max-w-[200px]" />
       </div>
       <TaskSubtasksHoverCard task={task} />
@@ -125,7 +135,12 @@ const TaskTitle = ({ typed, ...props }: FieldRendererProps<TaskListRead> & { typ
   return (
     <TitleField
       {...props}
-      mark={unread ? <UnreadDot className="ml-2 inline-block align-middle" /> : null}
+      mark={
+        <>
+          {unread ? <UnreadDot className="ml-2 inline-block align-middle" /> : null}
+          <FromProject task={item} env={env} />
+        </>
+      }
     />
   );
 };

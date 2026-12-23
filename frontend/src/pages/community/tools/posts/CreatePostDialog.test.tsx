@@ -33,7 +33,7 @@ describe("CreatePostDialog", () => {
   it("asks for what the posts page requires, and posts nothing until it has it", async () => {
     let sent: Record<string, unknown> | null = null;
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -49,8 +49,10 @@ describe("CreatePostDialog", () => {
         )
       ),
       definitionsHandler([buildPropertyDefinition({ id: 12, name: "Audience", type: "text" })]),
-      communityHttp.get("/tags/", () => HttpResponse.json([buildTag({ id: 7, name: "News" })])),
-      communityHttp.post("/posts/", async ({ request }) => {
+      communityHttp.get("/tags", () =>
+        HttpResponse.json({ items: [buildTag({ id: 7, name: "News" })] })
+      ),
+      communityHttp.post("/posts", async ({ request }) => {
         sent = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(buildPost({ id: 3 }), { status: 201 });
       })
@@ -87,7 +89,7 @@ describe("CreatePostDialog", () => {
     const answered: FormResponseWrite[] = [];
     const onOpenChange = vi.fn();
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -123,7 +125,7 @@ describe("CreatePostDialog", () => {
           })
         )
       ),
-      communityHttp.post("/posts/", () => {
+      communityHttp.post("/posts", () => {
         posts += 1;
         return HttpResponse.json(buildPost({ id: 3 }), { status: 201 });
       }),

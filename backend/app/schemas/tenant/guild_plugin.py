@@ -47,7 +47,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class CommunityPluginInstall(SanitizedBaseModel):
-    """Install a listing into this guild, with the seat's consent.
+    """Install a listing into this community, with the seat's consent.
 
     The definition comes from the catalog, and the content the install creates
     is made server-side. What the request adds is the seat's answer to the
@@ -57,42 +57,38 @@ class CommunityPluginInstall(SanitizedBaseModel):
     """
 
     listing_uid: str = Field(max_length=14)
-    #: Overrides the listing's own default for the content this creates.
     name: str | None = Field(default=None, min_length=1, max_length=255)
-    #: The scopes the seat grants. Each must be one the manifest requests and
-    #: one the registration's ceiling allows, as for ``PUT …/scopes``. Left
-    #: out, nothing is granted.
+    """What to call it here, in place of the listing's own name."""
     granted_scopes: list[str] = Field(default_factory=list, max_length=64)
-    #: The installs here the seat lets use this plug-in, from the listing's
-    #: ``callers``. One it leaves out may not.
+    """The scopes the seat grants. Each must be one the manifest requests and one the
+    registration's ceiling allows, as for ``PUT …/scopes``. Left out, nothing is
+    granted."""
     callers: list[int] = Field(default_factory=list, max_length=64)
-    #: Where the plug-in's initiative surfaces appear: ``"all"`` for every
-    #: initiative, new ones included, or a list of this guild's initiative
-    #: ids. Left out, the plug-in is placed nowhere.
+    """The installed plug-ins allowed to use this one, from the listing's ``callers``.
+    One left out may not."""
     placements: Literal["all"] | Annotated[list[int], Field(max_length=1000)] = Field(
         default_factory=list
     )
+    """Where the plug-in's initiative surfaces appear: ``all`` for every initiative, new
+    ones included, or a list of initiative ids. Left out, nowhere."""
 
 
 class CommunityPluginUpdate(SanitizedBaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
-    #: Turning a plug-in off hides it without touching what it created.
     enabled: bool | None = None
-    #: Whether published versions are applied on their own. On until a guild
-    #: admin turns it off, after which the Update button is how they land.
+    """Whether it is on. Off, it is hidden and keeps what it made."""
     auto_update: bool | None = None
-    #: The initiatives this plug-in's initiative-scoped surfaces appear in:
-    #: ``"all"`` for every initiative, new ones included, or the whole set,
-    #: where an initiative left out is no longer placed and a new one is not
-    #: placed. An empty list places the plug-in in none. Left out entirely,
-    #: placement is untouched.
+    """Whether published versions are applied on their own. Off, an administrator
+    applies each one."""
     placed_initiative_ids: (
         Literal["all"] | Annotated[list[int], Field(max_length=1000)] | None
     ) = None
+    """The initiatives this plug-in appears in: ``all`` for every initiative, new ones
+    included, or the whole list. An empty list places it in none."""
 
 
 class CommunityPluginConfigUpdate(SanitizedBaseModel):
-    """Guild-scoped connection values, keyed by connection then field.
+    """Community-scoped connection values, keyed by connection then field.
 
     A key sent as ``null`` clears that value; a key left out is untouched, so a
     form rendering part of a connection cannot wipe the rest.
@@ -134,8 +130,8 @@ class CommunityPluginConnectionSetup(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: What the button that opens the setup says, by language.
     label: dict[str, str] = {}
+    """What the button that opens the setup says, by language."""
 
 
 class PluginSetupOption(SanitizedBaseModel):
@@ -155,8 +151,8 @@ class PluginSetupQuestion(SanitizedBaseModel):
     key: str
     label: dict[str, str] = {}
     options: list[PluginSetupOption] = []
-    #: The option the plug-in suggests, one of ``options``.
     value: str | None = None
+    """The option the plug-in suggests, one of ``options``."""
 
 
 class PluginSetupStep(SanitizedBaseModel):
@@ -176,8 +172,8 @@ class CommunityPluginSetupRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     steps: list[PluginSetupStep] = []
-    #: What the last step's button says, by language.
     submit: dict[str, str] | None = None
+    """What the last step's button says, by language."""
 
 
 class CommunityPluginSetupAnswers(SanitizedBaseModel):
@@ -193,20 +189,20 @@ class CommunityPluginBorrowRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Its public id, and the name it goes by in the catalog.
     plugin: str
+    """Its public id, and the name it goes by in the catalog."""
     name: str
-    #: The connection of its that is lent.
     connection: str
-    #: Its install here, to open its settings; absent when it has none.
+    """The connection of its that is lent."""
     install_id: int | None = None
-    #: Its listing, to install it from the catalog.
+    """Its install here, to open its settings; absent when it has none."""
     listing_uid: str | None = None
-    #: ``not_installed``, ``not_lent`` (a version that does not lend it),
-    #: ``not_allowed`` (this plug-in may not call it), ``not_connected``,
-    #: ``ready``, or ``changed`` (its connection holds another account than
-    #: this one was connected with).
+    """Its listing, to install it from the catalog."""
     state: str
+    """``not_installed``, ``not_lent`` (a version that does not lend it),
+    ``not_allowed`` (this plug-in may not call it), ``not_connected``, ``ready``, or
+    ``changed`` (its connection holds another account than this one was connected with).
+    """
 
 
 class CommunityPluginConnectionRead(SanitizedBaseModel):
@@ -224,42 +220,38 @@ class CommunityPluginConnectionRead(SanitizedBaseModel):
     id: str
     scope: str
     label: dict[str, str] = {}
-    #: The declared fields, verbatim from the pinned definition, so one generic
-    #: form renderer can draw any plug-in's settings page.
     fields: list[dict[str, Any]] = []
-    #: What the connection says it will use the credential for. Display-only.
+    """The fields the connection asks for."""
     access_hint: dict[str, Any] | None = None
-    #: The non-secret values, so a form can show what is currently set: a
-    #: member's own on a per-member connection, and on a guild-wide one only
-    #: for the seat, which sets them. Secret fields are absent from this by
-    #: construction — they live in a column this never reads.
+    """What the plug-in says it uses the credential for."""
     values: dict[str, Any] = {}
-    #: Which fields hold a value, secret ones included. Never the values.
+    """The values set that are not secret: a member's own on a per-member connection,
+    and a community's only for whoever may set them."""
     has_value: dict[str, bool] = {}
-    #: Whether everything this connection declared it needs is present.
+    """The fields that hold a value, secret ones included."""
     satisfied: bool = False
-    #: Whether the connection is established through the vendor's own flow,
-    #: which Initiative runs: always on an interactive connection, and on a
-    #: guild-wide one an admin connects rather than types.
+    """Whether everything this connection declared it needs is present."""
     runs_flow: bool = False
-    #: The viewer's own state on an interactive connection: ``pending``,
-    #: ``connected``, ``expired`` (reconnect) or ``blocked``.
+    """Whether it is connected by signing in to the vendor rather than by
+    typing values."""
     status: str | None = None
+    """The reader's own state on a per-member connection: ``pending``, ``connected``,
+    ``expired`` (reconnect) or ``blocked``."""
     account_label: str | None = None
-    #: The platform connected this community connection for every community:
-    #: the community reads it as made, and connects or disconnects it no more.
     platform: bool = False
+    """The platform connected this community connection for every community: the
+    community reads it as made, and connects or disconnects it no more."""
     blocked: bool = False
-    #: A community connection's setup, for the seat, which goes through it
-    #: once the connection is made, when its plug-in has something to ask.
     setup: CommunityPluginConnectionSetup | None = None
-    #: What the read a community connection names as its summary returns,
-    #: for the seat, which manages the connection and reads how it stands.
-    #: Empty for everyone else, and where it names none.
+    """A community connection's setup, for the seat, which goes through it once the
+    connection is made, when its plug-in has something to ask."""
     summary_returns: list[PluginSummaryReturn] = []
-    #: The plug-in a borrowed connection uses the connection of, and where it
-    #: stands; absent on a connection of the plug-in's own.
+    """What the read a community connection names as its summary returns, for the seat,
+    which manages the connection and reads how it stands. Empty for everyone else, and
+    where it names none."""
     borrow: CommunityPluginBorrowRead | None = None
+    """The plug-in a borrowed connection uses the connection of, and where it stands;
+    absent on a connection of the plug-in's own."""
 
 
 class CommunityPluginSettingRead(SanitizedBaseModel):
@@ -271,13 +263,13 @@ class CommunityPluginSettingRead(SanitizedBaseModel):
     key: str
     label: dict[str, str] = {}
     description: dict[str, str] = {}
-    #: No two communities on this server hold the same value, and the values it
-    #: held before stay this community's.
     unique: bool = False
+    """No two communities on this server hold the same value, and the values it held
+    before stay this community's."""
     value: str | None = None
-    #: A unique setting's earlier values, newest first, which the plug-in still
-    #: reads.
     aliases: list[str] = []
+    """A unique setting's earlier values, newest first, which the plug-in
+    still reads."""
 
 
 class PluginPermissionRead(SanitizedBaseModel):
@@ -286,15 +278,15 @@ class PluginPermissionRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     id: str
-    #: ``initiative``: held by an initiative's roles, as a tool's permissions
-    #: are. ``community``: held by the community's admins, as an admin surface.
     level: Literal["initiative", "community"]
-    #: What the plug-in calls it, by language. Absent for a ``use`` the plug-in
-    #: did not declare, which the client names itself.
+    """``initiative``: held by an initiative's roles, as a tool's permissions are.
+    ``community``: held by the community's admins, as an admin surface."""
     name: dict[str, str] | None = None
-    #: An initiative permission's default: whether a role holds it where no
-    #: rule says otherwise.
+    """What the plug-in calls it, by language. Absent for a ``use`` it did
+    not declare."""
     members: bool = False
+    """An initiative permission's default: whether a role holds it where no rule says
+    otherwise."""
 
 
 class PluginItemAccessRead(SanitizedBaseModel):
@@ -303,12 +295,11 @@ class PluginItemAccessRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     initiative_id: int
-    #: The declared fields and parts the viewer is drawn there: those whose
-    #: permission they hold and whose connections hold what they require.
     fields: list[str] = []
+    """The plug-in's fields and parts the reader is shown there."""
     parts: list[str] = []
-    #: The declared actions the viewer may run on those items.
     actions: list[str] = []
+    """The declared actions the viewer may run on those items."""
 
 
 class CommunityPluginScopesUpdate(SanitizedBaseModel):
@@ -331,13 +322,13 @@ class PluginSurfaceAccessRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     surface_id: str
-    #: Whether the viewer may open it at the community level.
     openable_community_wide: bool = Field(
         default=False,
         validation_alias=AliasChoices("openable_community_wide", "openable_guild_wide"),
     )
-    #: The initiatives the viewer may open it in.
+    """Whether the viewer may open it at the community level."""
     openable_initiatives: list[int] = []
+    """The initiatives the viewer may open it in."""
 
 
 class CommunityPluginUninstallNotice(SanitizedBaseModel):
@@ -371,29 +362,27 @@ class CommunityPluginRead(SanitizedBaseModel):
     plugin_kind: str
     name: str
     enabled: bool
-    #: Whether this install tracks its listing. True unless a guild admin chose
-    #: to apply versions by hand.
     auto_update: bool = True
-    #: A version that asks for more than the install holds, waiting for the
-    #: seat to accept or decline it.
+    """Whether published versions are applied on their own."""
     pending_version: str | None = None
-    #: What the install produced — for a tool instance, the row it created, so
-    #: the sidebar can link straight to it.
+    """A version that asks for more than the install holds, waiting for the seat to
+    accept or decline it."""
     artifacts: list[CommunityPluginArtifact] = []
-    #: Whether a guild admin still has a guild-scoped connection to fill in.
+    """What installing it made, such as a dashboard."""
     needs_config: bool = False
-    #: What the plug-in reported about the configuration it was given.
+    """Whether a community connection still has to be filled in."""
     config_state: str = "unverified"
+    """What the plug-in reported about the configuration it was given."""
     config_state_detail: str | None = None
-    #: Which tool this plug-in mounts, when it mounts one. Read off the pinned
-    #: definition so the client need not fetch the catalog to render an entry.
     tool: str | None = None
+    """The tool this plug-in adds, when it adds one."""
     #: The listing's artwork, so the sidebar can draw this install. Looked up
     #: from the catalog rather than pinned: a publisher who changes their
     #: picture changes it everywhere the plug-in is shown.
     avatar_url: str | None = None
-    #: What a service plug-in contributes, from its pinned definition.
+    """The listing's picture."""
     features: list[str] = []
+    """What the plug-in adds to the community."""
     #: The pinned definition itself, verbatim.
     #:
     #: A passthrough rather than a read: this build gives meaning to parts of it
@@ -406,40 +395,32 @@ class CommunityPluginRead(SanitizedBaseModel):
     #: definition describes the form, and what was typed into it lives in
     #: columns nothing here reads.
     definition: dict[str, Any] = {}
-    #: The initiatives this plug-in's initiative-scoped surfaces appear in, as the
-    #: seat set them. An initiative not listed is one the plug-in does not
-    #: appear in. Placement rather than permission: it is the community's own
-    #: answer to where a plug-in belongs, so it reads the same for everyone.
+    """The definition of the version installed, as its publisher wrote it. It holds no
+    stored values."""
     placed_initiative_ids: list[int] = []
-    #: Placed in every initiative, new ones included, rather than in the ones
-    #: listed alone.
+    """The initiatives this plug-in appears in."""
     every_initiative: bool = False
-    #: What the community decides who may do with the plug-in: its declared
-    #: permissions, ``use`` at each level among them.
+    """Whether it appears in every initiative, new ones included."""
     permissions: list[PluginPermissionRead] = []
-    #: Each page the pinned definition declares, with where the
-    #: viewer may open it.
+    """What the community decides who may do with the plug-in: its declared permissions,
+    ``use`` at each level among them."""
     surface_access: list[PluginSurfaceAccessRead] = []
-    #: What the viewer meets on items, by initiative: those where they meet
-    #: anything of it.
+    """Each page the plug-in declares, with where the reader may open it."""
     item_access: list[PluginItemAccessRead] = []
-    #: The install's settings' values by key, which its parts' text names.
+    """What the viewer meets on items, by initiative: those where they meet anything of
+    it."""
     setting_values: dict[str, Any] = {}
-    #: The scopes the community's seat granted this install: empty until the
-    #: seat grants some, and never wider than what the manifest requests or
-    #: the registration allows.
+    """The plug-in's settings here, by key."""
     granted_scopes: list[str] = []
-    #: The deployment provides this plug-in to every guild, and a guild admin
-    #: neither removes nor disables it. The affordances are absent rather than
-    #: erroring, so the client is told which installs those are.
+    """The scopes the community granted this install."""
     mandatory: bool = False
-    #: Whether what this plug-in offers can be reached right now. False for a
-    #: service plug-in this deployment has not set up — the install stays
-    #: where it is and says why it is doing nothing.
+    """Whether the server gives this plug-in to every community, which can't remove it
+    or turn it off."""
     available: bool = True
-    #: The platform set this install read-only: its pages and data still
-    #: read, and nothing it would write is taken.
+    """Whether what this plug-in offers can be reached right now."""
     read_only: bool = False
+    """Whether the server set this install read-only: its pages and data can be read,
+    and it changes nothing."""
     created_by: PersonId
     created_at: datetime
     updated_at: datetime
@@ -458,8 +439,8 @@ class CommunityPluginConsentRead(SanitizedBaseModel):
     id: int
     purpose: str | None = None
     label: str
-    #: The one initiative the purpose is bound to, when it is.
     initiative_id: int | None = None
+    """The one initiative the purpose is bound to, when it is."""
     requested_access: ConsentAccess
     granted_access: ConsentAccess | None = None
     status: ConsentStatus
@@ -505,12 +486,8 @@ class CommunityPluginUpgradeAsks(SanitizedBaseModel):
     version: str
     added_scopes: list[str] = []
     added_surfaces: list[PluginSurfaceSummary] = []
-    #: A tool plug-in's version: the tables (by key), fields
-    #: (``<table>.<field>``), options (``<table>.<field>.<option>``) and
-    #: actions it adds to the tool; the fields it drops, each of whose column
-    #: goes with what it holds; and the options it drops, each emptied from
-    #: the cells holding it. What it drops goes once the seat confirms it.
     added_tables: list[str] = []
+    """For a tool plug-in: the tables it adds to the tool, by key."""
     added_fields: list[str] = []
     added_options: list[str] = []
     added_actions: list[str] = []
@@ -540,11 +517,10 @@ class CommunityPluginUpgrade(SanitizedBaseModel):
 
     version: str = Field(max_length=32)
     add_scopes: list[str] = Field(default_factory=list, max_length=64)
-    #: A tool plug-in's new major version: the fields and the options it
-    #: drops, each named as the version's asks name it, which the seat
-    #: confirms go with what they hold. Every one it drops, or nothing is
-    #: applied.
     drop_fields: list[str] = Field(default_factory=list, max_length=160)
+    """A tool plug-in's new major version: the fields and the options it drops, each
+    named as the version's asks name it, which the seat confirms go with what they hold.
+    Every one it drops, or nothing is applied."""
     drop_options: list[str] = Field(default_factory=list, max_length=1024)
 
 
@@ -563,13 +539,12 @@ class CommunityPluginListingRef(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The listing's row id, which a report names it by.
     id: int
+    """This server's id for the listing, which a report names it by."""
     source: ListingSource  # type: ignore[valid-type]
     publisher: str
-    #: Whether this project publishes it, so it is neither reported nor
-    #: introduced as somebody else's.
     first_party: bool
+    """Whether the Initiative project publishes it."""
 
 
 class CommunityPluginEntitlementRead(SanitizedBaseModel):
@@ -582,9 +557,8 @@ class CommunityPluginEntitlementRead(SanitizedBaseModel):
 
     active: bool
     reason: str | None = None
-    #: Where the seat gets it again, for an inactive statement that is not
-    #: ``term_full``: a page of the billing portal, opened with a handoff.
     action_url: str | None = None
+    """Where to get it again, when it is not active and there is somewhere."""
 
 
 class CommunityPluginDetail(CommunityPluginRead):
@@ -595,39 +569,37 @@ class CommunityPluginDetail(CommunityPluginRead):
     """
 
     connections: list[CommunityPluginConnectionRead] = []
-    #: Each setting the pinned definition declares, with its value.
     settings: list[CommunityPluginSettingRead] = []
-    #: The viewer's own answers to this plug-in's requests to act as them, one per
-    #: purpose, the plug-in-wide one first. Nobody else's.
+    """Each setting the plug-in declares, with its value."""
     consents: list[CommunityPluginConsentRead] = []
+    """The reader's own answers to this plug-in's requests to act as them."""
     #: The version this install would move to if it updated now, and absent
     #: when there is none: the install is on the newest, or the listing is gone
     #: or withdrawn, or its newest is one this server cannot run
     #: (``update_refused``). Only the detail read carries it: it costs a catalog
     #: lookup, and it is the page offering the Update button that needs it.
     update_version: str | None = None
-    #: A newer version this server cannot run, and why, so the page can say
-    #: so rather than "Up to date".
+    """The version this install would move to if it updated now; absent when there is
+    none."""
     update_refused: CommunityPluginUpdateRefused | None = None
-    #: The scopes the pinned manifest asks for, in vocabulary order. Using a
-    #: plug-in the community does not have is left out until it does.
+    """A newer version this server can't run, and why."""
     requested_scopes: list[str] = []
-    #: The requested scopes this deployment allows the seat to grant. A
-    #: requested scope missing here is one the server would refuse.
+    """The scopes the installed version asks for."""
     grantable_scopes: list[str] = []
-    #: What ``update_version`` asks for beyond what the install holds, when it
-    #: asks for anything. Absent for a version that asks nothing new, which
-    #: applies without consent.
+    """The requested scopes this server allows the community to grant."""
     pending_update: CommunityPluginUpgradeAsks | None = None
-    #: For each ``plugins:`` scope above, the requested ones and those the pending
-    #: version adds: the name the plug-in it lets this one use goes by, keyed by
-    #: that plug-in's public id. Its public id when the catalog has no name for it.
+    """What ``update_version`` asks for beyond what the install holds, when it asks for
+    anything. Absent for a version that asks nothing new, which applies without consent.
+    """
     plugin_names: dict[str, str] = {}
-    #: The catalog listing behind this install. Absent when the catalog no
-    #: longer holds it.
+    """For each ``plugins:`` scope above, the requested ones and those the pending
+    version adds: the name the plug-in it lets this one use goes by, keyed by that
+    plug-in's public id. Its public id when the catalog has no name for it."""
     listing: CommunityPluginListingRef | None = None
-    #: The entitlement statement held for the install's listing, when one is.
+    """The catalog listing behind this install. Absent when the catalog no longer holds
+    it."""
     entitlement: CommunityPluginEntitlementRead | None = None
+    """The entitlement statement held for the install's listing, when one is."""
 
 
 class CommunityPluginListResponse(SanitizedBaseModel):
@@ -648,8 +620,8 @@ class CommunityPluginConnectStart(SanitizedBaseModel):
 
     connection_id: str
     connect_url: str
-    #: The viewer's current state on this connection, before the flow runs.
     status: str
+    """The viewer's current state on this connection, before the flow runs."""
 
 
 class CommunityPluginHandoff(SanitizedBaseModel):
@@ -692,7 +664,7 @@ class CommunityPluginMemberConnection(SanitizedBaseModel):
 
 
 class CommunityPluginConnectionSummary(SanitizedBaseModel):
-    """The aggregate an admin actually wants: how many of the guild connected."""
+    """The aggregate an admin actually wants: how many of the community connected."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
@@ -708,12 +680,12 @@ class CommunityPluginConsentSummary(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Members who were asked anything.
     member_count: int = 0
-    #: Members who allowed at least one request.
+    """Members who were asked anything."""
     allowed_count: int = 0
-    #: Answers that still stand or still wait: the ones an admin can end.
+    """Members who allowed at least one request."""
     open_count: int = 0
+    """Answers that still stand or still wait: the ones an admin can end."""
 
 
 class CommunityPluginMembersResponse(PageMeta):
@@ -725,11 +697,8 @@ class CommunityPluginMembersResponse(PageMeta):
 
     summary: list[CommunityPluginConnectionSummary] = []
     items: list[CommunityPluginMemberConnection] = []
-    #: The page's members' answers to this plug-in's requests to act as them.
-    #: Beside the connections rather than in a view of its own: both answer
-    #: "what does this plug-in have of this member's", and an admin governing one
-    #: wants the other in the same place.
     consents: list[CommunityPluginMemberConsent] = []
+    """The page's members' answers to this plug-in's requests to act as them."""
     consent_summary: CommunityPluginConsentSummary = CommunityPluginConsentSummary()
 
 

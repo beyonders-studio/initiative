@@ -127,7 +127,13 @@ export const WikiSidebarContent = ({
     // wiki rather than to the file.
     page.kind === WikiPageKind.file
       ? moveFile.mutateAsync({ fileId: page.id, parent_page_id: parentPageId, position })
-      : movePage.mutateAsync({ pageId: page.id, parent_page_id: parentPageId, position });
+      : movePage.mutateAsync({
+          pageId: page.id,
+          // A page of another wiki is moved in this one's tree, not in its own.
+          wiki_id: wikiId,
+          parent_page_id: parentPageId,
+          position,
+        });
 
   return (
     <>
@@ -190,7 +196,7 @@ export const WikiSidebarContent = ({
                         to={gp(
                           page.kind === WikiPageKind.file
                             ? wikiFileRoute(initiativeId, wikiId, page.id)
-                            : wikiPageRoute(initiativeId, wikiId, page.id)
+                            : wikiPageRoute(initiativeId, page.wiki_id, page.id)
                         )}
                       >
                         <span className="min-w-0 flex-1 truncate">
@@ -243,7 +249,7 @@ export const WikiSidebarContent = ({
                   gp(
                     page.kind === WikiPageKind.file
                       ? wikiFileRoute(initiativeId, wikiId, page.id)
-                      : wikiPageRoute(initiativeId, wikiId, page.id)
+                      : wikiPageRoute(initiativeId, page.wiki_id, page.id)
                   )
                 }
                 expansion={expansion}

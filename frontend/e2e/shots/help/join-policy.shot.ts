@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => laterForUpdates(page));
 // auto-join switch under it too.
 test("join policy", async ({ page }) => {
   await page.goto("/");
-  const directory = await api<{ id: number; name: string }[]>(
+  const { items: directory } = await api<{ items: { id: number; name: string }[] }>(
     page,
     "GET",
     "/c/1/initiatives/directory"

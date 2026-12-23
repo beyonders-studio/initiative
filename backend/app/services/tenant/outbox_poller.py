@@ -94,6 +94,7 @@ from app.db import cohorts
 from app.db import session as db_session
 from app.db.guild_standing import tools_on_sql
 from app.db.plugin_tools import is_plugin_kind, tool_set
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild, SystemMaintenance
 from app.db.schema_provisioning import schema_stamp, stamp_tools
 from app.db.session import set_rls_context
@@ -545,7 +546,7 @@ async def _next_due(
     return (
         await session.exec(
             select(func.min(WebhookDelivery.next_attempt_at)).where(
-                col(WebhookDelivery.subscription_id).in_(subscription_ids),
+                ids_in(col(WebhookDelivery.subscription_id), subscription_ids),
                 col(WebhookDelivery.delivered_at).is_(None),
                 col(WebhookDelivery.dead_lettered_at).is_(None),
             )
@@ -836,7 +837,7 @@ def _roster(live_listings: Iterable[str]):
     )
     live = and_(
         GuildPlugin.enabled.is_(True),
-        GuildPlugin.listing_uid.in_(sorted(set(live_listings))),
+        ids_in(GuildPlugin.listing_uid, live_listings),
     )
     return (
         select(

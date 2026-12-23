@@ -113,7 +113,7 @@ async def _community(session: AsyncSession, client, acting_user, **actor):
     a = await acting_user(guild_role=CommunityRole.superadmin, **actor)
     await guild_administration(session, a.guild, email_enabled=True)
     response = await client.put(
-        a.g("/email/"), json={"mail_name": "Acme"}, headers=a.headers
+        a.g("/email"), json={"mail_name": "Acme"}, headers=a.headers
     )
     assert response.status_code == 200, response.text
     assert response.json() == {"domain": DOMAIN, "enabled": True, "mail_name": "acme"}
@@ -285,7 +285,7 @@ async def test_an_address_takes_mail_only_while_it_is_the_communitys(
             await inbound_email.find_route(unknown)
 
     # The name it moves off is still its own, and takes no more mail.
-    await client.put(a.g("/email/"), json={"mail_name": "acme-co"}, headers=a.headers)
+    await client.put(a.g("/email"), json={"mail_name": "acme-co"}, headers=a.headers)
     with pytest.raises(inbound_email.Refused):
         await inbound_email.find_route(f"orders@acme.{DOMAIN}")
     assert await inbound_email.find_route(f"orders@acme-co.{DOMAIN}")
@@ -294,10 +294,10 @@ async def test_an_address_takes_mail_only_while_it_is_the_communitys(
     b = await acting_user(guild_role=CommunityRole.superadmin)
     await guild_administration(session, b.guild, email_enabled=True)
     response = await client.put(
-        b.g("/email/"), json={"mail_name": "acme"}, headers=b.headers
+        b.g("/email"), json={"mail_name": "acme"}, headers=b.headers
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == EmailMessages.MAIL_NAME_TAKEN
+    assert response.json()["code"] == EmailMessages.MAIL_NAME_TAKEN
 
     # Off the plan, it takes nothing.
     await guild_administration(session, a.guild, email_enabled=False)
@@ -308,10 +308,10 @@ async def test_an_address_takes_mail_only_while_it_is_the_communitys(
 async def test_a_mail_name_waits_for_a_plan_that_includes_email(client, acting_user):
     a = await acting_user(guild_role=CommunityRole.superadmin)
     response = await client.put(
-        a.g("/email/"), json={"mail_name": "acme"}, headers=a.headers
+        a.g("/email"), json={"mail_name": "acme"}, headers=a.headers
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == EmailMessages.EMAIL_NOT_ENTITLED
+    assert response.json()["code"] == EmailMessages.EMAIL_NOT_ENTITLED
 
 
 async def test_invites_forwarded_to_a_calendar_make_change_and_remove_its_event(

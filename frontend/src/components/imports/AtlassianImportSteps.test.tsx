@@ -231,7 +231,7 @@ describe("AtlassianExportStep", () => {
   it("says so when the zip is not a space export", async () => {
     server.use(
       communityHttp.post("/imports/atlassian/export", () =>
-        HttpResponse.json({ detail: "IMPORT_ZIP_INVALID" }, { status: 400 })
+        HttpResponse.json({ code: "IMPORT_ZIP_INVALID" }, { status: 400 })
       )
     );
     renderWithProviders(<AtlassianExportStep initiatives={[TARGETS[0]]} onStarted={vi.fn()} />);

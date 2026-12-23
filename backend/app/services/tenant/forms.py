@@ -30,6 +30,7 @@ from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.authorization import standing_arg
 from app.db.blocking import asks, counting, open_expr
 from app.db.guild_standing import ActorContext, InstallContext
+from app.db.query import ids_in
 from app.db.session import routed_guild_id
 from app.models.platform.user import User
 from app.models.tenant.form import Form, FormAnswersPer, FormResponse, FormVersion
@@ -155,7 +156,7 @@ async def current_versions(
     rows = await session.exec(
         select(FormVersion.form_id, FormVersion.id, FormVersion.version_number)
         .where(
-            col(FormVersion.form_id).in_(ids),
+            ids_in(col(FormVersion.form_id), ids),
             col(FormVersion.published_at).is_not(None),
         )
         .ext(distinct_on(FormVersion.form_id))
@@ -172,7 +173,7 @@ async def drafts(session: AsyncSession, form_ids: Iterable[int]) -> dict[int, in
         return {}
     rows = await session.exec(
         select(FormVersion.form_id, FormVersion.id).where(
-            col(FormVersion.form_id).in_(ids),
+            ids_in(col(FormVersion.form_id), ids),
             col(FormVersion.published_at).is_(None),
         )
     )
@@ -190,7 +191,7 @@ async def response_counts(
     rows = await session.exec(
         select(FormResponse.form_id, func.count())
         .where(
-            col(FormResponse.form_id).in_(ids),
+            ids_in(col(FormResponse.form_id), ids),
             col(FormResponse.deleted_at).is_(None),
         )
         .group_by(FormResponse.form_id)
@@ -210,7 +211,7 @@ async def own_responses(
         .join(Form, col(Form.id) == FormResponse.form_id)
         .join(FormVersion, col(FormVersion.id) == FormResponse.form_version_id)
         .where(
-            col(FormResponse.form_id).in_(form_ids),
+            ids_in(col(FormResponse.form_id), form_ids),
             FormResponse.respondent_id == user_id,
             col(FormResponse.deleted_at).is_(None),
             col(FormVersion.version_number) >= Form.counts_from_version,
@@ -318,7 +319,7 @@ async def _definitions(
         return {}
     rows = await session.exec(
         select(MetadataDefinition).where(
-            col(MetadataDefinition.form_version_id).in_(ids)
+            ids_in(col(MetadataDefinition.form_version_id), ids)
         )
     )
     return {defn.id: defn for defn in rows.all() if defn.id is not None}
@@ -531,7 +532,7 @@ async def save_draft(
     ]
     if gone:
         await session.exec(
-            delete(MetadataDefinition).where(col(MetadataDefinition.id).in_(gone))
+            delete(MetadataDefinition).where(ids_in(col(MetadataDefinition.id), gone))
         )
     await session.flush()
     draft.questions = [
@@ -897,7 +898,7 @@ async def require_answered_before_rsvp(
                 .select_from(edge.join(forms, forms.c.id == edge.c.target_id))  # type: ignore[attr-defined]
                 .where(
                     edge.c.source_type == "calendar_event",  # type: ignore[attr-defined]
-                    edge.c.source_id.in_(ids),  # type: ignore[attr-defined]
+                    ids_in(edge.c.source_id, ids),  # type: ignore[attr-defined]
                     edge.c.target_type == Tool.form.value,  # type: ignore[attr-defined]
                     edge.c.relationship_type  # type: ignore[attr-defined]
                     == RelationshipType.depends_on.value,
@@ -1011,7 +1012,9 @@ async def read_responses(
                     FormVersion.id, FormVersion.version_number, Form.counts_from_version
                 )
                 .join(Form, col(Form.id) == FormVersion.form_id)
-                .where(col(FormVersion.id).in_({r.form_version_id for r in responses}))
+                .where(
+                    ids_in(col(FormVersion.id), {r.form_version_id for r in responses})
+                )
             )
         ).all()
     }
@@ -1095,7 +1098,7 @@ async def summarize(
         by_type[defn.type].append(defn.id)  # type: ignore[arg-type]
     picks = [
         select(value.property_id, column.label("option")).where(
-            *on, col(value.property_id).in_(by_type[kind]), column.is_not(None)
+            *on, ids_in(col(value.property_id), by_type[kind]), column.is_not(None)
         )
         for kind, column in _OPTION.items()
         if by_type[kind]
@@ -1105,7 +1108,9 @@ async def summarize(
             select(
                 value.property_id,
                 func.jsonb_array_elements_text(value.value_json).label("option"),
-            ).where(*on, col(value.property_id).in_(by_type[MetadataType.multi_select]))
+            ).where(
+                *on, ids_in(col(value.property_id), by_type[MetadataType.multi_select])
+            )
         )
     options: dict[int, dict[str, int]] = defaultdict(dict)
     if picks:

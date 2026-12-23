@@ -42,11 +42,10 @@ def test_every_archivable_tool_has_somewhere_to_be_found():
     )
 
     offered = {
-        route.path.rsplit("/", 2)[-2]: {p.name for p in route.dependant.query_params}
+        route.path.rsplit("/", 1)[-1]: {p.name for p in route.dependant.query_params}
         for route in iter_route_contexts(app.routes)
-        if getattr(route, "path", "").startswith("/api/v1/c/{community_id}/")
+        if getattr(route, "path", "").rpartition("/")[0] == "/api/v1/c/{community_id}"
         and "GET" in (getattr(route, "methods", None) or set())
-        and getattr(route, "path", "").endswith("/")
     }
     missing = [
         segment
@@ -75,7 +74,7 @@ async def test_an_archived_tool_says_who_may_take_it_back(
         initiative_role="member",
     )
     created = await client.post(
-        a.g("/files/"),
+        a.g("/files"),
         headers=a.headers,
         json={
             "name": "Read only to the other one",
@@ -112,7 +111,7 @@ async def test_an_archived_tool_says_who_may_take_it_back(
         a.g(f"/archive/initiative/{a.initiative.id}"), headers=admin.headers
     )
     body = (await client.get(a.g(f"/wikis/{wiki.id}"), headers=admin.headers)).json()
-    listed = await client.get(a.g("/wikis/?archived=true"), headers=admin.headers)
+    listed = await client.get(a.g("/wikis?archived=true"), headers=admin.headers)
     row = next(g for g in listed.json()["items"] if g["id"] == wiki.id)
     assert body["archived_at"] is not None
     assert body["can"]["unarchive"] is False

@@ -54,7 +54,7 @@ async def test_the_pool_and_what_each_spender_used(
         credits=9,
     )
 
-    response = await client.get(a.g("/credits/"), headers=a.headers)
+    response = await client.get(a.g("/credits"), headers=a.headers)
 
     assert response.status_code == 200, response.text
     assert response.json() == {
@@ -70,11 +70,11 @@ async def test_the_pool_and_what_each_spender_used(
     }
 
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    response = await client.get(member.g("/credits/"), headers=member.headers)
+    response = await client.get(member.g("/credits"), headers=member.headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
+    assert response.json()["code"] == "COMMUNITY_ADMIN_REQUIRED"
 
     billing_boundary.configure(monkeypatch, managed=False)
-    response = await client.get(a.g("/credits/"), headers=a.headers)
+    response = await client.get(a.g("/credits"), headers=a.headers)
     assert response.json()["metered"] is False
     assert response.json()["remaining"] is None

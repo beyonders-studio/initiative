@@ -33,12 +33,15 @@ From biggest to smallest:
 3. **Tools**: the projects, files, calendars and so on that hold the work.
 4. **Tasks**: the individual to-dos inside a project.
 
+![A bakery's Wholesale initiative: its name and color at the top, a tab for each tool, and its one project, Orders. The sidebar lists each initiative's tools under its name](../images/concepts/initiative.webp#only-light)
+![A bakery's Wholesale initiative: its name and color at the top, a tab for each tool, and its one project, Orders. The sidebar lists each initiative's tools under its name](../images/concepts/initiative.dark.webp#only-dark)
+
 !!! tip "You don't have to build all of this"
     One initiative with one project in it is a complete setup, and plenty of groups run on exactly that for years. This is a map of what's available. It isn't a checklist, and you aren't behind.
 
 ## Community: your group's workspace
 
-A community is one separate space for one group of people. Your small business, your volunteer committee and your neighborhood association would each get their own.
+A community is one separate space for one group of people. Your business and your neighborhood association would each get their own.
 
 Communities don't mix, and nothing in one shows up in another. You can belong to several and switch between them on the rail down the left edge of the screen.
 
@@ -47,22 +50,24 @@ The one thing that spans them is you. The Initiative logo at the top of the rail
 Most people in a community are **members**. **Admins** run it, and its **superadmin** also decides how people sign in and which plug-ins and AI it uses. See [Communities](../guides/communities.md).
 
 !!! example "A running example"
-    *Riverside Players* is a community theater group. They make one community for everything they do together, and inside it, one initiative per production.
+    *Fairview Bakery* has an owner and seven staff. They make one community for the whole business, and inside it, one initiative for each part of the work that has its own people.
 
 ## Initiative: one big effort
 
 An initiative is a folder for one major undertaking, holding the tools that effort uses. It's also where you decide who's involved.
 
-Why have a middle layer at all? Because real groups have four things going at once, and not everybody needs all four. The person running the raffle doesn't need the budget spreadsheet in their sidebar every morning.
+Why have a middle layer at all? Because real groups have four things going at once, and not everybody needs all four. The person on the front counter doesn't need the payroll spreadsheet in their sidebar every morning.
 
 !!! example "Continuing the example"
-    Riverside Players make an initiative called *Spring Play: Our Town*. Into it go the rehearsal schedule, the budget, the script and the performance calendar.
+    Fairview Bakery makes an initiative called *Wholesale*, for the cafés it supplies. Into it go the orders, the delivery calendar and the contracts.
 
-    Only the spring play people are in it. The summer show crew never see it, and so they're never tempted to have an opinion about it.
+    Only the three people who deal with wholesale are in it. The weekend staff never see it, and so they're never tempted to have an opinion about it.
+
+How many you need, and what belongs in each, is on [Deciding what goes where](deciding-what-goes-where.md).
 
 A new community has no initiatives until you make one and name it after the work it holds. If you sign up with **For a group** or **Just for me**, the first one is made for you.
 
-Everybody in an initiative has a **role** that decides which tools they can use. Every initiative comes with **Moderator**, **Project Manager** and **Member**, and you can add your own, like "Director" or "Cast". See [Initiative roles](../sharing/initiative-roles.md).
+Everybody in an initiative has a **role** that decides which tools they can use. Every initiative comes with **Moderator**, **Project Manager** and **Member**, and you can add your own, like "Front counter" or "Driver". See [Initiative roles](../sharing/initiative-roles.md).
 
 ## Tools: the things that hold the work
 
@@ -112,6 +117,7 @@ It sounds like a lot of gates, and the payoff is that you rarely have to think a
 
 ## Where to go next
 
+- To set up your own work, read [Deciding what goes where](deciding-what-goes-where.md).
 - To start doing things, open [the how-to guides](../guides/index.md).
 - To find out who can see what, read [Sharing & access](../sharing/index.md).
 - For a word you don't recognize, try [the glossary](../reference/glossary.md), or search for it.

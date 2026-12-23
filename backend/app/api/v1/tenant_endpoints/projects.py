@@ -20,6 +20,7 @@ from app.api.deps import (
 )
 from app.core.messages import ProjectMessages
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.db.session import require_actor_context
 from app.models.platform.user import User
 from app.models.tenant.project import (
@@ -76,7 +77,7 @@ async def _attach_task_summaries(session: SessionDep, projects: list[Project]) -
                 func.coalesce(func.sum(done_case), 0),
             )
             .join(Task.task_status)
-            .where(Task.project_id.in_(tuple(project_ids)))
+            .where(ids_in(Task.project_id, project_ids))
             .group_by(Task.project_id)
         )
         result = await session.exec(stmt)
@@ -268,13 +269,15 @@ async def _project_read_for_user(
     return (await _project_reads(session, user_id, [project]))[0]
 
 
-@router.post("/", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
 async def create_project(
     project_in: ProjectCreate,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
 ) -> ProjectRead:
+    """Create a project, empty or as a copy of the template ``template_id``
+    names."""
     resource_access.refuse_plugin_sharing(guild_context, project_in, "grants")
     if project_in.template_id is not None:
         # Reaching the blueprint is settled first: whether it is a blueprint at
@@ -379,6 +382,7 @@ async def read_project(
     guild_context: ProjectsRead,
     include_deleted: IncludeDeletedDep = False,
 ) -> ProjectRead:
+    """One project, with its files, sharing and tags."""
     project = await resource_access.load_authorized(
         session, Tool.project, project_id, current_user, guild_context, hydrated=True
     )
@@ -393,6 +397,8 @@ async def update_project(
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
 ) -> ProjectRead:
+    """Change a project. A field left out stays as it is. Requires write
+    access."""
     project = await resource_access.load_authorized(
         session, Tool.project, project_id, current_user, guild_context, access="write"
     )

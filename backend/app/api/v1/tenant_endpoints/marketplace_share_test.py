@@ -104,7 +104,7 @@ async def test_a_share_waits_for_the_owners_review_then_installs_anywhere(
 
     pending = await client.get(PENDING_URL, headers=owner.headers)
     assert pending.status_code == 200, pending.text
-    [waiting] = [item for item in pending.json() if item["uid"] == uid]
+    [waiting] = [item for item in pending.json()["items"] if item["uid"] == uid]
     assert waiting["is_new_listing"] is True
     assert waiting["definition"]["type"] == "initiative-wiki"
     approved = await client.post(approve, headers=owner.headers)
@@ -138,9 +138,9 @@ async def test_a_share_waits_for_the_owners_review_then_installs_anywhere(
     )
     assert refused.status_code == 204, refused.text
     pending = await client.get(PENDING_URL, headers=owner.headers)
-    assert refused_uid not in [item["uid"] for item in pending.json()]
+    assert refused_uid not in [item["uid"] for item in pending.json()["items"]]
     mine = await client.get(MINE_URL, headers=member.headers)
-    assert refused_uid not in [item["uid"] for item in mine.json()]
+    assert refused_uid not in [item["uid"] for item in mine.json()["items"]]
 
     switched = await client.put(
         SETTINGS_URL, json={"members_publish_directly": True}, headers=owner.headers
@@ -170,7 +170,7 @@ async def test_a_share_is_versioned_by_its_member_and_names_nobody(
     assert again.status_code == 201, again.text
     assert again.json()["version"] == "2.0.0"
     mine = await client.get(MINE_URL, headers=member.headers)
-    [listing] = [item for item in mine.json() if item["uid"] == uid]
+    [listing] = [item for item in mine.json()["items"] if item["uid"] == uid]
     assert listing["name"] == "Party lore"
     assert listing["pending_versions"] == ["1.0.0", "2.0.0"]
 
@@ -178,14 +178,16 @@ async def test_a_share_is_versioned_by_its_member_and_names_nobody(
     theirs = await _wiki(session, other, 1)
     response = await _share(client, other, entity_id=theirs.id, listing_uid=uid)
     assert response.status_code == 404
-    assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+    assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
 
     await create_task(session, member.project, assignees=[member.user])
     response = await _share(client, member, kind="project", entity_id=member.project.id)
     assert response.status_code == 201, response.text
     pending = await client.get(PENDING_URL, headers=owner.headers)
     [waiting] = [
-        item for item in pending.json() if item["uid"] == response.json()["uid"]
+        item
+        for item in pending.json()["items"]
+        if item["uid"] == response.json()["uid"]
     ]
     definition = waiting["definition"]
     assert definition["exported_by_handle"] is None
@@ -229,7 +231,9 @@ async def test_a_listing_shows_only_the_pictures_uploaded_for_it(
     )
     assert shared.status_code == 201, shared.text
     pending = await client.get(PENDING_URL, headers=owner.headers)
-    [waiting] = [item for item in pending.json() if item["uid"] == shared.json()["uid"]]
+    [waiting] = [
+        item for item in pending.json()["items"] if item["uid"] == shared.json()["uid"]
+    ]
     children = waiting["definition"]["content"]["root"]["children"][0]["children"]
     assert [child["type"] for child in children] == ["link"]
     assert children[0]["url"] == ""
@@ -240,13 +244,15 @@ async def test_a_listing_shows_only_the_pictures_uploaded_for_it(
     )
     assert shared.status_code == 201, shared.text
     mine = await client.get(MINE_URL, headers=member.headers)
-    [listing] = [item for item in mine.json() if item["uid"] == shared.json()["uid"]]
+    [listing] = [
+        item for item in mine.json()["items"] if item["uid"] == shared.json()["uid"]
+    ]
     assert len(listing["images"]) == 2
     assert all(path.startswith(MEDIA_URL_PREFIX) for path in listing["images"])
 
     shared = await _share(client, member, entity_id=wiki.id, images=[b"not a picture"])
     assert shared.status_code == 422
-    assert shared.json()["detail"] == MarketplaceMessages.SHARE_IMAGE_INVALID
+    assert shared.json()["code"] == MarketplaceMessages.SHARE_IMAGE_INVALID
 
     response = await client.post(
         "/api/v1/marketplace/local/media",

@@ -19,6 +19,7 @@ from app.schemas.ai_settings import (
     AIModelsResponse,
     PlatformAISettings,
 )
+from app.schemas.query import ItemList
 from app.services import ai_settings as ai_settings_service
 from app.services.platform import auth_posture
 
@@ -53,27 +54,36 @@ async def update_platform_ai_settings(
 
 # --- Operator connections ----------------------------------------------------
 @platform_router.get(
-    "/ai/platform/connections", response_model=list[AIConnectionResponse]
+    "/ai/platform/connections", response_model=ItemList[AIConnectionResponse]
 )
 async def list_platform_connections(
     session: UserSessionDep,
     _owner: ConfigManageDep,
-) -> list[AIConnectionResponse]:
-    return await ai_settings_service.list_platform_connections(session)
+) -> ItemList[AIConnectionResponse]:
+    """List the AI connections this server gives its communities. Their API keys
+    are never returned."""
+    return ItemList(items=await ai_settings_service.list_platform_connections(session))
 
 
-@platform_router.post("/ai/platform/connections", response_model=AIConnectionResponse)
+@platform_router.post(
+    "/ai/platform/connections",
+    response_model=AIConnectionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_platform_connection(
     payload: AIConnectionCreate,
     session: UserSessionDep,
     owner: ConfigManageDep,
 ) -> AIConnectionResponse:
+    """Add an AI connection for communities to use: the ones in
+    ``community_ids``, or with none named, every community no other connection is
+    given to."""
     return await ai_settings_service.create_platform_connection(
         session, payload, actor_user_id=owner.id
     )
 
 
-@platform_router.put(
+@platform_router.patch(
     "/ai/platform/connections/{connection_id}", response_model=AIConnectionResponse
 )
 async def update_platform_connection(
@@ -82,6 +92,8 @@ async def update_platform_connection(
     session: UserSessionDep,
     owner: ConfigManageDep,
 ) -> AIConnectionResponse:
+    """Change one of the server's AI connections. A field left out stays as it
+    is."""
     return await ai_settings_service.update_platform_connection(
         session, connection_id, payload, actor_user_id=owner.id
     )
@@ -96,6 +108,7 @@ async def delete_platform_connection(
     session: UserSessionDep,
     owner: ConfigManageDep,
 ) -> None:
+    """Delete one of the server's AI connections."""
     await ai_settings_service.delete_platform_connection(
         session, connection_id, actor_user_id=owner.id
     )
@@ -124,6 +137,8 @@ async def fetch_platform_connection_models(
     session: UserSessionDep,
     _owner: ConfigManageDep,
 ) -> AIModelsResponse:
+    """The models the connection's provider offers. When the provider refuses or
+    can't be reached, the list is empty and ``error`` says why."""
     return await ai_settings_service.fetch_platform_connection_models(
         session, connection_id
     )

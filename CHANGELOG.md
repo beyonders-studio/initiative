@@ -7,6 +7,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-23
+
+### Added
+
+- **Show a task in several projects.** Link a task to another project with **is part of** and it shows on that project's board, table, Gantt and calendar, marked with where it's from. Events and wiki pages work the same way, links you already have included.
+
+  ![A project's board with Map Castle Ravenloft's layout, marked From Castle Ravenloft, among its own tasks](docs/images/releases/several-projects-board.webp)
+
+- **Set up a document's page.** **Layout** sets a document's paper, margins, orientation and page breaks, and its PDF and Word files follow them. Imported Word and OpenDocument files keep their own; turn on **Metric units** in **My Settings › Preferences** for centimeters.
+
+  ![A document on a Letter page, and the Margins menu open on Normal, Narrow, Moderate and Wide](docs/images/releases/editor-page.webp)
+
+- **Say how one task waits for another.** **Add link** reads as a sentence: this task **starts after** another **finishes**, and either half can change. On the Gantt, drag from either end of a bar to link it, and select an arrow to change its kind.
+- **Wiki themes and page exports.** A wiki page's **Design** tab picks the theme for the whole wiki, which otherwise takes your community's brand. **Export as** downloads one page as a PDF, Word or Markdown file.
+
+  ![A wiki page's Design tab while it's being written, with Typewriter picked as the theme for the whole wiki](docs/images/releases/wiki-design.webp)
+
+- **Zoom, rulers and dark mode in documents.** **View** changes how a document looks to you alone: bigger or smaller, with a ruler, or dark while the rest of Initiative is light.
+- **Insert pictures and links you already have.** **Insert › Picture** takes one from **This initiative** as well as your computer or the web, and **Link** offers what you opened lately.
+- **Put a collection's files in order.** Drag a file where you want it on **Grid**, **Masonry** or **Table**, and everybody sees the collection in that order. New files go at the top, and **Filters › Order** still sorts by date.
+- **A scroll hint on the front page.** The front page's walkthrough shows **Scroll** at its bottom left until its last scene. Select it to go to the next scene.
+
+### Changed
+
+- **Tabs in documents, wiki pages and spreadsheets.** Commands sit in **Home**, **Insert**, **Layout**, **Design** and **Tools** tabs instead of menus, plus a table's own tabs while you're in one. Find, undo, editing mode and full screen stay in the top row (#3923).
+
+  ![A document's Home tab, with the fonts, lists, alignment and styles above the text](docs/images/releases/editor-tabs.webp)
+  ![A document's Table design tab, with its cell styles and borders, while the cursor is in a table](docs/images/releases/editor-table-tabs.webp)
+  ![A document's Design tab, each theme drawn in its own colors and fonts, with Typewriter picked](docs/images/releases/editor-design.webp)
+
+- **One set of rules for the API.** Scripts that use an API key need changes: an error's code is in `code`, every list is in `items` with one `sort` and one `conditions`, and no path ends in a slash. The [developer site](https://beyonders-studio.github.io/initiative/developers/api/) has the details.
+- **PDFs on US Letter.** A PDF with no paper size of its own comes out on US Letter. Turn on **Metric units** in **My Settings › Preferences** for A4.
+- **Agree to new terms.** Where a server has its own terms, a new version asks you to agree the next time you open Initiative, and shows which version.
+- **Sign up from the apps.** The phone and desktop apps open with a full-width **Sign up** button that asks what the website asks, including on servers that sign in with passkeys or emailed codes.
+- **Exported widgets show everything.** In a PDF, Word or Markdown file of a document, wiki or **Report à la carte**, a table widget is a table of every row with its header on each page. Other widgets show what you'd scroll to, over as many pages as they need.
+- **Version history lists the latest.** **Version history** in an item's menu shows its last five versions, with **See all versions** under them.
+- **Only things that can be finished block.** **is blocked by** isn't offered for files, wiki pages, contacts and people, which are never done. Links you already have stay.
+- **Take a file out of a collection from its page.** Point at the collection's name under the file's title and select the **✕**. You're asked first only when that would delete the file's values there, such as a caption.
+- **Plug-in API 12.0.** Plug-ins install and update only from releases built with initiative-plugin-sdk 12, which has the four dependency link types. Installed plug-ins keep working; GitHub 10.0.0, Counters 2.0.0 and Shopify 2.0.0 are built for it.
+- **A pooler for each group of communities.** `DB_COHORT_HOST` replaces `DB_COHORT_DATABASE`: it names the host each group's connections reach, such as a pooler of its own, where the old setting named a database. A server that set `DB_COHORT_DATABASE` sets `DB_COHORT_HOST` instead.
+
+### Fixed
+
+- **Removing someone clears them everywhere.** A person taken out of an initiative comes off everything there that names them, even what the manager removing them can't open.
+- **Leaving takes you out of every initiative.** Whoever leaves a community, or is removed from it, is taken out of its initiatives and off what names them there, and gets none of it back by joining again.
+- **Markdown source keeps your formatting.** Switch a page to **Markdown source** and back, and everything you didn't change there keeps its colors, cell borders, picture sizes and widgets (#3923).
+- **Reports list a project's tasks.** In a **Report à la carte**, a project's PDF or spreadsheet holds its tasks, where it said the project had none.
+- **Project tasks load in large communities.** A project's tasks open however many tasks in the community are part of one another.
+- **Paste into documents on Android.** Press and hold in a document, wiki page or post for your phone's own menu, where **Paste** works. Press and hold a picture or shape for the editor's menu.
+- **The Android app reaches a server at home.** On Android 17, your phone asks before Initiative can use your own network. Install the app's new version, then choose **Allow**.
+- **Plug-ins stay on while they update.** A plug-in such as Hoard keeps working right after its service is updated.
+- **Plug-in updates match your server.** When a plug-in's newest release needs a newer Initiative, **Plug-in services** says so instead of offering **Update to**, so the plug-in stays on.
+- **iPhone asks before sharing the camera.** A page shown inside the iPhone app, such as a plug-in's, asks before it uses your camera. Install the app's new version to get this.
+- **Submenus fit on a phone.** A list that opens from a menu, such as **Export as**, stays on the screen.
+- **Subscript and superscript in exported files.** PDF, Word and Markdown files keep them, and a heading in a Word file keeps its formatting.
+- **Tables without borders.** **No border** removes a document table's lines on the page and in PDF and Word files, and a table pasted or imported without lines arrives without them. Where one still shows them, choose **No border** again (#3923).
+- **Tables fill the page in a PDF.** A document's table is as wide in its PDF as in the editor, unless you've set its columns' widths by dragging their edges (#3923).
+- **Linked tasks load faster.** Lists of tasks that wait on others and a Gantt with many links load in about half the time.
+- **Busy threads load faster.** Task lists whose tasks have many comments load in about a quarter of the time, and posts, files, collections and wikis count their comments faster too.
+- **Search engines read the front page.** The front page, **Download** and **Pricing** carry their words for search engines and AI assistants that don't run JavaScript, and `/sitemap.xml` lists them.
+- **A wiki page's name shows on a phone.** The buttons beside it move to a row of their own under it.
+- **Headings you can read in dark mode.** The **Typewriter** and **Classic** themes' headings are lighter on a dark page.
+
+### Security
+
+- **Critical tar alert closed.** The alert affected embedded views and the phone apps. Update your server if your members use them.
+- **File versions follow the file's sharing.** An uploaded file's versions and thumbnails open only for people who can open the file. A picture placed from a file you can't open offers to ask for the file.
+- **Sign-in in your device's secure storage.** The phone, Windows and Linux apps keep your sign-in with the device's own protection, such as the Keychain on an iPhone. You stay signed in. Install the app's new version to get this.
+- **Plug-ins acting for you stay within your own sharing.** A plug-in acting for you reaches what is shared with you, at your own level, and no longer what is shared with the plug-in itself.
+- **CSV exports keep formulas as text.** A spreadsheet formula whose value can't be worked out is written to its CSV export as text.
+- **Plug-in webhooks refuse in the same time.** A delivery signed with a connection's own secret, such as a shop's, is refused in the same time whichever connection it names.
+
 ## [0.84.1] - 2026-12-16
 
 ### Fixed

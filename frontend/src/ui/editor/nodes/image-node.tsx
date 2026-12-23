@@ -33,6 +33,9 @@ export interface ImagePayload {
   original?: string;
   /** The edits that made `src` from `original`. */
   edits?: PhotoEdits | null;
+  /** The file in Files the picture was picked from, whose sharing decides who
+   *  reads it. */
+  fileId?: number;
 }
 
 function isGoogleDocCheckboxImg(img: HTMLImageElement): boolean {
@@ -65,6 +68,7 @@ export type SerializedImageNode = Spread<
     width?: number;
     original?: string;
     edits?: PhotoEdits | null;
+    fileId?: number;
   },
   SerializedLexicalNode
 >;
@@ -88,6 +92,9 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   __original: string;
   /** The edits that made the picture from `__original`. */
   __edits: PhotoEdits | null;
+  /** The file in Files the picture was picked from, which a reader it is
+   *  refused to may ask for; null for one uploaded or pasted. */
+  __fileId: number | null;
 
   static getType(): string {
     return "image";
@@ -112,10 +119,11 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     super.afterCloneFrom(prevNode);
     this.__original = prevNode.__original;
     this.__edits = prevNode.__edits;
+    this.__fileId = prevNode.__fileId;
   }
 
   static importJSON(serializedNode: SerializedImageNode): ImageNode {
-    const { altText, height, width, maxWidth, caption, src, showCaption, original, edits } =
+    const { altText, height, width, maxWidth, caption, src, showCaption, original, edits, fileId } =
       serializedNode;
     // Its format is node state (`format-state.ts`), read by `updateFromJSON`.
     const node = $createImageNode({
@@ -127,6 +135,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
       width,
       original: typeof original === "string" ? original : undefined,
       edits,
+      fileId: typeof fileId === "number" ? fileId : undefined,
     }).updateFromJSON(serializedNode);
     // Handle legacy content that doesn't have caption
     if (caption?.editorState) {
@@ -186,6 +195,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     this.__captionState = captionState ?? "";
     this.__original = "";
     this.__edits = null;
+    this.__fileId = null;
   }
 
   exportJSON(): SerializedImageNode {
@@ -203,6 +213,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
       version: 1,
       width: this.__width === "inherit" ? 0 : this.__width,
       ...(this.__original ? { original: this.__original, edits: this.__edits } : {}),
+      ...(this.__fileId !== null ? { fileId: this.__fileId } : {}),
     };
   }
 
@@ -284,6 +295,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
           src={this.__src}
           original={this.__original}
           edits={this.__edits}
+          fileId={this.__fileId}
           altText={this.__altText}
           width={this.__width}
           height={this.__height}
@@ -312,6 +324,7 @@ export function $createImageNode({
   key,
   original,
   edits,
+  fileId,
 }: ImagePayload): ImageNode {
   // Use a large value so the editor width becomes the effective constraint
   const effectiveMaxWidth = maxWidth ?? 10000;
@@ -329,6 +342,7 @@ export function $createImageNode({
   );
   node.__original = original ?? "";
   node.__edits = original ? (edits ?? null) : null;
+  node.__fileId = fileId ?? null;
   return $applyNodeReplacement(node);
 }
 

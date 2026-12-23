@@ -126,7 +126,7 @@ async def test_the_read_reports_every_method_and_what_a_change_would_cost(
         put = await client.patch(URL, headers=headers, json={"methods": methods})
         assert put.status_code == status, methods
         if detail:
-            assert put.json()["detail"] == detail
+            assert put.json()["code"] == detail
 
     put = await client.patch(
         URL, headers=headers, json={"methods": ["password", "sso"]}
@@ -152,7 +152,7 @@ async def test_withdrawing_a_method_reports_who_it_strands(
 
     refused = await client.patch(URL, headers=headers, json={"methods": ["password"]})
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
     assert refused.headers["X-Affected-Count"] == "1"
 
     stale = await client.patch(
@@ -161,7 +161,7 @@ async def test_withdrawing_a_method_reports_who_it_strands(
         json={"methods": ["password"], "acknowledge_stranded": 99},
     )
     assert stale.status_code == 409
-    assert stale.json()["detail"] == "SETTINGS_LOGIN_METHODS_STALE_ACK"
+    assert stale.json()["code"] == "SETTINGS_LOGIN_METHODS_STALE_ACK"
 
     accepted = await client.patch(
         URL,
@@ -174,7 +174,7 @@ async def test_withdrawing_a_method_reports_who_it_strands(
 
     refused = await client.patch(URL, headers=headers, json={"methods": ["sso"]})
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
     assert "X-Affected-Count" not in refused.headers
 
     acknowledged = await client.patch(
@@ -183,7 +183,7 @@ async def test_withdrawing_a_method_reports_who_it_strands(
         json={"methods": ["sso"], "acknowledge_stranded": 1},
     )
     assert acknowledged.status_code == 409, acknowledged.text
-    assert acknowledged.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
+    assert acknowledged.json()["code"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
 
     await create_federated_identity(session, owner, provider=provider)
     put = await client.patch(URL, headers=headers, json={"methods": ["sso"]})
@@ -207,7 +207,7 @@ async def test_withdrawing_sso_waits_for_guild_requirements(
 
     refused = await client.patch(URL, headers=headers, json={"methods": ["password"]})
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_COMMUNITY_POLICIES"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_COMMUNITY_POLICIES"
     assert refused.headers["X-Affected-Count"] == "1"
 
     got = await client.get(URL, headers=headers)
@@ -225,7 +225,7 @@ async def test_withdrawing_sso_waits_for_guild_requirements(
             URL, headers=headers, json={"methods": ["password"]}
         )
         assert refused.status_code == 409, (guest, refused.text)
-        assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_COMMUNITY_POLICIES"
+        assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_COMMUNITY_POLICIES"
         assert refused.headers["X-Affected-Count"] == "1", guest
 
         await rules.put(
@@ -320,7 +320,7 @@ async def test_withdrawing_password_closes_its_routes(
         data={"username": "someone@example.com", "password": "whatever"},
     )
     assert token.status_code == 403
-    assert token.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
+    assert token.json()["code"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
 
     register = await client.post(
         "/api/v1/auth/register",
@@ -342,7 +342,7 @@ async def test_withdrawing_password_closes_its_routes(
         f"/api/v1/operator/users/{member.id}/reset-password", headers=headers
     )
     assert mailed.status_code == 403
-    assert mailed.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
+    assert mailed.json()["code"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
 
     still_in = await client.get(URL, headers=headers)
     assert still_in.status_code == 200
@@ -363,7 +363,7 @@ async def test_withdrawing_passkeys_reports_who_it_strands(
     keep_the_rest = {"methods": ["password", "sso", "totp"]}
     refused = await client.patch(URL, headers=headers, json=keep_the_rest)
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
     assert refused.headers["X-Affected-Count"] == "1"
 
     accepted = await client.patch(
@@ -402,7 +402,7 @@ async def test_withdrawing_two_ways_in_at_once_counts_them_together(
 
     refused = await client.patch(URL, headers=headers, json={"methods": ["sso"]})
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
     counted = int(refused.headers["X-Affected-Count"])
     assert counted == per_method["password"] + 1
 
@@ -412,7 +412,7 @@ async def test_withdrawing_two_ways_in_at_once_counts_them_together(
         json={"methods": ["sso"], "acknowledge_stranded": per_method["password"]},
     )
     assert stale.status_code == 409
-    assert stale.json()["detail"] == "SETTINGS_LOGIN_METHODS_STALE_ACK"
+    assert stale.json()["code"] == "SETTINGS_LOGIN_METHODS_STALE_ACK"
 
     accepted = await client.patch(
         URL,
@@ -487,7 +487,7 @@ async def test_the_emailed_code_needs_mail_and_makes_an_address_a_way_in(
         json={"methods": ["password", "sso", "totp", "passkey"]},
     )
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
     assert refused.headers["X-Affected-Count"] == "1"
 
     put = await client.patch(URL, headers=headers, json={"methods": ["email_otp"]})
@@ -511,7 +511,7 @@ async def test_the_emailed_code_needs_mail_and_makes_an_address_a_way_in(
         json={"methods": ["password", "totp", "passkey", "email_otp"]},
     )
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
     assert refused.headers["X-Affected-Count"] == "1"
 
     # Without mail the code reaches nobody, so it keeps nobody's way in: the
@@ -519,7 +519,7 @@ async def test_the_emailed_code_needs_mail_and_makes_an_address_a_way_in(
     await _cannot_send_mail(session)
     refused = await client.patch(URL, headers=headers, json={"methods": ["email_otp"]})
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
 
 
 async def test_an_owner_who_holds_a_factor_may_ask_for_one(
@@ -562,7 +562,7 @@ async def test_an_owner_who_holds_a_factor_may_ask_for_one(
         URL, headers=headers, json={"methods": ["password", "sso"]}
     )
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_FACTOR_REQUIRED"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHODS_FACTOR_REQUIRED"
 
     lowered = await client.patch(
         URL, headers=headers, json={"second_factor_requirement": "nobody"}

@@ -58,7 +58,7 @@ async def _counts(client: AsyncClient, actor, tool: Tool, **params) -> dict:
 
 async def _listed(client: AsyncClient, actor, tool: Tool, **params) -> int:
     response = await client.get(
-        actor.g(f"/{tool.route_segment}/"), headers=actor.headers, params=params
+        actor.g(f"/{tool.route_segment}"), headers=actor.headers, params=params
     )
     assert response.status_code == 200, response.text
     return response.json()["total_count"]
@@ -163,4 +163,4 @@ async def test_every_tools_counts_are_counts_of_its_own_list(
         params={"view": "templates"},
     )
     assert response.status_code == 422
-    assert response.json()["detail"] == "QUERY_UNKNOWN_VIEW"
+    assert response.json()["code"] == "QUERY_UNKNOWN_VIEW"

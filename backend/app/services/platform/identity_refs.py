@@ -24,6 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.db.query import ids_in
 from app.db.request_context import Unattributed
 from app.models.platform.guild import Guild, GuildInvite
 from app.models.platform.identity_ref import (
@@ -273,7 +274,9 @@ async def resolve_refs(
         return []
     return list(
         (
-            await session.exec(select(IdentityRef).where(IdentityRef.ref.in_(wanted)))
+            await session.exec(
+                select(IdentityRef).where(ids_in(IdentityRef.ref, wanted))
+            )
         ).all()
     )
 

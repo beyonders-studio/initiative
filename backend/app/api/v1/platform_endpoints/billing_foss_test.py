@@ -77,7 +77,7 @@ async def test_billing_absent_fails_closed_and_the_operator_keeps_authority(
                 headers={"Content-Type": "application/json"},
             )
             assert response.status_code == 503, (configured, endpoint)
-            assert response.json()["detail"] == "BILLING_NOT_CONFIGURED"
+            assert response.json()["code"] == "BILLING_NOT_CONFIGURED"
 
     await create_guild_membership(
         session, user=owner, guild=guild, role=CommunityRole.admin

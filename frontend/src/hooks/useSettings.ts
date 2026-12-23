@@ -31,6 +31,8 @@ import type {
   GetChangelogParams,
   InterfaceSettingsResponse,
   InterfaceSettingsUpdate,
+  ItemListAuthProviderOwnerRead,
+  ItemListCommunityNarrowingPending,
   ListPlatformCommunityStorageParams,
   NotificationSettingsResponse,
   NotificationSettingsUpdate,
@@ -84,6 +86,7 @@ import {
   getGetChangelogQueryKey,
   useGetChangelog,
 } from "@/api/generated/version/version";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { queryClient } from "@/lib/queryClient";
@@ -96,16 +99,16 @@ export const useOidcSettings = (options?: QueryOpts<OIDCSettingsResponse>) => {
   return useGetOidcSettings({ query: options });
 };
 
-export const useAuthProviders = (options?: QueryOpts<AuthProviderOwnerRead[]>) => {
-  return useListAuthProviders({ query: options });
+export const useAuthProviders = (options?: QueryOpts<ItemListAuthProviderOwnerRead>) => {
+  return useListAuthProviders({ query: { ...options, select: itemsOf } });
 };
 
 /** What a community says its own arrivals look like, for the operator. */
 export const useCommunityNarrowings = (
   communityId: number,
-  options?: QueryOpts<CommunityNarrowingPending[]>
+  options?: QueryOpts<ItemListCommunityNarrowingPending>
 ) => {
-  return useReadCommunityNarrowings(communityId, { query: options });
+  return useReadCommunityNarrowings(communityId, { query: { ...options, select: itemsOf } });
 };
 
 /** Agree that a community's claim values are its own, or withdraw that. */

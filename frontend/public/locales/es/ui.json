@@ -414,21 +414,39 @@
     "alignMiddle": "Alinear al medio",
     "alignBottom": "Alinear abajo",
     "borders": "Bordes",
-    "borderStyle": "Estilo de borde",
-    "borderColor": "Color de borde",
-    "borderAll": "Todos los bordes",
-    "borderOuter": "Borde exterior",
-    "borderTop": "Borde superior",
-    "borderRight": "Borde derecho",
-    "borderBottom": "Borde inferior",
-    "borderLeft": "Borde izquierdo",
-    "borderNone": "Sin borde",
-    "borderThin": "Fino",
-    "borderMedium": "Medio",
-    "borderThick": "Grueso",
-    "borderDashed": "Discontinuo",
-    "borderDotted": "Punteado",
-    "borderDouble": "Doble"
+    "borderStyle": "Estilo de línea",
+    "borderColor": "Color de la pluma",
+    "lines": {
+      "thin": "Fino",
+      "medium": "Medio",
+      "thick": "Grueso",
+      "dashed": "Discontinuo",
+      "dotted": "Punteado",
+      "double": "Doble"
+    },
+    "border": {
+      "bottom": "Borde inferior",
+      "top": "Borde superior",
+      "left": "Borde izquierdo",
+      "right": "Borde derecho",
+      "none": "Sin borde",
+      "all": "Todos los bordes",
+      "outer": "Borde exterior",
+      "inside": "Bordes interiores",
+      "insideHorizontal": "Borde horizontal interior",
+      "insideVertical": "Borde vertical interior"
+    },
+    "places": {
+      "top-left": "Arriba a la izquierda",
+      "top-center": "Arriba al centro",
+      "top-right": "Arriba a la derecha",
+      "middle-left": "En medio a la izquierda",
+      "middle-center": "Centro",
+      "middle-right": "En medio a la derecha",
+      "bottom-left": "Abajo a la izquierda",
+      "bottom-center": "Abajo al centro",
+      "bottom-right": "Abajo a la derecha"
+    }
   },
   "fontSize": {
     "label": "Tamaño de fuente",
@@ -685,19 +703,7 @@
       "actionButtonBlank": "Botón de acción: en blanco"
     }
   },
-  "menuBar": {
-    "label": "Menús",
-    "file": "Archivo",
-    "edit": "Editar",
-    "view": "Ver",
-    "insert": "Insertar",
-    "format": "Formato",
-    "tools": "Herramientas",
-    "import": "Importar…",
-    "text": "Texto"
-  },
   "find": {
-    "menu": "Buscar y reemplazar",
     "searchPlaceholder": "Buscar",
     "replacePlaceholder": "Reemplazar con",
     "next": "Coincidencia siguiente",
@@ -706,6 +712,19 @@
     "replaceAll": "Reemplazar todo",
     "matchCase": "Coincidir mayúsculas",
     "noMatches": "Sin coincidencias",
-    "position": "{{index}} de {{count}}"
+    "position": "{{index}} de {{count}}",
+    "options": "Opciones de búsqueda",
+    "closeReplace": "Cerrar Reemplazar"
+  },
+  "ribbon": {
+    "menus": "Menús",
+    "file": "Archivo",
+    "view": "Ver",
+    "tabs": "Pestañas de la cinta de opciones",
+    "commands": "Comandos de {{tab}}",
+    "more": "Más comandos",
+    "all": "Todos: {{name}}",
+    "increase": "{{name}}: más",
+    "decrease": "{{name}}: menos"
   }
 }

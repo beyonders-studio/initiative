@@ -27,11 +27,10 @@ class AtlassianConnectRequest(SanitizedBaseModel):
     """
 
     site_url: str = Field(min_length=1, max_length=2000)
-    #: The Atlassian account the API token belongs to. Their identifier at the
-    #: source, not this platform's.
     email: str = Field(min_length=1, max_length=320)
-    #: An Atlassian API token. Never stored in the clear and never echoed back.
+    """The Atlassian account the API token belongs to."""
     api_token: str = Field(min_length=1, max_length=2000)
+    """An Atlassian API token. It is never returned."""
 
 
 class AtlassianJiraProject(SanitizedBaseModel):
@@ -40,10 +39,8 @@ class AtlassianJiraProject(SanitizedBaseModel):
     id: str
     key: str
     name: str
-    #: Roughly how many issues are in it, or ``None`` when the count could not
-    #: be taken. Approximate by construction — Jira answers this one cheaply
-    #: and inexactly, and an exact number would cost a search per project.
     issue_count: int | None = None
+    """About how many issues are in it; ``null`` when Jira could not say."""
 
 
 class AtlassianConfluenceSpace(SanitizedBaseModel):
@@ -52,8 +49,8 @@ class AtlassianConfluenceSpace(SanitizedBaseModel):
     id: str
     key: str
     name: str
-    #: How many pages are in it, or ``None`` when the count could not be taken.
     page_count: int | None = None
+    """How many pages are in it; ``null`` when Confluence could not say."""
 
 
 class AtlassianProductProbe(SanitizedBaseModel):
@@ -66,9 +63,9 @@ class AtlassianProductProbe(SanitizedBaseModel):
     """
 
     available: bool = False
-    #: Why it is unavailable, as an ``IMPORT_SOURCE_*`` code, when it is.
-    #: Absent when the product answered.
     reason: str | None = None
+    """Why it is unavailable, as an ``IMPORT_SOURCE_*`` code, when it is. Absent when
+    the product answered."""
 
 
 class AtlassianJiraProbe(AtlassianProductProbe):
@@ -106,15 +103,14 @@ class AtlassianImportRequest(SanitizedBaseModel):
     """
 
     site_url: str = Field(min_length=1, max_length=2000)
-    #: The Atlassian account the API token belongs to. Their identifier at the
-    #: source, not this platform's.
     email: str = Field(min_length=1, max_length=320)
-    #: An Atlassian API token. Stored encrypted on the job and never echoed.
+    """The Atlassian account the API token belongs to."""
     api_token: str = Field(min_length=1, max_length=2000)
-    #: The initiative everything lands in. It has to exist, have projects
-    #: (and, for spaces, wikis) switched on, and let this person create them —
-    #: checked now, and again when the fetch starts and when it is applied.
+    """An Atlassian API token. Stored encrypted until the import is done, and never
+    returned."""
     initiative_id: int
+    """The initiative everything lands in. It has to have projects (and, for spaces,
+    wikis) switched on, and let the person importing create them."""
     project_keys: list[
         Annotated[
             str, Field(min_length=1, max_length=50, pattern=JIRA_PROJECT_KEY_PATTERN)
@@ -126,15 +122,12 @@ class AtlassianImportRequest(SanitizedBaseModel):
             Field(min_length=1, max_length=255, pattern=CONFLUENCE_SPACE_KEY_PATTERN),
         ]
     ] = Field(default=[], max_length=200)
-    #: Bring comments across: an issue's, and a page's footer and inline ones.
-    #: On unless somebody turns it off: it costs a call per issue whose
-    #: comments run past the first page and a few per page, which a large site
-    #: with long threads will feel.
     include_comments: bool = True
-    #: Bring attachments across: an issue's images, and a page's pictures and
-    #: files. On unless turned off: each is a download, and they count against
-    #: the community's storage.
+    """Bring comments across: an issue's, and a page's. It makes a large
+    import slower."""
     include_attachments: bool = True
+    """Bring attachments across: an issue's images, and a page's pictures and files.
+    They count against the community's storage."""
 
 
 class AtlassianConnectResponse(SanitizedBaseModel):
@@ -144,7 +137,7 @@ class AtlassianConnectResponse(SanitizedBaseModel):
     nothing to quote back here and nothing kept between the two.
     """
 
-    #: The site as the server normalised it, which is what the job will use.
     site_url: str
+    """The site's address, tidied."""
     jira: AtlassianJiraProbe = AtlassianJiraProbe()
     confluence: AtlassianConfluenceProbe = AtlassianConfluenceProbe()

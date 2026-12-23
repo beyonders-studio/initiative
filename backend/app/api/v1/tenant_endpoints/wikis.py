@@ -16,12 +16,12 @@ Three things here are the wiki's own rather than the generic tool shape:
   pages rather than with what has been written on them.
 * **A page knows what points at it.** Saving a body records the ``[[ ]]``
   links it makes in ``relationships``, beside the connections people drew by
-  hand, so ``GET /relationships/?entity=wiki_page:{id}`` reads a page's links
+  hand, so ``GET /relationships?entity=wiki_page:{id}`` reads a page's links
   both ways — which is what makes a wiki a web rather than a folder.
 """
 
 from copy import deepcopy
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, status
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -118,6 +118,7 @@ async def read_wiki(
     current_user: ActorUserDep,
     guild_context: WikisRead,
 ) -> WikiRead:
+    """One wiki, with how many of its files the reader can't open."""
     wiki = await resource_access.load_authorized(
         session, Tool.wiki, wiki_id, current_user, guild_context, hydrated=True
     )
@@ -135,15 +136,18 @@ async def read_wiki(
     return read
 
 
-@router.post("/", response_model=WikiRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=WikiRead, status_code=status.HTTP_201_CREATED)
 async def create_wiki(
     wiki_in: WikiCreate,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: WikisWrite,
 ) -> WikiRead:
-    """Create a wiki. Requires create_wikis permission on the initiative (or
-    guild admin); the creator gets the owner grant."""
+    """Create a wiki.
+
+    It takes the initiative's permission to make wikis, or an administrator. Whoever
+    makes it owns it.
+    """
     resource_access.refuse_plugin_sharing(guild_context, wiki_in, "grants")
     initiative = await resource_access.prepare_create(
         session, Tool.wiki, wiki_in.initiative_id, current_user, guild_context
@@ -189,6 +193,7 @@ async def update_wiki(
     current_user: ActorUserDep,
     guild_context: WikisWrite,
 ) -> WikiRead:
+    """Change a wiki. A field left out stays as it is. Requires write access."""
     wiki = await resource_access.load_authorized(
         session, Tool.wiki, wiki_id, current_user, guild_context, access="write"
     )
@@ -232,7 +237,8 @@ async def list_wiki_pages(
     current_user: ActorUserDep,
     guild_context: WikisRead,
 ) -> WikiPageTree:
-    """Every page of a wiki, in reading order.
+    """Every page of a wiki, in reading order, the pages of other wikis that are part
+    of this one among them.
 
     The whole list in one response: the navigation draws all of it, and these
     rows carry no bodies.
@@ -244,20 +250,27 @@ async def list_wiki_pages(
     pages = [row for row, _ in rows if isinstance(row, WikiPage)]
     await tags_service.annotate_tags(session, pages)
     await metadata_service.annotate_properties(session, pages)
-    # The position each row is SERVED with is its place in the list as drawn —
-    # a file's is kept on the wiki and a page's in its own column, and
-    # neither is what a client counts with.
-    known = {page.id for page in pages}
+    # The position a borrowed row is SERVED with is its place in the list as
+    # drawn: what the wiki keeps of it is not what a client counts with.
+    known = {page.id for page in pages if page.wiki_id == wiki.id}
+
+    def placed(row: Any, spot: int) -> dict[str, int | None]:
+        if wikis_service.is_own_page(wiki, row):
+            return {}
+        parent = wikis_service.visible_parent(wiki, row, known)
+        return {"parent_page_id": parent, "position": spot}
+
     items = [
-        serialize_wiki_page_summary(row, context=guild_context, heading_nodes=nodes)
+        serialize_wiki_page_summary(
+            row, context=guild_context, heading_nodes=nodes, **placed(row, spot)
+        )
         if isinstance(row, WikiPage)
         else serialize_file_as_page(
             row,
             wiki_id=wiki.id,
-            position=spot,
             heading_nodes=nodes,
-            parent_page_id=wikis_service.visible_file_parent(wiki, row.id, known),
             context=guild_context,
+            **placed(row, spot),
         )
         for spot, (row, nodes) in enumerate(rows)
     ]
@@ -532,6 +545,8 @@ async def update_wiki_page(
     current_user: ActorUserDep,
     guild_context: WikisWrite,
 ) -> WikiPageRead:
+    """Change a wiki page. A field left out stays as it is. Requires write access
+    to the wiki."""
     page = await resource_access.load_child(session, WikiPage, page_id, access="write")
     await wikis_service.update_page(
         session, page, page_in, user=current_user, context=guild_context
@@ -554,10 +569,20 @@ async def move_wiki_page(
 
     Only the page's new neighbours are renumbered: a position means something
     among the pages filed together and nothing across the wiki.
+
+    With ``wiki_id``, where it sits in another wiki it is part of, which takes
+    write access to that wiki and changes nothing in its own.
     """
-    page = await resource_access.load_child(session, WikiPage, page_id, access="write")
-    wiki = page.wiki
-    await wikis_service.validate_reparent(session, page, move.parent_page_id)
+    page = await resource_access.load_child(session, WikiPage, page_id)
+    wiki = await resource_access.load_authorized(
+        session,
+        Tool.wiki,
+        move.wiki_id or page.wiki_id,
+        current_user,
+        guild_context,
+        access="write",
+    )
+    await wikis_service.validate_reparent(session, wiki, page, move.parent_page_id)
     await wikis_service.place_in_list(
         session, wiki, page, move.position, move.parent_page_id
     )

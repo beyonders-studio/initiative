@@ -72,6 +72,7 @@ from app.core.tools import (
 )
 from app.core.user_display import handle_of
 from app.core.user_input_validators import resolve_zone
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.platform.guild import CommunityJoinPolicy, Guild
 from app.models.platform.user import User
@@ -127,7 +128,6 @@ class InitiativeExportAdapter:
     template_id = "data-table"  # protocol requirement; items override per se
     formats = ("zip",)
     always_job = True
-    force_zip = True
 
     @property
     def max_rows(self) -> int:
@@ -399,7 +399,9 @@ async def _task_rows(
     if tasks is None:
         return (
             await session.exec(
-                select(func.count()).select_from(Task).where(Task.project_id.in_(ids))
+                select(func.count())
+                .select_from(Task)
+                .where(ids_in(Task.project_id, ids))
             )
         ).one()
     return await count_matching_tasks(
@@ -424,7 +426,7 @@ async def _known_upload_bytes(
         await session.exec(
             select(func.coalesce(func.sum(FileVersion.file_size), 0))
             .join(File, File.current_version_id == FileVersion.id)
-            .where(File.id.in_(all_ids))
+            .where(ids_in(File.id, all_ids))
         )
     ).one()
     return int(total or 0)
@@ -528,6 +530,7 @@ async def _build_scope(
         template_id="data-table",
         format="zip",
         batch=tuple(items),
+        force_zip=True,
         initiative_ids=frozenset(
             {initiative.id for initiative in initiatives} | builder.reach
         ),
@@ -717,36 +720,31 @@ class _ScopeBuilder:
         if ids:
             fmt = self._tool_format(section)
             whole = section.one_report and fmt != "json"
-            batched = adapter.prepares or section.preload is not None or whole
+            # Each entity is prepared in the format it is written in, as an
+            # export of it alone is: with its batch where its tool gains by
+            # that, and on its own otherwise.
+            together = adapter.prepares or whole
+            batched = together or section.preload is not None
             for batch in [ids] if batched else [[entity_id] for entity_id in ids]:
                 entities = []
                 for entity_id in batch:
                     await self._refresh_access()
                     entities.append(await self._fetch(section, entity_id))
                 ctx = BuildContext(
-                    format="json",
+                    format=fmt,
                     user=self.user,
                     guild_id=self.guild_id,
                     now=self.now,
                     brand=await brand_service.theme(self.session),
                     filters=_filters(self.params, section),
                 )
-                ctx = replace(
-                    ctx, prepared=await adapter.prepare(self.session, entities, ctx)
-                )
-                self.reach |= await adapter.prepared_reach(
-                    self.session, replace(ctx, format=fmt)
-                )
+                if together:
+                    ctx = await self._prepared(adapter, entities, ctx)
                 if section.preload is not None:
                     await section.preload(self, entities)
                 if whole:
                     # The initiative's entities as one file, as a selection of
                     # them exports.
-                    ctx = replace(ctx, format=fmt)
-                    ctx = replace(
-                        ctx,
-                        prepared=await adapter.prepare(self.session, entities, ctx),
-                    )
                     for item in adapter.batch(entities, ctx):
                         self._append_report(
                             item,
@@ -756,11 +754,27 @@ class _ScopeBuilder:
                         )
                     continue
                 for entity_id, entity in zip(batch, entities):
+                    written = ctx
+                    if not together:
+                        if section.format_for is not None:
+                            written = replace(
+                                ctx, format=section.format_for(self, entity)
+                            )
+                        written = await self._prepared(adapter, [entity], written)
                     await self._add_entity(
-                        section, initiative, folder, entity_id, entity, ctx
+                        section, initiative, folder, entity_id, entity, written
                     )
         if section.finish is not None:
             await section.finish(self, initiative, ids)
+
+    async def _prepared(
+        self, adapter: ToolExportAdapter, entities: list[Any], ctx: BuildContext
+    ) -> BuildContext:
+        """``ctx`` holding what ``adapter`` prepares for ``entities`` in its
+        format; the initiatives that reaches join the export's."""
+        ctx = replace(ctx, prepared=await adapter.prepare(self.session, entities, ctx))
+        self.reach |= await adapter.prepared_reach(self.session, ctx)
+        return ctx
 
     async def _fetch(self, section: BackupSection, entity_id: int) -> Any:
         if section.fetch is not None:
@@ -784,7 +798,8 @@ class _ScopeBuilder:
         entity: Any,
         ctx: BuildContext,
     ) -> None:
-        """One entity: its envelope (and manifest entry), or its report file."""
+        """One entity: its envelope (and manifest entry), or its report file,
+        in the format ``ctx`` is prepared in."""
         adapter = section.adapter
         title = adapter.title(entity)
         path_stem = f"{folder}/{section.folder}/{_slug(entity_id, title)}"
@@ -792,12 +807,8 @@ class _ScopeBuilder:
             self, entity, initiative, path_stem
         ):
             return
-        fmt = (
-            section.format_for(self, entity)
-            if section.format_for is not None
-            else self._tool_format(section)
-        )
-        item = adapter.item(entity, replace(ctx, format=fmt))
+        fmt = ctx.format
+        item = adapter.item(entity, ctx)
         if fmt != "json":
             self._append_report(item, f"{path_stem}.{fmt}", fmt, adapter.template_id)
             return
@@ -1115,17 +1126,19 @@ class _ScopeBuilder:
         edges = (
             await self.session.exec(
                 select(EntityRelationship).where(
-                    EntityRelationship.source_node.in_(
+                    ids_in(
+                        EntityRelationship.source_node,
                         [
                             node_id(SearchEntityType.file, file_id)
                             for file_id in file_entries
-                        ]
+                        ],
                     ),
-                    EntityRelationship.target_node.in_(
+                    ids_in(
+                        EntityRelationship.target_node,
                         [
                             node_id(SearchEntityType.wiki, wiki_id)
                             for wiki_id in wiki_paths
-                        ]
+                        ],
                     ),
                     EntityRelationship.relationship_type
                     == RelationshipType.part_of.value,
@@ -1141,16 +1154,14 @@ class _ScopeBuilder:
         wikis = {
             wiki.id: wiki
             for wiki in (
-                await self.session.exec(
-                    select(Wiki).where(Wiki.id.in_(list(wiki_paths)))
-                )
+                await self.session.exec(select(Wiki).where(ids_in(Wiki.id, wiki_paths)))
             ).all()
         }
         page_slugs = dict(
             (
                 await self.session.exec(
                     select(WikiPage.id, WikiPage.slug).where(
-                        WikiPage.wiki_id.in_(list(wiki_paths))
+                        ids_in(WikiPage.wiki_id, wiki_paths)
                     )
                 )
             ).all()
@@ -1262,7 +1273,7 @@ class _ScopeBuilder:
         if roles:
             rows = await self.session.exec(
                 select(InitiativeRule).where(
-                    InitiativeRule.initiative_role_id.in_([r.id for r in roles]),
+                    ids_in(InitiativeRule.initiative_role_id, [r.id for r in roles]),
                     InitiativeRule.install_id.is_(None),
                 )
             )
@@ -1399,7 +1410,6 @@ class _ScopeBuilder:
             return
         from sqlmodel import col, select
 
-        from app.db.query import ids_in
         from app.models.tenant.collection import Collection, CollectionFile
         from app.models.tenant.file import File
         from app.models.tenant.metadata import MetadataType
@@ -1428,7 +1438,9 @@ class _ScopeBuilder:
             select(CollectionFile.collection_id, CollectionFile.file_id)
             .join(File, col(File.id) == CollectionFile.file_id)
             .where(ids_in(CollectionFile.collection_id, [row.id for row in rows]))
-            .order_by(col(CollectionFile.added_at), col(CollectionFile.file_id))
+            # Last first: a backup from before collections had an order of
+            # their own lists the oldest first.
+            .order_by(col(CollectionFile.position).desc(), col(CollectionFile.file_id))
         ):
             held.setdefault(collection_id, []).append(file_id)
         await tags_service.annotate_tags(self.session, rows)
@@ -1882,7 +1894,7 @@ class _ScopeBuilder:
 
         rows = await self.session.exec(
             select(Upload.filename, Upload.size_bytes, Upload.content_type).where(
-                Upload.filename.in_(storage_keys)
+                ids_in(Upload.filename, storage_keys)
             )
         )
         return {
@@ -2148,7 +2160,7 @@ async def estimate_backup(
                     select(func.count())
                     .select_from(File)
                     .where(
-                        File.id.in_(file_ids),
+                        ids_in(File.id, file_ids),
                         File.current_version_id.is_not(None),
                     )
                 )

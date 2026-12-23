@@ -31,8 +31,7 @@ class AIProvider(str, Enum):
 
 
 class ConnectionScope(str, Enum):
-    """Which table a connection lives in — ``platform`` = the shared
-    ``platform_ai_connections`` row, ``community`` = a ``guild_ai_connections`` row."""
+    """Whose a connection is: the server's (``platform``) or a community's own."""
 
     platform = "platform"
     community = "community"
@@ -64,12 +63,12 @@ class AIConnectionResponse(SanitizedBaseModel):
     has_api_key: bool = False
     enabled: bool = True
     is_default: bool = False
-    #: An operator's connection given to these communities serves only them;
-    #: with none, it serves every community no other connection is given to.
     communities: list[AIConnectionCommunity] = []
-    #: The message code its last request failed with, and since when; none
-    #: once one succeeds.
+    """An operator's connection given to these communities serves only them; with none,
+    it serves every community no other connection is given to."""
     last_error: str | None = None
+    """The message code its last request failed with, and since when; none once one
+    succeeds."""
     last_error_at: datetime | None = None
 
 
@@ -81,9 +80,9 @@ class AIConnectionCreate(SanitizedBaseModel):
     api_key: RawTextStr | None = None
     enabled: bool = True
     is_default: bool = False
-    #: An operator's connection only. Giving it a community takes that
-    #: community from any other connection it was given to.
     community_ids: list[int] = []
+    """An operator's connection only. Giving it a community takes that community from
+    any other connection it was given to."""
 
 
 class AIConnectionUpdate(SanitizedBaseModel):
@@ -140,8 +139,8 @@ class AIConnectionTestResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     success: bool
-    #: The failure's message code; none on success.
     message: str | None = None
+    """The failure's message code; none on success."""
     available_models: list[str] | None = None
 
 

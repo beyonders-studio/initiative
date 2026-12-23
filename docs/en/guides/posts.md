@@ -143,7 +143,7 @@ Every notice has its own thread and its own reactions, and the notice that's pur
 
 1. Open the notice.
 2. Select **Settings**.
-3. On the **Details** tab, turn off **Comments**, **Enable reactions**, or both.
+3. On the **Details** tab, turn off **Comments**, **Reactions**, or both.
 
 What's already there is kept, ready for when you switch them back on. See [Comments & reactions](comments.md).
 

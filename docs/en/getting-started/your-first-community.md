@@ -43,11 +43,12 @@ You can make a community whenever your server allows it. If there's no **+** in 
 
 You're its superadmin, the top seat, and Initiative takes you straight to setting up the first initiative.
 
-![The Create a new community dialog, with Community name and Description](../images/getting-started/create-community.png)
+![The Create a new community dialog, filled in for Fairview Bakery](../images/getting-started/create-community.webp#only-light)
+![The Create a new community dialog, filled in for Fairview Bakery](../images/getting-started/create-community.dark.webp#only-dark)
 
 ## Set up your first initiative
 
-A brand-new community is empty on purpose. An initiative is a body of work, like "Spring Play", "Engineering" or "Tuesday Night D&D", and only you know what yours is called. It holds that work's projects, files and other tools.
+A brand-new community is empty on purpose. An initiative is a body of work with its own people, like "Wholesale", "Hiring" or "Spring Play", and only you know what yours is called. It holds that work's projects, files and other tools. If you aren't sure how to split yours up, make one and carry on, or read [Deciding what goes where](../concepts/deciding-what-goes-where.md).
 
 The **New initiative** box opens by itself after you create a community. Otherwise, select **Create initiative** on the community's home page.
 
@@ -68,12 +69,14 @@ You can change all of it later, and turning a tool off never deletes what's in i
 
 There's your first board. Put some tasks on it and you have a working setup; everything else in this guide is optional. Every other tool's tab has a button like this one.
 
+The people you add can see the project but not change it until you [let them](../guides/projects-and-tasks.md#let-your-team-change-the-tasks), so do that before you hand out any tasks.
+
 ## Invite people to your community
 
 1. Right-click your community's icon in the strip down the left, or press and hold it on a touch screen.
 2. Select **Invite members**.
 
-An invite link is copied, ready to paste into the group chat. To set how long it lasts or how many people can use it, see [Running a community](../guides/running-a-community.md).
+An invite link is copied, ready to paste into the group chat. To set how long it lasts, how many people can use it, or which initiatives it adds them to, see [Invite people with a link](../guides/running-a-community.md#inviting-people). Once they're in, [Your first day after an invite](your-first-day.md) is a good page to send them.
 
 ## Give your community an icon
 

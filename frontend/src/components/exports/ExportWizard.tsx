@@ -3,15 +3,21 @@ import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useEstimateAggregateExport } from "@/api/generated/exports/exports";
-import { type SortField, type TaskStatusRead, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { type TaskStatusRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { dateRangeParams } from "@/components/calendar/visibleRange";
 import { TaskFilters } from "@/components/tasks/TaskFilters";
-import { ToolFilterFields, type ToolListFilters } from "@/components/tools/ToolFilterFields";
+import {
+  ToolFilterFields,
+  type ToolListFilters,
+  toolListFilterText,
+  toolListParams,
+} from "@/components/tools/ToolFilterFields";
 import { FilterCountBadge } from "@/components/tools/ToolFilterPanel";
 import { type ToolArchiveChoice, ToolViewFilter } from "@/components/tools/ToolViewFilter";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useExportJob } from "@/hooks/useExportJob";
 import { useWizard } from "@/hooks/useWizard";
+import { sortParam } from "@/lib/filters/listParams";
 import {
   DUE_LABEL_KEYS,
   EMPTY_TASK_FILTERS,
@@ -23,6 +29,7 @@ import { Button } from "@/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
 import { DateRangeField, type LocalDateRange, useFormatDateRange } from "@/ui/date-range-field";
 import { Label } from "@/ui/label";
+import type { SortField } from "@/ui/layouts/layoutSet";
 import { formatBytes } from "@/ui/lib/fileUtils";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { cn } from "@/ui/lib/utils";
@@ -168,7 +175,7 @@ const taskExportParams = (
   }
   return {
     ...(conditions.length > 0 ? { conditions: JSON.stringify(conditions) } : {}),
-    ...(sorting.length > 0 ? { sorting: JSON.stringify(sorting) } : {}),
+    ...(sorting.length > 0 ? { sort: sortParam(sorting) } : {}),
     ...(columns.length > 0 ? { columns } : {}),
     include_archived: spec.include_archived,
   };
@@ -256,7 +263,10 @@ const toolExportFilters = (
   content: ContentFilters,
   backup: boolean
 ): Record<string, unknown> =>
-  compact({ ...listFilters, ...CONTENT_FILTERS[tool]?.params(content, backup) });
+  compact({
+    ...(listFilters && toolListFilterText(toolListParams(listFilters))),
+    ...CONTENT_FILTERS[tool]?.params(content, backup),
+  });
 
 /** The wizard's step trail and its export job, reset to a fresh flow when the
  *  dialog closes (state only — a job already started keeps polling in the hook

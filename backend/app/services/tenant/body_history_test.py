@@ -195,7 +195,7 @@ async def test_each_save_reads_back_as_it_was_saved(
         headers=owner.headers,
     )
     assert listed.status_code == 200, listed.text
-    assert [(c["value"], c["editors"]) for c in listed.json()] == [
+    assert [(c["value"], c["editors"]) for c in listed.json()["items"]] == [
         ("Lease", [owner.user.id]),
         ("Rent", [owner.user.id]),
     ]

@@ -142,9 +142,9 @@ async def test_an_assistant_signs_in_as_a_key_to_the_whole_account(
     tokens = issued.json()
     assistant = {"Authorization": f"Bearer {tokens['access_token']}"}
 
-    communities = await client.get("/api/v1/communities/", headers=assistant)
+    communities = await client.get("/api/v1/communities", headers=assistant)
     assert communities.status_code == 200, communities.text
-    assert [c["id"] for c in communities.json()] == [person.guild.id]
+    assert [c["id"] for c in communities.json()["items"]] == [person.guild.id]
     await guild_administration(session, person.guild, auth_options=["restrictions"])
     off = await client.patch(
         f"/api/v1/communities/{person.guild.id}/auth-settings",
@@ -152,15 +152,17 @@ async def test_an_assistant_signs_in_as_a_key_to_the_whole_account(
         json={"allow_ai": False},
     )
     assert off.status_code == 200, off.text
-    refused = await client.get(person.g("/initiatives/"), headers=assistant)
+    refused = await client.get(person.g("/initiatives"), headers=assistant)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_AI_REFUSED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_AI_REFUSED
     own_sessions = await client.get("/api/v1/auth/sessions", headers=assistant)
     assert own_sessions.status_code == 403
 
     listed = await client.get("/api/v1/auth/sessions", headers=browser)
     assert [
-        (s["label"], s["kind"]) for s in listed.json() if s["kind"] == "assistant"
+        (s["label"], s["kind"])
+        for s in listed.json()["items"]
+        if s["kind"] == "assistant"
     ] == [("Claude", "assistant")]
 
     # Never renewed as a browser's sign-in.

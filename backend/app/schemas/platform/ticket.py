@@ -59,47 +59,46 @@ class DeviceContext(SanitizedBaseModel):
     app_version: str | None = PydanticField(
         default=None, max_length=32, pattern=_CONTEXT_TEXT
     )
-    #: ``web``, ``android``, ``ios``, ``desktop``.
     platform: str | None = PydanticField(
         default=None, max_length=16, pattern=_CONTEXT_TEXT
     )
+    """``web``, ``android``, ``ios``, ``desktop``."""
     locale: str | None = PydanticField(
         default=None, max_length=35, pattern=_CONTEXT_TEXT
     )
     theme: str | None = PydanticField(
         default=None, max_length=16, pattern=_CONTEXT_TEXT
     )
-    #: The page's route template, e.g. ``/c/$communityId/i/$initiativeId``.
     route: str | None = PydanticField(
         default=None, max_length=200, pattern=_CONTEXT_TEXT
     )
-    #: The width class the window was in.
+    """The page's route template, e.g. ``/c/$communityId/i/$initiativeId``."""
     viewport: str | None = PydanticField(
         default=None, max_length=16, pattern=_CONTEXT_TEXT
     )
+    """The width class the window was in."""
 
 
 class SupportTicketCreate(SanitizedBaseModel):
     """Asking for help: about a community they are in, or about themselves."""
 
     stream: Literal["support"]
-    #: What it is about. A question about a community (``community``,
-    #: ``data_request``) names it in ``community_id``; any other is about the
-    #: person asking.
     type: SupportTopic = SupportTopic.community
-    #: The community they are asking about. Whether its members may ask is the
-    #: operator's entitlement, checked against their own access to it.
+    """What it is about. A question about a community (``community``, ``data_request``)
+    names it in ``community_id``; any other is about the person asking."""
     community_id: int | None = None
-    #: One line saying what this is about. Becomes the case's title.
+    """The community they are asking about. Whether its members may ask is the
+    operator's entitlement, checked against their own access to it."""
     subject: Annotated[str, AfterValidator(_said_something)] = PydanticField(
         min_length=1, max_length=SUBJECT_LENGTH
     )
-    #: The rest of it, in their own words.
+    """One line saying what this is about. Becomes the case's title."""
     body: Annotated[str, AfterValidator(_said_something)] = PydanticField(
         min_length=1, max_length=BODY_LENGTH
     )
-    #: The device and page they asked from, where they chose to send it.
+    """The rest of it, in their own words."""
     context: DeviceContext | None = None
+    """The device and page they asked from, where they chose to send it."""
 
     @model_validator(mode="after")
     def _names_its_community(self) -> SupportTicketCreate:
@@ -118,16 +117,16 @@ class SecurityTicketCreate(SanitizedBaseModel):
     """Telling whoever runs this server about a security problem."""
 
     stream: Literal["security"]
-    #: What it is about.
     type: SecurityTopic
-    #: One line saying what this is. Becomes the case's title.
+    """What it is about."""
     subject: Annotated[str, AfterValidator(_said_something)] = PydanticField(
         min_length=1, max_length=SUBJECT_LENGTH
     )
-    #: What they found, in their own words.
+    """One line saying what this is. Becomes the case's title."""
     body: Annotated[str, AfterValidator(_said_something)] = PydanticField(
         min_length=1, max_length=BODY_LENGTH
     )
+    """What they found, in their own words."""
 
 
 class AppealTicketCreate(SanitizedBaseModel):
@@ -136,10 +135,10 @@ class AppealTicketCreate(SanitizedBaseModel):
 
     stream: Literal["moderation"]
     type: Literal["appeal"]
-    #: Why it should be lifted, in their own words.
     body: Annotated[str, AfterValidator(_said_something)] = PydanticField(
         min_length=1, max_length=BODY_LENGTH
     )
+    """Why it should be lifted, in their own words."""
 
 
 class FeedbackTicketCreate(SanitizedBaseModel):
@@ -148,17 +147,17 @@ class FeedbackTicketCreate(SanitizedBaseModel):
 
     stream: Literal["feedback"]
     type: FeedbackTopic
-    #: What they think, in their own words.
     body: Annotated[str, AfterValidator(_said_something)] = PydanticField(
         min_length=1, max_length=BODY_LENGTH
     )
-    #: Whether the team may write to them about it. Theirs to offer; off unless
-    #: they tick it.
+    """What they think, in their own words."""
     contactable: bool = False
-    #: The device and page they sent it from, where they chose to send it.
+    """Whether the team may write to them about it. Theirs to offer; off unless they
+    tick it."""
     context: DeviceContext | None = None
-    #: The published idea they voted for while writing it, which it joins.
+    """The device and page they sent it from, where they chose to send it."""
     idea_task_id: int | None = None
+    """The published idea they voted for while writing it, which it joins."""
 
 
 def _ticket_kind(value: Any) -> str | None:
@@ -197,9 +196,9 @@ class TicketAccepted(SanitizedBaseModel):
 
     accepted: bool = True
     venue: ReportVenue | None = None
-    #: For an ``illegal`` report the platform takes no cases about: where to
-    #: tell whoever runs this server, alongside the community.
     platform_contact: str | None = None
+    """For an ``illegal`` report the platform takes no cases about: where to tell
+    whoever runs this server, alongside the community."""
 
 
 class StreamAvailabilityRead(SanitizedBaseModel):
@@ -208,13 +207,13 @@ class StreamAvailabilityRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     mode: TicketMode
-    #: Who to write to about it, whatever the mode.
     contact: str | None = None
-    #: The topics the reader may file from here, in the order they are
-    #: offered. Empty for a stream whose filings name no topic of their own.
+    """Who to write to about it, whatever the mode."""
     types: list[str] = PydanticField(default_factory=list)
-    #: What may be attached to a filing or an answer in this stream.
+    """The topics the reader may file from here, in the order they are offered. Empty
+    for a stream whose filings name no topic of their own."""
     evidence: EvidencePolicyRead
+    """What may be attached to a filing or an answer in this stream."""
 
 
 class TicketAvailability(SanitizedBaseModel):
@@ -233,10 +232,10 @@ class FiledTicketRead(SanitizedBaseModel):
 
     task_id: int
     stream: IntakeStream
-    #: What it is about within its stream, as they chose.
     topic: str | None = None
-    #: What they called it, in their own words.
+    """What it is about within its stream, as they chose."""
     subject: str | None = None
+    """What they called it, in their own words."""
     state: FilerState
     opened_at: datetime
     updated_at: datetime | None = None
@@ -257,22 +256,22 @@ class TicketMessageRead(SanitizedBaseModel):
 
     id: int
     mine: bool
-    #: Kept as written, like any comment body.
     content: RichTextStr
+    """Kept as written, like any comment body."""
     created_at: datetime
-    #: The files that came with it. Only the reader's own: what they sent.
     attachments: list[EvidenceRead] = PydanticField(default_factory=list)
+    """The files that came with it. Only the reader's own: what they sent."""
 
 
 class FiledTicketDetailRead(FiledTicketRead):
     """One case its filer filed, with what has been said to them about it."""
 
     conversation: Conversation
-    #: Whether the reader may answer now: the kind of case allows it, it is
-    #: not closed, and where the people handling it speak first, they have.
     can_reply: bool
-    #: What an answer may carry with it, for this kind of case.
+    """Whether the reader may answer now: the kind of case allows it, it is not closed,
+    and where the people handling it speak first, they have."""
     evidence: EvidencePolicyRead
+    """What an answer may carry with it, for this kind of case."""
     messages: list[TicketMessageRead]
 
 

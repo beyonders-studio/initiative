@@ -4,9 +4,9 @@ icon: lucide/folders
 
 # Initiatives
 
-An **initiative** is one effort inside your community, with its own people, like the spring play or the U10 soccer team's season. It holds that effort's [tools](tools.md) (its projects, files, calendars and the rest), and only the people in it can see what's inside. That's how the board keeps the budget away from the volunteers in the same community, without anyone having to be told they're on the outside of something.
+An **initiative** is one effort inside your community, with its own people, like wholesale orders, opening the second shop, or the spring play. It holds that effort's [tools](tools.md) (its projects, files, calendars and the rest), and only the people in it can see what's inside. That's how an owner keeps payroll away from the weekend staff in the same community, without anyone having to be told they're on the outside of something.
 
-New to how the pieces fit? [How Initiative is organized](../concepts/index.md) draws the map first.
+New to how the pieces fit? [How Initiative is organized](../concepts/index.md) draws the map first, and [Deciding what goes where](../concepts/deciding-what-goes-where.md) helps you choose between an initiative and a project.
 
 ## Make an initiative
 
@@ -26,7 +26,8 @@ Community admins make initiatives. If **Add initiative** isn't in your sidebar, 
 
 The new initiative appears in your sidebar, with you in it as a Moderator, the role community admins always hold in an initiative (see [Initiative roles](../sharing/initiative-roles.md)). Expand it to see its tools. [Choose who can get in](#how-people-join-an-initiative) explains the three ways in. Every answer in those steps can be changed later, and turning a tool off never deletes what's in it, so if you're stuck on a step, guess. Nobody is grading this.
 
-![Making an initiative](../images/initiatives/create-initiative.png)
+![The second step of making an initiative: a card for each tool, with Files and Projects ticked](../images/initiatives/new-initiative-tools.webp#only-light)
+![The second step of making an initiative: a card for each tool, with Files and Projects ticked](../images/initiatives/new-initiative-tools.dark.webp#only-dark)
 
 !!! info "Your community's first initiative"
     A new community starts empty, and its front page asks you to make the first initiative before anything else. That's on purpose: an initiative is the name for a body of work, and only you know what your community's work is called. Some communities carry one named **Default Initiative**, which is an ordinary initiative you can rename, archive or delete.

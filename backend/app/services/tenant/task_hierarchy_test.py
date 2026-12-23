@@ -39,7 +39,7 @@ async def _part_of(session, guild, part, whole):
 
 async def _list(client: AsyncClient, a) -> dict[int, dict]:
     response = await client.get(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         params={
             "conditions": f'[{{"field":"project_id","op":"eq","value":{a.project.id}}}]',
@@ -141,7 +141,7 @@ async def test_create_with_a_parent_links_it(client: AsyncClient, acting_user, s
     ]
 
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"title": "Edit", "project_id": a.project.id, "parent_task_id": post.id},
     )
@@ -187,7 +187,7 @@ async def test_create_with_a_parent_links_it(client: AsyncClient, acting_user, s
             a.g(f"/tasks/{top.id}"), headers=a.headers, json={"parent_task_id": parent}
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == TaskMessages.PARENT_IS_PART
+        assert response.json()["code"] == TaskMessages.PARENT_IS_PART
     assert await _live_parents(session, a.guild.id, top.id) == []
 
     elsewhere = await create_initiative(session, a.guild, a.user, name="Elsewhere")
@@ -200,7 +200,7 @@ async def test_create_with_a_parent_links_it(client: AsyncClient, acting_user, s
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == RelationshipMessages.CROSS_INITIATIVE
+    assert response.json()["code"] == RelationshipMessages.CROSS_INITIATIVE
 
 
 async def test_promoting_a_line_makes_a_part(client: AsyncClient, acting_user, session):
@@ -248,7 +248,7 @@ async def test_promoting_a_line_makes_a_part(client: AsyncClient, acting_user, s
         a.g(f"/tasks/{post.id}/checklist/nope/promote"), headers=a.headers
     )
     assert missing.status_code == 404
-    assert missing.json()["detail"] == ChecklistMessages.ITEM_NOT_FOUND
+    assert missing.json()["code"] == ChecklistMessages.ITEM_NOT_FOUND
 
     line = f"Call @[]({a.user.id}) about #billing"
     mentioned = checklist_items(line)

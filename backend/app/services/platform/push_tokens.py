@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.db.query import ids_in
 from app.models.platform.push_token import PushToken
 from app.services.auth import sessions as session_service
 
@@ -195,13 +196,13 @@ async def record_delivery(
     if delivered:
         await session.exec(
             update(PushToken)
-            .where(PushToken.user_id == user_id, PushToken.id.in_(delivered))
+            .where(PushToken.user_id == user_id, ids_in(PushToken.id, delivered))
             .values(last_used_at=datetime.now(UTC))
         )
     dead = list(dead_tokens)
     if dead:
         await session.exec(
             delete(PushToken).where(
-                PushToken.user_id == user_id, PushToken.push_token.in_(dead)
+                PushToken.user_id == user_id, ids_in(PushToken.push_token, dead)
             )
         )

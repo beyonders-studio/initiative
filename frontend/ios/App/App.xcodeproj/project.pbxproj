@@ -21,6 +21,7 @@
 		6C2E8A1D3B4F5A6B7C8D0011 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6C2E8A1D3B4F5A6B7C8D0010 /* PrivacyInfo.xcprivacy */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		3E9D41C7A2B85F0D6C1E7A02 /* AppEnvironmentPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E9D41C7A2B85F0D6C1E7A01 /* AppEnvironmentPlugin.swift */; };
+		3E9D41C7A2B85F0D6C1E7B02 /* SecureStoragePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E9D41C7A2B85F0D6C1E7B01 /* SecureStoragePlugin.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -85,6 +86,7 @@
 		6C2E8A1D3B4F5A6B7C8D0014 /* HomeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HomeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		3E9D41C7A2B85F0D6C1E7A01 /* AppEnvironmentPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironmentPlugin.swift; sourceTree = "<group>"; };
+		3E9D41C7A2B85F0D6C1E7B01 /* SecureStoragePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureStoragePlugin.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -172,6 +174,7 @@
 				7A1C0E5B2F4D3A1E00C0F001 /* MainViewController.swift */,
 				7A1C0E5B2F4D3A1E00C0F003 /* FirebaseRuntimePlugin.swift */,
 				3E9D41C7A2B85F0D6C1E7A01 /* AppEnvironmentPlugin.swift */,
+				3E9D41C7A2B85F0D6C1E7B01 /* SecureStoragePlugin.swift */,
 				6C2E8A1D3B4F5A6B7C8D0001 /* PhoneWidgetsPlugin.swift */,
 				7A1C0E5B2F4D3A1E00C0F005 /* App.entitlements */,
 				7A1C0E5B2F4D3A1E00C0F00C /* AppRelease.entitlements */,
@@ -435,6 +438,7 @@
 				7A1C0E5B2F4D3A1E00C0F002 /* MainViewController.swift in Sources */,
 				7A1C0E5B2F4D3A1E00C0F004 /* FirebaseRuntimePlugin.swift in Sources */,
 				3E9D41C7A2B85F0D6C1E7A02 /* AppEnvironmentPlugin.swift in Sources */,
+				3E9D41C7A2B85F0D6C1E7B02 /* SecureStoragePlugin.swift in Sources */,
 				6C2E8A1D3B4F5A6B7C8D0002 /* PhoneWidgetsPlugin.swift in Sources */,
 				6C2E8A1D3B4F5A6B7C8D0004 /* WidgetStore.swift in Sources */,
 				F9BBF3CF96094EDCB58EED0C /* App.swift in Sources */,

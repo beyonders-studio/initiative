@@ -26,7 +26,7 @@ const IDEA = buildTaskType({ id: 9, name: "Idea", project_id: 1, position: 1 });
 const open = (tasks: TaskListRead[], types = [TASK_TYPE, IDEA], { unreadable = false } = {}) => {
   const layoutReads = { failed: 0 };
   server.use(
-    communityHttp.get("/layouts/", () => {
+    communityHttp.get("/layouts", () => {
       if (unreadable) {
         layoutReads.failed += 1;
         return new HttpResponse(null, { status: 500 });

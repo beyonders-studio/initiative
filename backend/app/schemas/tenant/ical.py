@@ -23,15 +23,15 @@ class ICalParseResult(SanitizedBaseModel):
 
 class ICalParseRequest(SanitizedBaseModel):
     ics_content: RawTextStr = Field(..., max_length=2_000_000)
-    # The zone a floating time in the file is read in.
     tz: str | None = Field(default=None, max_length=64)
+    """The zone a floating time in the file is read in."""
 
 
 class ICalImportRequest(SanitizedBaseModel):
     calendar_id: int
     ics_content: RawTextStr = Field(..., max_length=2_000_000)
-    # The zone a floating time in the file is read in.
     tz: str | None = Field(default=None, max_length=64)
+    """The zone a floating time in the file is read in."""
 
 
 class ICalImportProblem(str, Enum):
@@ -44,8 +44,8 @@ class ICalImportProblem(str, Enum):
 
 class ICalImportError(SanitizedBaseModel):
     problem: ICalImportProblem
-    #: The event's title as the file gives it, when it gives one.
     title: str | None = None
+    """The event's title as the file gives it, when it gives one."""
 
 
 class ICalImportResult(SanitizedBaseModel):

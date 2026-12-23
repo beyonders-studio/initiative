@@ -86,7 +86,7 @@ function renderCalendars() {
 }
 
 /**
- * Capture every GET /calendar-entries/ and serve one union payload. The
+ * Capture every GET /calendar-entries and serve one union payload. The
  * aggregate returns events + all in-window tasks in a single request, so there
  * is no per-page walking to stub. The page also lists the initiative's real
  * calendars for its panel; serve an empty set unless a test provides one.
@@ -97,11 +97,11 @@ function stubEntries(
 ) {
   const requests: URLSearchParams[] = [];
   server.use(
-    communityHttp.get("/calendar-entries/", ({ request }) => {
+    communityHttp.get("/calendar-entries", ({ request }) => {
       requests.push(new URL(request.url).searchParams);
       return HttpResponse.json({ events, tasks });
     }),
-    communityHttp.get("/calendars/", () =>
+    communityHttp.get("/calendars", () =>
       HttpResponse.json({
         items: calendars,
         total_count: calendars.length,
@@ -162,8 +162,8 @@ describe("CalendarsView calendar-entries query", () => {
   it("says why a range could not be shown", async () => {
     stubEntries({});
     server.use(
-      communityHttp.get("/calendar-entries/", () =>
-        HttpResponse.json({ detail: "CALENDAR_WINDOW_TOO_FULL" }, { status: 422 })
+      communityHttp.get("/calendar-entries", () =>
+        HttpResponse.json({ code: "CALENDAR_WINDOW_TOO_FULL" }, { status: 422 })
       )
     );
 
@@ -296,7 +296,7 @@ describe("CalendarsView presets", () => {
   /** The initiative calendar's layouts, its list offering `presets`. */
   const withPresets = (presets: unknown[]) =>
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             tool: "calendar",
@@ -336,7 +336,7 @@ describe("CalendarsView presets", () => {
 
   it("offers no preset picker while the calendar has no presets", async () => {
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(buildToolLayoutSet({ tool: "calendar" }))
       )
     );
@@ -378,7 +378,7 @@ describe("CalendarsView on a community calendar", () => {
 
   it("starts a new event at the clicked hour", async () => {
     server.use(
-      communityHttp.get("/calendar-entries/", () => HttpResponse.json({ events: [], tasks: [] })),
+      communityHttp.get("/calendar-entries", () => HttpResponse.json({ events: [], tasks: [] })),
       communityHttp.get("/calendars/:calendarId", () => HttpResponse.json(communityCalendar))
     );
     const queryClient = withViews("day");
@@ -398,11 +398,11 @@ describe("CalendarsView on a community calendar", () => {
     const entries: URLSearchParams[] = [];
     const calendarList: string[] = [];
     server.use(
-      communityHttp.get("/calendar-entries/", ({ request }) => {
+      communityHttp.get("/calendar-entries", ({ request }) => {
         entries.push(new URL(request.url).searchParams);
         return HttpResponse.json({ events: [], tasks: [] });
       }),
-      communityHttp.get("/calendars/", ({ request }) => {
+      communityHttp.get("/calendars", ({ request }) => {
         calendarList.push(request.url);
         return HttpResponse.json({
           items: [],
@@ -456,11 +456,11 @@ describe("CalendarsView on the calendar plug-in's own surface", () => {
     const entries: URLSearchParams[] = [];
     const calendarList: URLSearchParams[] = [];
     server.use(
-      communityHttp.get("/calendar-entries/", ({ request }) => {
+      communityHttp.get("/calendar-entries", ({ request }) => {
         entries.push(new URL(request.url).searchParams);
         return HttpResponse.json({ events, tasks: [] });
       }),
-      communityHttp.get("/calendars/", ({ request }) => {
+      communityHttp.get("/calendars", ({ request }) => {
         calendarList.push(new URL(request.url).searchParams);
         return HttpResponse.json({
           items: calendars,
@@ -528,6 +528,7 @@ describe("CalendarsView on the calendar plug-in's own surface", () => {
   const midsummer = {
     id: 1,
     calendar_id: 42,
+    part_of_calendar_ids: [],
     community_id: 1,
     title: "Midsummer",
     description: null,

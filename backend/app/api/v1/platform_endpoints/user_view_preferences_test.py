@@ -69,7 +69,7 @@ async def test_an_account_keeps_its_own_views_under_a_bounded_key(
         json={"value": {}},
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "VIEW_KEPT_IN_THE_COMMUNITY"
+    assert refused.json()["code"] == "VIEW_KEPT_IN_THE_COMMUNITY"
     mine = await client.put(
         "/api/v1/user-view-preferences/view:me:tasks",
         headers=headers,

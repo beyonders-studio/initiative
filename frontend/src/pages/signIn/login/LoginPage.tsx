@@ -101,6 +101,8 @@ const SignInCard = () => {
   const relayMode = flag(searchParams.passkey) === "1";
 
   const passkeyOffered = passkeyLoginEnabled && passkeysRunHere();
+  // The start flow makes an account with any of these; a provider makes its own.
+  const signUpOffered = passwordLoginEnabled || passkeyOffered || emailOtpLoginEnabled;
   // A computer's app runs the ceremony itself, but passkeys kept inside a
   // browser are out of its reach, so the browser stays one press away.
   const browserPasskeysOffered =
@@ -528,23 +530,23 @@ const SignInCard = () => {
             </form>
           )}
         </CardContent>
-        <CardFooter className="flex flex-col items-start gap-2 text-muted-foreground text-sm">
-          {passwordLoginEnabled ? (
-            <p>
-              {t("login.needAccount")}{" "}
+        {/* The apps open here, so this is also where somebody new starts. */}
+        {signUpOffered && !challenge ? (
+          <CardFooter className="flex-col gap-3 border-t pt-6">
+            <p className="font-medium text-sm">{t("login.newHere")}</p>
+            <Button asChild variant="outline" className="w-full">
               <Link
-                className="text-primary underline-offset-4 hover:underline"
                 to="/start"
                 search={{
                   ...(inviteCodeParam ? { invite_code: inviteCodeParam } : {}),
                   ...(searchParams.next ? { next: searchParams.next } : {}),
                 }}
               >
-                {t("login.register")}
+                {t("register.submit")}
               </Link>
-            </p>
-          ) : null}
-        </CardFooter>
+            </Button>
+          </CardFooter>
+        ) : null}
       </Card>
     </SignInFrame>
   );

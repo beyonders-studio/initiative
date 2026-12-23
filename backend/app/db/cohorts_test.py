@@ -28,23 +28,21 @@ def test_a_community_is_in_the_cohort_its_id_leaves_over(monkeypatch):
     assert [cohorts.cohort_of(g) for g in (3, 4, 5, 6)] == [0, 1, 2, 0]
 
 
-def test_the_database_template_names_each_cohorts_database(monkeypatch):
-    url = "postgresql+asyncpg://app_user:pw@db:6432/initiative"
+def test_the_host_template_names_each_cohorts_pooler(monkeypatch):
+    url = "postgresql+asyncpg://app_user:pw@db:5432/initiative"
     assert cohorts.cohort_url(url, 2) == url
-    monkeypatch.setattr(settings, "DB_COHORT_DATABASE", "initiative_c{cohort}")
+    monkeypatch.setattr(settings, "DB_COHORT_HOST", "db-pooler-{cohort}")
     assert cohorts.cohort_url(url, 2) == (
-        "postgresql+asyncpg://app_user:pw@db:6432/initiative_c2"
+        "postgresql+asyncpg://app_user:pw@db-pooler-2:5432/initiative"
     )
 
 
 @pytest.mark.parametrize(
-    "template", ["initiative", "initiative_{shard}", "initiative_{cohort}_{0}"]
+    "template", ["db-pooler", "db-pooler-{shard}", "db-pooler-{cohort}-{0}"]
 )
-def test_a_database_template_must_name_the_cohort_and_nothing_else(template):
-    with pytest.raises(ValueError, match="DB_COHORT_DATABASE"):
-        Settings.model_validate(
-            {**settings.model_dump(), "DB_COHORT_DATABASE": template}
-        )
+def test_a_host_template_must_name_the_cohort_and_nothing_else(template):
+    with pytest.raises(ValueError, match="DB_COHORT_HOST"):
+        Settings.model_validate({**settings.model_dump(), "DB_COHORT_HOST": template})
 
 
 def test_the_path_addresses_a_community_only_by_number():
@@ -196,16 +194,12 @@ async def test_reads_that_may_trail_use_the_replica_when_there_is_one(
 ):
     replica = "postgresql+asyncpg://app_user:pw@replica:5432/initiative"
     monkeypatch.setattr(settings, "DATABASE_URL_QUERY", replica)
-    monkeypatch.setattr(settings, "DB_COHORT_DATABASE", "initiative_c{cohort}")
+    monkeypatch.setattr(settings, "DB_COHORT_HOST", "db-pooler-{cohort}")
     monkeypatch.setattr(cohorts, makers, None)
 
     engines = [sessionmaker(g).kw["bind"] for g in (4, 5)]
     try:
         assert [e.url.host for e in engines] == ["replica", "replica"]
-        assert [e.url.database for e in engines] == [
-            f"initiative_c{cohorts.cohort_of(4)}",
-            f"initiative_c{cohorts.cohort_of(5)}",
-        ]
         assert [e.pool.size() for e in engines] == [pool_size, pool_size]
     finally:
         for engine in engines:

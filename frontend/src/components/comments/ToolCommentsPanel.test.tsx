@@ -17,7 +17,7 @@ import { ToolCommentsPanel } from "./ToolCommentsPanel";
 const captureList = () => {
   const seen: { thread: string; params: URLSearchParams }[] = [];
   server.use(
-    communityHttp.get("/comments/", ({ request }) => {
+    communityHttp.get("/comments", ({ request }) => {
       const params = new URL(request.url).searchParams;
       seen.push({
         thread: `${params.get("subject_type")}:${params.get("subject_id")}`,

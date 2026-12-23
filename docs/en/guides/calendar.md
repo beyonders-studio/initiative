@@ -48,6 +48,9 @@ Adding an event takes edit access to a calendar. If you can see a calendar but c
 6. Fill in whatever else you need: **Location** (a place or a link for anything online), **Description**, **Repeat**, **Attendees** and tags.
 7. Select **Create Event**.
 
+![The Create Event dialog, with the title and description on the left and the dates, repeat and location on the right](../images/tools/new-event.webp#only-light)
+![The Create Event dialog, with the title and description on the left and the dates, repeat and location on the right](../images/tools/new-event.dark.webp#only-dark)
+
 You're added as an attendee, and anyone else you added is invited (see [Invite people](#invite-people-to-an-event)). The initiative can [require](layouts.md#required-fields) some fields of every event, a location say; then **Create Event** waits until they're filled.
 
 To change an event later, open it and change any field on its page. Each saves as you go. To delete one, open it, select **More actions** (the **⋯**) › **Delete Event**, and confirm. It goes to the trash, and attendees who hadn't declined hear that it's canceled.
@@ -126,6 +129,9 @@ Each person gets an invitation in the bell, and by email or push if they've left
 
 Everyone starts at **Pending**, which nearly always means "haven't opened it yet" rather than "refusing to engage". On a repeating event, each date gets its own answer: accepting one Tuesday isn't accepting every Tuesday until the end of time. People following the event hear about answers.
 
+![An event's page with the RSVP menu open on Accepted, Tentative and Declined](../images/tools/event-rsvp.webp#only-light)
+![An event's page with the RSVP menu open on Accepted, Tentative and Declined](../images/tools/event-rsvp.dark.webp#only-dark)
+
 ## Let only invited people answer
 
 Anyone who can see an event can answer it, and answering adds them to the attendees. For a guest list rather than an open door:
@@ -151,6 +157,8 @@ So the person who needs a day's warning and the person who needs five minutes ca
 2. Tick the calendars to show, or **All calendars**.
 
 The title reads **All calendars**, a count, or the one calendar's name, so you can tell at a glance when something's switched off. The choice is yours alone: hiding the soccer games doesn't hide them from the people playing soccer.
+
+An event that is [part of another calendar](mentions-and-links.md#show-something-in-more-than-one-place) shows while either one is ticked.
 
 The gear beside each calendar in that list opens its settings.
 

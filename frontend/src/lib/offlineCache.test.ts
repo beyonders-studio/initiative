@@ -61,7 +61,7 @@ describe("isPersistablePath", () => {
     "/api/v1/c/3/webhooks/subscriptions",
     "/api/v1/c/3/plugins",
     "/api/v1/operator/users",
-    "/api/v1/access-grants/",
+    "/api/v1/access-grants",
     "/api/v1/ai-settings",
     "/api/v1/webhooks",
     // Message surfaces, whose plaintext has its own erase contract.

@@ -139,7 +139,7 @@ async def test_a_mention_from_an_ignored_account_writes_no_notification(
     before = len(await _inbox(session, ada.user.id))
 
     posted = await client.post(
-        bram.g("/comments/"),
+        bram.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": task.id,
@@ -161,7 +161,7 @@ async def test_a_mention_from_an_ignored_account_writes_no_notification(
     await session.commit()
 
     again = await client.post(
-        bram.g("/comments/"),
+        bram.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": task.id,

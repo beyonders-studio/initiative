@@ -45,16 +45,16 @@ You don't need to know anything about project management, or what a Kanban board
 
     [:octicons-arrow-right-24: Your first community](your-first-community.md)
 
--   :material-account-circle-outline: __5. Find your own pages__
+-   :material-weather-sunset-up: __5. Get through your first day__
 
-    Everything you owe, gathered from every community you're in.
+    Find what's yours, finish something, and ask when you're stuck.
 
-    [:octicons-arrow-right-24: Your space](../guides/your-space.md)
+    [:octicons-arrow-right-24: Your first day after an invite](your-first-day.md)
 
 </div>
 
 ## In a hurry?
 
-If somebody sent you an invite link, open it, make your account, and you're in. The link already knows which group you're joining, so there's nothing to look up and nothing to type wrong.
+If somebody sent you an invite link, open it, make your account, and you're in. The link already knows which group you're joining, so there's nothing to look up and nothing to type wrong. Then read [Your first day after an invite](your-first-day.md), which is the short version of everything here.
 
 The rest of this section will be here whenever you want it.

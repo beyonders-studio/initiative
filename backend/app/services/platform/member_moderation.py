@@ -18,6 +18,7 @@ from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
+from app.db.query import ids_in
 from app.models.platform.guild import GUILD_ADMIN_ROLES, GuildMembership
 from app.models.platform.member_moderation import MemberModeration, ModerationKind
 from app.models.platform.user_profile_view import MemberProfile
@@ -216,7 +217,7 @@ async def live_timeouts(
             )
             .where(
                 MemberModeration.user_id == user_id,
-                col(MemberModeration.guild_id).in_(guild_ids),
+                ids_in(col(MemberModeration.guild_id), guild_ids),
                 *_holds_membership(),
             )
         )

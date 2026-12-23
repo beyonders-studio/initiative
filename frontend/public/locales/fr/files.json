@@ -74,7 +74,6 @@
     "noInitiatives": "Aucune initiative ici à laquelle vous pouvez ajouter des fichiers."
   },
   "theme": {
-    "button": "Thème",
     "brand": "Image de marque",
     "custom": "Personnalisé",
     "builtIn": {
@@ -83,9 +82,7 @@
       "friendly": "Convivial",
       "typewriter": "Machine à écrire"
     },
-    "yours": "Vos thèmes",
     "saveToMine": "Enregistrer dans mes thèmes",
-    "removeFromMine": "Retirer de mes thèmes",
     "saved": "{{name}} est dans vos thèmes",
     "saveFailed": "Impossible d’enregistrer vos thèmes.",
     "changeFailed": "Impossible de changer le thème.",
@@ -93,9 +90,13 @@
     "customize": "Personnaliser…",
     "customizeTitle": "Personnaliser le thème",
     "customizeDescription": "Les modifications s’appliquent à ce fichier dès que vous les faites.",
+    "customizeWiki": "Les modifications s’appliquent à toutes les pages de ce wiki dès que vous les faites.",
     "name": "Nom",
     "colors": "Couleurs",
-    "fonts": "Polices"
+    "fonts": "Polices",
+    "themes": "Thèmes",
+    "wikiThemes": "Thèmes pour tout le wiki",
+    "thisTheme": "Ce thème"
   },
   "detail": {
     "notFound": "Fichier introuvable",
@@ -122,7 +123,9 @@
     "readOnly": "Vous n'avez qu'un accès en lecture sur ce fichier.",
     "enterFullscreen": "Plein écran",
     "exitFullscreen": "Quitter le plein écran",
-    "updatedLabel": "Mis à jour"
+    "updatedLabel": "Mis à jour",
+    "lightOrDark": "Clair ou sombre",
+    "matchInitiative": "Comme Initiative"
   },
   "featuredImage": {
     "label": "Image à la une",
@@ -193,8 +196,7 @@
     "sortMergedBlocked": "Annulez la fusion des cellules qui couvrent plusieurs lignes avant de trier.",
     "cutUnderWidget": "Déplacez le widget hors de ces cellules avant de les déplacer.",
     "widget": {
-      "insert": "Widget",
-      "insertLabel": "Insérer un widget"
+      "insert": "Widget"
     },
     "formula": {
       "menu": "Fonctions",
@@ -219,7 +221,6 @@
       "inputLabel": "Barre de formule : modifier la formule ou la valeur de la cellule active"
     },
     "format": {
-      "title": "Mise en forme",
       "font": "Police",
       "bold": "Gras",
       "italic": "Italique",
@@ -402,6 +403,9 @@
     "uploadFiles": "Envoyer des fichiers",
     "dropPrompt": "Déposez des fichiers pour les envoyer dans cette collection",
     "removeFrom": "Retirer de la collection",
+    "removeFromNamed": "Retirer de {{name}}",
+    "removeTitle": "Retirer ce fichier de {{name}} ?",
+    "removeDescription": "Les valeurs du fichier pour les propriétés de la collection seront supprimées. Le fichier reste dans Fichiers.",
     "removed_one": "{{count}} fichier retiré de la collection",
     "removed_other": "{{count}} fichiers retirés de la collection",
     "emptied": "Son dernier fichier en est sorti, la collection est donc passée à la corbeille",
@@ -416,6 +420,7 @@
     "anyCollection": "Toutes les collections",
     "groupByTag": "Grouper par étiquette",
     "order": "Ordre",
+    "ownOrder": "Ordre de la collection",
     "newestFirst": "Plus récents d’abord",
     "oldestFirst": "Plus anciens d’abord",
     "views": {

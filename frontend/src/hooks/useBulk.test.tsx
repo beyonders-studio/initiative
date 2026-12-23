@@ -70,7 +70,7 @@ describe("useDeleteMany", () => {
       communityHttp.post("/delete/:kind/bulk", async ({ request }) => {
         const { entity_ids } = (await request.json()) as { entity_ids: number[] };
         if (entity_ids[0] > 500) {
-          return HttpResponse.json({ detail: "OWNER_REQUIRED" }, { status: 403 });
+          return HttpResponse.json({ code: "OWNER_REQUIRED" }, { status: 403 });
         }
         return HttpResponse.json({ updated_count: entity_ids.length });
       })
@@ -89,7 +89,7 @@ describe("useDeleteMany", () => {
   it("says so when the server refuses", async () => {
     server.use(
       communityHttp.post("/delete/:kind/bulk", () =>
-        HttpResponse.json({ detail: "OWNER_REQUIRED" }, { status: 403 })
+        HttpResponse.json({ code: "OWNER_REQUIRED" }, { status: 403 })
       )
     );
     const { result } = renderHook(() => useDeleteMany("tag"), { wrapper });

@@ -35,43 +35,43 @@ MEMBER_DISPLAY_NAME_MAX_LENGTH = 64
 
 
 class CommunityStatus(str, Enum):
-    """Lifecycle status of a guild.
+    """Lifecycle status of a community.
 
-    The first four are operator-set from the platform Guilds tab (platform
+    The first four are operator-set from the platform Communities tab (platform
     `communities.manage`) and are freely interchangeable:
 
     - ``active``: normal operation.
     - ``read_only``: members keep read access to content but writes are denied
       at the Postgres role level (routed into ``guild_<id>_ro``).
-    - ``suspended``: the guild is in time out. Nobody in it reaches anything
+    - ``suspended``: the community is in time out. Nobody in it reaches anything
       in it — content or settings, members and admins alike — and only the
-      platform lifts it. It vanishes from members' guild lists; its admins
+      platform lifts it. It vanishes from members' community lists; its admins
       keep a closed entry, so they can tell a time out from a loss. Set by
       the platform operator alone; the billing service cannot.
-    - ``on_hold``: the guild is held for a significantly late payment. Nobody
+    - ``on_hold``: the community is held for a significantly late payment. Nobody
       in it reaches it, its admins included, and it is absent from every
-      member's guild list. Its superadmins are told once, on the way in, whom
+      member's community list. Its superadmins are told once, on the way in, whom
       to contact. Set by the billing service, or by the operator.
 
-    Guild admins keep the settings surface (billing / data ownership / danger
+    Community admins keep the settings surface (billing / data ownership / danger
     zone) under ``active`` and ``read_only`` only.
 
     The fifth is not:
 
-    - ``deleted``: the guild has been deleted and is being retained for
+    - ``deleted``: the community has been deleted and is being retained for
       :data:`~app.services.platform.retention.COMMUNITY_DELETION` before
-      it is destroyed. Nobody in the guild reaches it, its admins included,
-      and it is absent from every member's guild list.
+      it is destroyed. Nobody in the community reaches it, its admins included,
+      and it is absent from every member's community list.
 
       Reached only through deletion and left only through restore, both of
       which do more than move a column, so it is deliberately not offered in
       the operator's status control and a PATCH that names it is refused.
 
     PAM/break-glass grants deliberately override all of this: a grantee
-    behaves exactly as against an active guild (the resolver's grant branch
+    behaves exactly as against an active community (the resolver's grant branch
     never consults the status), so no status can lock the platform operators
-    out — which is what lets an operator look inside a deleted guild before
-    deciding whether to bring it back. The status is not serialized to guild
+    out — which is what lets an operator look inside a deleted community before
+    deciding whether to bring it back. The status is not serialized to community
     members.
     """
 
@@ -183,11 +183,11 @@ class CommunityJoinPolicy(str, Enum):
 
 
 class CommunityCategory(str, Enum):
-    """A subject a guild can file itself under in the community directory.
+    """A subject a community can file itself under in the community directory.
 
     A closed vocabulary rather than free-form tags: the directory's job is to
-    narrow a deployment's guilds down to a browsable shelf, and that only works
-    if two guilds about the same thing pick the same word. Guilds choose their
+    narrow a deployment's communities down to a browsable shelf, and that only works
+    if two communities about the same thing pick the same word. Communities choose their
     own (zero or more) from their settings page; the labels are localized
     client-side from these keys, so the stored value is never user-facing text.
 
@@ -233,7 +233,7 @@ class BannerTextAlign(str, Enum):
     banner with artwork built around a middle wants, while left-aligned lines
     the copy up with the page's own content and is what a photograph with its
     subject on one side wants. Anything finer would be a design tool, and the
-    guild is choosing between two looks rather than laying one out.
+    community is choosing between two looks rather than laying one out.
     """
 
     center = "center"

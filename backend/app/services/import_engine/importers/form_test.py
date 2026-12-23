@@ -186,4 +186,4 @@ async def test_a_form_comes_back_with_its_versions_questions_and_answers_or_is_r
         resp = await _import(client, a, broken, a.initiative.id)
 
         assert resp.status_code == 400, (case, resp.text)
-        assert resp.json()["detail"] == ImportEngineMessages.IMPORT_INVALID_ENVELOPE
+        assert resp.json()["code"] == ImportEngineMessages.IMPORT_INVALID_ENVELOPE

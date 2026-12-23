@@ -6,9 +6,10 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from app.core.smart_chips import SmartChipAspect, SmartChipKind, SmartChipTone
+from app.schemas.base import DocumentedModel
 
 #: Ceiling on one chips request, so the cost of answering one is bounded.
 #:
@@ -30,7 +31,7 @@ _REFS_DESCRIPTION = (
 )
 
 
-class ReferenceRead(BaseModel):
+class ReferenceRead(DocumentedModel):
     """The references one page asks about, read together.
 
     A body rather than a query string: what a page points at is its own
@@ -47,7 +48,7 @@ class ReferenceRead(BaseModel):
     )
 
 
-class EmbedRead(BaseModel):
+class EmbedRead(DocumentedModel):
     """The references to show in full, as `kind:id`."""
 
     refs: list[str] = Field(
@@ -55,7 +56,7 @@ class EmbedRead(BaseModel):
     )
 
 
-class SmartChipState(BaseModel):
+class SmartChipState(DocumentedModel):
     """One chip's current reading.
 
     ``text`` is always set, so a client that understands nothing else can still
@@ -66,32 +67,25 @@ class SmartChipState(BaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The ``kind:id:aspect`` this answers, echoed back so a client can match
-    #: it to the chip that asked without relying on order.
     ref: str
-    #: What the reference names: a built-in kind, or a tool plug-in's
-    #: (``counter.tsjvtcm0s7gv2x``).
+    """The ``kind:id:aspect`` this answers."""
     entity_type: str
-    #: Which fact about it, or absent where this is simply what it is called.
+    """What kind of thing the reference names."""
     aspect: SmartChipAspect | None = None
+    """Which fact about it, or absent where this is simply what it is called."""
     text: str
-    #: What the thing is called right now. Sent with every answer so a chip
-    #: showing a fact can also name what the fact is about — the reading goes
-    #: in the sentence, the name goes on the card behind it — without the
-    #: caller spending a second reference on the same row.
     title: str | None = None
+    """What the thing is called now."""
     tone: SmartChipTone
-    #: A colour the thing carries itself — a task status has one. Overrides the
-    #: tone where present.
     color: str | None = None
+    """A color of the thing's own, such as a task status's."""
     date: datetime | None = None
     number: Decimal | None = None
-    #: Whether this reader may change the fact from the chip itself. Only a chip
-    #: that can be acted on — a task's box — is ever ``True``.
     writable: bool = False
+    """Whether the reader may change it from the chip, such as ticking a task."""
 
 
-class ReferenceEmbed(BaseModel):
+class ReferenceEmbed(DocumentedModel):
     """A reference shown in full — ``![[ ]]`` rather than ``#``.
 
     The same reference and the same gate as a link; what it adds is what the
@@ -101,20 +95,20 @@ class ReferenceEmbed(BaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The bare ``kind:id`` this answers.
     ref: str
-    #: A built-in kind, or a tool plug-in's.
+    """The bare ``kind:id`` this answers."""
     entity_type: str
-    #: What the thing is called right now.
+    """What kind of thing it is."""
     title: str
-    #: Its description, where the kind has one and it is filled in.
+    """What the thing is called right now."""
     description: str | None = None
-    #: Its body as the editor stores it (Lexical JSON), where the thing is
-    #: prose — a text document, a wiki page — and has anything written in it.
+    """Its description, where the kind has one and it is filled in."""
     body: dict[str, Any] | None = None
+    """Its body as the editor stores it (Lexical JSON), for a text document or a wiki
+    page with anything written in it."""
 
 
-class ReferenceEmbedList(BaseModel):
+class ReferenceEmbedList(DocumentedModel):
     """The embeds that could be read; anything gone or out of reach is absent."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
@@ -122,7 +116,7 @@ class ReferenceEmbedList(BaseModel):
     items: list[ReferenceEmbed]
 
 
-class SmartChipStateList(BaseModel):
+class SmartChipStateList(DocumentedModel):
     """The chips that could be read.
 
     A ref that names nothing, or something this caller cannot see, is simply

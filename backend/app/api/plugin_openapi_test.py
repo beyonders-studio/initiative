@@ -160,7 +160,6 @@ def test_json_query_parameters_are_published_as_json():
                 )
             ]
         },
-        "sorting": {"$ref": f"{_SCHEMA_REF}SortField"},
     }
     for name, item in items.items():
         assert "schema" not in parameters[name]

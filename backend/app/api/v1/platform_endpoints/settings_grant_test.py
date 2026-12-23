@@ -25,7 +25,7 @@ from app.testing.factories import (
 
 async def _request_and_approve(client, *, requester, approver, guild, rung):
     asked = await client.post(
-        "/api/v1/access-grants/",
+        "/api/v1/access-grants",
         headers=get_auth_headers(requester),
         json={
             "community_id": guild.id,
@@ -139,7 +139,7 @@ async def test_a_lent_seat_reaches_the_settings_and_none_of_the_work(
 
     # A settings grant carries no content level at all, so the guild's
     # initiatives are not this grantee's to read.
-    content = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
+    content = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=headers)
     assert content.status_code in (403, 404), content.text
 
     entry = await client.get(f"/api/v1/communities/{guild.id}", headers=headers)
@@ -170,8 +170,8 @@ async def test_a_lent_seat_reaches_the_settings_and_none_of_the_work(
     await session.commit()
     entry = await client.get(f"/api/v1/communities/{guild.id}", headers=headers)
     assert entry.status_code == 403, entry.text
-    assert entry.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
-    content = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
+    assert entry.json()["code"] == "COMMUNITY_ADMIN_REQUIRED"
+    content = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=headers)
     assert content.status_code == 200, content.text
 
 
@@ -234,14 +234,14 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
         json={"name": "Renamed By Support"},
     )
     assert renamed.status_code == 403, renamed.text
-    assert renamed.json()["detail"] == "ACCESS_GRANT_WRITE_REQUIRED"
+    assert renamed.json()["code"] == "ACCESS_GRANT_WRITE_REQUIRED"
 
     # Invites are handed out, not read: listing them takes the write too.
     invites = await client.get(
         f"/api/v1/communities/{guild.id}/invites", headers=headers
     )
     assert invites.status_code == 403, invites.text
-    assert invites.json()["detail"] == "ACCESS_GRANT_WRITE_REQUIRED"
+    assert invites.json()["code"] == "ACCESS_GRANT_WRITE_REQUIRED"
 
     named = await client.put(
         f"/api/v1/communities/{guild.id}/members/{owner.id}/display-name",
@@ -249,17 +249,17 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
         json={"display_name": "Named By Support"},
     )
     assert named.status_code == 403, named.text
-    assert named.json()["detail"] == "ACCESS_GRANT_WRITE_REQUIRED"
+    assert named.json()["code"] == "ACCESS_GRANT_WRITE_REQUIRED"
 
-    roster = await client.get(f"/api/v1/c/{guild.id}/users/", headers=headers)
+    roster = await client.get(f"/api/v1/c/{guild.id}/users", headers=headers)
     assert roster.status_code == 200, roster.text
     assert {row["id"] for row in roster.json()["items"]} == {owner.id}
 
-    content = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
+    content = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=headers)
     assert content.status_code in (403, 404), content.text
 
     asked = await client.post(
-        "/api/v1/access-grants/",
+        "/api/v1/access-grants",
         headers=headers,
         json={
             "community_id": guild.id,
@@ -298,7 +298,7 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
         "community_wide": True,
     }
 
-    content = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
+    content = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=headers)
     assert content.status_code == 200, content.text
 
     named = await client.put(
@@ -307,7 +307,7 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
         json={"display_name": "Named By Support"},
     )
     assert named.status_code == 204, named.text
-    roster = await client.get(f"/api/v1/c/{guild.id}/users/", headers=headers)
+    roster = await client.get(f"/api/v1/c/{guild.id}/users", headers=headers)
     assert roster.json()["items"][0]["display_name"] == "Named By Support"
 
     # Running the roster is not joining it: the grant cannot accept an invite
@@ -322,7 +322,7 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
         json={"code": minted.json()["code"]},
     )
     assert joined.status_code == 400, joined.text
-    assert joined.json()["detail"] == "INVITE_DURING_ACCESS_GRANT"
+    assert joined.json()["code"] == "INVITE_DURING_ACCESS_GRANT"
 
     lesser = await _request_and_approve(
         client, requester=operator, approver=owner, guild=guild, rung="admin"
@@ -335,7 +335,7 @@ async def test_the_admin_rung_runs_the_community_without_entering_it(
     assert broken.status_code == 201, broken.text
 
     listed = await client.get(
-        "/api/v1/access-grants/?mine=true", headers=get_auth_headers(operator)
+        "/api/v1/access-grants?mine=true", headers=get_auth_headers(operator)
     )
     grants = {g["id"]: g for g in listed.json()["items"]}
     # The pair is live...
@@ -373,7 +373,7 @@ async def test_a_lent_seat_reads_the_sign_in_rule_and_does_not_change_it(
         json={"auth_policy": {"policy": "open"}},
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == "ACCESS_GRANT_WRITE_REQUIRED"
+    assert refused.json()["code"] == "ACCESS_GRANT_WRITE_REQUIRED"
 
 
 async def test_the_pair_one_request_asks_for_reaches_both_axes(
@@ -406,14 +406,14 @@ async def test_the_pair_one_request_asks_for_reaches_both_axes(
         headers=get_auth_headers(owner),
         json={"label": "Team", "provider": "openai"},
     )
-    assert created.status_code == 200, created.text
+    assert created.status_code == 201, created.text
     connection_id = created.json()["id"]
 
     provider = await create_auth_provider(session, slug="corp")
     await create_guild_auth_policy(session, guild, provider)
 
     asked = await client.post(
-        "/api/v1/access-grants/",
+        "/api/v1/access-grants",
         headers=get_auth_headers(support),
         json={
             "community_id": guild.id,
@@ -461,9 +461,9 @@ async def test_the_pair_one_request_asks_for_reaches_both_axes(
     assert after.json()["auth_policy"]["policy"] == "open"
 
     # And the content axis, which the same request asked for separately.
-    content = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
+    content = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=headers)
     assert content.status_code == 200, content.text
-    assert [row["name"] for row in content.json()] == ["Private Wing"]
+    assert [row["name"] for row in content.json()["items"]] == ["Private Wing"]
 
     # The seat's own surfaces come with the rung, lent as well as held: taking
     # the community out in one file is one of the things that seat does.
@@ -481,7 +481,7 @@ async def test_the_pair_one_request_asks_for_reaches_both_axes(
         f"/api/v1/c/{guild.id}/settings/ai/connections",
         headers=get_auth_headers(owner),
     )
-    assert listed.json() == []
+    assert listed.json()["items"] == []
 
 
 async def test_what_a_request_asks_for(
@@ -497,7 +497,7 @@ async def test_what_a_request_asks_for(
     headers = get_auth_headers(support)
 
     response = await client.post(
-        "/api/v1/access-grants/",
+        "/api/v1/access-grants",
         headers=headers,
         json={
             "community_id": both.id,
@@ -510,12 +510,12 @@ async def test_what_a_request_asks_for(
     # The content one comes back, being what a caller routes in under.
     assert response.json()["purpose"] == "content"
 
-    listed = await client.get("/api/v1/access-grants/?mine=true", headers=headers)
+    listed = await client.get("/api/v1/access-grants?mine=true", headers=headers)
     asked = {(g["purpose"], g["access_level"]) for g in listed.json()["items"]}
     assert asked == {("content", "read_write"), ("settings", "admin")}
 
     response = await client.post(
-        "/api/v1/access-grants/",
+        "/api/v1/access-grants",
         headers=headers,
         json={"community_id": bare.id, "reason": "having a look"},
     )
@@ -524,7 +524,7 @@ async def test_what_a_request_asks_for(
     assert response.json()["access_level"] == "read"
 
     existing = await client.post(
-        "/api/v1/access-grants/",
+        "/api/v1/access-grants",
         headers=headers,
         json={
             "community_id": conflicting.id,
@@ -537,7 +537,7 @@ async def test_what_a_request_asks_for(
     send = AsyncMock()
     monkeypatch.setattr(access_grants_service, "_tell", send)
     response = await client.post(
-        "/api/v1/access-grants/",
+        "/api/v1/access-grants",
         headers=headers,
         json={
             "community_id": conflicting.id,
@@ -595,11 +595,9 @@ async def test_a_members_own_standing_says_whether_they_change_its_settings(
     await create_guild_membership(session, user=member, guild=guild)
 
     for user, administers in ((admin, True), (member, False)):
-        listed = await client.get(
-            "/api/v1/communities/", headers=get_auth_headers(user)
-        )
+        listed = await client.get("/api/v1/communities", headers=get_auth_headers(user))
         assert listed.status_code == 200, listed.text
-        (entry,) = [row for row in listed.json() if row["id"] == guild.id]
+        (entry,) = [row for row in listed.json()["items"] if row["id"] == guild.id]
         assert entry["can"] == {
             "enter": True,
             "content": True,

@@ -196,6 +196,7 @@ def sweeps() -> tuple[Sweep, ...]:
     from app.services.platform import evidence, holds
     from app.services.tenant import (
         change_log,
+        departures,
         engagement_levels,
         entry_forms,
         expiry,
@@ -296,6 +297,15 @@ def sweeps() -> tuple[Sweep, ...]:
                     when="NEW.resource_type = 'form' AND NEW.all_initiative_members",
                 ),
             ),
+        ),
+        # Taking whoever left the community out of its content, as the
+        # platform. Each removal arms it at once (guilds.remove_user_from_guild).
+        Sweep(
+            kind=departures.KIND,
+            scope=Scope.PROVISIONED,
+            every=minute,
+            visit=departures.visit,
+            next_due=departures.next_due,
         ),
         Sweep(
             kind="webhooks",

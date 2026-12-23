@@ -84,7 +84,7 @@ async def test_refresh_applies_the_status_follows_and_the_switch_stops_it(
     assert switched.status_code == 200, switched.text
     assert switched.json() == {"enabled": False}
     assert refreshed.status_code == 409
-    assert refreshed.json()["detail"] == Codes.DISABLED
+    assert refreshed.json()["code"] == Codes.DISABLED
     status = (await client.get(STATUS_URL, headers=actor.headers)).json()
     assert status["enabled"] is False
 
@@ -105,14 +105,14 @@ async def test_a_bundle_upload_applies_only_a_bundle_that_verifies(
 
     not_a_bundle = await upload(b"not an archive")
     assert not_a_bundle.status_code == 400
-    assert not_a_bundle.json()["detail"] == Codes.BUNDLE_INVALID
+    assert not_a_bundle.json()["code"] == Codes.BUNDLE_INVALID
 
     path = "metadata/1.targets.json"
     signed = repo.files[path]
     repo.files[path] = signed.replace(b'"acme"', b'"acmf"', 1)
     tampered = await upload(repo.bundle())
     assert tampered.status_code == 422
-    assert tampered.json()["detail"] == Codes.METADATA_REJECTED
+    assert tampered.json()["code"] == Codes.METADATA_REJECTED
 
     repo.files[path] = signed
     applied = await upload(repo.bundle())

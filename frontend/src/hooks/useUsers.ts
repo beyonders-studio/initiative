@@ -49,6 +49,7 @@ import {
   useReadUserProfile,
   useSearchUsers,
 } from "@/api/generated/users/users";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
@@ -138,7 +139,7 @@ const memberSearchParams = (search: string | undefined, userIds: number[] | unde
  */
 export const useUserCommunities = (handle: string | null | undefined) =>
   useReadUserCommunities(handle as string, {
-    query: { enabled: Boolean(handle), staleTime: 5 * 60_000 },
+    query: { enabled: Boolean(handle), staleTime: 5 * 60_000, select: itemsOf },
   });
 
 export const useUserProfile = (handle: string | null | undefined) =>
@@ -278,7 +279,7 @@ export const useInitiativeMemberSearch = (
     {
       ...memberSearchParams(search, userIds),
       page_size: pageSize,
-      ...(activeFirst ? { sort_by: "active" as const } : {}),
+      ...(activeFirst ? { sort: "active" as const } : {}),
     },
     {
       query: {
@@ -543,7 +544,7 @@ export const useMakeGuestAMember = (options?: MutationOpts<void, GuestVars>) => 
 
 /** Everybody the active community has banned, the most recent first. */
 export const useCommunityBans = ({ enabled = true }: { enabled?: boolean } = {}) =>
-  useListBans(useActiveCommunityId(), { query: { enabled } });
+  useListBans(useActiveCommunityId(), { query: { enabled, select: itemsOf } });
 
 type MemberVars = { userId: number };
 

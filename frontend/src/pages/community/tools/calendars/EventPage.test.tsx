@@ -50,7 +50,7 @@ const serve = (
 ) =>
   server.use(
     communityHttp.get("/calendar-events/:eventId", () => HttpResponse.json(event)),
-    communityHttp.get("/relationships/", () => HttpResponse.json([])),
+    communityHttp.get("/relationships", () => HttpResponse.json({ items: [] })),
     communityHttp.patch("/calendar-events/:eventId", async ({ request }) => {
       const { tz: _tz, ...body } = (await request.json()) as Record<string, unknown>;
       sent.push(body);
@@ -129,7 +129,7 @@ describe("an event's page", () => {
   it("lays itself out as its initiative's calendar does", async () => {
     serve(buildCalendarEvent({ id: 9, title: "Standup", location: "Room 2" }));
     server.use(
-      communityHttp.get("/layouts/", ({ request }) => {
+      communityHttp.get("/layouts", ({ request }) => {
         const target = new URL(request.url).searchParams;
         expect([target.get("tool"), target.get("initiative_id")]).toEqual(["calendar", "1"]);
         return HttpResponse.json(
@@ -195,7 +195,7 @@ describe("an event's page", () => {
     const ran = vi.fn();
     const on = ["calendar_event"];
     server.use(
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({
           items: [
             {
@@ -301,7 +301,7 @@ describe("an event's page", () => {
       if (body.description_base === "Old") {
         // Someone else's change landed first.
         event.description = "Theirs";
-        return HttpResponse.json({ detail: "DESCRIPTION_CHANGED" }, { status: 409 });
+        return HttpResponse.json({ code: "DESCRIPTION_CHANGED" }, { status: 409 });
       }
       return Object.assign(event, { description: body.description });
     });
@@ -327,7 +327,7 @@ describe("an event's page", () => {
     serve(event, (body) =>
       body.description_base === event.description
         ? Object.assign(event, { description: body.description })
-        : HttpResponse.json({ detail: "DESCRIPTION_CHANGED" }, { status: 409 })
+        : HttpResponse.json({ code: "DESCRIPTION_CHANGED" }, { status: 409 })
     );
     const { queryClient } = open();
     const user = userEvent.setup();
@@ -434,7 +434,7 @@ describe("answering an event that depends on a form", () => {
         // Held back until the form is answered; then it goes through.
         return answered.length === 0
           ? HttpResponse.json(
-              { detail: "FORM_REQUIRED_TO_RSVP", params: { form_id: "7", subject_id: "9" } },
+              { code: "FORM_REQUIRED_TO_RSVP", params: { form_id: "7", subject_id: "9" } },
               { status: 409 }
             )
           : HttpResponse.json(buildCalendarEvent({ id: 9, title: "Dinner" }));

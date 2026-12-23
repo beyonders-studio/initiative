@@ -42,30 +42,29 @@ class PasskeyRead(SanitizedBaseModel):
     name: str
     created_at: datetime
     last_used_at: datetime | None = None
-    #: Whether the credential is synced by a password manager, so losing the
-    #: device does not lose the key.
     backed_up: bool
-    #: Whether the ceremony that made it proved the person as well as the
-    #: device — a PIN, a fingerprint, a face.
+    """Whether the credential is synced by a password manager, so losing the device does
+    not lose the key."""
     user_verified: bool
-    #: How the authenticator can be reached — usb, nfc, ble, internal, hybrid.
+    """Whether making it checked the person as well as the device, with a PIN, a
+    fingerprint or a face."""
     transports: list[str] = Field(default_factory=list)
-    #: The authenticator model's identifier, when it reported one.
+    """How the authenticator can be reached — usb, nfc, ble, internal, hybrid."""
     aaguid: str | None = None
+    """The authenticator model's identifier, when it reported one."""
 
 
 class PasskeyList(SanitizedBaseModel):
     """What the account holds, for the settings surface."""
 
     passkeys: list[PasskeyRead] = Field(default_factory=list)
-    #: The most passkeys one account may hold.
     limit: int
-    #: Whether this deployment's address can carry a passkey at all.
+    """The most passkeys one account may hold."""
     site_supported: bool = True
-    #: Whether this deployment offers passkeys at all. Withdrawn, the ones an
-    #: account holds are left alone and simply stop being a way in, so the
-    #: surface stops offering to add one rather than pretending they are gone.
+    """Whether this deployment's address can carry a passkey at all."""
     offered: bool = True
+    """Whether this server offers passkeys. Where it does not, the ones an account holds
+    are kept but can't sign in."""
 
 
 class PasskeyRegisterStart(SanitizedBaseModel):
@@ -79,15 +78,15 @@ class PasskeyRegisterStart(SanitizedBaseModel):
 class PasskeyRegistrationOptions(SanitizedBaseModel):
     """What the browser's credential API is handed, as the library renders it."""
 
-    #: ``PublicKeyCredentialCreationOptionsJSON`` — passed to the browser as is.
     options: dict[str, Any]
+    """``PublicKeyCredentialCreationOptionsJSON`` — passed to the browser as is."""
 
 
 class PasskeyRegisterFinish(SanitizedBaseModel):
     """The browser's answer, and the name the person gives the credential."""
 
-    #: ``RegistrationResponseJSON`` — the credential as the browser returned it.
     credential: dict[str, Any]
+    """``RegistrationResponseJSON`` — the credential as the browser returned it."""
     name: TitleStr = Field(min_length=1, max_length=NAME_MAX_LENGTH)
 
 
@@ -99,29 +98,26 @@ class PasskeySignInStart(SanitizedBaseModel):
     """Beginning a sign-in. No account is named: the authenticator offers what
     it holds for this domain, and the assertion names the credential."""
 
-    #: From the app, which finishes the sign-in itself with the verifier.
     code_challenge: AppChallenge = ""
+    """From the app, which finishes the sign-in itself with the verifier."""
 
 
 class _PasskeySignUpDetails(SanitizedBaseModel):
     """What a passkey registration says about the account, at both calls."""
 
     email: EmailStr
-    # The name part of the handle. The number behind it is drawn server-side —
-    # it is never anyone's to choose.
     username: str = Field(max_length=64)
+    """The name part of the handle. The server picks the number after it."""
     timezone: str | None = Field(default=None, max_length=64)
     captcha_token: str | None = Field(default=None, max_length=4096)
     community: NewCommunity | None = None
-    # The signed number the name check showed beside the handle, kept if
-    # still free.
     username_offer: str | None = Field(default=None, max_length=1024)
-    # Answers the directory's age question at sign-up; the date is not kept.
+    """The signed number the name check showed beside the handle, kept if still free."""
     birthdate: date | None = None
-    # The documents the form showed above its button, by slug: what pressing
-    # it agreed to. Only these are recorded; any other required one is asked
-    # for after sign-in.
+    """Answers the directory's age question at sign-up; the date is not kept."""
     accepted_documents: list[str] = Field(default_factory=list, max_length=32)
+    """The documents the form showed above its button, by slug: what pressing it agreed
+    to. Only these are recorded; any other required one is asked for after sign-in."""
 
 
 class PasskeySignUpStart(_PasskeySignUpDetails):
@@ -133,8 +129,8 @@ class PasskeySignUpStart(_PasskeySignUpDetails):
     identity provider.
     """
 
-    #: From the app, which finishes the registration itself with the verifier.
     code_challenge: AppChallenge = ""
+    """From the app, which finishes the registration itself with the verifier."""
 
 
 class PasskeySignUpFinish(_PasskeySignUpDetails):
@@ -144,12 +140,12 @@ class PasskeySignUpFinish(_PasskeySignUpDetails):
     two calls, and everything here is checked again before one is made.
     """
 
-    #: ``RegistrationResponseJSON`` — the credential as the browser returned it.
     credential: dict[str, Any]
-    #: What to call the credential in the account's own list.
+    """``RegistrationResponseJSON`` — the credential as the browser returned it."""
     name: TitleStr = Field(default="Passkey", min_length=1, max_length=NAME_MAX_LENGTH)
-    #: The verifier behind ``code_challenge``, where the begin carried one.
+    """What to call the credential in the account's own list."""
     code_verifier: AppVerifier = ""
+    """The verifier behind ``code_challenge``, where the begin carried one."""
 
 
 class PasskeySignUpResult(SanitizedBaseModel):
@@ -162,32 +158,31 @@ class PasskeySignUpResult(SanitizedBaseModel):
 
     access_token: str
     token_type: str = "bearer"
-    #: For the app, which keeps its own refresh token. A browser gets it as a
-    #: cookie, and this stays absent.
     refresh_token: str | None = None
+    """For the app, which keeps its own refresh token. A browser gets it as a cookie."""
     codes: list[str] = Field(default_factory=list)
 
 
 class PasskeyAuthenticationOptions(SanitizedBaseModel):
     """What the browser's credential API is handed, as the library renders it."""
 
-    #: ``PublicKeyCredentialRequestOptionsJSON`` — passed to the browser as is.
     options: dict[str, Any]
+    """``PublicKeyCredentialRequestOptionsJSON`` — passed to the browser as is."""
 
 
 class PasskeySignInFinish(SanitizedBaseModel):
     """The browser's answer."""
 
-    #: ``AuthenticationResponseJSON`` — the assertion as the browser returned it.
     credential: dict[str, Any]
-    #: What the app's device list calls the device signing in.
+    """``AuthenticationResponseJSON`` — the assertion as the browser returned it."""
     device_name: str = Field(default="", max_length=255)
-    #: The verifier behind ``code_challenge``, where the begin carried one.
+    """What the app's device list calls the device signing in."""
     code_verifier: AppVerifier = ""
+    """The verifier behind ``code_challenge``, where the begin carried one."""
 
 
 class PasskeyStepUpFinish(SanitizedBaseModel):
     """The browser's answer, presented against the session already open."""
 
-    #: ``AuthenticationResponseJSON`` — the assertion as the browser returned it.
     credential: dict[str, Any]
+    """``AuthenticationResponseJSON`` — the assertion as the browser returned it."""

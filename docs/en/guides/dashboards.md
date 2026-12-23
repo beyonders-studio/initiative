@@ -42,6 +42,9 @@ You need edit access to the dashboard. A dashboard holds up to 50 widgets, count
 5. Select **Add Chart** (or whichever widget you picked).
 6. On the new widget, select **Configure** and [point it at your data](#point-a-widget-at-your-data).
 
+![The Add a widget dialog with Chart picked: a preview drawn with sample data, and its options underneath](../images/dashboards/add-widget.webp#only-light)
+![The Add a widget dialog with Chart picked: a preview drawn with sample data, and its options underneath](../images/dashboards/add-widget.dark.webp#only-dark)
+
 New widgets land at the bottom of the canvas. The same widgets go in [text documents, wiki pages and posts](editor.md#widgets) and over a [spreadsheet's cells](files.md#put-a-chart-over-a-spreadsheet) too.
 
 | Widget | What it draws |

@@ -466,6 +466,14 @@ async def ensure_membership(
         session, guild_id=guild_id
     ) and await is_known_under_age(session, user_id=user_id):
         raise AgeConfirmationRequiredError(GuildMessages.AGE_BELOW_MINIMUM)
+    if via != "created":
+        # Somebody coming back may have left before the departures sweep
+        # reached them: what the community kept for them goes first, or it
+        # would be theirs again once they are a member. A community being
+        # created holds nothing yet, nor has its schema.
+        from app.services.tenant import departures
+
+        await departures.finish(session, guild_id=guild_id, user_id=user_id)
     next_position = await _next_membership_position(session, user_id=user_id)
     membership = GuildMembership(
         guild_id=guild_id,
@@ -935,8 +943,9 @@ async def list_memberships(
             for row in (
                 await session.exec(
                     select(GuildAdministration).where(
-                        GuildAdministration.guild_id.in_(
-                            [guild.id for guild in administered]
+                        ids_in(
+                            GuildAdministration.guild_id,
+                            [guild.id for guild in administered],
                         )
                     )
                 )
@@ -998,7 +1007,7 @@ async def count_members_by_guild(
         await session.exec(
             select(GuildMembership.guild_id, func.count())
             .where(
-                GuildMembership.guild_id.in_(list(guild_ids)),
+                ids_in(GuildMembership.guild_id, guild_ids),
                 GuildMembership.guest_until.is_(None),
             )
             .group_by(GuildMembership.guild_id)
@@ -2062,7 +2071,7 @@ async def announce_on_hold(session: AsyncSession, guild_id: int) -> None:
     seat_holders = (
         await session.exec(
             select(User).where(
-                User.id.in_(await _superadmin_ids(session, guild_id))  # type: ignore[union-attr]
+                ids_in(User.id, await _superadmin_ids(session, guild_id))
             )
         )
     ).all()
@@ -2249,7 +2258,7 @@ async def _queue_plan_notice(
     locales = dict(
         (
             await session.exec(
-                select(User.id, User.locale).where(User.id.in_(recipients))  # type: ignore[union-attr]
+                select(User.id, User.locale).where(ids_in(User.id, recipients))
             )
         ).all()
     )
@@ -2909,7 +2918,7 @@ async def list_community_guilds(
             location[part].astext.ilike(needle) for part in ("text", "label")
         )
         if query_countries:
-            matches.append(location["country"].astext.in_(query_countries))
+            matches.append(ids_in(location["country"].astext, query_countries))
         filters.append(or_(*matches))
 
     count_statement = select(func.count()).select_from(Guild)
@@ -3236,38 +3245,32 @@ async def remove_user_from_guild(
     via: str | None = None,
     only_if: ColumnElement[bool] | None = None,
 ) -> bool:
-    """Remove a user from a guild, its initiatives, and its plug-ins. Says
-    whether there was a membership to remove.
+    """Remove a user from a guild. Says whether there was a membership to
+    remove.
 
-    With ``only_if``, the membership row goes first and only while it still
-    matches: one statement checks and deletes it, and nothing else is touched
-    when it no longer does.
+    With ``only_if``, the membership row goes only while it still matches: one
+    statement checks and deletes it, and nothing else is touched when it no
+    longer does.
 
     Leaving, being removed by an admin and being released by sign-in sync all
     come here: ``actor_user_id`` is the person themselves when they leave, and
-    the admin when they are removed, and the record and the plug-in revocations
-    say which it was. A removal nobody made passes no actor and names itself
-    with ``via``.
+    the admin when they are removed, and the record says which it was. A
+    removal nobody made passes no actor and names itself with ``via``.
 
-    Leaving a guild ends what that guild's plug-ins let this person reach at an
-    outside vendor: the credentials they connected under this guild's authority
-    are deleted and the plug-ins holding them are told to let go. Their connections
-    in other guilds are untouched — those relationships have not ended.
+    Their standing in the guild ends as this commits: without a live
+    membership the database admits none. What the guild's own schema holds
+    for them (every initiative, and what its plug-ins hold for them, which
+    are told to let go) is the ``departures`` sweep's, armed here to run once
+    this commits (``app.services.tenant.departures``). Their connections in
+    other guilds are untouched — those relationships have not ended.
 
-    The session must already be routed into the guild. Revocations are queued on
-    it and delivered by the caller after the commit.
+    The session must already be routed into the guild.
     """
-    from app.services.tenant import initiatives as initiatives_service
-    from app.services.tenant import plugin_connections as plugin_connections_service
-    from app.services.tenant import plugin_member_consents as consents_service
+    from app.services import sweep_timers
+    from app.services.tenant import departures
 
     if via is None:
-        left = actor_user_id == user_id
-        via, reason = (
-            ("left", "left_guild") if left else ("admin", "removed_from_guild")
-        )
-    else:
-        reason = via
+        via = "left" if actor_user_id == user_id else "admin"
     this_row = (
         GuildMembership.guild_id == guild_id,
         GuildMembership.user_id == user_id,
@@ -3289,22 +3292,7 @@ async def remove_user_from_guild(
             await session.exec(select(GuildMembership.role).where(*this_row))
         ).one_or_none()
 
-    # Remove from all initiatives in this guild
-    await initiatives_service.remove_user_from_guild_initiatives(
-        session,
-        guild_id=guild_id,
-        user_id=user_id,
-    )
-
-    await plugin_connections_service.delete_member_connections(
-        session,
-        user_id=user_id,
-        reason=reason,
-    )
-    # Leaving ends what this guild's plug-ins may do as this person, the same way it
-    # ends what they reach at a vendor.
-    await consents_service.delete_member_consents(session, user_id=user_id)
-    # And their subscription links into it, so coming back does not bring an
+    # Their subscription links into it, so coming back does not bring an
     # old one back. They are the system engine's and go on a session of their
     # own, ahead of this one's commit; a removal that then rolls back leaves a
     # member with no links, who makes another.
@@ -3340,4 +3328,5 @@ async def remove_user_from_guild(
         # than run here: the sweep reads the state this delete leaves behind,
         # and this delete is not committed yet.
         contact_grants_service.queue_stale_grant_sweep(session, user_id)
+        await sweep_timers.arm(session, departures.KIND, datetime.now(UTC))
     return removed

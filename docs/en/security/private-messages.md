@@ -6,7 +6,7 @@ icon: lucide/lock
 
 Direct messages in Initiative are end-to-end encrypted. A message is encrypted on the device that sends it and decrypted on the devices it's sent to. The server carries it but holds no key that could read it, and neither does anybody who runs the server.
 
-This page covers what that protects, what the server can see, and why your message history stays on your devices. For using messages day to day, see [Messages](../guides/messages.md).
+For using messages day to day, see [Messages](../guides/messages.md).
 
 ## What stays private
 
@@ -80,9 +80,3 @@ The controls belong to the people in the conversation:
 - You verify only your own devices. When somebody you talk to adds or changes a device, the conversation shows a line saying so.
 - There's no recovery key, key backup or escrow.
 - The code is open source, like the rest of Initiative: `crypto/` holds the Rust library, and `frontend/src/crypto/` the app's side of it.
-
-## Related
-
-- [Messages](../guides/messages.md): using them day to day.
-- [Data & compliance](data-and-compliance.md#what-could-be-handed-over): what exists to be handed over.
-- [How your data is kept separate](how-your-data-is-kept-separate.md): how everything else is kept apart.

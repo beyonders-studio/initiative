@@ -13,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.audit_events import AuditEventType
 from app.core.tools import Tool
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.models.platform.api_key import UserApiKey
 from app.models.platform.auth_session import AuthSession
 from app.models.platform.user import User, UserStatus
@@ -300,7 +301,7 @@ async def live_counts(session: AsyncSession, *, user_ids: list[int]) -> dict[int
     for the whole page."""
     rows = await session.exec(
         select(UserApiKey.user_id, func.count())
-        .where(UserApiKey.user_id.in_(user_ids), _live(datetime.now(UTC)))
+        .where(ids_in(UserApiKey.user_id, user_ids), _live(datetime.now(UTC)))
         .group_by(UserApiKey.user_id)
     )
     return {user_id: count for user_id, count in rows.all()}

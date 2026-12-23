@@ -67,8 +67,11 @@ export const WikiPage = () => {
   }
 
   // The home page if one was nominated, else the first page in reading order.
+  // Never a page of another wiki that is part of this one: that opens the
+  // other wiki, and this one could not be seen.
   const landing =
-    pages.find((page) => page.id === wikiQuery.data?.home_page_id) ?? pages.at(0) ?? null;
+    pages.find((page) => page.id === wikiQuery.data?.home_page_id) ??
+    pages.find((page) => page.wiki_id === wikiId);
 
   if (landing) {
     return <Navigate to={gp(wikiPageRoute(initiativeId, wikiId, landing.id))} replace />;
@@ -98,12 +101,13 @@ export const WikiPage = () => {
         ) : null}
       </Card>
 
-      {/* Nothing to draw yet, but the tree is what this screen becomes — it is
-          rendered so the empty state and the filled one are the same layout. */}
+      {/* Nothing of its own to draw yet, but the tree is what this screen
+          becomes — it is rendered so the empty state and the filled one are
+          the same layout, and other wikis' pages that are part of it show. */}
       <WikiPageTree
         pages={pages}
         homePageId={wikiQuery.data?.home_page_id}
-        hrefOf={(page) => gp(wikiPageRoute(initiativeId, wikiId, page.id))}
+        hrefOf={(page) => gp(wikiPageRoute(initiativeId, page.wiki_id, page.id))}
       />
     </div>
   );

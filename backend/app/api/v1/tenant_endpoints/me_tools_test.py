@@ -59,7 +59,7 @@ async def _create(client, actor, tool: Tool, name: str) -> dict:
     it — so the route is derived from the enum rather than listed per tool.
     """
     response = await client.post(
-        actor.g(f"/{tool.route_segment}/"),
+        actor.g(f"/{tool.route_segment}"),
         headers=actor.headers,
         json={"name": name, "initiative_id": actor.initiative.id},
     )
@@ -138,7 +138,7 @@ async def test_every_tools_list_merges_guilds_and_narrows_as_asked(
         pages = []
         for page in (1, 2, 3):
             response = await client.get(
-                f"{_path(tool)}?sort_by=name&page={page}&page_size=2",
+                f"{_path(tool)}?sort=name&page={page}&page_size=2",
                 headers=a.headers,
             )
             assert response.status_code == 200, (tool, response.text)
@@ -186,7 +186,7 @@ async def test_every_tools_list_merges_guilds_and_narrows_as_asked(
         in_guilds: dict[tuple[int, int], dict] = {}
         for actor in (a, b):
             response = await client.get(
-                actor.g(f"/{tool.route_segment}/"),
+                actor.g(f"/{tool.route_segment}"),
                 headers=a.headers,
                 params={**TOOL_LISTS[tool].views["active"], "page_size": 50},
             )
@@ -290,11 +290,11 @@ async def test_my_projects_follows_grants_not_guild_admin_standing(
     assert shared.id in project_ids
     assert unshared.id not in project_ids
 
-    across = await client.get(f"/api/v1/c/{guild.id}/projects/", headers=headers)
+    across = await client.get(f"/api/v1/c/{guild.id}/projects", headers=headers)
     assert across.status_code == 200
     assert unshared.id not in {p["id"] for p in across.json()["items"]}
     within = await client.get(
-        f"/api/v1/c/{guild.id}/projects/?initiative_id={elsewhere.id}",
+        f"/api/v1/c/{guild.id}/projects?initiative_id={elsewhere.id}",
         headers=headers,
     )
     assert within.status_code == 200

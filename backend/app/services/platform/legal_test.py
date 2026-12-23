@@ -3,7 +3,7 @@
 Two things these hold down. A self-hosted deployment must never ask anybody to
 accept anything — it has no terms of its own and no portal to serve them — and
 a hosted one must never fail a registration because the portal is having a bad
-day: the acceptance is the fact, the version is the garnish.
+day.
 """
 
 from __future__ import annotations
@@ -265,26 +265,32 @@ async def test_a_document_nobody_asked_for_does_not_settle_the_debt(
     assert await legal_service.acceptance_outstanding(session, user=user) is True
 
 
-async def test_a_newer_revision_does_not_interrupt_somebody_already_here(
+async def test_a_new_version_is_asked_about_once_and_recorded(
     session, hosted, monkeypatch
 ):
-    """The question is whether they ever agreed, not whether they agreed to
-    today's wording. Publishing a correction must not put every account in the
-    deployment back in front of a consent screen."""
+    """A new version of one document asks again, and both versions stay on
+    record. The same version with other bytes is a correction, and asks
+    nobody."""
     _serve(monkeypatch)
     user = await create_user(session)
     await legal_service.record_acceptance(session, user_id=user.id)
     await session.commit()
 
-    moved = {
-        "documents": [
-            {**d, "version": "9.9", "sha256": "c" * 64} for d in INDEX_BODY["documents"]
-        ]
-    }
+    terms, privacy = INDEX_BODY["documents"]
     legal_service.reset_index_cache()
-    _serve(monkeypatch, moved)
-
+    _serve(monkeypatch, {"documents": [{**terms, "sha256": "c" * 64}, privacy]})
     assert await legal_service.acceptance_outstanding(session, user=user) is False
+
+    legal_service.reset_index_cache()
+    _serve(monkeypatch, {"documents": [{**terms, "version": "2.2"}, privacy]})
+    assert await legal_service.acceptance_outstanding(session, user=user) is True
+
+    await legal_service.record_acceptance(session, user_id=user.id)
+    await session.commit()
+    assert await legal_service.acceptance_outstanding(session, user=user) is False
+    assert [
+        r.version for r in await _rows(session, user.id) if r.document == "terms"
+    ] == ["2.1", "2.2"]
 
 
 async def _rows(session, user_id: int) -> list[LegalAcceptance]:

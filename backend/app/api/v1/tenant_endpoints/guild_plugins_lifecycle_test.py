@@ -71,7 +71,7 @@ async def registration(session: AsyncSession):
 
 async def _install(client: AsyncClient, actor) -> int:
     response = await client.post(
-        actor.g("/plugins/"), headers=actor.headers, json={"listing_uid": SERVICE_UID}
+        actor.g("/plugins"), headers=actor.headers, json={"listing_uid": SERVICE_UID}
     )
     assert response.status_code == 201, response.text
     await post_commit.settle_all()
@@ -163,10 +163,10 @@ async def test_an_install_comes_and_goes_and_the_plugin_is_told(
         )
 
         refused = await client.post(
-            a.g("/plugins/"), headers=a.headers, json={"listing_uid": SERVICE_UID}
+            a.g("/plugins"), headers=a.headers, json={"listing_uid": SERVICE_UID}
         )
         assert refused.status_code == 409, refused.text
-        assert refused.json()["detail"] == GuildPluginMessages.ERASE_PENDING
+        assert refused.json()["code"] == GuildPluginMessages.ERASE_PENDING
 
         await set_rls_context(session, Unattributed())
         await session.exec(
@@ -199,7 +199,7 @@ async def test_an_install_comes_and_goes_and_the_plugin_is_told(
         a.g(f"/plugins/{plugin_id}"), headers=headers, params={"erase": "true"}
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == GuildPluginMessages.ERASE_ADMIN_ONLY
+    assert refused.json()["code"] == GuildPluginMessages.ERASE_ADMIN_ONLY
     removed = await client.delete(a.g(f"/plugins/{plugin_id}"), headers=headers)
     assert removed.status_code == 204, removed.text
     await post_commit.settle_all()
@@ -214,7 +214,7 @@ async def test_an_install_comes_and_goes_and_the_plugin_is_told(
     invalidate_registrations()
     refused = await _uninstall(client, a, plugin_id, erase="true")
     assert refused.status_code == 409
-    assert refused.json()["detail"] == GuildPluginMessages.MANDATORY
+    assert refused.json()["code"] == GuildPluginMessages.MANDATORY
     assert await _told(session, a.guild.id) == told
     session.add(registration)
     registration.mandatory = False

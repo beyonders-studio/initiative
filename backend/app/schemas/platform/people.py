@@ -17,28 +17,25 @@ class PersonRead(UserSummary):
     """One person, on one row of the roster.
 
     Inherits ``UserSummary``'s ``display_name``: the name the person set in
-    the guild this row was read under, which the cross-guild loop reads per
-    guild.
+    the community this row was read under, which the cross-community loop reads per
+    community.
     """
 
     model_config = ConfigDict(
         from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
-    #: How this person appears right now, from the one roll that decides it.
     presence: Presence = Presence.offline
-    #: The reader's *own* guilds this person is also in, in the same order the
-    #: sections come in. Never names a guild the reader is not in — it is built
-    #: from their own guild list. The section a row sits in is included; the
-    #: chip drops it, because a row's own guild is not "also in".
+    """How this person appears right now."""
     shared_community_ids: list[int] = Field(
         default_factory=list,
         validation_alias=AliasChoices("shared_community_ids", "shared_guild_ids"),
     )
+    """The reader's own communities this person is also in, in the reader's order."""
 
 
 class PeopleCommunitySection(SanitizedBaseModel):
-    """One guild's roster, as one accordion section."""
+    """One community's roster, as one accordion section."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
@@ -47,14 +44,14 @@ class PeopleCommunitySection(SanitizedBaseModel):
         validation_alias=AliasChoices("community_name", "guild_name")
     )
     icon_url: str | None = None
-    #: Everyone in the guild the reader may be shown, not just this page.
     total_count: int
+    """Everyone in the community the reader may be shown, not just this page."""
     items: list[PersonRead]
     has_next: bool
 
 
 class PeopleSectionsResponse(SanitizedBaseModel):
-    """Every guild section, in the reader's own rail order.
+    """Every community section, in the reader's own rail order.
 
     Paginated *within* each section rather than across a merged list: the
     response is grouped, so a flat offset would not mean anything.

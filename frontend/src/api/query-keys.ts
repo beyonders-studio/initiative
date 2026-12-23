@@ -1,7 +1,7 @@
 /**
  * What a write made stale, described once and matched once.
  *
- * Orval keys queries by URL (e.g. `["/api/v1/tags/"]`), so a domain question
+ * Orval keys queries by URL (e.g. `["/api/v1/tags"]`), so a domain question
  * ("every task list") is a question about paths. The `q.*` builders answer it
  * as a **description** — a `Spec` naming paths, prefixes and thread ids — and
  * `invalidate()` merges however many of those it is handed and walks the cache
@@ -280,11 +280,11 @@ const myTasks = (): Spec => ({ personalPrefix: ["/api/v1/me/tasks"] });
 // ── Projects (community) ─────────────────────────────────────────────────────────
 
 const projectTaskStatuses = (projectId: number): Spec => ({
-  communityExact: [`/api/v1/projects/${projectId}/task-statuses/`],
+  communityExact: [`/api/v1/projects/${projectId}/task-statuses`],
 });
 
 const projectTaskTypes = (projectId: number): Spec => ({
-  communityExact: [`/api/v1/projects/${projectId}/task-types/`],
+  communityExact: [`/api/v1/projects/${projectId}/task-types`],
 });
 
 // What the reader keeps about items: a community's stars and each item's
@@ -389,7 +389,7 @@ const emailSettings = (): Spec => ({ personalExact: ["/api/v1/settings/email"] }
 
 const authSettings = (): Spec => ({ personalExact: ["/api/v1/settings/auth"] });
 
-const authProviders = (): Spec => ({ personalExact: ["/api/v1/settings/auth/providers/"] });
+const authProviders = (): Spec => ({ personalExact: ["/api/v1/settings/auth/providers"] });
 
 /** What one community says its own arrivals look like, and who has agreed. */
 const communityNarrowings = (communityId: number): Spec => ({
@@ -454,10 +454,6 @@ const moderationReports = (initiativeId: number): Spec => ({
 const platformCommunities = (): Spec => ({ personalExact: ["/api/v1/settings/communities"] });
 
 // ── Plug-in services (personal / platform) ──────────────────────────────────
-// Orval keys the list as `/api/v1/plugin-services/` (trailing slash) and each row
-// as `/api/v1/plugin-services/{id}` (no slash), so they are siblings rather than a
-// prefix pair. Name the shared path so one description reaches the list and
-// every detail read.
 const pluginServices = (): Spec => ({ personalPrefix: ["/api/v1/plugin-services"] });
 
 // ── Installed plug-ins (community) ──────────────────────────────────────────────
@@ -509,7 +505,7 @@ const userStats = (): Spec => ({ personalPrefix: ["/api/v1/me/stats"] });
 const operatorUsers = (): Spec => ({ personalPrefix: ["/api/v1/operator"] });
 
 // ── Community Members (community) ────────────────────────────────────────────────────
-// The member roster is community-scoped (`/api/v1/c/{id}/users/`), even though the
+// The member roster is community-scoped (`/api/v1/c/{id}/users`), even though the
 // membership *mutations* go through the platform `/api/v1/communities/{id}/members/…`
 // path. It must stay in the community bucket. The member search rides along: the
 // pickers read each person's community role from it. So does the sidebar's people
@@ -517,7 +513,7 @@ const operatorUsers = (): Spec => ({ personalPrefix: ["/api/v1/operator"] });
 
 const communityMembers = (): Spec => ({
   communityExact: [
-    "/api/v1/users/",
+    "/api/v1/users",
     "/api/v1/users/search",
     "/api/v1/users/roster",
     "/api/v1/users/bans",
@@ -602,7 +598,7 @@ const formResponse = (responseId: number): Spec => ({
 });
 
 /** The community's entry form, and what the reader owes it. */
-const entryForm = (): Spec => ({ communityExact: ["/api/v1/entry-form/"] });
+const entryForm = (): Spec => ({ communityExact: ["/api/v1/entry-form"] });
 
 /** Every response read by its own id. */
 const formResponses = (): Spec => ({ communityPrefix: ["/api/v1/form-responses"] });
@@ -624,7 +620,7 @@ const references = (kind: string, id: number): Spec => ({
 const allReferences = (kind?: string): Spec => ({
   communityPrefix: kind
     ? [`/api/v1/smart-chips/${kind}/`, `/api/v1/smart-chips/embeds/${kind}/`]
-    : ["/api/v1/smart-chips/"],
+    : ["/api/v1/smart-chips"],
 });
 
 // ── Layouts (community) ──────────────────────────────────────────────────────
@@ -634,7 +630,7 @@ const initiativeLayouts = (): Spec => ({ communityExact: ["/api/v1/layouts/initi
 
 /** Every set of layouts (one path serves them all, its target in the params),
  *  and the initiatives' lists of them. */
-const layouts = (): Spec => compose({ communityExact: ["/api/v1/layouts/"] }, initiativeLayouts());
+const layouts = (): Spec => compose({ communityExact: ["/api/v1/layouts"] }, initiativeLayouts());
 
 // ── Version (personal) ───────────────────────────────────────────────────────
 
@@ -702,7 +698,7 @@ const toolSubtree = (which: Tool, id: number): Spec => ({
 /** Every read of a tool plug-in's rows, or of one kind's: its lists and each
  *  row. */
 const pluginToolRows = (kind = ""): Spec => ({
-  communityPrefix: [kind ? `/api/v1/plugin-tools/${kind}/` : "/api/v1/plugin-tools/"],
+  communityPrefix: [kind ? `/api/v1/plugin-tools/${kind}` : "/api/v1/plugin-tools/"],
 });
 
 /** One entity and every list it sits in — what a generic per-tool write makes

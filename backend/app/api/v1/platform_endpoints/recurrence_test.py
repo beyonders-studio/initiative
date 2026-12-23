@@ -34,4 +34,4 @@ async def test_a_preview_lists_the_next_starts(client, acting_user):
         json={**picked, "rule": "FREQ=DAILY;BYHOUR=9", "kind": "task"},
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"] == "RECURRENCE_INVALID"
+    assert refused.json()["code"] == "RECURRENCE_INVALID"

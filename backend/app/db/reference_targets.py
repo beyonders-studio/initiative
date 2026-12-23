@@ -45,6 +45,7 @@ from app.core.user_display import display_name
 from app.db.authorization import standing_arg
 from app.db.blocking import open_expr
 from app.db.initiative_rls import governing_walk, paths_for
+from app.db.query import ids_in
 from app.db.search_index import SEARCH_SOURCES, search_sources
 from app.db.session import routed_tools
 from app.db.tool_rows import joined_up
@@ -225,7 +226,7 @@ async def live_ids(
     if not wanted or not referenceable(entity_type, tools):
         return set()
     table = tools.tables[_table_for(entity_type, tools)]
-    statement = select(table.c["id"]).where(table.c["id"].in_(wanted))
+    statement = select(table.c["id"]).where(ids_in(table.c["id"], wanted))
     live = _live(table)
     if live is not None:
         statement = statement.where(live)
@@ -250,7 +251,7 @@ async def unfrozen_ids(
     table = tools.tables[table_name]
     rows = await session.exec(
         select(table.c["id"]).where(
-            table.c["id"].in_(wanted),
+            ids_in(table.c["id"], wanted),
             ~func.resource_frozen(table_name, table.c["id"], False),
         )
     )
@@ -406,10 +407,12 @@ async def resolve_many(
     *,
     user_id: int | None,
     near: tuple[str, int] | None = None,
+    start: bool = False,
 ) -> dict[int, Resolved]:
     """The rows of one kind this reader may open, keyed by id. ``near`` is
     the thing they are listed from, which a kind whose "still outstanding"
-    depends on what waits on it (a form) reads.
+    depends on what waits on it (a form) reads, and ``start`` asks that of
+    whether they have started rather than finished.
 
     One query for the lot. The initiative comes from the same
     ``paths_for`` entry that renders the kind's RLS, so a surface asking
@@ -431,7 +434,7 @@ async def resolve_many(
 
     if entity_type == PERSON.value:
         people = await session.exec(
-            select(MemberProfile).where(MemberProfile.id.in_(wanted))
+            select(MemberProfile).where(ids_in(MemberProfile.id, wanted))
         )
         return {
             person.id: Resolved(
@@ -465,7 +468,9 @@ async def resolve_many(
     )
     tool, joined, tool_id, tool_title = _container(table_name, table, tools)
     is_open = open_expr(
-        table, None if near is None else (literal(near[0]), literal(near[1]))
+        table,
+        None if near is None else (literal(near[0]), literal(near[1])),
+        start=start,
     )
 
     stmt = select(
@@ -488,7 +493,7 @@ async def resolve_many(
     ).select_from(joined)
     rows = await session.exec(
         stmt.where(
-            table.c["id"].in_(wanted),
+            ids_in(table.c["id"], wanted),
             table.c["id"].in_(visible_ids(entity_type, user_id, tools=tools)),
         )
     )

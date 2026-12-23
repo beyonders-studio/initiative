@@ -37,12 +37,13 @@ from app.core.config import settings
 from app.core.messages import ExportMessages, InitiativeMessages
 from app.core.tools import Tool, tool_export_source
 from app.core.user_display import display_name
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
 from app.models.tenant.initiative import Initiative
 from app.schemas.kinds import require_kind
-from app.schemas.query import DateBucket
+from app.schemas.query import CONDITION_FORMS, SORT_FORM, DateBucket
 from app.schemas.tenant.backup_export import BackupEstimate
 from app.schemas.tenant.data_job import file_expired, serialize_data_job
 from app.schemas.tenant.export_job import CommunityExportStatus
@@ -154,8 +155,8 @@ async def export_tasks(
     conditions: str | None = Query(
         default=None, description="Same JSON filter conditions as the task list"
     ),
-    sorting: str | None = Query(
-        default=None, description="Same JSON sort fields as the task list"
+    sort: str | None = Query(
+        default=None, description=f"The task list's order. {SORT_FORM}"
     ),
     tz: str | None = Query(default=None, description="IANA timezone name"),
     include_archived: bool = Query(default=False),
@@ -205,7 +206,7 @@ async def export_tasks(
     ),
 ) -> Response | JSONResponse:
     """Export the task list (the same visibility and filters as ``GET
-    /tasks/``) as a formatted file. Small results render inline and return
+    /tasks``) as a formatted file. Small results render inline and return
     the file directly; large results return ``202`` with a queued job to poll
     and download."""
     result = await _start_export(
@@ -216,7 +217,7 @@ async def export_tasks(
         format=format,
         params={
             "conditions": conditions,
-            "sorting": sorting,
+            "sort": sort,
             "tz": tz,
             "include_archived": include_archived,
             "layout": layout,
@@ -242,8 +243,9 @@ async def export_events(
     exclude_calendar_ids: list[int] | None = Query(
         default=None, description="Calendars to leave out, such as hidden ones"
     ),
-    property_filters: str | None = Query(
-        default=None, description="Same JSON property filters as the event list"
+    conditions: str | None = Query(
+        default=None,
+        description=f"JSON list of filter conditions on the events. {CONDITION_FORMS}",
     ),
     start_after: datetime | None = Query(
         default=None, description="Same date range as the event list"
@@ -256,7 +258,7 @@ async def export_events(
     ),
 ) -> Response | JSONResponse:
     """Export calendar events (the same visibility and filters as ``GET
-    /calendar-events/``) as one iCalendar file: every date, unless a range is
+    /calendar-events``) as one iCalendar file: every date, unless a range is
     given. A repeating event starting in the range travels whole, with its
     changed occurrences. Small results return the file directly; large results
     return ``202`` with a queued job to poll and download."""
@@ -271,7 +273,7 @@ async def export_events(
             "scope": scope,
             "calendar_ids": calendar_ids,
             "exclude_calendar_ids": exclude_calendar_ids,
-            "property_filters": property_filters,
+            "conditions": conditions,
             "start_after": start_after.isoformat() if start_after else None,
             "start_before": start_before.isoformat() if start_before else None,
             "tz": tz,
@@ -379,7 +381,7 @@ async def estimate_aggregate_export(
     """Pre-flight numbers for the export wizard: per-tool entity counts and
     the uploads footprint (approximate — embedded document images resolve at
     build time), plus the row/byte ceilings so the client can warn before
-    submitting. Guild scope requires the community's seat."""
+    submitting. Community scope requires the community's seat."""
     from app.services.export.adapters.backup import estimate_backup
 
     if scope == "community":
@@ -490,7 +492,7 @@ async def export_community(
         default=None, max_length=64, description="IANA timezone for report timestamps"
     ),
 ) -> Response | JSONResponse:
-    """Export the whole guild — every initiative the same way
+    """Export the whole community — every initiative the same way
     ``/exports/initiative`` exports one, in a single zip. The community's seat
     only (held outright; the adapter re-checks at render time so a vacated
     seat fails the job closed), and once per cooldown window. Always returns
@@ -598,7 +600,7 @@ async def _require_reach(
     reached = (
         await session.exec(
             select(Initiative.id).where(
-                Initiative.id.in_(initiative_ids),
+                ids_in(Initiative.id, initiative_ids),
                 initiative_scope_clause(user.id, Initiative.id),
             )
         )
@@ -665,7 +667,7 @@ async def download_export_artifact(
     if job.source == InitiativeExportAdapter.source:
         held = await session.exec(
             select(Initiative.actions).where(
-                Initiative.id.in_(job.initiative_ids),
+                ids_in(Initiative.id, job.initiative_ids),
                 Initiative.deleted_at.is_(None),
             )
         )
@@ -774,8 +776,9 @@ async def export_tool(
     filters: str | None = Query(
         default=None,
         description="JSON object narrowing the export: the tool's own list "
-        "filters, and for calendars an ``events`` date range "
-        '(``{"events": {"start_after": …, "start_before": …}}``)',
+        "filters, for calendars an ``events`` date range "
+        '(``{"events": {"start_after": …, "start_before": …}}``), and for a '
+        'wiki one ``page`` of it on its own (``{"page": {"id": …}}``)',
     ),
     tz: str | None = Query(
         default=None, max_length=64, description="IANA timezone for report timestamps"

@@ -48,6 +48,13 @@ def _holdable() -> frozenset[str]:
 #: Every table whose rows can be held.
 HOLDABLE_TABLES: frozenset[str] = _holdable()
 
+
+def holdable_tables(tools: ToolSet) -> frozenset[str]:
+    """:data:`HOLDABLE_TABLES` in a community with ``tools``: a tool
+    plug-in's tables carry the hold columns from the same mixin."""
+    return HOLDABLE_TABLES | tools.tables_carrying("held_at")
+
+
 #: The policy that hides held rows, on each holdable table.
 HELD_POLICY = "held_restrict"
 
@@ -115,11 +122,9 @@ def _record_block() -> str:
 
 
 def render_holds_ddl(tools: ToolSet) -> str:
-    """The policies and triggers above, for one guild schema with ``tools``:
-    a tool plug-in's tables carry the hold columns from the same mixin.
+    """The policies and triggers above, for one guild schema with ``tools``.
     Rendered after every table's own row security is on."""
-    holdable = HOLDABLE_TABLES | tools.tables_carrying("held_at")
-    blocks = [_table_block(table) for table in sorted(holdable)]
+    blocks = [_table_block(table) for table in sorted(holdable_tables(tools))]
     return "\n\n".join([_SECTION, *blocks, _record_block()])
 
 

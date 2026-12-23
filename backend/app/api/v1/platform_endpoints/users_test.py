@@ -90,7 +90,7 @@ async def test_the_users_router_answers_only_to_the_standing_it_asks_for(
     deactivated = await acting_user(status=UserStatus.deactivated)
     response = await client.get("/api/v1/me", headers=deactivated.headers)
     assert response.status_code == 400
-    assert "inactive" in response.json()["detail"].lower()
+    assert "inactive" in response.json()["code"].lower()
 
     admin = await acting_user(guild_role=CommunityRole.admin)
     stranger = await acting_user()  # a platform owner, in no guild
@@ -104,14 +104,14 @@ async def test_the_users_router_answers_only_to_the_standing_it_asks_for(
     for method, path, caller, detail in (
         ("GET", "/users/search", stranger, None),
         ("GET", "/users/roster", stranger, None),
-        ("GET", "/initiatives/", elsewhere, "COMMUNITY_ACCESS_DENIED"),
+        ("GET", "/initiatives", elsewhere, "COMMUNITY_ACCESS_DENIED"),
         ("GET", "/users/export.csv", member, None),
         ("DELETE", f"/users/{target_id}", member, None),
     ):
         response = await client.request(method, admin.g(path), headers=caller.headers)
         assert response.status_code == 403, (method, path)
         if detail is not None:
-            assert response.json()["detail"] == detail
+            assert response.json()["code"] == detail
 
     signalled: list[tuple[int | None, str]] = []
     swept: list[int | None] = []
@@ -162,6 +162,7 @@ async def test_an_account_reads_and_changes_its_own_settings(
 
     preferences = [
         ("time_format", "system", ("12", "system", "24")),
+        ("metric_units", False, (True, False)),
         (
             "task_completion_visual_feedback",
             "none",
@@ -210,7 +211,7 @@ async def test_an_account_reads_and_changes_its_own_settings(
         response = await client.patch("/api/v1/me", headers=a.headers, json=payload)
         assert response.status_code in accepted, (payload, response.status_code)
         if in_detail:
-            assert in_detail in response.json()["detail"].lower(), payload
+            assert in_detail in response.json()["code"].lower(), payload
 
     response = await client.patch(
         "/api/v1/me", headers=a.headers, json={"email": "hacked@example.com"}
@@ -287,18 +288,18 @@ async def test_notification_preferences_keep_only_what_differs(
     a = await acting_user(guild_role=CommunityRole.member)
     prefs = "/api/v1/me/notification-preferences"
 
-    saved = await client.put(
+    saved = await client.patch(
         prefs,
         headers=a.headers,
         json={"quiet_hours": {"start": "22:00", "end": "07:00"}},
     )
     assert saved.json()["quiet_hours"] == {"start": "22:00", "end": "07:00"}
-    cleared = await client.put(
+    cleared = await client.patch(
         prefs, headers=a.headers, json={"clear_quiet_hours": True}
     )
     assert cleared.json()["quiet_hours"] is None
 
-    response = await client.put(
+    response = await client.patch(
         prefs,
         headers=a.headers,
         json={
@@ -309,7 +310,7 @@ async def test_notification_preferences_keep_only_what_differs(
     assert "in_app" not in response.json()["settings"].get("account", {})
 
     for enabled in (False, True):
-        response = await client.put(
+        response = await client.patch(
             prefs,
             headers=a.headers,
             json={
@@ -325,7 +326,7 @@ async def test_notification_preferences_keep_only_what_differs(
 
     await _queue_assignment_item(session, a.user, a.guild)
     for switched_off, still_queued in ((["email"], 1), (["email", "push"], 0)):
-        response = await client.put(
+        response = await client.patch(
             prefs,
             headers=a.headers,
             json={
@@ -340,7 +341,7 @@ async def test_notification_preferences_keep_only_what_differs(
         pending = await _pending_assignment_items(session, a.user, a.guild)
         assert pending == still_queued, switched_off
 
-    response = await client.put(
+    response = await client.patch(
         prefs,
         headers=a.headers,
         json={
@@ -359,7 +360,7 @@ async def test_notification_preferences_keep_only_what_differs(
         "off": ["news"],
     }
 
-    response = await client.put(
+    response = await client.patch(
         prefs,
         headers=a.headers,
         json={
@@ -380,7 +381,7 @@ async def test_notification_preferences_keep_only_what_differs(
     assert changes
     defaults = {row["category"]: row["defaults"] for row in registry}
 
-    response = await client.put(prefs, headers=a.headers, json={"channels": changes})
+    response = await client.patch(prefs, headers=a.headers, json={"channels": changes})
 
     assert response.status_code == 200
     settings = response.json()["settings"]
@@ -423,7 +424,7 @@ async def test_a_guild_finds_its_members_and_nobody_elses(client, acting_user):
     )
     search = caller.g("/users/search")
 
-    response = await client.get(caller.g("/users/"), headers=caller.headers)
+    response = await client.get(caller.g("/users"), headers=caller.headers)
     assert response.status_code == 200
     data = response.json()
     assert data["total_count"] == 3
@@ -443,7 +444,7 @@ async def test_a_guild_finds_its_members_and_nobody_elses(client, acting_user):
     pages = [
         (
             await client.get(
-                caller.g(f"/users/?page={page}&page_size=1"), headers=caller.headers
+                caller.g(f"/users?page={page}&page_size=1"), headers=caller.headers
             )
         ).json()
         for page in (1, 2, 3)
@@ -458,9 +459,7 @@ async def test_a_guild_finds_its_members_and_nobody_elses(client, acting_user):
         (True, True),
         (False, True),
     ]
-    searched = await client.get(
-        caller.g("/users/?search=jones"), headers=caller.headers
-    )
+    searched = await client.get(caller.g("/users?search=jones"), headers=caller.headers)
     assert [u["username"] for u in searched.json()["items"]] == ["bjones"]
 
     response = await client.get(
@@ -553,7 +552,7 @@ async def test_a_guild_finds_its_members_and_nobody_elses(client, acting_user):
         params={"initiative_id": caller.initiative.id},
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == "INITIATIVE_NOT_A_MEMBER"
+    assert refused.json()["code"] == "INITIATIVE_NOT_A_MEMBER"
 
 
 async def _dm_policy(session, policy: DmPolicy, *users) -> None:
@@ -651,7 +650,7 @@ async def test_changing_your_password_takes_a_proof_and_ends_other_sessions(
         "/api/v1/me", headers=a.headers, json={"password": "newpassword123"}
     )
     assert unproved.status_code == 403
-    assert unproved.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert unproved.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     ok = await client.patch(
         "/api/v1/me", json={"password": "brand-new-secret-123"}, headers=old
@@ -708,7 +707,7 @@ async def test_password_change_keeps_this_device_signed_in_or_changes_nothing(
         patched.setattr(session_service, "create_session", _store_down)
         failed = await client.patch("/api/v1/me", json={"password": "newpassword456"})
     assert failed.status_code == 503
-    assert failed.json()["detail"] == "SESSION_STORE_UNAVAILABLE"
+    assert failed.json()["code"] == "SESSION_STORE_UNAVAILABLE"
 
     # The revocations were staged alongside the replacement, so the account
     # still holds what it had. The session opened before the attempt is the
@@ -732,7 +731,7 @@ async def test_password_change_keeps_this_device_signed_in_or_changes_nothing(
         json={"password": "newpassword456", "locale": "fr"},
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"][0]["msg"].endswith("USER_PASSWORD_CHANGED_ALONE")
+    assert refused.json()["code"] == "USER_PASSWORD_CHANGED_ALONE"
     assert not refused.cookies.get("refresh_token")
 
     await prove()
@@ -797,7 +796,7 @@ async def test_deleting_your_own_account_takes_a_proof(client, session, acting_u
             json={"action": "soft_delete", "confirmation_text": "DELETE MY ACCOUNT"},
         )
         assert response.status_code == 403
-        assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
+        assert response.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     federated = await create_user(session, hashed_password=None)
     await create_federated_identity(session, federated, subject="oidc-subject-123")
@@ -995,7 +994,7 @@ async def test_a_profile_is_addressed_by_handle_and_carries_the_basics(
 
     hidden = await client.get(_profile_url(suspended), headers=caller.headers)
     assert hidden.status_code == 404
-    assert hidden.json()["detail"] == "USER_NOT_FOUND"
+    assert hidden.json()["code"] == "USER_NOT_FOUND"
 
     for username, discriminator, handle in (
         ("jordan", 1234, "jordan1234"),
@@ -1208,7 +1207,7 @@ async def test_you_wear_what_your_library_holds(client, session, acting_user):
             "/api/v1/me", headers=a.headers, json={"profile_decorations": worn}
         )
         assert response.status_code == 422, worn
-        assert response.json()["detail"] == "USER_DECORATION_NOT_OWNED"
+        assert response.json()["code"] == "USER_DECORATION_NOT_OWNED"
 
     session.add(
         UserDecoration(
@@ -1358,7 +1357,7 @@ async def test_the_shelf_is_the_marketplace_catalog(client, session, acting_user
             f"/api/v1/me/decoration-packs/{uid}", headers=a.headers
         )
         assert response.status_code == 404, uid
-        assert response.json()["detail"] == "USER_DECORATION_PACK_NOT_FOUND"
+        assert response.json()["code"] == "USER_DECORATION_PACK_NOT_FOUND"
 
 
 async def test_installing_a_pack_and_giving_it_back(client, session, acting_user):
@@ -1432,7 +1431,7 @@ async def test_installing_a_pack_and_giving_it_back(client, session, acting_user
         f"/api/v1/me/decoration-packs/{squatter.uid}", headers=a.headers
     )
     assert claimed.status_code == 409
-    assert claimed.json()["detail"] == "USER_DECORATION_ALREADY_GRANTED"
+    assert claimed.json()["code"] == "USER_DECORATION_ALREADY_GRANTED"
     # And the first pack's grant is untouched, still attributed to it.
     library = await client.get(decorations, headers=a.headers)
     owned = {item["id"]: item for item in library.json()["items"]}
@@ -1710,7 +1709,7 @@ async def test_billing_opens_to_its_capabilities_and_to_whom_billing_names(
 
     refused = await client.post(handoff, headers=member.headers)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "INSUFFICIENT_PRIVILEGES"
+    assert refused.json()["code"] == "INSUFFICIENT_PRIVILEGES"
     assert (await me(member))["opens_billing"] is False
 
     session.add(BillingAccess(user_id=member_id, opens_billing=True, billing_version=1))
@@ -1726,10 +1725,10 @@ async def test_billing_opens_to_its_capabilities_and_to_whom_billing_names(
     assert (await me(operator))["can_open_billing"] is False
     unsigned = await client.post(handoff, headers=operator.headers)
     assert unsigned.status_code == 503
-    assert unsigned.json()["detail"] == "BILLING_PORTAL_SIGNING_NOT_CONFIGURED"
+    assert unsigned.json()["code"] == "BILLING_PORTAL_SIGNING_NOT_CONFIGURED"
 
     monkeypatch.setattr(app_settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", signing)
     monkeypatch.setattr(app_settings, "BILLING_URL", None)
     no_portal = await client.post(handoff, headers=operator.headers)
     assert no_portal.status_code == 404
-    assert no_portal.json()["detail"] == "BILLING_PORTAL_NOT_CONFIGURED"
+    assert no_portal.json()["code"] == "BILLING_PORTAL_NOT_CONFIGURED"

@@ -44,6 +44,7 @@ from app.core.messages import CommonMessages
 from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import (
     guild_context,
@@ -301,7 +302,7 @@ async def readers(
     if guild_id is None:
         raise RuntimeError("people are named on content inside a community")
     stmt = select(MemberProfile.id).where(
-        MemberProfile.id.in_(ids),
+        ids_in(MemberProfile.id, ids),
         MemberProfile.id.in_(readers_of(governing, guild_id)),
     )
     async with roster_session(session) as reader:
@@ -316,7 +317,7 @@ async def members(session: AsyncSession, user_ids: Iterable[int]) -> set[int]:
     if not ids or guild_id is None:
         return set()
     stmt = guild_members(
-        select(MemberProfile.id).where(MemberProfile.id.in_(ids)),
+        select(MemberProfile.id).where(ids_in(MemberProfile.id, ids)),
         guild_id=guild_id,
         guests=True,
     )
@@ -527,7 +528,9 @@ async def sweep_collections(
             sa_update(MetadataValue)
             .where(
                 on,
-                tuple_(MetadataValue.entity_id, MetadataValue.value_user_id).in_(gone),
+                ids_in(
+                    tuple_(MetadataValue.entity_id, MetadataValue.value_user_id), gone
+                ),
             )
             .values(value_user_id=None)
         )
@@ -543,7 +546,7 @@ async def sweep(session: AsyncSession, governing: Governing) -> set[int]:
         return gone
     for ref in person_refs(governing.tool):
         table = getattr(ref.column, "class_", ref.column.table)
-        where = (ref.within(governing.resource_id), ref.column.in_(gone))
+        where = (ref.within(governing.resource_id), ids_in(ref.column, gone))
         await session.exec(
             sa_update(table).where(*where).values({ref.column.key: None})
             if ref.clears

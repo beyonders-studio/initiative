@@ -72,13 +72,15 @@ describe("TaskSubtasksHoverCard", () => {
   it("lists the subtasks on hover, and only then asks for them", async () => {
     const asked = vi.fn();
     server.use(
-      communityHttp.get("/relationships/", () => {
+      communityHttp.get("/relationships", () => {
         asked();
-        return HttpResponse.json([
-          row(1, "Find the hideout", "part_of", "inbound"),
-          row(2, "The whole campaign", "part_of", "outbound"),
-          row(3, "Get a map", "depends_on", "outbound"),
-        ]);
+        return HttpResponse.json({
+          items: [
+            row(1, "Find the hideout", "part_of", "inbound"),
+            row(2, "The whole campaign", "part_of", "outbound"),
+            row(3, "Get a map", "depends_on", "outbound"),
+          ],
+        });
       })
     );
     const user = userEvent.setup();

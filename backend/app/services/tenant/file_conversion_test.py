@@ -63,7 +63,7 @@ async def test_a_csv_becomes_a_spreadsheet_and_lets_its_upload_go(
         patched.setattr(file_conversion, "MAX_CONVERT_BYTES", 4)
         refused = await _convert(client, owner, uploaded["id"])
         assert refused.status_code == 413
-        assert refused.json()["detail"] == "FILE_TOO_LARGE_TO_CONVERT"
+        assert refused.json()["code"] == "FILE_TOO_LARGE_TO_CONVERT"
         kept = await client.get(
             owner.g(f"/files/{uploaded['id']}"), headers=owner.headers
         )
@@ -93,7 +93,7 @@ async def test_a_csv_becomes_a_spreadsheet_and_lets_its_upload_go(
     assert uploaded["converts_to"] is None
     refused = await _convert(client, owner, uploaded["id"])
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "FILE_NOT_CONVERTIBLE"
+    assert refused.json()["code"] == "FILE_NOT_CONVERTIBLE"
 
     broken = io.BytesIO()
     with zipfile.ZipFile(broken, "w") as package:
@@ -103,7 +103,7 @@ async def test_a_csv_becomes_a_spreadsheet_and_lets_its_upload_go(
     )
     refused = await _convert(client, owner, uploaded["id"])
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "FILE_INVALID_FILE"
+    assert refused.json()["code"] == "FILE_INVALID_FILE"
     kept = await client.get(owner.g(f"/files/{uploaded['id']}"), headers=owner.headers)
     assert kept.json()["file_type"] == "docx"
 
@@ -138,7 +138,10 @@ async def test_a_word_file_becomes_a_document_and_its_pictures_uploads(
     converted = await _convert(client, owner, uploaded["id"])
 
     assert converted.status_code == 200, converted.text
-    heading, shown = converted.json()["content"]["root"]["children"]
+    root = converted.json()["content"]["root"]
+    # python-docx starts a document on US Letter.
+    assert root["$"]["pgSz"] == {"w": 12_240, "h": 15_840}
+    heading, shown = root["children"]
     assert heading["tag"] == "h1"
     (image,) = shown["children"]
     await route_session_to_guild(session, owner.guild.id)

@@ -125,15 +125,15 @@ async def test_a_deleted_community_is_gone_for_its_admin_too(
     await create_guild_membership(session, user=await create_user(session), guild=guild)
     headers = get_auth_headers(admin)
 
-    listed = await client.get("/api/v1/communities/", headers=headers)
-    assert [g["id"] for g in listed.json()] == [guild.id]
+    listed = await client.get("/api/v1/communities", headers=headers)
+    assert [g["id"] for g in listed.json()["items"]] == [guild.id]
 
     await _delete_via_danger_zone(client, session, guild=guild, user=admin)
 
-    listed = await client.get("/api/v1/communities/", headers=headers)
-    assert listed.json() == []
+    listed = await client.get("/api/v1/communities", headers=headers)
+    assert listed.json()["items"] == []
     # And it is refused on the path, not merely hidden from the list.
-    refused = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
+    refused = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=headers)
     assert refused.status_code == 403
 
 
@@ -185,8 +185,8 @@ async def test_restore_brings_it_back_at_the_status_the_operator_names(
     assert response.json()["purge_at"] is None
 
     # And its admin has it back.
-    listed = await client.get("/api/v1/communities/", headers=get_auth_headers(admin))
-    assert [g["id"] for g in listed.json()] == [guild.id]
+    listed = await client.get("/api/v1/communities", headers=get_auth_headers(admin))
+    assert [g["id"] for g in listed.json()["items"]] == [guild.id]
 
 
 async def _billing_ref(guild_id: int) -> str | None:
@@ -332,7 +332,7 @@ async def test_restore_refuses_a_community_that_is_not_deleted(
         json={"status": "active"},
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildMessages.COMMUNITY_NOT_DELETED
+    assert response.json()["code"] == GuildMessages.COMMUNITY_NOT_DELETED
 
 
 async def test_restore_needs_a_capability(
@@ -376,7 +376,7 @@ async def test_restore_asks_for_a_seat_when_the_roster_holds_none(
         json={"status": "active"},
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_RESTORE_SEAT_REQUIRED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_RESTORE_SEAT_REQUIRED
 
     seated = await create_user(session)
     response = await client.post(
@@ -498,7 +498,7 @@ async def test_the_window_is_the_deployments_to_set(
     admin, guild = await _seated_guild(session)
     await _delete_via_danger_zone(client, session, guild=guild, user=admin)
 
-    response = await client.put(
+    response = await client.patch(
         "/api/v1/settings/community",
         headers=operator.headers,
         json={
@@ -540,7 +540,7 @@ async def test_a_deployment_can_keep_deleted_communities_forever(
     admin, guild = await _seated_guild(session)
     await _delete_via_danger_zone(client, session, guild=guild, user=admin)
 
-    response = await client.put(
+    response = await client.patch(
         "/api/v1/settings/community",
         headers=operator.headers,
         json={
@@ -575,7 +575,7 @@ async def test_omitting_the_window_leaves_it_alone(
     """``null`` is an answer here, so only sending the field counts as one."""
     operator = await acting_user("owner")
 
-    await client.put(
+    await client.patch(
         "/api/v1/settings/community",
         headers=operator.headers,
         json={
@@ -583,7 +583,7 @@ async def test_omitting_the_window_leaves_it_alone(
             "deleted_community_retention_days": 30,
         },
     )
-    response = await client.put(
+    response = await client.patch(
         "/api/v1/settings/community",
         headers=operator.headers,
         json={"community_directory_enabled": True},
@@ -806,7 +806,7 @@ async def test_a_deployment_can_leave_holds_in_place(
     guild_id = guild.id
     await _hold_since(session, guild_id, datetime.now(UTC))
 
-    response = await client.put(
+    response = await client.patch(
         "/api/v1/settings/community",
         headers=operator.headers,
         json={
@@ -930,7 +930,7 @@ async def test_the_hold_notice_names_the_day_it_is_deleted(
     await guilds_service.announce_on_hold(session, guild_id)
     assert sent == [held_at + timedelta(days=DEFAULT_HOLD_DELETION_DAYS)]
 
-    await client.put(
+    await client.patch(
         "/api/v1/settings/community",
         headers=operator.headers,
         json={

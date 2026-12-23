@@ -17,16 +17,14 @@ class RegistrySkippedListing(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The listing's target path, or the publisher's role name. Not for
-    #: showing: the operator is shown the display names below.
     name: str
-    #: A ``MarketplaceRegistryMessages`` code naming why.
+    """The listing's path, or the publisher's role name."""
     code: str
-    #: The listing's display name, when a listing was skipped and its name is
-    #: known.
+    """A message code saying why."""
     listing_name: str | None = None
-    #: The publisher's display name, when none of its listings could be read.
+    """The listing's display name, when a listing was skipped and its name is known."""
     publisher_name: str | None = None
+    """The publisher's display name, when none of its listings could be read."""
 
 
 class RegistryRefreshRead(SanitizedBaseModel):
@@ -34,12 +32,12 @@ class RegistryRefreshRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The version of the newest trusted root the repository verified under.
     root_version: int | None = None
+    """The version of the newest trusted root the repository verified under."""
     upserted: int = 0
     withdrawn: int = 0
-    #: True when the repository had not changed since the last clean refresh.
     unchanged: bool = False
+    """True when the repository had not changed since the last clean refresh."""
     skipped: list[RegistrySkippedListing] = []
 
 
@@ -48,27 +46,26 @@ class RegistryStatusRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The platform switch.
     enabled: bool = False
-    #: False when this build ships no trusted root, so there is nothing to
-    #: follow and nothing else here is filled in.
+    """Whether the server follows the registry."""
     configured: bool = False
-    #: True when ``MARKETPLACE_REGISTRY_ROOT`` replaces the shipped root.
+    """Whether this build has a registry to follow."""
     custom_root: bool = False
+    """Whether the server's own trusted root replaces the one shipped."""
     registry_url: str = ""
     root_version: int | None = None
-    #: When the verified metadata expires. Past it the listings from the
-    #: registry are stale until a refresh succeeds.
     expires_at: datetime | None = None
-    #: Whether the last attempt read the network or an uploaded bundle.
+    """When the verified metadata expires. Past it the listings from the registry are
+    stale until a refresh succeeds."""
     last_source: str | None = None
+    """Whether the last attempt read the network or an uploaded bundle."""
     last_attempt_at: datetime | None = None
     last_success_at: datetime | None = None
-    #: A ``MarketplaceRegistryMessages`` code, or null after a clean refresh.
     last_error: str | None = None
+    """A message code, or ``null`` after a refresh that worked."""
     listing_count: int = 0
-    #: What the last refresh or bundle skipped, and why.
     skipped: list[RegistrySkippedListing] = []
+    """What the last refresh or bundle skipped, and why."""
 
 
 class RegistrySettings(SanitizedBaseModel):

@@ -31,12 +31,12 @@ async def test_admins_set_the_brand_and_every_member_reads_it(
         "fonts": {"body": {"name": "Georgia"}},
     }
 
-    refused = await client.put(a.g("/brand/"), headers=member.headers, json=brand)
+    refused = await client.put(a.g("/brand"), headers=member.headers, json=brand)
     assert refused.status_code == 403
-    saved = await client.put(a.g("/brand/"), headers=a.headers, json=brand)
+    saved = await client.put(a.g("/brand"), headers=a.headers, json=brand)
     assert saved.status_code == 200, saved.text
 
-    read = (await client.get(a.g("/brand/"), headers=member.headers)).json()
+    read = (await client.get(a.g("/brand"), headers=member.headers)).json()
     # A role it has not set is its default.
     assert list(read["colors"].items()) == [
         ("primary", "#1f6f43"),
@@ -54,7 +54,7 @@ async def test_admins_set_the_brand_and_every_member_reads_it(
     )
     bad = {"colors": {"primary": "green"}}
     assert (
-        await client.put(a.g("/brand/"), headers=a.headers, json=bad)
+        await client.put(a.g("/brand"), headers=a.headers, json=bad)
     ).status_code == 422
 
 
@@ -73,7 +73,7 @@ async def test_an_uploaded_font_is_the_communitys_until_it_is_replaced(
 
     # A rename keeps the file; naming one the role does not have is refused.
     renamed = {"fonts": {"heading": {"name": "Acme", "url": font["url"]}}}
-    assert (await client.put(a.g("/brand/"), headers=a.headers, json=renamed)).json()[
+    assert (await client.put(a.g("/brand"), headers=a.headers, json=renamed)).json()[
         "fonts"
     ]["heading"] == {"name": "Acme", "url": font["url"]}
     # An export draws it by that name, from its stored file.
@@ -82,8 +82,8 @@ async def test_an_uploaded_font_is_the_communitys_until_it_is_replaced(
         {"name": "Acme", "key": font["url"].rsplit("/", 1)[1]}
     ]
     moved = {"fonts": {"body": {"name": "Acme", "url": font["url"]}}}
-    assert (await client.put(a.g("/brand/"), headers=a.headers, json=moved)).json()[
-        "detail"
+    assert (await client.put(a.g("/brand"), headers=a.headers, json=moved)).json()[
+        "code"
     ] == "BRAND_FONT_INVALID"
 
     second = (await _upload(client, a, "heading", TTF, "Acme Two")).json()
@@ -97,10 +97,10 @@ async def test_a_brand_font_is_a_font_file_of_at_most_two_megabytes(
     a = await acting_user(guild_role=CommunityRole.admin)
 
     not_a_font = await _upload(client, a, "body", b"\x89PNG\r\n\x1a\n" + bytes(60), "x")
-    assert not_a_font.json()["detail"] == "BRAND_FONT_INVALID"
+    assert not_a_font.json()["code"] == "BRAND_FONT_INVALID"
     too_large = await _upload(client, a, "body", TTF + bytes(2 * 1024 * 1024), "x")
     assert too_large.status_code == 413
-    assert too_large.json()["detail"] == "BRAND_FONT_TOO_LARGE"
+    assert too_large.json()["code"] == "BRAND_FONT_TOO_LARGE"
 
 
 async def test_without_branding_a_brand_can_only_be_taken_back_to_its_defaults(
@@ -109,15 +109,15 @@ async def test_without_branding_a_brand_can_only_be_taken_back_to_its_defaults(
     a = await acting_user(guild_role=CommunityRole.admin)
     brand = {"colors": {"primary": "#1f6f43", "secondary": "#111111"}}
     assert (
-        await client.put(a.g("/brand/"), headers=a.headers, json=brand)
+        await client.put(a.g("/brand"), headers=a.headers, json=brand)
     ).status_code == 200
     await guild_administration(session, a.guild, branding_enabled=False)
 
     added = {"colors": {**brand["colors"], "accent": "#c8a24a"}}
-    refused = await client.put(a.g("/brand/"), headers=a.headers, json=added)
-    assert refused.json()["detail"] == "BRANDING_NOT_ENTITLED"
+    refused = await client.put(a.g("/brand"), headers=a.headers, json=added)
+    assert refused.json()["code"] == "BRANDING_NOT_ENTITLED"
     assert (await _upload(client, a, "heading", TTF, "Acme")).status_code == 403
     # Taking a color away puts its default back.
     removed = {"colors": {"primary": "#1f6f43"}}
-    kept = await client.put(a.g("/brand/"), headers=a.headers, json=removed)
+    kept = await client.put(a.g("/brand"), headers=a.headers, json=removed)
     assert kept.json()["colors"]["secondary"] == "#64748b"

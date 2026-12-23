@@ -29,9 +29,14 @@ class TaskTypeStartingValues(SanitizedBaseModel):
     checklist: list[_ChecklistLine] = Field(
         default_factory=list, max_length=MAX_STARTING_CHECKLIST
     )
+    """Its checklist."""
     priority: TaskPriority | None = None
+    """Its priority."""
     recurrence: TaskRule | None = None
+    """How it repeats."""
     recurrence_strategy: RecurrenceStrategy | None = None
+    """Whether the next one is counted from the due date (``fixed``) or from when this
+    one was finished (``rolling``)."""
 
     def is_empty(self) -> bool:
         return not (
@@ -52,10 +57,14 @@ class TaskTypeRead(SanitizedBaseModel):
     name: str
     position: int
     is_default: bool
+    """Whether new tasks are of it."""
     color: str
     icon: str
+    """Its icon's name."""
     layout_preset: str
+    """The layout its tasks' page starts with."""
     starting_values: TaskTypeStartingValues | None = None
+    """What a new task of it starts with."""
 
 
 class TaskTypeCreated(TaskTypeRead):
@@ -71,12 +80,12 @@ class TaskTypeCreate(SanitizedBaseModel):
     is_default: bool = False
     color: RequiredColorStr | None = Field(default=None, min_length=3, max_length=9)
     icon: str | None = Field(default=None, min_length=1, max_length=64)
-    #: Another of the project's types to start from: its shape, colour and icon
-    #: unless given, and its page as it is laid out.
     start_from_type_id: int | None = Field(default=None, gt=0)
-    #: One of the gallery's types to start from: its shape, colour and icon
-    #: unless given, its starting values, and its fields.
+    """Another of the project's types to start from: its shape, colour and icon unless
+    given, and its page as it is laid out."""
     gallery_key: str | None = Field(default=None, pattern=_GALLERY_PATTERN)
+    """One of the gallery's types to start from: its shape, colour and icon unless
+    given, its starting values, and its fields."""
     layout_preset: str | None = Field(default=None, pattern=_SHAPE_PATTERN)
     starting_values: TaskTypeStartingValues | None = None
 
@@ -94,14 +103,14 @@ class TaskTypeUpdate(SanitizedBaseModel):
     color: RequiredColorStr | None = Field(default=None, min_length=3, max_length=9)
     icon: str | None = Field(default=None, min_length=1, max_length=64)
     layout_preset: str | None = Field(default=None, pattern=_SHAPE_PATTERN)
-    #: Null clears them.
     starting_values: TaskTypeStartingValues | None = None
+    """Null clears them."""
 
 
 class TaskTypeDeleteRequest(SanitizedBaseModel):
-    #: Where its tasks go; the project's default (or, deleting the default, the
-    #: first other type) when not given.
     fallback_type_id: int | None = None
+    """Where its tasks go. Omitted, to the project's default type, or when that is the
+    one deleted, to the first other."""
 
 
 class TaskTypeReorderItem(SanitizedBaseModel):
@@ -118,29 +127,38 @@ class TaskTypeCopyRequest(SanitizedBaseModel):
     starting values. One whose name the project already has is left out."""
 
     source_project_id: int = Field(gt=0)
-    #: Which of its types, in its order; every one when absent.
     type_ids: list[int] | None = Field(default=None, max_length=50)
+    """Which of its types, in its order; every one when absent."""
 
 
 class TaskTypeGalleryField(SanitizedBaseModel):
     name: str
     type: str
+    """What it holds."""
 
 
 class TaskTypeGalleryEntry(SanitizedBaseModel):
     """One ready-made type, in the reader's language."""
 
     key: str
+    """What making a type from it takes."""
     name: str
     hint: str
+    """What it is for."""
     icon: str
+    """Its icon's name."""
     color: str
     layout_preset: str
+    """The layout its tasks' page starts with."""
     fields: list[TaskTypeGalleryField]
+    """The properties it brings."""
     starting_values: TaskTypeStartingValues | None = None
+    """What a new task of it starts with."""
 
 
 class TaskTypeGalleryGroup(SanitizedBaseModel):
     key: str
+    """Names the group."""
     name: str
     entries: list[TaskTypeGalleryEntry]
+    """The types in it."""

@@ -19,6 +19,7 @@ from sqlmodel import col, select
 
 from app.api.deps import GuildContext, require_surface
 from app.db import session as db_session
+from app.db.query import ids_in
 from app.models.platform.guild import AdminSurface
 from app.models.platform.marketplace import MarketplaceListing
 from app.schemas.base import DecimalNumber, SanitizedBaseModel
@@ -48,12 +49,14 @@ class CommunityCreditsRead(SanitizedBaseModel):
     spenders: list[CreditSpenderRead]
 
 
-@router.get("/", response_model=CommunityCreditsRead)
+@router.get("", response_model=CommunityCreditsRead)
 async def read_credits(
     guild_context: Annotated[
         GuildContext, Depends(require_surface(AdminSurface.usage, settings=True))
     ],
 ) -> CommunityCreditsRead:
+    """The community's credits: its allowance, what has been used and by what,
+    and what is left."""
     pool = await credits_service.read_pool(guild_context.guild_id)
     names: dict[str, str] = {}
     if listed := [s for s in pool.spent if s != credits_service.PLATFORM_SPENDER]:
@@ -62,7 +65,7 @@ async def read_credits(
                 (
                     await session.exec(
                         select(MarketplaceListing.uid, MarketplaceListing.name).where(
-                            col(MarketplaceListing.uid).in_(listed)
+                            ids_in(col(MarketplaceListing.uid), listed)
                         )
                     )
                 ).all()

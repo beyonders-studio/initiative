@@ -27,7 +27,8 @@ A rough rhythm that works for most people:
 
 One row per task, with columns for its status, priority, dates, assignees and whatever else the project's [layout](layouts.md) adds.
 
-![A project's tasks as a table, with subtasks indented under their parent](../../images/releases/subtasks-table.webp)
+![A project's tasks as a table, with subtasks indented under their parent](../../images/releases/subtasks-table.webp#only-light)
+![A project's tasks as a table, with subtasks indented under their parent](../../images/releases/subtasks-table.dark.webp#only-dark)
 
 - **Sort** by selecting a column heading. Hold ++shift++ and select another to sort by both. **Reset Sorting** puts the project's own order back.
 - **Search titles** with the **Filter tasks...** box.
@@ -48,9 +49,12 @@ Cards in columns, one column per status. Drag a card to another column as the wo
 
 A column with a limit shows its open tasks against it in its header ("4 / 5"). Once it's full, nobody can add a task to it or move one in until one leaves, and what's already there stays. Limits are set in the [layout editor](layouts.md#cap-a-board-column).
 
+A card marked **From** and a project's name is [another project's task](projects-and-tasks.md#show-a-task-in-more-than-one-project) that is part of this one. Dragging it changes its status in its own project.
+
 What a card shows is up to the project's [layout](layouts.md). Take off what this project doesn't use and the cards get shorter and quicker to read.
 
-![A board grouped by Parent task, with each parent and its subtasks in a band across the columns](../../images/releases/subtasks-board.webp)
+![A board grouped by Parent task, with each parent and its subtasks in a band across the columns](../../images/releases/subtasks-board.webp#only-light)
+![A board grouped by Parent task, with each parent and its subtasks in a band across the columns](../../images/releases/subtasks-board.dark.webp#only-dark)
 
 ## Gantt
 
@@ -58,12 +62,13 @@ Each task is a bar from its start date to its due date, on a timeline you scroll
 
 It's the view for seeing what has to finish before what, and for noticing the Thursday onto which you have cheerfully scheduled six deadlines.
 
-![A project's tasks on the Gantt, with arrows from each task to the ones waiting on it](../../images/releases/gantt.webp)
+![A project's tasks on the Gantt, with arrows from each task to the ones waiting on it](../../images/releases/gantt.webp#only-light)
+![A project's tasks on the Gantt, with arrows from each task to the ones waiting on it](../../images/releases/gantt.dark.webp#only-dark)
 
 ### Move tasks on the Gantt
 
 - **Drag a bar** to move the task, or drag one end to change just that date.
-- Move a task later and Initiative offers to move the tasks waiting on it by the same number of days: **Move as well** or **Just this one**. That way a late delivery doesn't leave six tasks starting before it arrives.
+- Move a task later, or just its start or its end, and Initiative offers to move the tasks waiting on that by the same number of days: **Move as well** or **Just this one**. That way a late delivery doesn't leave six tasks starting before it arrives.
 - **Drag across an empty row** to give an undated task its dates.
 - **Use the keyboard** instead: up and down move between tasks, right and left open and fold a task's parts, and ++enter++ opens one. ++alt++ with left or right moves a task a day, and adding ++shift++ moves only its due date.
 
@@ -71,8 +76,8 @@ You need edit access to the project to move anything.
 
 ### Link tasks on the Gantt
 
-- **Arrows** run from a task to the ones [blocked by](projects-and-tasks.md#say-what-a-task-is-waiting-on) it. An arrow turns red when a task starts before the thing it's waiting on is done, which is your cue to have a word with somebody. Select an arrow to remove that link.
-- **Drag from the dot** at the end of a bar onto another task's row, then choose **Blocked by it** or **Part of it**.
+- **Arrows** run from a task to the ones [waiting on](projects-and-tasks.md#say-what-a-task-is-waiting-on) it, between the two ends the link is about. An arrow turns red when the dates break it, such as a task starting before the one it waits on is done, which is your cue to have a word with somebody. Select an arrow to change that link or remove it.
+- **Drag from a dot** onto another task's row to link the two. The dot at the end of a bar is for waiting until that task finishes, and the one at its start for waiting until it starts. Then choose what waits: **Starts after it finishes**, **Finishes after it finishes** or **Part of it**.
 - A task's **parts** (the tasks that are part of it) sit under it and fold away with it. The thin line over its row shows how far they stretch.
 - **Critical path** fades everything but the chain of tasks that decides when the work finishes. Shorten that chain and the project ends sooner. Shorten anything else and it doesn't.
 - Tasks in **other projects** that yours are linked to sit in a band at the bottom, **Linked from other projects**. You can open them from here but not move them.
@@ -130,6 +135,9 @@ You need edit access to the project, and it happens in the table.
     - **Delete** sends them to the trash, after asking.
     - **Export Selected** downloads just these.
 5. Select **Exit Selection** when you're finished.
+
+![A project's table with two tasks ticked, and the bar above it offering Export Selected, Edit Tags, Edit, Archive and Delete](../images/projects/select-tasks.webp#only-light)
+![A project's table with two tasks ticked, and the bar above it offering Export Selected, Edit Tags, Edit, Archive and Delete](../images/projects/select-tasks.dark.webp#only-dark)
 
 ## Export the task list
 

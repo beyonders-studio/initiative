@@ -7,10 +7,9 @@ reader is handed ``WEBHOOK_SUBSCRIPTION_NOT_FOUND`` instead of a sentence. That
 is invisible until somebody hits the path, which is why it is asserted here
 rather than noticed in review.
 
-The **machine surfaces** below are deliberately out of scope: service-to-service
-channels — billing, an installed plug-in's
-installation calls — where no person is on the other end and the code IS the
-answer. The ``KindMessages`` refusals are worded once with the kind's name
+The **machine surfaces** below are deliberately out of scope: billing, where no
+person is on the other end and the code IS the answer. A plug-in's author reads
+the English wording as the refusal's ``detail`` (``app.core.errors``). The ``KindMessages`` refusals are worded once with the kind's name
 filled in, so what a locale owes for a new tool or kind is its name, under
 ``kinds`` in the shared ``common`` namespace.
 """
@@ -31,12 +30,9 @@ LOCALES = ("de", "en", "es", "fr")
 
 #: Message classes belonging to service-to-service surfaces. Their routes are
 #: not in the OpenAPI schema and resolve no user, so their codes are read by a
-#: program and never rendered.
+#: program and no ``detail`` goes with them.
 MACHINE_SURFACES = frozenset(
     {
-        "PluginChannelMessages",
-        "PluginDataMessages",
-        "PluginServiceMessages",
         "BillingMessages",
     }
 )

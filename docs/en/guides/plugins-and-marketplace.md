@@ -4,7 +4,7 @@ icon: lucide/store
 
 # Plug-ins & the marketplace
 
-Whatever your group needs, some other group has needed exactly the same thing, built it, got tired of rebuilding it every spring, and shared it. The **marketplace** is where those live: ready-made dashboards, projects, calendars and plug-ins you add in a couple of clicks, without anybody writing code.
+The **marketplace** has ready-made dashboards, projects, calendars and plug-ins you add in a couple of clicks, without anybody writing code. Whatever your group needs, some other group has needed exactly the same thing, built it, got tired of rebuilding it every spring, and shared it.
 
 Plug-ins are how Initiative grows. A tool that only some groups need comes as a plug-in, so each community has the tools it picked and none it would spend years scrolling past. [Counters](counters.md) is one: free, made by Initiative, and added from the marketplace by the groups that count things. What a plug-in can do widens with every release, so if you can picture one your group would use, [tell the team](help-and-feedback.md#send-feedback-to-the-team-that-makes-initiative).
 

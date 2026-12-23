@@ -45,6 +45,7 @@ from sqlmodel import update as sa_update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.models.tenant.post import Post
 from app.models.tenant.post_poll import (
     PostPoll,
@@ -92,7 +93,7 @@ async def annotate_poll_state(
         await session.exec(
             select(
                 PostPollVote.poll_id, PostPollVote.option_id, PostPollVote.user_id
-            ).where(PostPollVote.poll_id.in_(tuple(polls)))
+            ).where(ids_in(PostPollVote.poll_id, polls))
         )
     ).all()
 
@@ -175,7 +176,7 @@ async def open_lapsed_polls(
     if post_ids:
         await session.exec(
             sa_update(PostPoll)
-            .where(PostPoll.post_id.in_(post_ids), PostPoll.closes_at <= now)
+            .where(ids_in(PostPoll.post_id, post_ids), PostPoll.closes_at <= now)
             .values(closes_at=None)
         )
 

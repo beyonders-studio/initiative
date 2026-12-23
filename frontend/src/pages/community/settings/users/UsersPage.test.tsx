@@ -420,8 +420,10 @@ describe("UsersPage custom roles", () => {
     const member = state.members[0];
     const assigned: { userId: string; body: unknown }[] = [];
     server.use(
-      communityHttp.get("/custom-roles/", () =>
-        HttpResponse.json([{ id: 3, name: "Greeter", base_rung: "member", surfaces: ["invites"] }])
+      communityHttp.get("/custom-roles", () =>
+        HttpResponse.json({
+          items: [{ id: 3, name: "Greeter", base_rung: "member", surfaces: ["invites"] }],
+        })
       ),
       communityHttp.put("/custom-roles/holders/:userId", async ({ request, params }) => {
         assigned.push({ userId: String(params.userId), body: await request.json() });

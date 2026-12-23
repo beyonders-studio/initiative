@@ -154,7 +154,7 @@ async def test_an_inactive_account_keeps_its_role_and_an_anonymized_one_awaits_a
         )
 
         assert response.status_code == 400, (how, start_role)
-        assert response.json()["detail"] == "OPERATOR_CANNOT_CHANGE_ROLE_INACTIVE"
+        assert response.json()["code"] == "OPERATOR_CANNOT_CHANGE_ROLE_INACTIVE"
         refreshed = (await session.exec(select(User).where(User.id == target.id))).one()
         assert refreshed.role == start_role, (how, start_role)
 
@@ -173,7 +173,7 @@ async def test_an_inactive_account_keeps_its_role_and_an_anonymized_one_awaits_a
         )
         assert response.status_code == expected, action
         if expected == 400:
-            assert response.json()["detail"] == "OPERATOR_ALREADY_ANONYMIZED"
+            assert response.json()["code"] == "OPERATOR_ALREADY_ANONYMIZED"
 
 
 async def test_changes_to_an_active_account_complete_and_answer_it_masked(
@@ -232,4 +232,4 @@ async def test_platform_roster_is_paged_searched_and_sorted(
 
     assert set(await ids(search="vexquorra")) == {first.id, second.id}
     assert await ids(search="vexquorra#0042") == [first.id]
-    assert (await ids(sort_by="status", sort_dir="desc"))[0] == second.id
+    assert (await ids(sort="-status"))[0] == second.id

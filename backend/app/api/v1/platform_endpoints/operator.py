@@ -2,7 +2,7 @@ import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import case, func
@@ -34,7 +34,13 @@ from app.core.messages import (
     UserMessages,
 )
 from app.core.user_display import handle_of
-from app.db.query import build_paginated_response, paginated_query
+from app.db.query import (
+    build_paginated_response,
+    ids_in,
+    paginated_query,
+    parse_sort,
+    sort_clauses,
+)
 from app.models.platform.user import User, UserStatus
 from app.models.platform.user_email import UserEmail
 from app.models.platform.user_token import UserToken, UserTokenPurpose
@@ -55,6 +61,7 @@ from app.schemas.platform.user import (
     OperatorUserRead,
     UserAction,
 )
+from app.schemas.query import SORT_FORM, ItemList
 from app.services import audit as audit_service
 from app.services import email as email_service
 from app.services import notifications as notifications_service
@@ -295,7 +302,7 @@ async def _rows(users: list[User], actor: User) -> list[OperatorUserRead]:
             (
                 await system.exec(
                     select(GuildMembership.user_id)
-                    .where(GuildMembership.user_id.in_(ids))
+                    .where(ids_in(GuildMembership.user_id, ids))
                     .where(GuildMembership.display_name.is_not(None))
                     .distinct()
                 )
@@ -349,8 +356,13 @@ async def list_all_users(
             "pins one account."
         ),
     ),
-    sort_by: Literal["id", "username", "status"] | None = None,
-    sort_dir: Literal["asc", "desc"] = "asc",
+    sort: str | None = Query(
+        default=None,
+        description=(
+            "What to order by: id, username or status. Omit for the nearest match "
+            f"first while searching, and the oldest account otherwise. {SORT_FORM}"
+        ),
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> OperatorUserListResponse:
@@ -358,11 +370,8 @@ async def list_all_users(
 
     Platform-scoped: runs on the role-scoped session (``platform_<tier>``), so the
     cross-user read is authorized by RLS (``users_platform_read``, support+) rather
-    than the system engine. Initiative roles are guild-scoped and
+    than the system engine. Initiative roles are community-scoped and
     deliberately NOT loaded here — a platform user view exposes platform data only.
-
-    Ordered by ``sort_by`` when given; otherwise nearest match first while
-    searching, and oldest account first while not.
     """
     base = select(User)
     closest = None
@@ -372,19 +381,13 @@ async def list_all_users(
         )
         base = base.where(matches)
 
-    if sort_by is not None:
-        order = _USER_SORT_FIELDS[sort_by]
-        data_stmt = base.order_by(
-            order.desc() if sort_dir == "desc" else order.asc(), User.id.asc()
-        )
-    elif closest is not None:
-        data_stmt = base.order_by(closest.desc(), User.id.asc())
-    else:
-        data_stmt = base.order_by(User.id.asc())
+    order = sort_clauses(parse_sort(sort, _USER_SORT_FIELDS), _USER_SORT_FIELDS)
+    if not order and closest is not None:
+        order = [closest.desc()]
 
     users, total_count, actual_page = await paginated_query(
         session,
-        data_stmt,
+        base.order_by(*order, User.id.asc()),
         select(func.count()).select_from(base.subquery()),
         page=page,
         page_size=page_size,
@@ -427,7 +430,7 @@ async def export_platform_users_csv(
     Support and above (``users.read``)."""
     stmt = select(User).order_by(User.created_at.asc())
     if user_id:
-        stmt = stmt.where(User.id.in_(user_id))
+        stmt = stmt.where(ids_in(User.id, user_id))
     result = await session.exec(stmt)
     users = list(result.all())
 
@@ -622,26 +625,28 @@ async def clear_profile_field(
     return await _row(user, current_user)
 
 
-@router.get("/users/{user_id}/cases", response_model=list[OperatorAccountCaseRead])
+@router.get("/users/{user_id}/cases", response_model=ItemList[OperatorAccountCaseRead])
 async def list_account_cases(
     user_id: int,
     _current_user: UsersReadDep,
-) -> list[OperatorAccountCaseRead]:
+) -> ItemList[OperatorAccountCaseRead]:
     """The open operations cases an account filed or is the subject of
     (``users.read``): where each lives, to open it, and nothing it says."""
     from app.services.platform import intake as intake_service
 
-    return [
-        OperatorAccountCaseRead(
-            task_id=case.task_id,
-            stream=case.stream,
-            community_id=case.guild_id,
-            initiative_id=case.initiative_id,
-            project_id=case.project_id,
-            filed=case.filed,
-        )
-        for case in await intake_service.open_cases_for(user_id)
-    ]
+    return ItemList(
+        items=[
+            OperatorAccountCaseRead(
+                task_id=case.task_id,
+                stream=case.stream,
+                community_id=case.guild_id,
+                initiative_id=case.initiative_id,
+                project_id=case.project_id,
+                filed=case.filed,
+            )
+            for case in await intake_service.open_cases_for(user_id)
+        ]
+    )
 
 
 @router.post("/users/{user_id}/reset-password", response_model=VerificationSendResponse)
@@ -858,8 +863,8 @@ async def remove_user_avatar(
 
     People occasionally upload images that breach the terms of use, so removal
     cannot wait for the uploader to do it. Gated on ``content.moderate``, which
-    is a platform capability — a guild admin is a tenancy role and has no part
-    in this, so a guild's administrator cannot reach a member's profile image.
+    is a platform capability — a community admin is a tenancy role and has no part
+    in this, so a community's administrator cannot reach a member's profile image.
 
     Removal only. There is deliberately no path by which one account sets
     another account's picture.
@@ -912,7 +917,7 @@ async def set_user_username(
     People occasionally pick a handle that breaches the terms of use, and it is
     the one part of an account everyone else sees, so changing it cannot wait
     for its owner. Gated on ``content.moderate`` — a platform capability, like
-    the picture takedown beside it; a guild's administrator has no part in this.
+    the picture takedown beside it; a community's administrator has no part in this.
 
     The name part is validated exactly as registration validates it. The number
     is not the moderator's to choose either: the existing one is kept, and a
@@ -958,12 +963,12 @@ async def set_user_suspension(
 
     Suspension takes nothing away: memberships, grants, assignments and
     everything the account authored stay exactly where they are, so lifting it
-    restores the account whole. What it does is close every guild — the holder
+    restores the account whole. What it does is close every community — the holder
     still signs in and reaches their own account, which is how they can be told
     why.
 
     Gated on ``content.moderate`` (moderator and above). No PAM grant is involved:
-    this is a platform action about an account, not access to a guild's
+    this is a platform action about an account, not access to a community's
     content.
     """
     if user_id == current_user.id:
@@ -1263,7 +1268,7 @@ async def check_user_deletion_eligibility(
     Returns the blockers ``delete_user`` refuses on: being the last platform
     owner, and the communities the user holds the only superadmin seat of.
     Owning content does not stop a deletion, because ownership is released on
-    the way out and the content is left unowned for a guild admin to claim.
+    the way out and the content is left unowned for a community admin to claim.
     """
     if user_id == current_user.id:
         raise HTTPException(

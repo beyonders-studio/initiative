@@ -92,6 +92,9 @@ You're a member straight away, with no approval to wait for, and the app takes y
 
 Some cards say **Ask to join** instead: that community's admins approve each new member. Select it, write a note saying who you are and why you'd like to join, then select **Send request**. The note is often all the admins have to go on. The card says **Requested** until they answer, and you get a notification when they do. Changed your mind? Select **Withdraw**.
 
+![The Ask to join dialog, with a note to the community's admins](../../images/releases/ask-to-join-note.webp#only-light)
+![The Ask to join dialog, with a note to the community's admins](../../images/releases/ask-to-join-note.dark.webp#only-dark)
+
 Search covers names and places, so "Seattle" finds communities in Seattle, and typing a country's name finds everything in that country, in whatever language you type it. What you searched and which category you picked are part of the page's address, so a filtered directory is a link you can send somebody.
 
 !!! info "Why it asks your age"

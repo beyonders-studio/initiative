@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { buildCalendarEvent } from "@/__tests__/factories";
+import { buildCalendarEventSummary } from "@/__tests__/factories";
 
 import {
   buildEventCalendarEntry,
@@ -13,12 +13,9 @@ import {
 } from "./eventCalendarEntry";
 
 /** The entry's meta for an event as the calendar lists it. */
-const metaOf = (overrides: Parameters<typeof buildCalendarEvent>[0]) =>
-  buildEventCalendarEntry(
-    { ...buildCalendarEvent(overrides), attendee_previews: [] },
-    undefined,
-    false
-  ).meta as EventEntryMeta;
+const metaOf = (overrides: Parameters<typeof buildCalendarEventSummary>[0]) =>
+  buildEventCalendarEntry(buildCalendarEventSummary(overrides), undefined, false)
+    .meta as EventEntryMeta;
 
 describe("an event's calendar entry", () => {
   it("names the date of a repeating event, so a drag asks which dates it moves", () => {

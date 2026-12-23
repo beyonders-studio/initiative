@@ -1,4 +1,4 @@
-import { ListExtension, ListItemNode } from "@lexical/list";
+import { $isListItemNode, ListExtension, ListItemNode } from "@lexical/list";
 import { HeadingNode, QuoteNode, RichTextExtension } from "@lexical/rich-text";
 import { $isTableSelection } from "@lexical/table";
 import { $findMatchingParent, mergeRegister } from "@lexical/utils";
@@ -30,14 +30,17 @@ import { TEXT_BLOCKS } from "@/ui/editor/nodes/text-blocks";
 
 /**
  * A paragraph's spacing, as Word and Google Docs keep it: its line spacing, a
- * multiple of a single line, and the space before and after it, in the
- * editor's pixels, as its font sizes are. A paragraph that sets none of them
- * keeps the look of its text style.
+ * multiple of a single line, and the space before and after it and its
+ * indents from each margin, in the editor's pixels, as its font sizes are. A
+ * paragraph that sets none of them keeps the look of its text style. Its left
+ * indent is on top of the steps Lexical indents it by.
  */
 export interface Spacing {
   lineSpacing?: number;
   spaceBefore?: number;
   spaceAfter?: number;
+  indentLeft?: number;
+  indentRight?: number;
 }
 
 type SpacingKey = keyof Spacing;
@@ -51,7 +54,29 @@ export const SPACING_LIMITS: Record<SpacingKey, readonly [number, number]> = {
   lineSpacing: [0.5, 5],
   spaceBefore: [0, 400],
   spaceAfter: [0, 400],
+  indentLeft: [0, 1000],
+  indentRight: [0, 1000],
 };
+
+/** How far one of Lexical's steps indents a block: the theme's
+ *  `--lexical-indent-base-value`. */
+const INDENT_STEP = 40;
+
+/** How far in from the left margin a block starts, in the editor's pixels. */
+export const $leftIndent = (block: ElementNode): number =>
+  block.getIndent() * INDENT_STEP + ($getSpacing(block).indentLeft ?? 0);
+
+/** Start a block this far in from the left margin, or the right. A list
+ *  item's steps are the list's it is in, so its indent is on top of them. */
+export function $setIndent(block: ElementNode, side: "left" | "right", px: number): void {
+  if (side === "right") {
+    $setSpacing(block, { indentRight: px || undefined });
+    return;
+  }
+  const steps = $isListItemNode(block) ? block.getIndent() * INDENT_STEP : 0;
+  if (!steps && block.getIndent()) block.setIndent(0);
+  $setSpacing(block, { indentLeft: Math.max(0, px - steps) || undefined });
+}
 
 const allowed = (key: SpacingKey, value: unknown): value is number => {
   const [low, high] = SPACING_LIMITS[key];
@@ -144,6 +169,13 @@ function draw(dom: HTMLElement, spacing: Spacing) {
     css["margin-bottom"] = "0";
     css["padding-bottom"] = `${spacing.spaceAfter}px`;
   }
+  // A list item's own margin is where its marker goes, and moves with it.
+  const margin = (side: "Left" | "Right") =>
+    dom.tagName === "LI" ? parseFloat(getComputedStyle(dom)[`margin${side}`]) || 0 : 0;
+  if (spacing.indentLeft !== undefined)
+    css["margin-left"] = `${margin("Left") + spacing.indentLeft}px`;
+  if (spacing.indentRight !== undefined)
+    css["margin-right"] = `${margin("Right") + spacing.indentRight}px`;
   for (const [property, value] of Object.entries(css)) dom.style.setProperty(property, value);
   // A taller line sets its words lower in it, by half what it grew.
   const lineAfter = boxed ? parseFloat(getComputedStyle(dom).lineHeight) : 0;
@@ -159,7 +191,7 @@ function draw(dom: HTMLElement, spacing: Spacing) {
 
 /** Word and Docs keep a paragraph's space in points: the editor's 16px text
  *  is their 11pt, as the Word export writes it. */
-const PT_PER_PX = 11 / 16;
+export const PT_PER_PX = 11 / 16;
 
 /** A CSS length in the editor's pixels; Word writes a zero as `0in`. */
 function cssPx(value: string): number | undefined {
@@ -181,11 +213,14 @@ function lineMultiple(value: string): number | undefined {
 
 /** The spacing a pasted block's own style sets, each kept only where a
  *  paragraph may hold it. */
-function spacingFromCss(style: CSSStyleDeclaration): Spacing {
+function spacingFromCss(style: CSSStyleDeclaration, tag: string): Spacing {
   const read: Record<SpacingKey, number | undefined> = {
     lineSpacing: lineMultiple(style.lineHeight.trim()),
     spaceBefore: cssPx(style.marginTop.trim()),
     spaceAfter: cssPx(style.marginBottom.trim()),
+    // Word and Docs both set a list item's markers out with its margin.
+    indentLeft: tag === "li" ? undefined : cssPx(style.marginLeft.trim()) || undefined,
+    indentRight: tag === "li" ? undefined : cssPx(style.marginRight.trim()) || undefined,
   };
   return Object.fromEntries(
     Object.entries(read)
@@ -209,7 +244,7 @@ const importing =
       priority: 1,
       conversion: (dom) => {
         const output = own.conversion(dom);
-        const spacing = spacingFromCss(dom.style);
+        const spacing = spacingFromCss(dom.style, tag);
         const node = output?.node;
         if (node && !Array.isArray(node) && Object.keys(spacing).length) $setSpacing(node, spacing);
         return output;
@@ -221,7 +256,7 @@ const importing =
  *  and this editor read back. */
 function exporting(editor: LexicalEditor, node: LexicalNode): DOMExportOutput {
   const output = node.exportDOM(editor);
-  const { lineSpacing, spaceBefore, spaceAfter } = $getSpacing(node);
+  const { lineSpacing, spaceBefore, spaceAfter, indentLeft, indentRight } = $getSpacing(node);
   const style = isHTMLElement(output.element) ? output.element.style : null;
   const points = (px: number) => `${Number((px * PT_PER_PX).toFixed(2))}pt`;
   if (style && lineSpacing !== undefined) {
@@ -229,6 +264,8 @@ function exporting(editor: LexicalEditor, node: LexicalNode): DOMExportOutput {
   }
   if (style && spaceBefore !== undefined) style.marginTop = points(spaceBefore);
   if (style && spaceAfter !== undefined) style.marginBottom = points(spaceAfter);
+  if (style && indentLeft !== undefined) style.marginLeft = points(indentLeft);
+  if (style && indentRight !== undefined) style.marginRight = points(indentRight);
   return output;
 }
 

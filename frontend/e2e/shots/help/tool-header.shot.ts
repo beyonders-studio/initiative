@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { laterForUpdates } from "../../support";
 import { shootHelp } from "../shoot";
+import { bottomOf, pageDownTo } from "./frame";
 import { openCampaign } from "./strahd";
 
 test.beforeEach(async ({ page }) => laterForUpdates(page));
@@ -19,26 +20,6 @@ test("tool header", async ({ page }) => {
   await expect(header.getByRole("link", { name: "Settings" })).toBeVisible();
   await expect(header.getByText("Metadata", { exact: true })).toBeVisible();
 
-  // The header runs up behind the shell's bar of open tabs, which change with
-  // whatever was opened last. A clear frame over the page marks the crop: from
-  // under that bar to just below the strip.
-  await header.evaluate((element) => {
-    const area = element.closest("main")?.parentElement;
-    const bar = area?.previousElementSibling;
-    if (!area || !bar) throw new Error("No shell bar above the page");
-    const top = bar.getBoundingClientRect().bottom;
-    const { left, width } = area.getBoundingClientRect();
-    const frame = document.createElement("div");
-    frame.dataset.shotFrame = "";
-    Object.assign(frame.style, {
-      position: "fixed",
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${width}px`,
-      height: `${element.getBoundingClientRect().bottom + 16 - top}px`,
-      pointerEvents: "none",
-    });
-    document.body.append(frame);
-  });
-  await shootHelp(page, "tools/tool-header", page.locator("[data-shot-frame]"));
+  const strip = (await bottomOf(header)) + 16;
+  await shootHelp(page, "tools/tool-header", await pageDownTo(page, strip));
 });

@@ -20,6 +20,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
 from app.db.base import MODELS_BY_TABLE
+from app.db.query import ids_in
 from app.models.tenant.resource_grant import ResourceGrant
 
 
@@ -54,7 +55,7 @@ async def _names_for(
     if label is None:
         return {}
     rows = await session.exec(
-        sa_select(model.id, label).where(model.id.in_(ids))  # type: ignore[attr-defined]
+        sa_select(model.id, label).where(ids_in(model.id, ids))  # type: ignore[attr-defined]
     )
     return {row[0]: row[1] for row in rows}
 

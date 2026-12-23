@@ -32,7 +32,7 @@ from app.testing.factories import (
 )
 
 ME_URL = "/api/v1/me"
-GUILDS_URL = "/api/v1/communities/"
+GUILDS_URL = "/api/v1/communities"
 
 
 async def _ask(session: AsyncSession, level: SecondFactorRequirement) -> None:
@@ -49,7 +49,7 @@ async def _enrol(session: AsyncSession, user) -> None:
 
 def _refused(response) -> None:
     assert response.status_code == 401, response.text
-    assert response.json()["detail"] == "PLATFORM_AUTH_FACTOR_REQUIRED"
+    assert response.json()["code"] == "PLATFORM_AUTH_FACTOR_REQUIRED"
     assert "insufficient_user_authentication" in response.headers["WWW-Authenticate"]
 
 
@@ -206,7 +206,7 @@ async def test_a_community_and_its_socket_are_out_of_reach_until_it_is_answered(
         session, user=listener, guild=guild, role=CommunityRole.member
     )
     await _ask(session, SecondFactorRequirement.everyone)
-    url = f"/api/v1/c/{guild.id}/initiatives/"
+    url = f"/api/v1/c/{guild.id}/initiatives"
 
     _refused(await client.get(url, headers=get_auth_headers(user)))
 

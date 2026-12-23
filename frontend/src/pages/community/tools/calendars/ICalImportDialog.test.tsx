@@ -74,7 +74,7 @@ describe("ICalImportDialog", () => {
   it("parses and imports through the community's own routes", async () => {
     const paths: string[] = [];
     server.use(
-      communityHttp.get("/calendars/", () =>
+      communityHttp.get("/calendars", () =>
         HttpResponse.json({
           items: [CALENDAR],
           total_count: 1,

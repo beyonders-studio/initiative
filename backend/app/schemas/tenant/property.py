@@ -44,7 +44,9 @@ class PropertyOption(SanitizedBaseModel):
     """One option entry for select / multi_select property definitions."""
 
     value: str = Field(..., min_length=1, max_length=64, pattern=_SLUG_PATTERN)
+    """What a value stores."""
     label: str = Field(..., min_length=1, max_length=100)
+    """What people read."""
     color: ColorStr = None
 
 
@@ -67,10 +69,15 @@ class CounterSettings(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     step: float = Field(default=1, gt=0, allow_inf_nan=False)
+    """How far one step moves it."""
     min: float | None = Field(default=None, allow_inf_nan=False)
+    """The lowest it goes; ``null`` for no limit."""
     max: float | None = Field(default=None, allow_inf_nan=False)
+    """The highest it goes; ``null`` for no limit."""
     initial: float = Field(default=0, allow_inf_nan=False)
+    """What it starts at, and goes back to on a reset."""
     look: CounterLook = CounterLook.number
+    """How it is drawn."""
 
     @model_validator(mode="after")
     def _ordered(self) -> CounterSettings:
@@ -82,15 +89,17 @@ class CounterSettings(SanitizedBaseModel):
 class PropertyDefinitionBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     type: MetadataType
+    """What it holds."""
     position: float = 0.0
     color: ColorStr = None
     options: list[PropertyOption] | None = None
-    #: The currency a money property's amounts are in; required for one, and
-    #: dropped for every other type.
+    """For a select or multi-select, its options."""
     currency: CurrencyCode | None = None
-    #: A counter's step, bounds and reset value; a counter left without them
-    #: takes the defaults, and every other type drops them.
+    """The currency a money property's amounts are in; required for one, and dropped for
+    every other type."""
     counter: CounterSettings | None = None
+    """A counter's step, bounds and reset value; a counter left without them takes the
+    defaults, and every other type drops them."""
 
     @field_validator("name")
     def _strip_name(cls, v: str) -> str:
@@ -126,14 +135,12 @@ class PropertyDefinitionBase(SanitizedBaseModel):
 
 class PropertyDefinitionCreate(PropertyDefinitionBase):
     initiative_id: int
-    #: Make it this project's metadata rather than one of the initiative's
-    #: properties: its values on the project's tasks. The project is in
-    #: ``initiative_id``.
     project_id: int | None = None
-    #: Make it this collection's metadata: shown only with the collection,
-    #: its values on the collection's files. The collection is in
-    #: ``initiative_id``.
+    """Make it this project's metadata rather than one of the initiative's properties:
+    its values on the project's tasks. The project is in ``initiative_id``."""
     collection_id: int | None = None
+    """Make it this collection's metadata: shown only with the collection, its values on
+    the collection's files. The collection is in ``initiative_id``."""
 
     @model_validator(mode="after")
     def _one_owner(self) -> PropertyDefinitionCreate:
@@ -154,12 +161,13 @@ class PropertyDefinitionUpdate(SanitizedBaseModel):
     position: float | None = None
     color: ColorStr = None
     options: list[PropertyOption] | None = None
-    #: A money property's currency. Its amounts stay as they are: nothing is
-    #: converted.
+    """For a select or multi-select, its options, replacing the ones it has."""
     currency: CurrencyCode | None = None
-    #: A counter's settings, all of them. Its values stay as they are until
-    #: they are next written, which holds them to the new bounds.
+    """A money property's currency. Its amounts stay as they are: nothing
+    is converted."""
     counter: CounterSettings | None = None
+    """A counter's settings, all of them. Its values stay as they are until they are
+    next written, which holds them to the new bounds."""
 
     @field_validator("name")
     def _strip_name(cls, v: str | None) -> str | None:
@@ -189,10 +197,10 @@ class PropertyDefinitionRead(PropertyDefinitionBase):
 
     id: int
     initiative_id: int
-    #: The project or the collection whose metadata it is; neither for an
-    #: initiative's property.
     project_id: int | None = None
+    """The project whose metadata it is, where it is one's."""
     collection_id: int | None = None
+    """The collection whose metadata it is, where it is one's."""
     created_at: datetime
     updated_at: datetime
 
@@ -212,13 +220,15 @@ class PropertyDefinitionGroup(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     owner: MetadataOwnerKind
-    #: The project's or the collection's id; none for the initiative.
+    """What the properties belong to: the initiative, a project or a collection."""
     owner_id: int | None = None
-    #: The project's or the collection's name; none for the initiative.
+    """The project's or the collection's id; none for the initiative."""
     name: str | None = None
-    #: Whether the reader may rename, reorder and delete these.
+    """The project's or the collection's name; none for the initiative."""
     can_edit: bool
+    """Whether the reader may rename, reorder and delete these."""
     definitions: list[PropertyDefinitionRead]
+    """The properties."""
 
 
 class PropertyDefinitionGroups(SanitizedBaseModel):
@@ -226,6 +236,7 @@ class PropertyDefinitionGroups(SanitizedBaseModel):
     collection in it the reader may edit, each under its owner."""
 
     groups: list[PropertyDefinitionGroup]
+    """The initiative's, then each project's and each collection's."""
 
 
 class PropertyDefinitionBulkDelete(SanitizedBaseModel):
@@ -238,12 +249,8 @@ class PropertyDefinitionBulkDelete(SanitizedBaseModel):
 class PropertyDeletePreview(SanitizedBaseModel):
     """What deleting some definitions would change beyond their values."""
 
-    #: How many saved views filter on one of them, and lose those filters:
-    #: the presets of the initiative's lists, the task lists embedded in its
-    #: documents the reader can open, and every view anybody in the community
-    #: keeps of one of its lists. A number only: which views they are, and
-    #: whose, is not said.
     saved_views: int
+    """How many saved views filter on one of them, and would lose those filters."""
 
 
 class PropertyDefinitionPromote(SanitizedBaseModel):
@@ -252,6 +259,7 @@ class PropertyDefinitionPromote(SanitizedBaseModel):
 
     initiative_id: int
     ids: list[int] = Field(..., min_length=1, max_length=MAX_BULK_DEFINITIONS)
+    """The properties to merge."""
     name: str = Field(..., min_length=1, max_length=100)
 
     @field_validator("name")
@@ -263,31 +271,25 @@ class PropertyDefinitionPromote(SanitizedBaseModel):
 
 
 class PropertyDefinitionUpdateResponse(SanitizedBaseModel):
-    """Envelope for PATCH /property-definitions/{id}.
-
-    Always returns ``orphaned_value_count`` so the SPA can surface a
-    warning when option removal leaves dangling values. For non-option
-    updates this is always 0.
-    """
+    """A changed property, and how many values hold an option that is gone."""
 
     model_config = ConfigDict(
         from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
     definition: PropertyDefinitionRead
+    """The property, as it is now."""
     orphaned_value_count: int = 0
+    """How many values hold an option that is gone."""
 
 
 class PropertyValueInput(SanitizedBaseModel):
-    """A single (property_id, value) pair submitted by the client.
-
-    The value is polymorphic because the Pydantic layer can't know the
-    definition's type. Typed validation runs server-side in
-    ``app.services.properties._validate_value_for_type``.
-    """
+    """A property and the value to give it."""
 
     property_id: int
+    """The property."""
     value: Any = None
+    """Its value, shaped by the property's type. ``null`` clears it."""
 
 
 class PropertyOptionsChange(SanitizedBaseModel):
@@ -296,8 +298,11 @@ class PropertyOptionsChange(SanitizedBaseModel):
     it, so two people changing different options of it both stand."""
 
     property_id: int
+    """The property."""
     add: list[str] = Field(default_factory=list, max_length=100)
+    """The options to put on."""
     remove: list[str] = Field(default_factory=list, max_length=100)
+    """The options to take off."""
 
 
 class PropertyStep(SanitizedBaseModel):
@@ -305,7 +310,9 @@ class PropertyStep(SanitizedBaseModel):
     step is written, so two people stepping it at once both count."""
 
     property_id: int
+    """The counter."""
     up: bool
+    """Whether it goes up rather than down."""
 
 
 class PropertyValuesSetRequest(SanitizedBaseModel):
@@ -316,14 +323,16 @@ class PropertyValuesSetRequest(SanitizedBaseModel):
     """
 
     values: list[PropertyValueInput] = Field(default_factory=list)
-    #: Write only the properties ``values`` names, and take off the ones
-    #: ``removed`` names, leaving every other value on the entity as it is.
+    """The values to write."""
     merge: bool = False
+    """Write only the properties ``values`` names, and take off the ones ``removed``
+    names, leaving every other value on the entity as it is."""
     removed: list[int] = Field(default_factory=list, max_length=100)
-    #: With ``merge``, multi-select values to change an option of.
+    """With ``merge``, the properties to take off."""
     options: list[PropertyOptionsChange] = Field(default_factory=list, max_length=100)
-    #: With ``merge``, counters to step.
+    """With ``merge``, multi-select values to change an option of."""
     steps: list[PropertyStep] = Field(default_factory=list, max_length=100)
+    """With ``merge``, counters to step."""
 
     @model_validator(mode="after")
     def removal_merges(self) -> PropertyValuesSetRequest:
@@ -345,6 +354,7 @@ class PropertyValuesBulkSetRequest(PropertyValuesSetRequest):
     many things of one kind, or to none of them."""
 
     entity_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
+    """The things to write it to."""
 
 
 class PropertiesOnCreate(SanitizedBaseModel):
@@ -352,6 +362,7 @@ class PropertiesOnCreate(SanitizedBaseModel):
     custom property values to write with the row, in the same transaction."""
 
     properties: list[PropertyValueInput] = Field(default_factory=list)
+    """The custom property values it starts with."""
 
 
 class PropertiesOnUpdate(SanitizedBaseModel):
@@ -360,35 +371,35 @@ class PropertiesOnUpdate(SanitizedBaseModel):
     are; a list (empty included) replaces them all."""
 
     properties: list[PropertyValueInput] | None = None
+    """Its custom property values, replacing the ones it has."""
 
 
 class PropertySummary(SanitizedBaseModel):
-    """Lightweight property value for embedding in entity reads.
-
-    ``value`` is rehydrated from the correct typed column by the service
-    layer. For ``user_reference`` properties the service attaches a
-    minimal person dict (``id``, the handle, ``display_name``, ``avatar_url``).
-    """
+    """A custom property and the value it has on something."""
 
     model_config = ConfigDict(
         from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
     property_id: int
+    """The property."""
     name: str
     type: MetadataType
-    #: Who owns the definition, at most one of these: the project or the
-    #: collection whose metadata it is, or the installed plug-in that keeps it
-    #: under ``key``. None of them for the initiative's property.
+    """What it holds."""
     project_id: int | None = None
+    """The project whose metadata it is, where it is one's."""
     collection_id: int | None = None
+    """The collection whose metadata it is, where it is one's."""
     install_id: int | None = None
+    """The installed plug-in that added it; ``null`` for one people made."""
     key: str | None = None
+    """What that plug-in calls it."""
     options: list[PropertyOption] | None = None
-    #: A money property's currency.
+    """For a select or multi-select, its options."""
     currency: CurrencyCode | None = None
-    #: A counter's step, bounds and reset value.
+    """A money property's currency."""
     counter: CounterSettings | None = None
+    """A counter's step, bounds and reset value."""
     value: Any = Field(
         default=None,
         description=(

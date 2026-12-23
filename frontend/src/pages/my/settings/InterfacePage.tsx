@@ -69,6 +69,7 @@ const LANGUAGE_OPTIONS = [
 const prefsOf = (user: UserRead) => ({
   week_starts_on: user.week_starts_on ?? 0,
   time_format: parseTimeFormat(user.time_format),
+  metric_units: user.metric_units,
   recent_tabs_limit: user.recent_tabs_limit ?? RECENT_TABS_LIMIT_DEFAULT,
   color_theme: user.color_theme ?? "kobold",
   locale: user.locale ?? "en",
@@ -311,6 +312,17 @@ export const InterfacePage = ({ user, acceptUser }: UserSettingsInterfacePagePro
               ))}
             </SelectContent>
           </Select>
+        </SettingsRow>
+
+        <SettingsRow
+          label={t("interface.metricUnits.label")}
+          description={t("interface.metricUnits.description")}
+        >
+          <Switch
+            checked={prefs.metric_units}
+            onCheckedChange={(next) => savePrefs({ metric_units: next })}
+            disabled={pending}
+          />
         </SettingsRow>
       </SettingsSection>
 

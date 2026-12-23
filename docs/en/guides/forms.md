@@ -38,10 +38,13 @@ Everything here happens on the form's **Edit** tab, and your changes save as you
 
 1. Select **Add question**.
 2. Type the **Question**, like "Which night works for you?"
-3. Pick the kind of **Answer**: text, a number, a date, a choice, a person, a file, a signature, and every other kind of field the app has.
+3. Pick its **Type**, which is the kind of answer it takes: text, a number, a date, a choice, a person, a file, a signature, and every other kind of field the app has.
 4. For a choice, add its options.
 5. Optional: write **Help text**, shown under the question.
 6. Turn on **Required** if people have to answer it.
+
+![A form's Edit tab: a text question, then a choice with three options](../images/forms/questions.webp#only-light)
+![A form's Edit tab: a text question, then a choice with three options](../images/forms/questions.dark.webp#only-dark)
 
 Drag a question to move it. **Duplicate** copies it, and **Delete** removes it.
 
@@ -95,6 +98,9 @@ These sit at the top of the **Edit** tab, under **How it takes answers**.
 2. Answer the questions.
 3. Select **Save draft** to finish later, or **Submit** when you're done.
 
+![A cake order form partly filled in, with a name typed and a size chosen](../images/forms/fill-in.webp#only-light)
+![A cake order form partly filled in, with a name typed and a size chosen](../images/forms/fill-in.dark.webp#only-dark)
+
 **Submit** waits until every required question is answered, and says how many are left. Once you've submitted, your answers show on the **Fill in** tab. **Edit** appears there when the form lets people edit after submitting, and **Answer again** when it takes more than one response from each person.
 
 Each person sees only their own responses. Whoever can edit the form sees all of them.
@@ -105,6 +111,9 @@ Everything below takes edit access to the form.
 
 - **Responses** is a table of every response, one column per question, with who answered, the version, and whether it's a **Draft**, **Submitted**, **No longer counts** or **Archived**. Pick another **Version** to see its answers under its own wording. Select a response to open it.
 - **Summary** counts how each question was answered: a bar for each option of a choice, a tick box or a scale, and how many people answered the rest.
+
+![The Responses tab, with a row for each cake order and a column for each question](../images/forms/responses.webp#only-light)
+![The Responses tab, with a row for each cake order and a column for each question](../images/forms/responses.dark.webp#only-dark)
 
 ### Send a response back to be corrected
 

@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ListLayoutReadKind, SortField } from "@/api/generated/initiativeAPI.schemas";
+import type { ListLayoutReadKind } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import {
   Dialog,
@@ -16,6 +16,7 @@ import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import type { ListLayout } from "@/ui/layouts/draft";
 import type { FieldDef, LayoutEnv } from "@/ui/layouts/fields";
+import type { SortField } from "@/ui/layouts/layoutSet";
 import {
   MAX_PRESETS,
   type Preset,

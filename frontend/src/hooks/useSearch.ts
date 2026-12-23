@@ -2,6 +2,7 @@ import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import type {
+  ItemListSearchSuggestion,
   SearchCommunityParams,
   SearchResults,
   SearchSuggestion,
@@ -14,6 +15,7 @@ import {
   useSearchCommunity,
   useSuggestCommunity,
 } from "@/api/generated/search/search";
+import { itemsOf } from "@/api/items";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import type { QueryOpts } from "@/types/query";
 
@@ -94,13 +96,13 @@ const splitFilters = <TData>(
  */
 const useCommunitySearchSuggest = (
   query: string,
-  options?: QueryOpts<SearchSuggestion[]> & SuggestFilters
+  options?: QueryOpts<ItemListSearchSuggestion> & SuggestFilters
 ) => {
   const communityId = useActiveCommunityId();
-  const { filters, queryOptions } = splitFilters<SearchSuggestion[]>(options);
+  const { filters, queryOptions } = splitFilters<ItemListSearchSuggestion>(options);
   const params: SuggestCommunityParams = { search: query, ...filters };
   return useSuggestCommunity(communityId, params, {
-    query: { placeholderData: keepPreviousData, ...queryOptions },
+    query: { placeholderData: keepPreviousData, ...queryOptions, select: itemsOf },
   });
 };
 
@@ -115,12 +117,12 @@ const useCommunitySearchSuggest = (
  * this on its own. Asking for recents directly is asking half a question.
  */
 const useCommunityRecentSuggestions = (
-  options?: QueryOpts<SearchSuggestion[]> & SuggestFilters
+  options?: QueryOpts<ItemListSearchSuggestion> & SuggestFilters
 ) => {
   const communityId = useActiveCommunityId();
-  const { filters, queryOptions } = splitFilters<SearchSuggestion[]>(options);
+  const { filters, queryOptions } = splitFilters<ItemListSearchSuggestion>(options);
   const params = { ...filters };
-  return useRecentCommunity(communityId, params, { query: queryOptions });
+  return useRecentCommunity(communityId, params, { query: { ...queryOptions, select: itemsOf } });
 };
 
 // One stable empty answer, so a picker's own memos do not recompute on every
@@ -158,7 +160,7 @@ export interface PickerSuggestions {
  */
 export const useCommunityPickerSuggestions = (
   query: string,
-  options?: QueryOpts<SearchSuggestion[]> & SuggestFilters
+  options?: QueryOpts<ItemListSearchSuggestion> & SuggestFilters
 ): PickerSuggestions => {
   const { enabled = true, ...narrowing } = options ?? {};
   const searched = query.trim().length > 0;
@@ -189,10 +191,12 @@ export const usePickerSuggestionsNow = () => {
   return useCallback(
     (query: string, filters: SuggestFilters): Promise<SearchSuggestion[]> =>
       query.trim()
-        ? queryClient.fetchQuery(
-            getSuggestCommunityQueryOptions(communityId, { ...filters, search: query })
-          )
-        : queryClient.fetchQuery(getRecentCommunityQueryOptions(communityId, filters)),
+        ? queryClient
+            .fetchQuery(getSuggestCommunityQueryOptions(communityId, { ...filters, search: query }))
+            .then(itemsOf)
+        : queryClient
+            .fetchQuery(getRecentCommunityQueryOptions(communityId, filters))
+            .then(itemsOf),
     [communityId, queryClient]
   );
 };

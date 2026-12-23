@@ -20,6 +20,12 @@ describe("calendar dates and instants", () => {
       dateTimeFormat("en-US", { month: "short", day: "numeric" }).format(at)
     );
   });
+
+  it("reads a timestamp in the zone it is given, and a SQL DATE in none", () => {
+    const options = { locale: "en-US", timeZone: "America/Los_Angeles" };
+    expect(formatValue(at, "date", options)).toBe("Aug 2, 2026");
+    expect(formatValue(at, "date-only", options)).toBe("Aug 3, 2026");
+  });
 });
 
 describe("formatTimeBucket", () => {

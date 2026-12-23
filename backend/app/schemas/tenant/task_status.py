@@ -8,10 +8,13 @@ from app.schemas.color import RequiredColorStr
 class TaskStatusBase(SanitizedBaseModel):
     name: str = Field(min_length=1, max_length=100)
     category: TaskStatusCategory
+    """Where it stands in the work, from backlog to done."""
     position: int = Field(ge=0)
     is_default: bool = False
+    """Whether new tasks start in it."""
     color: str = Field(min_length=3, max_length=9)
     icon: str = Field(min_length=1, max_length=64)
+    """Its icon's name."""
 
 
 class TaskStatusCreate(SanitizedBaseModel):
@@ -68,7 +71,11 @@ class InitiativeTaskStatusRead(SanitizedBaseModel):
 
     name: str
     category: TaskStatusCategory
+    """Where it stands in the work, from backlog to done."""
     color: str
     icon: str
+    """Its icon's name."""
     project_count: int
+    """How many of the initiative's projects have it."""
     projects_total: int
+    """How many projects the initiative has."""

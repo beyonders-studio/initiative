@@ -35,7 +35,7 @@ async def open_tasks(client, a, project_id: int) -> list[dict]:
     """The project's tasks that still carry a repeat."""
     conditions = json.dumps([{"field": "project_id", "op": "eq", "value": project_id}])
     response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+        a.g(f"/tasks?conditions={conditions}"), headers=a.headers
     )
     assert response.status_code == 200, response.text
     return [row for row in response.json()["items"] if row["recurrence"]]
@@ -218,7 +218,7 @@ async def test_a_consumed_count_is_kept_by_the_anchor_and_a_switch_to_rolling(
     )
     response = await client.post(a.g(f"/tasks/{task.id}/skip"), headers=a.headers)
     assert response.status_code == 422, response.text
-    assert response.json()["detail"] == TaskMessages.NO_LATER_OCCURRENCE
+    assert response.json()["code"] == TaskMessages.NO_LATER_OCCURRENCE
 
     # Fixed to rolling keeps the remaining series end.
     project = await create_project(session, a.initiative, a.user)
@@ -621,12 +621,10 @@ async def test_api_create_effective_patch_duplicate_and_disable(
         {"due_date": None},
     ):
         response = await client.post(
-            actor.g("/tasks/"), headers=actor.headers, json={**payload, **changes}
+            actor.g("/tasks"), headers=actor.headers, json={**payload, **changes}
         )
         assert response.status_code == 422, changes
-    response = await client.post(
-        actor.g("/tasks/"), headers=actor.headers, json=payload
-    )
+    response = await client.post(actor.g("/tasks"), headers=actor.headers, json=payload)
     assert response.status_code == 201, response.text
     assert response.json()["recurrence_limit"] == 3
     for update in (
@@ -682,7 +680,7 @@ async def test_export_import_keeps_a_valid_hourly_series_and_refuses_others(
             json={"initiative_id": actor.initiative.id, "envelope": payload},
         )
         assert response.status_code == 400, (changes, response.text)
-        assert response.json()["detail"] == "IMPORT_INVALID_ENVELOPE"
+        assert response.json()["code"] == "IMPORT_INVALID_ENVELOPE"
 
     # A valid series keeps its rule, its limit and its real history.
     task.series_id = task.id

@@ -51,8 +51,6 @@ from app.api.v1.tenant_endpoints.tool_lists import (
     page_param,
     page_size_param,
     search_param,
-    sort_by_param,
-    sort_dir_param,
 )
 from app.core.tools import Tool
 from app.db.query import build_paginated_response, ids_in
@@ -79,14 +77,6 @@ CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
 # ---------------------------------------------------------------------------
 
 
-_SORT_BY_DESCRIPTION = (
-    "Order by one of: name, updated_at, created_at. Omit for this tool's own "
-    "default order. There is no `initiative` here — a merged cross-guild list "
-    "is ordered by what the tool's own rows carry, and an initiative name is "
-    "not one of them."
-)
-
-
 def _params(tool: Tool, page_size: ListParam) -> tuple[ListParam, ...]:
     """The parameters a My Tools list publishes, in the order it publishes them.
 
@@ -103,8 +93,18 @@ def _params(tool: Tool, page_size: ListParam) -> tuple[ListParam, ...]:
             bool,
             Query(default=False, description=f"Narrow to {plural} the caller created."),
         ),
-        sort_by_param(_SORT_BY_DESCRIPTION, columns=False),
-        sort_dir_param(),
+        ListParam(
+            "sort",
+            str | None,
+            Query(
+                default=None,
+                description=(
+                    "What to order by: one of name, updated_at or created_at, with a "
+                    "minus for descending (`-updated_at`). Without it, the tool's "
+                    "own order."
+                ),
+            ),
+        ),
         page_param(),
         page_size,
     )
@@ -131,7 +131,6 @@ class MyToolList:
     default_key: Callable[[Any], ColumnElement[Any]]
     #: The page window; the other parameters are every tool's.
     page_size: ListParam
-    list_doc: str
     default_desc: bool = True
     #: The list is read whole: its first page holds everything a reader has
     #: (the My Calendar panel asks for the calendars by the page of 200), so
@@ -144,26 +143,10 @@ MY_TOOL_LISTS: dict[Tool, MyToolList] = {
     Tool.project: MyToolList(
         default_key=lambda model: model.updated_at,
         page_size=page_size_param(20, ge=1, le=100),
-        list_doc=(
-            "List projects across all guilds the current user belongs to.\n"
-            "\n"
-            "Returns a paginated list filtered by DAC permissions, excluding\n"
-            "archived and template projects. Supports optional guild, "
-            "name-search and\n"
-            "made-by-me filters."
-        ),
     ),
     Tool.file: MyToolList(
         default_key=lambda model: model.updated_at,
         page_size=page_size_param(20, ge=0, le=100),
-        list_doc=(
-            "Files that reach the current user across every guild they "
-            "belong to.\n"
-            "\n"
-            "An optional ``guild_ids`` filter narrows to a subset of guilds, "
-            "and\n"
-            "``created_by_me`` to the ones the caller wrote."
-        ),
     ),
     Tool.calendar: MyToolList(
         # By name, like the calendar list inside a guild: this one backs a
@@ -172,26 +155,11 @@ MY_TOOL_LISTS: dict[Tool, MyToolList] = {
         default_desc=False,
         whole=True,
         page_size=page_size_param(200, ge=1, le=200),
-        list_doc=(
-            "List the calendars visible to the user across all their guilds — "
-            "the\n"
-            "backing data for the My Calendar grouping panel and the My Tools "
-            "table.\n"
-            "\n"
-            "Visits each member guild schema under the user's own RLS context "
-            "(guild\n"
-            "isolation + DAC hold); each orders and limits its own rows in SQL, "
-            "and the\n"
-            "page is cut from their merge. Inside each guild this is the "
-            "calendar list's\n"
-            "own live view, so a guild calendar belongs in it like any other."
-        ),
     ),
     Tool.dashboard: MyToolList(
         default_key=my_tools_service.name_key,
         default_desc=False,
         page_size=page_size_param(20, ge=0, le=100),
-        list_doc="Dashboards that reach the caller across every guild they belong to.",
     ),
     Tool.post: MyToolList(
         # The board's own date: when it went up, or when it is due to. A
@@ -201,31 +169,21 @@ MY_TOOL_LISTS: dict[Tool, MyToolList] = {
             model.published_at, model.scheduled_for, model.created_at
         ),
         page_size=page_size_param(20, ge=0, le=50),
-        list_doc=(
-            "Posts that reach the caller across every guild they belong to.\n"
-            "\n"
-            "Paged small like the board itself: these carry their bodies, and "
-            "a body is\n"
-            "an editor the client mounts."
-        ),
     ),
     Tool.wiki: MyToolList(
         default_key=lambda model: model.updated_at,
         page_size=page_size_param(20, ge=0, le=100),
-        list_doc=("Wikis that reach the caller across every guild they belong to."),
     ),
     Tool.contact: MyToolList(
         # By name, as an address book is read.
         default_key=my_tools_service.name_key,
         default_desc=False,
         page_size=page_size_param(20, ge=0, le=100),
-        list_doc="Contacts that reach the caller across every guild they belong to.",
     ),
     Tool.form: MyToolList(
         default_key=my_tools_service.name_key,
         default_desc=False,
         page_size=page_size_param(20, ge=0, le=100),
-        list_doc="Forms that reach the caller across every guild they belong to.",
     ),
 }
 
@@ -278,8 +236,7 @@ async def list_across_guilds(
     guild_ids: list[int] | None,
     search: str | None,
     created_by_me: bool,
-    sort_by: str | None,
-    sort_dir: str | None,
+    sort: str | None,
     page: int,
     page_size: int,
 ) -> tuple[list, int]:
@@ -306,8 +263,7 @@ async def list_across_guilds(
     model = tool_list.model
     key, descending = my_tools_service.sort_key(
         model,
-        sort_by,
-        sort_dir,
+        sort,
         default=spec.default_key,
         default_desc=spec.default_desc,
     )
@@ -465,8 +421,7 @@ def _mount(tool: Tool, spec: MyToolList) -> None:
             guild_ids=values["guild_ids"],
             search=values["search"],
             created_by_me=values["created_by_me"],
-            sort_by=values["sort_by"],
-            sort_dir=values["sort_dir"],
+            sort=values["sort"],
             page=page,
             page_size=page_size,
         )
@@ -481,7 +436,9 @@ def _mount(tool: Tool, spec: MyToolList) -> None:
         methods=["GET"],
         response_model=response_model,
         name=f"list_my_{tool.plural}",
-        description=spec.list_doc,
+        description=(
+            f"List the {tool.plural} the caller can see in every community they are in."
+        ),
     )
 
 

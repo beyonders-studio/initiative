@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 import jwt
 import pytest
@@ -17,9 +18,16 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 import app.main as main_module
-from app.core import audit_context
+from app.core import audit_context, front_door
 from app.core.config import API_V1_STR, Settings, settings
-from app.core.errors import CodedError
+from app.core.errors import (
+    ERRORS_PAGE,
+    PROBLEM_JSON,
+    CodedError,
+    validation_problem,
+)
+from app.core.messages import AuthMessages, CommonMessages, KindMessages
+from app.core.security import SESSION_COOKIE_NAME
 from app.main import (
     McpMiddleware,
     SecurityHeadersMiddleware,
@@ -38,15 +46,50 @@ async def test_coded_error_is_answered_with_its_code_and_status() -> None:
     response = await coded_error_handler(None, CodedError("SOME_REFUSAL", 409))
 
     assert response.status_code == 409
-    assert json.loads(response.body) == {"detail": "SOME_REFUSAL"}
+    assert response.media_type == PROBLEM_JSON
+    # A code with no wording carries no sentence.
+    assert json.loads(response.body) == {
+        "type": f"{ERRORS_PAGE}#SOME_REFUSAL",
+        "title": "Conflict",
+        "status": 409,
+        "code": "SOME_REFUSAL",
+    }
 
     with_params = await coded_error_handler(
-        None, CodedError("SOME_REFUSAL", 404, params={"kind": "file"})
+        None, CodedError(KindMessages.NOT_FOUND, 404, params={"kind": "file"})
     )
     assert json.loads(with_params.body) == {
-        "detail": "SOME_REFUSAL",
+        "type": f"{ERRORS_PAGE}#NOT_FOUND",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "File not found",
+        "code": "NOT_FOUND",
         "params": {"kind": "file"},
     }
+
+
+async def test_a_refusal_in_the_frameworks_words_has_no_code(
+    client: AsyncClient,
+) -> None:
+    response = await client.get("/api/v1/no-such-route")
+
+    assert response.headers["content-type"] == PROBLEM_JSON
+    assert response.json() == {
+        "title": "Not Found",
+        "status": 404,
+        "detail": "Not Found",
+    }
+
+
+async def test_a_request_past_a_limit_is_told_when_to_try_again(
+    client: AsyncClient, rate_limit_of_one_per_minute: None
+) -> None:
+    await client.get("/api/v1/communities")
+    refused = await client.get("/api/v1/communities")
+
+    assert refused.status_code == 429
+    assert refused.json()["code"] == AuthMessages.RATE_LIMITED
+    assert 1 <= int(refused.headers["Retry-After"]) <= 60
 
 
 async def test_a_coded_5xx_writes_what_failed_and_names_its_request(
@@ -185,19 +228,76 @@ async def test_every_document_frames_the_registered_plugins(
     )
 
 
+async def test_the_front_page_goes_only_to_a_visit_without_a_session(
+    client: AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A member opening the app at its own address isn't sent the front page
+    rendered ahead; a visit with no session, a crawler's, is."""
+    index = tmp_path / "index.html"
+    index.write_text('<html><head></head><body><div id="root"></div></body></html>')
+    pages = tmp_path / "pages.json"
+    welcome = {"title": "Welcome", "description": "Hello.", "markup": "<h1>Hello</h1>"}
+    pages.write_text(
+        json.dumps({"plain": {"/welcome": welcome}, "plans": {"/welcome": welcome}})
+    )
+    monkeypatch.setattr(main_module, "static_index_path", index)
+    monkeypatch.setattr(front_door, "PRERENDERED_PAGES", pages)
+    front_door.answers.cache_clear()
+    try:
+        visitor = await client.get("/")
+        member = await client.get("/", headers={"Cookie": f"{SESSION_COOKIE_NAME}=x"})
+        elsewhere = await client.get("/c/7/projects")
+    finally:
+        front_door.answers.cache_clear()
+
+    assert "<h1>Hello</h1>" in visitor.text
+    assert "<h1>Hello</h1>" not in member.text
+    assert "<h1>Hello</h1>" not in elsewhere.text
+    for response in (visitor, member, elsewhere):
+        assert response.status_code == 200
+        assert "frame-src" in response.headers["content-security-policy"]
+
+
 async def test_register_validation_error_omits_input(client: AsyncClient) -> None:
     # End-to-end: a 422 from a real endpoint must not echo the submitted value.
     resp = await client.post(
         "/api/v1/auth/register",
         json={"email": "not-an-email", "password": "supersecret-no-echo"},
     )
-    # FastAPI's default 422 echoes back ``input`` and a pydantic docs ``url``;
-    # the handler drops them while keeping loc/msg/type.
+    # FastAPI's default 422 echoes back ``input`` and a pydantic docs ``url``.
     assert resp.status_code == 422
     assert "supersecret-no-echo" not in resp.text
     assert "errors.pydantic.dev" not in resp.text
-    for err in resp.json()["detail"]:
-        assert set(err) == {"type", "loc", "msg"}
+    body = resp.json()
+    assert body["code"] == CommonMessages.REQUEST_INVALID
+    assert "#/email" in [error["pointer"] for error in body["errors"]]
+    assert all(set(error) == {"detail", "pointer"} for error in body["errors"])
+
+
+def test_a_validators_own_code_is_the_answers_code() -> None:
+    response = validation_problem(
+        [
+            {"loc": ("query", "limit"), "msg": "Input should be less than 100"},
+            {
+                "loc": ("body", "a/b", 0),
+                "msg": "Value error, FIELD_CANNOT_BE_NULL",
+                "ctx": {"error": ValueError("FIELD_CANNOT_BE_NULL")},
+            },
+            {"loc": (), "msg": "Invalid JSON"},
+        ]
+    )
+
+    body = json.loads(response.body)
+    assert body["code"] == "FIELD_CANNOT_BE_NULL"
+    assert body["errors"] == [
+        {"detail": "Input should be less than 100", "parameter": "limit"},
+        {
+            "detail": body["detail"],
+            "pointer": "#/a~1b/0",
+            "code": "FIELD_CANNOT_BE_NULL",
+        },
+        {"detail": "Invalid JSON", "pointer": "#"},
+    ]
 
 
 # --- HSTS (Strict-Transport-Security) ---

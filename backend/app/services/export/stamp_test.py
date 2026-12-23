@@ -21,14 +21,16 @@ _DOCUMENT = {
 }
 
 
-def _stamped(format: str, template_id: str, data: dict) -> RenderRequest:
+def _stamped(
+    format: str, template_id: str, data: dict, *, metric: bool = False
+) -> RenderRequest:
     request = RenderRequest(
         guild_id=1,
         template_id=template_id,
         format=format,
         batch=(RenderItem(key="item", data=data),),
     )
-    return stamp_export(request, "Ada Lovelace")
+    return stamp_export(request, "Ada Lovelace", metric=metric)
 
 
 async def _render(format: str, template_id: str, data: dict) -> bytes:
@@ -39,6 +41,17 @@ async def _render(format: str, template_id: str, data: dict) -> bytes:
 def test_json_items_are_not_stamped():
     request = _stamped("json", "data-table", {"version": 1})
     assert "exported" not in request.batch[0].data
+
+
+def test_the_paper_is_letter_or_a4_unless_the_document_sets_its_own():
+    for metric, paper in ((False, (12_240, 15_840)), (True, (11_906, 16_838))):
+        page = (
+            _stamped("pdf", "data-table", _TABLE, metric=metric).batch[0].data["page"]
+        )
+        assert (page["pgSz"]["w"], page["pgSz"]["h"]) == paper
+    own = {"pgSz": {"w": 8_391, "h": 11_906}, "autoHyphenation": True}
+    request = _stamped("pdf", "document", {**_DOCUMENT, "page": own}, metric=True)
+    assert request.batch[0].data["page"] == own
 
 
 @pytest.mark.parametrize(
@@ -78,6 +91,7 @@ def test_markdown_comment_survives_a_name_that_would_close_it():
             batch=(RenderItem(key="item", data={}),),
         ),
         "a--->b",
+        metric=False,
     )
     comment = markdown_stamp(request.batch[0].data)[0]
     assert comment.count("--") == 2

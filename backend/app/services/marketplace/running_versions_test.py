@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlmodel import select
@@ -22,6 +23,14 @@ from app.testing.tuf_repository import service_plugin_definition
 UID = "TEST0000000779"
 PUBLIC_ID = "tests.tracker"
 DOCUMENT_URL = "https://app.example.test/.well-known/initiative-plugin.json"
+
+
+@pytest.fixture(autouse=True)
+def registry(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The registry's refresh, which finds nothing new unless a test says so."""
+    refresh = AsyncMock()
+    monkeypatch.setattr(running_versions, "process_registry_refresh", refresh)
+    return refresh
 
 
 async def _listing(session: AsyncSession, *versions: str) -> Any:
@@ -126,8 +135,8 @@ async def test_a_service_is_held_to_the_release_it_runs(session, monkeypatch):
     assert row.updated_at > stamped
 
 
-async def test_a_release_this_deployment_does_not_hold_runs_nothing(
-    session, monkeypatch
+async def test_a_release_the_registry_does_not_have_runs_nothing(
+    session, monkeypatch, registry
 ):
     await _listing(session, "1.0.0")
     await create_plugin_service_registration(
@@ -135,11 +144,37 @@ async def test_a_release_this_deployment_does_not_hold_runs_nothing(
     )
     assert await _live()
 
+    registry.side_effect = RuntimeError("the registry is broken")
     _serving(monkeypatch, {"public_id": PUBLIC_ID, "version": "2.0.0"})
+    await running_versions.read_running_versions()
     await running_versions.read_running_versions()
 
     assert await _running(session) == ("2.0.0", None)
     assert not await _live()
+    # It is looked for once, not on every pass.
+    registry.assert_awaited_once()
+
+
+async def test_a_service_ahead_of_the_registry_stays_live(
+    session, monkeypatch, registry
+):
+    await _listing(session, "1.0.0")
+    await create_plugin_service_registration(
+        session, public_id=PUBLIC_ID, listing_uid=UID
+    )
+
+    async def publishes() -> None:
+        # Still on the release it had while the registry is read.
+        assert await _live()
+        await _listing(session, "2.0.0")
+
+    registry.side_effect = publishes
+    _serving(monkeypatch, {"public_id": PUBLIC_ID, "version": "2.0.0"})
+    await running_versions.read_running_versions()
+
+    version, version_id = await _running(session)
+    assert version == "2.0.0" and version_id is not None
+    assert await _live()
 
 
 @pytest.mark.parametrize(

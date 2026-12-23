@@ -116,8 +116,8 @@ async def read_intake_options(
 ) -> IntakeOptionsRead:
     """What the settings page can bind a stream to.
 
-    The operations guild's initiatives, their projects and each project's
-    statuses — names and ids, enough to fill the pickers. Empty before a guild
+    The operations community's initiatives, their projects and each project's
+    statuses — names and ids, enough to fill the pickers. Empty before a community
     has been named.
     """
     return IntakeOptionsRead.model_validate(
@@ -131,10 +131,10 @@ async def update_operations_community(
     session: SystemSessionDep,
     _owner: ConfigManageDep,
 ) -> IntakeSettingsRead:
-    """Name the guild that receives this deployment's operations work.
+    """Name the community that receives this deployment's operations work.
 
     Clearing it stops every stream at once and touches no binding inside the
-    guild, so pointing back restores exactly what was there.
+    community, so pointing back restores exactly what was there.
     """
     await intake_setup.set_operations_guild(session, payload.community_id)
     return await _settings(session)
@@ -191,7 +191,7 @@ async def upsert_binding(
     session: SystemSessionDep,
     _owner: ConfigManageDep,
 ) -> IntakeBindingRead:
-    """Route one stream into a project of the operations guild."""
+    """Route one stream into a project of the operations community."""
     view = await intake_setup.bind(
         session,
         stream=_stream_or_404(stream),

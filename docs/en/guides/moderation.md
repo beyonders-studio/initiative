@@ -18,6 +18,9 @@ Anyone signed in can report comments, notices, pictures, wiki pages, events, pro
 
 As the report opens, it takes a picture of what you're reporting and attaches it, with the people in it left showing, since a report is usually about someone. Select the picture to hide parts of it or mark them, or remove it before you send.
 
+![The Report this dialog, with Harassment chosen and a picture of the reported notice attached](../images/moderation/report.webp#only-light)
+![The Report this dialog, with Harassment chosen and a picture of the reported notice attached](../images/moderation/report.dark.webp#only-dark)
+
 | What you report | Who looks at it |
 |---|---|
 | Anything inside an initiative, like a comment, a notice or a picture | That initiative's Moderators, and the community's admins |
@@ -56,6 +59,9 @@ The **Moderation** page has four tabs:
 | **Remove…** | Takes it down. Choose **Why** (the reason it was reported for, unless you pick another), add a **Note for the log** if you like, and select **Take it down**. A comment becomes a line saying it was removed and why, and its replies stay; anything else goes to the trash. Whoever made it is told why, never by whom. |
 | **Warn…** | Sends whoever made it a notice from the moderators, in your words, under **What they're told**. Select **Send warning**. It never says who reported it. |
 | **Send to the platform** | Hands the report to whoever runs the server. See [Send a report to the platform](#send-a-report-to-the-platform). |
+
+![A report of a comment: what it said, what the person who reported it wrote, a box for a note, and Dismiss, Remove, Warn and Send to the platform](../images/moderation/queue.webp#only-light)
+![A report of a comment: what it said, what the person who reported it wrote, a box for a note, and Dismiss, Remove, Warn and Send to the platform](../images/moderation/queue.dark.webp#only-dark)
 
 A report of something illegal shows **Platform notified**: it went to whoever runs the server as well, and they look at it whatever you decide here.
 

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { $getRoot, $isTextNode, type LexicalEditor, type SerializedEditorState } from "lexical";
 import { describe, expect, it } from "vitest";
@@ -32,7 +32,7 @@ const STATE = {
 
 type Editable = HTMLElement & { __lexicalEditor: LexicalEditor };
 
-describe("the text style menu", () => {
+describe("the text styles", () => {
   it("offers Google Docs' styles and sets the block in the one picked", async () => {
     const saved: SerializedEditorState[] = [];
     const { container } = renderPage(() => (
@@ -49,10 +49,11 @@ describe("the text style menu", () => {
     });
 
     const user = userEvent.setup();
-    const style = screen.getByRole("combobox", { name: "Text style" });
+    const style = screen.getByRole("button", { name: "Text style" });
     await waitFor(() => expect(style).toHaveTextContent("Normal text"));
     await user.click(style);
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    const styles = within(await screen.findByRole("group", { name: "Text style" }));
+    expect(styles.getAllByRole("button").map((option) => option.textContent)).toEqual([
       "Normal text",
       "Title",
       "Subtitle",
@@ -65,7 +66,7 @@ describe("the text style menu", () => {
       "Quote",
       "Code block",
     ]);
-    await user.click(screen.getByRole("option", { name: "Title" }));
+    await user.click(styles.getByRole("button", { name: "Title" }));
 
     await waitFor(() => expect(saved.at(-1)?.root.children[0]).toMatchObject({ type: "title" }));
     expect(style).toHaveTextContent("Title");

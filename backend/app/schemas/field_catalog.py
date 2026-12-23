@@ -20,28 +20,24 @@ from app.services.fields.spec import ControlKind, FieldType
 class FieldDescription(SanitizedBaseModel):
     """One field a client may offer for filtering."""
 
-    #: The name a stored condition uses.
     name: str
-    #: What the value is, for comparison and formatting.
+    """The name a stored condition uses."""
     type: FieldType
-    #: Which control picks a value — a member picker, a date picker, a tag
-    #: picker. The client maps this to a component; the server never names one.
+    """What the value is, for comparison and formatting."""
     kind: ControlKind
-    #: The operators this control offers. Already narrowed to what the engine
-    #: accepts, so anything here compiles.
+    """Which control picks a value, such as a member, date or tag picker."""
     ops: list[FilterOp]
-    #: Whether the control picks several values at once.
+    """The operators a condition on this field takes."""
     multiple: bool
-    #: Whether a list may be ordered by this field.
+    """Whether the control picks several values at once."""
     sortable: bool
-    #: The values this field accepts, when it accepts a closed set of them —
-    #: read off the column that stores them. A client offers these rather than
-    #: keeping its own copy, so a value added by a migration shows up on its
-    #: own. Empty for a field whose values a lookup has to enumerate.
+    """Whether a list may be ordered by this field."""
     options: list[str] = []
-    #: Which dashboard Filter a statement on this field may follow, by the key
-    #: its picks are sent under; empty for a field no Filter picks.
+    """The values this field accepts, when it accepts a fixed set. Empty for one whose
+    values have to be looked up."""
     filter_key: str | None = None
+    """Which dashboard Filter a statement on this field may follow, by the key its picks
+    are sent under; empty for a field no Filter picks."""
 
 
 class RelationDescription(SanitizedBaseModel):
@@ -53,10 +49,10 @@ class RelationDescription(SanitizedBaseModel):
     a join the server did not declare.
     """
 
-    #: What a column of it is prefixed with: ``assignee.display_name``.
     name: str
-    #: The dataset it arrives at, whose fields describe what may be named.
+    """What a column of it is prefixed with: ``assignee.display_name``."""
     dataset: str
+    """The dataset it arrives at, whose fields describe what may be named."""
 
 
 class DefaultFilter(SanitizedBaseModel):
@@ -68,8 +64,11 @@ class DefaultFilter(SanitizedBaseModel):
     """
 
     field: str
+    """The field it compares."""
     op: FilterOp
+    """How it compares."""
     value: Any = None
+    """What it compares with."""
 
 
 class GroupingDescription(SanitizedBaseModel):
@@ -77,24 +76,24 @@ class GroupingDescription(SanitizedBaseModel):
 
     name: str
     kind: str
-    #: Whether it groups by a bucket of the calendar, which the grouping names.
+    """What the field holds: a date, a person, an option."""
     bucket: bool = False
+    """Whether it groups by a bucket of the calendar, which the grouping names."""
 
 
 class FieldCatalogResponse(SanitizedBaseModel):
     """Every field a dataset offers, in the order a client lists them."""
 
     dataset: str
+    """The dataset described."""
     fields: list[FieldDescription]
-    #: What else it can be read alongside. A client offering a related field
-    #: reads that dataset's own description for what may be named.
+    """Its fields."""
     relations: list[RelationDescription] = []
-    #: What a new statement leaves out until its author says otherwise —
-    #: archived rows and templates. A starting point rather than a rule: the
-    #: conditions arrive as ordinary filter rows, and deleting one asks the
-    #: question it was keeping out. The trash is NOT here; the query surface
-    #: removes it in the database, and nothing can ask for it back.
+    """What else it can be read alongside; each is described by its own dataset."""
     default_filters: list[DefaultFilter] = []
-    #: The fields a list of it can be grouped by, beside the custom
-    #: properties that group (``property:<id>``).
+    """What a new statement leaves out until its author says otherwise: archived rows
+    and templates. They arrive as ordinary conditions, so removing one brings those rows
+    back."""
     groupings: list[GroupingDescription] = []
+    """The fields a list of it can be grouped by, beside the custom properties that
+    group (``property:<id>``)."""

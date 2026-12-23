@@ -48,12 +48,12 @@ In a comment, pressing ++enter++ on a bulleted or numbered line starts the next 
 | `[[` | Link to a tool, or make one that doesn't exist yet |
 | `:` | Pick an emoji |
 
-The toolbar over the text works from the keyboard too:
+The commands over the text work from the keyboard too:
 
 | Action | Mac | Windows / Linux |
 |---|---|---|
-| Move from the text to the toolbar | ++option+f10++ | ++alt+f10++ |
-| Move between the toolbar's buttons | ++arrow-left++ ++arrow-right++ | ++arrow-left++ ++arrow-right++ |
+| Move from the text to the commands | ++option+f10++ | ++alt+f10++ |
+| Move between them | ++arrow-left++ ++arrow-right++ | ++arrow-left++ ++arrow-right++ |
 | Go back to the text | ++esc++ | ++esc++ |
 
 Markdown turns into formatting as you type it, so `# ` makes a heading, `- ` starts a list and `**bold**` comes out bold. In a text document you can edit, ++cmd+s++ or ++ctrl+s++ saves straight away, though it saves on its own as you go. [Mentions & links](../guides/mentions-and-links.md) has more on `@`, `#` and `[[`, which work in comments too.
@@ -105,8 +105,9 @@ These work in a spreadsheet you can edit.
 | Cut, copy, paste | ++cmd+x++ ++cmd+c++ ++cmd+v++ | ++ctrl+x++ ++ctrl+c++ ++ctrl+v++ |
 | Undo | ++cmd+z++ | ++ctrl+z++ |
 | Redo | ++cmd+shift+z++ | ++ctrl+y++ or ++ctrl+shift+z++ |
-| Find and replace | ++cmd+f++ | ++ctrl+f++ |
-| Next or previous match, in the find bar | ++enter++, ++shift+enter++ | ++enter++, ++shift+enter++ |
+| Find, here and in a document | ++cmd+f++ | ++ctrl+f++ |
+| Replace, here and in a document | **Tools** › **Find and replace** | ++ctrl+h++ |
+| Next or previous match, in the **Find** box | ++enter++, ++shift+enter++ | ++enter++, ++shift+enter++ |
 
 ## On a whiteboard
 

@@ -33,6 +33,7 @@ nav = [
     "api/index.md",
     "api/webhooks.md",
     "api/mcp.md",
+    "reference/errors.md",
   ] },
   { "Plug-ins" = [
     "plugins/index.md",
@@ -60,10 +61,8 @@ nav = [
       "plugins/scopes.md",
     ] },
   ] },
-  { "API reference" = [
-    "reference/rest-api.md",
-    "reference/plugin-api.md",
-  ] },
+  { "REST API" = "reference/rest-api.md" },
+  { "Plug-in API" = "reference/plugin-api.md" },
 ]
 
 # ----------------------------------------------------------------------------

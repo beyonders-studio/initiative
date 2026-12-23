@@ -30,6 +30,7 @@ export function FontColorToolbarPlugin({ highlight = false }: { highlight?: bool
         highlight ? <HighlighterIcon className="size-4" /> : <BaselineIcon className="size-4" />
       }
       label={t(highlight ? "background" : "textColor")}
+      look="icon"
       value={color}
       active={Boolean(color)}
       alpha={highlight}

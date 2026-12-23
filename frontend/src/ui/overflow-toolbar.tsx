@@ -102,9 +102,13 @@ export const useRowCapacity = (ids: string[]) => {
   return { rowRef, fits };
 };
 
-/** The rule between two groups of a toolbar row. */
-export const ToolbarDivider = () => (
-  <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border" />
+/** The rule between two groups of a toolbar row, as tall as they are where
+ *  they are named. */
+export const ToolbarDivider = ({ tall = false }: { tall?: boolean }) => (
+  <span
+    aria-hidden="true"
+    className={cn("mx-1 w-px shrink-0 bg-border", tall ? "self-stretch" : "h-5")}
+  />
 );
 
 /**
@@ -119,6 +123,8 @@ export interface OverflowToolbarItem {
   node: ReactNode;
   /** Opens a new group: a rule goes before it, in the row and in the panel. */
   startsGroup?: boolean;
+  /** The group's name, drawn under its controls, as a ribbon names them. */
+  label?: string;
   /**
    * Never in the row, always in the panel — for a control a surface keeps out
    * of the way however wide it gets.
@@ -136,6 +142,8 @@ interface OverflowToolbarProps extends Omit<ComponentProps<"div">, "children"> {
   leading?: ReactNode;
   /** Applied to the measured row. */
   rowClassName?: string;
+  /** Everything stays in the row, which scrolls: for a touch screen. */
+  scroll?: boolean;
   /** What the toolbar works on: Alt+F10 there moves to the toolbar, and
    *  Escape in the toolbar moves back. */
   surface?: HTMLElement | null;
@@ -155,8 +163,17 @@ const Group = ({ items, hiddenFrom }: { items: OverflowToolbarItem[]; hiddenFrom
       hidden={hiddenFrom !== undefined && index >= hiddenFrom}
       className="flex shrink-0 items-center gap-1"
     >
-      {item.startsGroup && index > 0 && <ToolbarDivider />}
-      {item.node}
+      {item.startsGroup && index > 0 && <ToolbarDivider tall={Boolean(item.label)} />}
+      {item.label ? (
+        <div role="group" aria-label={item.label} className="flex flex-col gap-0.5">
+          <div className="flex h-19 items-center gap-1">{item.node}</div>
+          <span aria-hidden="true" className="text-center text-2xs text-muted-foreground">
+            {item.label}
+          </span>
+        </div>
+      ) : (
+        item.node
+      )}
     </span>
   ));
 
@@ -177,6 +194,7 @@ export const OverflowToolbar = ({
   leading,
   className,
   rowClassName,
+  scroll = false,
   surface,
   ...rest
 }: OverflowToolbarProps) => {
@@ -185,7 +203,8 @@ export const OverflowToolbar = ({
   // surface below is where it belongs.
   const focusedBeforeOpen = useRef<HTMLElement | null>(null);
   const rowItems = items.filter((item) => !item.panelOnly);
-  const { rowRef, fits } = useRowCapacity(rowItems.map((item) => item.id));
+  const { rowRef, fits: measured } = useRowCapacity(rowItems.map((item) => item.id));
+  const fits = scroll ? rowItems.length : measured;
   const panelItems = [...rowItems.slice(fits), ...items.filter((item) => item.panelOnly)];
   const toolbar = useRovingFocus<HTMLDivElement>();
   const panel = useRovingFocus<HTMLDivElement>();
@@ -228,7 +247,13 @@ export const OverflowToolbar = ({
       {leading}
       <div
         ref={rowRef}
-        className={cn("flex min-w-0 flex-1 items-center gap-1 overflow-hidden", rowClassName)}
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-1",
+          scroll
+            ? "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            : "overflow-hidden",
+          rowClassName
+        )}
       >
         <Group items={rowItems} hiddenFrom={fits} />
       </div>

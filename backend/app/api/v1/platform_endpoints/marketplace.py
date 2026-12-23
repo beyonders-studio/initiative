@@ -37,6 +37,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.deps import CurrentUser, SessionDep, SystemSessionDep, UserSessionDep
 from app.api.v1.platform_endpoints.operator import ConfigManageDep
 from app.core.audit_events import AuditEventType
+from app.core.errors import problem
 from app.core.image_headers import image_response
 from app.core.messages import MarketplaceMessages
 from app.core.messages import MarketplaceRegistryMessages as RegistryCodes
@@ -58,6 +59,7 @@ from app.schemas.platform.marketplace_registry import (
     RegistrySkippedListing,
     RegistryStatusRead,
 )
+from app.schemas.query import ItemList
 from app.services import audit as audit_service
 from app.services.marketplace import catalog as catalog_service
 from app.services.marketplace import listing_assets, local_listings
@@ -361,30 +363,34 @@ async def update_local_marketplace_settings(
     )
 
 
-@router.get("/local/pending", response_model=list[MarketplacePendingVersionRead])
+@router.get("/local/pending", response_model=ItemList[MarketplacePendingVersionRead])
 async def list_pending_shares(
     session: SystemSessionDep, _owner: ConfigManageDep
-) -> list[MarketplacePendingVersionRead]:
+) -> ItemList[MarketplacePendingVersionRead]:
     """Every shared version waiting for review, oldest first, with what it
     would publish — the envelope and its example, as the shelf would carry
     them."""
-    return [
-        MarketplacePendingVersionRead(
-            uid=pending.listing.uid,
-            public_id=pending.listing.public_id,
-            kind=pending.listing.kind,
-            name=pending.listing.name,
-            publisher=pending.listing.publisher,
-            description=pending.listing.description,
-            version=pending.version.version,
-            release_notes=pending.version.release_notes,
-            submitted_at=pending.version.published_at,
-            is_new_listing=pending.listing.latest_version_id is None,
-            definition=dict(pending.version.definition or {}),
-            example=dict(pending.version.example) if pending.version.example else None,
-        )
-        for pending in await local_listings.pending_versions(session)
-    ]
+    return ItemList(
+        items=[
+            MarketplacePendingVersionRead(
+                uid=pending.listing.uid,
+                public_id=pending.listing.public_id,
+                kind=pending.listing.kind,
+                name=pending.listing.name,
+                publisher=pending.listing.publisher,
+                description=pending.listing.description,
+                version=pending.version.version,
+                release_notes=pending.version.release_notes,
+                submitted_at=pending.version.published_at,
+                is_new_listing=pending.listing.latest_version_id is None,
+                definition=dict(pending.version.definition or {}),
+                example=dict(pending.version.example)
+                if pending.version.example
+                else None,
+            )
+            for pending in await local_listings.pending_versions(session)
+        ]
+    )
 
 
 async def _review(
@@ -451,12 +457,8 @@ async def upload_listing_file(
         listing = await local_listings.upload_listing(session, payload.manifest)
     except CatalogError as exc:
         await session.rollback()
-        return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            content={
-                "detail": MarketplaceMessages.LISTING_UPLOAD_INVALID,
-                "problem": str(exc)[:500],
-            },
+        return problem(
+            422, MarketplaceMessages.LISTING_UPLOAD_INVALID, detail=str(exc)[:500]
         )
     version = await catalog_service.get_listing_version(
         session, listing.latest_version_id
@@ -482,10 +484,10 @@ async def upload_listing_file(
     )
 
 
-@router.get("/local/mine", response_model=list[MarketplaceSharedListingRead])
+@router.get("/local/mine", response_model=ItemList[MarketplaceSharedListingRead])
 async def list_my_shares(
     session: UserSessionDep, current_user: CurrentUser
-) -> list[MarketplaceSharedListingRead]:
+) -> ItemList[MarketplaceSharedListingRead]:
     """The listings the signed-in member shared, with any version still
     waiting for review."""
     listings = await local_listings.listings_submitted_by(session, current_user.id)
@@ -495,15 +497,17 @@ async def list_my_shares(
     waiting = await local_listings.waiting_versions_of(
         session, [listing.id for listing in listings if listing.id is not None]
     )
-    return [
-        MarketplaceSharedListingRead(
-            **serialize_listing_summary(
-                listing, versions.get(listing.latest_version_id)
-            ).model_dump(),
-            pending_versions=waiting.get(listing.id, []),
-        )
-        for listing in listings
-    ]
+    return ItemList(
+        items=[
+            MarketplaceSharedListingRead(
+                **serialize_listing_summary(
+                    listing, versions.get(listing.latest_version_id)
+                ).model_dump(),
+                pending_versions=waiting.get(listing.id, []),
+            )
+            for listing in listings
+        ]
+    )
 
 
 @router.delete("/local/{uid}", status_code=status.HTTP_204_NO_CONTENT)

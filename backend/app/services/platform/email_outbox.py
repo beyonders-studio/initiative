@@ -42,6 +42,7 @@ from app.core.encryption import (
     normalize_email,
 )
 from app.core.notification_categories import Channel, NotificationCategory
+from app.db.query import ids_in
 from app.db.request_context import Unattributed
 from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.guild import Guild
@@ -337,7 +338,7 @@ async def _guild_names(
     ids = sorted({row.guild_id for row in rows if row.guild_id is not None})
     if not ids:
         return {}
-    found = (await session.exec(select(Guild).where(Guild.id.in_(ids)))).all()
+    found = (await session.exec(select(Guild).where(ids_in(Guild.id, ids)))).all()
     out: dict[int, str] = {}
     for row in found:
         guild = row[0] if isinstance(row, tuple) else row
@@ -516,7 +517,7 @@ async def _send_one(
             backed_off = (
                 await session.exec(
                     outbox_ledger.back_off(
-                        _TABLE, _TABLE.c.id.in_(ids), now=now, spent="failed_at"
+                        _TABLE, ids_in(_TABLE.c.id, ids), now=now, spent="failed_at"
                     ).returning(_TABLE.c.failed_at)
                 )
             ).all()

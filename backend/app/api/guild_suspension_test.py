@@ -39,6 +39,7 @@ from app.testing import (
     create_task,
     create_user,
     get_auth_headers,
+    refusal_body,
     route_as,
 )
 
@@ -88,7 +89,7 @@ async def test_a_suspended_guild_is_closed_to_everyone_in_it(
     for actor in (admin, member):
         await create_task(session, seat.project, title="mine", assignees=[actor.user])
 
-    resp = await client.get(member.g("/initiatives/"), headers=member.headers)
+    resp = await client.get(member.g("/initiatives"), headers=member.headers)
     assert resp.status_code == 200
     for actor in (admin, member):
         resp = await client.get("/api/v1/me/tasks", headers=actor.headers)
@@ -97,16 +98,16 @@ async def test_a_suspended_guild_is_closed_to_everyone_in_it(
 
     await _set_status(session, guild, CommunityStatus.suspended)
 
-    resp = await client.get(member.g("/initiatives/"), headers=member.headers)
+    resp = await client.get(member.g("/initiatives"), headers=member.headers)
     assert resp.status_code == 403
-    assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
-    resp = await client.get("/api/v1/communities/", headers=member.headers)
+    assert resp.json()["code"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+    resp = await client.get("/api/v1/communities", headers=member.headers)
     assert resp.status_code == 200
-    assert guild.id not in [g["id"] for g in resp.json()]
+    assert guild.id not in [g["id"] for g in resp.json()["items"]]
 
     for actor in (admin, seat):
         refusals = [
-            await client.get(actor.g("/initiatives/"), headers=actor.headers),
+            await client.get(actor.g("/initiatives"), headers=actor.headers),
             await client.patch(
                 f"/api/v1/communities/{guild.id}",
                 headers=actor.headers,
@@ -130,11 +131,11 @@ async def test_a_suspended_guild_is_closed_to_everyone_in_it(
         ]
         for resp in refusals:
             assert resp.status_code == 403, (resp.request.url, resp.text)
-            assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+            assert resp.json()["code"] == GuildMessages.COMMUNITY_ACCESS_DENIED
 
-        resp = await client.get("/api/v1/communities/", headers=actor.headers)
+        resp = await client.get("/api/v1/communities", headers=actor.headers)
         assert resp.status_code == 200
-        listed = [g for g in resp.json() if g["id"] == guild.id]
+        listed = [g for g in resp.json()["items"] if g["id"] == guild.id]
         assert listed, "membership is kept, and the admin still sees the guild"
         assert listed[0]["status"] == "suspended", "admin sees the lifecycle status"
     await session.refresh(guild)
@@ -170,7 +171,7 @@ async def test_a_guild_on_hold_is_gone_for_everyone_in_it(
 
     for actor in (member, admin, seat):
         for resp in (
-            await client.get(seat.g("/initiatives/"), headers=actor.headers),
+            await client.get(seat.g("/initiatives"), headers=actor.headers),
             await client.get(
                 f"/api/v1/communities/{guild.id}/auth/connections",
                 headers=actor.headers,
@@ -184,7 +185,7 @@ async def test_a_guild_on_hold_is_gone_for_everyone_in_it(
             ),
         ):
             assert resp.status_code == 403, (resp.request.url, resp.text)
-            assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+            assert resp.json()["code"] == GuildMessages.COMMUNITY_ACCESS_DENIED
 
         handoff = await client.post(
             f"/api/v1/communities/{guild.id}/billing/handoff", headers=actor.headers
@@ -194,11 +195,11 @@ async def test_a_guild_on_hold_is_gone_for_everyone_in_it(
             assert handoff.json()["handoff_token"]
         else:
             assert handoff.status_code == 403, handoff.text
-            assert handoff.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+            assert handoff.json()["code"] == GuildMessages.COMMUNITY_ACCESS_DENIED
 
         listed = (
-            await client.get("/api/v1/communities/", headers=actor.headers)
-        ).json()
+            await client.get("/api/v1/communities", headers=actor.headers)
+        ).json()["items"]
         assert guild.id not in [g["id"] for g in listed]
 
 
@@ -220,7 +221,9 @@ async def test_suspended_guild_names_who_to_contact_for_admins(
     def entry(body, guild):
         return next(g for g in body if g["id"] == guild.id)
 
-    body = (await client.get("/api/v1/communities/", headers=admin.headers)).json()
+    body = (await client.get("/api/v1/communities", headers=admin.headers)).json()[
+        "items"
+    ]
     assert entry(body, admin.guild)["contact_email"] == "ops@example.com"
     assert entry(body, other_guild)["contact_email"] is None
 
@@ -228,7 +231,9 @@ async def test_suspended_guild_names_who_to_contact_for_admins(
     settings_row.intake_contacts = {"moderation": "trust@example.com"}
     session.add(settings_row)
     await session.commit()
-    body = (await client.get("/api/v1/communities/", headers=admin.headers)).json()
+    body = (await client.get("/api/v1/communities", headers=admin.headers)).json()[
+        "items"
+    ]
     assert entry(body, admin.guild)["contact_email"] == "trust@example.com"
 
 
@@ -283,8 +288,8 @@ async def test_a_read_only_guild_reads_but_refuses_every_content_write(
 
     async def own_row(actor):
         listed = (
-            await client.get("/api/v1/communities/", headers=actor.headers)
-        ).json()
+            await client.get("/api/v1/communities", headers=actor.headers)
+        ).json()["items"]
         return next(g for g in listed if g["id"] == guild.id)
 
     initiative_url = admin.g(f"/initiatives/{admin.initiative.id}")
@@ -306,16 +311,16 @@ async def test_a_read_only_guild_reads_but_refuses_every_content_write(
     await _set_status(session, guild, CommunityStatus.read_only)
 
     for actor in (admin, member):
-        resp = await client.get(admin.g("/initiatives/"), headers=actor.headers)
+        resp = await client.get(admin.g("/initiatives"), headers=actor.headers)
         assert resp.status_code == 200
-        ids = [i["id"] for i in resp.json()]
+        ids = [i["id"] for i in resp.json()["items"]]
         assert admin.initiative.id in ids
         if actor is member:
             assert other.initiative.id not in ids
 
         for resp in (
             await client.post(
-                admin.g("/tasks/"),
+                admin.g("/tasks"),
                 headers=actor.headers,
                 json={
                     "title": "frozen",
@@ -330,7 +335,7 @@ async def test_a_read_only_guild_reads_but_refuses_every_content_write(
             ),
         ):
             assert resp.status_code == 403, resp.text
-            assert resp.json() == Tool.project.write_required().body
+            assert resp.json() == refusal_body(Tool.project.write_required())
 
         resp = await client.get(initiative_url, headers=actor.headers)
         assert resp.status_code == 200, resp.text
@@ -345,7 +350,7 @@ async def test_a_read_only_guild_reads_but_refuses_every_content_write(
     can = resp.json()["can"]
     assert (can["edit"], can["delete"], can["share"]) == (False, False, False)
     assert can["export"] is True
-    resp = await client.get(admin.g("/projects/?writable=true"), headers=admin.headers)
+    resp = await client.get(admin.g("/projects?writable=true"), headers=admin.headers)
     assert resp.status_code == 200
     assert resp.json()["items"] == []
 
@@ -407,9 +412,9 @@ async def test_a_grant_reaches_a_suspended_guild(
     )
     assert resp.status_code == 201, resp.text
 
-    resp = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=headers)
+    resp = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=headers)
     assert resp.status_code == 200, resp.text
-    assert any(i["name"] == "Frozen Wing" for i in resp.json())
+    assert any(i["name"] == "Frozen Wing" for i in resp.json()["items"])
     # And gets no further than any other grantee would.
     resp = await client.patch(
         f"/api/v1/c/{guild.id}/initiatives/{initiative.id}",
@@ -427,10 +432,10 @@ async def test_a_grant_reaches_a_suspended_guild(
     reader = await create_user(session, role=UserRole.support)
     await create_access_grant(session, user=reader, guild=guild)
     resp = await client.get(
-        f"/api/v1/c/{guild.id}/initiatives/", headers=get_auth_headers(reader)
+        f"/api/v1/c/{guild.id}/initiatives", headers=get_auth_headers(reader)
     )
     assert resp.status_code == 200, resp.text
-    assert any(i["name"] == "Frozen Wing" for i in resp.json())
+    assert any(i["name"] == "Frozen Wing" for i in resp.json()["items"])
 
     editor = await create_user(session, role=UserRole.support)
     await create_access_grant(
@@ -476,7 +481,7 @@ async def test_invite_redemption_refused_on_non_active_guild(
             json={"code": code},
         )
         assert resp.status_code == 400, status
-        assert resp.json()["detail"] == GuildMessages.INVITE_EXPIRED_OR_USED, status
+        assert resp.json()["code"] == GuildMessages.INVITE_EXPIRED_OR_USED, status
 
         resp = await client.get(
             f"/api/v1/communities/invite/{code}", headers=joiner.headers

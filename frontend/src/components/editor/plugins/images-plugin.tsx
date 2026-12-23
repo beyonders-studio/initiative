@@ -78,6 +78,7 @@ export function InsertImageUriDialogBody({
  *  text, whether it becomes the featured image, and the confirm. */
 function InsertImageDetails({
   src,
+  fileId,
   altText,
   onAltTextChange,
   busy = false,
@@ -85,6 +86,8 @@ function InsertImageDetails({
   confirmTestId,
 }: {
   src: string;
+  /** The file in Files the picture was picked from. */
+  fileId?: number;
   altText: string;
   onAltTextChange: (altText: string) => void;
   busy?: boolean;
@@ -121,7 +124,7 @@ function InsertImageDetails({
         disabled={src === "" || busy}
         onClick={() => {
           if (makeFeatured) featured?.set(src);
-          onClick({ altText, src });
+          onClick({ altText, src, fileId });
         }}
         data-test-id={confirmTestId}
       >
@@ -189,7 +192,8 @@ export function InsertImageUploadedDialogBody({
   );
 }
 
-/** A picture already in Files, put into the page as the version picked. */
+/** A picture already in Files, put into the page as the version picked,
+ *  which remembers its file. */
 export function InsertImageFromFilesDialogBody({
   initiativeId,
   onClick,
@@ -198,6 +202,7 @@ export function InsertImageFromFilesDialogBody({
   onClick: (payload: InsertImagePayload) => void;
 }) {
   const [src, setSrc] = useState("");
+  const [fileId, setFileId] = useState<number>();
   const [altText, setAltText] = useState("");
 
   return (
@@ -207,11 +212,13 @@ export function InsertImageFromFilesDialogBody({
         picked={src}
         onPick={(image) => {
           setSrc(image.src);
+          setFileId(image.fileId);
           setAltText(image.name);
         }}
       />
       <InsertImageDetails
         src={src}
+        fileId={fileId}
         altText={altText}
         onAltTextChange={setAltText}
         onClick={onClick}

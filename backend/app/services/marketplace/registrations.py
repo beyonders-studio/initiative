@@ -52,6 +52,7 @@ from fastapi import status as http_status
 from jwt import PyJWK
 from jwt.exceptions import InvalidKeyError, PyJWKError
 from sqlalchemy import delete, func, or_
+from sqlalchemy.orm import load_only
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -61,7 +62,7 @@ from app.core.config import settings
 from app.core.messages import GuildMessages, PluginServiceMessages
 from app.core.plugin_scopes import ALL_SCOPES, is_known_scope
 from app.core.security import plugin_platform_signing_enabled
-from app.db.query import paginated_query
+from app.db.query import ids_in, paginated_query
 from app.models.platform.app_setting import AppSetting
 from app.models.platform.guild import Guild
 from app.models.platform.marketplace import (
@@ -456,6 +457,9 @@ class RegistrationView:
     #: A container's listing's current release, while its service runs
     #: another: what its next rollout moves it to.
     update_version: str | None = None
+    #: Its listing's current release, when this deployment cannot run it: it is
+    #: no update to offer, and neither is its image.
+    incompatible_version: str | None = None
     #: This deployment holds the release it runs and can run it; a container
     #: is live only then.
     version_held: bool = True
@@ -474,7 +478,15 @@ def _views_query() -> Any:
             MarketplaceListing.avatar_url,
             MarketplaceListing.source,
             MarketplaceListing.public_id,
-            MarketplaceListingVersion.version,
+            MarketplaceListingVersion,
+        )
+        # What a release is called and needs, never its whole definition.
+        .options(
+            load_only(
+                MarketplaceListingVersion.version,  # type: ignore[arg-type]
+                MarketplaceListingVersion.min_app_version,  # type: ignore[arg-type]
+                MarketplaceListingVersion.min_plugin_api,  # type: ignore[arg-type]
+            )
         )
         .join(Publisher, Publisher.id == PluginServiceRegistration.publisher_id)
         .outerjoin(
@@ -497,8 +509,9 @@ async def _views(session: AsyncSession, rows: Sequence[Any]) -> list[Registratio
             select(PluginBetaCommunity.listing_uid, Guild.id, Guild.name)
             .join(Guild, col(Guild.id) == PluginBetaCommunity.community_id)
             .where(
-                col(PluginBetaCommunity.listing_uid).in_(
-                    [row.listing_uid for row, *_ in rows if row.listing_uid]
+                ids_in(
+                    col(PluginBetaCommunity.listing_uid),
+                    [row.listing_uid for row, *_ in rows if row.listing_uid],
                 )
             )
             .order_by(Guild.name, Guild.id)
@@ -530,16 +543,25 @@ async def _views(session: AsyncSession, rows: Sequence[Any]) -> list[Registratio
     ]
 
 
-def _versions(row: PluginServiceRegistration, latest: str | None) -> dict[str, Any]:
+def _versions(
+    row: PluginServiceRegistration, latest: MarketplaceListingVersion | None
+) -> dict[str, Any]:
     """What :class:`RegistrationView` says of the release ``row`` runs, given
     its listing's ``latest``."""
+    from app.services.marketplace.catalog import version_runs_here
+
+    newest = latest.version if latest is not None else None
+    runs_here = latest is None or version_runs_here(latest)
+    incompatible = {"incompatible_version": None if runs_here else newest}
     if row.kind != RegistrationKind.CONTAINER:
-        return {"version": latest}
+        return {"version": newest, **incompatible}
     running = row.running_version
+    moves = runs_here and running is not None and newest != running
     return {
         "version": running,
-        "update_version": latest if running is not None and latest != running else None,
+        "update_version": newest if moves else None,
         "version_held": row.running_version_id is not None,
+        **incompatible,
     }
 
 
@@ -749,7 +771,7 @@ async def update_registration(
     if beta_community_ids is not None:
         beta = set(beta_community_ids)
         found = (
-            await session.exec(select(Guild.id).where(col(Guild.id).in_(beta)))
+            await session.exec(select(Guild.id).where(ids_in(col(Guild.id), beta)))
         ).all()
         if len(found) != len(beta):
             raise _bad_request(
@@ -799,7 +821,7 @@ async def update_registration(
             await session.exec(
                 delete(PluginBetaCommunity).where(
                     col(PluginBetaCommunity.listing_uid) == row.listing_uid,
-                    col(PluginBetaCommunity.community_id).in_(removed),
+                    ids_in(col(PluginBetaCommunity.community_id), removed),
                 )
             )
         session.add_all(

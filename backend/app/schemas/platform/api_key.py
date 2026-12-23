@@ -39,15 +39,15 @@ class ApiKeyCreateRequest(SanitizedBaseModel):
     # Least-privilege scoping. ``read_only`` blocks all writes; ``guild_id`` pins
     # the key to a single guild. Recommended for machine credentials (MCP, CI).
     read_only: bool = False
+    """Whether the key can only read."""
     community_id: int | None = None
-    # One tool resource the key reads, for a tool that serves a feed
-    # (``ToolSpec.feed``): its feed and nothing else. Needs ``community_id``;
-    # such a key is read-only.
     resource_type: Tool | None = None
+    """One tool resource the key reads, for a tool that serves a feed: its feed and
+    nothing else. Needs ``community_id``; such a key is read-only."""
     resource_id: int | None = None
-    # The key the phone app's home-screen widgets read with, for the install
-    # the request comes from: read-only, naming no community and no resource.
     device: bool = False
+    """The key the phone app's home-screen widgets read with, for the install the
+    request comes from: read-only, naming no community and no resource."""
 
     @model_validator(mode="after")
     def _one_resource(self) -> ApiKeyCreateRequest:

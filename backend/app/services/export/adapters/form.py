@@ -32,6 +32,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.references import format_ref
 from app.core.tools import Tool
 from app.core.user_display import handle_of
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.form import Form, FormResponse, FormVersion
@@ -139,7 +140,7 @@ class FormAdapter(ToolExportAdapter):
                 await session.exec(
                     select(FormResponse.form_id, func.count())
                     .where(
-                        col(FormResponse.form_id).in_(kept),
+                        ids_in(col(FormResponse.form_id), kept),
                         col(FormResponse.deleted_at).is_(None),
                     )
                     .group_by(col(FormResponse.form_id))
@@ -187,8 +188,9 @@ async def _load(session: AsyncSession, form: Form) -> LoadedForm:
             definition.id: definition
             for definition in await session.exec(
                 select(MetadataDefinition).where(
-                    col(MetadataDefinition.form_version_id).in_(
-                        [version.id for version in versions]
+                    ids_in(
+                        col(MetadataDefinition.form_version_id),
+                        [version.id for version in versions],
                     )
                 )
             )
@@ -219,7 +221,7 @@ async def _load(session: AsyncSession, form: Form) -> LoadedForm:
             profile.id: (handle_of(profile), profile.display_name)
             for profile in await session.exec(
                 select(MemberProfile).where(
-                    col(MemberProfile.id).in_({r.respondent_id for r in responses})
+                    ids_in(col(MemberProfile.id), {r.respondent_id for r in responses})
                 )
             )
         }

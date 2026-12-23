@@ -1,6 +1,5 @@
 import { $createCodeNode, $isCodeNode } from "@lexical/code";
 import { CODE_LANGUAGE_FRIENDLY_NAME_MAP } from "@lexical/code-prism";
-import { INSERT_HORIZONTAL_RULE_COMMAND } from "@lexical/extension";
 import { $isLinkNode, TOGGLE_LINK_COMMAND } from "@lexical/link";
 import {
   $isListNode,
@@ -82,7 +81,6 @@ import {
   ArrowUpIcon,
   ArrowUpToLine,
   BoldIcon,
-  Columns3Icon,
   ImageIcon,
   IndentDecreaseIcon,
   IndentIncreaseIcon,
@@ -91,15 +89,11 @@ import {
   MergeIcon,
   PanelLeftIcon,
   PanelTopIcon,
-  PenTool,
-  ScissorsIcon,
-  ShapesIcon,
   SplitIcon,
   StrikethroughIcon,
   SubscriptIcon,
   SuperscriptIcon,
   TableIcon,
-  Tag,
   Trash2Icon,
   UnderlineIcon,
 } from "lucide-react";
@@ -111,9 +105,8 @@ import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import type { ShowModal } from "@/ui/editor/editor-hooks/use-modal";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { WrapIcon } from "@/ui/editor/editor-ui/format-controls";
-import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
-import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
+import { $removeColumns } from "@/ui/editor/extensions/layout-extension";
 import {
   $selectedList,
   $setNumberFormat,
@@ -124,7 +117,6 @@ import {
   $selectedTextBlocks,
   $setSpacing,
 } from "@/ui/editor/extensions/paragraph-spacing-extension";
-import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
 import {
   $distributeColumns,
   $distributeRows,
@@ -133,43 +125,41 @@ import {
 } from "@/ui/editor/extensions/table-commands-extension";
 import { $canWrap, $getFormat, $setWrap, WRAP_MODES } from "@/ui/editor/nodes/format-state";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { $isLayoutContainerNode } from "@/ui/editor/nodes/layout-container-node";
 import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   $createSubtitleNode,
   $createTitleNode,
   $isTitleOrSubtitleNode,
 } from "@/ui/editor/nodes/title-node";
-import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
 import { EmbedConfigs } from "@/ui/editor/plugins/embeds/auto-embed-plugin";
-import { InsertLayoutDialog } from "@/ui/editor/plugins/layout-plugin";
+import {
+  COLUMN_LAYOUTS,
+  INSERT_LAYOUT_COMMAND,
+  UPDATE_LAYOUT_COMMAND,
+} from "@/ui/editor/plugins/layout-plugin";
 import { MERMAID_LANGUAGE } from "@/ui/editor/plugins/mermaid-preview-plugin";
 import { InsertTableDialog, TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
-import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
 import { isThemeColor, themeVariable } from "@/ui/lib/theme-colors";
+import type { RibbonChoice } from "@/ui/ribbon";
 
 /**
  * One thing the toolbar can do, as data rather than as a rendered control, so
  * a group of buttons and a menu's entries are drawn from the same list.
  */
-export interface EditorAction {
-  id: string;
-  label: string;
-  icon: ReactNode;
-  run: () => void;
-  /** Whether the selection already carries this, where that is meaningful. */
-  active?: boolean;
+export interface EditorAction extends RibbonChoice {
   /** Its name with its keyboard shortcut, for the button's tooltip. */
   title?: string;
   /** Its keyboard shortcut alone, for a menu entry's end. */
   shortcut?: string;
   /** What a menu shows beside it, in place of running it. */
   submenu?: ReactNode;
-  /** Shown but not to be chosen here. */
-  disabled?: boolean;
+  /** Its choices, where a submenu lists them in place of running it. */
+  choices?: EditorAction[];
 }
 
 /** A picker in the row drawn flat, like the buttons beside it. */
@@ -188,11 +178,25 @@ const shiftShortcutOf = (key: string) => (IS_APPLE ? `⇧⌘${key}` : `Ctrl+Shif
 export const UNDO_SHORTCUT = shortcutOf("Z");
 export const REDO_SHORTCUT = IS_APPLE ? shiftShortcutOf("Z") : "Ctrl+Y";
 
-/** Something the host adds to the toolbar's Insert menu, done in the editor
- *  the selection is in. */
-export interface InsertAction extends Omit<EditorAction, "run" | "active"> {
+/** Something the host adds to the toolbar, done in the editor the selection
+ *  is in. */
+export interface HostAction extends Omit<EditorAction, "run" | "active" | "choices"> {
   run: (editor: LexicalEditor, showModal: ShowModal) => void;
+  choices?: HostAction[];
+  /** It works on the words selected, so there have to be some. */
+  onSelection?: boolean;
 }
+
+/** What the host adds, as the toolbar's own actions. */
+export const useHostActions = (actions: readonly HostAction[]): EditorAction[] => {
+  const { activeEditor, showModal } = useToolbarContext();
+  const action = ({ run, choices, onSelection: _, ...rest }: HostAction): EditorAction => ({
+    ...rest,
+    run: () => run(activeEditor, showModal),
+    choices: choices?.map(action),
+  });
+  return actions.map(action);
+};
 
 /** The text styles a block can be set to, in the order the picker offers them:
  *  Google Docs' paragraph styles, then the quote and the code block. */
@@ -390,7 +394,7 @@ export const useSubSuperActions = (): EditorAction[] => {
 };
 
 /** Strip every style and format from the selection, its paragraphs' spacing
- *  included, back to plain body text. */
+ *  and indents included, back to plain body text. */
 export const useClearFormatting = () => {
   const { activeEditor } = useToolbarContext();
 
@@ -412,6 +416,8 @@ export const useClearFormatting = () => {
           lineSpacing: undefined,
           spaceBefore: undefined,
           spaceAfter: undefined,
+          indentLeft: undefined,
+          indentRight: undefined,
         });
       }
 
@@ -489,30 +495,40 @@ export const useIndentActions = (): EditorAction[] => {
   ];
 };
 
-/** Everything the insert picker offers: the core's, gated by what this surface
- *  supports, then the host's. */
-export const useBlockInsertActions = ({
-  rich,
-  hostActions,
-}: {
-  rich: boolean;
-  hostActions: readonly InsertAction[];
-}): EditorAction[] => {
+/** Asks for a table of any size. */
+export const useInsertTableDialog = () => {
+  const { activeEditor, showModal } = useToolbarContext();
+  const { t } = useTranslation("editor");
+
+  return () =>
+    showModal(t("insertTable"), (onClose) => (
+      <InsertTableDialog activeEditor={activeEditor} onClose={onClose} />
+    ));
+};
+
+/** The videos and posts that can be put in, each shown in full. */
+export const useEmbedActions = (): EditorAction[] => {
+  const { activeEditor } = useToolbarContext();
+  const { t } = useTranslation("editor");
+
+  return EmbedConfigs.map((embed) => ({
+    id: embed.type,
+    label: embed.contentNameKey ? (t(embed.contentNameKey as never) as string) : embed.contentName,
+    icon: embed.icon,
+    run: () => activeEditor.dispatchCommand(INSERT_EMBED_COMMAND, embed.type),
+  }));
+};
+
+/** Everything a notice's Insert menu offers: the core's, then the host's. */
+export const useBlockInsertActions = (hostActions: readonly HostAction[]): EditorAction[] => {
   const { activeEditor, showModal } = useToolbarContext();
   const { t } = useTranslation("editor");
   const insertImage = useExtensionDependency(ImagesExtension).config.insert;
+  const insertTable = useInsertTableDialog();
+  const embeds = useEmbedActions();
+  const ofHost = useHostActions(hostActions);
 
   const actions: EditorAction[] = [];
-
-  if (rich) {
-    actions.push({
-      id: "horizontal-rule",
-      label: t("horizontalRule"),
-      icon: <ScissorsIcon className="size-4" />,
-      run: () => activeEditor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined),
-    });
-  }
-
   if (insertImage) {
     actions.push({
       id: "image",
@@ -521,88 +537,21 @@ export const useBlockInsertActions = ({
       run: () => insertImage(activeEditor, showModal),
     });
   }
-  const insertTableDialog = () =>
-    showModal(t("insertTable"), (onClose) => (
-      <InsertTableDialog activeEditor={activeEditor} onClose={onClose} />
-    ));
   actions.push({
     id: "table",
     label: t("table"),
     icon: <TableIcon className="size-4" />,
-    run: insertTableDialog,
+    run: insertTable,
     // A grid to pick the size on, then any size at all: Word's and Google
     // Docs' Insert › Table.
     submenu: (
       <>
         <TableSizeGrid editor={activeEditor} />
-        <DropdownMenuItem onSelect={insertTableDialog}>{t("tableGrid.custom")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={insertTable}>{t("tableGrid.custom")}</DropdownMenuItem>
       </>
     ),
   });
-
-  if (rich) {
-    actions.push({
-      id: "status",
-      label: t("status"),
-      icon: <Tag className="size-4" />,
-      run: () => activeEditor.dispatchCommand(INSERT_STATUS_COMMAND, undefined),
-    });
-    actions.push({
-      id: "drawing",
-      label: t("drawing"),
-      icon: <PenTool className="size-4" />,
-      run: () => activeEditor.dispatchCommand(INSERT_EXCALIDRAW_COMMAND, undefined),
-    });
-    if (takesShapes(activeEditor)) {
-      actions.push({
-        id: "shapes",
-        label: t("shapes"),
-        icon: <ShapesIcon className="size-4" />,
-        // Only ever a gallery to pick from, as Insert › Table is a grid.
-        run: () => undefined,
-        // Picked, the shape is in the text: focus going back there closes
-        // the menu.
-        submenu: (
-          <InsertShapeGallery editor={activeEditor} onInserted={() => activeEditor.focus()} />
-        ),
-      });
-    }
-    actions.push({
-      id: "callout",
-      label: t("callout"),
-      icon: <CalloutIcon variant="info" className="size-4" />,
-      run: () => activeEditor.dispatchCommand(INSERT_CALLOUT_COMMAND, "info"),
-    });
-    actions.push({
-      id: "columns",
-      label: t("columnsLayout"),
-      icon: <Columns3Icon className="size-4" />,
-      run: () =>
-        showModal(t("insertColumnsLayout"), (onClose) => (
-          <InsertLayoutDialog activeEditor={activeEditor} onClose={onClose} />
-        )),
-    });
-  }
-
-  actions.push(
-    ...EmbedConfigs.map((embed) => ({
-      id: embed.type,
-      label: embed.contentNameKey
-        ? (t(embed.contentNameKey as never) as string)
-        : embed.contentName,
-      icon: embed.icon,
-      run: () => activeEditor.dispatchCommand(INSERT_EMBED_COMMAND, embed.type),
-    }))
-  );
-
-  actions.push(
-    ...hostActions.map(({ run, ...action }) => ({
-      ...action,
-      run: () => run(activeEditor, showModal),
-    }))
-  );
-
-  return actions;
+  return [...actions, ...embeds, ...ofHost];
 };
 
 /** What a kept color writes into a text's style: a preset as its variable,
@@ -769,7 +718,7 @@ export const TABLE_ACTION_GROUPS = [
   ["moveRowUp", "moveRowDown", "moveColumnLeft", "moveColumnRight"],
 ] as const;
 
-type TableActionId = (typeof TABLE_ACTION_GROUPS)[number][number];
+export type TableActionId = (typeof TABLE_ACTION_GROUPS)[number][number];
 type SelectedTable = NonNullable<ReturnType<typeof $selectedTable>>;
 
 /**
@@ -790,8 +739,11 @@ export function $tableActions(
   const rows = bottom - top + 1;
   const columns = right - left + 1;
   const simple = $isSimpleTable(table);
-  const headerRow = first.hasHeaderState(TableCellHeaderStates.ROW);
-  const headerColumn = first.hasHeaderState(TableCellHeaderStates.COLUMN);
+  // The table's own, as Word's ticks are, wherever in it the selection is:
+  // its first row or column, or as many of the first as are selected.
+  const corner = map[0][0].cell;
+  const headerRow = corner.hasHeaderState(TableCellHeaderStates.ROW);
+  const headerColumn = corner.hasHeaderState(TableCellHeaderStates.COLUMN);
   const onTable = (act: (now: SelectedTable) => void) => () =>
     editor.update(() => {
       const now = $selectedTable();
@@ -847,14 +799,16 @@ export function $tableActions(
       Icon: PanelTopIcon,
       active: headerRow,
       run: onTable(({ table, top, bottom }) => {
-        for (let row = top; row <= bottom; row++) $setTableRowIsHeader(table, row, !headerRow);
+        const last = headerRow ? map.length - 1 : top === 0 ? bottom : 0;
+        for (let row = 0; row <= last; row++) $setTableRowIsHeader(table, row, !headerRow);
       }),
     },
     headerColumn: {
       Icon: PanelLeftIcon,
       active: headerColumn,
       run: onTable(({ table, left, right }) => {
-        for (let column = left; column <= right; column++) {
+        const last = headerColumn ? map[0].length - 1 : left === 0 ? right : 0;
+        for (let column = 0; column <= last; column++) {
           $setTableColumnIsHeader(table, column, !headerColumn);
         }
       }),
@@ -953,6 +907,48 @@ function useSelectionActions<Actions extends EditorAction[] | EditorAction[][]>(
 
 /** {@link $tableActions}, kept up as the selection moves. */
 export const useTableActions = () => useSelectionActions($tableActions);
+
+/** The columns a document can be laid out in, each by its template: the ones
+ *  the caret is in take the layout chosen, and elsewhere it goes in as new
+ *  columns. */
+export function $columnActions(editor: LexicalEditor, t: TFunction<"editor">): EditorAction[] {
+  const now = $columnsAtCaret()?.getTemplateColumns() ?? ONE_COLUMN;
+  return [
+    {
+      id: ONE_COLUMN,
+      label: t("columnLayouts.one"),
+      active: now === ONE_COLUMN,
+      run: () =>
+        editor.update(() => {
+          const columns = $columnsAtCaret();
+          if (columns) $removeColumns(columns);
+        }),
+    },
+    ...COLUMN_LAYOUTS.map(({ label, template }) => ({
+      id: template,
+      label: t(label),
+      active: template === now,
+      run: () => {
+        const nodeKey = editor.read(() => $columnsAtCaret()?.getKey());
+        if (nodeKey) editor.dispatchCommand(UPDATE_LAYOUT_COMMAND, { template, nodeKey });
+        else editor.dispatchCommand(INSERT_LAYOUT_COMMAND, template);
+      },
+    })),
+  ];
+}
+
+/** Text in no columns, as a template. */
+const ONE_COLUMN = "1fr";
+
+function $columnsAtCaret() {
+  const selection = $getSelection();
+  return $isRangeSelection(selection)
+    ? $findMatchingParent(selection.anchor.getNode(), $isLayoutContainerNode)
+    : null;
+}
+
+/** {@link $columnActions}, kept up as the selection moves. */
+export const useColumnActions = () => useSelectionActions($columnActions);
 
 /** How text wraps around a picture or a shape, the one with `key` or else
  *  the one selected alone: one choice per layout, the one in force active,

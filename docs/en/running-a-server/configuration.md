@@ -80,7 +80,7 @@ Leave all of these alone unless you have the particular reason each one is for.
 | `DB_MAX_OVERFLOW` | A whole number, 0 or more | `10` | How many more each of those may open under load. |
 | `DB_POOL_RECYCLE_SECONDS` | Seconds | `1800` | How old a pooled connection may get before it's closed and replaced. PostgreSQL's memory for a connection grows with every community it has served, and closing the connection is the only thing that gives it back. `-1` never replaces one. |
 | `DB_COHORTS` | A whole number, 1 or more | `1` | Splits communities into this many groups, each with its own request, background and dashboard pools, so a connection only ever opens its own group's tables. A community's group is its id modulo this number. |
-| `DB_COHORT_DATABASE` | A name containing `{cohort}`, such as `initiative_c{cohort}` | Unset | The database name each group's connections ask for, for a pooler with an alias per group. `{cohort}` becomes the group's number, and any other braces stop the start. Unset, every group uses the database the request login's URL names. |
+| `DB_COHORT_HOST` | A host containing `{cohort}`, such as `initiative-postgres-pooler-{cohort}` | Unset | The host each group's connections reach, for a pooler per group. `{cohort}` becomes the group's number, and any other braces stop the start. Unset, every group connects to the host its login's URL names. A read replica in `DATABASE_URL_QUERY` keeps its own host. |
 
 ??? techspec "How many connections one process opens"
     Pools open connections as they need them, up to these ceilings. With the defaults:
@@ -560,7 +560,7 @@ No label ever names a community or a person.
 
 | Metric | Type | What it tells you |
 |---|---|---|
-| `initiative_http_requests_total` | Counter | Requests answered, by `method`, `route` and `status`. `route` is the pattern, such as `/api/v1/c/{community_id}/initiatives/`, so every community shares one series. A request no route matched is `unmatched`. |
+| `initiative_http_requests_total` | Counter | Requests answered, by `method`, `route` and `status`. `route` is the pattern, such as `/api/v1/c/{community_id}/initiatives`, so every community shares one series. A request no route matched is `unmatched`. |
 | `initiative_http_request_duration_seconds` | Histogram | How long those took, by `method` and `route` |
 | `initiative_http_requests_in_progress` | Gauge | Requests being answered right now, by `method` |
 | `initiative_websocket_connections` | Gauge | Live connections for notifications, live editing and counters. One open tab holds several. |

@@ -86,9 +86,9 @@ async def test_the_guild_list_is_the_callers_memberships_with_their_roles(
     identity, their own membership and the roster size; only guild admins get
     the administration fields."""
     nobody = await acting_user("member")
-    empty = await client.get("/api/v1/communities/", headers=nobody.headers)
+    empty = await client.get("/api/v1/communities", headers=nobody.headers)
     assert empty.status_code == 200
-    assert empty.json() == []
+    assert empty.json()["items"] == []
 
     admin_guild = await create_guild(session, name="Admin Guild")
     a = await acting_user(guild_role=CommunityRole.admin, guild=admin_guild)
@@ -110,10 +110,10 @@ async def test_the_guild_list_is_the_callers_memberships_with_their_roles(
         auth_options=["restrictions", "providers"],
     )
 
-    response = await client.get("/api/v1/communities/", headers=a.headers)
+    response = await client.get("/api/v1/communities", headers=a.headers)
 
     assert response.status_code == 200
-    data = response.json()
+    data = response.json()["items"]
     assert {entry["name"]: entry["role"] for entry in data} == {
         "Admin Guild": "admin",
         "Member Guild": "member",
@@ -121,9 +121,9 @@ async def test_the_guild_list_is_the_callers_memberships_with_their_roles(
     assert all("is_active" not in entry for entry in data)
 
     async def entry(headers: dict[str, str]) -> dict:
-        resp = await client.get("/api/v1/communities/", headers=headers)
+        resp = await client.get("/api/v1/communities", headers=headers)
         assert resp.status_code == 200, resp.text
-        return next(g for g in resp.json() if g["id"] == admin_guild.id)
+        return next(g for g in resp.json()["items"] if g["id"] == admin_guild.id)
 
     member_row = await entry(member.headers)
     for field in ADMIN_ONLY_GUILD_FIELDS:
@@ -258,7 +258,7 @@ async def test_creating_a_guild_seats_its_creator_and_leaves_it_empty(
     offers them the empty state. A blank name is refused."""
     a = await acting_user("member")
     blank = await client.post(
-        "/api/v1/communities/",
+        "/api/v1/communities",
         headers=a.headers,
         json={"name": "   ", "description": "No name"},
     )
@@ -266,7 +266,7 @@ async def test_creating_a_guild_seats_its_creator_and_leaves_it_empty(
     capfd.readouterr()
 
     response = await client.post(
-        "/api/v1/communities/",
+        "/api/v1/communities",
         headers=a.headers,
         json={"name": "New Guild", "description": "A test guild"},
     )
@@ -292,7 +292,7 @@ async def test_creating_a_guild_seats_its_creator_and_leaves_it_empty(
     assert (await session.exec(select(InitiativeMember))).all() == []
 
     mine = await client.post(
-        "/api/v1/communities/",
+        "/api/v1/communities",
         headers=a.headers,
         json={"name": "Mine", "owner_user_id": a.user.id},
     )
@@ -327,7 +327,7 @@ async def test_an_account_creates_only_its_daily_allowance_of_guilds(
     a = await acting_user("member")
     for name in ("My notebook", "One more"):
         created = await client.post(
-            "/api/v1/communities/", headers=a.headers, json={"name": name}
+            "/api/v1/communities", headers=a.headers, json={"name": name}
         )
         assert created.status_code == 201, created.text
 
@@ -335,7 +335,7 @@ async def test_an_account_creates_only_its_daily_allowance_of_guilds(
     await session.commit()
     b = await acting_user("member")
     first = await client.post(
-        "/api/v1/communities/", headers=b.headers, json={"name": "First"}
+        "/api/v1/communities", headers=b.headers, json={"name": "First"}
     )
     assert first.status_code == 201, first.text
     await guilds_service.soft_delete_guild(
@@ -344,17 +344,17 @@ async def test_an_account_creates_only_its_daily_allowance_of_guilds(
     await session.commit()
 
     second = await client.post(
-        "/api/v1/communities/", headers=b.headers, json={"name": "Second"}
+        "/api/v1/communities", headers=b.headers, json={"name": "Second"}
     )
     assert second.status_code == 429
-    assert second.json()["detail"] == "COMMUNITY_CREATION_LIMIT_REACHED"
+    assert second.json()["code"] == "COMMUNITY_CREATION_LIMIT_REACHED"
     made = (await session.exec(select(Guild).where(Guild.name == "Second"))).all()
     assert made == []
 
     staff = await acting_user(UserRole.owner)
     for name in ("Staff one", "Staff two"):
         created = await client.post(
-            "/api/v1/communities/", headers=staff.headers, json={"name": name}
+            "/api/v1/communities", headers=staff.headers, json={"name": name}
         )
         assert created.status_code == 201, created.text
 
@@ -383,12 +383,12 @@ async def test_creating_a_guild_for_another_account_seats_them_and_records_both(
     customer = await acting_user("member")
 
     not_yours = await client.post(
-        "/api/v1/communities/",
+        "/api/v1/communities",
         headers=customer.headers,
         json={"name": "Not yours", "owner_user_id": staff.user.id},
     )
     assert not_yours.status_code == 403
-    assert not_yours.json()["detail"] == "COMMUNITY_OWNER_REQUIRES_CAPABILITY"
+    assert not_yours.json()["code"] == "COMMUNITY_OWNER_REQUIRES_CAPABILITY"
     assert (
         await session.exec(select(Guild).where(Guild.name == "Not yours"))
     ).all() == []
@@ -396,18 +396,18 @@ async def test_creating_a_guild_for_another_account_seats_them_and_records_both(
     deactivated = await create_user(session, status=UserStatus.deactivated)
     for owner_id in (999_999_999, deactivated.id):
         unusable = await client.post(
-            "/api/v1/communities/",
+            "/api/v1/communities",
             headers=staff.headers,
             json={"name": "Acme", "owner_user_id": owner_id},
         )
         assert unusable.status_code == 404, owner_id
-        assert unusable.json()["detail"] == "COMMUNITY_OWNER_NOT_FOUND"
+        assert unusable.json()["code"] == "COMMUNITY_OWNER_NOT_FOUND"
 
     for billing_url in (None, "https://billing.example.com"):
         monkeypatch.setattr(app_settings, "BILLING_URL", billing_url)
 
         response = await client.post(
-            "/api/v1/communities/",
+            "/api/v1/communities",
             headers=staff.headers,
             json={"name": "Acme", "owner_user_id": customer.user.id},
         )
@@ -534,7 +534,7 @@ async def test_an_admin_edits_the_profile_but_only_the_seat_deletes_the_communit
             "DELETE", url, headers=headers, json={"confirmation_text": confirmation}
         )
         assert refused.status_code == status, refused.text
-        assert refused.json()["detail"] == detail
+        assert refused.json()["code"] == detail
     assert emitted(capfd, AuditEventType.GUILD_DELETED) == []
 
     deleted = await client.request(
@@ -583,8 +583,8 @@ async def test_every_platform_tier_reorders_its_own_guilds(
         )
 
         assert response.status_code == 204, role
-        listing = await client.get("/api/v1/communities/", headers=a.headers)
-        assert [g["id"] for g in listing.json()] == wanted, role
+        listing = await client.get("/api/v1/communities", headers=a.headers)
+        assert [g["id"] for g in listing.json()["items"]] == wanted, role
 
 
 async def test_a_member_names_themselves_and_an_admin_names_a_member(
@@ -600,8 +600,8 @@ async def test_a_member_names_themselves_and_an_admin_names_a_member(
     route = f"/api/v1/communities/{a.guild.id}/membership/display-name"
 
     async def names() -> dict[int, str | None]:
-        listing = await client.get("/api/v1/communities/", headers=a.headers)
-        return {g["id"]: g["display_name"] for g in listing.json()}
+        listing = await client.get("/api/v1/communities", headers=a.headers)
+        return {g["id"]: g["display_name"] for g in listing.json()["items"]}
 
     named = await client.put(route, headers=a.headers, json={"display_name": " Ana "})
     assert named.status_code == 204, named.text
@@ -618,7 +618,7 @@ async def test_a_member_names_themselves_and_an_admin_names_a_member(
     )
     assert by_admin.status_code == 204, by_admin.text
     roster = await client.get(
-        f"/api/v1/c/{admin.guild.id}/users/", headers=admin.headers
+        f"/api/v1/c/{admin.guild.id}/users", headers=admin.headers
     )
     rows = {row["id"]: row for row in roster.json()["items"]}
     assert rows[a.user.id]["display_name"] == "Bo"
@@ -662,7 +662,7 @@ async def test_an_admin_mints_an_invite_while_a_seat_is_free(
 
         assert response.status_code == expected_status, (case, response.text)
         if expected_status == 403:
-            assert response.json()["detail"] == "COMMUNITY_USER_LIMIT_REACHED"
+            assert response.json()["code"] == "COMMUNITY_USER_LIMIT_REACHED"
             continue
         data = response.json()
         assert data["community_id"] == guild.id, case
@@ -704,7 +704,7 @@ async def test_an_admin_lists_and_revokes_the_guilds_invites(
 
     listed = await client.get(url, headers=admin.headers)
     assert listed.status_code == 200
-    assert {row["id"] for row in listed.json()} == {i.id for i in invites}
+    assert {row["id"] for row in listed.json()["items"]} == {i.id for i in invites}
 
     capfd.readouterr()
     revoked = await client.delete(f"{url}/{invites[0].id}", headers=admin.headers)
@@ -724,7 +724,7 @@ async def test_an_admin_lists_and_revokes_the_guilds_invites(
     assert emitted(capfd, AuditEventType.GUILD_INVITE_REVOKED) == []
 
     remaining = await client.get(url, headers=admin.headers)
-    assert [row["id"] for row in remaining.json()] == [invites[1].id]
+    assert [row["id"] for row in remaining.json()["items"]] == [invites[1].id]
 
 
 async def test_a_member_invite_joins_the_initiatives_it_names_with_their_roles(
@@ -763,7 +763,7 @@ async def test_a_member_invite_joins_the_initiatives_it_names_with_their_roles(
         json=invite({"initiative_id": auto_id, "role_id": stranger_id}),
     )
     assert elsewhere.status_code == 404, elsewhere.text
-    assert elsewhere.json()["detail"] == InitiativeMessages.ROLE_NOT_FOUND
+    assert elsewhere.json()["code"] == InitiativeMessages.ROLE_NOT_FOUND
     item = await client.post(
         url,
         headers=admin.headers,
@@ -789,7 +789,7 @@ async def test_a_member_invite_joins_the_initiatives_it_names_with_their_roles(
     listed = await client.get(url, headers=admin.headers)
     assert [
         (grant["initiative_id"], grant["role_id"])
-        for grant in listed.json()[0]["grants"]
+        for grant in listed.json()["items"][0]["grants"]
     ] == [(auto_id, lead_id), (plain_id, None)]
 
     joiner = await acting_user()
@@ -831,7 +831,7 @@ async def test_a_manager_who_makes_invites_names_only_their_own_initiatives(
     ).id
     await session.commit()
     doors = await client.post(
-        admin.g("/custom-roles/"),
+        admin.g("/custom-roles"),
         headers=admin.headers,
         json={"name": "Doors", "base_rung": "member", "surfaces": ["invites"]},
     )
@@ -862,7 +862,7 @@ async def test_a_manager_who_makes_invites_names_only_their_own_initiatives(
         (bystander, {"initiative_id": own_id}, InitiativeMessages.MANAGER_REQUIRED),
     ):
         refused = await naming(actor, grant)
-        assert (refused.status_code, refused.json()["detail"]) == (403, code)
+        assert (refused.status_code, refused.json()["code"]) == (403, code)
 
     both = await naming(admin, {"initiative_id": own_id}, {"initiative_id": other_id})
     assert both.status_code == 201, both.text
@@ -911,7 +911,7 @@ async def test_an_invite_that_cannot_be_redeemed_is_refused(
             json={"code": code},
         )
         assert response.status_code == 400, detail
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
     # Minted while the seat is still free, redeemed after it is taken — minting
     # itself is capacity-gated, so the order here is the scenario.
@@ -930,7 +930,7 @@ async def test_an_invite_that_cannot_be_redeemed_is_refused(
     )
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_USER_LIMIT_REACHED"
+    assert response.json()["code"] == "COMMUNITY_USER_LIMIT_REACHED"
 
 
 async def test_an_addressed_invite_admits_only_the_account_holding_the_address(
@@ -1009,7 +1009,7 @@ async def test_an_addressed_invite_admits_only_the_account_holding_the_address(
             assert invite.uses == 1, case
         else:
             assert response.status_code == 400, case
-            assert response.json()["detail"] == expected_detail, case
+            assert response.json()["code"] == expected_detail, case
             assert membership is None, case
             assert invite.uses == 0, case
 
@@ -1041,8 +1041,8 @@ ADMIN_ONLY_ROUTES = (
 #: Surfaces any signed-in account may call, listed here for the one caller they
 #: all turn away.
 SIGNED_IN_ROUTES = (
-    ("GET", "/api/v1/communities/", None),
-    ("POST", "/api/v1/communities/", {"name": "Fresh"}),
+    ("GET", "/api/v1/communities", None),
+    ("POST", "/api/v1/communities", {"name": "Fresh"}),
     ("PUT", "/api/v1/communities/order", {"community_ids": []}),
     ("POST", "/api/v1/communities/invite/accept", {"code": "notarealcode000000"}),
     ("GET", "/api/v1/communities/{guild}/leave/eligibility", None),
@@ -1142,7 +1142,7 @@ async def test_the_billing_handoff_needs_a_portal_and_a_signing_key(
     monkeypatch.setattr(app_settings, "BILLING_URL", None)
     no_portal = await client.post(url, headers=seat.headers)
     assert no_portal.status_code == 404, no_portal.text
-    assert no_portal.json()["detail"] == "BILLING_PORTAL_NOT_CONFIGURED"
+    assert no_portal.json()["code"] == "BILLING_PORTAL_NOT_CONFIGURED"
 
     monkeypatch.setattr(app_settings, "BILLING_URL", "https://billing.example.com")
     response = await client.post(url, headers=seat.headers)
@@ -1163,7 +1163,7 @@ async def test_the_billing_handoff_needs_a_portal_and_a_signing_key(
     monkeypatch.setattr(app_settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
     unsigned = await client.post(url, headers=seat.headers)
     assert unsigned.status_code == 503, unsigned.text
-    assert unsigned.json()["detail"] == "BILLING_PORTAL_SIGNING_NOT_CONFIGURED"
+    assert unsigned.json()["code"] == "BILLING_PORTAL_SIGNING_NOT_CONFIGURED"
 
 
 # --- Leave guild: the seat a community keeps ------------------------------
@@ -1215,7 +1215,7 @@ async def test_a_departure_is_counted_against_the_communitys_last_seat(
         )
         removed = emitted(capfd, AuditEventType.GUILD_MEMBER_REMOVED)
         if expected_detail is not None:
-            assert response.json()["detail"] == expected_detail
+            assert response.json()["code"] == expected_detail
             assert removed == [], case
             continue
         guild_id = leaver.guild.id
@@ -1273,4 +1273,4 @@ async def test_a_second_seat_frees_the_first_and_leaving_locks_before_counting(
         f"/api/v1/communities/{first.guild.id}/leave", headers=first.headers
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "CANNOT_VACATE_LAST_SUPERADMIN"
+    assert refused.json()["code"] == "CANNOT_VACATE_LAST_SUPERADMIN"

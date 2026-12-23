@@ -1,6 +1,7 @@
 import type { PaginationState, SortingState } from "@tanstack/react-table";
 import { useState } from "react";
 
+import { sortParam } from "@/lib/filters/listParams";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 
 /** How long typing settles before the list is asked again. */
@@ -8,12 +9,11 @@ const SEARCH_SETTLES_MS = 250;
 const FIRST_PAGE_SIZE = 20;
 
 /** The list params a server-searched, -sorted and -paged table asks with. */
-export interface ServerTableParams<TSortField extends string> {
+export interface ServerTableParams {
   search?: string;
   page: number;
   page_size: number;
-  sort_by?: TSortField;
-  sort_dir?: "asc" | "desc";
+  sort?: string;
 }
 
 /**
@@ -26,22 +26,21 @@ export interface ServerTableParams<TSortField extends string> {
  * column is left out of `params`, and a table with none is not sortable.
  * Any change to the search, sort or page size returns to the first page.
  */
-export const useServerTableState = <TSortField extends string = never>(
-  sortFields: readonly TSortField[] = []
-) => {
+export const useServerTableState = (sortFields: readonly string[] = []) => {
   const [draft, setDraft] = useState("");
   const search = useDebouncedValue(draft, SEARCH_SETTLES_MS);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(FIRST_PAGE_SIZE);
 
-  const sort = sorting[0];
-  const sortField = sortFields.find((field) => field === sort?.id);
-  const params: ServerTableParams<TSortField> = {
+  const [sorted] = sorting;
+  const params: ServerTableParams = {
     search: search.trim() || undefined,
     page,
     page_size: pageSize,
-    ...(sortField ? { sort_by: sortField, sort_dir: sort?.desc ? "desc" : "asc" } : {}),
+    ...(sorted && sortFields.includes(sorted.id)
+      ? { sort: sortParam([{ field: sorted.id, dir: sorted.desc ? "desc" : "asc" }]) }
+      : {}),
   };
 
   /**

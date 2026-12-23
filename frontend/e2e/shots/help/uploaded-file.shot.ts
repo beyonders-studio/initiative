@@ -51,7 +51,11 @@ async function sendPoster(page: Page, path: string, version: number, fields = {}
 // three versions.
 test("uploaded file", async ({ page }) => {
   await signInAs(page, "user1@example.com");
-  const initiatives = await api<{ id: number; name: string }[]>(page, "GET", "/c/1/initiatives/");
+  const { items: initiatives } = await api<{ items: { id: number; name: string }[] }>(
+    page,
+    "GET",
+    "/c/1/initiatives"
+  );
   const strahd = initiatives.find((initiative) => initiative.name === "Campaign: Curse of Strahd");
   if (!strahd) throw new Error("No Curse of Strahd initiative");
 
@@ -59,7 +63,7 @@ test("uploaded file", async ({ page }) => {
     const found = await api<Listed<{ id: number; name: string }>>(
       page,
       "GET",
-      `/c/1/files/?initiative_id=${strahd.id}&search=${encodeURIComponent(NAME)}`
+      `/c/1/files?initiative_id=${strahd.id}&search=${encodeURIComponent(NAME)}`
     );
     return found.items.find((file) => file.name === NAME);
   };
@@ -69,7 +73,8 @@ test("uploaded file", async ({ page }) => {
     poster = await find();
   }
   if (!poster) throw new Error("The poster did not upload");
-  const versions = () => api<unknown[]>(page, "GET", `/c/1/files/${poster.id}/versions`);
+  const versions = async () =>
+    (await api<{ items: unknown[] }>(page, "GET", `/c/1/files/${poster.id}/versions`)).items;
   for (let version = (await versions()).length + 1; version <= 3; version++) {
     await sendPoster(page, `/c/1/files/${poster.id}/versions`, version);
   }
@@ -77,7 +82,9 @@ test("uploaded file", async ({ page }) => {
 
   await page.goto(`/c/1/i/${strahd.id}/files/${poster.id}`);
   await expect(page.getByRole("heading", { name: NAME, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Version history" }).click();
-  await expect(page.getByText("Version 1 ·")).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: "More actions" }).first().click();
+  await page.getByRole("menuitem", { name: "Version history" }).click();
+  await page.getByRole("menuitem", { name: "See all versions" }).click();
+  await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
   await shootHelp(page, "files/uploaded-file");
 });

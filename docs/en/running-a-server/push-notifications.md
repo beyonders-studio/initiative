@@ -85,7 +85,7 @@ To rotate the key, generate a new one in Firebase, paste it over the old one, th
 The page has no button that removes a saved key. Send an empty one through the API instead, as an owner with a personal API key that isn't read-only:
 
 ```bash
-curl -X PUT https://initiative.example.com/api/v1/settings/push \
+curl -X PATCH https://initiative.example.com/api/v1/settings/push \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"enabled": true, "service_account_json": ""}'

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -17,7 +18,7 @@ from app.core.identity_boundary import (
     names_withheld,
     responding_to_install,
 )
-from app.core.relationships import RelationshipType
+from app.core.relationships import Direction, RelationshipType
 from app.core.tools import CONTENT_KINDS
 from app.models.platform.identity_ref import IdentityEntity
 from app.schemas.base import SanitizedBaseModel
@@ -44,8 +45,8 @@ class FilterOp(str, Enum):
 
 
 class DateBucket(str, Enum):
-    """What a date is grouped by: the calendar's day, week, month, quarter or
-    year it falls in. A week starts on Monday, as Postgres counts one."""
+    """What a date is grouped by: the calendar's day, week, month, quarter or year it
+    falls in. A week starts on Monday."""
 
     day = "day"
     week = "week"
@@ -57,12 +58,12 @@ class DateBucket(str, Enum):
 class GroupRead(SanitizedBaseModel):
     """One group of a grouped list."""
 
-    #: What names it: a row id (a status's, a tag's, a person's), an option, a
-    #: bucket's first day, or ``""`` for the rows with no value.
     key: str
-    #: What it is called where that is somebody's text (a tag's name, a
-    #: person's); ``null`` where the reader's language names it.
+    """What names it: a row id (a status's, a tag's, a person's), an option, a bucket's
+    first day, or ``""`` for the rows with no value."""
     label: str | None = None
+    """What it is called, where that is somebody's text, such as a tag's name; ``null``
+    for one whose name depends on the reader's language."""
 
 
 class GroupsResponse(SanitizedBaseModel):
@@ -74,12 +75,12 @@ class GroupsResponse(SanitizedBaseModel):
     person.
     """
 
-    #: Every group, in the order the list shows them: the ones a row is in,
-    #: and the ones a closed vocabulary has whether or not one is.
     groups: list[GroupRead]
-    #: The keys of the groups each row is in, by row id. A row that is in
-    #: none is in the ``""`` group.
+    """Every group, in the order the list shows them: the ones a row is in, and the ones
+    a closed vocabulary has whether or not one is."""
     rows: dict[int, list[str]]
+    """The keys of the groups each row is in, by row id. A row that is in none is in the
+    ``""`` group."""
     #: Whether each key but ``""`` is a person's id.
     _people: bool = PrivateAttr(default=False)
 
@@ -138,9 +139,13 @@ class FilterCondition(SanitizedBaseModel):
     """
 
     field: str
+    """The field to compare. ``GET /fields/{dataset}`` lists them."""
     op: FilterOp = FilterOp.eq
+    """How to compare."""
     value: Any = None
+    """What to compare with: a list for ``in_``, true or false for ``is_null``."""
     negate: bool = False
+    """Match what this leaves out instead."""
 
 
 class FilterGroup(SanitizedBaseModel):
@@ -177,8 +182,11 @@ class FilterGroup(SanitizedBaseModel):
     """
 
     logic: Literal["and", "or"] = "and"
+    """Whether all of them have to match, or any."""
     negate: bool = False
+    """Match what this leaves out instead."""
     conditions: list[FilterCondition | FilterGroup | FilterLinked | FilterNamedIn]
+    """The conditions, groups included."""
 
 
 class LinkedItems(SanitizedBaseModel):
@@ -186,13 +194,19 @@ class LinkedItems(SanitizedBaseModel):
     ``conditions``, which name that kind's own fields."""
 
     kind: str
+    """The kind of the linked items."""
     type: RelationshipType
+    """The kind of link."""
+    direction: Direction = "both"
+    """Which end the row is at: ``outbound`` where the link runs from it (the
+    row is part of the item), ``inbound`` where it runs to it, or either."""
     conditions: list[FilterCondition | FilterGroup] = []
+    """What the linked items have to match, all of it."""
 
 
 class FilterLinked(SanitizedBaseModel):
-    """A row with a live link of ``type``, at either end, to an item that
-    matches its own conditions::
+    """A row with a live link of ``type``, at either end unless a
+    ``direction`` says which, to an item that matches its own conditions::
 
         # depends on, or is depended on by, a task in project 4
         FilterLinked(
@@ -205,7 +219,9 @@ class FilterLinked(SanitizedBaseModel):
     """
 
     linked: LinkedItems
+    """What it is linked to."""
     negate: bool = False
+    """Match what this leaves out instead."""
 
     @property
     def other(self) -> LinkedItems:
@@ -217,8 +233,11 @@ class NamingItems(SanitizedBaseModel):
     ``conditions``, whose number property ``property_id`` holds a row's id."""
 
     kind: str
+    """The kind of the items that name it."""
     property_id: int
+    """Their number property that holds the id."""
     conditions: list[FilterCondition | FilterGroup] = []
+    """What those items have to match, all of it."""
 
 
 class FilterNamedIn(SanitizedBaseModel):
@@ -238,7 +257,9 @@ class FilterNamedIn(SanitizedBaseModel):
     """
 
     named_in: NamingItems
+    """What names it."""
     negate: bool = False
+    """Match what this leaves out instead."""
 
     @property
     def other(self) -> NamingItems:
@@ -256,10 +277,14 @@ FilterGroup.model_rebuild()
 #: What every list's ``conditions`` takes beyond fields and groups, for each
 #: description of the parameter.
 CONDITION_FORMS = (
+    'A custom property or metadata is {"field": "property_values", "op": "eq", '
+    '"value": {"property_id": <id>, "value": <value>}}, five at most. '
     'A date value may be {"relative": <days>}: whole days from now, negative '
     'for the past. {"linked": {"kind": <kind>, "type": <link type>, '
     '"conditions": [...]}} matches a row with a live link of that type, at '
-    "either end, to an item of that kind matching those conditions; "
+    "either end, to an item of that kind matching those conditions, and "
+    '"direction": "outbound" beside "type" only where the link runs from the '
+    'row (it is part_of the item), "inbound" only where it runs to it; '
     '{"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} '
     "matches a row whose id is that number property's value on an item of that "
     'kind matching them. Both take "negate"; their conditions name the other '
@@ -269,9 +294,22 @@ CONDITION_FORMS = (
 )
 
 
+#: How a list's ``sort`` is written, for a parameter's description.
+SORT_FORM = (
+    "Several are separated by commas, first to last; a minus orders one descending "
+    "(`-updated_at`)."
+)
+
+
 class SortField(SanitizedBaseModel):
     field: str
     dir: SortDir = SortDir.asc
+
+
+class ItemList[T](SanitizedBaseModel):
+    """A whole list. One that comes in pages is a :class:`PageMeta`."""
+
+    items: Sequence[T]
 
 
 class PageMeta(SanitizedBaseModel):
@@ -282,7 +320,12 @@ class PageMeta(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     total_count: int
+    """How many there are on every page together."""
     page: int
+    """This page, from 1."""
     page_size: int
+    """The most a page holds."""
     has_next: bool
+    """Whether there is a page after this one."""
     has_prev: bool
+    """Whether there is a page before this one."""

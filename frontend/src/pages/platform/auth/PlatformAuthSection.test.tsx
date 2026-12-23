@@ -44,12 +44,12 @@ const base: PlatformAuthSettingsResponse = {
 };
 
 /** The server refusing a change and naming how many accounts it reaches. */
-const refusal = (detail: string, affected: number): AxiosError => {
+const refusal = (code: string, affected: number): AxiosError => {
   const error = new AxiosError("request failed", "ERR_BAD_REQUEST");
   error.response = {
     status: 409,
     statusText: "",
-    data: { detail },
+    data: { code },
     // Lowercased, as a response's header names reach the client.
     headers: new AxiosHeaders({ "x-affected-count": String(affected) }),
     config: { headers: new AxiosHeaders() },

@@ -328,7 +328,7 @@ describe("SecondFactorStepUpDialog, asked to prove it's you", () => {
       http.post("/api/v1/me/emails", () => {
         added += 1;
         return added === 1
-          ? HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+          ? HttpResponse.json({ code: "RECENT_PROOF_REQUIRED" }, { status: 403 })
           : HttpResponse.json({ id: 3 }, { status: 201 });
       })
     );
@@ -361,7 +361,7 @@ describe("SecondFactorStepUpDialog, asked to prove it's you", () => {
   it("puts the action down with its refusal when dismissed", async () => {
     server.use(
       http.post("/api/v1/me/emails", () =>
-        HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+        HttpResponse.json({ code: "RECENT_PROOF_REQUIRED" }, { status: 403 })
       )
     );
     await mount({ auth: { user: everyWay() } });
@@ -475,7 +475,7 @@ describe("SecondFactorStepUpDialog, asked to prove it's you", () => {
       http.post("/api/v1/me/emails", () => {
         added += 1;
         return added === 1
-          ? HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+          ? HttpResponse.json({ code: "RECENT_PROOF_REQUIRED" }, { status: 403 })
           : HttpResponse.json({ id: 3 }, { status: 201 });
       })
     );

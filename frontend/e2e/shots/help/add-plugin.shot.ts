@@ -13,7 +13,7 @@ const LISTING = "core.guild-calendar";
 // nothing is added.
 test("add plug-in", async ({ page }) => {
   await signInAs(page, "superadmin@example.com");
-  const installed = await api<{ items: { listing_uid: string }[] }>(page, "GET", "/c/1/plugins/");
+  const installed = await api<{ items: { listing_uid: string }[] }>(page, "GET", "/c/1/plugins");
   const listing = await api<{ uid: string }>(page, "GET", `/c/1/marketplace/listings/${LISTING}`);
   if (installed.items.some((plugin) => plugin.listing_uid === listing.uid)) {
     throw new Error("Community calendar is already added to Primary Community");
@@ -28,6 +28,6 @@ test("add plug-in", async ({ page }) => {
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  const after = await api<{ items: unknown[] }>(page, "GET", "/c/1/plugins/");
+  const after = await api<{ items: unknown[] }>(page, "GET", "/c/1/plugins");
   expect(after.items).toHaveLength(installed.items.length);
 });

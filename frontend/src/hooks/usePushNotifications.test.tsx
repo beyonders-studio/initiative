@@ -32,7 +32,7 @@ const line = buildNotification({ id: 7, read_at: null });
 const serveUnread = (count: number) => {
   const fetched = vi.fn();
   server.use(
-    http.get("/api/v1/notifications/", () => {
+    http.get("/api/v1/notifications", () => {
       fetched();
       return HttpResponse.json({
         notifications: count ? [line] : [],
@@ -84,7 +84,7 @@ describe("usePushTray", () => {
     markRead(7);
     // The bell shows the read before the server has answered.
     await waitFor(() =>
-      expect(queryClient.getQueryData(["/api/v1/notifications/", { limit: 50 }])).toMatchObject({
+      expect(queryClient.getQueryData(["/api/v1/notifications", { limit: 50 }])).toMatchObject({
         unread_count: 0,
       })
     );

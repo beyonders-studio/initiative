@@ -14,7 +14,7 @@ from app.core.audit_events import AuditEventType
 from app.core.tools import KINDS
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.task import TaskStatusCategory
-from app.testing import create_file, create_task, create_wiki, emitted
+from app.testing import create_file, create_task, create_wiki, emitted, refusal_body
 
 
 def _targets(capfd, event_type: AuditEventType) -> list[dict]:
@@ -47,9 +47,9 @@ async def test_archiving_puts_a_row_away_and_takes_it_back_out(
     response = await client.post(a.g(f"/archive/wiki/{wiki.id}"), headers=a.headers)
     assert response.status_code == 200
     assert response.json()["archived_at"] is not None
-    live = await client.get(a.g("/wikis/"), headers=a.headers)
+    live = await client.get(a.g("/wikis"), headers=a.headers)
     assert [g["id"] for g in live.json()["items"]] == []
-    archived = await client.get(a.g("/wikis/?archived=true"), headers=a.headers)
+    archived = await client.get(a.g("/wikis?archived=true"), headers=a.headers)
     assert [g["id"] for g in archived.json()["items"]] == [wiki.id]
     back = await client.post(a.g(f"/unarchive/wiki/{wiki.id}"), headers=a.headers)
     assert back.status_code == 200
@@ -75,7 +75,7 @@ async def test_archiving_puts_a_row_away_and_takes_it_back_out(
     await client.post(a.g(f"/archive/project/{a.project.id}"), headers=a.headers)
     response = await client.post(a.g(f"/unarchive/task/{task.id}"), headers=a.headers)
     assert response.status_code == 409
-    assert response.json()["detail"] == "PARENT_IS_FROZEN"
+    assert response.json()["code"] == "PARENT_IS_FROZEN"
     await session.refresh(task)
     assert task.archived_at is not None
     # One that is not there is refused as a task, not as its project.
@@ -83,7 +83,7 @@ async def test_archiving_puts_a_row_away_and_takes_it_back_out(
         a.g(f"/unarchive/task/{task.id + 1000}"), headers=a.headers
     )
     assert missing.status_code == 404
-    assert missing.json() == KINDS["task"].not_found().body
+    assert missing.json() == refusal_body(KINDS["task"].not_found())
     back = await client.post(
         a.g(f"/unarchive/project/{a.project.id}"), headers=a.headers
     )
@@ -127,7 +127,7 @@ async def test_archiving_puts_a_row_away_and_takes_it_back_out(
         headers=a.headers,
     )
     assert missing.status_code == 404
-    assert missing.json() == KINDS["task"].not_found().body
+    assert missing.json() == refusal_body(KINDS["task"].not_found())
     await session.refresh(one)
     assert one.archived_at is None
     response = await client.post(

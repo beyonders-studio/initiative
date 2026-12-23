@@ -100,6 +100,7 @@ async def register_device(
 async def list_devices(
     session: UserSessionDep, current_user: CurrentUser
 ) -> DmDevicesResponse:
+    """The devices the reader uses for direct messages."""
     return DmDevicesResponse(
         devices=await service.list_devices(session, user_id=current_user.id)
     )
@@ -127,6 +128,7 @@ async def top_up_keys(
     session: UserSessionDep,
     current_user: CurrentUser,
 ) -> DmDevicesResponse:
+    """Add one-time keys for one of the reader's devices."""
     await service.add_one_time_keys(
         session,
         user_id=current_user.id,
@@ -218,6 +220,8 @@ async def create_conversation(
     session: UserSessionDep,
     current_user: CurrentUser,
 ) -> DmConversationRead:
+    """Open a conversation with somebody who has accepted the reader's messages,
+    or return the one already open."""
     conversation = await service.create_conversation(
         session, actor_id=current_user.id, other_id=body.user_id
     )
@@ -320,6 +324,7 @@ async def accept_invitation(
 async def list_conversations(
     session: UserSessionDep, current_user: CurrentUser
 ) -> DmConversationsResponse:
+    """The reader's direct message conversations."""
     return DmConversationsResponse(
         conversations=await service.list_conversations(session, user_id=current_user.id)
     )
@@ -333,6 +338,7 @@ async def leave_conversation(
     session: UserSessionDep,
     current_user: CurrentUser,
 ) -> Response:
+    """Leave a conversation."""
     await service.leave_conversation(
         session, user_id=current_user.id, conversation_id=conversation_id
     )

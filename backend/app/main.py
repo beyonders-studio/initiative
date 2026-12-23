@@ -4,10 +4,7 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
-from fastapi.exception_handlers import (
-    http_exception_handler as default_http_exception_handler,
-)
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -15,7 +12,6 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import TypeAdapter
 from pydantic.json_schema import models_json_schema
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware, _should_exempt, sync_check_limits
 from sqlalchemy.exc import DBAPIError
@@ -35,15 +31,16 @@ from app.api.deps import (
     unchanged,
 )
 from app.api.embed_csp import content_security_policy, plugin_frame_policy
+from app.api.openapi import describe_operations
 from app.api.plugin_openapi import build_plugin_openapi, mark_plugin_scopes
 from app.api.v1.api import api_router
 from app.api.well_known import router as well_known_router
-from app.core import audit_context
+from app.core import audit_context, front_door
 from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.compression import TextCompressionMiddleware
 from app.core.config import API_V1_STR, PROJECT_NAME, settings
 from app.core.csrf import CsrfOriginMiddleware
-from app.core.errors import CodedError
+from app.core.errors import CodedError, is_code, problem, validation_problem
 from app.core.identify import identify
 from app.core.logging_config import configure_logging
 from app.core.messages import (
@@ -51,10 +48,11 @@ from app.core.messages import (
     CommonMessages,
     GuildMessages,
 )
-from app.core.rate_limit import limiter
+from app.core.rate_limit import limiter, rate_limited
 from app.core.request_audit import RequestAuditMiddleware, server_error
 from app.core.routing import MOUNTED, route_endpoint
 from app.core.security import (
+    SESSION_COOKIE_NAME,
     billing_support_handoff_enabled,
 )
 from app.core.smart_chips import SmartChipKind
@@ -347,7 +345,7 @@ async def app_swagger_ui_html() -> Response:
 
 # Initialize rate limiter (uses shared limiter from app.core.rate_limit)
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_exception_handler(RateLimitExceeded, rate_limited)
 # Starlette's error middleware answers a request that raised with this.
 app.add_exception_handler(Exception, server_error)
 # Register the middleware so the limiter's `default_limits` actually apply to
@@ -411,30 +409,26 @@ app.add_middleware(_DefaultRateLimit)
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    """Strip the echoed ``input`` (and the pydantic docs ``url``) from 422
-    bodies so a failed validation never echoes the submitted value — e.g. a
-    password or client secret on an auth/settings endpoint.
-    Field locations and messages are kept: they're already public via the
-    OpenAPI schema and the SPA surfaces them.
-    """
-    safe_errors = [
-        {key: value for key, value in error.items() if key in ("type", "loc", "msg")}
-        for error in exc.errors()
-    ]
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        content={"detail": safe_errors},
-    )
+    """Which fields are wrong and how, never the value sent: it may be a
+    password or client secret on an auth/settings endpoint."""
+    return validation_problem(exc.errors())
 
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(
     request: Request, exc: StarletteHTTPException
 ) -> Response:
-    """FastAPI's own answer, with the refusal's code noted for the request's
-    line."""
-    audit_context.note_refusal(exc.detail)
-    return await default_http_exception_handler(request, exc)
+    """A refusal raised with a message code, which is noted for the request's
+    line; with a mapping of the code and what the refusal adds to it; or with
+    words: the framework's own, such as a 404 for no route."""
+    detail: Any = exc.detail
+    members = (
+        dict(detail)
+        if isinstance(detail, dict)
+        else {"code" if is_code(detail) else "detail": detail}
+    )
+    audit_context.note_refusal(members.get("code"))
+    return problem(exc.status_code, headers=exc.headers, **members)
 
 
 @app.exception_handler(CodedError)
@@ -448,7 +442,7 @@ async def coded_error_handler(request: Request, exc: CodedError) -> JSONResponse
     audit_context.note_refusal(exc.code)
     if exc.status_code >= 500:
         logger.warning("%s answered %s: %s", exc.code, exc.status_code, exc)
-    return JSONResponse(status_code=exc.status_code, content=exc.body)
+    return problem(exc.status_code, exc.code, params=exc.params)
 
 
 @app.exception_handler(DBAPIError)
@@ -485,9 +479,7 @@ async def insufficient_privilege_handler(
             else CommonMessages.CONTENT_IS_FROZEN
         )
         audit_context.note_refusal(code)
-        return JSONResponse(
-            status_code=status.HTTP_409_CONFLICT, content={"detail": code}
-        )
+        return problem(409, code)
     if dbapi_sqlstate(exc) == INSUFFICIENT_PRIVILEGE_SQLSTATE:
         logger.warning(
             "insufficient_privilege mapped to 403: %s %s orig=%s",
@@ -496,10 +488,7 @@ async def insufficient_privilege_handler(
             getattr(exc, "orig", exc),
         )
         audit_context.note_refusal(GuildMessages.COMMUNITY_ACCESS_DENIED)
-        return JSONResponse(
-            status_code=status.HTTP_403_FORBIDDEN,
-            content={"detail": GuildMessages.COMMUNITY_ACCESS_DENIED},
-        )
+        return problem(403, GuildMessages.COMMUNITY_ACCESS_DENIED)
     raise exc
 
 
@@ -716,7 +705,7 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
     """Inject shared query filter/sort schemas into OpenAPI components.
 
     These schemas (FilterCondition, FilterOp, FilterGroup, FilterLinked,
-    FilterNamedIn, SortField, SortDir) are defined in ``app.schemas.query``
+    FilterNamedIn) are defined in ``app.schemas.query``
     and used by list endpoints that accept a ``conditions`` JSON query
     parameter.  Injecting them here lets Orval auto-generate TypeScript types
     so the frontend never hand-defines them.
@@ -726,15 +715,12 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
         FilterGroup,
         FilterLinked,
         FilterNamedIn,
-        FilterOp,
-        SortDir,
-        SortField,
     )
 
     schemas = openapi_schema.setdefault("components", {}).setdefault("schemas", {})
 
     items = (FilterCondition, FilterGroup, FilterLinked, FilterNamedIn)
-    for model in (*items, SortField):
+    for model in items:
         full = model.model_json_schema(
             ref_template="#/components/schemas/{model}",
         )
@@ -749,43 +735,25 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
         for name, sub_schema in defs.items():
             schemas.setdefault(name, sub_schema)
 
-    # Enums as standalone schemas (may already be added via $defs above)
-    for enum_cls in (FilterOp, SortDir):
-        schemas.setdefault(
-            enum_cls.__name__,
-            {
-                "title": enum_cls.__name__,
-                "type": "string",
-                "enum": [e.value for e in enum_cls],
-            },
-        )
-
-    # The ``conditions`` and ``sorting`` query parameters each carry one
-    # JSON-encoded value. Publishing them under ``content: application/json``
-    # gives the decoded type, and tells a client to send the whole list as a
-    # single JSON string rather than as repeated keys.
-    sf_ref = {"$ref": "#/components/schemas/SortField"}
-    json_params = {
-        # An item is a leaf comparison, an AND/OR group, or a condition on
-        # another kind's items.
-        "conditions": {
-            "type": "array",
-            "items": {
-                "anyOf": [
-                    {"$ref": f"#/components/schemas/{model.__name__}"}
-                    for model in items
-                ]
-            },
+    # The ``conditions`` query parameter carries one JSON-encoded value.
+    # Publishing it under ``content: application/json`` gives the decoded type,
+    # and tells a client to send the whole list as a single JSON string rather
+    # than as repeated keys. An item is a leaf comparison, an AND/OR group, or
+    # a condition on another kind's items.
+    schema = {
+        "type": "array",
+        "items": {
+            "anyOf": [
+                {"$ref": f"#/components/schemas/{model.__name__}"} for model in items
+            ]
         },
-        "sorting": {"type": "array", "items": sf_ref},
     }
     for path_item in openapi_schema.get("paths", {}).values():
         for operation in path_item.values():
             if not isinstance(operation, dict):
                 continue
             for param in operation.get("parameters", []):
-                schema = json_params.get(param.get("name"))
-                if schema is None or param.get("in") != "query":
+                if (param.get("name"), param.get("in")) != ("conditions", "query"):
                     continue
                 param.pop("schema", None)
                 param["content"] = {"application/json": {"schema": schema}}
@@ -836,19 +804,7 @@ def custom_openapi() -> dict:
     for name, schema in ticket_schemas.get("$defs", {}).items():
         components["schemas"].setdefault(name, schema)
 
-    for path_item in openapi_schema.get("paths", {}).values():
-        for operation in path_item.values():
-            if not isinstance(operation, dict):
-                continue
-            security = operation.get("security")
-            if not security:
-                continue
-            has_api_key = any(
-                isinstance(item, dict) and "ApiKeyAuth" in item for item in security
-            )
-            if not has_api_key:
-                security.append({"ApiKeyAuth": []})
-
+    describe_operations(openapi_schema, app.routes)
     mark_plugin_scopes(openapi_schema, app.routes)
 
     app.openapi_schema = openapi_schema
@@ -859,7 +815,7 @@ def custom_openapi() -> dict:
 # ``build_mcp_server(app)`` calls ``app.openapi()`` to derive its tools; if the
 # override isn't in place yet, FastAPI's default generator runs and caches a spec
 # without the ``_inject_query_schemas`` upgrades, which then leaks into the frontend
-# type generation (conditions/sorting collapse back to ``string``). The SPA catch-all
+# type generation (``conditions`` collapses back to ``string``). The SPA catch-all
 # registered later is ``include_in_schema=False``, so the spec is already complete here.
 app.openapi = custom_openapi
 
@@ -906,9 +862,9 @@ class McpMiddleware:
                 f"{asked}"
             )
             error = ', error="invalid_token"' if identified is not None else ""
-            response = JSONResponse(
-                {"detail": AuthMessages.NOT_AUTHENTICATED},
-                status_code=401,
+            response = problem(
+                401,
+                AuthMessages.NOT_AUTHENTICATED,
                 headers={
                     "WWW-Authenticate": f'Bearer resource_metadata="{metadata}"{error}'
                 },
@@ -935,19 +891,31 @@ if settings.ENABLE_MCP:
 
 
 @app.get("/{full_path:path}", include_in_schema=False)
-async def serve_spa(full_path: str) -> FileResponse:
+async def serve_spa(full_path: str, request: Request) -> Response:
     """The page for any other path: the SPA's document, whose router reads the
-    path. The built files never get here (app.core.static_files)."""
+    path, or what the front door answers there (app.core.front_door). The
+    built files never get here (app.core.static_files)."""
     if _is_reserved_path(full_path):
         raise HTTPException(status_code=404)
-    if static_index_path.is_file():
-        # A document is where `frame-src` means anything, so the registered plug-in
-        # origins are named here rather than on every response (see
-        # app.api.embed_csp). The middleware sets the app-wide policy with
-        # setdefault, so this one wins.
-        headers = {
-            "Cache-Control": "no-cache",
-            "Content-Security-Policy": await plugin_frame_policy(),
-        }
-        return FileResponse(static_index_path, headers=headers)
-    raise HTTPException(status_code=404, detail="SPA bundle not found")
+    answer = front_door.answers(static_index_path).get(full_path)
+    # The app's own address carries the front page only to a visit with no
+    # session, so a member opening the app isn't sent a page it never shows.
+    if full_path == "" and request.cookies.get(SESSION_COOKIE_NAME):
+        answer = None
+    if answer is not None and not answer[1].startswith("text/html"):
+        return Response(
+            answer[0], media_type=answer[1], headers={"Cache-Control": "no-cache"}
+        )
+    if answer is None and not static_index_path.is_file():
+        raise HTTPException(status_code=404, detail="SPA bundle not found")
+    # A document is where `frame-src` means anything, so the registered plug-in
+    # origins are named here rather than on every response (see
+    # app.api.embed_csp). The middleware sets the app-wide policy with
+    # setdefault, so this one wins.
+    headers = {
+        "Cache-Control": "no-cache",
+        "Content-Security-Policy": await plugin_frame_policy(),
+    }
+    if answer is not None:
+        return Response(answer[0], media_type=answer[1], headers=headers)
+    return FileResponse(static_index_path, headers=headers)

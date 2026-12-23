@@ -27,7 +27,7 @@ from app.core.tool_set import ToolSet
 from app.core.tools import KINDS, TAG_TARGETS, Tool
 from app.db.guild_standing import GuildContext, InstallContext
 from app.db.initiative_rls import governing_path
-from app.db.query import build_paginated_response, paginated_query
+from app.db.query import build_paginated_response, ids_in, paginated_query
 from app.db.session import routed_tools
 from app.db.tool_rows import joined_up, locate
 from app.models.platform.user import User
@@ -35,6 +35,7 @@ from app.models.tenant._mixins import ArchiveMixin
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.tag import Tag
 from app.schemas.kinds import require_kind
+from app.schemas.query import ItemList
 from app.schemas.tenant.tag import (
     TagBulkEditRequest,
     TagBulkEditResponse,
@@ -92,26 +93,30 @@ def _require_install_tagging_scopes(actor: ActorContext, target: str) -> None:
         )
 
 
-@router.get("/", response_model=list[TagRead])
+@router.get("", response_model=ItemList[TagRead])
 async def list_tags(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: TagsRead,
-) -> list[TagRead]:
-    """List all tags in the current guild."""
+) -> ItemList[TagRead]:
+    """List all tags in the current community."""
     stmt = select(Tag).order_by(Tag.name.asc())
     result = await session.exec(stmt)
-    return [serialize_tag(tag, guild_id=guild_context.guild_id) for tag in result.all()]
+    return ItemList(
+        items=[
+            serialize_tag(tag, guild_id=guild_context.guild_id) for tag in result.all()
+        ]
+    )
 
 
-@router.post("/", response_model=TagRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TagRead, status_code=status.HTTP_201_CREATED)
 async def create_tag(
     tag_in: TagCreate,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: TagsWrite,
 ) -> TagRead:
-    """Create a new tag in the current guild. Its name is the community's
+    """Create a new tag in the current community. Its name is the community's
     alone: one already taken is refused, whatever its case."""
     await ensure_name_free(
         session, Tag.name, tag_in.name, detail=TagMessages.NAME_ALREADY_EXISTS
@@ -134,15 +139,10 @@ async def bulk_edit_tags(
     current_user: ActorUserDep,
     guild_context: TagsWrite,
 ) -> TagBulkEditResponse:
-    """Add and/or remove tags across many entities of one type, atomically.
+    """Put tags on and take tags off many things of one kind.
 
-    Every target is authorized with write on the tool that governs it, read
-    from the registry its RLS policy is rendered from: a tool row asks itself,
-    a sub-resource (a task, a counter, a wiki page, …) asks its parent tool.
-    A tool plug-in's row is read and refused by its tool's sharing, one at a
-    time. Nothing is applied unless every target passes — one transaction, and
-    a parent tool's ``updated_at`` moves once for all of its sub-resources
-    rather than once per row.
+    Each needs write access to the tool it is or sits in. Nothing changes unless every
+    one of them allows it.
     """
     tools = routed_tools(session)
     target = require_kind(tools, payload.target_type, TAG_TARGETS)
@@ -168,7 +168,7 @@ async def bulk_edit_tags(
             rows = (
                 await session.exec(
                     select(spec.entity.id, getattr(spec.entity, parent_fk)).where(
-                        spec.entity.id.in_(target_ids)
+                        ids_in(spec.entity.id, target_ids)
                     )
                 )
             ).all()
@@ -183,7 +183,7 @@ async def bulk_edit_tags(
             for row in (
                 await session.exec(
                     select(parent)
-                    .where(parent.id.in_(parent_ids))
+                    .where(ids_in(parent.id, parent_ids))
                     .options(selectinload(parent.initiative), undefer(parent.actions))
                 )
             ).all()
@@ -208,7 +208,7 @@ async def bulk_edit_tags(
         if chain:
             await session.exec(
                 sa_update(parent)
-                .where(parent.id.in_(parent_ids))
+                .where(ids_in(parent.id, parent_ids))
                 .values(updated_at=datetime.now(UTC))
             )
 
@@ -263,7 +263,7 @@ async def delete_tag(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> None:
-    """Soft-delete a tag. The tag moves to the guild's trash; junction rows
+    """Soft-delete a tag. The tag moves to the community's trash; junction rows
     stay in place (reads hide them via the soft-delete filter) and fall with
     the tag's ORM relationship cascade on hard purge."""
     tag = await tags_service.get_tag(session, tag_id)
@@ -364,7 +364,7 @@ async def get_tag_counts(
 
     A tag reaches across every initiative in the community, so this counts
     what has been shared with the reader — the same rule the community-wide
-    tool lists and the ``/me/*`` views follow. A guild admin's authority over
+    tool lists and the ``/me/*`` views follow. A community admin's authority over
     any one initiative is unchanged; it is asked about by opening that
     initiative, not by opening a tag. Each figure is the ``total_count`` of
     the list the tag's page shows for that kind.

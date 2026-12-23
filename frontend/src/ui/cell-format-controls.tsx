@@ -5,20 +5,13 @@ import {
   AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
-  ArrowDownToLine,
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ArrowUpToLine,
   Baseline,
   ChevronDown,
-  Grid2x2,
   PaintBucket,
   Paintbrush,
-  Square,
-  SquareDashed,
-  SquareDashedTopSolid,
+  PenLine,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
@@ -27,6 +20,7 @@ import {
   type BorderEdge,
   type BorderLineStyle,
   type BorderPreset,
+  borderCss,
   type CellAlign,
   type CellStyle,
   type CellStyleSpec,
@@ -35,11 +29,25 @@ import {
   styleToCss,
 } from "@/ui/cell-format";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
+import {
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+} from "@/ui/dropdown-menu";
 import { host } from "@/ui/host";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import {
+  RibbonButton,
+  type RibbonLook,
+  RibbonMenu,
+  RibbonPanel,
+  RibbonRows,
+  useRibbon,
+} from "@/ui/ribbon";
+import { RibbonIcon } from "@/ui/ribbon-icons";
 import { themeVariables, useFileTheme } from "@/ui/theme";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 
@@ -114,6 +122,8 @@ export const GroupPopover = ({
 interface ColorTriggerProps {
   icon: ReactNode;
   label: string;
+  /** Drawn as a command of a ribbon, named where it has the room. */
+  look?: RibbonLook;
   /** The stored color, or "" for none. */
   value: string;
   active: boolean;
@@ -138,6 +148,7 @@ interface ColorTriggerProps {
 export const ColorTrigger = ({
   icon,
   label,
+  look,
   value,
   active,
   alpha,
@@ -156,6 +167,19 @@ export const ColorTrigger = ({
     setDraft(value);
   }
 
+  const drawn = (
+    <span
+      aria-hidden
+      className={cn("flex flex-col items-center gap-0.5", look === "big" && "pb-1")}
+    >
+      {icon}
+      <span
+        className={cn("h-1 w-4 rounded-full", !(active && draft) && "border border-border")}
+        style={{ backgroundColor: active ? colorCss(draft) : undefined }}
+      />
+    </span>
+  );
+
   return (
     <ColorPickerPopover
       value={value}
@@ -167,33 +191,26 @@ export const ColorTrigger = ({
       alpha={alpha}
       required={required}
     >
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        disabled={disabled}
-        title={label}
-        className="flex-col gap-0.5"
-      >
-        <span aria-hidden className="flex">
-          {icon}
-        </span>
-        <span
-          aria-hidden
-          className={cn("h-1 w-4 rounded-full", !(active && draft) && "border border-border")}
-          style={{ backgroundColor: active ? colorCss(draft) : undefined }}
-        />
-      </Button>
+      {look ? (
+        <RibbonButton icon={drawn} label={label} look={look} opens disabled={disabled} />
+      ) : (
+        <Button type="button" variant="ghost" size="icon-sm" disabled={disabled} title={label}>
+          {drawn}
+        </Button>
+      )}
     </ColorPickerPopover>
   );
 };
 
+/** The cell styles a ribbon shows without opening the gallery. */
+const QUICK_STYLES = ["normal", "good", "bad", "neutral", "heading-1", "note"];
+
 /**
- * The Cell styles button, opening Excel's gallery of them by its groups, each
- * style drawn as a small cell in its own look, in the theme's Body font where
- * it names none. Picking one gives the cells that style and clears their own
- * formatting, as Excel does. Pointing at one, or moving to it with the
- * keyboard, shows it on the cells first, through `onPreview`.
+ * Excel's cell styles, each drawn as a small cell in its own look, in the
+ * theme's Body font where it names none: a few in a ribbon, and behind the
+ * button all of them by group. Picking one gives the cells that style and
+ * clears their own formatting, as Excel does. Pointing at one, or moving to it
+ * with the keyboard, shows it on the cells first, through `onPreview`.
  */
 export const CellStyleGallery = ({
   style,
@@ -205,6 +222,7 @@ export const CellStyleGallery = ({
   onPreview?: (patch: Partial<CellStyle> | null) => void;
 }) => {
   const { t } = useTranslation("ui");
+  const { compact } = useRibbon();
   const id = useId();
   const current = style.style ?? "normal";
   const groups = new Map<string, CellStyleSpec[]>();
@@ -219,65 +237,67 @@ export const CellStyleGallery = ({
     const roleName = t(`brandRole.${role}` as never) as string;
     return percent ? t("cellStyles.themed", { percent, role: roleName }) : roleName;
   };
+  const tile = (spec: CellStyleSpec) => {
+    const name = nameOf(spec);
+    return (
+      <button
+        key={spec.name}
+        type="button"
+        disabled={disabled}
+        title={name}
+        aria-pressed={current === spec.name}
+        onClick={() => onChange(pickCellStyle(spec.name))}
+        onPointerEnter={() => onPreview?.(pickCellStyle(spec.name))}
+        // Not the focus the panel gives its first style as it opens.
+        onFocus={(event) => {
+          if (event.currentTarget.matches(":focus-visible")) onPreview?.(pickCellStyle(spec.name));
+        }}
+        onPointerLeave={() => onPreview?.(null)}
+        onBlur={() => onPreview?.(null)}
+        className={cn(
+          "h-7 min-w-0 truncate rounded-sm border border-border bg-background px-1.5 text-left text-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+          current === spec.name && "ring-2 ring-primary"
+        )}
+        // Every style at one size, so the gallery stays a grid.
+        style={{ fontFamily: "var(--theme-body)", ...styleToCss(spec.look), fontSize: undefined }}
+      >
+        {name}
+      </button>
+    );
+  };
+  const quick = compact ? [] : host.cellStyles.filter(({ name }) => QUICK_STYLES.includes(name));
   return (
-    <GroupPopover
-      icon={<Paintbrush className="h-4 w-4" />}
-      label={t("cellStyles.label")}
-      disabled={disabled}
-      className="max-w-[min(28rem,var(--radix-popover-content-available-width))]"
-      onOpenChange={(open) => (open ? undefined : onPreview?.(null))}
-    >
-      <div className="flex flex-col gap-3">
-        {[...groups].map(([group, specs]) => (
-          <div
-            key={group}
-            role="group"
-            aria-labelledby={`${id}-${group}`}
-            className="flex flex-col gap-1.5"
-          >
-            <p id={`${id}-${group}`} className="font-medium text-muted-foreground text-xs">
-              {t(`cellStyles.groups.${group}` as never)}
-            </p>
-            <div className="grid grid-cols-4 gap-1">
-              {specs.map((spec) => {
-                const name = nameOf(spec);
-                return (
-                  <button
-                    key={spec.name}
-                    type="button"
-                    disabled={disabled}
-                    title={name}
-                    aria-pressed={current === spec.name}
-                    onClick={() => onChange(pickCellStyle(spec.name))}
-                    onPointerEnter={() => onPreview?.(pickCellStyle(spec.name))}
-                    // Not the focus the popover gives its first style as it opens.
-                    onFocus={(event) => {
-                      if (event.currentTarget.matches(":focus-visible")) {
-                        onPreview?.(pickCellStyle(spec.name));
-                      }
-                    }}
-                    onPointerLeave={() => onPreview?.(null)}
-                    onBlur={() => onPreview?.(null)}
-                    className={cn(
-                      "h-7 min-w-0 truncate rounded-sm border border-border bg-background px-1.5 text-left text-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                      current === spec.name && "ring-2 ring-primary"
-                    )}
-                    // Every style at one size, so the gallery stays a grid.
-                    style={{
-                      fontFamily: "var(--theme-body)",
-                      ...styleToCss(spec.look),
-                      fontSize: undefined,
-                    }}
-                  >
-                    {name}
-                  </button>
-                );
-              })}
-            </div>
+    <>
+      {quick.length ? (
+        <div className="grid w-64 grid-cols-3 gap-1 p-0.5">{quick.map(tile)}</div>
+      ) : null}
+      <RibbonPanel
+        icon={<Paintbrush />}
+        label={t("cellStyles.label")}
+        look="icon"
+        disabled={disabled}
+        contentClassName="max-w-[min(28rem,var(--radix-popover-content-available-width))] p-3"
+        onOpenChange={(open) => (open ? undefined : onPreview?.(null))}
+      >
+        {() => (
+          <div className="flex flex-col gap-3">
+            {[...groups].map(([group, specs]) => (
+              <div
+                key={group}
+                role="group"
+                aria-labelledby={`${id}-${group}`}
+                className="flex flex-col gap-1.5"
+              >
+                <p id={`${id}-${group}`} className="font-medium text-muted-foreground text-xs">
+                  {t(`cellStyles.groups.${group}` as never)}
+                </p>
+                <div className="grid grid-cols-4 gap-1">{specs.map(tile)}</div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-    </GroupPopover>
+        )}
+      </RibbonPanel>
+    </>
   );
 };
 
@@ -311,7 +331,7 @@ export const CellColorControls = ({ style, disabled, onChange }: CellFormatContr
 export const CellAlignControls = ({ style, disabled, onChange }: CellFormatControlProps) => {
   const { t } = useTranslation("ui");
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <ToggleGroup
         type="single"
         size="sm"
@@ -352,8 +372,77 @@ export const CellAlignControls = ({ style, disabled, onChange }: CellFormatContr
   );
 };
 
-/** A line style and colour, and the buttons that draw borders in them. The
- *  style and colour are choices of the moment, not stored formatting: they
+/** Where words sit in a cell, as Word's nine buttons set it: across and down
+ *  at once. A cell that sets neither starts at its top left. */
+export const CellPlaceGrid = ({ style, disabled, onChange }: CellFormatControlProps) => {
+  const { t } = useTranslation("ui");
+  const { compact } = useRibbon();
+  return (
+    <div
+      role="group"
+      aria-label={t("cellFormat.alignment")}
+      className={cn("grid gap-0.5", compact ? "grid-cols-9" : "grid-cols-3")}
+    >
+      {CELL_PLACES.map(({ align, valign, name, x, y }) => {
+        const label = t(`cellFormat.places.${name}`);
+        return (
+          <button
+            key={name}
+            type="button"
+            disabled={disabled}
+            aria-label={label}
+            title={label}
+            aria-pressed={(style.align ?? "left") === align && (style.valign ?? "top") === valign}
+            onClick={() => onChange({ align, valign })}
+            className="grid size-6 place-items-center rounded-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-accent"
+          >
+            <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.5" className="size-5" aria-hidden>
+              <path d="M2 2h20v20H2z" className="stroke-current" />
+              <path d={`M${x} ${y}h7M${x} ${y + 4}h7`} className="stroke-primary" />
+            </svg>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+const CELL_PLACES = (
+  [
+    ["top", 5.5],
+    ["middle", 10],
+    ["bottom", 14.5],
+  ] as const
+).flatMap(([valign, y]) =>
+  (
+    [
+      ["left", 5],
+      ["center", 8.5],
+      ["right", 12],
+    ] as const
+  ).map(([align, x]) => ({ align, valign, name: `${valign}-${align}` as const, x, y }))
+);
+
+/** Each choice of borders, in Word's order, as the lines of a block of cells
+ *  it draws. */
+const BORDER_CHOICES = [
+  ["bottom", "M4 20h16"],
+  ["top", "M4 4h16"],
+  ["left", "M4 4v16"],
+  ["right", "M20 4v16"],
+  ["none", ""],
+  ["all", "M4 4h16v16H4zM12 4v16M4 12h16"],
+  ["outer", "M4 4h16v16H4z"],
+  ["inside", "M12 4v16M4 12h16"],
+  ["insideHorizontal", "M4 12h16"],
+  ["insideVertical", "M12 4v16"],
+] as const satisfies readonly (readonly [BorderPreset, string])[];
+
+/** The rules between the choices: one edge, the whole block, inside it. */
+const BORDER_GROUPS: ReadonlySet<BorderPreset> = new Set(["none", "inside"]);
+
+/** A line style and a color, and the menu that draws borders in them. The
+ *  style and color are choices of the moment, not stored formatting: they
  *  parameterize whichever border the person then picks. */
 export const CellBorderControls = ({
   disabled,
@@ -365,80 +454,64 @@ export const CellBorderControls = ({
   const { t } = useTranslation("ui");
   const [line, setLine] = useState<BorderLineStyle>("thin");
   const [color, setColor] = useState("#475569");
-  const lineLabels: Record<BorderLineStyle, string> = {
-    thin: t("cellFormat.borderThin"),
-    medium: t("cellFormat.borderMedium"),
-    thick: t("cellFormat.borderThick"),
-    dashed: t("cellFormat.borderDashed"),
-    dotted: t("cellFormat.borderDotted"),
-    double: t("cellFormat.borderDouble"),
-  };
-  const presets: { key: BorderPreset; icon: ReactNode; label: string }[] = [
-    { key: "all", icon: <Grid2x2 className="h-4 w-4" />, label: t("cellFormat.borderAll") },
-    { key: "outer", icon: <Square className="h-4 w-4" />, label: t("cellFormat.borderOuter") },
-    { key: "top", icon: <ArrowUpToLine className="h-4 w-4" />, label: t("cellFormat.borderTop") },
-    {
-      key: "right",
-      icon: <ArrowRightToLine className="h-4 w-4" />,
-      label: t("cellFormat.borderRight"),
-    },
-    {
-      key: "bottom",
-      icon: <ArrowDownToLine className="h-4 w-4" />,
-      label: t("cellFormat.borderBottom"),
-    },
-    {
-      key: "left",
-      icon: <ArrowLeftToLine className="h-4 w-4" />,
-      label: t("cellFormat.borderLeft"),
-    },
-    { key: "none", icon: <SquareDashed className="h-4 w-4" />, label: t("cellFormat.borderNone") },
-  ];
+  const drawn = (style: BorderLineStyle, width: string) => (
+    <span
+      aria-hidden
+      className={width}
+      style={{ borderTop: borderCss({ style, color: "currentColor" }) }}
+    />
+  );
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={line}
-          onValueChange={(v) => setLine(v as BorderLineStyle)}
+    <>
+      <RibbonRows>
+        <RibbonMenu
+          icon={drawn(line, "w-4")}
+          label={t("cellFormat.borderStyle")}
+          look="small"
           disabled={disabled}
         >
-          <SelectTrigger className="h-8 w-28" aria-label={t("cellFormat.borderStyle")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {BORDER_LINE_STYLES.map((s) => (
-              <SelectItem key={s} value={s}>
-                {lineLabels[s]}
-              </SelectItem>
+          <DropdownMenuRadioGroup value={line}>
+            {BORDER_LINE_STYLES.map((style) => (
+              <DropdownMenuRadioItem key={style} value={style} onSelect={() => setLine(style)}>
+                <span className="w-16">{t(`cellFormat.lines.${style}`)}</span>
+                {drawn(style, "w-24")}
+              </DropdownMenuRadioItem>
             ))}
-          </SelectContent>
-        </Select>
+          </DropdownMenuRadioGroup>
+        </RibbonMenu>
         <ColorTrigger
-          icon={<SquareDashedTopSolid className="h-4 w-4" />}
+          icon={<PenLine className="size-4" />}
           label={t("cellFormat.borderColor")}
+          look="small"
           value={color}
           active
           required
           disabled={disabled}
           onPick={setColor}
         />
-      </div>
-      <div className="grid grid-cols-2 gap-1">
-        {presets.map((p) => (
-          <Button
-            key={p.key}
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => onBorder(p.key, { style: line, color })}
-            className="h-8 justify-start gap-1.5"
-          >
-            {p.icon}
-            <span className="truncate">{p.label}</span>
-          </Button>
+      </RibbonRows>
+      <RibbonMenu
+        icon={<RibbonIcon name="borders" />}
+        label={t("cellFormat.borders")}
+        disabled={disabled}
+      >
+        {BORDER_CHOICES.map(([preset, sides]) => (
+          <Fragment key={preset}>
+            {BORDER_GROUPS.has(preset) ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuItem onSelect={() => onBorder(preset, { style: line, color })}>
+              <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.5" aria-hidden>
+                <path
+                  d="M4 4h16v16H4zM12 4v16M4 12h16"
+                  strokeDasharray="1 2.5"
+                  className="stroke-muted-foreground"
+                />
+                <path d={sides} strokeWidth="2" className="stroke-foreground" />
+              </svg>
+              {t(`cellFormat.border.${preset}`)}
+            </DropdownMenuItem>
+          </Fragment>
         ))}
-      </div>
-    </div>
+      </RibbonMenu>
+    </>
   );
 };

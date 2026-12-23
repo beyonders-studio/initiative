@@ -20,6 +20,9 @@ You'll need an authenticator app. Google Authenticator, Microsoft Authenticator,
 6. Save your recovery codes, with **Copy codes** or a pen and paper.
 7. Select **Done**.
 
+![The Set up two-factor authentication dialog: the square code to scan, the key to type instead, and the box for the code from your app](../images/account/two-factor.webp#only-light)
+![The Set up two-factor authentication dialog: the square code to scan, the key to type instead, and the box for the code from your app](../images/account/two-factor.dark.webp#only-dark)
+
 Can't scan the square because you're on the desktop app, or your camera is cracked? Type the key under **Can't scan it? Enter this key instead:** into your app.
 
 !!! warning "Save those recovery codes"

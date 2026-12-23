@@ -25,7 +25,12 @@ import commandSource from "@/ui/command.tsx?raw";
 const editor = { update: () => {} } as never;
 
 const page = () => () => (
-  <SmartChipInsertDialog initiativeId={7} activeEditor={editor} onClose={() => {}} />
+  <SmartChipInsertDialog
+    chipKind="calendar_event:when"
+    initiativeId={7}
+    activeEditor={editor}
+    onClose={() => {}}
+  />
 );
 
 describe("SmartChipInsertDialog", () => {
@@ -44,13 +49,13 @@ describe("SmartChipInsertDialog", () => {
 
   const pageWithThief = () => () => (
     <>
-      <SmartChipInsertDialog initiativeId={7} activeEditor={editor} onClose={() => {}} />
+      {page()()}
       <FocusThief />
     </>
   );
 
   it("puts the caret in the search box, and keeps it", async () => {
-    server.use(communityHttp.get("/search/recent", () => HttpResponse.json([])));
+    server.use(communityHttp.get("/search/recent", () => HttpResponse.json({ items: [] })));
 
     renderPage(pageWithThief());
 
@@ -64,16 +69,18 @@ describe("SmartChipInsertDialog", () => {
   it("lets the keyboard reach the suggestions", async () => {
     server.use(
       communityHttp.get("/search/recent", () =>
-        HttpResponse.json([
-          {
-            entity_type: "calendar_event",
-            entity_id: 3,
-            title: "Session: Cragmaw Hideout",
-            initiative_id: 7,
-            tool: "calendar",
-            tool_id: 1,
-          },
-        ])
+        HttpResponse.json({
+          items: [
+            {
+              entity_type: "calendar_event",
+              entity_id: 3,
+              title: "Session: Cragmaw Hideout",
+              initiative_id: 7,
+              tool: "calendar",
+              tool_id: 1,
+            },
+          ],
+        })
       )
     );
 

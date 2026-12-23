@@ -41,11 +41,11 @@ from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
 from starlette.requests import HTTPConnection
-from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core import audit_context
 from app.core.config import settings
+from app.core.errors import problem
 from app.core.identify import presented_credential
 from app.core.messages import AuthMessages
 
@@ -165,13 +165,9 @@ class CsrfOriginMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # A machine-readable code, mapped to text in
-        # frontend/public/locales/*/errors.json, per backend/CLAUDE.md "Error
-        # codes".
         _count_refusal(scope)
         audit_context.note_refusal(CSRF_ERROR_CODE)
-        response = JSONResponse(status_code=403, content={"detail": CSRF_ERROR_CODE})
-        await response(scope, receive, send)
+        await problem(403, CSRF_ERROR_CODE)(scope, receive, send)
 
     async def _websocket(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Apply the same rule to a handshake.

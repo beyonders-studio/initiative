@@ -447,8 +447,7 @@ def map_links(fields: dict) -> list[dict[str, Any]]:
       blocker. That is the side that sees its blocker as ``inwardIssue``
       ("is blocked by"); the blocker's own copy is skipped.
     * **Every other type** becomes ``related_to``, emitted from the outward
-      side. The finer words — duplicates, clones, causes — have no home: a
-      relationship's subtype ships empty (§6.3).
+      side. The finer words — duplicates, clones, causes — have no home.
     * **The parent** — a sub-task's parent, a story's epic — makes this issue
       ``part_of`` it. Only the child names its parent, so there is nothing to
       deduplicate.

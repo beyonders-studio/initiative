@@ -6,6 +6,7 @@ union of calendar events + task markers over a date window. They must be a union
 would return for the same actor, never more.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 
 from httpx2 import AsyncClient
@@ -13,6 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.messages import CalendarEventMessages
+from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
 from app.testing import (
@@ -30,6 +32,9 @@ from app.testing.factories import (
     create_guild,
     create_guild_membership,
     create_initiative,
+    create_property_definition,
+    create_property_value,
+    create_relationship,
     create_user,
 )
 
@@ -42,6 +47,47 @@ async def _enable_events(session: AsyncSession, initiative, creator):
     """Enable the calendars tool and return a calendar to hang events off."""
     await switch_tools(session, initiative, {Tool.calendar: True})
     return await create_calendar(session, initiative, creator)
+
+
+async def test_a_group_on_properties_narrows_the_events_too(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Either of two values, as a group. One that also asks about a field only
+    a task has is the tasks' alone."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    calendar = await _enable_events(session, a.initiative, a.user)
+    table = await create_property_definition(session, a.initiative, name="Table")
+    events = {}
+    for value in ("3", "4", "5"):
+        event = await create_calendar_event(session, calendar, a.user, start_at=NOW)
+        await create_property_value(session, event, table, value_text=value)
+        events[value] = event.id
+
+    def on_table(value: str) -> dict:
+        return {
+            "field": "property_values",
+            "op": "eq",
+            "value": {"property_id": table.id, "value": value},
+        }
+
+    urgent = {"field": "priority", "op": "eq", "value": "urgent"}
+    for inner, seen in (
+        ([on_table("3"), on_table("4")], {"3", "4"}),
+        ([on_table("3"), urgent], {"3", "4", "5"}),
+    ):
+        listed = await client.get(
+            a.g("/calendar-entries"),
+            headers=a.headers,
+            params={
+                "initiative_id": a.initiative.id,
+                "start_after": WINDOW_START,
+                "start_before": WINDOW_END,
+                "conditions": json.dumps([{"logic": "or", "conditions": inner}]),
+            },
+        )
+        assert listed.status_code == 200, listed.text
+        found = {event["id"] for event in listed.json()["events"]}
+        assert found == {events[value] for value in seen}
 
 
 async def test_guild_entries_union_events_and_task_markers_under_the_gates(
@@ -57,7 +103,8 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     legs alike. A weekly event that began before the window is there once a
     week, and one that ended before it is not; a repeating task's next
     occurrences come with it, up to its end; and a window whose repeats hold
-    more occurrences than a read expands is refused."""
+    more occurrences than a read expands is refused. An event names the other
+    calendars it is part of, not what is part of it."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     calendar = await _enable_events(session, a.initiative, a.user)
 
@@ -81,12 +128,38 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
         "start_before": WINDOW_END,
     }
     response = await client.get(
-        a.g("/calendar-entries/"), headers=a.headers, params=window
+        a.g("/calendar-entries"), headers=a.headers, params=window
     )
     assert response.status_code == 200, response.text
     body = response.json()
     assert {e["id"] for e in body["events"]} == {event.id}
     assert {t["id"] for t in body["tasks"]} == {task.id}
+
+    shared, inside = [
+        await create_calendar(session, a.initiative, a.user, name=name)
+        for name in ("Shared", "Inside")
+    ]
+    this, its = ("calendar_event", event.id), RelationshipType.part_of
+    for source, target in (
+        (this, ("calendar", shared.id)),
+        (("calendar", inside.id), this),
+    ):
+        await create_relationship(
+            session, a.guild, source=source, target=target, relationship_type=its
+        )
+    # The calendar it is part of lists it, as its own does.
+    for named in ({}, {"calendar_ids": shared.id}, {"calendar_ids": calendar.id}):
+        response = await client.get(
+            a.g("/calendar-entries"), headers=a.headers, params={**window, **named}
+        )
+        [linked] = response.json()["events"]
+        assert linked["part_of_calendar_ids"] == [shared.id]
+    response = await client.get(
+        a.g("/calendar-entries"),
+        headers=a.headers,
+        params={**window, "calendar_ids": inside.id},
+    )
+    assert response.json()["events"] == []
 
     # start_after/start_before bound the task leg even when the caller sends
     # no matching date filter in `conditions`.
@@ -101,7 +174,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
         assignees=[a.user],
     )
     response = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={**window, "include_events": "false"},
     )
@@ -110,7 +183,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     assert in_window.id in task_ids
     assert out_window.id not in task_ids
     missing = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={"initiative_id": a.initiative.id, "start_after": WINDOW_START},
     )
@@ -120,12 +193,12 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
         (WINDOW_START, (NOW + timedelta(days=400)).isoformat()),
     ):
         refused = await client.get(
-            a.g("/calendar-entries/"),
+            a.g("/calendar-entries"),
             headers=a.headers,
             params={"start_after": start, "start_before": end},
         )
         assert refused.status_code == 422
-        assert refused.json()["detail"] == CalendarEventMessages.WINDOW_INVALID
+        assert refused.json()["code"] == CalendarEventMessages.WINDOW_INVALID
 
     flags = await create_initiative(session, a.guild, a.user, name="Flags")
     flags_calendar = await _enable_events(session, flags, a.user)
@@ -134,7 +207,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     await create_task(session, flags_project, due_date=NOW, assignees=[a.user])
     flags_window = {**window, "initiative_id": flags.id}
     only_tasks = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={**flags_window, "include_events": "false"},
     )
@@ -142,7 +215,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     assert only_tasks.json()["events"] == []
     assert len(only_tasks.json()["tasks"]) == 1
     only_events = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={**flags_window, "include_tasks": "false"},
     )
@@ -168,7 +241,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     )
     await create_post_poll(session, draft, closes_at=NOW + timedelta(days=1))
     dated = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={**flags_window, "include_projects": "true", "include_polls": "true"},
     )
@@ -192,7 +265,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
             session, guild_calendar, a.user, title=title, start_at=NOW
         )
     response = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={
             "scope": "community",
@@ -219,7 +292,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     for reader in (outsider, a):
         response = await client.get(
-            reader.g("/calendar-entries/"),
+            reader.g("/calendar-entries"),
             headers=reader.headers,
             params={"start_after": WINDOW_START, "start_before": WINDOW_END},
         )
@@ -255,7 +328,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     )
     repeats_window = {**window, "initiative_id": repeats.id}
     response = await client.get(
-        a.g("/calendar-entries/"), headers=a.headers, params=repeats_window
+        a.g("/calendar-entries"), headers=a.headers, params=repeats_window
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -285,7 +358,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     ):
         monkeypatch.setattr(recurrence, "MAX_EXPANDED", budget)
         accepted = await client.get(
-            a.g("/calendar-entries/"),
+            a.g("/calendar-entries"),
             headers=a.headers,
             params={**repeats_window, **leg},
         )
@@ -294,12 +367,12 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
 
         monkeypatch.setattr(recurrence, "MAX_EXPANDED", budget - 1)
         refused = await client.get(
-            a.g("/calendar-entries/"),
+            a.g("/calendar-entries"),
             headers=a.headers,
             params={**repeats_window, **leg},
         )
         assert refused.status_code == 422, refused.text
-        assert refused.json()["detail"] == CalendarEventMessages.WINDOW_TOO_FULL
+        assert refused.json()["code"] == CalendarEventMessages.WINDOW_TOO_FULL
 
 
 # ---------------------------------------------------------------------------
@@ -370,7 +443,7 @@ async def test_me_entries_aggregate_across_guilds(
         },
     )
     assert too_wide.status_code == 422
-    assert too_wide.json()["detail"] == CalendarEventMessages.WINDOW_INVALID
+    assert too_wide.json()["code"] == CalendarEventMessages.WINDOW_INVALID
 
     # guild_ids narrows to a single guild.
     narrowed = await client.get(
@@ -401,4 +474,4 @@ async def test_me_entries_aggregate_across_guilds(
             assert len(bounded.json()["events"]) == 10
         else:
             assert bounded.status_code == 422, bounded.text
-            assert bounded.json()["detail"] == CalendarEventMessages.WINDOW_TOO_FULL
+            assert bounded.json()["code"] == CalendarEventMessages.WINDOW_TOO_FULL

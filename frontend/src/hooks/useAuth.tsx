@@ -154,13 +154,9 @@ export class SecondFactorRequiredError extends Error {
 
 /** The shape of the 401 that carries a challenge, from either sign-in route. */
 const secondFactorChallenge = (error: unknown): string | null => {
-  const response = (
-    error as { response?: { status?: number; data?: { detail?: unknown; challenge?: unknown } } }
-  )?.response;
-  if (response?.status !== 401 || response.data?.detail !== "TOTP_REQUIRED") {
-    return null;
-  }
-  return typeof response.data.challenge === "string" ? response.data.challenge : null;
+  if (getErrorCode(error) !== "TOTP_REQUIRED") return null;
+  const { challenge } = (error as { response: { data: { challenge?: string } } }).response.data;
+  return challenge ?? null;
 };
 
 const isNative = Capacitor.isNativePlatform();
@@ -261,9 +257,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
    *  nothing new has to be indistinguishable from no answer at all. */
   const applyRead = useCallback(
     (nextUser: UserRead) => {
-      setUserState((current) =>
-        current && JSON.stringify(current) === JSON.stringify(nextUser) ? current : nextUser
-      );
+      setUserState((current) => {
+        // New terms published while the app is open wait for the next time it's
+        // opened: the screen that asks replaces whatever is being written.
+        const read =
+          nextUser.legal_acceptance_required &&
+          current?.id === nextUser.id &&
+          !current.legal_acceptance_required
+            ? { ...nextUser, legal_acceptance_required: false }
+            : nextUser;
+        return current && JSON.stringify(current) === JSON.stringify(read) ? current : read;
+      });
       setHasActiveSession(true);
       rememberIdentity(nextUser);
       // Signing in lands here. Before anything reads this device's messages, a
@@ -419,7 +423,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           // Deliberately not through setUser: that would re-save the snapshot
           // and push its expiry out, so an app opened offline every day would
           // never age out.
-          setUserState(snapshot);
+          // Nobody can agree to new terms offline, so they don't close the app.
+          setUserState({ ...snapshot, legal_acceptance_required: false });
           setHasActiveSession(true);
           setSessionUnverified(true);
           return;

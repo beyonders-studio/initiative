@@ -53,8 +53,8 @@ const outline = () => screen.findByRole("navigation", { name: /outline/i });
 beforeEach(() => {
   sent = [];
   server.use(
-    communityHttp.get("/plugins/", () => HttpResponse.json({ items: [buildToolPlugin()] })),
-    communityHttp.get(`/plugin-tools/${book}/`, () =>
+    communityHttp.get("/plugins", () => HttpResponse.json({ items: [buildToolPlugin()] })),
+    communityHttp.get(`/plugin-tools/${book}`, () =>
       HttpResponse.json({
         items: [
           buildToolRowRead({
@@ -73,7 +73,7 @@ beforeEach(() => {
         has_prev: false,
       })
     ),
-    communityHttp.put("/layouts/", async ({ request }) => {
+    communityHttp.put("/layouts", async ({ request }) => {
       const body = (await request.json()) as { kind: string; definition: object };
       sent.push({ method: "PUT", kind: body.kind, target: targetOf(request), body });
       return HttpResponse.json(bookLayouts(body.definition));
@@ -87,7 +87,7 @@ beforeEach(() => {
 
 describe("ToolPluginLayoutEditorPage", () => {
   it("takes a field off a list's card and stores it under the item table's kind", async () => {
-    server.use(communityHttp.get("/layouts/", () => HttpResponse.json(bookLayouts())));
+    server.use(communityHttp.get("/layouts", () => HttpResponse.json(bookLayouts())));
     const user = userEvent.setup();
     render();
 
@@ -106,7 +106,7 @@ describe("ToolPluginLayoutEditorPage", () => {
 
   it("puts a changed list back as its plug-in ships it", async () => {
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           bookLayouts({
             card: { type: "card", children: [{ type: "field", props: { field: "name" } }] },

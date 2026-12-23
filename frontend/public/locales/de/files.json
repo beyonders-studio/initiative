@@ -74,7 +74,6 @@
     "noInitiatives": "Keine Initiativen hier, zu denen du Dateien hinzufügen kannst."
   },
   "theme": {
-    "button": "Design",
     "brand": "Marke",
     "custom": "Eigenes Design",
     "builtIn": {
@@ -83,9 +82,7 @@
       "friendly": "Freundlich",
       "typewriter": "Schreibmaschine"
     },
-    "yours": "Deine Designs",
     "saveToMine": "In meinen Designs speichern",
-    "removeFromMine": "Aus meinen Designs entfernen",
     "saved": "{{name}} ist jetzt in deinen Designs",
     "saveFailed": "Deine Designs konnten nicht gespeichert werden.",
     "changeFailed": "Das Design konnte nicht geändert werden.",
@@ -93,9 +90,13 @@
     "customize": "Anpassen…",
     "customizeTitle": "Design anpassen",
     "customizeDescription": "Änderungen gelten sofort für diese Datei.",
+    "customizeWiki": "Änderungen gelten sofort für jede Seite dieses Wikis.",
     "name": "Name",
     "colors": "Farben",
-    "fonts": "Schriften"
+    "fonts": "Schriften",
+    "themes": "Designs",
+    "wikiThemes": "Designs für das ganze Wiki",
+    "thisTheme": "Dieses Design"
   },
   "detail": {
     "notFound": "Datei nicht gefunden",
@@ -122,7 +123,9 @@
     "readOnly": "Du hast nur Lesezugriff auf diese Datei.",
     "enterFullscreen": "Vollbild",
     "exitFullscreen": "Vollbild beenden",
-    "updatedLabel": "Aktualisiert"
+    "updatedLabel": "Aktualisiert",
+    "lightOrDark": "Hell oder dunkel",
+    "matchInitiative": "Wie Initiative"
   },
   "featuredImage": {
     "label": "Beitragsbild",
@@ -193,8 +196,7 @@
     "sortMergedBlocked": "Hebe vor dem Sortieren die Verbindung der Zellen auf, die mehr als eine Zeile umfassen.",
     "cutUnderWidget": "Verschiebe das Widget von diesen Zellen, bevor du sie verschiebst.",
     "widget": {
-      "insert": "Widget",
-      "insertLabel": "Widget einfügen"
+      "insert": "Widget"
     },
     "formula": {
       "menu": "Funktionen",
@@ -219,7 +221,6 @@
       "inputLabel": "Formelleiste — Formel oder Wert der aktiven Zelle bearbeiten"
     },
     "format": {
-      "title": "Formatierung",
       "font": "Schriftart",
       "bold": "Fett",
       "italic": "Kursiv",
@@ -402,6 +403,9 @@
     "uploadFiles": "Dateien hochladen",
     "dropPrompt": "Dateien ablegen, um sie in diese Sammlung hochzuladen",
     "removeFrom": "Aus der Sammlung entfernen",
+    "removeFromNamed": "Aus {{name}} entfernen",
+    "removeTitle": "Diese Datei aus {{name}} entfernen?",
+    "removeDescription": "Damit werden die Werte der Datei für die Eigenschaften der Sammlung gelöscht. Die Datei bleibt in Dateien.",
     "removed_one": "{{count}} Datei aus der Sammlung entfernt",
     "removed_other": "{{count}} Dateien aus der Sammlung entfernt",
     "emptied": "Ihre letzte Datei ist draußen, also liegt die Sammlung jetzt im Papierkorb",
@@ -416,6 +420,7 @@
     "anyCollection": "Jede Sammlung",
     "groupByTag": "Nach Tag gruppieren",
     "order": "Reihenfolge",
+    "ownOrder": "Reihenfolge der Sammlung",
     "newestFirst": "Neueste zuerst",
     "oldestFirst": "Älteste zuerst",
     "views": {

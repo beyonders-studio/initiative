@@ -262,13 +262,15 @@ describe("a community's members page", () => {
       communityHttp.get("/custom-roles/held", () =>
         HttpResponse.json({ surfaces: ["members", "invites"] })
       ),
-      communityHttp.get("/custom-roles/", () =>
-        HttpResponse.json([
-          { id: 1, name: "Doors", base_rung: "member", surfaces: ["invites"] },
-          { id: 2, name: "Roll", base_rung: "admin", surfaces: ["members"] },
-        ])
+      communityHttp.get("/custom-roles", () =>
+        HttpResponse.json({
+          items: [
+            { id: 1, name: "Doors", base_rung: "member", surfaces: ["invites"] },
+            { id: 2, name: "Roll", base_rung: "admin", surfaces: ["members"] },
+          ],
+        })
       ),
-      http.get("/api/v1/communities/:id/invites", () => HttpResponse.json([]))
+      http.get("/api/v1/communities/:id/invites", () => HttpResponse.json({ items: [] }))
     );
     const invites = capture("post", "/api/v1/communities/:id/invites", { id: 5, code: "door" });
     answer([person(1, "ada"), person(2, "bram", { community_role: "admin" })]);
@@ -303,9 +305,9 @@ describe("a community's members page", () => {
     // Custom roles are switched off here, and another page has already read
     // this community's into the cache, which keeps them.
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(getListCustomRolesQueryKey(7), [
-      { id: 1, name: "Doors", base_rung: "member", surfaces: ["invites"] },
-    ]);
+    queryClient.setQueryData(getListCustomRolesQueryKey(7), {
+      items: [{ id: 1, name: "Doors", base_rung: "member", surfaces: ["invites"] }],
+    });
     await settled(setup(null, "admin", { closedSurfaces: ["custom_roles"], queryClient }));
 
     await userEvent.click(await screen.findByRole("button", { name: /actions for ada/i }));

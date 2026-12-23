@@ -54,7 +54,7 @@ from app.core.tools import plural_of
 from app.db import cohorts
 from app.db.base import MODELS_BY_TABLE
 from app.db.guild_standing import GuildContext
-from app.db.query import paginated_query
+from app.db.query import ids_in, paginated_query
 from app.db.request_context import SystemGuild
 from app.db.session import routed_guild_id, set_rls_context
 from app.db.soft_delete_filter import select_including_deleted
@@ -737,10 +737,11 @@ async def _standing(
                 ModerationAction.target_id,
                 func.max(ModerationAction.id),
             )
-            .where(ModerationAction.initiative_id.in_(initiatives))  # type: ignore[attr-defined]
+            .where(ids_in(ModerationAction.initiative_id, initiatives))
             .where(
-                tuple_(ModerationAction.target_type, ModerationAction.target_id).in_(
-                    targets
+                ids_in(
+                    tuple_(ModerationAction.target_type, ModerationAction.target_id),
+                    targets,
                 )
             )
             .where(

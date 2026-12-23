@@ -94,13 +94,13 @@ async def test_where_billing_sets_plans_the_operators_one_change_is_a_suspension
         ):
             resp = await client.patch(patch, json=body, headers=operator.headers)
             assert resp.status_code == 409, (body, resp.text)
-            assert resp.json()["detail"] == "COMMUNITY_PLAN_SET_BY_BILLING"
+            assert resp.json()["code"] == "COMMUNITY_PLAN_SET_BY_BILLING"
         for target in ("read_only", "on_hold"):
             resp = await client.patch(
                 patch, json={"status": target}, headers=operator.headers
             )
             assert resp.status_code == 409, (target, resp.text)
-            assert resp.json()["detail"] == "COMMUNITY_STATUS_SET_BY_BILLING"
+            assert resp.json()["code"] == "COMMUNITY_STATUS_SET_BY_BILLING"
 
     await _record(session, guild_id, "on_hold")
     async with billing_manages_plans(session):
@@ -118,7 +118,7 @@ async def test_where_billing_sets_plans_the_operators_one_change_is_a_suspension
             patch, json={"status": "active"}, headers=operator.headers
         )
         assert elsewhere.status_code == 409, elsewhere.text
-        assert elsewhere.json()["detail"] == "COMMUNITY_STATUS_SET_BY_BILLING"
+        assert elsewhere.json()["code"] == "COMMUNITY_STATUS_SET_BY_BILLING"
 
         lifted = await client.patch(
             patch, json={"status": "on_hold"}, headers=operator.headers
@@ -148,7 +148,7 @@ async def test_the_billing_grant_takes_the_second_factor(
         handoff, headers=await signed_in_headers(session, operator.user)
     )
     assert bare.status_code == 403, bare.text
-    assert bare.json()["detail"] == "PROOF_FACTOR_REQUIRED"
+    assert bare.json()["code"] == "PROOF_FACTOR_REQUIRED"
 
     proved = await _stepped_up(client, session, operator, code=_next_code(secret))
     answered = await client.post(handoff, headers=proved)
@@ -191,7 +191,7 @@ async def test_a_restore_returns_to_billings_status_or_a_suspension(
         for body in ({"status": "active"}, {}):
             resp = await restored(body)
             assert resp.status_code == 409, (body, resp.text)
-            assert resp.json()["detail"] == "COMMUNITY_RESTORE_STATUS_SET_BY_BILLING"
+            assert resp.json()["code"] == "COMMUNITY_RESTORE_STATUS_SET_BY_BILLING"
         for target in ("read_only", "suspended"):
             resp = await restored({"status": target})
             assert resp.status_code == 200, (target, resp.text)

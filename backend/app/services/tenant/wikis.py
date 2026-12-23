@@ -4,13 +4,15 @@ A wiki's pages form a tree. That tree is two columns — ``parent_page_id`` and
 ``position`` — and this module owns every operation that has to keep them
 coherent: naming a page, filing it, moving it, and reading the tree back.
 
-Two kinds of thing sit in that tree: the pages written in the wiki, and the
-files borrowed into it. A borrowed file keeps its own address and its
+Two kinds of thing sit in that tree: the pages written in the wiki, and what
+is borrowed into it, a file or a page of another wiki that is ``part_of`` this
+one. A borrowed file or page keeps its own address and its
 own owner, so the wiki cannot write its place onto it — it records where it
 put it instead, in ``Wiki.file_positions``: which page it is filed under,
 and where among what else is filed there. Both are facts about this wiki, not
 about the file, which may sit somewhere else entirely in another wiki. A
-file is filed under a page but never holds anything itself.
+borrowed row is filed under a page but never holds anything itself: a page's
+sub-pages stay in its own wiki.
 :func:`load_list` is the one place pages and files are read as a single
 order, and :func:`place_in_list` is the one place that order is rewritten.
 
@@ -32,7 +34,7 @@ from functools import partial
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import cast, func
+from sqlalchemy import cast, func, or_
 from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.orm import defer, selectinload, undefer
 from sqlmodel import select
@@ -43,6 +45,7 @@ from app.core.search import SearchEntityType
 from app.core.tools import KINDS
 from app.db import post_commit
 from app.db.guild_standing import ActorContext
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.wiki import Wiki, WikiPage, WikiPageOrder
 from app.schemas.tenant.wiki import WikiPageUpdate, WikiUpdate
@@ -232,33 +235,46 @@ def _read_placement(recorded: Any) -> tuple[int, int | None]:
     return UNPLACED, None
 
 
-def _placement(wiki: Wiki, file_id: int) -> tuple[int, int | None]:
-    return _read_placement((wiki.file_positions or {}).get(str(file_id)))
+def file_key(item: Any) -> str:
+    """What ``file_positions`` keeps a borrowed row's place under: a file's id,
+    and for a page its kind as well, since the two have ids of their own."""
+    prefix = "wiki_page:" if isinstance(item, WikiPage) else ""
+    return f"{prefix}{item.id}"
 
 
-def file_parent(wiki: Wiki, file_id: int) -> int | None:
-    """The page this wiki files the file under, or ``None`` for the top."""
-    return _placement(wiki, file_id)[1]
+def is_own_page(wiki: Wiki, item: Any) -> bool:
+    """Whether a row of this wiki is a page written in it, not a borrowed one."""
+    return isinstance(item, WikiPage) and item.wiki_id == wiki.id
 
 
-def file_position(wiki: Wiki, file_id: int) -> int:
-    """Where among its siblings this wiki puts the file, or the end if it
+def _placement(wiki: Wiki, key: int | str) -> tuple[int, int | None]:
+    return _read_placement((wiki.file_positions or {}).get(str(key)))
+
+
+def file_parent(wiki: Wiki, key: int | str) -> int | None:
+    """The page this wiki files a borrowed row under, or ``None`` for the top.
+    ``key`` is its :func:`file_key`, which for a file is its id."""
+    return _placement(wiki, key)[1]
+
+
+def file_position(wiki: Wiki, key: int | str) -> int:
+    """Where among its siblings this wiki puts a borrowed row, or the end if it
     has not said."""
-    return _placement(wiki, file_id)[0]
+    return _placement(wiki, key)[0]
 
 
 def place_file(
     wiki: Wiki,
-    file_id: int,
+    key: int | str,
     *,
     parent_page_id: int | None,
     position: int | None = None,
 ) -> None:
-    """Place a file under a page (or at the top) — at ``position``, or at
+    """Place a borrowed row under a page (or at the top) — at ``position``, or at
     the end of what is already there. For an import, which places each file
     under the page it was attached to without a drag."""
     placements = dict(wiki.file_positions or {})
-    placements[str(file_id)] = {
+    placements[str(key)] = {
         "position": UNPLACED if position is None else position,
         "parent": parent_page_id,
     }
@@ -280,30 +296,27 @@ def _sort_key(wiki: Wiki, item: Any, page_order: WikiPageOrder):
         # Negated rather than reversed: the whole list sorts one way, and
         # "recently updated" means the newest first.
         return (-item.updated_at.timestamp(), -item.id)
-    position = item.position if is_page else file_position(wiki, item.id)
+    own = is_own_page(wiki, item)
+    position = item.position if own else file_position(wiki, file_key(item))
     # Ties are ordinary: positions are sparse and a page arrives at 0 before
-    # anybody drags anything. Broken by arrival — pages first, then the
-    # files borrowed in — rather than by name, so a list somebody has not
+    # anybody drags anything. Broken by arrival — its own pages first, then
+    # what is borrowed in — rather than by name, so a list somebody has not
     # arranged still reads in the order it was written.
-    return (position, 0 if is_page else 1, item.id)
+    return (position, 0 if own else 1, item.id)
 
 
-def visible_file_parent(wiki: Wiki, file_id: int, known: set[int]) -> int | None:
-    """The page a file is filed under, as far as this read can see: one
-    under a page the reader cannot see — a draft, or a page in the trash — is
-    drawn at the top rather than dropped."""
-    parent = file_parent(wiki, file_id)
-    return parent if parent in known else None
+def visible_parent(wiki: Wiki, item: Any, known: set[int]) -> int | None:
+    """The page of this wiki a row is filed under, as far as THIS read can see.
 
-
-def _parent_of(item: Any, known: set[int]) -> int | None:
-    """What a row is filed under, as far as THIS read can see.
-
-    A page whose parent is not in the set — a draft hidden from a reader, a
-    page the reader may not see — is drawn at the top rather than dropped, so a
-    partial read still shows every row it was given.
+    One whose parent is not in ``known``, the wiki's own pages — a draft hidden
+    from a reader, a page in the trash — is drawn at the top rather than
+    dropped, so a partial read still shows every row it was given.
     """
-    parent = getattr(item, "parent_page_id", None)
+    parent = (
+        item.parent_page_id
+        if is_own_page(wiki, item)
+        else file_parent(wiki, file_key(item))
+    )
     return parent if parent in known else None
 
 
@@ -311,8 +324,8 @@ async def load_list(
     session: AsyncSession,
     wiki: Wiki,
 ) -> list[tuple[Any, list]]:
-    """A wiki's whole tree — its pages and its files — in reading order,
-    each with the heading nodes of its body.
+    """A wiki's whole tree — its pages, and the files and pages borrowed into
+    it — in reading order, each with the heading nodes of its body.
 
     Depth-first: each row, then everything filed under it. The navigation draws
     this, and the order it comes back in is the order it reads in. Assembled
@@ -324,19 +337,25 @@ async def load_list(
     """
     from app.models.tenant.file import File
 
+    linked = await _linked_ids(session, wiki.id)
     page_rows = (
         await session.exec(
             select(WikiPage, heading_nodes(WikiPage.content))
-            .where(WikiPage.wiki_id == wiki.id)
+            .where(
+                or_(
+                    WikiPage.wiki_id == wiki.id,
+                    ids_in(WikiPage.id, linked.get(SearchEntityType.wiki_page, ())),
+                )
+            )
             .options(defer(WikiPage.content), defer(WikiPage.yjs_state))
         )
     ).all()
-    file_ids = await _linked_file_ids(session, wiki.id)
+    file_ids = linked.get(SearchEntityType.file)
     file_rows = (
         (
             await session.exec(
                 select(File, heading_nodes(File.content))
-                .where(File.id.in_(file_ids))
+                .where(ids_in(File.id, file_ids))
                 .options(undefer(File.smart_link_url))
             )
         ).all()
@@ -348,16 +367,11 @@ async def load_list(
     }
     pages = [page for page, _ in page_rows]
     files = [file for file, _ in file_rows]
-    known = {page.id for page in pages}
+    known = {page.id for page in pages if is_own_page(wiki, page)}
 
     filed: dict[int | None, list[Any]] = {}
     for item in (*pages, *files):
-        parent = (
-            _parent_of(item, known)
-            if isinstance(item, WikiPage)
-            else visible_file_parent(wiki, item.id, known)
-        )
-        filed.setdefault(parent, []).append(item)
+        filed.setdefault(visible_parent(wiki, item, known), []).append(item)
     for group in filed.values():
         group.sort(key=lambda item: _sort_key(wiki, item, wiki.page_order))
 
@@ -366,7 +380,7 @@ async def load_list(
     def walk(parent: int | None) -> None:
         for item in filed.get(parent, []):
             ordered.append(item)
-            if isinstance(item, WikiPage):
+            if is_own_page(wiki, item):
                 walk(item.id)
 
     walk(None)
@@ -376,10 +390,10 @@ async def load_list(
 async def siblings_of(
     session: AsyncSession, wiki: Wiki, parent_page_id: int | None
 ) -> list[Any]:
-    """Everything filed in one place, in order: the pages and the files
-    filed there together, since one drag arranges them as one list.
+    """Everything filed in one place, in order: the pages and what is
+    borrowed in, filed there together, since one drag arranges them as one list.
 
-    A file filed under a page that is gone counts at the top, where the
+    A borrowed row filed under a page that is gone counts at the top, where the
     tree draws it.
     """
     all_pages = await load_pages(session, wiki.id, page_order=wiki.page_order)
@@ -388,9 +402,12 @@ async def siblings_of(
         page for page in all_pages if page.parent_page_id == parent_page_id
     ]
     group.extend(
-        file
-        for file in await linked_files(session, wiki.id)
-        if visible_file_parent(wiki, file.id, known) == parent_page_id
+        item
+        for item in (
+            *await linked_pages(session, wiki),
+            *await linked_files(session, wiki.id),
+        )
+        if visible_parent(wiki, item, known) == parent_page_id
     )
     group.sort(key=lambda item: _sort_key(wiki, item, wiki.page_order))
     return group
@@ -408,20 +425,20 @@ async def place_in_list(
     Only the row's new neighbours are renumbered: positions mean something
     among the things filed together and nothing across the tree, so one pass
     over one group leaves no two of them sharing a number. Each is written
-    where it can be — a page in its own columns, a file in the wiki's
-    record of where it put things — so a file is filed and reordered
+    where it can be — a page in its own columns, a borrowed row in the wiki's
+    record of where it put things — so that one is filed and reordered
     without being touched.
 
     Drafts are counted even for a reader who cannot see them: the index comes
     from a list the person dragging was looking at, and they can write here.
     """
-    if isinstance(moved, WikiPage):
+    if is_own_page(wiki, moved):
         moved.parent_page_id = parent_page_id
         session.add(moved)
     else:
-        # Recorded before the group is read, so the file counts among the
+        # Recorded before the group is read, so the row counts among the
         # things filed where it is going rather than where it was.
-        place_file(wiki, moved.id, parent_page_id=parent_page_id)
+        place_file(wiki, file_key(moved), parent_page_id=parent_page_id)
 
     others = [
         item
@@ -433,11 +450,11 @@ async def place_in_list(
 
     placements = dict(wiki.file_positions or {})
     for spot, item in enumerate(ordered):
-        if isinstance(item, WikiPage):
+        if is_own_page(wiki, item):
             item.position = spot
             session.add(item)
         else:
-            placements[str(item.id)] = {"position": spot, "parent": parent_page_id}
+            placements[file_key(item)] = {"position": spot, "parent": parent_page_id}
     # Replaced rather than mutated: SQLAlchemy tracks the attribute, not what
     # the dict does to itself.
     wiki.file_positions = placements
@@ -462,13 +479,16 @@ def descendant_ids(pages: Iterable[WikiPage], root_id: int) -> set[int]:
 
 
 async def validate_reparent(
-    session: AsyncSession, page: WikiPage, new_parent_id: int | None
+    session: AsyncSession, wiki: Wiki, page: WikiPage, new_parent_id: int | None
 ) -> None:
-    """Refuse a move that would take a branch out of the tree.
+    """Refuse a move that would take a branch out of ``wiki``'s tree.
 
     A page cannot be filed under itself, under one of its own descendants, or
-    under a page belonging to another wiki.
+    under a page belonging to another wiki. One from another wiki is filed here
+    only while it is part of this one.
     """
+    if not is_own_page(wiki, page) and page not in await linked_pages(session, wiki):
+        raise KINDS["wiki_page"].not_found()
     if new_parent_id is None:
         return
     if new_parent_id == page.id:
@@ -477,11 +497,11 @@ async def validate_reparent(
             detail=WikiMessages.PAGE_PARENT_ITSELF,
         )
 
-    parent = await get_page(session, new_parent_id, wiki_id=page.wiki_id)
+    parent = await get_page(session, new_parent_id, wiki_id=wiki.id)
     if parent is None:
         raise KINDS["wiki_page"].not_found()
 
-    pages = await load_pages(session, page.wiki_id)
+    pages = await load_pages(session, wiki.id)
     if new_parent_id in descendant_ids(pages, page.id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -581,37 +601,45 @@ async def linked_files(session: AsyncSession, wiki_id: int) -> list[Any]:
     """
     from app.models.tenant.file import File
 
-    file_ids = await _linked_file_ids(session, wiki_id)
+    file_ids = (await _linked_ids(session, wiki_id)).get(SearchEntityType.file)
     if not file_ids:
         return []
 
     # RLS is the gate, as everywhere else: a file the reader may not see
     # simply does not come back, and the wiki is shorter by one row.
-    rows = (await session.exec(select(File).where(File.id.in_(file_ids)))).all()
+    rows = (await session.exec(select(File).where(ids_in(File.id, file_ids)))).all()
     return list(rows)
 
 
-async def _linked_file_ids(session: AsyncSession, wiki_id: int) -> list[int]:
-    """The ids of the files somebody has put in this wiki, by the
-    ``file part_of wiki`` edges (:func:`linked_files`)."""
+async def linked_pages(session: AsyncSession, wiki: Wiki) -> list[WikiPage]:
+    """The pages of other wikis that are part of this one, as
+    :func:`linked_files` reads its files."""
+    page_ids = (await _linked_ids(session, wiki.id)).get(SearchEntityType.wiki_page)
+    if not page_ids:
+        return []
+    statement = select(WikiPage).where(
+        ids_in(WikiPage.id, page_ids), WikiPage.wiki_id != wiki.id
+    )
+    return list((await session.exec(statement)).all())
+
+
+async def _linked_ids(session: AsyncSession, wiki_id: int) -> dict[str, list[int]]:
+    """The ids of what is part of this wiki, by kind (the live ``part_of``
+    edges to it)."""
     from app.core.relationships import RelationshipType, node_id
-    from app.core.search import SearchEntityType
     from app.models.tenant.relationship import EntityRelationship
 
-    edges = (
-        await session.exec(
-            select(EntityRelationship).where(
-                EntityRelationship.target_node
-                == node_id(SearchEntityType.wiki, wiki_id),
-                EntityRelationship.relationship_type == RelationshipType.part_of,
-                EntityRelationship.removed_at.is_(None),
-            )
+    edges = await session.exec(
+        select(EntityRelationship.source_type, EntityRelationship.source_id).where(
+            EntityRelationship.target_node == node_id(SearchEntityType.wiki, wiki_id),
+            EntityRelationship.relationship_type == RelationshipType.part_of,
+            EntityRelationship.removed_at.is_(None),
         )
-    ).all()
-
-    return [
-        edge.source_id for edge in edges if edge.source_type == SearchEntityType.file
-    ]
+    )
+    found: dict[str, list[int]] = {}
+    for kind, entity_id in edges.all():
+        found.setdefault(kind, []).append(entity_id)
+    return found
 
 
 async def update_wiki(
@@ -659,6 +687,8 @@ async def update_wiki(
             setattr(wiki, field, data[field])
     if "accent_color" in data:
         wiki.accent_color = data["accent_color"]
+    if "theme" in data:
+        wiki.theme = changes.theme.model_dump() if changes.theme else None
 
     if data:
         wiki.updated_at = datetime.now(UTC)

@@ -27,6 +27,9 @@ A request is one of:
   shows, per sheet, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key;
 - ``{"op": "draw_shapes", "shapes": [...]}``, answered ``{"shapes": [...]}``:
   each document shape drawn as the page draws it.
+- ``{"op": "widget_tables", "tables": [...], "locale": <language tag>,
+  "zone": <IANA zone>}``, answered ``{"tables": [...]}``: each table widget's
+  answer drawn as the page draws it, its cells as text.
 
 ``bootstrap``, ``render`` and ``apply`` with ``"sheet": true`` do the same for
 a spreadsheet: its Yjs state and its saved content (``render`` answers
@@ -122,6 +125,17 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                 "shapes": json.loads(
                     engine.call(
                         "serverEditor.drawShapes", json.dumps(request["shapes"])
+                    )
+                )
+            }
+        if request["op"] == "widget_tables":
+            return {
+                "tables": json.loads(
+                    engine.call(
+                        "serverEditor.widgetTables",
+                        json.dumps(
+                            {key: request[key] for key in ("tables", "locale", "zone")}
+                        ),
                     )
                 )
             }

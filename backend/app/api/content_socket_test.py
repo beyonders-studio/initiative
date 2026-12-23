@@ -184,7 +184,7 @@ async def _group(client, session: AsyncSession, acting_user, owner) -> int:
     seat = await acting_user(guild=owner.guild, guild_role=CommunityRole.superadmin)
     await install_tool_plugin(client, session, seat)
     made = await client.post(
-        owner.g(f"/plugin-tools/{GROUP}/"),
+        owner.g(f"/plugin-tools/{GROUP}"),
         headers=owner.headers,
         json={"initiative_id": owner.initiative.id, "name": "Scores", "grants": []},
     )

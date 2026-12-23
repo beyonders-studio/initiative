@@ -50,6 +50,7 @@ from app.testing import (
     create_wiki_page,
     get_auth_headers,
     get_auth_token,
+    refusal_body,
     route_as,
     switch_tools,
 )
@@ -163,7 +164,7 @@ async def test_who_may_hand_over(
             url, json=_handover(_typed("x")), headers=get_auth_headers(grantee)
         )
         assert response.status_code == status_code, (level, response.text)
-    assert response.json() == Tool.file.write_required().body
+    assert response.json() == refusal_body(Tool.file.write_required())
 
     # The admin is outside the initiative and holds no grant. The body loads
     # through the resource registry on the request login routed as the admin,
@@ -300,7 +301,7 @@ async def test_a_refused_handover_leaves_the_next_one_the_saved_file(
         headers=headers,
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "FILE_COLLABORATION_UPDATE_INVALID"
+    assert refused.json()["code"] == "FILE_COLLABORATION_UPDATE_INVALID"
     key = (owner.guild.id, SearchEntityType.file.value, doc.id)
     assert key not in collaboration_manager._rooms
     # The row changes underneath, as another tab's save would change it.

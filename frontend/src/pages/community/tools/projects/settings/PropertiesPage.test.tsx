@@ -31,7 +31,7 @@ describe("PropertiesPage", () => {
   it("lists the project's properties, not the initiative's metadata, and makes more", async () => {
     let created: PropertyDefinitionCreate | null = null;
     server.use(
-      communityHttp.post("/property-definitions/", async ({ request }) => {
+      communityHttp.post("/property-definitions", async ({ request }) => {
         created = (await request.json()) as PropertyDefinitionCreate;
         return HttpResponse.json(
           buildPropertyDefinition({ id: 12, name: created.name, project_id: 3 }),

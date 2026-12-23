@@ -68,8 +68,8 @@ export interface DashboardWidgetProps {
    *  isn't installed shows what it *looks like*, never anyone's data, so it
    *  renders the same for every viewer. */
   sampleData?: boolean;
-  /** Only what the widget draws, without its frame or header: what a picture
-   *  of it for a printed page shows. */
+  /** Only what the widget draws, on its card's background, without its frame
+   *  or header: what a picture of it for a printed page shows. */
   bare?: boolean;
   /** Whether it draws its chart or its table, for a holder that keeps the
    *  choice; without one, it keeps its own. */
@@ -166,7 +166,7 @@ export function DashboardWidget({
   const restricted = !sampleData && live.isRestricted;
 
   const body = (
-    <div className={cn("min-h-0 flex-1 p-2", bare && "h-full")}>
+    <div className={cn("min-h-0 flex-1 p-2", bare && "h-full bg-card")}>
       {unconfigured ? (
         <UnconfiguredNotice canEdit={canEdit} onConfigure={() => onConfigure?.(widget.id)} />
       ) : restricted ? (

@@ -258,7 +258,7 @@ async def test_a_form_exports_its_versions_and_the_responses_to_them(
         headers=a.headers,
         params={"ids": [form.id], "format": "json"},
     )
-    assert (resp.status_code, resp.json()["detail"]) == (400, "EXPORT_TOO_LARGE")
+    assert (resp.status_code, resp.json()["code"]) == (400, "EXPORT_TOO_LARGE")
 
 
 async def test_a_forms_spreadsheet_is_a_row_per_response(

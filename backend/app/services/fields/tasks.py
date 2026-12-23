@@ -17,15 +17,13 @@ from sqlmodel import select
 
 from app.core.messages import TaskMessages
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task, TaskAssignee, TaskStatus
 from app.schemas.query import FilterOp
 from app.services.fields.derive import derive_fields, options_for
 from app.services.fields.spec import (
-    EQUALITY,
-    MEMBERSHIP,
-    ORDERED,
-    TEXTUAL,
+    ANY_OP,
     ControlKind,
     Dataset,
     FieldContext,
@@ -61,7 +59,7 @@ _INTERNAL = frozenset(
 def _status_category(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
     if not value:
         return None
-    subq = select(TaskStatus.id).where(TaskStatus.category.in_(tuple(value)))
+    subq = select(TaskStatus.id).where(ids_in(TaskStatus.category, value))
     return Task.task_status_id.in_(subq)
 
 
@@ -95,39 +93,15 @@ def _assignee_ids(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
                 )
     if not user_ids:
         return None
-    subq = select(TaskAssignee.task_id).where(TaskAssignee.user_id.in_(tuple(user_ids)))
+    subq = select(TaskAssignee.task_id).where(ids_in(TaskAssignee.user_id, user_ids))
     return Task.id.in_(subq)
 
 
 def _initiative_ids(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
     if not value:
         return None
-    subq = select(Project.id).where(Project.initiative_id.in_(tuple(value)))
+    subq = select(Project.id).where(ids_in(Project.initiative_id, value))
     return Task.project_id.in_(subq)
-
-
-def _property_values(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
-    """Filter tasks by a custom property value.
-
-    ``value`` is a dict of ``{"property_id": int, "value": <any>}``. Compilation
-    is delegated to ``build_single_property_clause`` so the typed-column and
-    is_empty semantics stay in sync with files and events. A condition naming
-    no property the reader is shown, whether it does not exist or they cannot
-    see it, matches no task, as it does on every other list
-    (``metadata_service.unknown_property_clause``).
-    """
-    if not isinstance(value, dict):
-        return metadata_service.unknown_property_clause()
-    try:
-        pid = int(value.get("property_id"))
-    except TypeError, ValueError:
-        return metadata_service.unknown_property_clause()
-    defn = ctx.property_definitions.get(pid)
-    if defn is None:
-        return metadata_service.unknown_property_clause()
-    return metadata_service.build_single_property_clause(
-        "task", pid, op, value.get("value"), defn
-    )
 
 
 def _plugin_values(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
@@ -197,11 +171,6 @@ def _date_group(ctx: SortContext) -> Any:
 #: and deliberately so: ``_status_category`` builds an ``IN`` over its value, so
 #: ``in_`` is the one operator it answers.
 _IN_ONLY = frozenset({FilterOp.in_})
-
-#: A custom property answers whichever operators its own type supports; the
-#: dispatch inside ``build_single_property_clause`` decides, so this one really
-#: is as wide as it looks.
-_ANY_OP = EQUALITY | MEMBERSHIP | ORDERED | TEXTUAL
 
 
 def _status_position(ctx: SortContext) -> Any:
@@ -291,25 +260,13 @@ def _computed() -> tuple[FieldSpec, ...]:
             offer=False,
         ),
         computed(
-            "property_values",
-            _property_values,
-            kind=ControlKind.property_value,
-            ops=_ANY_OP,
-            nullable=True,
-            # A property filter names one property and a value for it, so a
-            # control has to choose the property before it can offer values.
-            # Until there is such a control, this is filterable by a stored
-            # definition only — which is how the tasks page uses it.
-            offer=False,
-        ),
-        computed(
             "plugin_values",
             _plugin_values,
             kind=ControlKind.property_value,
-            ops=_ANY_OP,
+            ops=ANY_OP,
             nullable=True,
-            # As a property filter: one field and a value for it, by a stored
-            # definition.
+            # As a property filter (``derive._property_field``): one field and a
+            # value for it, by a stored definition.
             offer=False,
         ),
     )

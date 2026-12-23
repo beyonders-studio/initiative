@@ -50,6 +50,7 @@ from app.core.rate_limit import take_allowance
 from app.core.relationships import RelationshipType
 from app.core.version import __version__, compare_versions
 from app.db import cohorts, reference_targets
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import routed_guild_id, set_rls_context
 from app.models.platform.notification import NotificationType
@@ -412,11 +413,11 @@ def _presented(board: _Board, release: Any, *, past: bool) -> Any:
     shipped = Task.task_status_id == shipped_id
     whens: list[tuple[Any, Any]] = []
     if current := board.releases_of(__version__):
-        whens.append((and_(shipped, release.in_(current)), literal(shipped_id)))
+        whens.append((and_(shipped, ids_in(release, current)), literal(shipped_id)))
     if earlier := board.releases_of(__version__, -1):
         whens.append(
             (
-                and_(shipped, release.in_(earlier)),
+                and_(shipped, ids_in(release, earlier)),
                 literal(shipped_id if past else None, Integer),
             )
         )
@@ -672,7 +673,7 @@ async def roadmap(user: User | None) -> list[RoadmapColumn]:
         rows = (
             await session.exec(
                 _ideas_query(shape)
-                .where(TaskStatus.id.in_(ids))  # type: ignore[union-attr]
+                .where(ids_in(TaskStatus.id, ids))
                 .order_by(*_most_voted(shape))
             )
         ).all()
@@ -701,7 +702,7 @@ async def shipped_in(user: User | None, release: str) -> list[IdeaRead]:
             await session.exec(
                 _ideas_query(shape)
                 .where(Task.task_status_id == board.shipped_status_id)
-                .where(shape.release.in_(named))
+                .where(ids_in(shape.release, named))
                 .order_by(*_most_voted(shape))
             )
         ).all()

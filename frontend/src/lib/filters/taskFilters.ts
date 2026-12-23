@@ -15,12 +15,14 @@ import type { SortingState } from "@tanstack/react-table";
 import type {
   FilterCondition,
   FilterGroup,
+  FilterLinked,
   ListTasksParams,
-  SortField,
   TaskStatusCategory,
 } from "@/api/generated/initiativeAPI.schemas";
-import { TaskPriority } from "@/api/generated/initiativeAPI.schemas";
+import { RelationshipType, TaskPriority } from "@/api/generated/initiativeAPI.schemas";
 import type { DueFilterOption } from "@/components/tools/projects/projectTasksConfig";
+import { keptProperties, propertyConditions } from "@/lib/filters/listParams";
+import type { SortField } from "@/ui/layouts/layoutSet";
 import type {
   PluginFilterCondition,
   PropertyFilterCondition,
@@ -106,11 +108,7 @@ export function specFromStored(raw: StoredTaskFilters | null | undefined): TaskF
       ? raw.assignees.filter((v): v is string => typeof v === "string")
       : [],
     tag_ids: numbers(raw.tag_ids),
-    properties: Array.isArray(raw.properties)
-      ? (raw.properties as PropertyFilterCondition[]).filter(
-          (entry) => typeof entry?.property_id === "number"
-        )
-      : [],
+    properties: keptProperties(raw.properties),
     plugins: Array.isArray(raw.plugins)
       ? (raw.plugins as PluginFilterCondition[]).filter(
           (entry) => typeof entry?.field === "string" && entry.field.startsWith("plugin:")
@@ -274,11 +272,7 @@ export function taskSpecConditions(spec: TaskFilterSpec): (FilterCondition | Fil
     ...(spec.tag_ids.length > 0
       ? [{ field: "tag_ids", op: "in_" as const, value: spec.tag_ids }]
       : []),
-    ...spec.properties.map((entry) => ({
-      field: "property_values" as const,
-      op: entry.op as FilterCondition["op"],
-      value: { property_id: entry.property_id, value: entry.value },
-    })),
+    ...propertyConditions(spec.properties),
     ...spec.plugins.map((entry) => ({
       field: "plugin_values" as const,
       op: entry.op as FilterCondition["op"],
@@ -289,21 +283,38 @@ export function taskSpecConditions(spec: TaskFilterSpec): (FilterCondition | Fil
 }
 
 /** Compile a spec into the endpoint's `conditions`. */
-/** Where a task list reads from: one project, or every project in an
- *  initiative. */
-export type TaskScope = { projectId: number } | { initiativeId: number };
+/** Where a task list reads from: one project, the tasks that are part of one,
+ *  or every project in an initiative. */
+export type TaskScope =
+  | { projectId: number }
+  | { partOfProjectId: number }
+  | { initiativeId: number };
 
-const scopeCondition = (scope: TaskScope): FilterCondition =>
-  "projectId" in scope
-    ? { field: "project_id", op: "eq", value: scope.projectId }
-    : { field: "initiative_ids", op: "in_", value: [scope.initiativeId] };
+const scopeCondition = (scope: TaskScope): FilterCondition | FilterLinked => {
+  if ("projectId" in scope) return { field: "project_id", op: "eq", value: scope.projectId };
+  if ("initiativeId" in scope) {
+    return { field: "initiative_ids", op: "in_", value: [scope.initiativeId] };
+  }
+  return {
+    linked: {
+      kind: "project",
+      type: RelationshipType.part_of,
+      direction: "outbound",
+      conditions: [{ field: "id", op: "eq", value: scope.partOfProjectId }],
+    },
+  };
+};
 
 /** Compile a spec into the endpoint's `conditions`, inside its scope. */
 export function buildTaskConditions(
   spec: TaskFilterSpec,
   scope: TaskScope
-): (FilterCondition | FilterGroup)[] {
-  return [scopeCondition(scope), ...taskSpecConditions(spec)];
+): (FilterCondition | FilterGroup | FilterLinked)[] {
+  // A task from another project has that project's statuses, so a project's
+  // own pick out the ones it shows by the column each is in, not here.
+  const asked =
+    "partOfProjectId" in scope ? { ...spec, status_ids: [], status_categories: [] } : spec;
+  return [scopeCondition(scope), ...taskSpecConditions(asked)];
 }
 
 /**
@@ -348,7 +359,7 @@ export const tableSortFields = (sorting: SortingState): SortField[] =>
     return field ? [{ field, dir: column.desc ? "desc" : "asc" }] : [];
   });
 
-/** A task table's sort as the endpoint's `sorting`. Columns the list cannot
+/** A task table's sort as the fields of the endpoint's `sort`. Columns the list cannot
  *  order by are left out, and ties keep the project's own order, as they do
  *  in the table. */
 export function taskSortFields(sorting: SortingState): SortField[] {
@@ -360,7 +371,7 @@ export function taskSortFields(sorting: SortingState): SortField[] {
   return fields.length > 0 ? [...fields, { field: "position", dir: "asc" }] : fields;
 }
 
-/** The endpoint's `sorting` as the table's, to seed its headers. */
+/** Fields a list is ordered by as a table's sort, to seed its headers. */
 export function taskTableSorting(fields: SortField[]): SortingState {
   return fields.flatMap((entry) => {
     const id = COLUMN_BY_SORT_FIELD[entry.field];

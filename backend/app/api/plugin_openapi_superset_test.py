@@ -27,7 +27,7 @@ def _document() -> dict[str, Any]:
         "openapi": "3.1.0",
         "info": {"title": "t", "version": "4.1.0"},
         "paths": {
-            "/projects/": {
+            "/projects": {
                 "get": {
                     "operationId": "list_projects",
                     "parameters": [
@@ -132,12 +132,12 @@ def _schemas(document: dict[str, Any]) -> dict[str, Any]:
 
 
 def _list_operation(document: dict[str, Any]) -> dict[str, Any]:
-    return document["paths"]["/projects/"]["get"]
+    return document["paths"]["/projects"]["get"]
 
 
 def _add(document):
-    document["paths"]["/tasks/"] = {"get": {"responses": {}}}
-    document["paths"]["/projects/"]["delete"] = {"responses": {}}
+    document["paths"]["/tasks"] = {"get": {"responses": {}}}
+    document["paths"]["/projects"]["delete"] = {"responses": {}}
     _list_operation(document)["parameters"].append(
         {"name": "q", "in": "query", "schema": {"type": "string"}}
     )
@@ -153,7 +153,7 @@ def _rename_and_inline(document):
     text = json.dumps(document).replace(f"{_REF}Person", f"{_REF}Owner")
     document.clear()
     document.update(json.loads(text))
-    create = document["paths"]["/projects/"]["post"]["requestBody"]
+    create = document["paths"]["/projects"]["post"]["requestBody"]
     create["content"]["application/json"]["schema"] = copy.deepcopy(
         _schemas(document)["ProjectCreate"]
     )
@@ -167,7 +167,7 @@ def _parameter(index: int, **changes):
     return lambda d: _list_operation(d)["parameters"][index].update(changes)
 
 
-_LIST = "GET /projects/ response 200 application/json.items[]"
+_LIST = "GET /projects response 200 application/json.items[]"
 
 
 _CHANGES = [
@@ -175,13 +175,13 @@ _CHANGES = [
     ("additions", _add, []),
     (
         "removed-path",
-        lambda d: d["paths"].pop("/projects/"),
-        ["GET /projects/: removed", "POST /projects/: removed"],
+        lambda d: d["paths"].pop("/projects"),
+        ["GET /projects: removed", "POST /projects: removed"],
     ),
     (
         "removed-method",
-        lambda d: d["paths"]["/projects/"].pop("post"),
-        ["POST /projects/: removed"],
+        lambda d: d["paths"]["/projects"].pop("post"),
+        ["POST /projects: removed"],
     ),
     (
         "removed-property-through-its-references",
@@ -212,22 +212,22 @@ _CHANGES = [
     (
         "removed-parameter",
         lambda d: _list_operation(d)["parameters"].pop(0),
-        ["GET /projects/ query parameter page: removed"],
+        ["GET /projects query parameter page: removed"],
     ),
     (
         "parameter-moved",
         _parameter(0, **{"in": "header"}),
-        ["GET /projects/ query parameter page: removed"],
+        ["GET /projects query parameter page: removed"],
     ),
     (
         "parameter-of-another-type",
         _parameter(0, schema={"type": "string"}),
-        ["GET /projects/ query parameter page: type integer is now string"],
+        ["GET /projects query parameter page: type integer is now string"],
     ),
     (
         "parameter-no-longer-takes-null",
         _parameter(1, schema={"type": "boolean"}),
-        ["GET /projects/ query parameter archived: type boolean|null is now boolean"],
+        ["GET /projects query parameter archived: type boolean|null is now boolean"],
     ),
     ("parameter-takes-more", _parameter(0, schema={"type": "number"}), []),
     (
@@ -240,24 +240,24 @@ _CHANGES = [
                 "schema": {"type": "string"},
             }
         ),
-        ["GET /projects/ query parameter scope: new and required"],
+        ["GET /projects query parameter scope: new and required"],
     ),
     (
         "request-property-now-required",
         lambda d: _schemas(d)["ProjectCreate"]["required"].append("kind"),
-        ["POST /projects/ request body application/json.kind: now required"],
+        ["POST /projects request body application/json.kind: now required"],
     ),
     (
         "request-value-no-longer-taken",
         lambda d: _schemas(d)["ProjectCreate"]["properties"]["kind"].update(enum=["a"]),
-        ["POST /projects/ request body application/json.kind: no longer takes ['b']"],
+        ["POST /projects request body application/json.kind: no longer takes ['b']"],
     ),
     (
         "removed-response",
-        lambda d: d["paths"]["/projects/"]["post"].update(
-            responses={"200": d["paths"]["/projects/"]["post"]["responses"]["201"]}
+        lambda d: d["paths"]["/projects"]["post"].update(
+            responses={"200": d["paths"]["/projects"]["post"]["responses"]["201"]}
         ),
-        ["POST /projects/ response 201: removed"],
+        ["POST /projects response 201: removed"],
     ),
     ("component-inlined-or-renamed", _rename_and_inline, []),
 ]

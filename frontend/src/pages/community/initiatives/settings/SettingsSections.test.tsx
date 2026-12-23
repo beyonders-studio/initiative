@@ -47,9 +47,9 @@ function stubInitiative({
     ...overrides,
   });
   server.use(
-    communityHttp.get("/initiatives/", () => HttpResponse.json([initiative])),
+    communityHttp.get("/initiatives", () => HttpResponse.json({ items: [initiative] })),
     communityHttp.get("/initiatives/:id", () => HttpResponse.json(initiative)),
-    communityHttp.get("/initiatives/:id/roles", () => HttpResponse.json([]))
+    communityHttp.get("/initiatives/:id/roles", () => HttpResponse.json({ items: [] }))
   );
 }
 
@@ -73,22 +73,24 @@ describe("initiative settings sections", () => {
     stubInitiative();
     server.use(
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([
-          buildInitiativeRole({
-            name: "moderator",
-            display_name: "Moderator",
-            is_builtin: true,
-            is_manager: true,
-            override_share_restrictions: true,
-            position: 0,
-          }),
-          buildInitiativeRole({
-            name: "member",
-            display_name: "Member",
-            is_builtin: true,
-            position: 1,
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildInitiativeRole({
+              name: "moderator",
+              display_name: "Moderator",
+              is_builtin: true,
+              is_manager: true,
+              override_share_restrictions: true,
+              position: 0,
+            }),
+            buildInitiativeRole({
+              name: "member",
+              display_name: "Member",
+              is_builtin: true,
+              position: 1,
+            }),
+          ],
+        })
       )
     );
 
@@ -110,15 +112,17 @@ describe("initiative settings sections", () => {
     stubInitiative();
     server.use(
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([
-          buildInitiativeRole({
-            name: "project_manager",
-            display_name: "Project Manager",
-            is_builtin: true,
-            is_manager: true,
-            position: 1,
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildInitiativeRole({
+              name: "project_manager",
+              display_name: "Project Manager",
+              is_builtin: true,
+              is_manager: true,
+              position: 1,
+            }),
+          ],
+        })
       )
     );
 
@@ -139,15 +143,17 @@ describe("initiative settings sections", () => {
     stubInitiative();
     server.use(
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([
-          buildInitiativeRole({
-            name: "producer",
-            display_name: "Producer",
-            is_builtin: false,
-            is_manager: true,
-            member_count: 0,
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildInitiativeRole({
+              name: "producer",
+              display_name: "Producer",
+              is_builtin: false,
+              is_manager: true,
+              member_count: 0,
+            }),
+          ],
+        })
       )
     );
 
@@ -166,15 +172,17 @@ describe("initiative settings sections", () => {
     stubInitiative();
     server.use(
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([
-          buildInitiativeRole({
-            id: 2,
-            name: "member",
-            display_name: "Member",
-            is_builtin: true,
-            permissions: { projects_enabled: true, create_projects: false },
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildInitiativeRole({
+              id: 2,
+              name: "member",
+              display_name: "Member",
+              is_builtin: true,
+              permissions: { projects_enabled: true, create_projects: false },
+            }),
+          ],
+        })
       ),
       communityHttp.patch("/initiatives/:id/roles/:roleId", async ({ request }) => {
         patches.push((await request.json()) as Record<string, unknown>);
@@ -204,15 +212,17 @@ describe("initiative settings sections", () => {
     stubInitiative();
     server.use(
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([
-          buildInitiativeRole({
-            id: 2,
-            name: "member",
-            display_name: "Member",
-            is_builtin: true,
-            permissions: { projects_enabled: true, create_projects: true },
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildInitiativeRole({
+              id: 2,
+              name: "member",
+              display_name: "Member",
+              is_builtin: true,
+              permissions: { projects_enabled: true, create_projects: true },
+            }),
+          ],
+        })
       ),
       communityHttp.get("/initiatives/defaults", () =>
         HttpResponse.json({
@@ -237,7 +247,7 @@ describe("initiative settings sections", () => {
     const patches: Record<string, unknown>[] = [];
     stubInitiative();
     server.use(
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({
           items: [
             {
@@ -254,18 +264,20 @@ describe("initiative settings sections", () => {
         })
       ),
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([
-          buildInitiativeRole({
-            id: 2,
-            name: "member",
-            display_name: "Member",
-            is_builtin: true,
-            plugin_permissions: [
-              { install_id: 3, permission: "use", enabled: false },
-              { install_id: 3, permission: "export", enabled: true },
-            ],
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildInitiativeRole({
+              id: 2,
+              name: "member",
+              display_name: "Member",
+              is_builtin: true,
+              plugin_permissions: [
+                { install_id: 3, permission: "use", enabled: false },
+                { install_id: 3, permission: "export", enabled: true },
+              ],
+            }),
+          ],
+        })
       ),
       communityHttp.get("/initiatives/defaults", () =>
         HttpResponse.json({
@@ -302,7 +314,7 @@ describe("initiative settings sections", () => {
     const patches: Record<string, unknown>[] = [];
     stubInitiative({ tools: { [shelf]: true } });
     server.use(
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({
           items: [
             buildToolPlugin({
@@ -321,15 +333,17 @@ describe("initiative settings sections", () => {
         })
       ),
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([
-          buildInitiativeRole({
-            id: 2,
-            name: "member",
-            display_name: "Member",
-            is_builtin: true,
-            permissions: { [`${shelf}:enabled`]: true, [`${shelf}:create`]: false },
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildInitiativeRole({
+              id: 2,
+              name: "member",
+              display_name: "Member",
+              is_builtin: true,
+              permissions: { [`${shelf}:enabled`]: true, [`${shelf}:create`]: false },
+            }),
+          ],
+        })
       ),
       communityHttp.patch("/initiatives/:id/roles/:roleId", async ({ request }) => {
         patches.push((await request.json()) as Record<string, unknown>);
@@ -359,7 +373,7 @@ describe("initiative settings sections", () => {
     stubInitiative({ tools: { post: false } });
     server.use(
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([buildInitiativeRole({ display_name: "Member" })])
+        HttpResponse.json({ items: [buildInitiativeRole({ display_name: "Member" })] })
       )
     );
 
@@ -607,41 +621,43 @@ describe("initiative settings sections", () => {
   it("lists the calendar's and each project's layouts at /settings/layouts", async () => {
     stubInitiative({ tools: { calendar: true } });
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(buildToolLayoutSet({ tool: "calendar" }))
       ),
       communityHttp.get("/layouts/initiative", () =>
-        HttpResponse.json([
-          {
-            tool: "project",
-            tool_id: 3,
-            name: "Launch",
-            ...buildToolLayoutSet({
-              layouts: [
-                {
-                  kind: "table",
-                  is_default: false,
-                  hidden: false,
-                  definition: {},
-                  updated_at: null,
-                },
-                {
-                  kind: "board",
-                  is_default: true,
-                  hidden: false,
-                  definition: {},
-                  updated_at: "2026-10-01T12:00:00.000Z",
-                },
-              ],
-            }),
-          },
-          {
-            tool: "project",
-            tool_id: 4,
-            name: "Archive digs",
-            ...buildToolLayoutSet({ can_configure: false }),
-          },
-        ])
+        HttpResponse.json({
+          items: [
+            {
+              tool: "project",
+              tool_id: 3,
+              name: "Launch",
+              ...buildToolLayoutSet({
+                layouts: [
+                  {
+                    kind: "table",
+                    is_default: false,
+                    hidden: false,
+                    definition: {},
+                    updated_at: null,
+                  },
+                  {
+                    kind: "board",
+                    is_default: true,
+                    hidden: false,
+                    definition: {},
+                    updated_at: "2026-10-01T12:00:00.000Z",
+                  },
+                ],
+              }),
+            },
+            {
+              tool: "project",
+              tool_id: 4,
+              name: "Archive digs",
+              ...buildToolLayoutSet({ can_configure: false }),
+            },
+          ],
+        })
       )
     );
 

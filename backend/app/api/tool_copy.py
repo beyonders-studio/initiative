@@ -30,6 +30,7 @@ from app.core.messages import FileMessages
 from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db.guild_standing import ActorContext, InstallContext
+from app.db.query import ids_in
 from app.db.session import require_actor_context, routed_tools
 from app.db.tool_rows import Located, ToolRow, table_of, text_columns
 from app.models.platform.user import User
@@ -570,7 +571,7 @@ async def _copy_events(
     series = {source.id: clone for source, clone in pairs if clone.recurrence}
     changed = (
         await session.exec(
-            select(CalendarEvent).where(CalendarEvent.series_id.in_(series))
+            select(CalendarEvent).where(ids_in(CalendarEvent.series_id, series))
         )
     ).all()
     pairs += await _copy_children(
@@ -586,7 +587,7 @@ async def _copy_events(
     attendees = (
         await session.exec(
             select(CalendarEventAttendee).where(
-                CalendarEventAttendee.calendar_event_id.in_(clones)
+                ids_in(CalendarEventAttendee.calendar_event_id, clones)
             )
         )
     ).all()
@@ -648,14 +649,12 @@ async def _wiki_contents(
     for page, clone in pairs:
         clone.parent_page_id = placed_under(page.parent_page_id)
     copy.file_positions = {}
-    for file_id in source.file_positions or {}:
+    for key in source.file_positions or {}:
         wikis_service.place_file(
             copy,
-            int(file_id),
-            parent_page_id=placed_under(
-                wikis_service.file_parent(source, int(file_id))
-            ),
-            position=wikis_service.file_position(source, int(file_id)),
+            key,
+            parent_page_id=placed_under(wikis_service.file_parent(source, key)),
+            position=wikis_service.file_position(source, key),
         )
     copy.home_page_id = clones.get(source.home_page_id)
     copy.template_page_id = clones.get(source.template_page_id)

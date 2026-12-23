@@ -67,7 +67,7 @@ async def test_the_bell_pages_reads_and_dismisses_its_own_lines(
     ids = [await _seed_notification(session, user.id) for _ in range(5)]
     headers = get_auth_headers(user)
 
-    response = await client.get("/api/v1/notifications/", headers=headers)
+    response = await client.get("/api/v1/notifications", headers=headers)
     assert response.status_code == 200
     body = response.json()
     assert body["unread_count"] == 5
@@ -85,7 +85,7 @@ async def test_the_bell_pages_reads_and_dismisses_its_own_lines(
         if cursor:
             params["cursor"] = cursor
         body = (
-            await client.get("/api/v1/notifications/", headers=headers, params=params)
+            await client.get("/api/v1/notifications", headers=headers, params=params)
         ).json()
         seen.extend(n["id"] for n in body["notifications"])
         counts.append(body["unread_count"])
@@ -111,7 +111,7 @@ async def test_the_bell_pages_reads_and_dismisses_its_own_lines(
     )
     assert response.status_code == 200
     assert response.json()["read_at"] is not None
-    listed = await client.get("/api/v1/notifications/", headers=headers)
+    listed = await client.get("/api/v1/notifications", headers=headers)
     assert listed.json()["unread_count"] == 4
     response = await client.post(
         f"/api/v1/notifications/{ids[0]}/unread", headers=headers
@@ -121,7 +121,7 @@ async def test_the_bell_pages_reads_and_dismisses_its_own_lines(
 
     response = await client.delete(f"/api/v1/notifications/{ids[0]}", headers=headers)
     assert response.status_code == 204
-    body = (await client.get("/api/v1/notifications/", headers=headers)).json()
+    body = (await client.get("/api/v1/notifications", headers=headers)).json()
     assert {n["id"] for n in body["notifications"]} == set(ids[1:])
     assert body["unread_count"] == 4
 
@@ -143,7 +143,7 @@ async def test_the_bell_pages_reads_and_dismisses_its_own_lines(
     await session.commit()
     assert written is None
     body = (
-        await client.get("/api/v1/notifications/", headers=get_auth_headers(other))
+        await client.get("/api/v1/notifications", headers=get_auth_headers(other))
     ).json()
     assert body["notifications"] == []
 
@@ -250,7 +250,7 @@ async def test_the_bell_reads_the_title_back_from_the_community(
     await session.commit()
 
     async def _line() -> dict:
-        response = await client.get("/api/v1/notifications/", headers=actor.headers)
+        response = await client.get("/api/v1/notifications", headers=actor.headers)
         assert response.status_code == 200
         return response.json()["notifications"][0]
 
@@ -292,7 +292,7 @@ async def test_the_bell_reads_the_title_back_from_the_community(
         )
     await session.commit()
 
-    response = await client.get("/api/v1/notifications/", headers=actor.headers)
+    response = await client.get("/api/v1/notifications", headers=actor.headers)
     assert response.status_code == 200
     named = {
         line["data"]["entity_type"]: line["data"].get("entity_name")

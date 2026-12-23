@@ -53,6 +53,7 @@ from app.testing import (
     create_wiki,
     create_wiki_page,
     enable_all_tools,
+    refusal_body,
     route_session_to_guild,
     switch_tools,
 )
@@ -112,9 +113,23 @@ async def _make_file(session, a, initiative, title):
     return (await create_file(session, initiative, a.user, name=title)).id
 
 
-def _property_filters(a, _parent, property_id, value):
-    filters = json.dumps([{"property_id": property_id, "op": "eq", "value": value}])
-    return f"initiative_id={a.initiative.id}&property_filters={filters}"
+def _property_conditions(filters: list[dict]) -> list[dict]:
+    """``filters``, each ``property_id``, ``op`` and ``value``, as conditions."""
+    return [
+        {
+            "field": "property_values",
+            "op": entry["op"],
+            "value": {"property_id": entry["property_id"], "value": entry["value"]},
+        }
+        for entry in filters
+    ]
+
+
+def _list_filter(a, _parent, property_id, value):
+    conditions = _property_conditions(
+        [{"property_id": property_id, "op": "eq", "value": value}]
+    )
+    return f"initiative_id={a.initiative.id}&conditions={json.dumps(conditions)}"
 
 
 def _around_now() -> str:
@@ -131,7 +146,7 @@ def _around_now() -> str:
 
 
 def _event_filters(a, parent, property_id, value):
-    return f"{_property_filters(a, parent, property_id, value)}&{_around_now()}"
+    return f"{_list_filter(a, parent, property_id, value)}&{_around_now()}"
 
 
 async def _calendar_in(session, a, initiative):
@@ -155,7 +170,7 @@ FILES = Surface(
     path="files",
     parent=_initiative_itself,
     make=_make_file,
-    filter_query=_property_filters,
+    filter_query=_list_filter,
 )
 EVENTS = Surface(
     kind="calendar_event",
@@ -204,7 +219,7 @@ async def _stored(session, surface: Surface, entity_id: int) -> list:
 async def _listed(client, a: Actor, surface: Surface, parent, defn_id, value) -> set:
     query = surface.filter_query(a, parent, defn_id, value)
     path = surface.list_path or surface.path
-    response = await client.get(a.g(f"/{path}/?{query}"), headers=a.headers)
+    response = await client.get(a.g(f"/{path}?{query}"), headers=a.headers)
     assert response.status_code == 200, response.text
     return {item["id"] for item in response.json()[surface.list_key]}
 
@@ -246,7 +261,7 @@ async def test_every_surface_writes_holds_and_filters_its_values(
         entity_b = await surface.make(session, a, parent_b, "B")
         foreign_entity = await _write(client, a, surface, entity_b, [])
         assert foreign_entity.status_code == 404, surface.kind
-        assert foreign_entity.json() == KINDS[surface.kind].not_found().body
+        assert foreign_entity.json() == refusal_body(KINDS[surface.kind].not_found())
     # Back in this community, its initiative is read again, in place of the
     # other community's, which has the same id.
     session.expunge(initiative_b)
@@ -306,7 +321,7 @@ async def test_every_surface_writes_holds_and_filters_its_values(
             ],
         )
         assert response.status_code == 200, (surface.kind, response.text)
-        values = _values(response.json())
+        values = _values(response.json()["items"])
         assert values[text.id] == "alpha"
         assert float(values[number.id]) == 7.5
 
@@ -333,13 +348,13 @@ async def test_every_surface_writes_holds_and_filters_its_values(
             ),
         ):
             refused = await _write(client, a, surface, entity, refused_values)
-            got = (refused.status_code, refused.json()["detail"])
+            got = (refused.status_code, refused.json()["code"])
             assert got == (status, detail), (surface.kind, got)
 
         # A put of nothing clears what was there.
         response = await _write(client, a, surface, entity, [])
         assert response.status_code == 200
-        assert response.json() == []
+        assert response.json()["items"] == []
         assert await _stored(session, surface, entity) == []
 
         # Outside the initiative the entity is not there to write; inside it,
@@ -358,7 +373,7 @@ async def test_every_surface_writes_holds_and_filters_its_values(
         tag_values = [{"property_id": tag.id, "value": "x"}]
         hidden = await _write(client, outsider, surface, entity, tag_values)
         assert hidden.status_code == 404, surface.kind
-        assert hidden.json() == KINDS[surface.kind].not_found().body
+        assert hidden.json() == refusal_body(KINDS[surface.kind].not_found())
         refused = await _write(client, reader, surface, entity, tag_values)
         assert refused.status_code == 403, surface.kind
         assert await _stored(session, surface, entity) == []
@@ -375,7 +390,7 @@ async def test_every_surface_writes_holds_and_filters_its_values(
         assert await held(surface, second) == {note.id: "shipped"}
         refused = await bulk(surface, [entity, second + 1000], note.id, "again")
         assert refused.status_code == 404, surface.kind
-        assert refused.json() == KINDS[surface.kind].not_found().body
+        assert refused.json() == refusal_body(KINDS[surface.kind].not_found())
         assert (await held(surface, entity))[note.id] == "shipped"
 
         # The list filters by a text value, and a multi-select filter is
@@ -451,7 +466,7 @@ async def test_a_merged_write_changes_only_what_it_names(
         removed=[phase.id],
     )
     assert response.status_code == 200
-    assert _values(response.json()) == {note.id: "mine", owner.id: "theirs"}
+    assert _values(response.json()["items"]) == {note.id: "mine", owner.id: "theirs"}
 
     sprint = await create_property_definition(
         session,
@@ -480,7 +495,7 @@ async def test_a_merged_write_changes_only_what_it_names(
         options=[{"property_id": sprint.id, "add": ["c"], "remove": ["a"]}],
     )
     assert response.status_code == 200
-    assert _values(response.json()) == {sprint.id: ["b", "c"]}
+    assert _values(response.json()["items"]) == {sprint.id: ["b", "c"]}
 
     choice = await create_property_definition(
         session,
@@ -503,7 +518,7 @@ async def test_a_merged_write_changes_only_what_it_names(
             options=[{"property_id": defn_id, "add": add}],
         )
         assert refused.status_code == 400, detail
-        assert refused.json()["detail"] == detail
+        assert refused.json()["code"] == detail
 
     seats = await create_property_definition(
         session,
@@ -528,18 +543,18 @@ async def test_a_merged_write_changes_only_what_it_names(
         )
 
     counted = [
-        _values((await step(seats.id, up)).json())[seats.id]
+        _values((await step(seats.id, up)).json()["items"])[seats.id]
         for up in (True, True, False, False, False, False)
     ]
     assert counted == [3, 5, 3, 1, 0, 0]
     written = await _write(
         client, a, TASKS, stepped, [{"property_id": seats.id, "value": 99}], merge=True
     )
-    assert _values(written.json())[seats.id] == 5
+    assert _values(written.json()["items"])[seats.id] == 5
 
     refused = await step(score.id, True)
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
+    assert refused.json()["code"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
 
 
 async def test_put_holds_a_value_to_its_type(
@@ -565,10 +580,10 @@ async def test_put_holds_a_value_to_its_type(
         )
         if accepted is None:
             assert response.status_code == 400, (type_, value)
-            assert response.json()["detail"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
+            assert response.json()["code"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
             continue
         assert response.status_code == 200, (type_, value, response.text)
-        stored = _values(response.json())[defn.id]
+        stored = _values(response.json()["items"])[defn.id]
         if type_ is MetadataType.number:
             stored = float(stored)
         assert stored == accepted, (type_, value, stored)
@@ -583,7 +598,7 @@ async def test_put_holds_a_value_to_its_type(
         client, a, FILES, entity, [{"property_id": select_defn.id, "value": "ghost"}]
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PROPERTY_OPTION_NOT_IN_DEFINITION"
+    assert refused.json()["code"] == "PROPERTY_OPTION_NOT_IN_DEFINITION"
 
 
 async def test_a_file_field_and_a_signature_hold_what_they_name(
@@ -623,13 +638,13 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
         client, a, TASKS, task, [{"property_id": defn.id, "value": foreign.id}]
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
+    assert refused.json()["code"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
 
     written = await _write(
         client, a, TASKS, task, [{"property_id": defn.id, "value": design.id}]
     )
     assert written.status_code == 200, written.text
-    assert _values(written.json())[defn.id] == {
+    assert _values(written.json()["items"])[defn.id] == {
         "id": design.id,
         "name": "Mockup",
         "file_type": "url",
@@ -659,7 +674,7 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
         merge=True,
     )
     assert signed.status_code == 200, signed.text
-    value = _values(signed.json())[signature.id]
+    value = _values(signed.json()["items"])[signature.id]
     assert (value["user"]["id"], value["name"]) == (a.user.id, "Ada L.")
     after = await client.get(a.g(f"/tasks/{signed_task}"), headers=a.headers)
     assert after.json()["updated_at"] == before.json()["updated_at"]
@@ -672,7 +687,7 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
     )
 
     kept = await _write(client, a, TASKS, signed_task, [])
-    assert _values(kept.json())[signature.id] == value
+    assert _values(kept.json()["items"])[signature.id] == value
 
     resigned = await _write(
         client,
@@ -682,7 +697,7 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
         [{"property_id": signature.id, "value": "Grace H."}],
         merge=True,
     )
-    assert _values(resigned.json())[signature.id]["user"]["id"] == b.user.id
+    assert _values(resigned.json()["items"])[signature.id]["user"]["id"] == b.user.id
 
     cleared = await _write(
         client,
@@ -692,7 +707,7 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
         [{"property_id": signature.id, "value": None}],
         merge=True,
     )
-    assert _values(cleared.json())[signature.id] is None
+    assert _values(cleared.json()["items"])[signature.id] is None
 
 
 # ---------------------------------------------------------------------------
@@ -702,26 +717,19 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
 
 def _filters_query(surface: Surface, a: Actor, parent, filters: list[dict]) -> str:
     """The list query for ``filters`` (each ``property_id``, ``op``,
-    ``value``), ALL-of: the task list's ``conditions``, every other list's
-    ``property_filters``."""
+    ``value``), ALL-of."""
+    conditions = _property_conditions(filters)
     if surface is TASKS:
-        conditions = [{"field": "project_id", "op": "eq", "value": parent.id}] + [
-            {
-                "field": "property_values",
-                "op": entry["op"],
-                "value": {"property_id": entry["property_id"], "value": entry["value"]},
-            }
-            for entry in filters
-        ]
+        conditions.append({"field": "project_id", "op": "eq", "value": parent.id})
         return f"conditions={json.dumps(conditions)}"
-    query = f"initiative_id={a.initiative.id}&property_filters={json.dumps(filters)}"
+    query = f"initiative_id={a.initiative.id}&conditions={json.dumps(conditions)}"
     return f"{query}&{_around_now()}" if surface is EVENTS else query
 
 
 async def _listed_by(client, a: Actor, surface: Surface, parent, filters) -> set:
     query = _filters_query(surface, a, parent, filters)
     path = surface.list_path or surface.path
-    response = await client.get(a.g(f"/{path}/?{query}"), headers=a.headers)
+    response = await client.get(a.g(f"/{path}?{query}"), headers=a.headers)
     assert response.status_code == 200, response.text
     return {item["id"] for item in response.json()[surface.list_key]}
 
@@ -830,7 +838,7 @@ async def test_a_filter_on_a_property_the_reader_cannot_use_matches_nothing(
             [{"field": "project_id", "op": "eq", "value": project.id}, condition]
         )
         response = await client.get(
-            a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+            a.g(f"/tasks?conditions={conditions}"), headers=a.headers
         )
         assert response.status_code == 200, response.text
         got = {item["id"] for item in response.json()["items"]}
@@ -884,7 +892,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
             json={"values": [{"property_id": defn.id, "value": target}]},
         )
         assert written.status_code == 200, (target, written.text)
-        assert _values(written.json()) == {defn.id: target}
+        assert _values(written.json()["items"]) == {defn.id: target}
 
     for tool in Tool:
         row = await create_tool_entity(session, tool, a.initiative, a.user)
@@ -921,7 +929,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
     assert _values(collection_read.json()["properties"]) == {defn.id: "collection"}
 
     wiki = await client.post(
-        a.g("/wikis/"),
+        a.g("/wikis"),
         headers=a.headers,
         json={
             "initiative_id": a.initiative.id,
@@ -947,7 +955,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
         session, user=outsider, guild=a.guild, role=CommunityRole.member
     )
     refused = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "project_id": a.project.id,
@@ -956,7 +964,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
         },
     )
     assert refused.status_code == 422, refused.text
-    assert refused.json()["detail"] == "PERSON_CANNOT_READ"
+    assert refused.json()["code"] == "PERSON_CANNOT_READ"
     left = (await session.exec(select(Task).where(Task.title == "Named"))).all()
     assert left == []
 
@@ -1071,7 +1079,7 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
         ],
     )
     assert written.status_code == 200, written.text
-    assert {(v["name"], v["project_id"]) for v in written.json()} == {
+    assert {(v["name"], v["project_id"]) for v in written.json()["items"]} == {
         ("Points", here.id),
         ("Phase", here.id),
     }
@@ -1098,11 +1106,11 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
     )
     assert copied.status_code == 201, copied.text
     listed = await client.get(
-        a.g("/property-definitions/"),
+        a.g("/property-definitions"),
         headers=a.headers,
         params={"project_id": copied.json()["id"]},
     )
-    (copy,) = listed.json()
+    (copy,) = listed.json()["items"]
     assert (copy["name"], copy["type"]) == ("Effort", "number")
     tasks = await session.exec(
         select(Task.id).where(Task.project_id == copied.json()["id"])
@@ -1115,7 +1123,7 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
 
 
 # ---------------------------------------------------------------------------
-# Files: the ``property_filters`` parameter, and copies
+# Files: their property conditions, and copies
 # ---------------------------------------------------------------------------
 
 
@@ -1136,19 +1144,19 @@ async def test_files_filter_by_a_number_and_carry_values_only_within_an_initiati
     listed = await _listed(client, a, FILES, initiative, score.id, 20)
     assert listed & set(docs) == {docs[1]}
 
-    for property_filters in (
+    unclear = [{"property_id": score.id, "op": "is_null", "value": "yes"}]
+    many = [{"property_id": i, "op": "eq", "value": "x"} for i in range(1, 7)]
+    for conditions in (
         "not-json",
-        json.dumps([{"property_id": i, "op": "eq", "value": "x"} for i in range(1, 7)]),
+        json.dumps(_property_conditions(many)),
+        json.dumps(_property_conditions(unclear)),
     ):
         response = await client.get(
-            a.g(
-                f"/files/?initiative_id={a.initiative.id}"
-                f"&property_filters={property_filters}"
-            ),
+            a.g(f"/files?initiative_id={a.initiative.id}&conditions={conditions}"),
             headers=a.headers,
         )
-        assert response.status_code == 400, property_filters
-        assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
+        assert response.status_code == 400, conditions
+        assert response.json()["code"] == "QUERY_INVALID_CONDITIONS"
 
     tag = await create_property_definition(
         session, initiative, name="Tag", type=MetadataType.text
@@ -1215,11 +1223,15 @@ async def test_an_event_keeps_reads_and_filters_its_values_until_the_purge(
     assert read.status_code == 200
     assert read.json()["properties"][0]["value"] == "onboarding"
 
-    filters = json.dumps([{"property_id": topic.id, "op": "is_null", "value": True}])
+    filters = json.dumps(
+        _property_conditions(
+            [{"property_id": topic.id, "op": "is_null", "value": True}]
+        )
+    )
     response = await client.get(
         a.g(
-            f"/calendar-entries/?initiative_id={a.initiative.id}"
-            f"&property_filters={filters}&{_around_now()}"
+            f"/calendar-entries?initiative_id={a.initiative.id}"
+            f"&conditions={filters}&{_around_now()}"
         ),
         headers=a.headers,
     )

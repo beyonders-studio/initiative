@@ -69,7 +69,7 @@ async def test_feedback_goes_to_cloud_from_any_other_server(
 
     sent = await _send(client, sender)
     assert sent.status_code == 503
-    assert sent.json()["detail"] == FeedbackMessages.NOWHERE_TO_SEND
+    assert sent.json()["code"] == FeedbackMessages.NOWHERE_TO_SEND
     await set_rls_context(session, SystemGuild(feedback_board["guild"].id))
     assert (await session.exec(select(IntakeCase))).all() == []
 
@@ -160,4 +160,4 @@ async def test_feedback_where_it_is_taken(client, session, acting_user, feedback
     assert (offered["mode"], offered["contact"]) == ("none", None)
     sent = await _send(client, sender)
     assert sent.status_code == 503
-    assert sent.json()["detail"] == FeedbackMessages.NOWHERE_TO_SEND
+    assert sent.json()["code"] == FeedbackMessages.NOWHERE_TO_SEND

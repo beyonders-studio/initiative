@@ -22,27 +22,20 @@ class TimelineBucket(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The period, as ``YYYY-MM``. A string rather than a date because it names
-    #: a month, not a day in one, and the client groups and labels by it.
     period: str
-    #: How many rows fall in it — what gives the rail its sense of density, so
-    #: a busy month reads differently from a quiet one.
+    """The month, as ``YYYY-MM``."""
     count: int
-    #: The newest instant in the period, and the oldest. Between them they are
-    #: what a jump anchors on, and which one it uses is the direction the list
-    #: is read in: a list newest-first asks for "at or before ``anchor``" and
-    #: walks back, one oldest-first asks for "at or after ``anchor_oldest``"
-    #: and walks forward. Either way the period's own first row lands at the
-    #: top, and the client never has to work out where a month ends in the
-    #: reader's time zone.
-    #:
-    #: A list that only reads one way (a board) uses only its own end.
+    """How many rows are in it."""
     anchor: datetime
+    """The newest moment in the month. To jump here in a list read newest first, ask for
+    rows up to it."""
     anchor_oldest: datetime
+    """The oldest moment in the month. To jump here in a list read oldest first, ask for
+    rows from it on."""
 
 
 class TimelineResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Newest period first, matching the order of the feed the rail scrolls.
     buckets: list[TimelineBucket] = Field(default_factory=list)
+    """The months, newest first."""

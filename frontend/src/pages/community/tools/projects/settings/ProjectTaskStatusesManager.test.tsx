@@ -79,7 +79,9 @@ const captureDeletes = () => {
 
 const renderManager = (statuses: TaskStatusRead[] = buildLegacyStatuses()) => {
   server.use(
-    communityHttp.get("/projects/:projectId/task-statuses/", () => HttpResponse.json(statuses))
+    communityHttp.get("/projects/:projectId/task-statuses", () =>
+      HttpResponse.json({ items: statuses })
+    )
   );
   const Page = () => <ProjectTaskStatusesManager projectId={PROJECT_ID} canManage={true} />;
   return renderPage(Page);

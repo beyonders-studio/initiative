@@ -34,7 +34,7 @@
   "checklist": "Checklist",
   "clearFormatting": "Clear Formatting",
   "collapseCallout": "Collapse callout",
-  "columnsLayout": "Columns Layout",
+  "columnsLayout": "Columns",
   "tableCommands": {
     "insertRowsAbove_one": "Insert row above",
     "insertRowsAbove_other": "Insert {{count}} rows above",
@@ -71,7 +71,8 @@
     "lower-alpha": "a. b. c.",
     "upper-alpha": "A. B. C.",
     "lower-roman": "i. ii. iii.",
-    "upper-roman": "I. II. III."
+    "upper-roman": "I. II. III.",
+    "label": "Number style"
   },
   "diagram": "Diagram",
   "diagramError": "This diagram has a mistake in it: {{message}}",
@@ -87,11 +88,9 @@
   "fontSize": "Font size",
   "format": "Format",
   "formatCells": "Format cells",
-  "horizontalRule": "Horizontal rule",
   "image": "Image",
   "indent": "Indent",
   "insert": "Insert",
-  "insertColumnsLayout": "Insert Columns Layout",
   "insertImage": "Insert Image",
   "insertLink": "Insert link",
   "insertTable": "Insert Table",
@@ -238,8 +237,18 @@
     "taskDue": "Task due date",
     "taskPriority": "Task priority",
     "taskStatus": "Task status",
-    "whichFact": "Which fact should the chip show?",
-    "writeHint": "Click to write"
+    "writeHint": "Click to write",
+    "samples": {
+      "status": "Done",
+      "assignee": "Sam",
+      "due": "Friday",
+      "priority": "High",
+      "checklist": "Done",
+      "progress": "4 of 9",
+      "when": "March 3",
+      "phone": "555-0100",
+      "email": "sam@example.com"
+    }
   },
   "summary": {
     "title": "Summary",
@@ -258,7 +267,7 @@
     "shorten": "Shorten",
     "fix": "Fix spelling and grammar",
     "translate": "Translate…",
-    "continue": "Continue writing",
+    "continue": "Write more",
     "preview": "Suggested text",
     "writing": "Writing…",
     "discard": "Discard",
@@ -267,7 +276,15 @@
     "replace": "Replace",
     "changed": "The text changed while writing. Insert this below it instead, or discard it.",
     "cannotKeep": "Writing help can't put this selection back whole: it runs across list items or a heading, or holds something like a picture. Select text within one of them instead.",
-    "error": "Couldn't write that. Please try again."
+    "error": "Couldn't write that. Please try again.",
+    "notes": {
+      "rewrite": "Says the selected text another way",
+      "shorten": "Says the selected text in fewer words",
+      "fix": "Corrects the selected text",
+      "translate": "Puts the selected text into another language",
+      "continue": "Writes the next few sentences from where your cursor is"
+    },
+    "selectFirst": "{{title}} (select some text first)"
   },
   "syncing": "Syncing document...",
   "placeholder": "Press / for commands...",
@@ -313,6 +330,7 @@
     "apply": "Apply"
   },
   "columnLayouts": {
+    "one": "One column",
     "twoEqual": "2 columns (equal width)",
     "twoQuarterLeft": "2 columns (25% - 75%)",
     "threeEqual": "3 columns (equal width)",
@@ -345,14 +363,12 @@
     "clearDocumentConfirm": "Everything in it is removed. Undo brings it back.",
     "markdownSource": "Markdown source",
     "link": "Link",
-    "paragraphStyles": "Paragraph styles",
-    "alignIndent": "Align & indent",
-    "lists": "Bullets & numbering",
     "dictate": "Dictate",
     "stopDictating": "Stop dictating",
     "replaced_one": "{{count}} match replaced",
     "replaced_other": "{{count}} matches replaced",
-    "table": "Table"
+    "import": "Import…",
+    "findReplace": "Find and replace"
   },
   "suggestions": {
     "mode": "Mode: {{mode}}",
@@ -436,6 +452,120 @@
     "nested": "Text wraps only around a picture or shape in a plain paragraph or heading, not in a list, table, quote, callout or column.",
     "fromLeft": "From the left",
     "fromLine": "From the line",
-    "px": "px"
-  }
+    "px": "px",
+    "command": "Wrap text",
+    "selectFirst": "Wrap text (select a picture or a shape first)"
+  },
+  "ribbon": {
+    "home": "Home",
+    "insert": "Insert",
+    "design": "Design",
+    "layout": "Layout",
+    "tools": "Tools",
+    "tableDesign": "Table design",
+    "tableLayout": "Table layout",
+    "font": "Font",
+    "paragraph": "Paragraph",
+    "styles": "Styles",
+    "code": "Code",
+    "tables": "Tables",
+    "illustrations": "Illustrations",
+    "live": "From Initiative",
+    "text": "Text",
+    "pageSetup": "Page setup",
+    "arrange": "Arrange",
+    "voice": "Voice",
+    "editing": "Editing",
+    "ai": "AI",
+    "options": "Options",
+    "rowsAndColumns": "Rows and columns",
+    "merge": "Merge",
+    "cellSize": "Cell size",
+    "data": "Data"
+  },
+  "largerText": "Larger text",
+  "smallerText": "Smaller text",
+  "picture": "Picture",
+  "video": "Video",
+  "pictureFrom": {
+    "label": "Insert a picture from",
+    "computer": "My computer",
+    "computerNote": "Upload a file",
+    "camera": "Take a photo",
+    "library": "Photo library",
+    "initiative": "This initiative",
+    "initiativeNote": "A picture already in Files",
+    "web": "Web address",
+    "webNote": "Paste a link to a picture"
+  },
+  "linkTo": {
+    "recent": "Recent",
+    "address": "Web address",
+    "addressNote": "Type or paste a link"
+  },
+  "page": {
+    "margins": "Margins",
+    "marginsNamed": {
+      "normal": "Normal",
+      "narrow": "Narrow",
+      "moderate": "Moderate",
+      "wide": "Wide"
+    },
+    "everySide": "{{size}} on every side",
+    "endsAndSides": "Top and bottom {{ends}}, sides {{sides}}",
+    "orientation": "Orientation",
+    "portrait": "Portrait",
+    "landscape": "Landscape",
+    "size": "Paper size",
+    "papers": {
+      "letter": "Letter",
+      "legal": "Legal",
+      "tabloid": "Tabloid",
+      "a4": "A4",
+      "a3": "A3",
+      "a5": "A5"
+    },
+    "breaks": "Breaks",
+    "break": "Page break",
+    "breakNote": "What follows starts on a new page",
+    "columnBreak": "Column break",
+    "columnBreakNote": "What follows starts in the next column",
+    "hyphenation": "Hyphenation",
+    "noHyphens": "None",
+    "noHyphensNote": "Long words move to the next line",
+    "hyphenate": "Automatic",
+    "hyphenateNote": "Long words split at the end of a line",
+    "left": "Left",
+    "right": "Right",
+    "before": "Before",
+    "after": "After",
+    "indentLeft": "Indent from the left",
+    "indentRight": "Indent from the right"
+  },
+  "autoFit": {
+    "label": "AutoFit",
+    "contents": "Fit to contents",
+    "contentsNote": "Columns as wide as their words",
+    "window": "Fit to page",
+    "windowNote": "The table fills the page",
+    "fixed": "Fixed width",
+    "fixedNote": "Columns stay as you set them"
+  },
+  "columnWidth": "Column width",
+  "sort": "Sort",
+  "view": {
+    "layout": "Layout",
+    "page": "Page layout",
+    "web": "Web layout",
+    "read": "Read mode",
+    "ruler": "Ruler",
+    "gridlines": "Table gridlines",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "actualSize": "Actual size",
+    "pageWidth": "Page width"
+  },
+  "delete": "Delete",
+  "shading": "Shading"
 }

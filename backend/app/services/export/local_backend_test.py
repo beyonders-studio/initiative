@@ -213,8 +213,8 @@ async def test_xlsx_preserves_numeric_cells():
 
 async def test_file_template_interleaves_nested_lists():
     """A nested list must render directly beneath its parent item, not after
-    all siblings — and the parent numbering must continue past the detour, in
-    the format the list chose."""
+    all siblings — and the parent numbering must continue past the detour and
+    an indented item, in the format the list chose."""
     import io
 
     from pypdf import PdfReader
@@ -249,7 +249,10 @@ async def test_file_template_interleaves_nested_lists():
                                         }
                                     ],
                                 },
-                                {"runs": [{"text": "CHARLIE"}]},
+                                {
+                                    "runs": [{"text": "CHARLIE"}],
+                                    "spacing": {"left": 40},
+                                },
                             ],
                         }
                     ],
@@ -264,6 +267,74 @@ async def test_file_template_interleaves_nested_lists():
     assert text.index("NESTEDBRAVO") < text.index("CHARLIE")
     # Numbering survives the nested detour, in the letters the list chose.
     assert "C. CHARLIE" in text
+
+
+async def test_file_pdf_prints_on_the_documents_page():
+    """Its paper and margins, its page breaks, and its tables and indents
+    measured against them, its margins equal on every side too; with none of
+    its own, US Letter."""
+    import io
+
+    from pypdf import PdfReader
+
+    def paragraph(text, **own):
+        return {"type": "paragraph", "runs": [{"text": text}], **own}
+
+    table = {"type": "table", "rows": [[[{"text": "L"}], [{"text": "R"}]]]}
+    blocks = [
+        paragraph("PLAIN"),
+        paragraph("INDENTED", spacing={"left": 80}),
+        {**table, "auto_fit": "contents"},
+        {**table, "auto_fit": "window"},
+        {"type": "pagebreak"},
+        paragraph("NEXT"),
+    ]
+    page = {
+        "pgSz": {"w": 16_838, "h": 11_906, "orient": "landscape"},
+        "pgMar": {"top": 1440, "right": 720, "bottom": 720, "left": 720},
+        "autoHyphenation": True,
+    }
+
+    async def pages(content=blocks, **data):
+        request = RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(
+                RenderItem(key="doc", data={"title": "T", "blocks": content, **data}),
+            ),
+        )
+        artifacts = await LocalRenderBackend().render(request)
+        return PdfReader(io.BytesIO(artifacts[0].content)).pages
+
+    def left(page) -> dict[str, list[float]]:
+        """Where each word starts, in points from the page's left edge."""
+        found: dict[str, list[float]] = {}
+
+        def visit(text, cm, tm, _font, _size):
+            if text.strip():
+                x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+                found.setdefault(text.strip(), []).append(round(x, 1))
+
+        page.extract_text(visitor_text=visit)
+        return found
+
+    first, second = await pages(page=page, lang="en")
+    assert [round(side) for side in first.mediabox[2:]] == [842, 595]
+    at = left(first)
+    assert at["PLAIN"] == [36]
+    assert at["INDENTED"] == [36 + 50]
+    # As narrow as what it holds, then two columns over the whole width.
+    contents, window = at["R"]
+    assert contents < 100 and window > 842 / 2
+    assert "NEXT" in second.extract_text()
+    assert [round(s) for s in (await pages())[0].mediabox[2:]] == [612, 792]
+    # Equal on every side, the page gives its margins back as one length,
+    # which a resized table, like a picture, is measured against.
+    inch = dict.fromkeys(("top", "right", "bottom", "left"), 1440)
+    resized = {**table, "col_widths": [40, 40]}
+    (even,) = await pages([paragraph("PLAIN"), resized], page={**page, "pgMar": inch})
+    assert left(even)["PLAIN"] == [72]
 
 
 async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
@@ -412,6 +483,90 @@ async def test_file_pdf_stretches_only_an_unlocked_picture():
     # 200 by 50 px at the page's 0.625 pt a px; locked, the picture's 2:1;
     # in the cell, as wide as its 100px less 6pt a side, at 4:1.
     assert drawn == [("125", "31.25"), ("125", "62.5"), ("50.5", "12.625")]
+
+
+async def test_file_pdf_carries_a_tall_widget_over_pages():
+    """A widget's picture fills the text's width; one taller than a page goes
+    on over the next, a page's height at a time."""
+    import io
+    import re
+
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    picture = io.BytesIO()
+    Image.new("RGB", (100, 500), "red").save(picture, format="PNG")
+    widget = {"type": "widget", "widget": {"id": "w1", "title": "Tall"}}
+    blocks, _assets = blocks_from_editor_state(
+        {"root": {"type": "root", "children": [widget]}},
+        guild_id=1,
+        pictures={"w1": "/uploads/1/tall.png"},
+    )
+    page = {
+        "pgSz": {"w": 12_240, "h": 15_840},
+        "pgMar": dict.fromkeys(("top", "right", "bottom", "left"), 1440),
+    }
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={"title": "", "blocks": blocks, "page": page},
+                assets_inline={"tall.png": picture.getvalue()},
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    drawn = [
+        re.findall(
+            r"(\S+) 0 0 (\S+) 72 (\S+) cm\s*/\S+ Do",
+            p.get_contents().get_data().decode(),
+        )
+        for p in PdfReader(io.BytesIO(artifacts[0].content)).pages
+    ]
+    # 100 by 500 px across 6.5 inches is 32.5 inches tall: its top at the top
+    # of the text on the first page, and 9 inches higher on each after.
+    assert drawn == [[("468", "2340", str(720 + 648 * k - 2340))] for k in range(4)]
+
+
+async def test_file_pdf_repeats_a_table_widgets_header_on_each_page():
+    """A table widget is a table under its title, its header row heading each
+    page it runs onto."""
+    import io
+
+    from pypdf import PdfReader
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    widget = {"type": "widget", "widget": {"id": "w1", "title": "Orders"}}
+    table = {
+        "columns": [{"label": "Order", "end": False}, {"label": "Total", "end": True}],
+        "rows": [[f"Order {n}", f"{n}.00"] for n in range(120)],
+    }
+    blocks, _assets = blocks_from_editor_state(
+        {"root": {"type": "root", "children": [widget]}},
+        guild_id=1,
+        tables={"w1": table},
+    )
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(RenderItem(key="doc", data={"title": "", "blocks": blocks}),),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    # Spaces left out: a reader of the PDF's text puts some inside words.
+    pages = [
+        ["".join(line.split()) for line in page.extract_text().split("\n")]
+        for page in PdfReader(io.BytesIO(artifacts[0].content)).pages
+    ]
+    assert len(pages) > 1
+    assert pages[0][:2] == ["Orders", "OrderTotal"]
+    assert all(lines[0] == "OrderTotal" for lines in pages[1:])
 
 
 async def test_tabular_formats_skip_template_resolution():
@@ -696,6 +851,10 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
                                                 "style": "double",
                                                 "color": "#000000",
                                             },
+                                            "right": {
+                                                "style": "none",
+                                                "color": "#000000",
+                                            },
                                         },
                                     },
                                     {},
@@ -758,7 +917,15 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
         ),
     )
     artifacts = await LocalRenderBackend().render(request)
-    text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
+    page = PdfReader(io.BytesIO(artifacts[0].content)).pages[0]
+    left: dict[str, float] = {}
+    text = page.extract_text(
+        visitor_text=lambda words, cm, tm, *_: left.setdefault(
+            words.strip(), tm[4] * cm[0] + cm[4]
+        )
+    )
+    # Columns nobody resized share the page evenly, as the editor draws them.
+    assert left["RIGHTCELL"] == pytest.approx(float(page.mediabox.width) / 2, abs=10)
     for word in (
         "CALLOUTBODY",
         "INNERTIP",
@@ -943,6 +1110,29 @@ async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
     assert "BESIDE" not in first.extract_text()
     assert (len(first.images), len(second.images)) == (0, 2)
     assert "BESIDE" in second.extract_text()
+
+
+async def test_file_pdf_carries_a_list_on_under_the_picture_beside_it():
+    import io
+
+    from pypdf import PdfReader
+
+    request = _wrapping(0)
+    data = request.batch[0].data
+    picture = next(b for b in data["blocks"] if b.get("wrap", {}).get("mode") == "left")
+    items = [{"runs": [{"text": f"Item {n}"}]} for n in range(30)]
+    data["blocks"] = [{**picture, "count": 1}, {"type": "list", "items": items}]
+    artifacts = await LocalRenderBackend().render(request)
+    (page,) = PdfReader(io.BytesIO(artifacts[0].content)).pages
+    lefts = []
+
+    def visit(text, cm, tm, _font, _size):
+        if "Item" in text:
+            lefts.append(tm[4] * cm[0] + cm[4])
+
+    page.extract_text(visitor_text=visit)
+    assert len(lefts) == 30
+    assert lefts[0] > lefts[-1]
 
 
 async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_path):

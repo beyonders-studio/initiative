@@ -779,7 +779,7 @@ class TestAppFlow:
                 params=params,
             )
             assert response.status_code == 400, params
-            assert response.json()["detail"] == NativeMessages.APP_CHALLENGE_INVALID
+            assert response.json()["code"] == NativeMessages.APP_CHALLENGE_INVALID
 
         own_address = (
             f"{settings.APP_URL.rstrip('/')}{plugin_connection_flows.HANDBACK_PATH}?"
@@ -853,7 +853,7 @@ class TestAppFlow:
             headers={"Authorization": f"Bearer {created.json()['secret']}"},
         )
         assert by_key.status_code == 403
-        assert by_key.json()["detail"] == AuthMessages.SESSION_REQUIRED
+        assert by_key.json()["code"] == AuthMessages.SESSION_REQUIRED
 
     async def test_the_app_finishes_it_and_is_told_where_it_goes_on(
         self, client: AsyncClient, acting_user, session, vendor, registration
@@ -1102,7 +1102,7 @@ class TestInstallationStyleFlow:
             headers=reader.headers,
         )
         assert response.status_code == 403, response.text
-        assert response.json()["detail"] == AccessGrantMessages.WRITE_GRANT_REQUIRED
+        assert response.json()["code"] == AccessGrantMessages.WRITE_GRANT_REQUIRED
 
         writer = await self._lent_seat(session, acting_user, a, content="read_write")
         start = await _start(client, writer, plugin, "workspace")
@@ -1217,14 +1217,14 @@ class TestTokens:
             headers=_install_headers(b.guild, other),
         )
         assert response.status_code == 404
-        assert response.json()["detail"] == PluginChannelMessages.CONNECTION_NOT_FOUND
+        assert response.json()["code"] == PluginChannelMessages.CONNECTION_NOT_FOUND
 
         vendor.refuse_refresh = True
         response = await client.post(
             TOKEN_ROUTE.format(ref=expiring.connection_ref), headers=headers
         )
         assert response.status_code == 409
-        assert response.json()["detail"] == PluginChannelMessages.CONNECTION_EXPIRED
+        assert response.json()["code"] == PluginChannelMessages.CONNECTION_EXPIRED
         expired = await _member_row(session, a.guild.id, plugin.id)
         assert expired is not None and expired.status == "expired"
         detail = (
@@ -1244,7 +1244,7 @@ class TestTokens:
             TOKEN_ROUTE.format(ref=held.connection_ref), headers=headers
         )
         assert response.status_code == 403
-        assert response.json()["detail"] == PluginChannelMessages.CONNECTION_BLOCKED
+        assert response.json()["code"] == PluginChannelMessages.CONNECTION_BLOCKED
 
     async def test_a_refresh_is_made_once_and_lost_to_a_write_meanwhile(
         self,
@@ -1330,7 +1330,7 @@ class TestTokens:
         )
 
         assert response.status_code == 403
-        assert response.json()["detail"] == PluginChannelMessages.CONNECTION_BLOCKED
+        assert response.json()["code"] == PluginChannelMessages.CONNECTION_BLOCKED
         assert vendor.refreshes == 2
         blocked = await _member_row(session, a.guild.id, plugin.id, "hooked")
         assert blocked is not None
@@ -1356,7 +1356,7 @@ class TestTokens:
         )
 
         assert response.status_code == 409
-        assert response.json()["detail"] == PluginChannelMessages.CONNECTION_NO_TOKEN
+        assert response.json()["code"] == PluginChannelMessages.CONNECTION_NO_TOKEN
         assert vendor.refreshes == 3
         cleared = await _reload(session, a.guild.id, plugin.id)
         assert cleared.config == {}
@@ -1489,7 +1489,7 @@ class TestTokens:
         )
 
         assert no_object.status_code == 502
-        assert no_object.json()["detail"] == PluginChannelMessages.TOKEN_UNAVAILABLE
+        assert no_object.json()["code"] == PluginChannelMessages.TOKEN_UNAVAILABLE
         assert len(vendor.exchanges) == 2
 
         plugin = await _reload(session, a.guild.id, plugin.id)
@@ -1528,7 +1528,7 @@ class TestTokens:
 
         assert unnamed.status_code == 409
         assert (
-            unnamed.json()["detail"]
+            unnamed.json()["code"]
             == GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
         )
         assert len(vendor.exchanges) == 3
@@ -2181,17 +2181,18 @@ class TestCheckedTypedConnection:
         )
 
     async def test_a_checked_shop_is_stored_and_signs_its_own_webhooks(
-        self, client: AsyncClient, acting_user, session, vendor, shop
+        self, client: AsyncClient, acting_user, session, vendor, shop, monkeypatch
     ):
         """A shop the plug-in refuses stores nothing, and the plug-in's word on
         what to fix reaches the admin who saved. Otherwise the plug-in is sent
         what was typed and answers the shop's id, its webhooks' secret and its
         account; all of it is stored and the shop's id routes. A delivery is
         checked under that secret alone: one signed with anything else, or
-        naming a shop nobody connected, is refused. Each community that checks
-        the shop keeps it, and both hold its route. Saving again checks the
-        merged values and revokes the shop they replace; clearing revokes the
-        rest. Each revocation is sent the values the shop held, its secrets
+        naming a shop nobody connected, is refused no sooner than the refusal
+        floor, and one that verifies is taken at once. Each community that
+        checks the shop keeps it, and both hold its route. Saving again checks
+        the merged values and revokes the shop they replace; clearing revokes
+        the rest. Each revocation is sent the values the shop held, its secrets
         included."""
         from app.services import sweep_timers
 
@@ -2206,7 +2207,7 @@ class TestCheckedTypedConnection:
 
         assert response.status_code == 422
         refusal = response.json()
-        assert refusal["detail"] == GuildPluginMessages.CONNECTION_REFUSED
+        assert refusal["code"] == GuildPluginMessages.CONNECTION_REFUSED
         assert json.loads(refusal["params"]["message"]) == message
         stored = await _reload(session, seat.guild.id, plugin.id)
         assert not stored.config and not stored.secret_fields
@@ -2232,18 +2233,24 @@ class TestCheckedTypedConnection:
         assert (await _reload(session, seat.guild.id, plugin.id)).config_state == "ok"
         assert (await _indexed(session, seat.guild.id, plugin.id)).hook_route == "s-42"
 
+        monkeypatch.setattr(plugin_hooks, "REFUSAL_FLOOR_SECONDS", 0.2)
         for secret, store in [
             (VENDOR_VALUES["webhook_secret"], "s-42"),
             ("hook-secret-1", "s-99"),
         ]:
             body, headers = _shop_delivery(secret, store=store)
+            sent = time.monotonic()
             refused = await client.post(HOOK_ROUTE, content=body, headers=headers)
             assert refused.status_code == 401
+            assert time.monotonic() - sent >= 0.2, store
         assert await _deliveries(session, seat.guild.id) == []
 
+        monkeypatch.setattr(plugin_hooks, "REFUSAL_FLOOR_SECONDS", 5.0)
         body, headers = _shop_delivery("hook-secret-1")
+        sent = time.monotonic()
         taken = await client.post(HOOK_ROUTE, content=body, headers=headers)
         assert taken.status_code == 202, taken.text
+        assert time.monotonic() - sent < 5.0
         await _delivered(session, seat.guild.id)
         assert [name for name, _, _ in vendor.hooks[hooks:]] == [
             "after_connect",
@@ -2374,7 +2381,7 @@ class TestCheckedTypedConnection:
         second = await self._save(client, seat, plugin, {"key": "ck_2"})
 
         assert second.status_code == 409
-        assert second.json()["detail"] == GuildPluginMessages.CONNECTION_NOT_CHECKED
+        assert second.json()["code"] == GuildPluginMessages.CONNECTION_NOT_CHECKED
         stored = await _reload(session, seat.guild.id, plugin.id)
         assert not stored.config and not stored.secret_fields
         await post_commit.settle_all()
@@ -2582,7 +2589,7 @@ class TestDeclarativePlugins:
         seat = await acting_user(guild_role=CommunityRole.superadmin)
 
         installed = await client.post(
-            seat.g("/plugins/"),
+            seat.g("/plugins"),
             headers=seat.headers,
             json={"listing_uid": DECLARATIVE_UID},
         )
@@ -2792,7 +2799,7 @@ class TestDeclarativePlugins:
                 seat.g(f"/plugins/{plugin.id}/connections/workspace/connect"),
                 headers=seat.headers,
             )
-            assert refused.json()["detail"] == (
+            assert refused.json()["code"] == (
                 GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
             ), shop
 
@@ -3407,8 +3414,7 @@ class TestPlatformConnection:
         )
         assert unknown.status_code == 409
         assert (
-            unknown.json()["detail"]
-            == PluginServiceMessages.CONNECTION_NOT_FOR_PLATFORM
+            unknown.json()["code"] == PluginServiceMessages.CONNECTION_NOT_FOR_PLATFORM
         )
 
         plugins = {
@@ -3450,7 +3456,7 @@ class TestPlatformConnection:
             )
             assert refused.status_code == 409
             assert (
-                refused.json()["detail"]
+                refused.json()["code"]
                 == GuildPluginMessages.CONNECTION_HELD_BY_PLATFORM
             )
 

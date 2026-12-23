@@ -15,6 +15,7 @@ import {
   deleteMyApiKey,
   getListMyApiKeysQueryKey,
 } from "@/api/generated/users/users";
+import { itemsOf } from "@/api/items";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { queryClient } from "@/lib/queryClient";
 import type { MutationOpts } from "@/types/mutation";
@@ -26,7 +27,7 @@ export const SESSIONS_QUERY_KEY = getListMySessionsQueryKey();
 
 // ── Queries ─────────────────────────────────────────────────────────────────
 
-export const useMySessions = () => useListMySessions();
+export const useMySessions = () => useListMySessions({ query: { select: itemsOf } });
 
 // ── Mutations ───────────────────────────────────────────────────────────────
 

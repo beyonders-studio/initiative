@@ -63,7 +63,7 @@ async def test_the_author_asks_the_question_and_rewrites_it_within_its_locks(
     )
 
     created = await client.post(
-        a.g("/posts/"),
+        a.g("/posts"),
         headers=a.headers,
         json={
             "name": "Session night",
@@ -84,7 +84,7 @@ async def test_the_author_asks_the_question_and_rewrites_it_within_its_locks(
     mine = await create_post(session, a.initiative, a.user, name="Mine")
     theirs = await create_post(session, a.initiative, b.user, name="Theirs")
     unread = await client.get(
-        a.g("/posts/"),
+        a.g("/posts"),
         headers=a.headers,
         params={"initiative_id": a.initiative.id, "unread": True},
     )
@@ -119,7 +119,7 @@ async def test_the_author_asks_the_question_and_rewrites_it_within_its_locks(
         response = await client.put(poll_url, headers=a.headers, json=payload)
         assert response.status_code == 422, (payload, response.text)
         if detail is not None:
-            assert response.json()["detail"] == detail
+            assert response.json()["code"] == detail
     not_theirs = await client.put(poll_url, headers=b.headers, json=_poll_payload())
     assert not_theirs.status_code == 403
 
@@ -144,7 +144,7 @@ async def test_the_author_asks_the_question_and_rewrites_it_within_its_locks(
             f"{asked_url}/poll", headers=a.headers, json=_poll_payload(options=options)
         )
         assert changed.status_code == 409, options
-        assert changed.json()["detail"] == "POST_POLL_HAS_VOTES"
+        assert changed.json()["code"] == "POST_POLL_HAS_VOTES"
     reworded = await client.put(
         f"{asked_url}/poll",
         headers=a.headers,
@@ -184,7 +184,7 @@ async def test_the_author_asks_the_question_and_rewrites_it_within_its_locks(
             json=_poll_payload(**{setting: False}),
         )
         assert turned_off.status_code == 409, setting
-        assert turned_off.json()["detail"] == detail
+        assert turned_off.json()["code"] == detail
         kept = await client.put(
             a.g(f"/posts/{post.id}/poll"),
             headers=a.headers,
@@ -220,7 +220,7 @@ async def test_the_author_asks_the_question_and_rewrites_it_within_its_locks(
     assert remaining == []
     again = await client.delete(a.g(f"/posts/{dropped.id}/poll"), headers=a.headers)
     assert again.status_code == 404
-    assert again.json()["detail"] == "POST_POLL_NOT_FOUND"
+    assert again.json()["code"] == "POST_POLL_NOT_FOUND"
 
     pinned = await create_post(
         session, a.initiative, a.user, name="Pinned", pinned_at=datetime.now(UTC)
@@ -316,7 +316,7 @@ async def test_a_reader_answers_an_open_published_poll_once(
             vote, headers=a.headers, json={"option_ids": option_ids}
         )
         assert response.status_code == 422, detail
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
     unreachable = await client.put(
         vote, headers=outsider.headers, json={"option_ids": [tuesday]}
     )
@@ -340,7 +340,7 @@ async def test_a_reader_answers_an_open_published_poll_once(
     assert both.json()["poll"]["total_voters"] == 1
     assert [o["vote_count"] for o in both.json()["poll"]["options"]] == [1, 1]
     board = await client.get(
-        a.g("/posts/"), headers=a.headers, params={"initiative_id": a.initiative.id}
+        a.g("/posts"), headers=a.headers, params={"initiative_id": a.initiative.id}
     )
     assert board.status_code == 200, board.text
     row = next(item for item in board.json()["items"] if item["id"] == multi.id)
@@ -369,7 +369,7 @@ async def test_a_reader_answers_an_open_published_poll_once(
             json={"option_ids": [target_poll.options[0].id]},
         )
         assert response.status_code == 409, detail
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
 
 async def test_results_and_names_are_shown_only_when_nothing_is_left_to_steer(
@@ -403,7 +403,7 @@ async def test_results_and_names_are_shown_only_when_nothing_is_left_to_steer(
         a.g(f"/posts/{hidden.id}/poll/voters"), headers=a.headers
     )
     assert no_roster.status_code == 403
-    assert no_roster.json()["detail"] == "POST_POLL_RESULTS_HIDDEN"
+    assert no_roster.json()["code"] == "POST_POLL_RESULTS_HIDDEN"
     after = await client.put(
         a.g(f"/posts/{hidden.id}/poll/vote"),
         headers=a.headers,
@@ -438,7 +438,7 @@ async def test_results_and_names_are_shown_only_when_nothing_is_left_to_steer(
         a.g(f"/posts/{anonymous.id}/poll/voters"), headers=a.headers
     )
     assert unnamed.status_code == 403
-    assert unnamed.json()["detail"] == "POST_POLL_IS_ANONYMOUS"
+    assert unnamed.json()["code"] == "POST_POLL_IS_ANONYMOUS"
     counted = await client.get(a.g(f"/posts/{anonymous.id}"), headers=a.headers)
     assert counted.json()["poll"]["total_voters"] == 1
 

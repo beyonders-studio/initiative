@@ -1,15 +1,15 @@
 import { HttpResponse } from "msw";
 
-import { buildProject } from "@/__tests__/factories";
+import { buildPage, buildProject } from "@/__tests__/factories";
 
 import { communityHttp } from "../communityHttp";
 
 export const projectHandlers = [
-  communityHttp.get("/projects/", () => {
-    return HttpResponse.json([buildProject()]);
+  communityHttp.get("/projects", () => {
+    return HttpResponse.json(buildPage([buildProject()]));
   }),
 
-  communityHttp.post("/projects/", () => {
+  communityHttp.post("/projects", () => {
     return HttpResponse.json(buildProject());
   }),
 

@@ -37,14 +37,14 @@ async def list_my_trash(
     page: TrashPage = 1,
     page_size: TrashPageSize = 50,
 ) -> TrashListResponse:
-    """The current user's trashed entities across every guild they belong to,
+    """The current user's trashed entities across every community they belong to,
     newest first.
 
-    User-scoped: shows what *you* deleted, in any guild — this is the personal
-    trash on the user settings page. The all-guild view (everything in one
-    guild's trash) is the separate admin-only ``GET /c/{community_id}/trash/``.
-    Restore/purge stay guild-scoped; the client addresses them with each item's
-    ``guild_id``. ``retention_days`` is per-guild, so it is omitted here.
+    User-scoped: shows what *you* deleted, in any community — this is the personal
+    trash on the user settings page. The all-community view (everything in one
+    community's trash) is the separate admin-only ``GET /c/{community_id}/trash``.
+    Restore/purge stay community-scoped; the client addresses them with each item's
+    ``guild_id``. ``retention_days`` is per-community, so it is omitted here.
     """
     target_guilds = await member_guild_ids(session, current_user.id)
 

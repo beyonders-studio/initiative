@@ -95,6 +95,7 @@ export const ToolRows = <R extends ToolRow>({
   list,
   rows,
   initiativeId,
+  parentId,
   sorting,
   onSortingChange,
   editing = false,
@@ -105,6 +106,8 @@ export const ToolRows = <R extends ToolRow>({
   list: ListView;
   rows: R[];
   initiativeId: number;
+  /** The row whose page lists them, for an item table's. */
+  parentId?: number;
   sorting: SortingState;
   onSortingChange: (sorting: SortingState) => void;
   editing?: boolean;
@@ -207,6 +210,7 @@ export const ToolRows = <R extends ToolRow>({
         view={view}
         rows={sorted}
         initiativeId={initiativeId}
+        parentId={parentId}
         sorted={sorting.length > 0}
         editing={editing}
       />
@@ -266,6 +270,7 @@ const ItemCards = ({
   view,
   rows,
   initiativeId,
+  parentId,
   sorted,
   editing,
 }: {
@@ -275,6 +280,7 @@ const ItemCards = ({
   view: LayoutContext<ToolRow>;
   rows: ToolRow[];
   initiativeId: number;
+  parentId: number | undefined;
   /** A sort is picked, so the rows are not in their own order. */
   sorted: boolean;
   editing: boolean;
@@ -300,16 +306,21 @@ const ItemCards = ({
     update.mutate({ rowId: row.id, fields: { [key]: count } });
   const name = toolText(table.name, i18n.language);
 
+  // A row of another parent, listed as part of this one, keeps its place in
+  // its own parent's order and comes after this one's own.
+  const isOwn = (row: ToolRow) => row.parent_id === parentId;
+
   const drop = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
-    const from = ordered.findIndex((row) => String(row.id) === active.id);
-    const to = ordered.findIndex((row) => String(row.id) === over.id);
-    const dragged = ordered[from];
+    const own = ordered.filter(isOwn);
+    const from = own.findIndex((row) => String(row.id) === active.id);
+    const to = own.findIndex((row) => String(row.id) === over.id);
+    const dragged = own[from];
     if (!dragged || to === -1) return;
-    const rest = ordered.filter((row) => row !== dragged);
+    const rest = own.filter((row) => row !== dragged);
     const position = computeMidpoint(rest, to);
     rest.splice(to, 0, dragged);
-    setMoved(rest.map((row) => row.id));
+    setMoved([...rest, ...ordered.filter((row) => !isOwn(row))].map((row) => row.id));
     const before = rest[to - 1];
     const after = rest[to + 1];
     if ((!before || before.position < position) && (!after || position < after.position)) {
@@ -341,7 +352,7 @@ const ItemCards = ({
                 node={node}
                 view={view}
                 tint={tintOfRow(row)}
-                canMove={!editing && !sorted && row.can.edit}
+                canMove={!editing && !sorted && isOwn(row) && row.can.edit}
                 counterAt={counter?.key ?? null}
                 setCount={setCount(row)}
                 menu={(fg, light) =>
@@ -354,7 +365,7 @@ const ItemCards = ({
                       language={i18n.language}
                       onFullScreen={counter ? () => setFullScreen(row.id) : undefined}
                       onEdit={() => setEdited(row.id)}
-                      onRemove={() => setRemoving(row)}
+                      onRemove={isOwn(row) ? () => setRemoving(row) : undefined}
                     />
                   )
                 }

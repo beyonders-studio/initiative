@@ -34,6 +34,9 @@ Adding contacts takes a role in the initiative that can create them. If you don'
 8. Optional: open **Advanced options** to choose who can see them.
 9. Select **New contact**.
 
+![The New contact dialog filled in for an organization, with a labeled phone number and an email address](../images/contacts/new-contact.webp#only-light)
+![The New contact dialog filled in for an organization, with a labeled phone number and an email address](../images/contacts/new-contact.dark.webp#only-dark)
+
 Write an address the way it goes on an envelope, in any country's format, and a website with or without the `https://`. Everyone in the initiative can see a new contact unless you changed that in step 8.
 
 Anything else you want to keep (a dietary note, a license number, whether the deposit's paid) goes in the initiative's [metadata](initiatives.md), like on any tool.
@@ -67,6 +70,9 @@ To find a contact, search the **Contacts** tab, or open **Filters** and set **Pe
 A contact's page shows the work linked to them under **Where things stand**: their **Open tasks**, what's **Coming up**, and their **Files**. The calls and notes go in the contact's comments.
 
 None of that is typed onto the contact. It comes from the work: "Pay the florist's deposit" is a task, "Flowers arrive" is an event at 2:00, the contract is a file, and each is [linked](mentions-and-links.md#relations) to the florist. Tick the task off and it leaves their page by itself.
+
+![A café's contact page: its phone, email and delivery address, beside Where things stand with an open task and a delivery coming up](../images/contacts/contact.webp#only-light)
+![A café's contact page: its phone, email and delivery address, beside Where things stand with an open task and a delivery coming up](../images/contacts/contact.dark.webp#only-dark)
 
 !!! tip "The deposit goes on the task, not the contact"
     It's tempting to type "deposit paid, arrives 2pm" onto the contact. Put it on the task and the event instead. The florist has one phone number but a different deposit at every wedding, and next June you'll be glad the card isn't covered in last year's.

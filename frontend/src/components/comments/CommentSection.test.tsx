@@ -18,7 +18,7 @@ import { CommentSection } from "./CommentSection";
 const captureCreate = (): { body: () => CommentCreate | null } => {
   let received: CommentCreate | null = null;
   server.use(
-    communityHttp.post("/comments/", async ({ request }) => {
+    communityHttp.post("/comments", async ({ request }) => {
       received = (await request.json()) as CommentCreate;
       return HttpResponse.json(buildComment({ content: received.content }), { status: 201 });
     })

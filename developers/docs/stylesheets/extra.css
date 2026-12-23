@@ -12,6 +12,11 @@ body:has(.api-reference) {
   .md-path {
     display: none;
   }
+
+  /* The width viewer.css gives the reference. */
+  .md-grid {
+    max-width: 1600px;
+  }
 }
 
 .md-typeset .api-reference {

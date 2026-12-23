@@ -14,10 +14,8 @@ export const owedAccountStep = (user: UserRead | null | undefined): ReactNode =>
   // An account that was handed its handle rather than picking one chooses
   // here, before anything else: it is how everyone else will see them.
   if (user && !user.username_chosen) return <ChooseHandle />;
-  // Never agreed to this deployment's terms, on a deployment that has some.
-  // Signing up through the form is the agreement and is recorded there, so
-  // this is the way in that had no form: an account an identity provider
-  // provisioned on first sign-in.
+  // Hasn't agreed to the current version of this deployment's terms, on a
+  // deployment that has some.
   if (user?.legal_acceptance_required) return <AcceptTerms />;
   // No date of birth on file, on a deployment that checks age. Asked once of
   // every account — plug-ins can have a minimum age that differs by country —

@@ -101,7 +101,7 @@ async def test_an_upload_is_stored_once_through_its_own_live_token_within_its_li
             path, content=b"rows", headers=_upload_headers(token, **headers)
         )
         assert response.status_code == 422, headers
-        assert response.json()["detail"] == PluginPartMessages.INVALID_HEADERS
+        assert response.json()["code"] == PluginPartMessages.INVALID_HEADERS
 
     # Only the part's own live token opens it.
     refused = [
@@ -134,7 +134,7 @@ async def test_an_upload_is_stored_once_through_its_own_live_token_within_its_li
     )
 
     assert [r.status_code for r in refused] == [404] * len(refused)
-    assert {r.json()["detail"] for r in refused} == {PluginPartMessages.NOT_FOUND}
+    assert {r.json()["code"] for r in refused} == {PluginPartMessages.NOT_FOUND}
     assert token not in "".join(r.text for r in refused)
     assert late_token not in "".join(r.text for r in refused)
     assert (await parts(session, guild.id, job.id))[part_id].state is (
@@ -161,7 +161,7 @@ async def test_an_upload_is_stored_once_through_its_own_live_token_within_its_li
     assert blob.path.read_bytes() == b"hoard rows"
     again = await client.put(path, content=b"other", headers=_upload_headers(token))
     assert again.status_code == 409
-    assert again.json()["detail"] == PluginPartMessages.ALREADY_UPLOADED
+    assert again.json()["code"] == PluginPartMessages.ALREADY_UPLOADED
     assert (await parts(session, guild.id, job.id))[part_id].file_ref == part.file_ref
 
     # An upload over its limit, sent whole or streamed, is refused and closes
@@ -177,7 +177,7 @@ async def test_an_upload_is_stored_once_through_its_own_live_token_within_its_li
             headers=_upload_headers(over_token),
         )
         assert response.status_code == 413, (streamed, limit)
-        assert response.json()["detail"] == PluginPartMessages.TOO_LARGE
+        assert response.json()["code"] == PluginPartMessages.TOO_LARGE
         part = (await parts(session, guild.id, over_job.id))[over_part]
         assert (part.state, part.file_ref) == (PluginPartState.too_large, None)
         again = await client.put(
@@ -214,7 +214,7 @@ async def test_the_plugin_reads_its_restored_part_and_reports_once(
             headers={**auth, "Content-Type": "application/json"},
         )
         assert response.status_code == 422, body
-        assert response.json()["detail"] == PluginPartMessages.INVALID_REPORT
+        assert response.json()["code"] == PluginPartMessages.INVALID_REPORT
     refused = [
         await client.get(data, headers={"Authorization": "Bearer wrong"}),
         # A restored part takes no upload.
@@ -240,7 +240,7 @@ async def test_the_plugin_reads_its_restored_part_and_reports_once(
     assert (part.state, part.detail) == (PluginPartState.done, "wrote 12 rows")
     again = await client.post(report, json={"status": "failed"}, headers=auth)
     assert again.status_code == 409
-    assert again.json()["detail"] == PluginPartMessages.ALREADY_REPORTED
+    assert again.json()["code"] == PluginPartMessages.ALREADY_REPORTED
 
     # Once its deadline has passed, a restore's token opens none of its routes.
     late_job, late_part, late = await _restored(

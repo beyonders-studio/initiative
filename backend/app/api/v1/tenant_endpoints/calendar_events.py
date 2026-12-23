@@ -39,6 +39,7 @@ from app.models.tenant.calendar_event import (
     CalendarEventAttendee,
     RSVPStatus,
 )
+from app.schemas.query import ItemList
 from app.schemas.recurrence import OccurrenceScope
 from app.schemas.tenant.calendar_event import (
     CalendarEventCreate,
@@ -95,8 +96,10 @@ class CalendarWindow:
 
 
 def calendar_window(
-    start_after: datetime = Query(),
-    start_before: datetime = Query(),
+    start_after: datetime = Query(
+        description="Where the window starts. UTC without a zone."
+    ),
+    start_before: datetime = Query(description="Where it ends."),
 ) -> CalendarWindow:
     """The date window a calendar read covers, required and bounded.
 
@@ -291,6 +294,7 @@ async def read_calendar_event(
         description="One occurrence of a repeating event, whose answers to show.",
     ),
 ) -> CalendarEventRead:
+    """One event. For one that repeats, ``occurrence`` names the date to read."""
     event = await resource_access.load_child(session, CalendarEvent, event_id)
     return await _serialized_event(
         session,
@@ -300,16 +304,18 @@ async def read_calendar_event(
     )
 
 
-@router.get("/", response_model=list[CalendarEventSummary])
+@router.get("", response_model=ItemList[CalendarEventSummary])
 async def list_calendar_events(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: CalendarsRead,
     window: CalendarWindowDep,
     initiative_id: int | None = Query(default=None),
-    calendar_ids: list[int] | None = Query(default=None),
+    calendar_ids: list[int] | None = Query(
+        default=None, description="Only the events in these calendars."
+    ),
     tz: str | None = Query(default=None),
-) -> list[CalendarEventSummary]:
+) -> ItemList[CalendarEventSummary]:
     """The events starting in the window, by start: a repeating one once for
     each of its occurrences there, ``original_start`` naming it, and one
     moved on its own at its new time. The calendar's entries list draws the
@@ -328,25 +334,27 @@ async def list_calendar_events(
         start_before=window.start_before,
         tz=tz,
     )
-    return events_service.occurrences(
-        [
-            serialize_calendar_event_summary(
-                event,
-                user_id=current_user.id if current_user is not None else None,
-                context=guild_context,
-            )
-            for event in events
-        ],
-        window.start_after,
-        window.start_before,
-        tz,
-        await occurrences_service.changed_starts(
-            session, [event.id for event in events if event.recurrence]
-        ),
+    return ItemList(
+        items=events_service.occurrences(
+            [
+                serialize_calendar_event_summary(
+                    event,
+                    user_id=current_user.id if current_user is not None else None,
+                    context=guild_context,
+                )
+                for event in events
+            ],
+            window.start_after,
+            window.start_before,
+            tz,
+            await occurrences_service.changed_starts(
+                session, [event.id for event in events if event.recurrence]
+            ),
+        )
     )
 
 
-@router.post("/", response_model=CalendarEventRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CalendarEventRead, status_code=status.HTTP_201_CREATED)
 async def create_calendar_event(
     event_in: CalendarEventCreate,
     session: ActorSessionDep,
@@ -478,8 +486,13 @@ async def delete_calendar_event(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-    scope: OccurrenceScope | None = Query(default=None),
-    occurrence: AwareDatetime | None = Query(default=None),
+    scope: OccurrenceScope | None = Query(
+        default=None,
+        description="For a repeating event: one occurrence, it and every later one, or all.",
+    ),
+    occurrence: AwareDatetime | None = Query(
+        default=None, description="That occurrence, by its start in the series."
+    ),
 ) -> None:
     """Soft-delete a calendar event. Requires write access on the calendar.
 
@@ -661,8 +674,13 @@ async def set_attendees(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: CalendarsWrite,
-    scope: OccurrenceScope | None = Query(default=None),
-    occurrence: AwareDatetime | None = Query(default=None),
+    scope: OccurrenceScope | None = Query(
+        default=None,
+        description="For a repeating event: one occurrence, it and every later one, or all.",
+    ),
+    occurrence: AwareDatetime | None = Query(
+        default=None, description="That occurrence, by its start in the series."
+    ),
 ) -> CalendarEventRead:
     """Set attendees. Requires write access on the calendar.
 

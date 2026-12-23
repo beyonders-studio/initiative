@@ -12,34 +12,40 @@ A text document or wiki page saves itself, and other people's changes appear as 
 
 ## Format text
 
-A text document or wiki page has menus along the top, each command where Word keeps it, and a toolbar under them for what you reach for every few words. Select the words, then pick from the toolbar:
+A text document or wiki page has tabs along the top, with each command where Word keeps it. Select the words, then pick from **Home**:
 
-- **Undo** and **Redo**.
-- **Text style**: **Paragraph**, **Heading 1**, **Heading 2**, **Heading 3**, **Code block** or **Blockquote**.
-- **Font** and **Font size**. Pick a size from the list, or type any other at the bottom of it and press ++enter++.
-- **Bold**, **Italic**, **Underline** and **Strikethrough**.
-- **Text Color** and **Highlight color**, each with a bar under it in the color the selected words already have.
-- **Insert link**.
-- **Align** and **Line & paragraph spacing**, then **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs.
+- **Font** and **Font size**, with **Larger text** and **Smaller text** beside them. Pick a size from the list, or type any other at the bottom of it and press ++enter++.
+- **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
+- **Highlight color** and **Text Color**, each with a bar under it in the color the selected words already have.
+- **Clear Formatting**.
+- **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs, and the arrow beside **Numbered list** picks how it counts.
+- Alignment, and **Line & paragraph spacing**.
+- The styles, each drawn as it will look: **Normal text**, **Title**, **Subtitle**, **Heading 1** to **Heading 6**, **Quote** and **Code block**.
 
-The rest is in the menus, with each one's keyboard shortcut beside it:
+![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-menu.webp#only-light)
+![The font menu open over a document, with each font's name drawn in that font](../../images/releases/font-menu.dark.webp#only-dark)
 
-- **File**: **Export as** and **Version history** in a text document, and **Import…**.
-- **Edit**: **Undo**, **Redo** and **Clear document…**.
-- **View**: **Show contents** and **Fullscreen** in a text document, and **Markdown source**.
-- **Insert**: **Link**, then pictures, tables, embeds, widgets and the rest of what's [below](#insert-anything-with).
-- **Format**: **Text** (**Bold** through **Subscript** and **Superscript**), **Paragraph styles**, **Align & indent**, **Line & paragraph spacing**, **Bullets & numbering**, **Clear formatting**, and **Theme** in a text document.
-- **Tools**: **Dictate**, and a text document's **Summary**.
+The rest of the top row:
+
+| Open | For |
+|---|---|
+| **File** | **Export as**, **Version history**, **Import…** and **Clear document…** |
+| **View** | [How the page looks to you](#change-how-a-page-looks-to-you) |
+| **Insert** | Tables, pictures, links and the rest of what's [below](#insert-anything-with) |
+| **Design** | [A document's theme](#give-a-document-a-theme) |
+| **Layout** | [Paper, margins, columns and breaks](#set-up-the-page-for-printing), indents, and spacing |
+| **Tools** | **Dictate**, **Find and replace**, and AI where your community has it on |
+| **Table design** and **Table layout** | [The table](#add-a-table) your cursor is in. They leave when you do. |
+
+**Undo**, **Redo** and the **Find** box stay in the top row whichever tab you're on. A wiki page leaves out **Light or dark** and **Fullscreen**.
 
 **Line & paragraph spacing** works as it does in Word: pick **Single**, **1.15**, **1.5** or **Double** for the selected paragraphs, add or remove the space before and after them, or set any of the three in **Custom spacing…**. ++enter++ carries a paragraph's spacing on to the next one, text pasted from Word or Google Docs keeps its own, and PDF and Word exports keep it too.
 
-Once one menu is open, pointing at another opens it, and the left and right arrow keys move between them. Somebody who can only read a text document still gets **File** and **View**, to export it or read it full screen.
+When the window is narrow, whatever doesn't fit waits behind **More commands** (**…**). On a phone each tab is one row that you swipe along. Selecting words also brings up a small toolbar right beside them.
 
-When the editor is narrow, whatever doesn't fit moves behind **More formatting** (**…**) at the end of the toolbar, which opens the same buttons as a second row. Selecting words also brings up a small toolbar right beside them.
+A post has no tabs. Its toolbar keeps undo, the text style, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Insert link**, the lists and **Insert** (the **+** at the end), with **Align** and **Clear Formatting** behind **More formatting**.
 
-A post has no menus. Its toolbar keeps undo, the text style, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Insert link**, the lists and **Insert** (the **+** at the end), with **Align** and **Clear Formatting** behind **More formatting**.
-
-From the keyboard, ++alt+f10++ (++option+f10++ on a Mac) moves from the text to the toolbar. The arrow keys move between its buttons, ++tab++ leaves it, and ++esc++ takes you back to where you were typing.
+From the keyboard, ++alt+f10++ (++option+f10++ on a Mac) moves from the text to the commands above it. The arrow keys move between them, ++tab++ leaves it, and ++esc++ takes you back to where you were typing.
 
 Markdown shortcuts work as you type: `#` and a space starts a heading, `-` and a space a bulleted list, `1.` and a space a numbered list, `>` and a space a quote, and `**` around a word makes it bold. A colon and a word (`:tada`) offers emoji.
 
@@ -49,7 +55,10 @@ Type `/` at the start of a line, or anywhere, and keep typing to narrow the list
 
 The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
 
-The **Insert** menu (in a post, **Insert** at the end of the toolbar) has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip**, **Embed** and **Widget**.
+![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.webp#only-light)
+![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.dark.webp#only-dark)
+
+The **Insert** tab has the same things for people who'd rather click. Columns are on the **Layout** tab. In a post, **Insert** at the end of the toolbar holds pictures, tables, videos, smart chips, embeds and widgets.
 
 ## Add a callout
 
@@ -73,20 +82,25 @@ A status is a word in a colored pill, set by hand: *Done*, *Blocked*, *Waiting o
 
 ## Add a table
 
-1. Type `/table` and pick **Table**, or choose **Insert** › **Table**.
-2. Fill in **Number of rows** and **Number of columns**.
-3. Confirm.
+1. Choose **Insert** › **Table**.
+2. Point at the size you want on the grid and click, or pick **Custom size…** and type one.
 
-Click in a cell and open **Table actions** (the small arrow in the cell) to **Insert row above**, **Insert row below**, **Insert column left**, **Insert column right**, **Delete row**, **Delete column**, **Delete table**, **Toggle header row** or **Toggle header column**.
+Click in a cell and two more tabs appear:
 
-To merge cells, drag across them, open **Table actions** and choose **Merge cells**. **Unmerge cells** splits them back. It's how you get the heading over three columns and the row label that runs down two.
+- **Table layout** adds and deletes rows and columns, merges cells, sorts, sets how words sit in a cell, and sizes the table. **AutoFit** fits it to what it holds or to the page.
+- **Table design** has **Header row** and **Header column**, ready-made cell styles, **Shading**, and the borders with their line style and pen color.
+
+To merge cells, drag across them and choose **Table layout** › **Merge cells**. It's how you get the heading over three columns and the row label that runs down two. Drag the edge between two columns to set how wide they are.
+
+**No border**, under **Borders**, takes the lines away in PDF and Word copies too, for when you only want names and phone numbers to line up. Dotted gridlines show you where the cells are while you work, and **View** › **Table gridlines** hides them.
+
+In a post, the same commands are in **Table actions** (the small arrow in the cell) and **Format cells** beside it.
 
 ## Add a picture
 
-1. Choose **Insert** › **Image**, or type `/image`.
-2. Pick where it comes from: **URL** for a web address, **File** to upload from your device, or **Files** for a picture already in your initiative's Files.
-3. Type **Alt text**, a short description for someone who can't see it.
-4. Confirm.
+1. Choose **Insert** › **Picture**.
+2. Pick where it comes from: **My computer**, **This initiative** for a picture already in Files, or **Web address**.
+3. Select the picture and choose **Format** to type its **Alt text**, a short description for someone who can't see it.
 
 You can also paste a picture, or drag one onto the page. Then:
 
@@ -94,7 +108,7 @@ You can also paste a picture, or drag one onto the page. Then:
 - **Add Caption** puts a caption under it.
 - Click a picture while reading to see it full size, and zoom with a pinch, a double-tap, ++ctrl++ and the scroll wheel, or the buttons along the top.
 
-A picture from **Files** goes in as the file is right now. Upload a newer version of the logo tomorrow and this page keeps today's, which is usually what you want for the minutes. Pictures in a document belong to its initiative, and anyone who can read the document sees them, whoever the original file is shared with.
+A picture from **This initiative** goes in as the file is right now. Upload a newer version of the logo tomorrow and this page keeps today's, which is usually what you want for the minutes. Pictures in a document belong to its initiative, and anyone who can read the document sees them, whoever the original file is shared with.
 
 ## Wrap text around a picture or shape
 
@@ -104,7 +118,7 @@ A picture or shape starts in line, sitting in the text like one very large lette
 2. Select **Text wrapping** on the bar that appears with it.
 3. Pick a layout.
 
-The same choice is under **Format** › **Text wrapping** in the menu bar, and in the menu you get by right-clicking it.
+The same choice is under **Layout** › **Wrap text**, and in the menu you get by right-clicking it.
 
 | Layout | What the text does |
 |---|---|
@@ -141,11 +155,9 @@ Readers see the picture without the text in their way. Any code block set to Mer
 
 ## Lay text out in columns
 
-1. Choose **Insert** › **Columns Layout**.
-2. Pick a layout, from **2 columns (equal width)** to **4 columns (equal width)**.
-3. Confirm.
+Choose **Layout** › **Columns** and pick a layout, from **2 columns (equal width)** to **4 columns (equal width)**, or type `/columns`. Type into each column like a small page of its own.
 
-Type into each column like a small page of its own.
+To change the layout later, click in a column and pick another one. Go down to fewer columns and the words from the ones that went move into the last one left.
 
 ## Embed a YouTube video or a tweet
 
@@ -161,7 +173,7 @@ A link tells you something exists. A smart chip tells you what it's doing right 
 1. Type `/` and the fact you want, like `/task status`, and pick it.
 2. Pick the thing from the list. It opens on what you've worked on most recently, so there's often nothing to type.
 
-From the toolbar it's the other way round: **Insert** › **Smart chip**, pick the thing, then answer **Which fact should the chip show?**
+Or choose **Insert** › **Smart chip**, pick the fact, then pick the thing.
 
 | Smart chip | Shows |
 |---|---|
@@ -171,7 +183,6 @@ From the toolbar it's the other way round: **Insert** › **Smart chip**, pick t
 | **Task priority** | How urgent somebody said it was |
 | **Task checkbox** | A box and the task's name. Tick it and the task is done |
 | **Project progress** | Tasks done out of all of them, like **2 / 5** |
-| **Counter value** | The current number, against its target if it has one |
 | **Event date** | When it happens, dimmed once it has |
 | **Contact phone** | Their first phone number. Click to call |
 | **Contact email** | Their first email address. Click to write |
@@ -224,7 +235,54 @@ It reads the page's own initiative, and each reader sees only the numbers they c
 
 To make a widget taller or shorter, drag the bar along its bottom edge, or select the bar and press the up and down arrow keys. Double-click the bar to fit it to what it holds again.
 
-A text document exported on its own page, from **File** › **Export as** or **Send to…**, shows each widget in its Word, PDF or Markdown copy as a picture of it as you see it. Exported from anywhere else, a copy shows the widget's title.
+In a Word, PDF or Markdown copy of a text document or a wiki, a table widget is a table of every row it holds, with its header row at the top of each page. A document exported on its own page, from **File** › **Export as** or **Send to…**, shows any other widget as a picture of it as you see it. Exported from anywhere else, a copy shows that widget's title.
+
+## Give a document a theme
+
+A theme is the document's colors and fonts together, so the newsletter looks like yours without setting every heading by hand.
+
+1. Open the **Design** tab.
+2. Point at a theme to see it on the document, and select the one you like.
+
+**Colors** and **Fonts** change half of it at a time, and **Customize…** sets each color yourself. **Save to my themes** keeps the result for your other documents and spreadsheets. **Brand**, the first one, follows your community's own colors.
+
+A wiki has one theme for all its pages, so picking one on any page changes the lot.
+
+## Set up the page for printing
+
+A document has no page to start with: its text runs the width of the window. Set one up and the text sits on a page that size, as it will on paper.
+
+1. Open the **Layout** tab.
+2. Pick the **Paper size**, **Orientation** and **Margins**.
+
+PDF and Word copies of a document come out the same way. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
+
+- **Breaks** › **Page break** starts a new page, and **Column break** moves to the next column.
+- **Hyphenation** › **Automatic** splits long words at the end of a line.
+- The boxes beside them set how far a paragraph is indented on each side, and the space before and after it.
+
+## Change how a page looks to you
+
+Everything in **View** is for your eyes only. Nobody else's copy changes.
+
+| Choose | To see |
+|---|---|
+| **Layout** | The page as paper, text across the whole window (**Web layout**), a narrow column for reading (**Read mode**), or its [Markdown source](#see-a-page-as-markdown) |
+| **Ruler** | A ruler above the page |
+| **Table gridlines** | Where the cells are in a table without borders |
+| **Zoom** and **Page width** | Everything bigger or smaller |
+| **Light or dark** | This document light or dark, whatever the rest of the app is |
+| **Fullscreen** | Only the document. The arrows at the end of the top row do the same. |
+
+Somebody who can only read a document still gets **View** and the **Find** box.
+
+## Find and replace words
+
+1. Type in the **Find** box in the top row, or press ++ctrl+f++ (++cmd+f++ on a Mac). On a phone, tap the magnifying glass.
+2. Press ++enter++ to go from one match to the next.
+3. To change them, choose **Tools** › **Find and replace**, type the new words in **Replace with**, and select **Replace** or **Replace all**.
+
+The arrow in the box has **Match case**.
 
 ## Suggest changes instead of making them
 
@@ -233,19 +291,22 @@ Suggesting is for the edit you'd rather propose than make: the line edit on a fr
 Anyone who can edit a text document or wiki page can suggest in it. In a document, **Live collaboration** has to be ticked, because suggestions live in the copy everyone has open.
 
 1. Open the document, or open the page and select **Edit this page**.
-2. Select **Editing** at the start of the toolbar, then **Suggesting**.
+2. Select **Editing** in the top row, then **Suggesting**.
 3. Edit.
 
-What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the rest of the toolbar and menus wait until you switch back to **Editing**.
+What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
 
-Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **Show suggestions** in the toolbar brings them back. People who can only read the document are always in Viewing, and get **Show suggestions** above it whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
+![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.webp#only-light)
+![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.dark.webp#only-dark)
+
+Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **View** › **Suggestions** brings them back. People who can only read the document are always in Viewing, and can turn them on the same way whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
 
 ### Accept or reject a suggestion
 
 1. Select the suggestion in the text, or its card in the margin.
 2. On its card, select **Accept** (the tick) or **Reject** (the cross).
 
-To settle all of them at once, open the switch at the start of the toolbar and pick **Accept all** or **Reject all**. Accepting or rejecting is an edit like any other, so [version history](tools.md#version-history) puts it under your name, and the words a suggestion added under the name of whoever suggested them. On a narrow screen, tap a suggestion in the text to open its card.
+To settle all of them at once, open the same switch and pick **Accept all** or **Reject all**. Accepting or rejecting is an edit like any other, so [version history](tools.md#version-history) puts it under your name, and the words a suggestion added under the name of whoever suggested them. On a narrow screen, tap a suggestion in the text to open its card.
 
 ### Talk about a suggestion
 
@@ -262,7 +323,9 @@ A wiki page lists its headings in the page tree instead. See [Wikis](wikis.md).
 
 ## See a page as Markdown
 
-**View** › **Markdown source** turns the whole page into its Markdown text. Choose it again to turn the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and choose it again.
+**View** › **Layout** › **Markdown source** turns the whole page into its Markdown text, and **Web layout** turns the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and turn it back.
+
+Whatever you leave alone in the Markdown comes back exactly as it was, with its colors, cell borders, picture sizes and widgets. A paragraph, table or picture you change there is read from its Markdown, so it keeps what Markdown can say (bold, links, headings) and loses the rest.
 
 It's greyed out while the page holds suggestions, because Markdown has no way to write one down. Accept or reject them first.
 
@@ -271,9 +334,9 @@ It's greyed out while the page holds suggestions, because Markdown has no way to
 
 ## Dictate, import or start over
 
-- **Tools** › **Dictate** (where your browser can do it) types what you say, until you select **Stop dictating** at the end of the menus.
+- **Tools** › **Dictate** (where your browser can do it) types what you say, until you select **Stop dictating** in the top row.
 - **File** › **Import…** loads a document you exported as **Importable file (.json)** back into the page.
-- **Edit** › **Clear document…** empties the page, after asking. **Undo** brings it back.
+- **File** › **Clear document…** empties the page, after asking. **Undo** brings it back.
 
 To read without typing by accident, switch to **Viewing** (see [Suggest changes](#suggest-changes-instead-of-making-them)).
 
@@ -281,7 +344,7 @@ The count under the text shows how many characters and words there are. Under a 
 
 ## Get help writing from AI
 
-Where your community has AI switched on, select some text for **Writing help** (**Rewrite**, **Shorten**, **Fix spelling and grammar**, **Translate…**), or type `/` and pick **Continue writing**. A text document also has **Tools** › **Summary**. Nothing goes in until you choose **Insert** or **Replace**. See [AI features](../account/ai-features.md).
+Where your community has AI switched on, select some text for **Writing help** (**Rewrite**, **Shorten**, **Fix spelling and grammar**, **Translate…**), or type `/` and pick **Write more**, which carries on from where your cursor is. The **Tools** tab has all of it, with **Summary** beside it. Nothing goes in until you choose **Insert** or **Replace**. See [AI features](../account/ai-features.md).
 
 ## Mention people and link to things
 

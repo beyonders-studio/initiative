@@ -62,7 +62,7 @@ describe("NotificationsPage", () => {
     const sent: NotificationPreferencesUpdate[] = [];
     server.use(
       http.get("/api/v1/me/notification-preferences", () => HttpResponse.json(preferences)),
-      http.put("/api/v1/me/notification-preferences", async ({ request }) => {
+      http.patch("/api/v1/me/notification-preferences", async ({ request }) => {
         sent.push((await request.json()) as NotificationPreferencesUpdate);
         return HttpResponse.json(preferences);
       })

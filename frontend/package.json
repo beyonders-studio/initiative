@@ -29,19 +29,20 @@
     "generate:api": "./scripts/generate-api.sh",
     "build:crypto": "./scripts/build-crypto.sh",
     "prepare": "cd .. && husky ./frontend/.husky",
-    "build:editor-server": "node scripts/build-editor-server.mjs"
+    "build:editor-server": "node scripts/build-editor-server.mjs",
+    "build:prerender": "node scripts/build-prerender.mjs"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^9.0.0",
     "@capacitor-community/safe-area": "^8.0.1",
-    "@capacitor/android": "^9.1.1",
+    "@capacitor/android": "^9.2.0",
     "@capacitor/app": "^9.0.2",
     "@capacitor/browser": "^9.0.2",
     "@capacitor/camera": "^9.0.1",
-    "@capacitor/core": "^9.1.1",
+    "@capacitor/core": "^9.2.0",
     "@capacitor/device": "^9.0.2",
     "@capacitor/haptics": "^9.0.0",
-    "@capacitor/ios": "^9.1.1",
+    "@capacitor/ios": "^9.2.0",
     "@capacitor/network": "^9.0.2",
     "@capacitor/preferences": "^9.0.2",
     "@capacitor/push-notifications": "^9.0.2",
@@ -113,7 +114,7 @@
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-table": "^9.3.1",
     "@tanstack/react-virtual": "^3.14.34",
-    "axios": "^1.20.0",
+    "axios": "^1.21.0",
     "canvas-confetti": "^1.9.4",
     "cities.json": "^1.1.65",
     "class-variance-authority": "^0.7.1",
@@ -158,8 +159,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "@capacitor/assets": "^4.0.0",
-    "@capacitor/cli": "^9.1.1",
+    "@capacitor/cli": "^9.2.0",
     "@playwright/mcp": "0.0.87",
     "@playwright/test": "1.66.0",
     "@tanstack/router-plugin": "^1.170.1",
@@ -186,7 +186,7 @@
     "orval": "^8.46.0",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "^7.0.2",
-    "vite": "^8.3.6",
+    "vite": "^8.3.7",
     "vitest": "^5.1.1"
   },
   "lint-staged": {

@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import type { SerializedEditorState } from "lexical";
-import { ListTree, Loader2, Maximize2, Minimize2, Save, Sparkles } from "lucide-react";
+import { ListTree, Loader2, Maximize2, Minimize2, Save } from "lucide-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,11 +19,13 @@ import { type AISummary, SummarySheet, useSummarySheet } from "@/components/ai/S
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { useExportAsMenu } from "@/components/exports/ItemExportButton";
+import { CollaborationStatusBadge } from "@/components/tools/CollaborationStatusBadge";
 import { fileBody } from "@/components/tools/files/detail/fileBodies";
 import { ReadOnlyFileBody } from "@/components/tools/files/detail/ReadOnlyFileBody";
 import { clearWhiteboardSceneCache } from "@/components/tools/files/whiteboardSceneCache";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ItemMenu } from "@/components/tools/ItemMenu";
+import { useThemeMenu } from "@/components/tools/ThemeMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
@@ -60,12 +62,13 @@ import { isStoredFileType } from "@/ui/lib/fileTypes";
 import { useRelativeTime } from "@/ui/lib/useRelativeTime";
 import { cn } from "@/ui/lib/utils";
 import { FileDetailSkeleton } from "@/ui/page-skeletons";
+import { RibbonButton } from "@/ui/ribbon";
+import { RibbonIcon } from "@/ui/ribbon-icons";
 import { FileThemeProvider } from "@/ui/theme";
 
-import { CollaborationStatusBadge } from "./CollaborationStatusBadge";
 import { FileCollections } from "./FileCollections";
 import { FileFeaturedImage } from "./FileFeaturedImage";
-import { useThemeMenu } from "./ThemeMenu";
+import { useLightOrDark } from "./LightOrDark";
 
 export const FilePage = () => {
   const { t } = useTranslation(["files", "properties", "common", "editor"]);
@@ -286,8 +289,11 @@ export const FilePage = () => {
         : undefined,
     uploads: file && isStoredFileType(file.file_type) ? { canDelete: file.can.delete } : undefined,
   });
-  const exportAs = useExportAsMenu(Tool.file, file);
-  const theme = useThemeMenu(file);
+  // A report draws the widgets on screen, which in a live room are ahead of
+  // the cached file.
+  const exportAs = useExportAsMenu(Tool.file, file && { ...file, content: contentForSave });
+  const theme = useThemeMenu(Tool.file, file);
+  const lightOrDark = useLightOrDark(communityId, fileId ?? 0);
   const saveFile = useUpdateFile(fileId ?? 0, {
     onSuccess: (_updated, sent) => {
       // Only if the field still holds the name this save carried: an autosave
@@ -622,46 +628,61 @@ export const FilePage = () => {
         isOnline={isOnline}
       />
     ) : null;
-  // A body with menus takes the frame's controls into them, where a word
-  // processor keeps each: export and history under File, the contents and
-  // full screen under View, the theme under Format, the summary under Tools.
+  const fullscreenLabel = t(isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen");
+  const FullscreenIcon = isFullscreen ? Minimize2 : Maximize2;
+  const fullscreenButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size={menus ? "icon-sm" : "sm"}
+      onClick={() => setIsFullscreen((value) => !value)}
+      aria-label={fullscreenLabel}
+      title={fullscreenLabel}
+      className={cn(!menus && !Actions && "ml-auto")}
+    >
+      <FullscreenIcon className="h-4 w-4" />
+      {menus ? null : fullscreenLabel}
+    </Button>
+  );
+  // A body with a ribbon takes the frame's controls into it, where a word
+  // processor keeps each: export and history under File, the contents, light
+  // or dark and full screen under View, and the summary with the writing help.
+  // Full screen is at its end too, where it is one press both ways.
   const pageMenus = menus
     ? {
         file: [exportAs, history.item],
-        view: [
-          prose ? (
-            <DropdownMenuCheckboxItem
-              key="outline"
-              checked={outline.isOpen}
-              onCheckedChange={outline.setIsOpen}
-            >
-              <ListTree />
-              {t("outline.show")}
+        show: prose ? (
+          <DropdownMenuCheckboxItem checked={outline.isOpen} onCheckedChange={outline.setIsOpen}>
+            <ListTree className="size-4" />
+            {t("outline.show")}
+          </DropdownMenuCheckboxItem>
+        ) : null,
+        view: (
+          <>
+            {prose ? lightOrDark.item : null}
+            <DropdownMenuCheckboxItem checked={isFullscreen} onCheckedChange={setIsFullscreen}>
+              <Maximize2 className="size-4" />
+              {t("detail.enterFullscreen")}
             </DropdownMenuCheckboxItem>
-          ) : null,
-          <DropdownMenuCheckboxItem
-            key="fullscreen"
-            checked={isFullscreen}
-            onCheckedChange={setIsFullscreen}
-          >
-            <Maximize2 />
-            {t("detail.enterFullscreen")}
-          </DropdownMenuCheckboxItem>,
-        ],
-        format: themed ? [theme.item] : [],
-        tools: showSummaryTab
-          ? [
-              <DropdownMenuCheckboxItem
-                key="summary"
-                checked={sidePanel.isOpen}
-                onCheckedChange={sidePanel.setIsOpen}
-              >
-                <Sparkles />
-                {t("editor:summary.title")}
-              </DropdownMenuCheckboxItem>,
-            ]
-          : [],
-        end: collaborationStatus,
+          </>
+        ),
+        design: themed ? theme.design : [],
+        ai: showSummaryTab ? (
+          <RibbonButton
+            icon={<RibbonIcon name="summary" />}
+            label={t("editor:summary.title")}
+            title={t("editor:summary.generateDescription")}
+            pressed={sidePanel.isOpen}
+            onClick={() => sidePanel.setIsOpen(!sidePanel.isOpen)}
+          />
+        ) : null,
+        end: (
+          <>
+            {collaborationStatus}
+            {fullscreenButton}
+          </>
+        ),
+        paper: prose ? lightOrDark.paper : undefined,
       }
     : undefined;
   const body = (
@@ -822,28 +843,12 @@ export const FilePage = () => {
                 {/* Collaboration status - shown between featured image and editor.
                   Also shown when offline even in non-collaborative mode, so the
                   user sees an explicit offline indicator at the top of the editor.
-                  A body with menus shows it at their end instead. */}
+                  A body with a ribbon shows it at the ribbon's end instead. */}
                 {menus ? null : (
                   <div className="flex flex-wrap items-center gap-2">
                     {collaborationStatus}
                     {Actions ? <Actions file={file} /> : null}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setIsFullscreen((value) => !value)}
-                      aria-label={t(
-                        isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen"
-                      )}
-                      className={cn(!Actions && "ml-auto")}
-                    >
-                      {isFullscreen ? (
-                        <Minimize2 className="h-4 w-4" />
-                      ) : (
-                        <Maximize2 className="h-4 w-4" />
-                      )}
-                      {t(isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen")}
-                    </Button>
+                    {fullscreenButton}
                   </div>
                 )}
                 <div className={cn("flex min-w-0 gap-4", isFullscreen && "min-h-0 flex-1")}>

@@ -336,9 +336,9 @@ async def remove_user_from_guild_initiatives(
     """Take a user out of the community's content: every initiative, and the
     community's own tools.
 
-    Used by every "user leaves the guild for any reason" path: leave-guild,
-    deactivate, soft-delete, hard-delete, OIDC-sync revocation, and the
-    guild-admin Remove-from-guild action.
+    Run as the platform by the departures sweep, which every way of leaving
+    the guild arms (``app.services.tenant.departures``), and by an account's
+    erasure.
 
     Deleting each membership row runs ``tr_initiative_members_departure``,
     which drops every grant naming them in that initiative, owner rows
@@ -378,7 +378,7 @@ async def remove_user_from_guild_initiatives(
         await session.exec(
             delete(ResourceGrant).where(
                 ResourceGrant.user_id == user_id,
-                ResourceGrant.initiative_id.in_(shared_only_ids),
+                ids_in(ResourceGrant.initiative_id, shared_only_ids),
             )
         )
     await session.exec(
@@ -1105,7 +1105,7 @@ async def list_join_requests(
     responses = (
         (
             await session.exec(
-                select(FormResponse).where(col(FormResponse.id).in_(answered))
+                select(FormResponse).where(ids_in(col(FormResponse.id), answered))
             )
         ).all()
         if answered

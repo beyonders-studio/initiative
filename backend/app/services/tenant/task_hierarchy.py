@@ -20,7 +20,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import literal, null, text, union_all
+from sqlalchemy import text
 from sqlalchemy.orm import aliased
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -28,10 +28,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.messages import TaskMessages
 from app.core.relationships import RelationshipType, node_id
 from app.core.search import SearchEntityType
+from app.db.query import ids_in
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.task import Task
 from app.schemas.base import MAX_TITLE_LENGTH, RESERVED_SIGILS
-from app.schemas.tenant.task import ChecklistProgress, TaskParentSummary
 from app.services.tenant import relationships as relationships_service
 
 _TASK = SearchEntityType.task.value
@@ -48,6 +48,12 @@ def _part_of_edges():
     )
 
 
+def _nodes(ids: Iterable[int]) -> list[int]:
+    """Tasks as the edges to them are found: by node, which
+    ``ix_relationships_target`` holds, where an id alone reads every edge."""
+    return [node_id(SearchEntityType.task, task_id) for task_id in ids]
+
+
 async def _parents(
     session: AsyncSession, ids: Iterable[int]
 ) -> dict[int, tuple[int, str, float]]:
@@ -61,7 +67,7 @@ async def _parents(
         .join(Task, Task.id == edge.target_id)
         .where(
             *_part_of_edges(),
-            edge.source_id.in_(wanted),  # type: ignore[attr-defined]
+            ids_in(edge.source_id, wanted),
             Task.deleted_at.is_(None),  # type: ignore[union-attr]
         )
         .order_by(edge.source_id, edge.id)
@@ -70,73 +76,6 @@ async def _parents(
     for task_id, parent_id, title, position in rows.all():
         parents.setdefault(task_id, (parent_id, title, position))
     return parents
-
-
-async def annotate(session: AsyncSession, tasks: list[Task]) -> None:
-    """Set ``parent`` and ``subtask_progress`` on each of ``tasks``.
-
-    One statement for both: the edges up from the tasks, to their parents, and
-    the edges down to them, from their parts. An archived part is finished with
-    rather than work still to do, so it counts towards neither number.
-    """
-    ids = tuple(task.id for task in tasks if task.id is not None)
-    if not ids:
-        return
-    edge = EntityRelationship
-    up = (
-        select(
-            edge.source_id.label("task_id"),
-            literal(True).label("up"),
-            edge.id.label("edge_id"),
-            Task.id.label("other_id"),
-            Task.title.label("title"),
-            literal(False).label("done"),
-        )
-        .join(Task, Task.id == edge.target_id)
-        .where(
-            *_part_of_edges(),
-            edge.source_id.in_(ids),  # type: ignore[attr-defined]
-            Task.deleted_at.is_(None),  # type: ignore[union-attr]
-        )
-    )
-    down = (
-        select(
-            edge.target_id,
-            literal(False),
-            edge.id,
-            Task.id,
-            null(),
-            Task.completed_at.isnot(None),  # type: ignore[union-attr]
-        )
-        .join(Task, Task.id == edge.source_id)
-        .where(
-            *_part_of_edges(),
-            edge.target_id.in_(ids),  # type: ignore[attr-defined]
-            Task.archived_at.is_(None),  # type: ignore[union-attr]
-            Task.deleted_at.is_(None),  # type: ignore[union-attr]
-        )
-    )
-    statement = union_all(up, down).subquery()
-    rows = await session.exec(
-        select(*statement.c).order_by(statement.c.task_id, statement.c.edge_id)
-    )
-    parents: dict[int, TaskParentSummary] = {}
-    parts: dict[int, dict[int, bool]] = {}
-    for task_id, is_up, _edge_id, other_id, title, done in rows.all():
-        if is_up:
-            parents.setdefault(task_id, TaskParentSummary(id=other_id, title=title))
-        else:
-            parts.setdefault(task_id, {})[other_id] = bool(done)
-    for task in tasks:
-        held = parts.get(task.id or 0)
-        object.__setattr__(task, "parent", parents.get(task.id or 0))
-        object.__setattr__(
-            task,
-            "subtask_progress",
-            ChecklistProgress(completed=sum(held.values()), total=len(held))
-            if held
-            else None,
-        )
 
 
 #: Every node a node's parts reach, at any depth. ``UNION`` rather than
@@ -235,13 +174,14 @@ async def groups(session: AsyncSession, ids: list[int]) -> dict[int, list[Any]]:
             .join(part, part.id == edge.source_id)
             .where(
                 *_part_of_edges(),
+                ids_in(edge.target_node, _nodes(heads)),
                 part.archived_at.is_(None),  # type: ignore[union-attr]
                 part.deleted_at.is_(None),  # type: ignore[union-attr]
             )
         )
         rows = await session.exec(
             select(Task.id, Task.title, Task.position).where(
-                Task.id.in_(tuple(heads)),  # type: ignore[union-attr]
+                ids_in(Task.id, heads),
                 Task.id.in_(with_parts),  # type: ignore[union-attr]
             )
         )

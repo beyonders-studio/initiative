@@ -1,19 +1,15 @@
 import { $isTableSelection } from "@lexical/table";
 import { $getSelection, $isRangeSelection, type LexicalEditor } from "lexical";
-import { ChevronDownIcon, ListChevronsUpDownIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { DialogFooter } from "@/ui/dialog";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import {
@@ -40,35 +36,32 @@ const NAMED: Partial<Record<number, "spacing.single" | "spacing.double">> = {
  *  16px text, as Word adds 12pt. */
 const ADDED_SPACE = 16;
 
-const KEYS = Object.keys(SPACING_LIMITS) as (keyof Spacing)[];
+const KEYS = ["lineSpacing", "spaceBefore", "spaceAfter"] as const;
+type Drawn = Record<(typeof KEYS)[number], number>;
 
-/** The caret's paragraph's spacing: what it sets, and what it is drawn in,
- *  its style's where it sets none. */
-function readSpacing(editor: LexicalEditor): { own: Spacing; drawn: Required<Spacing> } | null {
-  return editor.getEditorState().read(() => {
-    const selection = $getSelection();
-    const block =
-      $isRangeSelection(selection) || $isTableSelection(selection)
-        ? $textBlockOf(selection.anchor.getNode())
-        : null;
-    if (!block) return null;
-    const own = $getSpacing(block);
-    const dom = editor.getElementByKey(block.getKey());
-    const style = dom ? getComputedStyle(dom) : null;
-    const px = (value?: string) => {
-      const number = parseFloat(value ?? "");
-      return Number.isFinite(number) ? number : 0;
-    };
-    const line = px(style?.lineHeight) / px(style?.fontSize) / SINGLE_LINE;
-    return {
-      own,
-      drawn: {
-        lineSpacing: own.lineSpacing ?? (Number.isFinite(line) && line > 0 ? +line.toFixed(2) : 1),
-        spaceBefore: own.spaceBefore ?? Math.round(px(style?.marginTop)),
-        spaceAfter: own.spaceAfter ?? Math.round(px(style?.marginBottom)),
-      },
-    };
-  });
+/** The caret's paragraph, its spacing as it sets it, and as it is drawn, its
+ *  style's where it sets none. */
+export function $caretSpacing(editor: LexicalEditor) {
+  const selection = $getSelection();
+  const block =
+    $isRangeSelection(selection) || $isTableSelection(selection)
+      ? $textBlockOf(selection.anchor.getNode())
+      : null;
+  if (!block) return null;
+  const own = $getSpacing(block);
+  const dom = editor.getElementByKey(block.getKey());
+  const style = dom ? getComputedStyle(dom) : null;
+  const px = (value?: string) => {
+    const number = parseFloat(value ?? "");
+    return Number.isFinite(number) ? number : 0;
+  };
+  const line = px(style?.lineHeight) / px(style?.fontSize) / SINGLE_LINE;
+  const drawn: Drawn = {
+    lineSpacing: own.lineSpacing ?? (Number.isFinite(line) && line > 0 ? +line.toFixed(2) : 1),
+    spaceBefore: own.spaceBefore ?? Math.round(px(style?.marginTop)),
+    spaceAfter: own.spaceAfter ?? Math.round(px(style?.marginBottom)),
+  };
+  return { block, own, drawn };
 }
 
 /** Docs' Custom spacing: the line spacing and the space before and after,
@@ -77,17 +70,17 @@ function CustomSpacingDialog({
   initial,
   onApply,
 }: {
-  initial: Required<Spacing>;
+  initial: Drawn;
   onApply: (spacing: Spacing) => void;
 }) {
   const { t } = useTranslation("editor");
   const [typed, setTyped] = useState(() =>
     Object.fromEntries(KEYS.map((key) => [key, String(initial[key])]))
   );
-  const values = Object.fromEntries(KEYS.map((key) => [key, Number(typed[key])])) as Spacing;
+  const values = Object.fromEntries(KEYS.map((key) => [key, Number(typed[key])])) as Drawn;
   const valid = KEYS.every((key) => {
     const [low, high] = SPACING_LIMITS[key];
-    const value = values[key] ?? Number.NaN;
+    const value = values[key];
     return typed[key].trim() !== "" && value >= low && value <= high;
   });
   const submit = (event: FormEvent) => {
@@ -130,7 +123,7 @@ function CustomSpacingDialog({
 export function SpacingItems() {
   const { t, i18n } = useTranslation("editor");
   const { activeEditor, showModal } = useToolbarContext();
-  const current = readSpacing(activeEditor);
+  const current = activeEditor.read(() => $caretSpacing(activeEditor));
   const format = numberFormat(i18n.resolvedLanguage ?? i18n.language);
 
   const apply = (patch: Spacing) =>
@@ -182,31 +175,5 @@ export function SpacingItems() {
         {t("spacing.custom")}
       </DropdownMenuItem>
     </>
-  );
-}
-
-/** The toolbar's Line & paragraph spacing button, beside Align, as Docs has it. */
-export function SpacingToolbarPlugin() {
-  const { t } = useTranslation("editor");
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 gap-0.5 px-1.5"
-          aria-label={t("spacing.label")}
-          title={t("spacing.label")}
-        >
-          <ListChevronsUpDownIcon className="size-4" />
-          <ChevronDownIcon className="size-3 text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <SpacingItems />
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

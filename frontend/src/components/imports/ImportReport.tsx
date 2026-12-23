@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { DataJobRead, ImportRowFailure } from "@/api/generated/initiativeAPI.schemas";
-import { getErrorMessage } from "@/lib/errorMessage";
+import { messageForCode } from "@/lib/errorMessage";
 
 interface BackupResult {
   initiatives?: Array<{ source_id: number; initiative_id: number; name: string }>;
@@ -39,9 +39,7 @@ export function ImportReport({
   if (job.status === "failed") {
     return (
       <div className="space-y-1 rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm">
-        <p>
-          {getErrorMessage({ response: { data: { detail: job.error } } }, "imports:job.failed")}
-        </p>
+        <p>{messageForCode(job.error, "imports:job.failed")}</p>
         <p className="text-muted-foreground text-xs">{t("wizard.report.nothing")}</p>
       </div>
     );
@@ -155,11 +153,7 @@ export function ImportReport({
           <ul className="space-y-0.5 text-muted-foreground text-xs">
             {skippedEntries.map((entry) => (
               <li key={`${entry.tool}-${entry.title}`}>
-                {entry.title} —{" "}
-                {getErrorMessage(
-                  { response: { data: { detail: entry.error } } },
-                  "imports:job.failed"
-                )}
+                {entry.title} — {messageForCode(entry.error, "imports:job.failed")}
               </li>
             ))}
           </ul>

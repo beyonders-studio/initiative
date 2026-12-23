@@ -56,8 +56,8 @@ class Brand(SanitizedBaseModel):
     """The colors and fonts the community set, by role; a role it left
     unset is absent. Replaced whole."""
 
-    #: Hex alone: a brand color is offered as itself in every theme.
     colors: dict[ColorRole, HexColorStr] = {}
+    """The brand's colors, as hex colors."""
     fonts: dict[BrandFontRole, BrandFont] = {}
 
 
@@ -67,15 +67,20 @@ MAX_THEME_NAME = 64
 
 class ThemeColors(SanitizedBaseModel):
     primary: HexColorStr
+    """The primary color."""
     secondary: HexColorStr
+    """The secondary color."""
     accent: HexColorStr
+    """The accent color."""
 
 
 class ThemeFonts(SanitizedBaseModel):
     """Each by its name: a font the app offers, not an uploaded one."""
 
     heading: FontName
+    """The font of titles and headings."""
     body: FontName
+    """The font of everything else."""
 
 
 class Theme(SanitizedBaseModel):
@@ -86,7 +91,9 @@ class Theme(SanitizedBaseModel):
 
     name: str
     colors: ThemeColors
+    """Its colors."""
     fonts: ThemeFonts
+    """Its fonts."""
 
 
 class ThemeWrite(Theme):

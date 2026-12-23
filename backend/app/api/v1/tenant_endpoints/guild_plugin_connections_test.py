@@ -43,6 +43,7 @@ from app.models.platform.guild import CommunityRole
 from app.models.platform.plugin_install import PluginInstallClaim
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.plugin_connection_secret import PluginConnectionSecret
+from app.services import sweep_timers
 from app.services.marketplace import plugin_installs
 from app.services.marketplace.registration_lookup import invalidate_registrations
 from app.services.tenant import plugin_connection_flows as flows
@@ -259,7 +260,7 @@ async def test_a_service_listing_installs_without_waiting_on_a_connection(
     )
     a = await acting_user(guild_role=CommunityRole.superadmin)
     response = await client.post(
-        a.g("/plugins/"), headers=a.headers, json={"listing_uid": uid}
+        a.g("/plugins"), headers=a.headers, json={"listing_uid": uid}
     )
     assert response.status_code == 201, response.text
     plugin_id = response.json()["id"]
@@ -335,7 +336,7 @@ async def test_the_seat_configures_a_credential_that_reads_back_only_as_presence
             actor.g(url), headers=actor.headers, json={"values": values}
         )
         assert response.status_code == status, values
-        assert response.json()["detail"] == code
+        assert response.json()["code"] == code
     detail = (
         await client.get(seat.g(f"/plugins/{plugin.id}"), headers=seat.headers)
     ).json()
@@ -368,7 +369,7 @@ async def test_the_seat_configures_a_credential_that_reads_back_only_as_presence
         assert block["values"] == values
         assert block["has_value"] == {"shop_domain": True, "admin_token": True}
         assert SECRET not in read.text
-        listed = await client.get(viewer.g("/plugins/"), headers=viewer.headers)
+        listed = await client.get(viewer.g("/plugins"), headers=viewer.headers)
         assert SECRET not in listed.text
 
     response = await client.delete(
@@ -457,7 +458,7 @@ class TestSettings:
         ):
             seat = await _seat(acting_user, session, name)
             response = await client.post(
-                seat.g("/plugins/"),
+                seat.g("/plugins"),
                 headers=seat.headers,
                 json={"listing_uid": SETTINGS_UID},
             )
@@ -552,7 +553,7 @@ class TestSettings:
                 json={"value": value},
             )
             assert response.status_code == status, (key, value)
-            assert response.json()["detail"] == code, (key, value)
+            assert response.json()["code"] == code, (key, value)
         body = (
             await client.get(seat.g(f"/plugins/{plugin.id}"), headers=seat.headers)
         ).json()
@@ -594,7 +595,7 @@ class TestSettings:
         )
         xeno = await _seat(acting_user, session, "Xeno")
         installed = await client.post(
-            xeno.g("/plugins/"),
+            xeno.g("/plugins"),
             headers=xeno.headers,
             json={"listing_uid": SETTINGS_UID},
         )
@@ -611,7 +612,7 @@ class TestSettings:
         for name in ("Acme", "Beta"):
             seat = await _seat(acting_user, session, name)
             installed = await client.post(
-                seat.g("/plugins/"),
+                seat.g("/plugins"),
                 headers=seat.headers,
                 json={"listing_uid": SETTINGS_UID},
             )
@@ -736,7 +737,7 @@ async def test_a_member_connects_their_own_account_and_sees_only_their_own(
             headers=a.headers,
         )
         assert response.status_code == status, connection_id
-        assert response.json()["detail"] == code
+        assert response.json()["code"] == code
 
     await _connected(session, member, plugin)
     body = (
@@ -759,7 +760,7 @@ async def test_a_member_connects_their_own_account_and_sees_only_their_own(
         member.g(f"/plugins/{plugin.id}/members"), headers=member.headers
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+    assert response.json()["code"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
     response = await client.get(
         stranger.g(f"/plugins/{plugin.id}"), headers=stranger.headers
     )
@@ -779,7 +780,7 @@ async def test_a_member_connects_their_own_account_and_sees_only_their_own(
         a.g(f"/plugins/{plugin.id}/connections/github/connect"), headers=a.headers
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.DISABLED
+    assert response.json()["code"] == GuildPluginMessages.DISABLED
 
 
 async def test_the_guilds_own_vendor_flow_is_the_seats_and_needs_the_vendor_values(
@@ -799,7 +800,7 @@ async def test_the_guilds_own_vendor_flow_is_the_seats_and_needs_the_vendor_valu
         headers=member.headers,
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+    assert response.json()["code"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
 
     response = await client.post(
         a.g(f"/plugins/{plugin.id}/connections/workspace/connect"),
@@ -836,8 +837,7 @@ async def test_the_guilds_own_vendor_flow_is_the_seats_and_needs_the_vendor_valu
     )
     assert response.status_code == 409
     assert (
-        response.json()["detail"]
-        == GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
+        response.json()["code"] == GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
     )
 
 
@@ -981,7 +981,7 @@ async def test_the_seat_revokes_blocks_and_lifts_a_block(
     assert row.status == "blocked"
     retry = await client.post(blocked.g(connect), headers=blocked.headers)
     assert retry.status_code == 403
-    assert retry.json()["detail"] == GuildPluginMessages.CONNECTION_BLOCKED
+    assert retry.json()["code"] == GuildPluginMessages.CONNECTION_BLOCKED
 
     block = a.g(f"{members}/{later.user.id}/connections/github/block")
     response = await client.post(block, headers=a.headers)
@@ -1034,13 +1034,13 @@ async def test_the_seat_upgrades_an_install_to_the_current_version(
     a = await acting_user(guild_role=CommunityRole.superadmin)
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     installed = await client.post(
-        a.g("/plugins/"), headers=a.headers, json={"listing_uid": UPGRADE_UID}
+        a.g("/plugins"), headers=a.headers, json={"listing_uid": UPGRADE_UID}
     )
     plugin_id = installed.json()["id"]
     assert installed.json()["listing_version"] == "1.0.0"
     service_id = (
         await client.post(
-            a.g("/plugins/"), headers=a.headers, json={"listing_uid": service_uid}
+            a.g("/plugins"), headers=a.headers, json={"listing_uid": service_uid}
         )
     ).json()["id"]
 
@@ -1090,7 +1090,7 @@ async def test_the_seat_upgrades_an_install_to_the_current_version(
 
     again = await client.post(a.g(f"/plugins/{plugin_id}/upgrade"), headers=a.headers)
     assert again.status_code == 409
-    assert again.json()["detail"] == MarketplaceMessages.ALREADY_LATEST_VERSION
+    assert again.json()["code"] == MarketplaceMessages.ALREADY_LATEST_VERSION
 
     detail = await client.get(a.g(f"/plugins/{service_id}"), headers=a.headers)
     assert detail.json()["update_version"] == "1.1.0"
@@ -1167,11 +1167,12 @@ async def test_leaving_or_being_removed_ends_a_members_connections_but_not_a_blo
         f"/api/v1/communities/{a.guild.id}/leave", headers=leaver.headers
     )
     assert response.status_code == 204, response.text
+    await sweep_timers.process_due_timers()
     assert {row.user_id for row in await _rows(session, a.guild.id)} == {
         removed.user.id,
         blocked.user.id,
     }
-    assert [i.reason for i in recorded_revocations] == ["left_guild"]
+    assert [i.reason for i in recorded_revocations] == ["departed"]
     assert len(await _rows(session, b.guild.id)) == 1
 
     recorded_revocations.clear()
@@ -1179,15 +1180,17 @@ async def test_leaving_or_being_removed_ends_a_members_connections_but_not_a_blo
         admin.g(f"/users/{removed.user.id}"), headers=admin.headers
     )
     assert response.status_code == 204, response.text
+    await sweep_timers.process_due_timers()
     assert {row.user_id for row in await _rows(session, a.guild.id)} == {
         blocked.user.id
     }
-    assert [i.reason for i in recorded_revocations] == ["removed_from_guild"]
+    assert [i.reason for i in recorded_revocations] == ["departed"]
     assert set(recorded_revocations[0].sealed_tokens) == {"access_token"}
 
     await client.delete(
         f"/api/v1/communities/{a.guild.id}/leave", headers=blocked.headers
     )
+    await sweep_timers.process_due_timers()
     (row,) = await _rows(session, a.guild.id)
     assert row.user_id == blocked.user.id
     assert row.blocked_at is not None
@@ -1304,7 +1307,7 @@ async def test_the_seat_goes_through_a_connections_setup(
     # Not made yet: nothing to ask, and the plug-in is not asked.
     response = await client.get(setup, headers=seat.headers)
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.SETUP_NOT_CONNECTED
+    assert response.json()["code"] == GuildPluginMessages.SETUP_NOT_CONNECTED
     assert setup_hook.calls == []
 
     response = await client.put(
@@ -1336,7 +1339,7 @@ async def test_the_seat_goes_through_a_connections_setup(
             setup, headers=seat.headers, json={"answers": answers}
         )
         assert response.status_code == 422, answers
-        assert response.json()["detail"] == GuildPluginMessages.SETUP_ANSWERS_INVALID
+        assert response.json()["code"] == GuildPluginMessages.SETUP_ANSWERS_INVALID
     assert all("answers" not in body for _, body in setup_hook.calls)
 
     setup_hook.calls.clear()
@@ -1354,7 +1357,7 @@ async def test_the_seat_goes_through_a_connections_setup(
         setup, headers=seat.headers, json={"answers": {"main": "new"}}
     )
     assert response.status_code == 422
-    assert response.json()["detail"] == GuildPluginMessages.SETUP_REFUSED
+    assert response.json()["code"] == GuildPluginMessages.SETUP_REFUSED
     assert json.loads(response.json()["params"]["message"]) == {
         "en": "Choose a location."
     }
@@ -1366,7 +1369,7 @@ async def test_the_seat_goes_through_a_connections_setup(
     }
     response = await client.get(setup, headers=seat.headers)
     assert response.status_code == 502
-    assert response.json()["detail"] == GuildPluginMessages.SETUP_NOT_ANSWERED
+    assert response.json()["code"] == GuildPluginMessages.SETUP_NOT_ANSWERED
 
     # Nothing left to set up.
     setup_hook.ask = {"steps": []}
@@ -1403,7 +1406,7 @@ async def test_only_the_seat_sees_or_answers_a_connections_setup(
         for response in (asked, answered):
             assert response.status_code == 403
             assert (
-                response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+                response.json()["code"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
             )
     assert setup_hook.calls == []
 
@@ -1411,4 +1414,4 @@ async def test_only_the_seat_sees_or_answers_a_connections_setup(
         seat.g(f"/plugins/{plugin.id}/connections/github/setup"), headers=seat.headers
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == GuildPluginMessages.SETUP_NOT_FOUND
+    assert response.json()["code"] == GuildPluginMessages.SETUP_NOT_FOUND

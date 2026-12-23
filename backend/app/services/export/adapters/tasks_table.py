@@ -6,7 +6,7 @@ session (that query IS the authorization) — then shapes rows into the
 backend-agnostic data payload the ``data-table`` template reads.
 
 ``params`` is the user's own filter selector, exactly what the list endpoint
-accepts: ``{"conditions", "sorting", "tz", "include_archived"}``, the field
+accepts: ``{"conditions", "sort", "tz", "include_archived"}``, the field
 their view of the list is grouped by (``group_by``), the layout fields its
 table shows (``columns``) and, for the detailed report, the parts of the task
 page in its order (``detail``). It is what an export job row persists, and what
@@ -27,6 +27,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.identity_boundary import STORED_MENTION
 from app.core.user_display import display_name
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.task import TaskStatusCategory
@@ -374,7 +375,7 @@ async def task_columns(
     declared = dict(
         await session.exec(
             select(GuildPlugin.id, GuildPlugin.definition["fields"]).where(
-                GuildPlugin.id.in_({install for install, _ in plugin_keys.values()})
+                ids_in(GuildPlugin.id, {install for install, _ in plugin_keys.values()})
             )
         )
         if plugin_keys
@@ -469,7 +470,7 @@ def _selector(params: dict) -> dict[str, Any]:
     JSON, so never splat them into the query functions unfiltered."""
     return {
         "conditions": params.get("conditions"),
-        "sorting": params.get("sorting"),
+        "sort": params.get("sort"),
         "tz": params.get("tz"),
         "include_archived": bool(params.get("include_archived", False)),
     }

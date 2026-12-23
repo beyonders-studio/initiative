@@ -80,6 +80,7 @@ __all__ = [
     "tag_links",
     "tag_summaries",
     "tagged_entity_ids",
+    "tags_of",
     "untagged_clause",
     "validate_guild_tag_ids",
 ]
@@ -196,8 +197,9 @@ def tagged_entity_ids(
     the request.
     """
     conditions = [
-        EntityRelationship.target_node.in_(
-            [node_id(SearchEntityType.tag, tag_id) for tag_id in tag_ids]
+        ids_in(
+            EntityRelationship.target_node,
+            [node_id(SearchEntityType.tag, tag_id) for tag_id in tag_ids],
         ),
         *_live_tag_edge(spec),
     ]
@@ -264,24 +266,31 @@ async def tags_for(
             )
         )
     ).all()
-    if not rows:
-        return {entity_id: [] for entity_id in ids}
+    grouped = await tags_of(session, [(nodes[node], tag_id) for node, tag_id in rows])
+    return {entity_id: grouped.get(entity_id, []) for entity_id in ids}
 
+
+async def tags_of(
+    session: AsyncSession, pairs: Sequence[tuple[int, int]]
+) -> dict[int, list[Tag]]:
+    """The tags ``(entity id, tag id)`` pairs name, by entity, in one query.
+
+    A tag the reader cannot see — trashed, and so filtered by the session-wide
+    rule — is not an assignment, exactly as the junction era decided by joining
+    tags on every read.
+    """
+    if not pairs:
+        return {}
     found = (
         await session.exec(
-            select(Tag).where(ids_in(Tag.id, {tag_id for _, tag_id in rows}))
+            select(Tag).where(ids_in(Tag.id, {tag_id for _, tag_id in pairs}))
         )
     ).all()
     by_id = {tag.id: tag for tag in found}
-
-    grouped: dict[int, list[Tag]] = {entity_id: [] for entity_id in ids}
-    for node, tag_id in rows:
-        # A tag the reader cannot see — trashed, and so filtered by the
-        # session-wide rule — is not an assignment, exactly as the junction era
-        # decided by joining tags on every read.
-        tag = by_id.get(tag_id)
-        if tag is not None:
-            grouped[nodes[node]].append(tag)
+    grouped: dict[int, list[Tag]] = {}
+    for entity_id, tag_id in pairs:
+        if (tag := by_id.get(tag_id)) is not None:
+            grouped.setdefault(entity_id, []).append(tag)
     return grouped
 
 
@@ -322,7 +331,7 @@ async def validate_guild_tag_ids(
     unique = list(dict.fromkeys(tag_ids))
     if not unique:
         return []
-    result = await session.exec(select(Tag.id).where(Tag.id.in_(unique)))
+    result = await session.exec(select(Tag.id).where(ids_in(Tag.id, unique)))
     if len(set(result.all())) != len(unique):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -376,13 +385,14 @@ def _drop(spec: TagLinkSpec, entity_ids: Sequence[int], tag_ids: Sequence[int] |
     signal a tombstone exists to keep.
     """
     conditions = [
-        EntityRelationship.source_node.in_([spec.node_of(i) for i in entity_ids]),
+        ids_in(EntityRelationship.source_node, [spec.node_of(i) for i in entity_ids]),
         *_live_tag_edge(spec),
     ]
     if tag_ids is not None:
         conditions.append(
-            EntityRelationship.target_node.in_(
-                [node_id(SearchEntityType.tag, tag_id) for tag_id in tag_ids]
+            ids_in(
+                EntityRelationship.target_node,
+                [node_id(SearchEntityType.tag, tag_id) for tag_id in tag_ids],
             )
         )
     return sa_delete(EntityRelationship).where(and_(*conditions))
@@ -450,11 +460,13 @@ async def bulk_edit_tags(
     if add_tag_ids:
         existing = await session.exec(
             select(EntityRelationship.source_id, EntityRelationship.target_id).where(
-                EntityRelationship.source_node.in_(
-                    [spec.node_of(i) for i in entity_ids]
+                ids_in(
+                    EntityRelationship.source_node,
+                    [spec.node_of(i) for i in entity_ids],
                 ),
-                EntityRelationship.target_node.in_(
-                    [node_id(SearchEntityType.tag, t) for t in add_tag_ids]
+                ids_in(
+                    EntityRelationship.target_node,
+                    [node_id(SearchEntityType.tag, t) for t in add_tag_ids],
                 ),
                 *_live_tag_edge(spec),
             )

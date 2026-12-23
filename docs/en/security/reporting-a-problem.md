@@ -15,10 +15,6 @@ If something about security doesn't look right, please tell somebody. Where the 
 
 Whichever it is, don't look further than you need to confirm it, and don't share what you saw.
 
-## Something you can see that you shouldn't
-
-If you come across content you don't think you should have access to, such as another community's content or a project that wasn't shared with you, report it. It might be a setting, or it might be a bug. A community admin can check the community's sharing, and whoever runs the server can look into the rest.
-
 ## A problem with the server you use
 
 To tell whoever runs your server about a security problem:
@@ -61,7 +57,7 @@ The project will:
 - tell you when it's resolved
 - credit you in the release notes, unless you'd rather stay anonymous
 
-Fixes go into the latest release, so that's the version to run.
+Fixes go into the latest release, so that's the version to run. The project's published advisories are [on GitHub](https://github.com/beyonders-studio/initiative/security/advisories).
 
 ### What's covered
 
@@ -75,8 +71,3 @@ Vulnerabilities in third-party dependencies are out of scope, but a heads-up abo
 ### Testing responsibly
 
 Test against a server you run. Probing a server you don't own or administer, without its owner's permission, isn't acceptable, whatever the intention.
-
-## Related
-
-- [How your data is kept separate](how-your-data-is-kept-separate.md): what the boundaries are.
-- [Security & privacy](index.md): the short version.

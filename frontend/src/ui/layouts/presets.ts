@@ -7,13 +7,12 @@
 
 import type { SortingState } from "@tanstack/react-table";
 
-import type { SortField } from "@/api/generated/initiativeAPI.schemas";
 import { collator } from "@/ui/lib/intl";
 import { localized } from "@/ui/lib/localized";
 import { slugify } from "@/ui/lib/slug";
 
 import { type FieldDef, plainValue } from "./fields";
-import type { StoredPreset } from "./layoutSet";
+import type { SortField, StoredPreset } from "./layoutSet";
 
 /** A preset as a list offers it, holding its tool's filters `F`. A shipped
  *  one is named by `nameKey`, in the reader's words, or, a tool plug-in's, in

@@ -24,7 +24,7 @@ SCRIPT = BACKEND_DIR / "scripts" / "export_openapi.py"
     ("flags", "expected"),
     [
         ([], '"/api/v1/auth/token"'),
-        (["--plugin"], '"/projects/"'),
+        (["--plugin"], '"/projects"'),
         (["--mcp"], "`list_communities`"),
         (["--webhooks"], "| `tasks` |"),
     ],

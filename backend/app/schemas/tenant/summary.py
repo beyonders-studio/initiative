@@ -40,8 +40,8 @@ class SummaryField(SanitizedBaseModel):
     label: str | None = None
     type: SummaryValueType
     value: SummaryCell | list[str] = None
-    #: A date the work is past.
     late: bool = False
+    """Whether it is a date the work is past."""
 
 
 class SummaryText(SanitizedBaseModel):
@@ -99,14 +99,14 @@ class SummaryTable(SanitizedBaseModel):
     title: str | None = None
     columns: list[SummaryTableColumn]
     rows: list[list[SummaryCell]]
-    #: More rows or columns than a table draws.
     truncated: bool = False
+    """More rows or columns than a table draws."""
 
 
 class SummaryOption(SanitizedBaseModel):
     label: str
-    #: ``None`` where the reader may not see the counts yet.
     count: int | None = None
+    """``null`` where the reader may not see the counts yet."""
 
 
 class SummaryAnswer(SanitizedBaseModel):
@@ -121,14 +121,14 @@ class SummaryAnswer(SanitizedBaseModel):
 class SummaryRead(SanitizedBaseModel):
     thing: SummaryThing
     name: str
-    #: The section the summary names is no longer on the page.
     section_missing: bool = False
-    #: The sections there are to pick from: a page's top-level headings, in
-    #: order, or a workbook's visible sheets.
+    """The section the summary names is no longer on the page."""
     sections: list[str] | None = None
+    """The sections there are to pick from: a page's top-level headings, in order, or a
+    workbook's visible sheets."""
     fields: list[SummaryField] = Field(default_factory=list)
-    #: The thing is a picture, which the host draws from the file itself.
     picture: bool = False
+    """The thing is a picture, which the host draws from the file itself."""
     progress: SummaryProgress | None = None
     text: SummaryText | None = None
     checklist: list[SummaryCheck] | None = None

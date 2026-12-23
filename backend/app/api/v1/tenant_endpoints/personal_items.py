@@ -34,6 +34,7 @@ from app.db.session import require_guild_context
 from app.models.platform.user import User
 from app.models.tenant.personal_item import ItemMode, ViewSource
 from app.schemas.kinds import require_kind
+from app.schemas.query import ItemList
 from app.schemas.tenant.personal_item import (
     ContentKind,
     ItemModeSet,
@@ -136,16 +137,16 @@ async def _set(
     return await _state(session, current_user.id, kind, row.id)
 
 
-@guild_router.get("", response_model=list[PersonalItemRead])
+@guild_router.get("", response_model=ItemList[PersonalItemRead])
 async def list_personal_items(
     mark: ListedMark,
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
-) -> list[PersonalItemRead]:
+) -> ItemList[PersonalItemRead]:
     """The tools the reader opened or bookmarked in this community, newest first."""
     del guild_context  # validation + routing happen in the dependency
-    return await _community_items(session, current_user.id, mark)
+    return ItemList(items=await _community_items(session, current_user.id, mark))
 
 
 @guild_router.get("/{kind}/{entity_id}", response_model=PersonalItemState)
@@ -374,12 +375,12 @@ async def list_my_marked(
     return items[:limit] if limit is not None else items
 
 
-@me_router.get("/personal-items", response_model=list[PersonalItemRead])
+@me_router.get("/personal-items", response_model=ItemList[PersonalItemRead])
 async def list_my_personal_items(
     mark: ListedMark,
     session: UserSessionDep,
     current_user: CurrentUser,
-) -> list[PersonalItemRead]:
+) -> ItemList[PersonalItemRead]:
     """The tools the reader opened or bookmarked in every community they may
     read, newest first. Opens are the tabs: as many as the reader keeps."""
-    return await list_my_marked(session, current_user, mark)
+    return ItemList(items=await list_my_marked(session, current_user, mark))

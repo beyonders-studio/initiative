@@ -8,8 +8,7 @@ iCalendar file. Anyone who can see a calendar's events can export them, the
 way anyone who can see a project's tasks can export those.
 
 ``params`` is the calendar page's own selector: ``{"initiative_id", "scope",
-"calendar_ids", "exclude_calendar_ids", "property_filters", "start_after",
-"start_before"}``. It is what an export job row persists,
+"calendar_ids", "exclude_calendar_ids", "conditions", "start_after", "start_before"}``. It is what an export job row persists,
 and what the worker replays here at render time.
 """
 
@@ -23,6 +22,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import ExportMessages
+from app.db.query import ids_in
 from app.db.session import require_guild_context
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
@@ -32,6 +32,7 @@ from app.services.export.contract import RenderItem, RenderRequest
 from app.services.export.engine import ExportError
 from app.services.tenant import calendar_occurrences as occurrences_service
 from app.services.tenant.ical_service import event_export_dict, files_for_events
+from app.services.tenant.list_conditions import read_conditions
 
 
 class CalendarEventsAdapter:
@@ -100,7 +101,7 @@ async def _reach(session: AsyncSession, events: list[CalendarEvent]) -> frozense
         return frozenset()
     rows = await session.exec(
         select(Calendar.initiative_id).where(
-            Calendar.id.in_(calendar_ids), Calendar.initiative_id.is_not(None)
+            ids_in(Calendar.id, calendar_ids), Calendar.initiative_id.is_not(None)
         )
     )
     return frozenset(rows)
@@ -113,7 +114,7 @@ def _filters(params: dict[str, Any]) -> dict[str, Any]:
         "guild_scope": params.get("scope") == "community",
         "calendar_ids": params.get("calendar_ids"),
         "exclude_calendar_ids": params.get("exclude_calendar_ids"),
-        "property_filters": params.get("property_filters"),
+        "conditions": read_conditions(params.get("conditions")),
         "start_after": _instant(params.get("start_after")),
         "start_before": _instant(params.get("start_before")),
         "tz": params.get("tz"),

@@ -52,12 +52,12 @@ class EmailSchedule(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     cadence: EmailCadence = EmailCadence.instant
-    #: HH:MM in the account's own timezone, for the daily and weekly slots.
     at: str = DEFAULT_DIGEST_CLOCK
-    #: ISO weekday, Monday is 1.
+    """HH:MM in the account's own timezone, for the daily and weekly slots."""
     weekday: int = Field(default=DEFAULT_DIGEST_WEEKDAY, ge=1, le=7)
-    #: Whether what another person addressed to this account skips the queue.
+    """ISO weekday, Monday is 1."""
     personal_instant: bool = True
+    """Whether what another person addressed to this account skips the queue."""
 
     @field_validator("at")
     @classmethod
@@ -71,10 +71,10 @@ class DigestSchedule(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     cadence: DigestCadence = DigestCadence.daily
-    #: HH:MM in the account's own timezone.
     at: str
-    #: ISO weekday, Monday is 1, for a weekly digest.
+    """HH:MM in the account's own timezone."""
     weekday: int = Field(default=DEFAULT_DIGEST_WEEKDAY, ge=1, le=7)
+    """ISO weekday, Monday is 1, for a weekly digest."""
 
     @field_validator("at")
     @classmethod
@@ -98,18 +98,17 @@ class NotificationCategoryRead(SanitizedBaseModel):
 
     category: NotificationCategory
     group: CategoryGroup
-    #: Addressed to this account by another person: what email sends straight
-    #: away, and what the inbox's Mentions filter shows.
     personal: bool
-    #: Whether muting a community reaches it.
+    """Addressed to this account by another person: what email sends straight away, and
+    what the inbox's Mentions filter shows."""
     community_scoped: bool = Field(
         validation_alias=AliasChoices("community_scoped", "guild_scoped")
     )
-    #: Whether each community can switch this row off on its own.
+    """Whether muting a community reaches it."""
     per_community: bool
-    #: Channels the account may switch off. A channel absent from this renders
-    #: as on and disabled; a row with none is not shown.
+    """Whether each community can switch this row off on its own."""
     mutable_channels: list[Channel]
+    """The channels the account may switch off. Any other is always on."""
     defaults: dict[Channel, bool]
 
 
@@ -120,32 +119,30 @@ class CommunityNotificationSettings(SanitizedBaseModel):
     community_name: str = Field(
         validation_alias=AliasChoices("community_name", "guild_name")
     )
-    #: Nothing from this community at all, a direct mention included.
     muted: bool = False
-    #: The rows switched off in this community only, on every channel.
+    """Nothing from this community at all, a direct mention included."""
     off: list[NotificationCategory] = Field(default_factory=list)
+    """The rows switched off in this community only, on every channel."""
 
 
 class NotificationPreferencesRead(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The registry, so the page has no list of its own.
     categories: list[NotificationCategoryRead]
-    #: Account-wide overrides. Sparse — absent means the registry default.
+    """Every kind of notification, with how the account gets it."""
     settings: dict[str, dict[str, bool]] = Field(default_factory=dict)
+    """What the account has changed. Anything absent takes its category's default."""
     quiet_hours: QuietHours | None = None
-    #: When email goes out. Always present — an account that has chosen nothing
-    #: reads its own defaults here rather than the page carrying a copy.
     email: EmailSchedule = Field(default_factory=EmailSchedule)
-    #: When each digest goes out, for every digest category. Always present,
-    #: for the same reason ``email`` is.
+    """When email goes out; the defaults for an account that has chosen nothing."""
     digests: dict[NotificationCategory, DigestSchedule] = Field(default_factory=dict)
-    #: The stand-down in force, or None. A lapsed one reads as None.
+    """When each digest goes out, for every digest category."""
     pause: PauseRead | None = None
-    #: The longest a pause may run, so a form can say so before it is refused.
+    """The pause in force, or ``null``."""
     max_pause_days: int = MAX_PAUSE_DAYS
-    #: Whether to hold off while the account is plainly already looking.
+    """The longest a pause may run, in days."""
     respect_presence: bool = True
+    """Whether to hold off while the account is already looking."""
     communities: list[CommunityNotificationSettings] = Field(
         default_factory=list, validation_alias=AliasChoices("communities", "guilds")
     )
@@ -183,22 +180,18 @@ class NotificationPreferencesUpdate(SanitizedBaseModel):
     rows: list[CommunityRowSet] = Field(default_factory=list)
     mutes: list[CommunityMuteSet] = Field(default_factory=list)
     quiet_hours: QuietHours | None = None
-    #: Explicit, because ``quiet_hours: null`` is indistinguishable from
-    #: "not mentioned" in a partial write.
     clear_quiet_hours: bool = False
+    """Set to turn quiet hours off; sending ``quiet_hours`` as ``null``
+    changes nothing."""
     email: EmailSchedule | None = None
-    #: Digests whose schedule moved, each stored whole.
     digests: dict[NotificationCategory, DigestSchedule] = Field(default_factory=dict)
-    #: When a stand-down begins. Omitted means now, which is the ordinary case;
-    #: a date is how somebody books next week's holiday before they go.
+    """The digests whose schedule changes, each whole."""
     pause_from: datetime | None = None
-    #: When it ends. Every pause has one: permanent silence is what the
-    #: category grid and the community mute are for, and both are visible on
-    #: the page that owns them.
+    """When a pause begins; now when omitted."""
     pause_until: datetime | None = None
-    #: Explicit, for the same reason ``clear_quiet_hours`` is. This is what
-    #: "Resume" sends, and it releases everything the pause was holding.
+    """When the pause ends. Every pause has an end."""
     clear_pause: bool = False
+    """Set to end the pause, which sends everything it held."""
     respect_presence: bool | None = None
 
     @field_validator("pause_from", "pause_until")

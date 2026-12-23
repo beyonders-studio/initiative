@@ -34,7 +34,7 @@
   "checklist": "Lista de verificación",
   "clearFormatting": "Limpiar formato",
   "collapseCallout": "Contraer aviso",
-  "columnsLayout": "Diseño de columnas",
+  "columnsLayout": "Columnas",
   "tableCommands": {
     "insertRowsAbove_one": "Insertar fila arriba",
     "insertRowsAbove_other": "Insertar {{count}} filas arriba",
@@ -71,7 +71,8 @@
     "lower-alpha": "a. b. c.",
     "upper-alpha": "A. B. C.",
     "lower-roman": "i. ii. iii.",
-    "upper-roman": "I. II. III."
+    "upper-roman": "I. II. III.",
+    "label": "Estilo de numeración"
   },
   "diagram": "Diagrama",
   "diagramError": "Este diagrama tiene un error: {{message}}",
@@ -87,11 +88,9 @@
   "fontSize": "Tamaño de fuente",
   "format": "Formato",
   "formatCells": "Formato de celdas",
-  "horizontalRule": "Línea horizontal",
   "image": "Imagen",
   "indent": "Aumentar sangría",
   "insert": "Insertar",
-  "insertColumnsLayout": "Insertar diseño de columnas",
   "insertImage": "Insertar imagen",
   "insertLink": "Insertar enlace",
   "insertTable": "Insertar tabla",
@@ -238,8 +237,18 @@
     "taskDue": "Fecha de vencimiento",
     "taskPriority": "Prioridad",
     "taskStatus": "Estado de la tarea",
-    "whichFact": "¿Qué dato debe mostrar el chip?",
-    "writeHint": "Haz clic para escribir"
+    "writeHint": "Haz clic para escribir",
+    "samples": {
+      "status": "Hecho",
+      "assignee": "Sam",
+      "due": "Viernes",
+      "priority": "Alta",
+      "checklist": "Hecho",
+      "progress": "4 de 9",
+      "when": "3 de marzo",
+      "phone": "555-0100",
+      "email": "sam@example.com"
+    }
   },
   "summary": {
     "title": "Resumen",
@@ -258,7 +267,7 @@
     "shorten": "Acortar",
     "fix": "Corregir ortografía y gramática",
     "translate": "Traducir…",
-    "continue": "Seguir escribiendo",
+    "continue": "Escribir más",
     "preview": "Texto sugerido",
     "writing": "Escribiendo…",
     "discard": "Descartar",
@@ -267,7 +276,15 @@
     "replace": "Reemplazar",
     "changed": "El texto cambió mientras se escribía. Insértalo debajo o descártalo.",
     "cannotKeep": "La ayuda de escritura no puede devolver esta selección entera: abarca elementos de una lista o un título, o contiene algo como una imagen. Selecciona texto dentro de uno de ellos.",
-    "error": "No se pudo escribir. Por favor intenta de nuevo."
+    "error": "No se pudo escribir. Por favor intenta de nuevo.",
+    "notes": {
+      "rewrite": "Dice el texto seleccionado de otra forma",
+      "shorten": "Dice el texto seleccionado con menos palabras",
+      "fix": "Corrige el texto seleccionado",
+      "translate": "Pasa el texto seleccionado a otro idioma",
+      "continue": "Escribe las siguientes frases desde donde está el cursor"
+    },
+    "selectFirst": "{{title}} (selecciona primero un texto)"
   },
   "syncing": "Sincronizando documento...",
   "placeholder": "Pulsa / para ver los comandos...",
@@ -313,6 +330,7 @@
     "apply": "Aplicar"
   },
   "columnLayouts": {
+    "one": "Una columna",
     "twoEqual": "2 columnas (mismo ancho)",
     "twoQuarterLeft": "2 columnas (25 % - 75 %)",
     "threeEqual": "3 columnas (mismo ancho)",
@@ -345,14 +363,12 @@
     "clearDocumentConfirm": "Se quita todo lo que tiene. Deshacer lo recupera.",
     "markdownSource": "Código Markdown",
     "link": "Enlace",
-    "paragraphStyles": "Estilos de párrafo",
-    "alignIndent": "Alinear y sangría",
-    "lists": "Viñetas y numeración",
     "dictate": "Dictar",
     "stopDictating": "Dejar de dictar",
     "replaced_one": "{{count}} coincidencia reemplazada",
     "replaced_other": "{{count}} coincidencias reemplazadas",
-    "table": "Tabla"
+    "import": "Importar…",
+    "findReplace": "Buscar y reemplazar"
   },
   "suggestions": {
     "mode": "Modo: {{mode}}",
@@ -436,6 +452,120 @@
     "nested": "El texto solo se ajusta alrededor de una imagen o forma en un párrafo o título normal, no en una lista, tabla, cita, aviso o columna.",
     "fromLeft": "Desde la izquierda",
     "fromLine": "Desde la línea",
-    "px": "px"
-  }
+    "px": "px",
+    "command": "Ajustar texto",
+    "selectFirst": "Ajustar texto (selecciona primero una imagen o una forma)"
+  },
+  "ribbon": {
+    "home": "Inicio",
+    "insert": "Insertar",
+    "design": "Diseño",
+    "layout": "Disposición",
+    "tools": "Herramientas",
+    "tableDesign": "Diseño de tabla",
+    "tableLayout": "Disposición de tabla",
+    "font": "Fuente",
+    "paragraph": "Párrafo",
+    "styles": "Estilos",
+    "code": "Código",
+    "tables": "Tablas",
+    "illustrations": "Ilustraciones",
+    "live": "Desde Initiative",
+    "text": "Texto",
+    "pageSetup": "Configurar página",
+    "arrange": "Organizar",
+    "voice": "Voz",
+    "editing": "Edición",
+    "ai": "IA",
+    "options": "Opciones",
+    "rowsAndColumns": "Filas y columnas",
+    "merge": "Combinar",
+    "cellSize": "Tamaño de celda",
+    "data": "Datos"
+  },
+  "largerText": "Texto más grande",
+  "smallerText": "Texto más pequeño",
+  "picture": "Imagen",
+  "video": "Vídeo",
+  "pictureFrom": {
+    "label": "Insertar una imagen desde",
+    "computer": "Mi ordenador",
+    "computerNote": "Subir un archivo",
+    "camera": "Hacer una foto",
+    "library": "Fototeca",
+    "initiative": "Esta iniciativa",
+    "initiativeNote": "Una imagen que ya está en Archivos",
+    "web": "Dirección web",
+    "webNote": "Pega un enlace a una imagen"
+  },
+  "linkTo": {
+    "recent": "Recientes",
+    "address": "Dirección web",
+    "addressNote": "Escribe o pega un enlace"
+  },
+  "page": {
+    "margins": "Márgenes",
+    "marginsNamed": {
+      "normal": "Normal",
+      "narrow": "Estrecho",
+      "moderate": "Moderado",
+      "wide": "Ancho"
+    },
+    "everySide": "{{size}} en todos los lados",
+    "endsAndSides": "Arriba y abajo {{ends}}, lados {{sides}}",
+    "orientation": "Orientación",
+    "portrait": "Vertical",
+    "landscape": "Horizontal",
+    "size": "Tamaño del papel",
+    "papers": {
+      "letter": "Carta",
+      "legal": "Oficio",
+      "tabloid": "Tabloide",
+      "a4": "A4",
+      "a3": "A3",
+      "a5": "A5"
+    },
+    "breaks": "Saltos",
+    "break": "Salto de página",
+    "breakNote": "Lo que sigue empieza en una página nueva",
+    "columnBreak": "Salto de columna",
+    "columnBreakNote": "Lo que sigue empieza en la columna siguiente",
+    "hyphenation": "Guiones",
+    "noHyphens": "Ninguno",
+    "noHyphensNote": "Las palabras largas pasan a la línea siguiente",
+    "hyphenate": "Automáticos",
+    "hyphenateNote": "Las palabras largas se dividen al final de la línea",
+    "left": "Izquierda",
+    "right": "Derecha",
+    "before": "Antes",
+    "after": "Después",
+    "indentLeft": "Sangría izquierda",
+    "indentRight": "Sangría derecha"
+  },
+  "autoFit": {
+    "label": "Autoajustar",
+    "contents": "Ajustar al contenido",
+    "contentsNote": "Columnas tan anchas como sus palabras",
+    "window": "Ajustar a la página",
+    "windowNote": "La tabla llena la página",
+    "fixed": "Ancho fijo",
+    "fixedNote": "Las columnas se quedan como las pones"
+  },
+  "columnWidth": "Ancho de columna",
+  "sort": "Ordenar",
+  "view": {
+    "layout": "Disposición",
+    "page": "Diseño de página",
+    "web": "Diseño web",
+    "read": "Modo de lectura",
+    "ruler": "Regla",
+    "gridlines": "Cuadrícula de tabla",
+    "zoom": "Zoom",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "actualSize": "Tamaño real",
+    "pageWidth": "Ancho de página"
+  },
+  "delete": "Eliminar",
+  "shading": "Sombreado"
 }

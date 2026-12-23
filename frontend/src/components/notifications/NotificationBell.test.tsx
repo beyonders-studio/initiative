@@ -27,7 +27,7 @@ const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // "%PDF"
 
 const mockInbox = (notifications: NotificationRead[]) => {
   server.use(
-    http.get("/api/v1/notifications/", () =>
+    http.get("/api/v1/notifications", () =>
       HttpResponse.json({
         notifications,
         unread_count: notifications.filter((n) => !n.read_at).length,
@@ -197,7 +197,7 @@ describe("NotificationBell reading", () => {
     });
     const notice = unreadNotice();
     server.use(
-      http.get("/api/v1/notifications/", () =>
+      http.get("/api/v1/notifications", () =>
         HttpResponse.json({ notifications: [notice], unread_count: 1 })
       ),
       http.post("/api/v1/notifications/:id/read", async () => {
@@ -221,7 +221,7 @@ describe("NotificationBell reading", () => {
   it("puts the count back if the server refuses the read", async () => {
     const notice = unreadNotice();
     server.use(
-      http.get("/api/v1/notifications/", () =>
+      http.get("/api/v1/notifications", () =>
         HttpResponse.json({ notifications: [notice], unread_count: 1 })
       ),
       http.post("/api/v1/notifications/:id/read", () => new HttpResponse(null, { status: 500 }))
@@ -245,7 +245,7 @@ describe("NotificationBell polling fallback", () => {
   const countInboxRequests = () => {
     let requests = 0;
     server.use(
-      http.get("/api/v1/notifications/", () => {
+      http.get("/api/v1/notifications", () => {
         requests += 1;
         return HttpResponse.json({ notifications: [], unread_count: 0 });
       })

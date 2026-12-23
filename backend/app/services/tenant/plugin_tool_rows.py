@@ -43,17 +43,20 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import CodedError
 from app.core.messages import InitiativeMessages, KindMessages, ToolPluginMessages
+from app.core.relationships import RelationshipType
 from app.core.tool_set import ToolSet
 from app.core.tools import kind_refusal, plugin_kind
 from app.db import post_commit
 from app.db.errors import dbapi_constraint
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.plugin_tools import CHECKED_FIELD, NUMBER, NUMBER_LIMIT
+from app.db.query import ids_in, parse_sort, sort_clauses
 from app.db.session import routed_guild_id, routed_tools
 from app.db.tool_rows import Located, ToolRow, load_row, locate, row_of, select_rows
 from app.models.platform.guild import GuildMembership
 from app.models.platform.user import User
 from app.models.tenant.initiative import Initiative
+from app.models.tenant.relationship import EntityRelationship
 from app.schemas.color import stored_color
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.plugin_tool import (
@@ -158,6 +161,7 @@ def declaration(located: Located) -> PluginToolRead:
                 name=item["name"],
                 parent=kind(item.get("parent", block["key"])),
                 fields=_fields_read(item),
+                finishes="open_while" in item,
             )
             for item in block.get("items", [])
         ],
@@ -381,7 +385,7 @@ async def require_members(
                 await session.exec(
                     select(GuildMembership.user_id).where(
                         GuildMembership.guild_id == context.guild_id,
-                        col(GuildMembership.user_id).in_(set(named.values())),
+                        ids_in(col(GuildMembership.user_id), set(named.values())),
                         live_membership_clause(),
                     )
                 )
@@ -414,13 +418,31 @@ def document(located: Located, row: ToolRow) -> dict[str, Any]:
     }
 
 
-def _under(located: Located, under: int, *, archived: bool) -> list[Any]:
-    """``located``'s live rows under ``under`` (an initiative for the tool's
-    rows, the parent row for an item's), archived or not."""
+def _own(located: Located, under: int) -> Any:
+    """Whether a row of ``located`` is kept under ``under``: an initiative for
+    the tool's rows, the parent row for an item's."""
+    return located.table.c[parent_column(located) or "initiative_id"] == under
+
+
+def _part_of(located: Located, tools: ToolSet, under: int) -> Any:
+    """Whether an item of ``located``'s, wherever it is kept, has a live
+    ``part_of`` link to the parent row ``under``."""
+    parent = parent_of(located, tools)
+    return located.table.c.id.in_(
+        select(EntityRelationship.source_id).where(
+            EntityRelationship.target_node
+            == Endpoint.of(tools, parent.kind, under).node,
+            EntityRelationship.relationship_type == RelationshipType.part_of.value,
+            col(EntityRelationship.removed_at).is_(None),
+            EntityRelationship.source_type == located.kind,
+        )
+    )
+
+
+def _live(located: Located, *, archived: bool) -> list[Any]:
+    """``located``'s live rows, archived or not."""
     table = located.table
-    column = parent_column(located) or "initiative_id"
     return [
-        table.c[column] == under,
         table.c.deleted_at.is_(None),
         table.c.archived_at.isnot(None) if archived else table.c.archived_at.is_(None),
     ]
@@ -439,16 +461,22 @@ def listed(
     context: ActorContext,
     search: str | None = None,
     tag_ids: Sequence[int] = (),
-    sort_by: str | None = None,
-    descending: bool = False,
+    sort: str | None = None,
+    part_of: bool = False,
 ) -> tuple[sa.Select[Any], sa.Select[Any]]:
     """What reads ``located``'s rows under ``under``, and what counts them:
     narrowed to those whose indexed text matches ``search`` and those
     carrying any of ``tag_ids``, as a built-in tool's list narrows, and in
-    their own order, or by ``sort_by``, a declared field or one every row has,
-    where it names one."""
+    their own order, or by ``sort``'s fields, declared ones or ones every row
+    has. With ``part_of``, an item's list also has those kept under another
+    row that are part of this one, after its own."""
     table = located.table
-    where = _under(located, under, archived=archived)
+    shown = own = _own(located, under)
+    own_order = [table.c.position]
+    if part_of and parent_column(located) is not None:
+        shown = sa.or_(own, _part_of(located, tools, under))
+        own_order = [own.desc(), table.c.position]
+    where = [shown, *_live(located, archived=archived)]
     record = next(
         (kind for kind in tools.child_kinds if kind.value == located.kind), located.tool
     )
@@ -465,15 +493,14 @@ def listed(
                 )
             )
         )
-    order = [table.c.position, table.c.id]
-    if sort_by in _SORTED_COLUMNS or sort_by in declared_fields(located):
-        column = table.c[sort_by]
-        order = [
-            (column.desc() if descending else column.asc()).nulls_last(),
-            table.c.id,
-        ]
+    columns = {
+        name: table.c[name]
+        for name in (*_SORTED_COLUMNS, *declared_fields(located))
+        if name in table.c
+    }
+    order = sort_clauses(parse_sort(sort, columns), columns) or own_order
     return (
-        select_rows(located, tools).where(*where).order_by(*order),
+        select_rows(located, tools).where(*where).order_by(*order, table.c.id),
         select(sa.func.count()).select_from(table).where(*where),
     )
 
@@ -491,7 +518,7 @@ async def rows_under(
     a parent's items never wait on each other in turn."""
     table = located.table
     statement = select_rows(located, tools).where(
-        *_under(located, under, archived=False)
+        _own(located, under), *_live(located, archived=False)
     )
     if for_update:
         statement = statement.order_by(table.c.id).with_for_update(of=table)
@@ -670,7 +697,7 @@ async def previews(
                 .label("place"),
             )
             .where(
-                parent.in_(ids),
+                ids_in(parent, ids),
                 table.c.deleted_at.is_(None),
                 table.c.archived_at.is_(None),
             )

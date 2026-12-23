@@ -8,8 +8,8 @@
   "backToSignIn": "Back to sign in",
   "acceptError": "We couldn't record that. Please try again.",
   "accept": {
-    "title": "One thing before you start",
-    "subtitle": "Your account was created through your identity provider, so you haven't seen these yet. Have a read, then agree to carry on.",
+    "title": "Please read and agree",
+    "subtitle": "You haven't agreed to these yet, or they've changed since you did. Have a read, then agree to carry on.",
     "submit": "I agree",
     "signOut": "Sign out"
   },

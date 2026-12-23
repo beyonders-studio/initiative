@@ -56,6 +56,7 @@ from app.core.login_methods import (
 from app.core.messages import AuthMessages, GuildMessages, SettingsMessages
 from app.core.rules import SignInRequirement
 from app.core.security import AUTH_POLICY_UNMET_HEADER, has_usable_password
+from app.db.query import ids_in
 from app.models.platform.app_setting import AppSetting
 from app.models.platform.auth_provider import AuthProvider
 from app.models.platform.federated_identity import FederatedIdentity
@@ -222,7 +223,7 @@ async def community_figures(
             select(FederatedIdentity.id)
             .where(
                 FederatedIdentity.user_id == User.id,
-                FederatedIdentity.provider_id.in_(ids),  # type: ignore[attr-defined]
+                ids_in(FederatedIdentity.provider_id, ids),
             )
             .exists()
         )

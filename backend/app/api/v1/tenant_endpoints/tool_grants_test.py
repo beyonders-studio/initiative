@@ -48,6 +48,7 @@ from app.testing import (
     create_tool_entity,
     enable_all_tools,
     grant_role_permission,
+    refusal_body,
     route_session_to_guild,
 )
 from app.testing.notices import drain_notices
@@ -131,7 +132,7 @@ async def test_the_owner_shares_every_tool_and_sharing_decides_who_stays_named(
 
         response = await client.put(url, headers=outsider.headers, json=[])
         assert response.status_code == 404, (tool, response.text)
-        assert response.json() == tool.not_found().body, tool
+        assert response.json() == refusal_body(tool.not_found()), tool
 
         response = await client.put(
             url, headers=b.headers, json=[{"user_id": b.user.id, "level": "write"}]
@@ -229,7 +230,7 @@ async def test_the_owner_shares_every_tool_and_sharing_decides_who_stays_named(
         json=[{"user_id": b.user.id, "level": "read"}],
     )
     assert response.status_code == 422, response.text
-    assert response.json() == tool.grantee_lacks_access().body
+    assert response.json() == refusal_body(tool.grantee_lacks_access())
 
     # Nothing was written, and the wiki is still not theirs to open.
     seen = await client.get(

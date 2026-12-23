@@ -42,6 +42,7 @@ from app.core.email_i18n import translate
 from app.core.notification_categories import Channel, NotificationCategory
 from app.core.user_display import handle_of
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.user import User
 from app.services.platform import (
@@ -81,7 +82,7 @@ async def reading_devices(
     rows = (
         await session.exec(
             select(DmDevice.user_id, DmDevice.session_id).where(
-                col(DmDevice.user_id).in_(list(user_ids)),
+                ids_in(col(DmDevice.user_id), user_ids),
                 col(DmDevice.session_id).is_not(None),
             )
         )

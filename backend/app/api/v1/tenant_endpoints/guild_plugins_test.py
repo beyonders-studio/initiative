@@ -76,7 +76,7 @@ async def _read_calendar(
 
 async def _install(client: AsyncClient, actor, **body) -> dict:
     response = await client.post(
-        actor.g("/plugins/"),
+        actor.g("/plugins"),
         headers=actor.headers,
         json={"listing_uid": CALENDAR_PLUGIN_UID, **body},
     )
@@ -127,10 +127,10 @@ async def test_a_calendar_plugin_mounts_a_guild_calendar_every_member_reads(
     assert response.json()["update_version"] is None
 
     again = await client.post(
-        a.g("/plugins/"), headers=a.headers, json={"listing_uid": CALENDAR_PLUGIN_UID}
+        a.g("/plugins"), headers=a.headers, json={"listing_uid": CALENDAR_PLUGIN_UID}
     )
     assert again.status_code == 409
-    assert again.json()["detail"] == GuildPluginMessages.ALREADY_INSTALLED
+    assert again.json()["code"] == GuildPluginMessages.ALREADY_INSTALLED
 
     # A member lists the installs, each with its listing's picture.
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
@@ -139,14 +139,14 @@ async def test_a_calendar_plugin_mounts_a_guild_calendar_every_member_reads(
     )
     assert response.status_code == 200, response.text
     assert response.json()["initiative_id"] is None
-    response = await client.get(member.g("/plugins/"), headers=member.headers)
+    response = await client.get(member.g("/plugins"), headers=member.headers)
     assert response.status_code == 200
     (item,) = response.json()["items"]
     assert item["tool"] == "calendar"
     assert item["avatar_url"] == "/marketplace/test.svg"
 
     b = await acting_user(guild_role=CommunityRole.superadmin)
-    assert (await client.get(b.g("/plugins/"), headers=b.headers)).json()["items"] == []
+    assert (await client.get(b.g("/plugins"), headers=b.headers)).json()["items"] == []
     theirs = await _install(client, b)
     assert await _read_calendar(session, b.guild.id, _artifact_id(theirs)) is not None
 
@@ -180,16 +180,16 @@ async def test_only_the_seat_manages_a_plugin_and_removal_trashes_its_calendars(
     assert response.status_code == 200, response.text
     assert response.json()["auto_update"] is False
     # And it is what the next reader sees, not just what the write echoed.
-    (listed,) = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+    (listed,) = (await client.get(a.g("/plugins"), headers=a.headers)).json()["items"]
     assert listed["auto_update"] is False
 
     added = await client.post(
-        a.g("/calendars/"), headers=a.headers, json={"name": "Holidays"}
+        a.g("/calendars"), headers=a.headers, json={"name": "Holidays"}
     )
     assert added.status_code == 201, added.text
     response = await client.delete(a.g(f"/plugins/{plugin['id']}"), headers=a.headers)
     assert response.status_code == 204
-    assert (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"] == []
+    assert (await client.get(a.g("/plugins"), headers=a.headers)).json()["items"] == []
     for calendar_id in (mounted_id, added.json()["id"]):
         trashed = await _read_calendar(
             session, a.guild.id, calendar_id, include_deleted=True
@@ -238,14 +238,14 @@ async def test_a_service_plugin_installs_only_where_its_service_is_registered(
     a = await acting_user(guild_role=CommunityRole.superadmin)
     for uid in (marketplace_uid("dashnotapp"), service_uid):
         response = await client.post(
-            a.g("/plugins/"), headers=a.headers, json={"listing_uid": uid}
+            a.g("/plugins"), headers=a.headers, json={"listing_uid": uid}
         )
         assert response.status_code == 404, (uid, response.text)
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+        assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
 
     await create_plugin_service_registration(session, public_id="tests.service-kind")
     response = await client.post(
-        a.g("/plugins/"), headers=a.headers, json={"listing_uid": service_uid}
+        a.g("/plugins"), headers=a.headers, json={"listing_uid": service_uid}
     )
     assert response.status_code == 201, response.text
     body = response.json()

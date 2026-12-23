@@ -14,9 +14,11 @@ No, and please don't go learn any first. A project is a list of tasks, and a tas
 
 ### There's a lot here. Where do I begin?
 
-Make or join a community, make one initiative in it named after what you're doing, put one project in that, and add a few tasks. That's a working setup, and you're allowed to stop there.
+If somebody invited you, start with [your first day](getting-started/your-first-day.md).
 
-Come back for the rest when something feels missing, which for plenty of groups is never. See [Your first community](getting-started/your-first-community.md).
+If you're setting it up, make a community, make one initiative in it named after what you're doing, put one project in that, and add a few tasks. That's a working setup, and you're allowed to stop there. See [Your first community](getting-started/your-first-community.md).
+
+Come back for the rest when something feels missing, which for plenty of groups is never.
 
 ### Is it free?
 
@@ -140,6 +142,14 @@ To keep one in your sidebar, join it. **Join** on the community front page lets 
 
 Yes, as many as you like, as long as each of them can open the project. See [Projects & tasks](guides/projects-and-tasks.md).
 
+### I gave somebody a task and they can't tick it off
+
+They can see the project but not change it, which is how every new project starts. Open the project's **Settings** › **Access** and change **Viewer** to **Editor** for them, or for everyone. See [Let your team change the tasks](guides/projects-and-tasks.md#let-your-team-change-the-tasks).
+
+### Should this be a project or an initiative?
+
+Make an initiative when the work has its own people, and a project when the same people are doing something else. [Deciding what goes where](concepts/deciding-what-goes-where.md) covers that, and tasks, subtasks and checklists too.
+
 ### I moved a task to another project and its status changed
 
 That's expected. Each project can have its own statuses, so a moved task lands on the new project's default one. Set the status you want and carry on.
@@ -177,6 +187,10 @@ A display name belongs to the community you set it in. Every other community sho
 ### Due dates and reminders are a few hours off
 
 Check your time zone, because it's almost always the time zone. Fix it under **My Settings** › **Preferences** › **Timezone** and everything snaps back into place.
+
+### Why wasn't I notified?
+
+Look in the bell first. If it's there, a setting is holding back your email or your phone. If it isn't, you weren't on that task or file, or its community is muted. [Find out why you weren't notified](guides/notifications.md#find-out-why-you-werent-notified) has the things to check.
 
 ### I'm getting too many (or too few) emails
 
@@ -261,6 +275,10 @@ If you host Initiative yourself, it's wherever your server runs, and uploads go 
 On Initiative Cloud, yes. We sign a business associate agreement (BAA) for protected health information, and Cloud runs under Google Cloud's own HIPAA agreement. [Health information and HIPAA](security/initiative-cloud.md#health-information-and-hipaa) says how to set your community up for it.
 
 On a server you run yourself, HIPAA depends on how that server is hosted and looked after, which is yours to arrange. See [Compliance](security/data-and-compliance.md#compliance).
+
+### My IT department wants to check it first
+
+Send them [Initiative Cloud](security/initiative-cloud.md) for where it runs and the documents they'll ask for, and [Security & privacy](security/index.md) for the rest.
 
 ### Can I get my data out?
 

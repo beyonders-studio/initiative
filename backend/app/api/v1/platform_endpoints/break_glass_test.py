@@ -38,7 +38,7 @@ from app.testing import (
 )
 
 BREAK_GLASS = "/api/v1/access-grants/break-glass"
-MINE = "/api/v1/access-grants/"
+MINE = "/api/v1/access-grants"
 
 #: What breaking glass issues, as (purpose, access level) pairs.
 THE_PAIR = {("content", "read_write"), ("settings", "superadmin")}
@@ -118,7 +118,7 @@ async def test_admin_reaches_guild_only_after_clicking_through(
     refused = await _break_glass(client, support, guild, reason="no bypass")
     assert refused.status_code == 403, refused.text
 
-    before = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=a.headers)
+    before = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=a.headers)
     assert before.status_code == 403
 
     # 24h is inside an operator's request->approve cap and over break-glass's 4h.
@@ -126,10 +126,10 @@ async def test_admin_reaches_guild_only_after_clicking_through(
         client, a, guild, reason="too long", requested_duration_minutes=1440
     )
     assert capped.status_code == 400, capped.text
-    assert capped.json()["detail"] == "ACCESS_GRANT_DURATION_TOO_LONG"
+    assert capped.json()["code"] == "ACCESS_GRANT_DURATION_TOO_LONG"
 
     requested = await client.post(
-        "/api/v1/access-grants/",
+        "/api/v1/access-grants",
         headers=a.headers,
         json={
             "community_id": guild.id,
@@ -156,13 +156,13 @@ async def test_admin_reaches_guild_only_after_clicking_through(
     # Both rows are there, each naming what it is for.
     assert await _live_pair(client, a) == THE_PAIR
 
-    after = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=a.headers)
+    after = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=a.headers)
     assert after.status_code == 200, after.text
-    assert any(i["name"] == host.initiative.name for i in after.json())
+    assert any(i["name"] == host.initiative.name for i in after.json()["items"])
 
     # Authoring is not what a content grant is: no new project.
     authored = await client.post(
-        f"/api/v1/c/{guild.id}/projects/",
+        f"/api/v1/c/{guild.id}/projects",
         json={"name": "New Front", "initiative_id": host.initiative.id},
         headers=a.headers,
     )
@@ -194,7 +194,7 @@ async def test_admin_reaches_guild_only_after_clicking_through(
     )
     redundant = await _break_glass(client, a, joined, reason="already in")
     assert redundant.status_code == 400, redundant.text
-    assert redundant.json()["detail"] == "ACCESS_GRANT_ALREADY_MEMBER"
+    assert redundant.json()["code"] == "ACCESS_GRANT_ALREADY_MEMBER"
 
 
 # ---------------------------------------------------------------------------
@@ -324,7 +324,7 @@ async def test_an_enrolled_holder_is_asked_for_their_own_factor(
         resp = await _break_glass(client, a, guild, reason="incident", headers=headers)
         assert resp.status_code == expected, (case, resp.text)
         if expected == 403:
-            assert resp.json()["detail"] == "PROOF_FACTOR_REQUIRED", case
+            assert resp.json()["code"] == "PROOF_FACTOR_REQUIRED", case
         else:
             assert resp.json()["status"] == "approved", case
 

@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import (
@@ -7,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
+    Numeric,
     Text,
     UniqueConstraint,
 )
@@ -90,6 +92,12 @@ class CollectionFile(SQLModel, table=True):
     ``added_at`` is when the file arrived, which a collection's timeline goes
     by. ``added_by`` is who added it, and null where a plug-in acting as its
     community did.
+
+    ``position`` is its place in the collection's order, lowest first, which
+    everybody sees. A file added goes above the rest, and one moved goes
+    halfway between its new neighbours
+    (``app.services.tenant.collections.move_file``): exact, with no precision
+    to run out of, so no other entry is ever renumbered.
     """
 
     __tablename__ = "collection_files"
@@ -115,4 +123,8 @@ class CollectionFile(SQLModel, table=True):
     added_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    position: Decimal = Field(
+        default=Decimal(0),
+        sa_column=Column(Numeric, nullable=False, server_default="0"),
     )

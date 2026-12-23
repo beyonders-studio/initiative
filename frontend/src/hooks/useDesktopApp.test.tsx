@@ -123,7 +123,7 @@ describe("useDesktopApp", () => {
 
   it("puts the bell's unread count on the badge", async () => {
     server.use(
-      http.get("/api/v1/notifications/", () =>
+      http.get("/api/v1/notifications", () =>
         HttpResponse.json({ notifications: [line], unread_count: 3, next_cursor: null })
       )
     );

@@ -88,15 +88,15 @@ describe("isSessionRejected", () => {
   // A bare 400 or 404 is too broad to read as the account being over.
   it.each([
     [{ response: { status: 401 } }, true],
-    [{ response: { status: 400, data: { detail: "INACTIVE_USER" } } }, true],
-    [{ response: { status: 404, data: { detail: "USER_NOT_FOUND" } } }, true],
+    [{ response: { status: 400, data: { code: "INACTIVE_USER" } } }, true],
+    [{ response: { status: 404, data: { code: "USER_NOT_FOUND" } } }, true],
     [{ response: { status: 500 } }, false],
     [{ response: { status: 502 } }, false],
     [{ response: { status: 503 } }, false],
     [{ response: { status: 403 } }, false],
     [{ response: { status: 404 } }, false],
     [{ response: { status: 400 } }, false],
-    [{ response: { status: 400, data: { detail: "SOMETHING_ELSE" } } }, false],
+    [{ response: { status: 400, data: { code: "SOMETHING_ELSE" } } }, false],
     [{ request: {} }, false],
     [null, false],
   ])("reads %j as %s", (error, expected) => {

@@ -39,11 +39,11 @@ from app.testing import (
 # makes one row of it. Each factory takes (session, initiative, creator) and a
 # ``name``, which is all these tests need to tell rows apart.
 TOOL_LISTS = [
-    ("/projects/", create_project),
-    ("/files/", create_file),
-    ("/wikis/", create_wiki),
-    ("/calendars/", create_calendar),
-    ("/dashboards/", create_dashboard),
+    ("/projects", create_project),
+    ("/files", create_file),
+    ("/wikis", create_wiki),
+    ("/calendars", create_calendar),
+    ("/dashboards", create_dashboard),
 ]
 
 
@@ -58,10 +58,10 @@ async def test_search_and_sort_answer_over_the_whole_set(
     client: AsyncClient, session, acting_user
 ):
     """``search`` is a case-insensitive substring of the name, and it counts.
-    ``sort_by=name`` orders case-insensitively, ``initiative`` by the
+    ``sort=name`` orders case-insensitively, ``initiative`` by the
     initiative's *name* — the column the table shows — not its id, and
     ``updated_at`` (``desc`` is the guild home's default) most-recently-touched
-    first. A sort field nobody offers is ignored, not an error."""
+    first. A sort field the list does not take is refused."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     # Made in the opposite order to their names, so an id ordering would fail.
     zebra = await create_initiative(session, a.guild, a.user, name="Zebra")
@@ -77,7 +77,6 @@ async def test_search_and_sort_answer_over_the_whole_set(
         "initiative desc last": "Mike",
         "updated_at desc": ["Mike", "Zulu", "alpha"],
         "updated_at asc": ["alpha", "Zulu", "Mike"],
-        "unknown sort": ["Mike", "Zulu", "alpha"],
     }
     offenders = []
     for path, factory in TOOL_LISTS:
@@ -102,26 +101,20 @@ async def test_search_and_sort_answer_over_the_whole_set(
                 [item["name"] for item in searched.json()["items"]],
                 searched.json()["total_count"],
             ),
-            "name": await _names(client, a, path, sort_by="name"),
-            "name desc": await _names(client, a, path, sort_by="name", sort_dir="desc"),
-            "initiative first": (await _names(client, a, path, sort_by="initiative"))[
-                0
+            "name": await _names(client, a, path, sort="name"),
+            "name desc": await _names(client, a, path, sort="-name"),
+            "initiative first": (await _names(client, a, path, sort="initiative"))[0],
+            "initiative desc last": (await _names(client, a, path, sort="-initiative"))[
+                -1
             ],
-            "initiative desc last": (
-                await _names(client, a, path, sort_by="initiative", sort_dir="desc")
-            )[-1],
-            "updated_at desc": await _names(
-                client, a, path, sort_by="updated_at", sort_dir="desc"
-            ),
-            "updated_at asc": await _names(
-                client, a, path, sort_by="updated_at", sort_dir="asc"
-            ),
-            "unknown sort": sorted(
-                await _names(client, a, path, sort_by="whatever", sort_dir="sideways")
-            ),
+            "updated_at desc": await _names(client, a, path, sort="-updated_at"),
+            "updated_at asc": await _names(client, a, path, sort="updated_at"),
         }
-        if got != want:
-            offenders.append((path, got))
+        refused = await client.get(
+            a.g(path), headers=a.headers, params={"sort": "whatever"}
+        )
+        if got != want or refused.status_code != 400:
+            offenders.append((path, got, refused.text))
     assert not offenders, offenders
 
 
@@ -228,7 +221,7 @@ async def test_conditions_narrow_by_the_columns_the_list_returns(
                 headers=a.headers,
                 params={"conditions": json.dumps(conditions)},
             )
-            got["refused"].append((response.status_code, response.json().get("detail")))
+            got["refused"].append((response.status_code, response.json().get("code")))
         if got != want:
             offenders.append((path, got))
     assert not offenders, offenders
@@ -265,6 +258,6 @@ async def test_a_link_narrows_by_the_far_kinds_custom_fields(
             ],
         }
     }
-    assert await _names(client, a, "/files/", conditions=json.dumps([by_idea])) == [
+    assert await _names(client, a, "/files", conditions=json.dumps([by_idea])) == [
         "Design"
     ]

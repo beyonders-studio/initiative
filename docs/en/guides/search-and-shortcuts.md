@@ -17,7 +17,8 @@ Search looks through the community you're in, and its name is in the search box 
 
 Results appear as you type, best match first. The last word can be half finished, so `bud` finds the budget. While you're typing, ++tab++ moves between **Tools**, **Members**, **Comments** and **Tags**, and ++"Esc"++ closes the box.
 
-![Searching with the Command Center](../images/search/command-center.png)
+![The search box, opened with Ctrl+K, with results for "barovia"](../images/getting-started/search.webp#only-light)
+![The search box, opened with Ctrl+K, with results for "barovia"](../images/getting-started/search.dark.webp#only-dark)
 
 ### What search looks through
 

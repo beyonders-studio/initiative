@@ -35,7 +35,7 @@ async def test_the_key_set_is_served_without_any_credential_once_configured(
     unconfigured = await client.get(JWKS_URL)
 
     assert unconfigured.status_code == 503
-    assert unconfigured.json()["detail"] == PluginServiceMessages.SIGNING_NOT_CONFIGURED
+    assert unconfigured.json()["code"] == PluginServiceMessages.SIGNING_NOT_CONFIGURED
 
     monkeypatch.setattr(
         settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", _PRIVATE_PEM

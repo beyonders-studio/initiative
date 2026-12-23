@@ -1,13 +1,15 @@
 """Export the OpenAPI spec to a JSON file without starting the server.
 
 ``--plugin`` exports the plug-in API's spec instead: what an installed plug-in may call.
-``--mcp`` and ``--webhooks`` write markdown tables for the developer site: the MCP
-server's tools, and the resources a webhook may name with the fields each reports.
+``--mcp``, ``--webhooks`` and ``--errors`` write markdown tables for the developer
+site: the MCP server's tools, the resources a webhook may name with the fields each
+reports, and the error codes.
 """
 
 import asyncio
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -23,6 +25,7 @@ os.environ.setdefault(
 )
 
 from app.core import webhook_events
+from app.core.errors import english
 from app.main import app, plugin_openapi
 from app.mcp_server import build_mcp_server
 
@@ -64,7 +67,23 @@ def webhook_fields() -> str:
     return "\n".join(lines) + "\n"
 
 
-MARKDOWN = {"--mcp": mcp_tools, "--webhooks": webhook_fields}
+def error_codes() -> str:
+    """Each error code with its wording, under an anchor of its own: where an
+    error's ``type`` points. A value the wording is filled in with stands as
+    its name."""
+    lines = ["| `code` | `detail` |", "|---|---|"]
+    for code, text in sorted(english("errors").items()):
+        if code.isupper():
+            words = re.sub(r"{{(\w+)}}", r"`\1`", text)
+            lines.append(f'| <span id="{code}"></span>`{code}` | {words} |')
+    return "\n".join(lines) + "\n"
+
+
+MARKDOWN = {
+    "--mcp": mcp_tools,
+    "--webhooks": webhook_fields,
+    "--errors": error_codes,
+}
 
 
 def main():

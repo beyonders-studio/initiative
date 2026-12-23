@@ -13,14 +13,19 @@ from types import SimpleNamespace
 from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.relationships import RelationshipType
 from app.core.tools import KINDS, Tool
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.testing import (
     create_file,
+    create_relationship,
+    create_resource_grant,
     create_tag,
     create_wiki,
     create_wiki_page,
     lexical_body,
+    refusal_body,
     strip_non_owner_grants,
     switch_tools,
 )
@@ -49,7 +54,7 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
 
     response = await client.post(
-        a.g("/wikis/"),
+        a.g("/wikis"),
         headers=a.headers,
         json={
             "name": "Club handbook",
@@ -102,7 +107,7 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
         a.g(f"/wikis/{wiki.id}"), headers=a.headers, json={"home_page_id": stray.id}
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "WIKI_HOME_NOT_IN_WIKI"
+    assert refused.json()["code"] == "WIKI_HOME_NOT_IN_WIKI"
     # A setting is saved, and the change dates the wiki. An accent is a
     # colour as the app keeps one.
     before = (await client.get(a.g(f"/wikis/{wiki.id}"), headers=a.headers)).json()
@@ -119,22 +124,40 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
     )
     reread = await client.get(a.g(f"/wikis/{wiki.id}"), headers=a.headers)
     assert reread.json()["show_updated_at"] is False
+    # Its pages' theme is held to what a file's is; null is the brand.
+    theme = {
+        "name": "Classic",
+        "colors": {"primary": "#1e3a5f", "secondary": "#7f1d1d", "accent": "#a16207"},
+        "fonts": {"heading": "Georgia", "body": "Georgia"},
+    }
+    named = {**theme, "colors": {**theme["colors"], "accent": "red"}}
+    for sent, status, kept in ((theme, 200, theme), (named, 422, theme)):
+        themed = await client.patch(
+            a.g(f"/wikis/{wiki.id}"), headers=a.headers, json={"theme": sent}
+        )
+        assert themed.status_code == status, themed.text
+        reread = await client.get(a.g(f"/wikis/{wiki.id}"), headers=b.headers)
+        assert reread.json()["theme"] == kept
+    cleared = await client.patch(
+        a.g(f"/wikis/{wiki.id}"), headers=a.headers, json={"theme": None}
+    )
+    assert cleared.json()["theme"] is None
 
     await strip_non_owner_grants(session, theirs, a.user.id)
     listing = await client.get(
-        a.g("/wikis/"), headers=b.headers, params={"initiative_id": a.initiative.id}
+        a.g("/wikis"), headers=b.headers, params={"initiative_id": a.initiative.id}
     )
     assert listing.status_code == 200
     assert {w["id"] for w in listing.json()["items"]} == {created_id, wiki.id}
 
     await switch_tools(session, a.initiative, {Tool.wiki: False})
     switched_off = await client.post(
-        a.g("/wikis/"),
+        a.g("/wikis"),
         headers=a.headers,
         json={"name": "Nope", "initiative_id": a.initiative.id},
     )
     assert switched_off.status_code == 403
-    assert switched_off.json() == Tool.wiki.disabled().body
+    assert switched_off.json() == refusal_body(Tool.wiki.disabled())
 
 
 async def test_a_page_is_addressed_by_a_slug_its_title_earns(
@@ -304,7 +327,7 @@ async def test_the_tree_is_read_depth_first_and_rearranged_in_one_request(
             json={"parent_page_id": parent_id, "position": 0},
         )
         assert response.status_code == 400, response.text
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
     trashed = await client.delete(a.g(f"/wiki-pages/{kitchen.id}"), headers=a.headers)
     assert trashed.status_code == 204, trashed.text
@@ -482,7 +505,7 @@ async def test_a_file_is_filed_under_a_page_of_its_own_wiki(
         json={"parent_page_id": elsewhere.id, "position": 0},
     )
     assert foreign.status_code == 404, foreign.text
-    assert foreign.json() == KINDS["wiki_page"].not_found().body
+    assert foreign.json() == refusal_body(KINDS["wiki_page"].not_found())
 
     await client.delete(a.g(f"/wiki-pages/{rules.id}"), headers=a.headers)
     rows = (await client.get(tree, headers=a.headers)).json()["items"]
@@ -501,6 +524,75 @@ async def test_a_file_is_filed_under_a_page_of_its_own_wiki(
     assert unfiled.status_code == 204, unfiled.text
     rows = (await client.get(tree, headers=a.headers)).json()["items"]
     assert rows[0]["title"] == "Borrowed" and rows[0]["parent_page_id"] is None
+
+
+async def test_a_page_part_of_another_wiki_is_one_of_its_rows(
+    client: AsyncClient, acting_user, session
+):
+    """A page joins another wiki by a ``part_of`` edge and is listed there as a
+    row of its own wiki's, without its sub-pages and with nothing under it. It
+    is placed there by whoever writes that wiki, which a copy of the wiki
+    keeps and its own wiki does not see; a page that is not part of the wiki is
+    not found. Who cannot open its own wiki is not shown it."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    b = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
+    )
+    await _wikis_enabled(session, a.initiative)
+    handbook = await create_wiki(session, a.initiative, a.user, name="Handbook")
+    rules = await create_wiki_page(session, handbook, a.user, title="Rules")
+    last = await create_wiki_page(session, handbook, a.user, title="Last", position=1)
+    home = await create_wiki(session, a.initiative, b.user, name="Home")
+    await create_wiki_page(session, home, b.user, title="Opening")
+    shared = await create_wiki_page(session, home, b.user, title="Shared", position=1)
+    await create_wiki_page(
+        session, home, b.user, title="Its own", parent_page_id=shared.id
+    )
+
+    async def rows(actor, wiki_id: int) -> list[tuple]:
+        listed = await client.get(a.g(f"/wikis/{wiki_id}/pages"), headers=actor.headers)
+        return [
+            (row["title"], row["wiki_id"], row["parent_page_id"])
+            for row in listed.json()["items"]
+        ]
+
+    async def place(**where) -> int:
+        moved = await client.post(
+            a.g(f"/wiki-pages/{shared.id}/move"),
+            headers=a.headers,
+            json={"wiki_id": handbook.id, **where},
+        )
+        return moved.status_code
+
+    assert await place(position=0) == 404
+    await create_relationship(
+        session,
+        a.guild,
+        source=("wiki_page", shared.id),
+        target=("wiki", handbook.id),
+        relationship_type=RelationshipType.part_of,
+    )
+    own_rows = await rows(b, home.id)
+    in_handbook = [("Rules", handbook.id, None), ("Last", handbook.id, None)]
+    assert await rows(a, handbook.id) == [*in_handbook, ("Shared", home.id, None)]
+
+    assert await place(position=0, parent_page_id=last.id) == 200
+    assert await place(position=0, parent_page_id=rules.id) == 200
+    filed = [in_handbook[0], ("Shared", home.id, rules.id), in_handbook[1]]
+    assert await rows(a, handbook.id) == filed
+    assert await rows(b, home.id) == own_rows
+    # A copy keeps the links whoever makes it may make.
+    await create_resource_grant(
+        session, handbook, level=ResourceAccessLevel.write, user=b.user
+    )
+    copy = await client.post(a.g(f"/wikis/{handbook.id}/duplicate"), headers=b.headers)
+    assert copy.status_code == 201, copy.text
+    assert [title for title, *_ in await rows(b, copy.json()["id"])] == [
+        title for title, *_ in filed
+    ]
+
+    await strip_non_owner_grants(session, home, b.user.id)
+    assert await rows(a, handbook.id) == in_handbook
 
 
 async def test_a_page_body_saved_over_rest_links_and_yields_to_a_live_session(
@@ -555,15 +647,15 @@ async def test_a_page_body_saved_over_rest_links_and_yields_to_a_live_session(
         json={"content": lexical_body("third"), "content_version": version},
     )
     assert stale.status_code == 409
-    assert stale.json()["detail"] == "CONTENT_CHANGED"
+    assert stale.json()["code"] == "CONTENT_CHANGED"
 
     links = await client.get(
-        a.g("/relationships/"),
+        a.g("/relationships"),
         headers=a.headers,
         params={"entity": f"wiki_page:{target.id}"},
     )
     assert links.status_code == 200, links.text
-    [incoming] = links.json()
+    [incoming] = links.json()["items"]
     assert incoming["direction"] == "inbound"
     assert (incoming["other"]["type"], incoming["other"]["id"]) == (
         "wiki_page",
@@ -583,7 +675,7 @@ async def test_a_page_body_saved_over_rest_links_and_yields_to_a_live_session(
         url, headers=a.headers, json={"content": {"root": "written outside"}}
     )
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "LIVE_SESSION_OWNS_CONTENT"
+    assert refused.json()["code"] == "LIVE_SESSION_OWNS_CONTENT"
     await session.refresh(page, ["content"])
     assert page.content != {"root": "written outside"}
     renamed = await client.patch(url, headers=a.headers, json={"title": "Renamed"})

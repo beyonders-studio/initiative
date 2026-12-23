@@ -53,22 +53,24 @@ class CalendarEventAttendeeRead(SanitizedBaseModel):
     )
 
     user_id: PersonId
+    """Who was asked."""
     user: UserPublic | None = None
+    """The person, to show."""
     rsvp_status: RSVPStatus
+    """Their answer."""
     created_at: datetime
 
 
 class CalendarEventRSVPUpdate(SanitizedBaseModel):
     rsvp_status: RSVPStatus
-    #: An answer is for one event: on a repeating one, the occurrence it is
-    #: for, by its start in the series. An occurrence with a row of its own is
-    #: answered on that row.
     occurrence: AwareDatetime | None = None
+    """On a repeating event, the occurrence the answer is for, by its start in the
+    series."""
 
 
 class OccurrenceRequest(SanitizedBaseModel):
-    #: The occurrence, by its start in the series, or the extra start to add.
     start: AwareDatetime
+    """The occurrence, by its start in the series, or the extra start to add."""
 
 
 # ---------------------------------------------------------------------------
@@ -80,14 +82,18 @@ class CalendarEventBase(SanitizedBaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     description: RichMentionStr | None = None
     location: MentionStr | None = Field(default=None, max_length=500)
+    """Where it is."""
     start_at: datetime
+    """When it starts."""
     end_at: datetime
+    """When it ends."""
     all_day: bool = False
-    #: Whether anyone who can read the event may answer it and so join it.
-    #: Closed, only those already on its list answer, and only someone who
-    #: may edit it adds people. An occurrence follows its series.
+    """Whether it takes whole days. Its start and end are then UTC midnights."""
     rsvp_open: bool = True
+    """Whether anyone who can read the event may answer it and so join it. Closed, only
+    those already on its list answer, and only someone who may edit it adds people."""
     recurrence: str | None = None
+    """How it repeats, as RFC 5545 lines; ``null`` for one that doesn't."""
 
     @model_validator(mode="after")
     def validate_dates(self) -> CalendarEventBase:
@@ -101,45 +107,54 @@ class CalendarEventCreate(CalendarEventBase, PropertiesOnCreate):
     # HTTP writes name instants. Floating iCalendar values are resolved by the
     # import service in their declared zone before they reach persistence.
     start_at: AwareDatetime
+    """When it starts."""
     end_at: AwareDatetime
+    """When it ends."""
     calendar_id: int
+    """The calendar to put it in."""
     recurrence: EventRule | None = None
-    #: The zone ``recurrence``'s days were picked in, and ``recurrence_shift``
-    #: is taken from it; an all-day event's days are UTC dates already.
-    #: Omitted, the rule's days are UTC days.
+    """How it repeats."""
     tz: str | None = Field(default=None, max_length=64)
+    """The zone ``recurrence``'s days were picked in, and ``recurrence_shift`` is taken
+    from it; an all-day event's days are UTC dates already. Omitted, the rule's days are
+    UTC days."""
     attendee_ids: list[PersonId] | None = None
+    """The people to ask."""
     tag_ids: list[int] | None = None
 
 
 class CalendarEventUpdate(PropertiesOnUpdate):
     title: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     description: RichMentionStr | None = None
-    #: The description this ``description`` was written over, as the event
-    #: being changed holds it. Given and no longer the stored one, the update
-    #: is refused with ``DESCRIPTION_CHANGED``.
     description_base: RichMentionStr | None = None
+    """The description this ``description`` was written over. When it is no longer the
+    stored one, the update is refused with ``DESCRIPTION_CHANGED``."""
     location: MentionStr | None = Field(default=None, max_length=500)
+    """Where it is."""
     start_at: AwareDatetime | None = None
+    """When it starts."""
     end_at: AwareDatetime | None = None
+    """When it ends."""
     all_day: bool | None = None
+    """Whether it takes whole days."""
     rsvp_open: bool | None = None
+    """Whether anyone who can read it may answer it."""
     recurrence: EventRule | None = None
-    #: The zone ``recurrence``'s days were picked in, and ``recurrence_shift``
-    #: is taken from it; an all-day event's days are UTC dates already.
-    #: Omitted, the rule's days are UTC days.
+    """How it repeats."""
     tz: str | None = Field(default=None, max_length=64)
-    # Move the event to another calendar (requires write on both calendars).
+    """The zone ``recurrence``'s days were picked in, and ``recurrence_shift`` is taken
+    from it; an all-day event's days are UTC dates already. Omitted, the rule's days are
+    UTC days."""
     calendar_id: int | None = None
-    #: Replaces every tag on the event; omitted leaves them as they are.
+    """Move the event to another calendar. Requires write access to both."""
     tag_ids: list[int] | None = Field(default=None, max_length=100)
-    #: For a repeating event: change one occurrence, it and every later one
-    #: (a new series from there), or all of them. Omitted, the event's own row:
-    #: the series, or an occurrence opened on its own.
+    """Replaces every tag on the event; omitted leaves them as they are."""
     scope: OccurrenceScope | None = None
-    #: The occurrence, by its start in the series. Its new times for "all"
-    #: move every occurrence by as much.
+    """For a repeating event: change one occurrence, it and every later one (a new
+    series from there), or all of them. Omitted, the event addressed."""
     occurrence: AwareDatetime | None = None
+    """The occurrence, by its start in the series. Its new times for "all" move every
+    occurrence by as much."""
 
     _required = reject_null(
         "title", "start_at", "end_at", "all_day", "rsvp_open", "calendar_id"
@@ -186,50 +201,50 @@ class CalendarEventFields(CalendarEventBase, CreatedByRead):
     )
 
     id: int
-    # See ``app.core.recurrence``: a rule's days are where the start moved by
-    # this many minutes lands.
     recurrence_shift: int = 0
-    #: The occurrence of a repeating event this is, by the start it has in the
-    #: series; None for an event that does not repeat, and for the series
-    #: itself.
+    """How many minutes the start is moved by to land on the rule's days."""
     original_start: datetime | None = None
-    #: The series an occurrence with a row of its own belongs to.
+    """The occurrence of a repeating event this is, by the start it has in the series;
+    ``null`` for an event that does not repeat, and for the series itself."""
     series_id: int | None = None
+    """The series this occurrence belongs to, where it was changed on its own."""
     calendar_id: int
-    # Derived from the parent calendar — kept on the summary so list views can
-    # filter/group by initiative without another fetch. NULL when the parent is
-    # a guild-level calendar.
+    """The calendar it is in."""
     initiative_id: int | None = None
+    """The initiative its calendar is in; ``null`` for a calendar of the whole
+    community."""
     community_id: GuildId = Field(
         validation_alias=AliasChoices("community_id", "guild_id")
     )
     properties: list[PropertySummary] = Field(default_factory=list)
     tags: list[TagSummary] = Field(default_factory=list)
-    #: What the caller may do to this event — its calendar's edit, since events
-    #: hold no grants of their own.
     can: ContentCan = Field(default_factory=ContentCan)
+    """What the caller may do to this event, which follows its calendar."""
     created_at: datetime
     updated_at: datetime
 
 
 class CalendarEventSummary(CalendarEventFields):
     attendee_previews: list[CalendarEventAttendeePreview] = Field(default_factory=list)
+    """The first few people asked."""
+    part_of_calendar_ids: list[int] = Field(default_factory=list)
+    """The other calendars it is part of, which show it too."""
 
 
 class CalendarEventRead(CalendarEventFields):
     attendees: list[CalendarEventAttendeeRead] = Field(default_factory=list)
-    #: What an occurrence changed; the rest follows its series.
+    """The people asked, with their answers."""
     overridden_fields: list[str] = Field(default_factory=list)
-    #: A series' skipped starts and extra starts.
+    """What an occurrence changed; the rest follows its series."""
     skipped_starts: list[datetime] = Field(default_factory=list)
+    """A series' skipped starts and extra starts."""
     extra_starts: list[datetime] = Field(default_factory=list)
-    #: When a repeating event next starts: its first event at or after this
-    #: read, one moved on its own at its new time. None for an event that does
-    #: not repeat, and once none is still to come.
+    """The starts added to a repeating event beside its rule's."""
     next_start: datetime | None = None
-    #: That event by its start in the series, which ``occurrence`` takes to
-    #: name it.
+    """When a repeating event next starts; ``null`` for an event that does not repeat,
+    and once none is still to come."""
     next_occurrence: datetime | None = None
+    """That event by its start in the series, which ``occurrence`` takes to name it."""
 
 
 # ---------------------------------------------------------------------------

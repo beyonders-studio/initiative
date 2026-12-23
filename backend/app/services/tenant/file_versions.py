@@ -97,15 +97,22 @@ def _make_current(parent: Any, version: Any) -> None:
         parent.file_type = type_of_media(version.file_content_type)
 
 
-def _new_version(session: AsyncSession, parent: Any, fields: dict[str, Any]) -> Any:
+async def _new_version(
+    session: AsyncSession, parent: Any, fields: dict[str, Any]
+) -> Any:
     """Add a version of ``parent``'s file and make it current. Its type is one
     ``parent`` may show; anything else raises ``ValueError``. A picture's
-    version waits for the ``thumbnails`` sweep to draw it smaller."""
+    version waits for the ``thumbnails`` sweep to draw it smaller. An uploaded
+    file's stored files are kept for it (``attachments.keep_for_file``)."""
     from app.models.tenant.file import File
 
     content_type = fields.get("file_content_type")
     if not _may_hold(content_type):
         raise ValueError(f"Unsupported file type: {content_type}")
+    if isinstance(parent, File):
+        await attachments_service.keep_for_file(
+            session, parent.id, [fields.get("file_url"), fields.get("thumbnail_url")]
+        )
     if (
         isinstance(parent, File)
         and fields.get("thumbnail_url") is None
@@ -140,12 +147,14 @@ async def add_version(session: AsyncSession, parent: Any, **fields: Any) -> Any:
         select(func.max(model.version_number)).where(column == parent.id)
     )
     number = (last or 0) + 1
-    return _new_version(
+    return await _new_version(
         session, parent, {**fields, column.key: parent.id, "version_number": number}
     )
 
 
-def copy_version(session: AsyncSession, version: Any, copy: Any, **values: Any) -> Any:
+async def copy_version(
+    session: AsyncSession, version: Any, copy: Any, **values: Any
+) -> Any:
     """Version 1 of ``copy``, carrying ``version``'s file, made current.
     ``values`` set what differs from it: the copy's author, a copied file. A
     file version's thumbnail is its own, so the copy's is drawn again."""
@@ -160,7 +169,7 @@ def copy_version(session: AsyncSession, version: Any, copy: Any, **values: Any) 
         for c in model.__table__.columns
         if not (c.primary_key or c.foreign_keys) and c.name not in left
     }
-    return _new_version(
+    return await _new_version(
         session,
         copy,
         {**carried, **values, column.key: copy.id, "version_number": 1},

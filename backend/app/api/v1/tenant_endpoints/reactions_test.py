@@ -56,7 +56,7 @@ async def _strip_grants(session, tool: Tool, entity):
 
 async def _comment_on_task(client, actor, task_id: int, content: str = "Hello") -> int:
     created = await client.post(
-        actor.g("/comments/"),
+        actor.g("/comments"),
         headers=actor.headers,
         json={"subject_type": "task", "subject_id": task_id, "content": content},
     )
@@ -136,7 +136,7 @@ async def test_a_reaction_toggles_and_rides_with_its_comment(
     assert [g["emoji"] for g in edited.json()["reactions"]] == [PARTY, THUMBS]
     feed = await client.get(a.g("/comments/recent"), headers=a.headers)
     assert feed.status_code == 200, feed.text
-    [entry] = [e for e in feed.json() if e["comment_id"] == comment_id]
+    [entry] = [e for e in feed.json()["items"] if e["comment_id"] == comment_id]
     assert [g["emoji"] for g in entry["reactions"]] == [PARTY, THUMBS]
     assert entry["reactions"][0]["reacted"] is True
 
@@ -144,7 +144,7 @@ async def test_a_reaction_toggles_and_rides_with_its_comment(
     assert refused.status_code == 422
     suggested = await client.get(a.g("/reactions/suggested"), headers=a.headers)
     assert suggested.status_code == 200
-    assert suggested.json() == list(SUGGESTED_EMOJI)
+    assert suggested.json()["items"] == list(SUGGESTED_EMOJI)
 
     # A row already there from a request that got in first: toggling takes it
     # back with no error and no second row.
@@ -201,7 +201,7 @@ async def test_a_reaction_toggles_and_rides_with_its_comment(
     assert last.status_code == 200, last.text
     over = await client.put(capped_url, headers=a.headers, json={"emoji": PARTY})
     assert over.status_code == 400
-    assert over.json()["detail"] == ReactionMessages.TOO_MANY
+    assert over.json()["code"] == ReactionMessages.TOO_MANY
     await route_session_to_guild(session, a.guild.id)
     held = (
         await session.exec(select(Reaction).where(Reaction.target_id == capped))
@@ -258,7 +258,7 @@ async def test_reaching_the_target_is_the_whole_gate_and_switches_close_it(
         url, headers=elsewhere.headers, json={"emoji": THUMBS}
     )
     assert other_initiative.status_code == 404
-    assert other_initiative.json()["detail"] == ReactionMessages.TARGET_NOT_FOUND
+    assert other_initiative.json()["code"] == ReactionMessages.TARGET_NOT_FOUND
     # Addressed at the stranger's own community, where the id names nothing.
     other_guild = await client.put(
         stranger.g(f"/reactions/comment/{comment_id}"),
@@ -269,7 +269,7 @@ async def test_reaching_the_target_is_the_whole_gate_and_switches_close_it(
 
     project = await create_project(session, a.initiative, a.user)
     created = await client.post(
-        a.g("/comments/"),
+        a.g("/comments"),
         headers=a.headers,
         json={"subject_type": "project", "subject_id": project.id, "content": "before"},
     )
@@ -307,7 +307,7 @@ async def test_reaching_the_target_is_the_whole_gate_and_switches_close_it(
         a.g(f"/reactions/post/{post.id}"), headers=a.headers, json={"emoji": PARTY}
     )
     assert disabled.status_code == 409
-    assert disabled.json()["detail"] == ReactionMessages.DISABLED
+    assert disabled.json()["code"] == ReactionMessages.DISABLED
     read = await client.get(a.g(f"/posts/{post.id}"), headers=a.headers)
     assert read.status_code == 200, read.text
     assert read.json()["reactions_enabled"] is False

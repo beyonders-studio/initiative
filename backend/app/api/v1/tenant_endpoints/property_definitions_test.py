@@ -11,7 +11,6 @@ Covers /api/v1/property-definitions CRUD including:
 - Deleting a property takes its conditions out of every saved filter
 """
 
-import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -66,7 +65,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     a removed option orphans, which stay. Deleting one takes its values with
     it."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    url = a.g("/property-definitions/")
+    url = a.g("/property-definitions")
     init_b = await create_initiative(session, a.guild, a.user, name="B")
     defn_a = await create_property_definition(session, a.initiative, name="In A")
     defn_b = await create_property_definition(session, init_b, name="In B")
@@ -82,7 +81,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
             params={"initiative_id": initiative_id} if initiative_id else {},
         )
         assert response.status_code == 200
-        ids = {item["id"] for item in response.json()}
+        ids = {item["id"] for item in response.json()["items"]}
         assert ids & {defn_a.id, defn_b.id} == expected, initiative_id
 
     for options, code in (
@@ -104,7 +103,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
             payload["options"] = options
         response = await client.post(url, headers=a.headers, json=payload)
         assert response.status_code == 422, code
-        assert any(code in str(err) for err in response.json()["detail"])
+        assert response.json()["code"] == code
 
     await create_property_definition(session, a.initiative, name="Priority")
     priority = {"name": "priority", "type": "text"}
@@ -112,7 +111,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         url, headers=a.headers, json={**priority, "initiative_id": a.initiative.id}
     )
     assert taken.status_code == 409
-    assert taken.json()["detail"] == "PROPERTY_NAME_ALREADY_EXISTS"
+    assert taken.json()["code"] == "PROPERTY_NAME_ALREADY_EXISTS"
     elsewhere = await client.post(
         url, headers=a.headers, json={**priority, "initiative_id": init_b.id}
     )
@@ -121,7 +120,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     money = {"name": "Deal", "type": "currency", "initiative_id": a.initiative.id}
     unnamed = await client.post(url, headers=a.headers, json=money)
     assert unnamed.status_code == 422
-    assert "PROPERTY_CURRENCY_REQUIRED" in str(unnamed.json()["detail"])
+    assert unnamed.json()["code"] == "PROPERTY_CURRENCY_REQUIRED"
     created = await client.post(
         url, headers=a.headers, json={**money, "currency": "EUR"}
     )
@@ -135,7 +134,9 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         json={"values": [{"property_id": deal_id, "value": "1234.56"}]},
     )
     assert written.status_code == 200, written.text
-    assert [(v["value"], v["currency"]) for v in written.json()] == [(1234.56, "EUR")]
+    assert [(v["value"], v["currency"]) for v in written.json()["items"]] == [
+        (1234.56, "EUR")
+    ]
     stored = await session.exec(
         select(MetadataValue.value_number).where(MetadataValue.property_id == deal_id)
     )
@@ -152,7 +153,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         json={**counter, "name": "Laps", "counter": {"min": 5, "max": 1}},
     )
     assert inverted.status_code == 422
-    assert "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX" in str(inverted.json()["detail"])
+    assert inverted.json()["code"] == "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX"
     unknown_look = await client.post(
         url,
         headers=a.headers,
@@ -176,13 +177,15 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     listed = await client.get(
         url, headers=a.headers, params={"initiative_id": a.initiative.id}
     )
-    assert [d["counter"] for d in listed.json() if d["name"] == "Seats"] == [settings]
+    assert [d["counter"] for d in listed.json()["items"] if d["name"] == "Seats"] == [
+        settings
+    ]
 
     missing = await client.patch(
         a.g("/property-definitions/99999"), headers=a.headers, json={"name": "Gone"}
     )
     assert missing.status_code == 404
-    assert missing.json()["detail"] == "PROPERTY_DEFINITION_NOT_FOUND"
+    assert missing.json()["code"] == "PROPERTY_DEFINITION_NOT_FOUND"
 
     defn = await create_property_definition(
         session, a.initiative, name="Old Name", position=0.0
@@ -284,14 +287,14 @@ async def test_who_may_make_and_reshape_a_definition(
 
     async def create(actor, payload: dict[str, Any]):
         return await client.post(
-            actor.g("/property-definitions/"), headers=actor.headers, json=payload
+            actor.g("/property-definitions"), headers=actor.headers, json=payload
         )
 
     async def listed(actor, **params) -> list[int]:
         found = await client.get(
-            actor.g("/property-definitions/"), headers=actor.headers, params=params
+            actor.g("/property-definitions"), headers=actor.headers, params=params
         )
-        return [item["id"] for item in found.json()]
+        return [item["id"] for item in found.json()["items"]]
 
     def text(name: str) -> dict[str, Any]:
         return {
@@ -311,7 +314,7 @@ async def test_who_may_make_and_reshape_a_definition(
     )
     refused = await create(outsider, text("Foo"))
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "PROPERTY_NOT_INITIATIVE_MEMBER"
+    assert refused.json()["code"] == "PROPERTY_NOT_INITIATIVE_MEMBER"
     admin_made = await create(guild_admin, text("Admin Field"))
     assert admin_made.status_code == 201
     assert admin_made.json()["initiative_id"] == initiative.id
@@ -343,7 +346,7 @@ async def test_who_may_make_and_reshape_a_definition(
     assert response.json()["definition"]["options"][0]["label"] == "To do"
     response = await client.patch(route, headers=member.headers, json={"name": "New"})
     assert response.status_code == 403
-    assert response.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED"
+    assert response.json()["code"] == "INITIATIVE_MANAGER_REQUIRED"
     response = await client.delete(route, headers=member.headers)
     assert response.status_code == 403
     response = await client.patch(
@@ -479,16 +482,16 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
         ("project", "Beta", True, [beta.id]),
     ]
 
-    url = member.g("/property-definitions/")
+    url = member.g("/property-definitions")
     for ids in ([beta.id], [alpha.id, beta.id]):
         refused = await client.post(
-            f"{url}bulk-delete",
+            f"{url}/bulk-delete",
             headers=member.headers,
             json={"initiative_id": initiative.id, "ids": ids},
         )
         assert refused.status_code == 403, refused.text
     promoted = await client.post(
-        f"{url}promote",
+        f"{url}/promote",
         headers=member.headers,
         json={
             "initiative_id": initiative.id,
@@ -543,7 +546,7 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     task = await create_task(session, editable)
     await create_property_value(session, task, alpha, value_number=Decimal(3))
     promoted = await client.post(
-        f"{url}promote",
+        f"{url}/promote",
         headers=member.headers,
         json={"initiative_id": initiative.id, "ids": [alpha.id], "name": "Points"},
     )
@@ -556,13 +559,13 @@ async def test_a_projects_properties_are_reshaped_only_by_whoever_may_edit_it(
     assert moved.all() == [Decimal(3)]
     other = await create_property_definition(session, initiative, project=editable)
     deleted = await client.post(
-        f"{url}bulk-delete",
+        f"{url}/bulk-delete",
         headers=member.headers,
         json={"initiative_id": initiative.id, "ids": [other.id]},
     )
     assert deleted.status_code == 204, deleted.text
     refused = await client.post(
-        f"{url}bulk-delete",
+        f"{url}/bulk-delete",
         headers=member.headers,
         json={"initiative_id": initiative.id, "ids": [metadata.id]},
     )
@@ -626,7 +629,7 @@ async def test_promote_merges_properties_into_one_metadata_field(
         options=options("medium"),
     )
     laid_out = await client.put(
-        a.g("/layouts/"),
+        a.g("/layouts"),
         params={"tool": "project", "tool_id": first.id},
         headers=a.headers,
         json={
@@ -641,7 +644,7 @@ async def test_promote_merges_properties_into_one_metadata_field(
         },
     )
     assert laid_out.status_code == 200, laid_out.text
-    url = a.g("/property-definitions/")
+    url = a.g("/property-definitions")
     every = [size.id for size in sizes]
 
     number = await create_property_definition(
@@ -658,15 +661,15 @@ async def test_promote_merges_properties_into_one_metadata_field(
         (every, "count", 409, "PROPERTY_NAME_ALREADY_EXISTS"),
     ):
         refused = await client.post(
-            f"{url}promote",
+            f"{url}/promote",
             headers=a.headers,
             json={"initiative_id": initiative.id, "ids": ids, "name": name},
         )
         assert refused.status_code == status_code, refused.text
-        assert refused.json()["detail"] == detail
+        assert refused.json()["code"] == detail
 
     promoted = await client.post(
-        f"{url}promote",
+        f"{url}/promote",
         headers=a.headers,
         json={"initiative_id": initiative.id, "ids": every, "name": "Size"},
     )
@@ -755,7 +758,7 @@ async def test_promote_moves_no_value_the_reader_may_not_edit_or_cannot_see(
             },
         )
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
+        assert refused.json()["code"] == "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
     kept = await session.exec(
         select(
             MetadataValue.property_id,
@@ -857,7 +860,7 @@ async def _lasers(session: AsyncSession, initiative) -> tuple[Any, Any, dict, di
 
 async def _lay_out(client: AsyncClient, actor, project, *presets: dict) -> None:
     saved = await client.put(
-        actor.g("/layouts/"),
+        actor.g("/layouts"),
         params={"tool": "project", "tool_id": project.id},
         headers=actor.headers,
         json={"kind": "table", "definition": {"presets": list(presets)}},
@@ -940,7 +943,7 @@ async def test_deleting_a_property_takes_its_conditions_out_of_every_saved_filte
     seeded = {
         (m.user.id, tasks): _view(properties=[laser, due]),
         (other.user.id, tasks): _view(properties=[due, laser], priorities=["high"]),
-        (other.user.id, files): _view(property_filters=json.dumps([due])),
+        (other.user.id, files): _view(properties=[due]),
     }
     await route_session_to_guild(session, m.guild.id)
     for (person, key), value in seeded.items():
@@ -992,7 +995,7 @@ async def test_deleting_a_property_takes_its_conditions_out_of_every_saved_filte
     assert await _views_of(session, m.guild.id) == {
         (m.user.id, tasks): _view(properties=[laser]),
         (other.user.id, tasks): _view(properties=[laser], priorities=["high"]),
-        (other.user.id, files): _view(),
+        (other.user.id, files): _view(properties=[]),
     }
     assert await _views_of(session, n.guild.id) == {(n.user.id, tasks): theirs}
 
@@ -1043,7 +1046,7 @@ async def test_deleting_several_properties_is_previewed_then_takes_each_out(
     await route_session_to_guild(session, m.guild.id)
     for person, key, value in (
         (other.user.id, "view:project:1", _view(properties=[due, laser])),
-        (other.user.id, "view:project:2", _view(property_filters=json.dumps([due]))),
+        (other.user.id, "view:project:2", _view(properties=[due])),
         (m.user.id, "view:project:1", _view(properties=[laser])),
     ):
         session.add(ViewPreference(user_id=person, scope_key=key, value=value))
@@ -1088,7 +1091,7 @@ async def test_deleting_several_properties_is_previewed_then_takes_each_out(
         ViewPreference(
             user_id=other.user.id,
             scope_key=key,
-            value=_view(property_filters=json.dumps([due, laser, large])),
+            value=_view(properties=[due, laser, large]),
         )
     )
     await session.commit()
@@ -1108,7 +1111,5 @@ async def test_deleting_several_properties_is_previewed_then_takes_each_out(
     content = await session.exec(select(WikiPage.content).where(WikiPage.id == page.id))
     assert _embedded(content.one()) == [[laser]]
     views = await _views_of(session, m.guild.id)
-    kept = json.loads(
-        views[(other.user.id, key)]["parts"]["table"]["filters"]["property_filters"]
-    )
+    kept = views[(other.user.id, key)]["parts"]["table"]["filters"]["properties"]
     assert kept == [laser]

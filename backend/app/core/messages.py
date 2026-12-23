@@ -1,7 +1,8 @@
-"""Centralized error message constants for API responses.
+"""The codes the API refuses with.
 
-These constants are used as HTTPException detail strings. The frontend
-maps these codes to localized user-facing messages via errors.json.
+An ``HTTPException``'s ``detail`` or a ``CodedError`` carries one, and it
+reaches the caller as ``code`` (``app.core.errors``). The wording is in the
+frontend's ``errors.json``.
 """
 
 
@@ -24,6 +25,10 @@ class CommonMessages:
     #: archived or in the trash — so it cannot come out on its own, and the
     #: answer names the container rather than the row.
     PARENT_IS_FROZEN = "PARENT_IS_FROZEN"
+
+    #: The request does not fit its route: ``errors`` says which fields
+    #: (``app.core.errors.validation_problem``).
+    REQUEST_INVALID = "REQUEST_INVALID"
 
     #: The request body is larger than its route takes. Answered by the
     #: transport (``app.core.body_limit``) before any handler runs.
@@ -732,6 +737,9 @@ class RelationshipMessages:
     ITEM_NOT_WRITABLE = "RELATIONSHIP_ITEM_NOT_WRITABLE"
     #: A link has an item on at least one end.
     BETWEEN_PEOPLE = "RELATIONSHIP_BETWEEN_PEOPLE"
+    #: A dependency that names which ends wait for which is a task's, on a
+    #: task, an event or a project.
+    NO_ENDS = "RELATIONSHIP_NO_ENDS"
     ENDPOINT_NOT_FOUND = "RELATIONSHIP_ENDPOINT_NOT_FOUND"
     CROSS_INITIATIVE = "RELATIONSHIP_CROSS_INITIATIVE"
     ENDPOINT_ARCHIVED = "RELATIONSHIP_ENDPOINT_ARCHIVED"

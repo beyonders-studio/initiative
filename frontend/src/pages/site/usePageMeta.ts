@@ -5,7 +5,13 @@
  * back when it leaves so the app's own screens are unaffected.
  */
 
-import { useEffect } from "react";
+import { createContext, useContext, useEffect } from "react";
+
+/** Where a page rendered ahead (`./prerender.tsx`) hands over its title and
+ *  description, which an effect would set in a browser. The app gives none. */
+export const PageMetaReport = createContext<((title: string, description: string) => void) | null>(
+  null
+);
 
 const describe = (content: string) => {
   let tag = document.head.querySelector<HTMLMetaElement>('meta[name="description"]');
@@ -22,6 +28,7 @@ const describe = (content: string) => {
 };
 
 export const usePageMeta = (title: string, description: string) => {
+  useContext(PageMetaReport)?.(title, description);
   useEffect(() => {
     const previousTitle = document.title;
     document.title = title;

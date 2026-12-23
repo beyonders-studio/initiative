@@ -20,9 +20,10 @@ from app.testing import (
     create_guild,
     create_project,
     create_wiki,
+    refusal_body,
 )
 
-GRANTS = "/api/v1/access-grants/"
+GRANTS = "/api/v1/access-grants"
 
 
 async def _request_access(client: AsyncClient, actor: Actor, guild, **body) -> object:
@@ -55,7 +56,7 @@ async def test_support_requests_owner_approves_and_the_queue_names_handles(
 
     pending = await _request_access(client, support, guild, reason="cancel me")
     cancelled = await client.delete(
-        f"{GRANTS}{pending.json()['id']}", headers=support.headers
+        f"{GRANTS}/{pending.json()['id']}", headers=support.headers
     )
     assert cancelled.status_code == 204
 
@@ -68,7 +69,7 @@ async def test_support_requests_owner_approves_and_the_queue_names_handles(
     grant_id = grant["id"]
 
     # The owner sees it in the full queue (which requires access.approve).
-    queue = await client.get(f"{GRANTS}queue?status=pending", headers=owner.headers)
+    queue = await client.get(f"{GRANTS}/queue?status=pending", headers=owner.headers)
     assert queue.status_code == 200
     row = next(g for g in queue.json()["items"] if g["id"] == grant_id)
     assert row["user"]["id"] == support.user.id
@@ -76,7 +77,7 @@ async def test_support_requests_owner_approves_and_the_queue_names_handles(
     assert "user_email" not in row
 
     approved = await client.post(
-        f"{GRANTS}{grant_id}/approve", json={}, headers=owner.headers
+        f"{GRANTS}/{grant_id}/approve", json={}, headers=owner.headers
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "approved"
@@ -86,7 +87,7 @@ async def test_support_requests_owner_approves_and_the_queue_names_handles(
     assert "@example.com" not in approved.text
     assert "e***m" not in approved.text
 
-    revoked = await client.post(f"{GRANTS}{grant_id}/revoke", headers=owner.headers)
+    revoked = await client.post(f"{GRANTS}/{grant_id}/revoke", headers=owner.headers)
     assert revoked.status_code == 200
     assert revoked.json()["status"] == "revoked"
     assert revoked.json()["is_live"] is False
@@ -95,10 +96,10 @@ async def test_support_requests_owner_approves_and_the_queue_names_handles(
     own = await _request_access(client, operator, guild, reason="self")
     assert own.status_code == 201, own.text
     resp = await client.post(
-        f"{GRANTS}{own.json()['id']}/approve", json={}, headers=operator.headers
+        f"{GRANTS}/{own.json()['id']}/approve", json={}, headers=operator.headers
     )
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "ACCESS_GRANT_CANNOT_APPROVE_OWN"
+    assert resp.json()["code"] == "ACCESS_GRANT_CANNOT_APPROVE_OWN"
 
     asked = await _request_access(
         client, support, await create_guild(session), reason="ticket"
@@ -110,10 +111,10 @@ async def test_support_requests_owner_approves_and_the_queue_names_handles(
     session.add(demoted)
     await session.commit()
     resp = await client.post(
-        f"{GRANTS}{asked.json()['id']}/approve", json={}, headers=owner.headers
+        f"{GRANTS}/{asked.json()['id']}/approve", json={}, headers=owner.headers
     )
     assert resp.status_code == 409
-    assert resp.json()["detail"] == "ACCESS_GRANT_GRANTEE_INELIGIBLE"
+    assert resp.json()["code"] == "ACCESS_GRANT_GRANTEE_INELIGIBLE"
 
 
 async def test_who_may_ask_for_what_and_for_how_long(
@@ -138,7 +139,7 @@ async def test_who_may_ask_for_what_and_for_how_long(
     ):
         refused = await _request_access(client, moderator, guild, **body)
         assert refused.status_code == 403, body
-        assert refused.json()["detail"] == "ACCESS_GRANT_ONLY_MODERATE"
+        assert refused.json()["code"] == "ACCESS_GRANT_ONLY_MODERATE"
 
     asked = await _request_access(client, moderator, guild, access_level="moderate")
     assert asked.status_code in (200, 201), asked.text
@@ -162,7 +163,7 @@ async def test_who_may_ask_for_what_and_for_how_long(
         if expected == 201:
             assert resp.json()["requested_duration_minutes"] == minutes, case
         else:
-            assert resp.json()["detail"] == "ACCESS_GRANT_DURATION_TOO_LONG", case
+            assert resp.json()["code"] == "ACCESS_GRANT_DURATION_TOO_LONG", case
 
     operator = await acting_user("operator")
     with pytest.raises(service.AccessGrantError) as self_issued:
@@ -204,7 +205,7 @@ async def test_the_lists_a_grant_is_read_in(
     )
 
     queue = await client.get(
-        f"{GRANTS}queue?status=approved&live=true", headers=host.headers
+        f"{GRANTS}/queue?status=approved&live=true", headers=host.headers
     )
     assert queue.status_code == 200, queue.text
     assert [g["reason"] for g in queue.json()["items"]] == ["live one"]
@@ -215,7 +216,7 @@ async def test_the_lists_a_grant_is_read_in(
         (operator, 200),
         (host, 200),
     ):
-        queue = await client.get(f"{GRANTS}queue", headers=reader.headers)
+        queue = await client.get(f"{GRANTS}/queue", headers=reader.headers)
         assert queue.status_code == expected, (reader.user.role, queue.text)
         if expected == 200:
             row = next(g for g in queue.json()["items"] if g["id"] == grant.id)
@@ -268,7 +269,7 @@ async def test_the_lists_a_grant_is_read_in(
         (moderator, "moderator", 200),
         (operator, "operator", 200),
     ):
-        limits = await client.get(f"{GRANTS}limits", headers=reader.headers)
+        limits = await client.get(f"{GRANTS}/limits", headers=reader.headers)
         assert limits.status_code == expected, (tier, limits.text)
         if expected != 200:
             continue
@@ -278,7 +279,7 @@ async def test_the_lists_a_grant_is_read_in(
         if tier == "support":
             assert limits.json()["max_duration_minutes"] == 90
 
-    resp = await client.get(f"{GRANTS}break-glass", headers=operator.headers)
+    resp = await client.get(f"{GRANTS}/break-glass", headers=operator.headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["max_duration_minutes"] == service.break_glass_max_minutes(
         service.UserRole.operator
@@ -315,11 +316,11 @@ async def test_a_grant_reaches_content_and_never_authors_or_shares_it(
     await create_access_grant(session, user=reader.user, guild=host.guild)
 
     headers = reader.headers
-    initiatives = await client.get(host.g("/initiatives/"), headers=headers)
+    initiatives = await client.get(host.g("/initiatives"), headers=headers)
     assert initiatives.status_code == 200, initiatives.text
-    assert any(i["id"] == host.initiative.id for i in initiatives.json())
+    assert any(i["id"] == host.initiative.id for i in initiatives.json()["items"])
 
-    projects = await client.get(host.g("/projects/"), headers=headers)
+    projects = await client.get(host.g("/projects"), headers=headers)
     assert projects.status_code == 200, projects.text
     body = projects.json()
     items = body["items"] if isinstance(body, dict) and "items" in body else body
@@ -340,7 +341,7 @@ async def test_a_grant_reaches_content_and_never_authors_or_shares_it(
     assert members.status_code == 200, members.text
 
     events = await client.get(
-        host.g("/calendar-entries/"),
+        host.g("/calendar-entries"),
         params={
             "start_after": "2026-01-01T00:00:00Z",
             "start_before": "2026-02-01T00:00:00Z",
@@ -373,7 +374,7 @@ async def test_a_grant_reaches_content_and_never_authors_or_shares_it(
         assert {Tool.project, Tool.file} <= set(can["view"]), tier
 
         created = await client.post(
-            host.g("/projects/"),
+            host.g("/projects"),
             headers=grantee.headers,
             json={"name": "Grantee Project", "initiative_id": host.initiative.id},
         )
@@ -390,7 +391,7 @@ async def test_a_grant_reaches_content_and_never_authors_or_shares_it(
             headers=writers["support"].headers,
         )
         assert resp.status_code == 403, (tool, resp.text)
-        assert resp.json() == tool.grant_cannot_manage_members().body, tool
+        assert resp.json() == refusal_body(tool.grant_cannot_manage_members()), tool
 
 
 async def test_a_grant_past_its_window_is_marked_expired(

@@ -48,7 +48,7 @@ async def _create_sheet(
     }
     if content is not None:
         payload["content"] = content
-    return await client.post(a.g("/files/"), headers=a.headers, json=payload)
+    return await client.post(a.g("/files"), headers=a.headers, json=payload)
 
 
 async def _stored_content(
@@ -466,7 +466,7 @@ async def test_create_spreadsheet_refuses_a_malformed_payload(
     for case, content in cases.items():
         response = await _create_sheet(client, author, content, name="Bad Sheet")
         assert response.status_code == 400, (case, response.text)
-        assert response.json()["detail"] == "FILE_SPREADSHEET_INVALID_PAYLOAD", case
+        assert response.json()["code"] == "FILE_SPREADSHEET_INVALID_PAYLOAD", case
 
 
 async def test_import_returns_sheets_to_a_writer_without_writing_the_file(
@@ -504,7 +504,7 @@ async def test_import_returns_sheets_to_a_writer_without_writing_the_file(
         files={"file": ("notes.pdf", b"%PDF-1.4", "application/pdf")},
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "FILE_SPREADSHEET_UNREADABLE_FILE"
+    assert response.json()["code"] == "FILE_SPREADSHEET_UNREADABLE_FILE"
 
     reader = await acting_user(
         guild_role=CommunityRole.member,
@@ -520,7 +520,7 @@ async def test_import_returns_sheets_to_a_writer_without_writing_the_file(
     assert response.status_code in (403, 404)
 
     created = await client.post(
-        author.g("/files/"),
+        author.g("/files"),
         headers=author.headers,
         json={
             "name": "Just notes",

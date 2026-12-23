@@ -27,7 +27,7 @@ describe("BookmarkButton", () => {
     let bookmarks: (typeof bookmarkedWiki)[] = [];
     const written: string[] = [];
     server.use(
-      http.get("/api/v1/c/3/personal-items", () => HttpResponse.json(bookmarks)),
+      http.get("/api/v1/c/3/personal-items", () => HttpResponse.json({ items: bookmarks })),
       http.put("/api/v1/c/3/personal-items/bookmark/:tool/:id", ({ params }) => {
         written.push(`${params.tool}/${params.id}`);
         bookmarks = [bookmarkedWiki];
@@ -53,7 +53,7 @@ describe("BookmarkButton", () => {
   it("puts the bookmark back when bookmarking fails", async () => {
     const user = userEvent.setup();
     server.use(
-      http.get("/api/v1/c/3/personal-items", () => HttpResponse.json([])),
+      http.get("/api/v1/c/3/personal-items", () => HttpResponse.json({ items: [] })),
       http.put(
         "/api/v1/c/3/personal-items/bookmark/:tool/:id",
         () => new HttpResponse(null, { status: 404 })
@@ -80,7 +80,7 @@ describe("BookmarkButton", () => {
     });
     const writes: string[] = [];
     server.use(
-      http.get("/api/v1/c/3/personal-items", () => HttpResponse.json([])),
+      http.get("/api/v1/c/3/personal-items", () => HttpResponse.json({ items: [] })),
       http.put("/api/v1/c/3/personal-items/bookmark/:tool/:id", async () => {
         writes.push("bookmark");
         await landed;

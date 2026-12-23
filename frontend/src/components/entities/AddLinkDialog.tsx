@@ -3,9 +3,11 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { EndpointRef, FileRead } from "@/api/generated/initiativeAPI.schemas";
+import { useReadPluginTool } from "@/api/generated/plugin-tools/plugin-tools";
 import { DEFAULT_GRANTS } from "@/components/access/grants";
 import { EntityPicker, type LinkableSuggestion } from "@/components/entities/EntityPicker";
 import { SearchCategoryTabs } from "@/components/search/SearchCategoryTabs";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useUploadFile } from "@/hooks/useFiles";
 import { type ToolRef, useRelate } from "@/hooks/useRelationships";
 import { useSearchMembers } from "@/hooks/useUsers";
@@ -13,18 +15,19 @@ import { toast } from "@/lib/mascotToast";
 import {
   canAssert,
   defaultGroupFor,
+  type End,
   EndpointKind,
   edgeFor,
-  groupOrderFor,
-  RELATION_GROUPS,
+  linkChoices,
   type RelationGroup,
-  type RelationGroupKey,
+  usualFarEnd,
 } from "@/lib/relationships";
 import {
   DEFAULT_SEARCH_CATEGORY,
   isSearchCategory,
   type SearchCategory,
 } from "@/lib/searchResults";
+import { isBuiltInTool } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import {
   Dialog,
@@ -91,7 +94,13 @@ export const AddLinkDialog = ({
   const { t } = useTranslation(["relations", "files"]);
 
   /** Set only once somebody overrides what was proposed for what they picked. */
-  const [groupKey, setGroupKey] = useState<RelationGroupKey | null>(null);
+  const [choiceKey, setChoiceKey] = useState<string | null>(null);
+  /** The far thing's end in a sentence about ends, once somebody picks one. */
+  const [pickedFarEnd, setPickedFarEnd] = useState<End | null>(null);
+  const choose = (key: string | null) => {
+    setChoiceKey(key);
+    setPickedFarEnd(null);
+  };
   const [category, setCategory] = useState<SearchCategory>(DEFAULT_SEARCH_CATEGORY);
   const [picked, setPicked] = useState<LinkableSuggestion | null>(null);
   const [person, setPerson] = useState<Member | null>(null);
@@ -125,17 +134,34 @@ export const AddLinkDialog = ({
    *
    * Reversing groups — "Blocking", "Made up of" — assert their edge from the
    * far end, which the server will only accept from somebody who may change it.
-   * Offering them for a thing you can only read is offering a refusal.
-   *
-   * Ordered for the pair once something is picked: the list is the same list,
-   * but what two things of one kind usually say to each other comes first.
+   * Offering them for a thing you can only read is offering a refusal. And
+   * waiting on something is offered only where the thing can be waited on; see
+   * `linkChoices`.
    */
   // What this dialog is opened on: a built-in kind's page.
   const anchor = entity.type as EndpointKind;
-  const offered = useMemo(() => {
-    const allowed = assertable.filter((group) => canAssert(group, farWritable));
-    return farType ? groupOrderFor(anchor, farType, allowed) : allowed;
-  }, [assertable, farWritable, farType, anchor]);
+  const allowed = useMemo(
+    () => assertable.filter((group) => canAssert(group, farWritable)),
+    [assertable, farWritable]
+  );
+  const pluginTool = picked?.tool && !isBuiltInTool(picked.tool) ? picked.tool : null;
+  const pluginItems = useReadPluginTool(useActiveCommunityId(), pluginTool ?? "", {
+    query: { enabled: pluginTool !== null },
+  }).data?.items;
+  const offered = useMemo(
+    () =>
+      farType
+        ? linkChoices(
+            allowed,
+            anchor,
+            farType,
+            pluginTool
+              ? pluginItems?.some((item) => item.kind === farType && item.finishes)
+              : undefined
+          )
+        : [],
+    [allowed, farType, anchor, pluginTool, pluginItems]
+  );
 
   /**
    * What the sentence currently says.
@@ -146,11 +172,11 @@ export const AddLinkDialog = ({
    * been asked yet.
    */
   const proposed = farType ? defaultGroupFor(anchor, farType) : null;
-  const chosenGroup =
-    (groupKey && offered.some((group) => group.key === groupKey) ? groupKey : null) ??
-    (proposed && offered.some((group) => group.key === proposed) ? proposed : null) ??
-    offered[0]?.key ??
-    null;
+  const chosen =
+    offered.find((choice) => choice.key === choiceKey) ??
+    offered.find((choice) => choice.key === proposed) ??
+    offered[0];
+  const farEnd = pickedFarEnd ?? (chosen && usualFarEnd(chosen));
 
   /**
    * Picking a different KIND of thing re-asks what the link says.
@@ -161,13 +187,13 @@ export const AddLinkDialog = ({
    * kept.
    */
   const pick = (next: LinkableSuggestion | null) => {
-    if (next?.entity_type !== farType) setGroupKey(null);
+    if (next?.entity_type !== farType) choose(null);
     setPicked(next);
     setFile(null);
   };
 
   const chooseFile = (next: File) => {
-    if (farType !== EndpointKind.file) setGroupKey(null);
+    if (farType !== EndpointKind.file) choose(null);
     setPicked(null);
     setFile(next);
     setFileName(nameWithoutExtension(next.name));
@@ -182,7 +208,7 @@ export const AddLinkDialog = ({
   const switchTo = (next: string) => {
     if (!isSearchCategory(next)) return;
     setCategory(next);
-    setGroupKey(null);
+    choose(null);
     setPicked(null);
     setPerson(null);
     clearFile();
@@ -198,12 +224,10 @@ export const AddLinkDialog = ({
   });
 
   const pending = upload.isPending || relate.isPending;
-  const ready = Boolean(
-    chosenGroup && (person || picked || (file && fileName.trim() && initiativeId))
-  );
+  const ready = Boolean(chosen && (person || picked || (file && fileName.trim() && initiativeId)));
 
   const submit = async () => {
-    if (!chosenGroup) return;
+    if (!chosen) return;
     let other: EndpointRef;
     if (person) {
       other = { type: EndpointKind.user, id: person.id };
@@ -230,7 +254,7 @@ export const AddLinkDialog = ({
     } else {
       return;
     }
-    relate.mutate(edgeFor(RELATION_GROUPS[chosenGroup], entity, other));
+    relate.mutate(edgeFor(chosen, entity, other, farEnd));
   };
 
   // How the sentence in the dialog names this end: "This task is blocked by…".
@@ -324,30 +348,48 @@ export const AddLinkDialog = ({
           {farType && farTitle ? (
             <Field
               label={t("dialog.sentenceLabel")}
-              hint={offered.length < assertable.length && t("dialog.readOnlyTarget")}
+              hint={allowed.length < assertable.length && t("dialog.readOnlyTarget")}
             >
               {/* Read as one sentence, with both ends named: "This task is
-                  blocked by Ship the API". Seeing the claim written out is
-                  what tells somebody it is the wrong one — and the verb in
-                  the middle of it is visibly the part they can change. */}
+                  part of Ship the API". Seeing the claim written out is what
+                  tells somebody it is the wrong one — and the verb in the
+                  middle of it is visibly the part they can change. One about
+                  ends has a second: "This task starts after Ship the API
+                  finishes". */}
               <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3">
                 <span className="font-medium text-sm">{anchorName}</span>
-                <Select
-                  value={chosenGroup ?? undefined}
-                  onValueChange={(value) => setGroupKey(value as RelationGroupKey)}
-                >
+                <Select value={chosen?.key} onValueChange={choose}>
                   <SelectTrigger className="w-auto min-w-44 bg-background">
                     <SelectValue placeholder={t("dialog.relationship")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {offered.map((group) => (
-                      <SelectItem key={group.key} value={group.key}>
-                        {t(`groups.${group.key}.option`)}
+                    {offered.map(({ key, group, end }) => (
+                      <SelectItem key={key} value={key}>
+                        {end
+                          ? t(`dialog.waits.${group.key as "blockedBy" | "blocks"}.${end}`)
+                          : t(`groups.${group.key}.option`)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <span className="min-w-0 truncate font-medium text-sm">{farTitle}</span>
+                {chosen?.end ? (
+                  <Select value={farEnd} onValueChange={(value) => setPickedFarEnd(value as End)}>
+                    <SelectTrigger
+                      className="w-auto gap-2 bg-background"
+                      aria-label={t("dialog.farEndLabel", { title: farTitle })}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(["finish", "start"] as const).map((end) => (
+                        <SelectItem key={end} value={end}>
+                          {t(`dialog.farEnd.${end}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
               </div>
             </Field>
           ) : null}

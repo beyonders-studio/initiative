@@ -98,13 +98,13 @@ def cohort_of(guild_id: int) -> int:
 
 
 def cohort_url(url: str, cohort: int) -> str:
-    """``url`` with the database ``DB_COHORT_DATABASE`` names for ``cohort``."""
-    template = settings.DB_COHORT_DATABASE
+    """``url`` with the host ``DB_COHORT_HOST`` names for ``cohort``."""
+    template = settings.DB_COHORT_HOST
     if not template:
         return url
     return (
         make_url(url)
-        .set(database=template.format(cohort=cohort))
+        .set(host=template.format(cohort=cohort))
         .render_as_string(hide_password=False)
     )
 
@@ -132,10 +132,12 @@ def tag_engine(engine: AsyncEngine, tag: int | str) -> None:
 
 
 def _build_makers(
-    url: str, label: str, *, log_text: bool = True, **pool: Any
+    url: str, label: str, *, log_text: bool = True, replica: bool = False, **pool: Any
 ) -> list[async_sessionmaker[AsyncSession]]:
     """A sessionmaker per cohort on ``url``. ``pool`` sizes each cohort's pool,
-    ``DB_POOL_SIZE`` and ``DB_MAX_OVERFLOW`` unless it says otherwise."""
+    ``DB_POOL_SIZE`` and ``DB_MAX_OVERFLOW`` unless it says otherwise. A
+    ``replica``'s pools keep its host: ``DB_COHORT_HOST`` names the primary's
+    poolers."""
     from app.db.session import instrument_engine, pool_options, prepare_query_engine
 
     pool.setdefault("pool_size", settings.DB_POOL_SIZE)
@@ -144,7 +146,7 @@ def _build_makers(
     divided = cohort_count() > 1
     for cohort in range(cohort_count()):
         engine = create_async_engine(
-            cohort_url(url, cohort) if divided else url,
+            cohort_url(url, cohort) if divided and not replica else url,
             echo=False,
             hide_parameters=True,
             **pool_options(),
@@ -153,7 +155,7 @@ def _build_makers(
         instrument_engine(
             engine, f"{label}/{cohort}" if divided else label, log_text=log_text
         )
-        if label == "query":
+        if label in ("request", "query"):
             prepare_query_engine(engine)
         if divided:
             tag_engine(engine, cohort)
@@ -277,7 +279,7 @@ def read_sessionmaker(guild_id: int) -> async_sessionmaker[AsyncSession]:
     if not settings.DATABASE_URL_QUERY:
         return system_sessionmaker(guild_id)
     if _read_makers is None:
-        _read_makers = _build_makers(settings.DATABASE_URL_QUERY, "read")
+        _read_makers = _build_makers(settings.DATABASE_URL_QUERY, "read", replica=True)
     return _read_makers[cohort_of(guild_id)]
 
 
@@ -307,6 +309,7 @@ def query_sessionmaker(guild_id: int) -> async_sessionmaker[AsyncSession]:
             "query",
             # What a reader writes is theirs, so its text stays out of the log.
             log_text=False,
+            replica=bool(settings.DATABASE_URL_QUERY),
             pool_size=db_session.QUERY_POOL_SIZE,
             max_overflow=0,
             pool_timeout=db_session.QUERY_POOL_TIMEOUT_SECONDS,

@@ -37,7 +37,7 @@ ActingUser = Callable[..., Awaitable[Actor]]
 
 async def _search(client, actor: Actor, **params) -> dict:
     response = await client.get(
-        actor.g("/search/"), headers=actor.headers, params=params
+        actor.g("/search"), headers=actor.headers, params=params
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -48,7 +48,7 @@ async def _suggest(client, actor: Actor, **params) -> list[dict]:
         actor.g("/search/suggest"), headers=actor.headers, params=params
     )
     assert response.status_code == 200, response.text
-    return response.json()
+    return response.json()["items"]
 
 
 async def _recent(client, actor: Actor, **params) -> list[dict]:
@@ -56,7 +56,7 @@ async def _recent(client, actor: Actor, **params) -> list[dict]:
         actor.g("/search/recent"), headers=actor.headers, params=params
     )
     assert response.status_code == 200, response.text
-    return response.json()
+    return response.json()["items"]
 
 
 def _task_ids(rows: list[dict]) -> list[int]:
@@ -135,7 +135,7 @@ async def test_one_query_finds_across_tools_and_routes_to_each_hit(
     }
     # A kind the community does not have is not found.
     response = await client.get(
-        a.g("/search/"), headers=a.headers, params={"search": "x", "types": ["invoice"]}
+        a.g("/search"), headers=a.headers, params={"search": "x", "types": ["invoice"]}
     )
     assert response.status_code == 404, response.text
 
@@ -219,7 +219,7 @@ async def test_one_query_finds_across_tools_and_routes_to_each_hit(
     assert await found("duchess") == []
     assert await found(ada.user.username) == []
     response = await client.get(
-        a.g("/search/"), headers=ada.headers, params={"search": "renewal"}
+        a.g("/search"), headers=ada.headers, params={"search": "renewal"}
     )
     assert response.status_code == 403
 

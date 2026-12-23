@@ -139,9 +139,9 @@ describe("writeClock", () => {
     unsubscribe();
   });
 
-  it("keeps the week start beside the time format", () => {
+  it("keeps the other settings beside the one written", () => {
     expect(writeClock({ weekStart: 1 })).toBe(true);
-    expect(getClock()).toEqual({ timeFormat: "system", weekStart: 1 });
+    expect(getClock()).toEqual({ timeFormat: "system", weekStart: 1, metric: false });
   });
 });
 

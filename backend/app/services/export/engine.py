@@ -196,15 +196,17 @@ async def start_export(
         )
         request = await apply_brand(request, session)
         request = replace(
-            stamp_export(request, await name_here(session, user)), user_id=user.id
+            stamp_export(
+                request, await name_here(session, user), metric=user.metric_units
+            ),
+            user_id=user.id,
         )
         stem = _bundle_stem(source, params.get("tz"))
-        force_zip = getattr(adapter, "force_zip", False)
         if any(_is_stored(item, request) for item in request.batch):
-            return await _inline_with_stored(request, stem=stem, force_zip=force_zip)
+            return await _inline_with_stored(request, stem=stem)
         artifacts = await get_backend().render(request)
         artifact = await asyncio.to_thread(
-            _bundle, artifacts, format=format, stem=stem, force_zip=force_zip
+            _bundle, artifacts, format=format, stem=stem, force_zip=request.force_zip
         )
         return InlineExport(
             filename=artifact.filename or f"{artifact.key}.{format}",
@@ -249,13 +251,11 @@ async def start_export(
     return job
 
 
-async def _inline_with_stored(
-    request: RenderRequest, *, stem: str, force_zip: bool
-) -> InlineExport:
+async def _inline_with_stored(request: RenderRequest, *, stem: str) -> InlineExport:
     """An inline export that carries stored files, for the response to
     stream: one file on its own as itself, read from storage, anything else
     as an archive written to disk (:func:`_write_archive`)."""
-    if len(request.batch) == 1 and not force_zip:
+    if len(request.batch) == 1 and not request.force_zip:
         (item,) = request.batch
         blob = await asyncio.to_thread(
             get_guild_storage(request.guild_id).open_readable,
@@ -315,11 +315,9 @@ async def render_to_storage(
 
     Idempotent by job id: a re-render overwrites the same key or the same
     destination filename."""
-    from app.services.export.adapters import ADAPTERS
-
     beat = heartbeat or _no_heartbeat
     stem = _bundle_stem(source, tz)
-    if getattr(ADAPTERS.get(source), "force_zip", False) or len(request.batch) > 1:
+    if request.force_zip or len(request.batch) > 1:
         # An archive assembles on disk: a whole community's, or a selection
         # of files, is not something to hold in memory twice (once as
         # rendered artifacts, once as the zip) just to hand it to storage.

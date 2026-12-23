@@ -58,7 +58,7 @@ async def test_a_moderator_renames_an_account_and_clears_part_of_its_profile(
         json={"username": "owner"},
     )
     assert reserved.status_code == 422
-    assert reserved.json()["detail"] == "USERNAME_RESERVED"
+    assert reserved.json()["code"] == "USERNAME_RESERVED"
 
     response = await client.patch(
         f"{path}/username",
@@ -118,7 +118,7 @@ async def test_a_suspension_freezes_the_account_and_lifting_it_restores_it(
     await create_guild_membership(
         session, user=onlooker, guild=guild, role=CommunityRole.member
     )
-    roster = f"/api/v1/c/{guild.id}/users/"
+    roster = f"/api/v1/c/{guild.id}/users"
     before = await client.get(roster, headers=get_auth_headers(member))
     assert before.status_code == 200
     capfd.readouterr()
@@ -143,10 +143,10 @@ async def test_a_suspension_freezes_the_account_and_lifting_it_restores_it(
     assert me.status_code == 200
     assert me.json()["status"] == "suspended"
     # Refused before any guild is looked at: the account is in time out.
-    for path in (roster, "/api/v1/communities/"):
+    for path in (roster, "/api/v1/communities"):
         refused = await client.get(path, headers=get_auth_headers(member))
         assert refused.status_code == 403
-        assert refused.json()["detail"] == "ACCOUNT_SUSPENDED"
+        assert refused.json()["code"] == "ACCOUNT_SUSPENDED"
     # They vanish from the roster and the picker.
     for path in (roster, f"/api/v1/c/{guild.id}/users/search"):
         response = await client.get(path, headers=get_auth_headers(onlooker))
@@ -192,7 +192,7 @@ async def test_a_suspended_account_reaches_its_time_out_and_nothing_else(
         "/api/v1/me",
         "/api/v1/me/time-out",
         "/api/v1/auth/sessions",
-        "/api/v1/notifications/",
+        "/api/v1/notifications",
     ):
         response = await client.get(path, headers=headers)
         assert response.status_code == 200, (path, response.text)
@@ -207,7 +207,7 @@ async def test_a_suspended_account_reaches_its_time_out_and_nothing_else(
 
     for method, path, body in (
         ("patch", "/api/v1/me", {"timezone": "UTC"}),
-        ("post", "/api/v1/communities/", {"name": "Mine"}),
+        ("post", "/api/v1/communities", {"name": "Mine"}),
         ("post", "/api/v1/me/delete-account", {}),
         ("get", "/api/v1/me/people", None),
         ("get", "/api/v1/me/tasks", None),
@@ -223,7 +223,7 @@ async def test_a_suspended_account_reaches_its_time_out_and_nothing_else(
             else call(path, headers=headers)
         )
         assert response.status_code == 403, (path, response.text)
-        assert response.json()["detail"] == "ACCOUNT_SUSPENDED", path
+        assert response.json()["code"] == "ACCOUNT_SUSPENDED", path
 
     row = await session.get(AppSetting, 1) or AppSetting(id=1)
     row.intake_general_contact = "ops@example.com"
@@ -282,7 +282,7 @@ async def test_support_lifts_a_lock_revokes_keys_and_reopens_a_closed_account(
     ] == [(support.id, holder.id)]
     again = await client.delete(keys, headers=headers)
     assert again.status_code == 400
-    assert again.json()["detail"] == "USER_NO_LIVE_API_KEYS"
+    assert again.json()["code"] == "USER_NO_LIVE_API_KEYS"
 
     locked = await create_user(session)
     for _ in range(sign_in_locks.LOCK_AFTER_FAILURES):
@@ -296,7 +296,7 @@ async def test_support_lifts_a_lock_revokes_keys_and_reopens_a_closed_account(
     assert not await sign_in_locks.is_locked(session, locked.id)
     again = await client.delete(lock, headers=headers)
     assert again.status_code == 400
-    assert again.json()["detail"] == "USER_SIGN_IN_NOT_LOCKED"
+    assert again.json()["code"] == "USER_SIGN_IN_NOT_LOCKED"
 
     for held in (UserStatus.suspended, UserStatus.deleted):
         subject = await create_user(session, status=held)
@@ -304,7 +304,7 @@ async def test_support_lifts_a_lock_revokes_keys_and_reopens_a_closed_account(
             f"/api/v1/operator/users/{subject.id}/reactivate", headers=headers
         )
         assert response.status_code == 409
-        assert response.json()["detail"] == "OPERATOR_USER_NOT_DEACTIVATED"
+        assert response.json()["code"] == "OPERATOR_USER_NOT_DEACTIVATED"
     closed = await create_user(session, status=UserStatus.deactivated)
     response = await client.post(
         f"/api/v1/operator/users/{closed.id}/reactivate", headers=headers
@@ -433,7 +433,7 @@ async def test_every_account_action_is_refused_below_its_rung(client, session):
             json=body,
         )
         if response.status_code != status or (
-            detail is not None and response.json().get("detail") != detail
+            detail is not None and response.json().get("code") != detail
         ):
             offenders.append((actor, method, target, path, response.text))
     assert not offenders, offenders

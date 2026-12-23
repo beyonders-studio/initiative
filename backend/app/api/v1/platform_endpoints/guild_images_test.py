@@ -161,9 +161,9 @@ async def test_an_admin_sets_replaces_and_clears_the_banner_and_the_icon(
     a = await acting_user(guild_role=CommunityRole.admin)
 
     async def entry() -> dict:
-        response = await client.get("/api/v1/communities/", headers=a.headers)
+        response = await client.get("/api/v1/communities", headers=a.headers)
         assert response.status_code == 200
-        return next(g for g in response.json() if g["id"] == a.guild.id)
+        return next(g for g in response.json()["items"] if g["id"] == a.guild.id)
 
     async def variants() -> list[str]:
         return sorted(
@@ -319,7 +319,7 @@ async def test_what_is_not_a_banner_or_an_icon_is_refused(
             files=files,
         )
         assert response.status_code == status, (case, response.text)
-        assert response.json()["detail"] == detail, case
+        assert response.json()["code"] == detail, case
 
     by_member = await client.put(
         f"/api/v1/communities/{a.guild.id}/banner",
@@ -490,7 +490,7 @@ async def test_an_admin_lays_out_the_banner_within_what_one_may_be(
         response = await client.patch(url, headers=a.headers, json={"banner": banner})
         assert response.status_code == status, banner
         if detail is not None:
-            assert response.json()["detail"] == detail
+            assert response.json()["code"] == detail
 
     reset = await client.patch(url, headers=a.headers, json={"banner": None})
     assert reset.status_code == 200
@@ -537,7 +537,7 @@ async def test_the_artwork_entitlement_gates_new_uploads_only(
         files=_banner_files(),
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "BRANDING_NOT_ENTITLED"
+    assert response.json()["code"] == "BRANDING_NOT_ENTITLED"
     kept = await client.get(payload["banner"]["image_url"], headers=a.headers)
     assert kept.status_code == 200
 

@@ -31,6 +31,7 @@ __all__ = [
     "counters_listing",
     "counters_tool_manifest",
     "counters_tool_set",
+    "for_served_plugin_api",
     "install_counters",
     "install_tool_plugin",
     "list_counters",
@@ -60,20 +61,30 @@ def counters_tool_manifest() -> dict[str, Any]:
     return copy.deepcopy(_frozen()["definition"])
 
 
+def for_served_plugin_api(definition: dict[str, Any]) -> dict[str, Any]:
+    """``definition`` built for the plug-in API this server serves, as a
+    release made for it is: the frozen one needs 11.1, which a server serving
+    another major refuses to install."""
+    from app.services.marketplace.plugin_api import PLUGIN_API_VERSION
+
+    served = ".".join(PLUGIN_API_VERSION.split(".")[:2])
+    return {**definition, "min_plugin_api": served}
+
+
 def counters_listing(
     definition: dict[str, Any] | None = None, *, version: str | None = None
 ) -> dict[str, Any]:
     """Counters' listing as the registry publishes it: under its uid and this
     project's publisher, at the version the conversion froze unless
     ``version`` says otherwise, declaring ``definition`` (the frozen one
-    unless given)."""
+    unless given) built for the plug-in API this server serves, as the
+    registry's release is (:func:`for_served_plugin_api`)."""
     from app.models.platform.publisher import (
         FIRST_PARTY_PUBLISHER_NAME,
         FIRST_PARTY_PUBLISHER_PREFIX,
     )
 
-    if definition is None:
-        definition = counters_tool_manifest()
+    definition = for_served_plugin_api(definition or counters_tool_manifest())
     return {
         "uid": COUNTERS_UID,
         "public_id": f"{FIRST_PARTY_PUBLISHER_PREFIX}.counters",
@@ -162,11 +173,11 @@ async def install_tool_plugin(
             public_id=f"test.{uid.lower()}",
             kind="plugin",
             name=declared["default_name"],
-            definition=declared,
+            definition=for_served_plugin_api(declared),
         )
     await post_commit.settle(session)
     response = await client.post(
-        seat.g("/plugins/"),
+        seat.g("/plugins"),
         headers=seat.headers,
         json={"listing_uid": uid, "placements": placements},
     )
@@ -183,17 +194,29 @@ async def install_counters(
     ``placements``; then make its tables and switch it on in every
     initiative, as the install route does once the install commits. A
     database a release's own seed filled may list it already, and a registry
-    publish does not replace another source's listing. Returns the
+    publish does not replace another source's listing. Where the version it
+    lists was built for another plug-in API, it is listed again at the next
+    major, as the registry's release built for this server is. Returns the
     community's tools. Committed."""
     from app.db.schema_provisioning import provision_community_tools
-    from app.services.marketplace.catalog import get_listing_by_uid
+    from app.services.marketplace.catalog import (
+        get_listing_by_uid,
+        get_listing_version,
+        version_runs_here,
+    )
     from app.services.marketplace.installs import resolve_listing_install
     from app.services.tenant import guild_plugins as guild_plugins_service
     from app.services.tenant.initiative_tools import write_installed_tools
     from app.testing.schema_harness import route_session_to_guild
 
-    if await get_listing_by_uid(session, COUNTERS_UID) is None:
+    listed = await get_listing_by_uid(session, COUNTERS_UID)
+    if listed is None:
         await list_counters(session)
+    else:
+        latest = await get_listing_version(session, listed.latest_version_id)
+        if latest is not None and not version_runs_here(latest):
+            major = int(latest.version.split(".", 1)[0])
+            await list_counters(session, version=f"{major + 1}.0.0")
     await route_session_to_guild(session, guild_id)
     listing, version = await resolve_listing_install(
         session, COUNTERS_UID, kind="plugin"

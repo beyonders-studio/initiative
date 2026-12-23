@@ -10,7 +10,7 @@ metadata is declared by its manifest, and never made here."""
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import joinedload, selectinload, undefer
@@ -35,6 +35,7 @@ from app.core.plugin_scopes import tool_resource
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
 from app.db.frozen import row_is_frozen
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.collection import Collection
 from app.models.tenant.initiative import Initiative
@@ -43,6 +44,7 @@ from app.models.tenant.metadata import (
     MetadataType,
 )
 from app.models.tenant.project import Project
+from app.schemas.query import ItemList
 from app.schemas.tenant.property import (
     MAX_BULK_DEFINITIONS,
     MetadataOwnerKind,
@@ -200,7 +202,7 @@ async def _editable_projects(
         return {}
     rows = await session.exec(
         select(Project)
-        .where(col(Project.id).in_(project_ids))
+        .where(ids_in(col(Project.id), project_ids))
         .options(joinedload(Project.initiative), undefer(Project.actions))
     )
     editable: dict[int, str] = {}
@@ -227,7 +229,7 @@ async def _editable_collections(
         return {}
     rows = await session.exec(
         select(Collection)
-        .where(col(Collection.id).in_(collection_ids))
+        .where(ids_in(col(Collection.id), collection_ids))
         .options(selectinload(Collection.initiative))
     )
     answers: dict[tuple[int, bool], bool] = {}
@@ -256,7 +258,7 @@ async def _definitions_or_404(
     definition the request may read but not change is refused by name once
     asked (:func:`_require_removable`), and then locked (:func:`_lock`)."""
     stmt = select(MetadataDefinition).where(
-        col(MetadataDefinition.id).in_(ids),
+        ids_in(col(MetadataDefinition.id), ids),
         MetadataDefinition.initiative_id == initiative_id,
         col(MetadataDefinition.install_id).is_(None),
     )
@@ -285,7 +287,7 @@ async def _lock(
     ids = [defn.id for defn in definitions]
     locked = await session.exec(
         select(MetadataDefinition.id)
-        .where(col(MetadataDefinition.id).in_(ids))
+        .where(ids_in(col(MetadataDefinition.id), ids))
         .with_for_update()
     )
     if set(locked.all()) != set(ids):
@@ -391,7 +393,7 @@ def _serialize_options(options: list | None) -> list[dict] | None:
     return serialized
 
 
-@router.get("/", response_model=list[PropertyDefinitionRead])
+@router.get("", response_model=ItemList[PropertyDefinitionRead])
 async def list_property_definitions(
     session: ActorSessionDep,
     guild_context: PropertyDefinitionsRead,
@@ -404,16 +406,12 @@ async def list_property_definitions(
         default=None,
         description="List this collection's metadata instead of properties.",
     ),
-) -> Sequence[MetadataDefinition]:
-    """List property definitions, or a project's or a collection's metadata.
+) -> ItemList[Any]:
+    """List the custom properties of one initiative, or of every initiative the caller
+    can see.
 
-    With ``initiative_id``, returns definitions for that initiative only
-    (filtered explicitly and subject to RLS). Without it, RLS returns the
-    union across every initiative the caller can see — used by global
-    views (My Tasks, Created Tasks, global Files list). A project's metadata
-    is listed only with its ``project_id``, and only to whoever can open the
-    project; a collection's only with its ``collection_id``, and only to
-    whoever sees the collection.
+    With ``project_id`` or ``collection_id`` it lists that project's or collection's own
+    metadata instead, which takes being able to open it.
     """
     if isinstance(guild_context, InstallContext) and not any(
         guild_context.holds(scope) for scope in _DEFINITION_READ_SCOPES
@@ -434,7 +432,7 @@ async def list_property_definitions(
         MetadataDefinition.position.asc(), MetadataDefinition.name.asc()
     )
     result = await session.exec(stmt)
-    return result.all()
+    return ItemList(items=result.all())
 
 
 @router.get("/by-owner", response_model=PropertyDefinitionGroups)
@@ -530,7 +528,9 @@ async def delete_property_definitions(
     await _require_removable(session, definitions, current_user, guild_context)
     await _lock(session, definitions)
     await session.exec(
-        delete(MetadataDefinition).where(col(MetadataDefinition.id).in_(payload.ids))
+        delete(MetadataDefinition).where(
+            ids_in(col(MetadataDefinition.id), payload.ids)
+        )
     )
     await saved_filters.follow(
         session, payload.initiative_id, dict.fromkeys(payload.ids)
@@ -565,17 +565,15 @@ async def promote_property_definitions(
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
 ) -> MetadataDefinition:
-    """Merge properties of one type, from the initiative's projects and
-    collections, into one of its metadata named ``name``, answering it.
+    """Merge properties of one type, from the initiative's projects and collections,
+    into one of its metadata named ``name``, and answer it.
 
-    It is the initiative's metadata of that name and type if there is one, or
-    a new one. Its options gain theirs, their values move to it, every layout
-    showing one of them shows it instead, every saved filter on one of them
-    filters on it, and they are deleted, in one transaction
-    (``metadata_service.promote``); the filters the request may not write
-    follow once it commits, before it answers. It asks to remove each of them
-    as deleting it alone does, and to define the initiative's metadata, as
-    making one does; an installed plug-in also needs ``properties:write``.
+    It is the initiative's metadata of that name and type if there is one, or a new one.
+    Its options gain theirs, their values move to it, every layout and saved filter that
+    names one of them names it instead, and they are deleted.
+
+    It takes what deleting each of them takes, and what adding to the initiative's
+    metadata does. An installed plug-in also needs ``properties:write``.
     """
     sources = await _definitions_or_404(
         session, payload.initiative_id, payload.ids, owned=True
@@ -592,7 +590,7 @@ async def promote_property_definitions(
 
 
 @router.post(
-    "/", response_model=PropertyDefinitionRead, status_code=status.HTTP_201_CREATED
+    "", response_model=PropertyDefinitionRead, status_code=status.HTTP_201_CREATED
 )
 async def create_property_definition(
     payload: PropertyDefinitionCreate,
@@ -604,7 +602,7 @@ async def create_property_definition(
     ``project_id`` or ``collection_id`` that project's or collection's
     metadata.
 
-    A property requires the caller to be in the target initiative (or a guild
+    A property requires the caller to be in the target initiative (or a community
     admin); an installed plug-in also needs ``properties:write``. A project's
     metadata requires the right to write the project's tasks (and
     ``projects:write`` of a plug-in); a collection's the right to change the
@@ -647,13 +645,11 @@ async def update_property_definition(
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
 ) -> PropertyDefinitionUpdateResponse:
-    """Update a property definition.
+    """Change a property definition. Its type can't change.
 
-    Type changes are not allowed via this endpoint; callers should
-    delete the definition and re-create. Changing the option list on a
-    select / multi_select definition returns ``orphaned_value_count`` so
-    the SPA can warn about dangling values. A project's or a collection's
-    metadata is changed by whoever may define it.
+    Taking an option off a select or multi-select leaves the values that hold it:
+    ``orphaned_value_count`` says how many. A project's or a collection's metadata is
+    changed by whoever may define it.
     """
     defn = await _get_definition_or_404(session, definition_id)
     _require_write_scope(guild_context, defn)

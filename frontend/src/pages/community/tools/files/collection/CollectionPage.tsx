@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { SortingState } from "@tanstack/react-table";
 import { ExternalLink, LayoutList as LayoutsIcon, Plus, Tags, Trash2, Upload } from "lucide-react";
 import {
   forwardRef,
@@ -43,6 +42,7 @@ import {
   readToolListFilters,
   ToolFilterFields,
   type ToolListFilters,
+  toolListParams,
 } from "@/components/tools/ToolFilterFields";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
@@ -70,6 +70,7 @@ import { useRouteId } from "@/hooks/useRouteId";
 import { useKnownTagIds } from "@/hooks/useTags";
 import { instanceTarget, useInstanceLayouts, useSaveLayouts } from "@/hooks/useToolLayouts";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { sortParam } from "@/lib/filters/listParams";
 import { FILE_DETAIL } from "@/lib/layouts/fileLayout";
 import { collectionFileFields } from "@/lib/layouts/files";
 import { toast } from "@/lib/mascotToast";
@@ -104,6 +105,7 @@ import { StatusMessage } from "@/ui/status-message";
 
 import { type CollectionList, CollectionListView } from "./collectionLists";
 import { UploadProgress } from "./UploadProgress";
+import { useFileOrder } from "./useFileOrder";
 
 interface CollectionDropzoneHandle {
   /** Open the file dialog — for a button somewhere else on the page. */
@@ -168,10 +170,6 @@ type FileRow = CollectionFileSummary & { card: null };
 
 /** What the Files list is narrowed by, which a collection's files are too. */
 type FileFilters = ToolListFilters<typeof Tool.file>;
-
-/** Oldest added first, as the walls' order; newest first is the order with
- *  none. */
-const OLDEST_FIRST: SortingState = [{ id: "added_at", desc: false }];
 
 /**
  * Where one person's view of a collection is kept: the list they were last
@@ -289,14 +287,21 @@ export function CollectionPage() {
   const search = useDebouncedValue(filters.search ?? "", 300).trim();
   const tagIds = useKnownTagIds(filters.tag_ids ?? []);
 
-  // The walls read newest or oldest first by when each file was added; the
-  // table by its own columns, newest added first until one is picked.
+  // The collection's own order, until this person picks another: by when each
+  // file was added on a wall, by its columns in the table. The timeline goes
+  // by when they were added, newest first until they pick.
   const [sorted] = view.sorting;
-  const oldestFirst = sorted?.id === "added_at" && !sorted.desc;
-  const sort =
-    !wall && sorted && (TABLE_SORT_FIELDS.has(sorted.id) || COLLECTION_SORT_FIELDS.has(sorted.id))
-      ? { sort_by: sorted.id, sort_dir: sorted.desc ? "desc" : "asc" }
-      : { sort_by: "added_at", sort_dir: oldestFirst ? "asc" : "desc" };
+  const picked =
+    sorted &&
+    (sorted.id === "added_at" ||
+      (!wall && (TABLE_SORT_FIELDS.has(sorted.id) || COLLECTION_SORT_FIELDS.has(sorted.id))))
+      ? sorted
+      : undefined;
+  const unpicked = list === "timeline" ? "-added_at" : "position";
+  const sort = picked
+    ? sortParam([{ field: picked.id, dir: picked.desc ? "desc" : "asc" }])
+    : unpicked;
+  const oldestFirst = sort === "added_at";
 
   // Where the timeline has been jumped to, if anywhere. Setting it re-anchors
   // the list: a new query, so the reader lands at that month rather than
@@ -305,18 +310,14 @@ export function CollectionPage() {
   const anchored = list === "timeline" ? anchor : null;
 
   const { collection_id: _within, search: _typed, tag_ids: _tags, ...narrowing } = filters;
-  const params: CollectionFilesParams = {
-    ...narrowing,
+  const narrowed: CollectionFilesParams = {
+    ...toolListParams(narrowing),
     ...(search ? { search } : {}),
     ...(tagIds.length > 0 ? { tag_ids: tagIds } : {}),
-    ...sort,
   };
-  const feed = useCollectionFilesFeed(collectionId, {
-    ...params,
-    ...(anchored ? { until: anchored.at } : {}),
-  });
+  const feedParams = { ...narrowed, sort, ...(anchored ? { until: anchored.at } : {}) };
+  const feed = useCollectionFilesFeed(collectionId, feedParams);
   // The rail is drawn without the anchor: it is the map.
-  const { sort_by: _sortBy, sort_dir: _sortDir, ...narrowed } = params;
   const timelineQuery = useCollectionFilesTimeline(
     collectionId,
     { ...narrowed, tz: browserTimezone() },
@@ -335,11 +336,13 @@ export function CollectionPage() {
     },
     [oldestFirst]
   );
-  const rows = useMemo<FileRow[]>(
+  const read = useMemo<FileRow[]>(
     () =>
       feed.data?.pages.flatMap((page) => page.items.map((file) => ({ ...file, card: null }))) ?? [],
     [feed.data]
   );
+  const order = useFileOrder(collectionId ?? 0, feedParams, read);
+  const rows = order.files;
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = feed;
 
   // Putting files in: dropped or uploaded, or picked from the initiative's.
@@ -379,6 +382,14 @@ export function CollectionPage() {
   const selection = useGridSelection<ToolIndexRow>(rows);
   const selecting = selection.active;
   const { selectedIds } = selection;
+  // Files are dragged into the collection's order while it is the one shown. A
+  // wall grouped by tag shows a file once under each, so it has no one place.
+  const movable =
+    canEdit &&
+    sort === "position" &&
+    !selecting &&
+    !(wall && groupByTags) &&
+    !feed.isPlaceholderData;
   const isSelected = useCallback((file: FileSummary) => selectedIds.has(file.id), [selectedIds]);
 
   const remove = useRemoveCollectionFiles(collectionId ?? 0, {
@@ -489,7 +500,7 @@ export function CollectionPage() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   const lightboxFile = openIndex >= 0 ? pictures[openIndex] : undefined;
 
-  const { property_filters: propertyFilters, ...narrowedBy } = filters;
+  const { properties: conditions = [], ...narrowedBy } = filters;
   const activeFilterCount =
     Object.values(narrowedBy).filter((value) =>
       Array.isArray(value)
@@ -498,8 +509,8 @@ export function CollectionPage() {
           ? value.trim()
           : value != null
     ).length +
-    (propertyFilters ? 1 : 0) +
-    (oldestFirst ? 1 : 0);
+    conditions.length +
+    (wall && sort !== unpicked ? 1 : 0);
 
   if (collectionId === null || collectionQuery.isError) {
     return (
@@ -639,9 +650,11 @@ export function CollectionPage() {
                 {t("collections.order")}
               </Label>
               <Select
-                value={oldestFirst ? "oldest" : "newest"}
+                value={sort}
                 onValueChange={(next) => {
-                  setSorting(next === "oldest" ? OLDEST_FIRST : []);
+                  setSorting(
+                    next === unpicked ? [] : [{ id: "added_at", desc: next === "-added_at" }]
+                  );
                   // An anchor names one end of a month, and which end depends
                   // on the direction: turning the list around releases it.
                   setAnchor(null);
@@ -651,8 +664,11 @@ export function CollectionPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="newest">{t("collections.newestFirst")}</SelectItem>
-                  <SelectItem value="oldest">{t("collections.oldestFirst")}</SelectItem>
+                  {unpicked === "position" ? (
+                    <SelectItem value="position">{t("collections.ownOrder")}</SelectItem>
+                  ) : null}
+                  <SelectItem value="-added_at">{t("collections.newestFirst")}</SelectItem>
+                  <SelectItem value="added_at">{t("collections.oldestFirst")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -717,7 +733,7 @@ export function CollectionPage() {
           </SkeletonRegion>
         ) : feed.isError ? (
           <StatusMessage onRetry={feed.refetch} />
-        ) : rows.length === 0 ? (
+        ) : read.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed p-8 text-center">
             <p className="font-medium">
               {activeFilterCount > 0 ? t("filters.noMatchingFiles") : t("collections.noFiles")}
@@ -746,6 +762,12 @@ export function CollectionPage() {
             onActivate={onActivate}
             selecting={selecting}
             isSelected={isSelected}
+            onMove={
+              movable
+                ? (file, beside, after) => order.move({ fileId: file.id, beside: beside.id, after })
+                : undefined
+            }
+            onDragging={order.onDragging}
             stepCounter={stepCounter}
             table={(columns) => (
               <ToolIndexTable
@@ -755,6 +777,7 @@ export function CollectionPage() {
                 laidOut={columns}
                 onOpen={hasMetadata ? openRow : undefined}
                 virtualize
+                reorderable={movable}
                 selection={selection}
                 sorting={view.sorting}
                 onSortingChange={setSorting}

@@ -3,12 +3,20 @@ import path from "node:path";
 
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { SerializedEditorState } from "lexical";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { renderPage } from "@/__tests__/helpers/render";
 // Smart chips are Initiative's, so a document holding one opens in its editor.
 import { Editor as InitiativeEditor } from "@/components/editor/editor";
 import { Editor } from "@/ui/editor/editor";
+
+const platform = vi.hoisted(() => ({ android: false }));
+vi.mock("@lexical/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lexical/utils")>()),
+  get IS_ANDROID() {
+    return platform.android;
+  },
+}));
 
 // Read from the frontend folder rather than imported: the tests' CSS setting
 // (`css: false`) empties every stylesheet import, `?raw` ones too.
@@ -82,6 +90,10 @@ const overlayRule = (): { selector: string; zIndex: number } => {
 };
 
 describe("the editor's right-click menu", () => {
+  afterEach(() => {
+    platform.android = false;
+  });
+
   // The menu opens inside a fixed, full-window overlay, which is its own
   // stacking context: the menu's z-index only orders it within the overlay, so
   // the overlay is what has to sit above the editor's sticky bars (z-10).
@@ -151,5 +163,29 @@ describe("the editor's right-click menu", () => {
 
     const altText = await screen.findByRole("textbox", { name: "Alt text" });
     await waitFor(() => expect(altText).toHaveFocus());
+  });
+
+  it("leaves text to Android's own menu, and still opens on a chip", async () => {
+    platform.android = true;
+    renderPage(() => (
+      <InitiativeEditor editorSerializedState={CHIP_STATE as unknown as SerializedEditorState} />
+    ));
+
+    const chip = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>("[data-lexical-decorator]");
+      if (!element) throw new Error("the chip has not rendered");
+      return element;
+    });
+    // The editor marks it so, through a property jsdom keeps off the element.
+    chip.setAttribute("contenteditable", "false");
+    const text = document.querySelector<HTMLElement>("[data-lexical-text]");
+    if (!text) throw new Error("the text has not rendered");
+
+    // False when something prevented the event, which keeps the phone's menu shut.
+    expect(fireEvent.contextMenu(text)).toBe(true);
+    expect(document.querySelector(".EditorContextMenu")).toBeNull();
+
+    expect(fireEvent.contextMenu(chip)).toBe(false);
+    expect(await screen.findByRole("menuitem", { name: "Delete Node" })).toBeVisible();
   });
 });

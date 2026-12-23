@@ -46,6 +46,7 @@ from sqlalchemy.types import Text
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import require_guild_context, set_rls_context
 from app.models.platform.notification import NotificationType
@@ -240,7 +241,7 @@ async def tell_subscribers(session: AsyncSession, guild_id: int) -> None:
             for install_id, name in (
                 await session.exec(
                     select(GuildPlugin.id, GuildPlugin.name).where(
-                        col(GuildPlugin.id).in_(install_ids)
+                        ids_in(col(GuildPlugin.id), install_ids)
                     )
                 )
             ).all()

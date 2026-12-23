@@ -80,7 +80,7 @@ export function TaskQueryEmbed({ query, display, label, collapsed, nodeKey }: Ta
   }, [data, isPlaceholderData, counting, page]);
 
   const taskHref = useCallback(
-    (taskId: number) => communityPath(communityId, entityRefRoute("task", taskId)),
+    (task: TaskListRead) => communityPath(communityId, entityRefRoute("task", task.id)),
     [communityId]
   );
 
@@ -144,13 +144,13 @@ function TaskList({
   page,
   total,
   onPage,
-}: PagedProps & { tasks: TaskListRead[]; taskHref: (taskId: number) => string }) {
+}: PagedProps & { tasks: TaskListRead[]; taskHref: (task: TaskListRead) => string }) {
   return (
     <div className="space-y-2">
       <ul className="space-y-1">
         {tasks.map((task) => (
           <li key={task.id} className="flex items-baseline gap-2">
-            <Link to={taskHref(task.id)} className="min-w-0 truncate font-medium hover:underline">
+            <Link to={taskHref(task)} className="min-w-0 truncate font-medium hover:underline">
               {task.title}
             </Link>
             {task.task_status ? (
@@ -188,7 +188,7 @@ function TaskTable({
   query: TaskQuery;
   columns: string[] | undefined;
   tasks: TaskListRead[];
-  taskHref: (taskId: number) => string;
+  taskHref: (task: TaskListRead) => string;
   sorting: SortingState;
   onSorting: (sorting: SortingState) => void;
 }) {

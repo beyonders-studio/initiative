@@ -77,7 +77,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
 
     async def listed(*conditions: dict, path: str | None = None, **params) -> set[int]:
         response = await client.get(
-            path or a.g("/tasks/"),
+            path or a.g("/tasks"),
             params={"conditions": json.dumps(list(conditions)), **params},
             headers=a.headers,
         )
@@ -145,7 +145,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
             a.g("/tasks/groups"), params=refused, headers=a.headers
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == "QUERY_INVALID_GROUPING"
+        assert response.json()["code"] == "QUERY_INVALID_GROUPING"
 
     # A status sorts in board order and tags by the first tag's name ignoring
     # case, untagged last either way; a status filter keeps its tasks.
@@ -165,25 +165,25 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
         await assign_tag(session, task, tag)
     await session.commit()
 
-    async def titles(*conditions: dict, sorting: list | None = None) -> list[str]:
+    async def titles(*conditions: dict, sort: str | None = None) -> list[str]:
         response = await client.get(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             params={
                 "conditions": json.dumps([_in_project(sorted_project), *conditions]),
-                **({"sorting": json.dumps(sorting)} if sorting else {}),
+                **({"sort": sort} if sort else {}),
             },
             headers=a.headers,
         )
         assert response.status_code == 200, response.text
         return [row["title"] for row in response.json()["items"]]
 
-    for field, direction, want in (
-        ("status_position", "asc", ["Backlog", "Untagged", "Done"]),
-        ("tag_name", "asc", ["Backlog", "Done", "Untagged"]),
-        ("tag_name", "desc", ["Done", "Backlog", "Untagged"]),
+    for sort, want in (
+        ("status_position", ["Backlog", "Untagged", "Done"]),
+        ("tag_name", ["Backlog", "Done", "Untagged"]),
+        ("-tag_name", ["Done", "Backlog", "Untagged"]),
     ):
-        got = await titles(sorting=[{"field": field, "dir": direction}])
-        assert got == want, (field, direction, got)
+        got = await titles(sort=sort)
+        assert got == want, (sort, got)
     assert await titles(
         {"field": "task_status_id", "op": "in_", "value": [untagged.task_status_id]}
     ) == ["Untagged"]
@@ -208,7 +208,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
     )
     bare = await create_task(session, a.project)
     response = await client.get(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         params={"conditions": json.dumps([_in_project(a.project)])},
         headers=a.headers,
     )
@@ -297,12 +297,12 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
         [{"field": "nope", "op": "eq", "value": 1}],
     ):
         response = await client.get(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             params={"conditions": json.dumps(conditions)},
             headers=a.headers,
         )
         assert response.status_code == 400, conditions
-        assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
+        assert response.json()["code"] == "QUERY_INVALID_CONDITIONS"
 
     # An archived project still lists the tasks archived with it; a task
     # archived earlier on its own shows only with include_archived; a list
@@ -323,7 +323,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
         earlier.id,
     }
     response = await client.get(
-        a.g("/tasks/"), params={"page_size": 0}, headers=a.headers
+        a.g("/tasks"), params={"page_size": 0}, headers=a.headers
     )
     assert response.status_code == 200
     assert with_project.id not in {t["id"] for t in response.json()["items"]}
@@ -332,8 +332,9 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
 async def test_conditions_reach_linked_and_naming_items(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """``linked`` matches a task with a live link of its type, at either end,
-    to an item matching that item's own conditions; ``named_in`` a task whose
+    """``linked`` matches a task with a live link of its type, at either end
+    or the one its direction names, to an item matching that item's own
+    conditions, whatever project the task is in; ``named_in`` a task whose
     id is a number field's value on one, from another initiative too. The far
     item is read as the reader reads it, so one they cannot read matches
     nothing. A relative date is counted from now, on a timestamp and on a date
@@ -371,7 +372,7 @@ async def test_conditions_reach_linked_and_naming_items(
 
     async def listed(actor, *conditions: dict) -> set[int]:
         response = await client.get(
-            owner.g("/tasks/"),
+            owner.g("/tasks"),
             params={
                 "conditions": json.dumps([_in_project(reader.project), *conditions])
             },
@@ -380,9 +381,11 @@ async def test_conditions_reach_linked_and_naming_items(
         assert response.status_code == 200, response.text
         return {t["id"] for t in response.json()["items"]}
 
-    def linked(link: str, *conditions: dict, negate: bool = False) -> dict:
+    def linked(
+        link: str, *conditions: dict, negate: bool = False, **reads: str
+    ) -> dict:
         other = {"kind": "task", "type": link, "conditions": list(conditions)}
-        return {"linked": other, "negate": negate}
+        return {"linked": {**other, **reads}, "negate": negate}
 
     is_done = {"field": "status_category", "op": "in_", "value": ["done"]}
     assert await listed(reader, linked("depends_on", is_done)) == {blocked.id}
@@ -399,6 +402,35 @@ async def test_conditions_reach_linked_and_naming_items(
         done.id,
         beside_hidden.id,
     }
+
+    assert await listed(reader, linked("depends_on", direction="outbound")) == {
+        blocked.id
+    }
+    assert await listed(reader, linked("depends_on", direction="inbound")) == {done.id}
+
+    # Every task that is part of a project, from the projects shared with the
+    # reader.
+    for task in (hidden, related):
+        await create_relationship(
+            session,
+            owner.guild,
+            source=("task", task.id),
+            target=("project", owner.project.id),
+            relationship_type=RelationshipType.part_of,
+        )
+    part_of_project = linked(
+        "part_of",
+        {"field": "id", "op": "eq", "value": owner.project.id},
+        kind="project",
+        direction="outbound",
+    )
+    for actor, expected in ((owner, {hidden.id}), (reader, set())):
+        response = await client.get(
+            owner.g("/tasks"),
+            params={"conditions": json.dumps([part_of_project])},
+            headers=actor.headers,
+        )
+        assert {t["id"] for t in response.json()["items"]} == expected
 
     # An engineering task in another initiative names the idea it builds.
     engineering = await create_initiative(session, owner.guild, admin.user)
@@ -453,11 +485,11 @@ async def test_conditions_reach_linked_and_naming_items(
         [{"named_in": {"kind": "nothing", "property_id": idea_field.id}}],
     ):
         response = await client.get(
-            owner.g("/tasks/"),
+            owner.g("/tasks"),
             params={"conditions": json.dumps(conditions)},
             headers=reader.headers,
         )
-        assert (response.status_code, response.json()["detail"]) == (
+        assert (response.status_code, response.json()["code"]) == (
             400,
             "QUERY_INVALID_CONDITIONS",
         ), conditions
@@ -486,7 +518,7 @@ async def test_a_task_reaches_only_who_its_project_reaches(
 
     async def listed(actor, *conditions: dict) -> set[int]:
         response = await client.get(
-            owner.g("/tasks/"),
+            owner.g("/tasks"),
             params={"conditions": json.dumps(list(conditions))},
             headers=actor.headers,
         )
@@ -536,7 +568,7 @@ async def test_a_task_reaches_only_who_its_project_reaches(
 
     # A guild member outside the initiative gets 404 for every verb.
     created = await client.post(
-        outsider.g("/tasks/"),
+        outsider.g("/tasks"),
         headers=outsider.headers,
         json={"title": "Forbidden Task", "project_id": owner.project.id},
     )
@@ -573,7 +605,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
 
     # The read embeds a creator summary: the handle, and the guild name.
     authored = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"title": "Authored Task", "project_id": a.project.id},
     )
@@ -601,7 +633,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         "recurrence": "FREQ=WEEKLY;BYDAY=MO",
         "tz": "Europe/Berlin",
     }
-    response = await client.post(a.g("/tasks/"), headers=a.headers, json=payload)
+    response = await client.post(a.g("/tasks"), headers=a.headers, json=payload)
     assert response.status_code == 201
     data = response.json()
     assert data["title"] == "New Task"
@@ -612,13 +644,13 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         1440,
     )
     hourly = await client.post(
-        a.g("/tasks/"), headers=a.headers, json={**payload, "recurrence": "FREQ=HOURLY"}
+        a.g("/tasks"), headers=a.headers, json={**payload, "recurrence": "FREQ=HOURLY"}
     )
     assert hourly.status_code == 422
 
     # Created with a checklist up to the cap; the list carries its progress.
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "title": "Ship the redesign",
@@ -640,14 +672,14 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
     assert data["checklist"][1]["id"]
     assert data["checklist_progress"] == {"completed": 1, "total": 2}
     listing = await client.get(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         params={"conditions": json.dumps([_in_project(a.project)])},
         headers=a.headers,
     )
     listed = next(item for item in listing.json()["items"] if item["id"] == data["id"])
     assert listed["checklist_progress"] == {"completed": 1, "total": 2}
     too_long = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "title": "Too much",
@@ -658,14 +690,14 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         },
     )
     assert too_long.status_code == 400
-    assert too_long.json()["detail"] == "CHECKLIST_TOO_LONG"
+    assert too_long.json()["code"] == "CHECKLIST_TOO_LONG"
 
     # tag_ids on create attaches the tags; an unknown tag refuses the whole
     # create and leaves no task.
     tag1 = await create_tag(session, a.guild, name="urgent")
     tag2 = await create_tag(session, a.guild, name="backend")
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "title": "Tagged Task",
@@ -676,7 +708,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
     assert response.status_code == 201
     assert {t["id"] for t in response.json()["tags"]} == {tag1.id, tag2.id}
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "title": "Should Not Exist",
@@ -744,7 +776,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
 
     stale = await write("Older")
     assert stale.status_code == 409
-    assert stale.json()["detail"] == CommonMessages.DESCRIPTION_CHANGED
+    assert stale.json()["code"] == CommonMessages.DESCRIPTION_CHANGED
     saved = await write("First")
     assert saved.status_code == 200
     assert saved.json()["description"] == "Mine"
@@ -839,7 +871,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         json={"checklist": [*oversized, {"id": "extra", "text": "One more"}]},
     )
     assert longer.status_code == 400
-    assert longer.json()["detail"] == "CHECKLIST_TOO_LONG"
+    assert longer.json()["code"] == "CHECKLIST_TOO_LONG"
 
     # A tick names one item and leaves the rest; an unknown id is a 404.
     toggled = await create_task(
@@ -859,7 +891,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
             json={"done": done},
         )
         assert response.status_code == 200, response.text
-        return [(i["id"], i["done"]) for i in response.json()]
+        return [(i["id"], i["done"]) for i in response.json()["items"]]
 
     assert await tick("two", True) == [("one", False), ("two", True), ("three", False)]
     assert await tick("one", True) == [("one", True), ("two", True), ("three", False)]
@@ -870,7 +902,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         json={"done": True},
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == "CHECKLIST_ITEM_NOT_FOUND"
+    assert response.json()["code"] == "CHECKLIST_ITEM_NOT_FOUND"
 
 
 async def test_assignees_are_people_the_project_reaches(
@@ -933,7 +965,7 @@ async def test_assignees_are_people_the_project_reaches(
         user.g(f"/tasks/{task.id}"), headers=user.headers, json=payload
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"] == "PERSON_CANNOT_READ"
+    assert refused.json()["code"] == "PERSON_CANNOT_READ"
     await create_resource_grant(session, unshared, user=other.user)
     response = await client.patch(
         user.g(f"/tasks/{task.id}"), headers=user.headers, json=payload
@@ -1039,7 +1071,7 @@ async def test_a_task_moves_to_a_category_and_only_where_its_content_may_go(
         json={"target_project_id": elsewhere.id},
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN"
+    assert refused.json()["code"] == "INITIATIVE_CONTENT_KEPT_IN"
     moved = await client.post(
         a.g(f"/tasks/{task.id}/move"),
         headers=a.headers,
@@ -1113,7 +1145,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
 
     async def make(**body: Any):
         return await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             json={"title": "Water the plants", "project_id": a.project.id, **body},
             headers=a.headers,
         )
@@ -1126,7 +1158,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
     assert bug.status_code == 201, bug.text
     assert bug.json()["task_type_id"] == here["Bug"].id
     assert lost.status_code == 400
-    assert lost.json()["detail"] == "TASK_TYPE_NOT_FOUND_FOR_PROJECT"
+    assert lost.json()["code"] == "TASK_TYPE_NOT_FOUND_FOR_PROJECT"
 
     # Changing the type keeps the due date and checklist.
     packed = await create_task(
@@ -1166,7 +1198,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
     # sent empty, and starts a repeat only once there is a date.
     chore = (
         await client.post(
-            a.g(f"/projects/{a.project.id}/task-types/"),
+            a.g(f"/projects/{a.project.id}/task-types"),
             json={
                 "name": "Chore",
                 "starting_values": {
@@ -1183,7 +1215,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
 
     async def make_chore(**body: Any) -> dict[str, Any]:
         response = await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             headers=a.headers,
             json={"project_id": a.project.id, "task_type_id": chore["id"], **body},
         )
@@ -1217,7 +1249,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
     assert cleared["checklist"] == []
     assert cleared["recurrence"] is None
     as_given = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"project_id": a.project.id, "title": "Plain"},
     )
@@ -1228,6 +1260,91 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
 # ---------------------------------------------------------------------------
 # What is still holding a task up
 # ---------------------------------------------------------------------------
+
+
+async def test_a_list_row_carries_its_relations(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A list row carries its dependencies and part-of links to other tasks,
+    either way, where the reader can open the other task, and a link between
+    two listed tasks is on both rows. Its parent, parts, tags and blockers are
+    read from the same links."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    first, second, part = [await create_task(session, a.project) for _ in range(3)]
+    other_project = await create_project(session, a.initiative, a.user, name="Other")
+    elsewhere = await create_task(session, other_project, title="Elsewhere")
+    # Shared with the initiative, where the reader is; the closed initiative's
+    # project is not, whatever its sharing says.
+    for project in (a.project, other_project):
+        await create_resource_grant(session, project, all_initiative_members=True)
+    closed = await create_initiative(session, a.guild, a.user, name="Closed")
+    unseen = await create_task(
+        session, await create_project(session, closed, a.user, name="Unseen")
+    )
+    doc = await create_file(session, a.initiative, a.user)
+    tag = await create_tag(session, a.guild)
+    await assign_tag(session, first, tag, commit=True)
+    for source, kind, target in (
+        (first, RelationshipType.depends_on, ("task", second.id)),
+        (part, RelationshipType.part_of, ("task", first.id)),
+        (first, RelationshipType.depends_on, ("task", elsewhere.id)),
+        (second, RelationshipType.depends_on, ("task", unseen.id)),
+        (second, RelationshipType.attached, ("file", doc.id)),
+    ):
+        await create_relationship(
+            session,
+            a.guild,
+            source=("task", source.id),
+            target=target,
+            relationship_type=kind,
+        )
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+
+    response = await client.get(
+        b.g("/tasks"),
+        headers=b.headers,
+        params={"conditions": json.dumps([_in_project(a.project)])},
+    )
+    assert response.status_code == 200, response.text
+    rows = {row["id"]: row for row in response.json()["items"]}
+
+    def held(task) -> set[tuple[int, str, int]]:
+        return {
+            (each["source_id"], each["relationship_type"], each["target_id"])
+            for each in rows[task.id]["relations"]
+        }
+
+    waits = (first.id, "depends_on", second.id)
+    whole = (part.id, "part_of", first.id)
+    outside = (first.id, "depends_on", elsewhere.id)
+    assert held(first) == {waits, whole, outside}
+    assert (held(second), held(part)) == ({waits}, {whole})
+    assert rows[part.id]["parent"] == {"id": first.id, "title": first.title}
+    assert rows[first.id]["subtask_progress"] == {"completed": 0, "total": 1}
+    assert [each["id"] for each in rows[first.id]["tags"]] == [tag.id]
+    assert [rows[task.id]["blocked_by_open_count"] for task in (first, second)] == [
+        2,
+        0,
+    ]
+
+    # Named by id, as a Gantt asks for its far ends, a task is read as it is on
+    # its own: in an archived project too, and never where it can't be opened.
+    other_project.archived_at = datetime.now(UTC)
+    session.add(other_project)
+    await session.commit()
+    named = {"field": "id", "op": "in_", "value": [elsewhere.id, unseen.id]}
+    response = await client.get(
+        b.g("/tasks"), headers=b.headers, params={"conditions": json.dumps([named])}
+    )
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()["items"]] == [elsewhere.id]
 
 
 async def test_blocked_by_open_count_counts_only_what_is_unfinished(
@@ -1284,7 +1401,7 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     assert await open_count(waits_on_project) == 1
     # A list counts them as a task's own read does, and nothing for a task
     # that waits on nothing; so does My Tasks.
-    listed = await client.get(a.g("/tasks/"), headers=a.headers)
+    listed = await client.get(a.g("/tasks"), headers=a.headers)
     assert listed.status_code == 200, listed.text
     counts = {t["id"]: t["blocked_by_open_count"] for t in listed.json()["items"]}
     assert (counts[task.id], counts[waits_on_project.id], counts[still_going.id]) == (
@@ -1305,6 +1422,33 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     session.add(todo)
     await session.commit()
     assert await open_count(waits_on_project) == 0
+
+    # A link that names its ends counts by the end it waits for: a task that
+    # has started holds up only what waits for it to finish.
+    started = await create_task(
+        session, a.project, status_category=TaskStatusCategory.in_progress
+    )
+    waits = await create_task(session, a.project)
+    for target, starts, finishes in (
+        ((SearchEntityType.task, started.id), 0, 1),
+        ((SearchEntityType.task, still_going.id), 1, 1),
+        ((SearchEntityType.calendar_event, coming.id), 2, 2),
+    ):
+        for kind, count in (
+            (RelationshipType.starts_after_finish, finishes),
+            (RelationshipType.finishes_after_finish, finishes),
+            (RelationshipType.starts_after_start, starts),
+            (RelationshipType.finishes_after_start, starts),
+        ):
+            await create_relationship(
+                session,
+                a.guild,
+                source=(SearchEntityType.task, waits.id),
+                target=target,
+                relationship_type=kind,
+                created_by=a.user.id,
+            )
+            assert await open_count(waits) == count, (target, kind)
 
 
 # ---------------------------------------------------------------------------
@@ -1336,7 +1480,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
     await session.commit()
     full = held.task_status_id
     limited = await client.put(
-        a.g("/layouts/"),
+        a.g("/layouts"),
         params={"tool": "project", "tool_id": a.project.id},
         json={
             "kind": "board",
@@ -1350,7 +1494,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
         a.g(f"/tasks/{waiting.id}"), headers=a.headers, json={"task_status_id": full}
     )
     added = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"title": "One more", "project_id": a.project.id, "task_status_id": full},
     )
@@ -1381,12 +1525,16 @@ async def test_a_board_keeps_its_column_limits_and_order(
     ]
     for refused in (moved, added):
         assert refused.status_code == 409, refused.text
-        assert refused.json()["detail"] == TaskMessages.STATUS_AT_LIMIT
+        assert refused.json()["code"] == TaskMessages.STATUS_AT_LIMIT
     assert changed.status_code == 200, changed.text
     assert within.status_code == 200, within.text
     assert [fill.json() for fill in fills] == [
-        [{"project_id": a.project.id, "status_id": full, "limit": 1, "count": 1}],
-        [],
+        {
+            "items": [
+                {"project_id": a.project.id, "status_id": full, "limit": 1, "count": 1}
+            ]
+        },
+        {"items": []},
     ]
 
     async def three_tasks(*positions: float):
@@ -1423,7 +1571,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
         },
     )
     assert response.status_code == 200
-    assert [(t["id"], t["position"]) for t in response.json()] == [
+    assert [(t["id"], t["position"]) for t in response.json()["items"]] == [
         (task3.id, 1.5),
         (task1.id, 2.5),
     ]
@@ -1448,7 +1596,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
         },
     )
     assert response.status_code == 200
-    data = {t["id"]: t for t in response.json()}
+    data = {t["id"]: t for t in response.json()["items"]}
     assert data[task2.id]["position"] == 2.0
     assert data[task3.id]["position"] == 3.0
     assert datetime.fromisoformat(data[task2.id]["updated_at"]) == task2_updated_before
@@ -1530,7 +1678,7 @@ async def test_completing_a_recurring_task_opens_the_next_occurrence(
         )
         assert response.status_code == 200, case
         listing = await client.get(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             params={"conditions": json.dumps([_in_project(project)])},
             headers=a.headers,
         )
@@ -1614,7 +1762,7 @@ async def test_a_task_changes_alone_or_with_its_series(
 
     async def live(project) -> dict[int, dict]:
         listing = await client.get(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             params={"conditions": json.dumps([_in_project(project)])},
             headers=a.headers,
         )
@@ -1661,7 +1809,7 @@ async def test_a_task_changes_alone_or_with_its_series(
     skipped = await client.post(a.g(f"/tasks/{third_id}/skip"), headers=a.headers)
     assert skipped.json()["due_date"].startswith("2026-05-07T12:00")
     refused = await client.post(a.g(f"/tasks/{first.id}/skip"), headers=a.headers)
-    assert refused.json()["detail"] == TaskMessages.NOT_REPEATING
+    assert refused.json()["code"] == TaskMessages.NOT_REPEATING
     await client.delete(a.g(f"/tasks/{third_id}?scope=this"), headers=a.headers)
     assert (await live(project))[third_id]["due_date"].startswith("2026-05-08T12:00")
     await client.delete(a.g(f"/tasks/{third_id}?scope=all"), headers=a.headers)

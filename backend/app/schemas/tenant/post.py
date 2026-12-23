@@ -47,33 +47,26 @@ class PostBase(SanitizedBaseModel):
 class PostCreate(PostBase, PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     initiative_id: int
-    # A Lexical editor state, the same shape a native file stores — which
-    # is what lets a post carry inline images and smart chips. Empty is
-    # allowed: a headline with a picture under it is a legitimate notice.
     body: LexicalState = Field(default_factory=dict)
+    """The notice's text, as the editor stores it (Lexical JSON). It may be empty."""
     tag_ids: list[int] | None = None
-    # Initial sharing — the same grant list the PUT /grants endpoint takes.
-    # A board notice defaults to readable by the whole initiative, which is the
-    # point of posting it.
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
-    #: When the notice should go up. Omitted (or in the past) posts it now.
-    #: Until then it is a draft: only the people who could edit it see it, and
-    #: nobody is notified.
+    """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
+    initiative can read it."""
     scheduled_for: AwareDatetime | None = None
-    #: The question the notice asks, if it asks one. Written with the post
-    #: rather than added afterwards, so a notice and its question are one
-    #: submission and there is no window where the poll failed to attach.
+    """When the notice goes up. Omitted, or in the past, it goes up now. Until then only
+    the people who could edit it see it, and nobody is told."""
     poll: PollWrite | None = None
+    """The question the notice asks, if it asks one."""
 
 
 class PostUpdate(SanitizedBaseModel):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     body: LexicalState | None = None
-    #: Move or clear a *pending* schedule. ``null`` publishes the draft now; a
-    #: new instant moves it. Meaningless once the notice is up — a published
-    #: post cannot be unpublished, because the people it was announced to have
-    #: already been told.
+    """The notice's text, as the editor stores it (Lexical JSON)."""
     scheduled_for: AwareDatetime | None = None
+    """Move a schedule not yet reached. ``null`` publishes the draft now. Refused once
+    the notice is up."""
 
 
 class PostReactionSettings(SanitizedBaseModel):
@@ -97,9 +90,9 @@ class PostPinUpdate(SanitizedBaseModel):
     apply to the next pin."""
 
     pinned: bool = True
-    #: Optional; when set the pin lapses at this instant and the post falls
-    #: back into the feed by date. Must be in the future.
+    """Whether it is pinned."""
     expires_at: AwareDatetime | None = None
+    """When the pin ends, in the future. Omitted, it stays until it is taken off."""
 
     @model_validator(mode="after")
     def validate_expiry(self) -> PostPinUpdate:
@@ -118,54 +111,40 @@ class PostSummary(PostBase, ToolSummaryBase[ToolCan]):
 
     initiative_id: int
 
-    #: Who wrote it, ready to draw: handle, picture, what they wear around it,
-    #: and how they are appearing. The same shape a comment's author takes, so
-    #: a person looks the same wherever the app shows them.
     author: CommentAuthor | None = None
+    """Who wrote it."""
     #: The first line or so of the body as plain text. Derived on the way out,
     #: never stored — the body is the truth, and a stored copy would go stale
     #: the first time somebody edited it.
     excerpt: MentionStr = ""
+    """The body's opening words, as plain text."""
     pinned_at: datetime | None = None
+    """When it was pinned."""
     pinned_by: PersonId | None = None
+    """Who pinned it."""
     pin_expires_at: datetime | None = None
-    #: Whether the pin above is in force *right now*. Served rather than
-    #: recomputed client-side so the board and the API agree on the boundary
-    #: case of an expiry that has just passed.
+    """When the pin ends; ``null`` for one that stays."""
     is_pinned: bool = False
-    #: When the notice went up, or ``null`` while it is still a scheduled
-    #: draft. A reader only ever sees this set — a draft reaches its writers
-    #: alone.
+    """Whether it is pinned now."""
     published_at: datetime | None = None
-    #: When it is due to go up. Set only on a draft; publishing clears nothing,
-    #: so a notice that was scheduled keeps the record of when it was meant to
-    #: land.
+    """When the notice went up; ``null`` while it is still a scheduled draft."""
     scheduled_for: datetime | None = None
-    #: Whether it is live. The one-field form of ``published_at is not null``,
-    #: served so the board and the API agree at the boundary.
+    """When it is, or was, due to go up."""
     is_published: bool = True
-    #: Whether THIS reader has read it. The board marks a notice read once it
-    #: has been on screen, so for most rows on most pages this is true; it is
-    #: served per-reader and means nothing about anybody else.
+    """Whether it is up."""
     is_read: bool = False
-    #: How many people have read it. Everyone who can see the notice can see
-    #: this — a board is a place things are said out loud, and knowing whether
-    #: a notice landed is the point of saying it there.
+    """Whether the reader has read it."""
     read_count: int = 0
-    #: When false the notice takes no reactions — the board renders no bar and
-    #: the API refuses to read or add one. The reactions already on it are kept,
-    #: the same way turning a thread off keeps its comments.
+    """How many people have read it."""
     reactions_enabled: bool = True
-    #: When a moderator closed its comments: they still read, and nothing is
-    #: added or edited until it is reopened. Null while it is open.
+    """Whether it takes reactions. Off, the ones already on it are kept."""
     comments_locked_at: datetime | None = None
-    #: How many comments the post has. Served with the board so a reader can
-    #: see there is a conversation without opening the post to find out — and
-    #: so an empty thread can invite the first one.
+    """When a moderator closed its comments, which can then only be read; ``null`` while
+    they are open."""
     comment_count: int = 0
-    #: Reactions ride along with the post rather than costing a request per
-    #: row: a board renders its chips from the one list call.
+    """How many comments it has."""
     reactions: list[ReactionGroup] = Field(default_factory=list)
+    """The reactions to it, grouped by emoji."""
 
     @classmethod
     def derived_fields(
@@ -188,16 +167,15 @@ class PostSummary(PostBase, ToolSummaryBase[ToolCan]):
 
 
 class PostRead(PostSummary):
-    #: The Lexical editor state. Present on the board list too, because a board
-    #: renders its notices rather than a table of headlines — which is why that
-    #: list pages small.
     body: LexicalState = Field(default_factory=dict)
+    """The notice's text, as the editor stores it (Lexical JSON)."""
     #: The question this notice asks, if it asks one — tallies, this reader's
     #: own ballot and all. Carried with the post rather than fetched per card:
     #: a board renders its polls, and five cards must not be five more requests.
     #: Absent from :class:`PostSummary` on purpose — a one-line surface shows a
     #: notice, not a ballot paper.
     poll: PollRead | None = None
+    """The question this notice asks, if it asks one, with the reader's own answer."""
 
     @classmethod
     def derived_fields(
@@ -241,12 +219,10 @@ class PostReader(SanitizedBaseModel):
     discriminator: int
     display_name: str | None = None
     avatar_url: str | None = None
-    #: What they have put around their picture. Carried on the person rather
-    #: than fetched per row, so the roster dresses its avatars the way every
-    #: other list of people in the app does.
     profile_decorations: ProfileDecorations = Field(default_factory=ProfileDecorations)
-    #: When they read it. Absent for somebody who has not.
+    """What they wear around their picture."""
     read_at: datetime | None = None
+    """When they read it; absent for somebody who has not."""
 
 
 class PostReaders(SanitizedBaseModel):

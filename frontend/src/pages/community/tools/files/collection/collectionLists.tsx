@@ -3,6 +3,7 @@
  * fields under each picture on its walls, and its table's columns.
  */
 
+import { rectSortingStrategy, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -12,11 +13,13 @@ import type {
   ListLayoutReadKind,
   TimelineBucket,
 } from "@/api/generated/initiativeAPI.schemas";
+import { CollectionFileTile } from "@/components/tools/files/collections/CollectionFileTile";
 import type { GridToggleOptions } from "@/hooks/useGridSelection";
 import { LAYOUT_NAMESPACES } from "@/hooks/useLayoutEnv";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { cardLines, FILE_COLUMN_OF, FILE_LIST_SHAPE } from "@/lib/layouts/files";
 import type { ToolIndexRow } from "@/pages/community/tools/ToolIndexPage";
+import { SortableList } from "@/pages/community/tools/ToolIndexSortable";
 import type { TranslateFn } from "@/types/i18n";
 import { fieldColumn } from "@/ui/layouts/columns";
 import { cardOf, columnsOf, indexPaths } from "@/ui/layouts/draft";
@@ -28,6 +31,7 @@ import type { AppColumnDef } from "@/ui/lib/table";
 import { CollectionGridView } from "./CollectionGridView";
 import { CollectionMasonryView } from "./CollectionMasonryView";
 import { CollectionTimelineView } from "./CollectionTimelineView";
+import type { WallSorting } from "./MasonryWall";
 
 /** A card under each file's picture, and how tall it stands for a file: what
  *  the masonry wall, which places files without measuring them, reserves. */
@@ -150,8 +154,9 @@ export type CollectionList = Extract<ListLayoutReadKind, "masonry" | "grid" | "t
 /**
  * A collection's files drawn as one of its lists, as its layout says: the
  * walls with each file's card under its picture, or the table, which the
- * caller draws with the layout's columns. With `editing`, as the layout
- * editor draws it, each part marked.
+ * caller draws with the layout's columns. With `onMove`, a file is dragged to
+ * another place in any but the timeline, which goes by date. With `editing`,
+ * as the layout editor draws it, each part marked.
  */
 export const CollectionListView = ({
   kind,
@@ -164,6 +169,8 @@ export const CollectionListView = ({
   onActivate,
   selecting,
   isSelected,
+  onMove,
+  onDragging,
   table,
   editing = false,
   stepCounter,
@@ -180,6 +187,10 @@ export const CollectionListView = ({
   onActivate: (file: FileSummary, options: GridToggleOptions) => void;
   selecting?: boolean;
   isSelected?: (file: FileSummary) => boolean;
+  /** A file was dropped on another: it goes right after it, or right before. */
+  onMove?: (file: FileSummary, beside: FileSummary, after: boolean) => void;
+  /** A drag started, or ended. */
+  onDragging?: (dragging: boolean) => void;
   table: (columns: AppColumnDef<ToolIndexRow>[]) => ReactNode;
   editing?: boolean;
   /** How its counters are stepped, where its reader may change them. */
@@ -198,15 +209,40 @@ export const CollectionListView = ({
     [definition.columns, fields]
   );
   const columns = useCollectionColumns(ids, fields, editing, stepCounter);
+  const fileIds = useMemo(() => files.map((file) => file.id), [files]);
   const walls = { files, card, onActivate, selecting, isSelected };
-  if (kind === "table") return table(columns);
   if (kind === "timeline") {
     return <CollectionTimelineView {...walls} buckets={buckets} onJump={onJump} />;
   }
-  return kind === "masonry" ? (
-    <CollectionMasonryView {...walls} groupByTags={groupByTags} />
-  ) : (
-    <CollectionGridView {...walls} groupByTags={groupByTags} />
+  const ordered = { ...walls, groupByTags, movable: onMove !== undefined };
+  const sorting: WallSorting = {
+    ids: fileIds,
+    disabled: !onMove,
+    onMove: (from, to) => onMove?.(files[from], files[to], from < to),
+    onDragging,
+    overlay: (index) =>
+      kind === "table" ? (
+        <div className="truncate rounded-md border bg-card px-4 py-3 font-medium text-sm shadow-lg">
+          {files[index].name}
+        </div>
+      ) : (
+        <CollectionFileTile
+          file={files[index]}
+          fit={kind === "grid" ? "square" : "shape"}
+          onActivate={noop}
+          className="shadow-lg"
+        />
+      ),
+  };
+  // Its tiles make room by their shapes, which the wall itself works out.
+  if (kind === "masonry") return <CollectionMasonryView {...ordered} sorting={sorting} />;
+  return (
+    <SortableList
+      {...sorting}
+      strategy={kind === "grid" ? rectSortingStrategy : verticalListSortingStrategy}
+    >
+      {kind === "table" ? table(columns) : <CollectionGridView {...ordered} />}
+    </SortableList>
   );
 };
 

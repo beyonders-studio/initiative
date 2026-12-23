@@ -45,6 +45,7 @@ from app.testing import (
     get_auth_headers,
     grant_role_permission,
     guild_url,
+    refusal_body,
     route_session_to_guild,
     strip_non_owner_grants,
 )
@@ -95,7 +96,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
 
     made = await client.post(
-        a.g("/contacts/"),
+        a.g("/contacts"),
         headers=a.headers,
         json={
             "name": "Lakeside Lodge",
@@ -151,13 +152,13 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
 
     # A list names each person's organization, read for the page at once.
     person = await client.post(
-        a.g("/contacts/"),
+        a.g("/contacts"),
         headers=a.headers,
         json={"name": "Ada", "initiative_id": a.initiative.id},
     )
     assert person.status_code == 201, person.text
     linked = await client.post(
-        a.g("/relationships/"),
+        a.g("/relationships"),
         headers=a.headers,
         json={
             "source": {"type": "contact", "id": person.json()["id"]},
@@ -167,7 +168,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
     )
     assert linked.status_code == 201, linked.text
     listed = await client.get(
-        a.g("/contacts/"), headers=a.headers, params={"initiative_id": a.initiative.id}
+        a.g("/contacts"), headers=a.headers, params={"initiative_id": a.initiative.id}
     )
     assert listed.status_code == 200, listed.text
     organizations = {row["name"]: row["organization"] for row in listed.json()["items"]}
@@ -203,7 +204,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
         await client.get(a.g(f"/contacts/{private.id}"), headers=member.headers)
     ).status_code == 403
     listed = await client.get(
-        a.g("/contacts/"),
+        a.g("/contacts"),
         headers=member.headers,
         params={"initiative_id": a.initiative.id},
     )
@@ -247,7 +248,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
         session, other, name="Name", type=MetadataType.multi_select, options=meals
     )
     lodge = await client.post(
-        a.g("/contacts/"),
+        a.g("/contacts"),
         headers=a.headers,
         json={
             "name": "Lakeside Lodge",
@@ -256,7 +257,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
         },
     )
     priya = await client.post(
-        a.g("/contacts/"),
+        a.g("/contacts"),
         headers=a.headers,
         json={
             "name": "Priya Shah",
@@ -271,7 +272,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
         },
     )
     linked = await client.post(
-        a.g("/relationships/"),
+        a.g("/relationships"),
         headers=a.headers,
         json={
             "source": {"type": "contact", "id": priya.json()["id"]},
@@ -385,20 +386,20 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
 
     no_plugin = await client.post(
-        admin.g("/contacts/"), headers=admin.headers, json={"name": "Bloom & Co"}
+        admin.g("/contacts"), headers=admin.headers, json={"name": "Bloom & Co"}
     )
     assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
+    assert no_plugin.json()["code"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
 
     plugin = await _install(session, admin)
     not_theirs = await client.post(
-        member.g("/contacts/"), headers=member.headers, json={"name": "Bloom & Co"}
+        member.g("/contacts"), headers=member.headers, json={"name": "Bloom & Co"}
     )
     assert not_theirs.status_code == 403
-    assert not_theirs.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
+    assert not_theirs.json()["code"] == "COMMUNITY_ADMIN_REQUIRED"
 
     made = await client.post(
-        admin.g("/contacts/"),
+        admin.g("/contacts"),
         headers=admin.headers,
         json={"name": "Bloom & Co", "is_organization": True},
     )
@@ -421,7 +422,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
         json={"name": "Mine now"},
     )
     assert refused.status_code == 403
-    assert refused.json() == Tool.contact.write_required().body
+    assert refused.json() == refusal_body(Tool.contact.write_required())
 
     contact = await session.get(Contact, contact_id)
     await create_resource_grant(
@@ -454,7 +455,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     # a reader who can open the task sees the link from either end.
     task = await create_task(session, admin.project, title="Pay the florist's deposit")
     linked = await client.post(
-        admin.g("/relationships/"),
+        admin.g("/relationships"),
         headers=admin.headers,
         json={
             "source": {"type": "task", "id": task.id},
@@ -464,22 +465,22 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     )
     assert linked.status_code == 201, linked.text
     from_task = await client.get(
-        admin.g("/relationships/"),
+        admin.g("/relationships"),
         headers=admin.headers,
         params={"entity": f"task:{task.id}"},
     )
-    assert [(e["other"]["type"], e["other"]["id"]) for e in from_task.json()] == [
-        ("contact", contact_id)
-    ]
+    assert [
+        (e["other"]["type"], e["other"]["id"]) for e in from_task.json()["items"]
+    ] == [("contact", contact_id)]
     from_contact = await client.get(
-        admin.g("/relationships/"),
+        admin.g("/relationships"),
         headers=admin.headers,
         params={"entity": f"contact:{contact_id}"},
     )
     assert from_contact.status_code == 200, from_contact.text
-    assert [(e["other"]["type"], e["other"]["id"]) for e in from_contact.json()] == [
-        ("task", task.id)
-    ]
+    assert [
+        (e["other"]["type"], e["other"]["id"]) for e in from_contact.json()["items"]
+    ] == [("task", task.id)]
 
     # An initiative's contact moves into the community's contacts.
     moving = await create_contact(
@@ -495,7 +496,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
         admin.g(f"/contacts/{moving.id}/move"), headers=admin.headers
     )
     assert kept.status_code == 403
-    assert kept.json()["detail"] == InitiativeMessages.CONTENT_KEPT_IN
+    assert kept.json()["code"] == InitiativeMessages.CONTENT_KEPT_IN
 
     admin.initiative.keep_content_in = False
     session.add(admin.initiative)
@@ -520,7 +521,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
         admin.g(f"/contacts/{moving.id}/move"), headers=admin.headers
     )
     assert again.status_code == 400
-    assert again.json()["detail"] == ContactMessages.ALREADY_IN_COMMUNITY
+    assert again.json()["code"] == ContactMessages.ALREADY_IN_COMMUNITY
 
 
 async def test_an_installed_plugin_makes_a_community_contact(
@@ -535,12 +536,12 @@ async def test_an_installed_plugin_makes_a_community_contact(
         session, acting_user, role_session, granted=["contacts:write"]
     )
     member = await acting_user(guild_role=CommunityRole.member, guild=installed.guild)
-    url = guild_url(installed.guild.id, "/contacts/")
+    url = guild_url(installed.guild.id, "/contacts")
     headers = install_headers(installed, ["contacts:write"])
 
     no_plugin = await client.post(url, headers=headers, json={"name": "Bloom & Co"})
     assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
+    assert no_plugin.json()["code"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
 
     holder = await _install(session, installed.seat)
     narrowed = await client.post(
@@ -551,7 +552,7 @@ async def test_an_installed_plugin_makes_a_community_contact(
         json={"name": "Bloom & Co"},
     )
     assert narrowed.status_code == 403
-    assert narrowed.json()["detail"] == ContactMessages.PLUGIN_INITIATIVE_REQUIRED
+    assert narrowed.json()["code"] == ContactMessages.PLUGIN_INITIATIVE_REQUIRED
 
     made = await client.post(
         url, headers=headers, json={"name": "Bloom & Co", "is_organization": True}
@@ -593,7 +594,7 @@ async def test_an_installed_plugin_makes_a_community_contact(
     )
     refused = await client.post(url, headers=as_member, json={"name": "Ivy & Fern"})
     assert refused.status_code == 403
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
 
     await route_session_to_guild(session, installed.guild.id)
     role = CustomRole(

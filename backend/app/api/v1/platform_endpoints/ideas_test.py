@@ -114,7 +114,7 @@ async def _move(session, board, task: Task, category: TaskStatusCategory) -> Non
 async def test_only_cloud_has_an_ideas_board(client, operations):
     response = await client.get(IDEAS)
     assert response.status_code == 404
-    assert response.json()["detail"] == IdeaMessages.NOT_FOUND
+    assert response.json()["code"] == IdeaMessages.NOT_FOUND
 
 
 async def test_the_team_publishes_by_type_and_votes_outlast_a_close(
@@ -222,7 +222,7 @@ async def test_the_team_publishes_by_type_and_votes_outlast_a_close(
     for method in ("PUT", "DELETE"):
         response = await client.request(method, path, headers=voter.headers)
         assert response.status_code == 409
-        assert response.json()["detail"] == IdeaMessages.CLOSED
+        assert response.json()["code"] == IdeaMessages.CLOSED
     assert (await client.get(f"{IDEAS}/{published_id}")).json()["votes"] == 1
 
     await set_rls_context(session, SystemGuild(board["guild"].id))
@@ -239,7 +239,7 @@ async def test_the_team_publishes_by_type_and_votes_outlast_a_close(
     assert (await client.get(IDEAS)).json()["items"] == []
     response = await client.get(f"{base}/{published_id}/case", headers=headers)
     assert response.status_code == 404
-    assert response.json()["detail"] == TaskMessages.NOT_A_CASE
+    assert response.json()["code"] == TaskMessages.NOT_A_CASE
 
     await set_rls_context(session, SystemGuild(board["guild"].id))
     task = (await session.exec(select(Task).where(Task.id == published_id))).one()
@@ -313,7 +313,7 @@ async def desk(client, session, acting_user, cloud):  # noqa: F811
         "Holiday calendars to subscribe to",
     ):
         made = await client.post(
-            f"{tasks}/",
+            tasks,
             json={
                 "project_id": boards["ideas"]["project_id"],
                 "title": title,
@@ -444,7 +444,7 @@ async def test_feedback_joins_an_idea_by_its_sender_or_by_the_team(
             refused[0], json={"idea_task_id": refused[1]}, headers=desk["team"]
         )
         assert response.status_code == 404, refused
-        assert response.json()["detail"] == IdeaMessages.NOT_FOUND
+        assert response.json()["code"] == IdeaMessages.NOT_FOUND
 
 
 async def test_an_idea_joins_another(client, session, acting_user, desk):
@@ -474,7 +474,7 @@ async def test_an_idea_joins_another(client, session, acting_user, desk):
 
     # Joined again, the first page follows both joins.
     made = await client.post(
-        f"{desk['tasks']}/",
+        desk["tasks"],
         json={
             "project_id": desk["boards"]["ideas"]["project_id"],
             "title": "Holidays everywhere",
@@ -501,7 +501,7 @@ async def test_an_idea_joins_another(client, session, acting_user, desk):
 
 async def _idea(client, desk, title: str, **body) -> int:
     made = await client.post(
-        f"{desk['tasks']}/",
+        desk["tasks"],
         json={
             "project_id": desk["boards"]["ideas"]["project_id"],
             "title": title,
@@ -576,7 +576,7 @@ async def test_the_board_files_an_idea_under_the_category_its_words_name(
     # before: only the operations community binds a board.
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     made = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         json={"project_id": a.project.id, "title": "A project for files"},
         headers=a.headers,
     )
@@ -631,7 +631,7 @@ async def test_the_list_counts_categories_and_feedback_finds_ideas_like_it(
     async def similar(text: str) -> list[int]:
         found = await client.get(f"{IDEAS}/similar", params={"text": text})
         assert found.status_code == 200, found.text
-        return [idea["task_id"] for idea in found.json()]
+        return [idea["task_id"] for idea in found.json()["items"]]
 
     assert (await similar("Could recurring events skip the public holidays?"))[0] == (
         recurring
@@ -702,7 +702,7 @@ async def test_a_shipped_idea_reads_as_shipped_only_in_its_release(
     ]
     assert column(roadmap, "Shipped") == [idea]
     feed = await client.get(f"{IDEAS}/shipped", params={"release": __version__})
-    assert [i["task_id"] for i in feed.json()] == [idea]
+    assert [i["task_id"] for i in feed.json()["items"]] == [idea]
     # Written with a "v", it reads as the version, which What's new is named by.
     await _release(client, desk, idea, f"v{__version__}")
     assert (await _public(client, idea))["release"] == __version__
@@ -714,10 +714,10 @@ async def test_a_shipped_idea_reads_as_shipped_only_in_its_release(
     read = await _public(client, idea)
     assert (read["status"]["id"], read["release"]) == (shipped, "0.0.1")
     feed = await client.get(f"{IDEAS}/shipped", params={"release": "v0.0.1"})
-    assert [i["task_id"] for i in feed.json()] == [idea]
+    assert [i["task_id"] for i in feed.json()["items"]] == [idea]
     # Nothing for a release this server is not yet on.
     feed = await client.get(f"{IDEAS}/shipped", params={"release": "99.0.0"})
-    assert feed.json() == []
+    assert feed.json()["items"] == []
 
     project_id = desk["boards"]["ideas"]["project_id"]
     for name in ("Planned", "Building"):

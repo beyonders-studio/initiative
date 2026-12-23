@@ -123,13 +123,13 @@ async def test_reads_the_files_open_to_its_initiative_and_writes_nothing(
     headers = install_headers(installed, ["files:read"])
     names_nobody = [installed.seat.user.id, installed.guild.id]
 
-    listed = await client.get(guild_url(installed.guild.id, "/files/"), headers=headers)
+    listed = await client.get(guild_url(installed.guild.id, "/files"), headers=headers)
     assert listed.status_code == 200, listed.text
     assert [d["name"] for d in listed.json()["items"]] == ["Open in A"]
     assert_names_nobody(listed.text, names_nobody)
 
     # The plug-in API's document serves from /c/0: the token names the community.
-    advertised = await client.get(guild_url(0, "/files/"), headers=headers)
+    advertised = await client.get(guild_url(0, "/files"), headers=headers)
     assert advertised.status_code == 200, advertised.text
     assert advertised.json() == listed.json()
 
@@ -162,7 +162,7 @@ async def test_reads_the_files_open_to_its_initiative_and_writes_nothing(
 
     with _counting() as statements, _handler_start(monkeypatch, statements) as seen:
         response = await client.get(
-            guild_url(installed.guild.id, "/files/"), headers=headers
+            guild_url(installed.guild.id, "/files"), headers=headers
         )
     assert response.status_code == 200, response.text
     assert seen == [2], statements[:4]
@@ -210,7 +210,7 @@ async def test_reads_the_files_open_to_its_initiative_and_writes_nothing(
     # A token that asks for the read scope only.
     refused = await client.patch(url, headers=headers, json={"name": "Renamed"})
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     # A token claiming a write scope the seat never granted is held to the
     # grant: the standing holds no write.
@@ -226,12 +226,12 @@ async def test_reads_the_files_open_to_its_initiative_and_writes_nothing(
     assert file.name == "Shared at write"
 
     project = await client.post(
-        guild_url(installed.guild.id, "/projects/"),
+        guild_url(installed.guild.id, "/projects"),
         headers=headers,
         json={"name": "Nope", "initiative_id": installed.placed.id},
     )
     assert project.status_code == 403, project.text
-    assert project.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert project.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
 
 async def test_what_it_creates_is_its_own_and_names_nobody(
@@ -244,7 +244,7 @@ async def test_what_it_creates_is_its_own_and_names_nobody(
     headers = install_headers(installed, ["files:write"])
 
     created = await client.post(
-        guild_url(installed.guild.id, "/files/"),
+        guild_url(installed.guild.id, "/files"),
         headers=headers,
         json={"name": "Made by the plug-in", "initiative_id": installed.placed.id},
     )
@@ -325,28 +325,28 @@ async def test_a_narrowed_token_reads_only_its_initiative(
     narrow = install_headers(installed, scopes, initiative_id=installed.placed.id)
     guild = installed.guild.id
 
-    everything = await client.get(guild_url(guild, "/files/"), headers=wide)
+    everything = await client.get(guild_url(guild, "/files"), headers=wide)
     assert sorted(d["name"] for d in everything.json()["items"]) == ["In A", "In B"]
 
-    only_a = await client.get(guild_url(guild, "/files/"), headers=narrow)
+    only_a = await client.get(guild_url(guild, "/files"), headers=narrow)
     assert [d["name"] for d in only_a.json()["items"]] == ["In A"]
     assert (
         await client.get(guild_url(guild, f"/files/{in_b.id}"), headers=narrow)
     ).status_code == 404
 
-    community = await client.get(guild_url(guild, "/calendars/"), headers=wide)
+    community = await client.get(guild_url(guild, "/calendars"), headers=wide)
     assert "Community" in [c["name"] for c in community.json()["items"]]
-    narrowed = await client.get(guild_url(guild, "/calendars/"), headers=narrow)
+    narrowed = await client.get(guild_url(guild, "/calendars"), headers=narrow)
     assert "Community" not in [c["name"] for c in narrowed.json()["items"]]
 
     suggested = await _suggest(client, installed, wide, search="orchard")
     assert suggested.status_code == 200, suggested.text
-    assert sorted(r["entity_id"] for r in suggested.json()) == sorted(
+    assert sorted(r["entity_id"] for r in suggested.json()["items"]) == sorted(
         [task_in_a.id, task_in_b.id]
     )
     suggested = await _suggest(client, installed, narrow, search="orchard")
     assert suggested.status_code == 200, suggested.text
-    assert [r["entity_id"] for r in suggested.json()] == [task_in_a.id]
+    assert [r["entity_id"] for r in suggested.json()["items"]] == [task_in_a.id]
     # Asking for the other initiative by name finds nothing either.
     asked_b = await _suggest(
         client,
@@ -356,7 +356,7 @@ async def test_a_narrowed_token_reads_only_its_initiative(
         initiative_id=installed.unplaced.id,
     )
     assert asked_b.status_code == 200, asked_b.text
-    assert asked_b.json() == []
+    assert asked_b.json()["items"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -374,7 +374,7 @@ async def _open_file(session: Any, installed: Any) -> File:
 
 async def _names(client: Any, installed: Any, headers: dict[str, str]) -> Any:
     response = await client.get(
-        guild_url(installed.guild.id, "/files/"), headers=headers
+        guild_url(installed.guild.id, "/files"), headers=headers
     )
     if response.status_code != 200:
         return response.status_code
@@ -594,7 +594,7 @@ async def test_a_person_is_named_to_a_plugin_only_under_members_read(
             await client.get(guild_url(guild_id, path), headers=headers)
             for path in (
                 f"/tasks/{task.id}",
-                "/tasks/",
+                "/tasks",
                 thread_path("task", task.id),
             )
         ]
@@ -715,7 +715,7 @@ async def test_a_write_naming_three_people_costs_the_same_two(
 
     with _counting() as statements, _handler_start(monkeypatch, statements) as seen:
         created = await client.post(
-            guild_url(guild, "/tasks/"),
+            guild_url(guild, "/tasks"),
             headers=headers,
             json={
                 "project_id": project.id,
@@ -789,7 +789,7 @@ async def test_a_mention_names_a_person_by_reference_and_never_by_name(
                 thread_path("task", task.id),
                 f"/files/{file.id}",
                 f"/posts/{post.id}",
-                f"/tasks/?project_id={project.id}",
+                f"/tasks?project_id={project.id}",
             )
         ]
         for response in responses:
@@ -815,7 +815,7 @@ async def test_a_mention_names_a_person_by_reference_and_never_by_name(
         # The person's handle finds what mentions them only for a plug-in that
         # may read names.
         found = await client.get(
-            guild_url(guild_id, "/files/"),
+            guild_url(guild_id, "/files"),
             headers=headers,
             params={"search": seat.user.username},
         )
@@ -884,7 +884,7 @@ async def test_a_mention_it_writes_is_stored_by_row_id(
     ]
 
     posted = await client.post(
-        guild_url(guild_id, "/comments/"),
+        guild_url(guild_id, "/comments"),
         headers=headers,
         json={
             "subject_type": "file",
@@ -895,7 +895,7 @@ async def test_a_mention_it_writes_is_stored_by_row_id(
     assert posted.status_code == 201, posted.text
     assert posted.json()["content"] == f"Over to @[]({ref})"
     created = await client.post(
-        guild_url(guild_id, "/files/"),
+        guild_url(guild_id, "/files"),
         headers=headers,
         json={
             "name": "Mentions Sam",
@@ -928,7 +928,7 @@ async def test_a_mention_it_writes_is_stored_by_row_id(
 
     for content in (f"@[Sam]({member.user.id})", "@[Sam](uplu_nobody-at-all)"):
         refused = await client.post(
-            guild_url(guild_id, "/comments/"),
+            guild_url(guild_id, "/comments"),
             headers=headers,
             json={"subject_type": "file", "subject_id": file.id, "content": content},
         )
@@ -987,7 +987,7 @@ async def test_suggests_only_what_it_could_read(
         client, installed, headers, search="harbor", types=["task"]
     )
     assert response.status_code == 200, response.text
-    rows = response.json()
+    rows = response.json()["items"]
     assert [r["entity_id"] for r in rows] == [readable.id]
     assert rows[0]["tool_id"] == open_a.id
     assert rows[0]["initiative_id"] == installed.placed.id
@@ -996,19 +996,19 @@ async def test_suggests_only_what_it_could_read(
     # No types: the default scope, narrowed to what it may read.
     unnamed = await _suggest(client, installed, headers, search="harbor")
     assert unnamed.status_code == 200, unnamed.text
-    assert [r["entity_id"] for r in unnamed.json()] == [readable.id]
+    assert [r["entity_id"] for r in unnamed.json()["items"]] == [readable.id]
 
     # The kinds it holds no scope for are left out, or refused when named alone.
     both = await _suggest(
         client, installed, headers, search="lantern", types=["task", "file"]
     )
     assert both.status_code == 200, both.text
-    assert [r["entity_id"] for r in both.json()] == [lantern.id]
+    assert [r["entity_id"] for r in both.json()["items"]] == [lantern.id]
     refused = await _suggest(
         client, installed, headers, search="lantern", types=["file"]
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     task = await create_task(session, open_a, title="stage build")
     picture = f"/uploads/{installed.guild.id}/pasted-shot.png?size=small"
@@ -1026,14 +1026,14 @@ async def test_suggests_only_what_it_could_read(
         types=["comment"],
     )
     assert comments_only.status_code == 200, comments_only.text
-    assert comments_only.json() == []
+    assert comments_only.json()["items"] == []
 
     both_scopes = install_headers(installed, ["comments:read", "projects:read"])
     with_projects = await _suggest(
         client, installed, both_scopes, search="beacon", types=["comment"]
     )
     assert with_projects.status_code == 200, with_projects.text
-    [found] = with_projects.json()
+    [found] = with_projects.json()["items"]
     assert found["entity_id"] == comment.id
     assert found["title"].startswith("beacon confirmed @[](")
     assert found["title"].endswith(") ![shot]()")
@@ -1051,4 +1051,6 @@ async def test_suggests_only_what_it_could_read(
             client, installed, both_scopes, search=word, types=["comment"]
         )
         assert response.status_code == 200, response.text
-        assert [found["title"] for found in response.json()] == [f"{lead} "], word
+        assert [found["title"] for found in response.json()["items"]] == [f"{lead} "], (
+            word
+        )

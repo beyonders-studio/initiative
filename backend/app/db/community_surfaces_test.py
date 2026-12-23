@@ -41,7 +41,7 @@ async def test_a_closed_ai_surface_refuses_its_seat_and_goes_unused(
         headers=seat.headers,
         json={"label": "Ours", "provider": "openai", "model": "gpt-4o", "api_key": "k"},
     )
-    assert made.status_code == 200, made.text
+    assert made.status_code == 201, made.text
 
     async def resolved() -> bool:
         response = await client.get(
@@ -60,7 +60,7 @@ async def test_a_closed_ai_surface_refuses_its_seat_and_goes_unused(
         json={"label": "More", "provider": "openai", "model": "gpt-4o"},
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
     assert await resolved() is False
 
     s = await role_session("app_user")
@@ -96,4 +96,4 @@ async def test_the_operator_closes_the_plugin_surface_and_its_seat_is_refused(
         seat.g("/plugins/999999"), headers=seat.headers, json={}
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_SURFACE_CLOSED

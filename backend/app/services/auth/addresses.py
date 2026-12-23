@@ -33,6 +33,7 @@ from app.core.encryption import (
 )
 from app.core.errors import CodedError
 from app.core.messages import AddressMessages
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.platform.user_email import UserEmail
 from app.models.platform.user_email_assertion import UserEmailAssertion
@@ -209,7 +210,7 @@ def _primary_clause(
     a subject at an IdP, not a mailbox.
     """
     return (
-        UserEmail.user_id.in_(user_ids),
+        ids_in(UserEmail.user_id, user_ids),
         UserEmail.is_primary,
         UserEmail.source != SOURCE_SYNTHETIC,
     )
@@ -270,7 +271,7 @@ async def accounts_with_a_proven_address(
         (
             await session.exec(
                 select(UserEmail.user_id).where(
-                    UserEmail.user_id.in_(user_ids),
+                    ids_in(UserEmail.user_id, user_ids),
                     UserEmail.verified_at.is_not(None),
                     UserEmail.source != SOURCE_SYNTHETIC,
                 )

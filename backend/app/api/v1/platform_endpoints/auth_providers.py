@@ -32,27 +32,31 @@ from app.schemas.platform.settings import (
     PlatformProviderDefaultRead,
     PlatformProviderDefaultUpdate,
 )
+from app.schemas.query import ItemList
 from app.services.auth import provider_defaults, provider_probe, provider_registry
 
 router = APIRouter()
 
 
-@router.get("/", response_model=list[AuthProviderOwnerRead])
+@router.get("", response_model=ItemList[AuthProviderOwnerRead])
 async def list_auth_providers(
     session: SystemSessionDep,
     _owner: ConfigManageDep,
-) -> list[AuthProviderOwnerRead]:
-    return await provider_registry.list_providers(session)
+) -> ItemList[AuthProviderOwnerRead]:
+    """List the sign-in providers set up on this server. Their client secrets are
+    never returned."""
+    return ItemList(items=await provider_registry.list_providers(session))
 
 
 @router.post(
-    "/", response_model=AuthProviderOwnerRead, status_code=status.HTTP_201_CREATED
+    "", response_model=AuthProviderOwnerRead, status_code=status.HTTP_201_CREATED
 )
 async def create_auth_provider(
     provider_in: AuthProviderCreate,
     session: SystemSessionDep,
     owner: ConfigManageDep,
 ) -> AuthProviderOwnerRead:
+    """Add a sign-in provider."""
     return await provider_registry.create_provider(
         session, provider_in, actor_user_id=owner.id
     )
@@ -65,6 +69,8 @@ async def update_auth_provider(
     session: SystemSessionDep,
     owner: ConfigManageDep,
 ) -> AuthProviderOwnerRead:
+    """Change a sign-in provider. A field left out stays as it is; an empty
+    ``client_secret`` clears the saved one."""
     return await provider_registry.update_provider(
         session, provider_id, provider_in, actor_user_id=owner.id
     )
@@ -78,7 +84,7 @@ async def delete_auth_provider(
 ) -> None:
     """Delete a provider. Its linked identities (and their stored refresh
     tokens) go with it via cascade — users who signed in through it keep their
-    accounts and any other sign-in methods. A provider some guild's auth
+    accounts and any other sign-in methods. A provider some community's auth
     policy requires is refused (409): drop or repoint the policy first."""
     await provider_registry.delete_provider(
         session, provider_id, actor_user_id=owner.id

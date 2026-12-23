@@ -75,13 +75,13 @@ function stubInitiative(
         })
       )
     ),
-    communityHttp.get("/initiatives/:id/roles", () => HttpResponse.json([])),
+    communityHttp.get("/initiatives/:id/roles", () => HttpResponse.json({ items: [] })),
     communityHttp.patch("/initiatives/:id", async ({ request }) => {
       const body = await request.json();
       patches.push(body);
       if (patchFails) {
-        const [status, detail] = patchFails;
-        return HttpResponse.json({ detail }, { status });
+        const [status, code] = patchFails;
+        return HttpResponse.json({ code }, { status });
       }
       return HttpResponse.json(buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }));
     })
@@ -157,15 +157,17 @@ describe("MembersPage", () => {
         );
       }),
       communityHttp.get("/initiatives/:id/roles", () =>
-        HttpResponse.json([
-          buildInitiativeRole({ id: 20, name: "member", display_name: "Member" }),
-          buildInitiativeRole({
-            id: 21,
-            name: "moderator",
-            display_name: "Moderator",
-            is_manager: true,
-          }),
-        ])
+        HttpResponse.json({
+          items: [
+            buildInitiativeRole({ id: 20, name: "member", display_name: "Member" }),
+            buildInitiativeRole({
+              id: 21,
+              name: "moderator",
+              display_name: "Moderator",
+              is_manager: true,
+            }),
+          ],
+        })
       ),
       communityHttp.get("/users/search", ({ request }) => {
         searches.push(new URL(request.url).searchParams.get("search"));
@@ -203,7 +205,7 @@ describe("MembersPage", () => {
   describe("join form", () => {
     const communityForms = () =>
       server.use(
-        communityHttp.get("/forms/", () =>
+        communityHttp.get("/forms", () =>
           HttpResponse.json(buildPage([buildForm({ id: 3, name: "Crew application" })]))
         )
       );
@@ -350,9 +352,9 @@ describe("MembersPage", () => {
       const answered: string[] = [];
       server.use(
         communityHttp.get("/initiatives/:id/join-requests", () =>
-          HttpResponse.json(
-            answered.length ? [] : [buildInitiativeJoinRequest({ id: 11, user: ada })]
-          )
+          HttpResponse.json({
+            items: answered.length ? [] : [buildInitiativeJoinRequest({ id: 11, user: ada })],
+          })
         ),
         ...(["approve", "deny"] as const).map((verb) =>
           communityHttp.post(`/initiatives/:id/join-requests/:requestId/${verb}`, ({ params }) => {
@@ -395,24 +397,26 @@ describe("MembersPage", () => {
       });
       server.use(
         communityHttp.get("/initiatives/:id/join-requests", () =>
-          HttpResponse.json([
-            buildInitiativeJoinRequest({
-              id: 11,
-              user: ada,
-              response: buildFormResponse({
-                id: 90,
-                form_id: 3,
-                form_version_id: 30,
-                answers: [
-                  buildPropertySummary({
-                    property_id: 601,
-                    type: MetadataType.text,
-                    value: "To build things",
-                  }),
-                ],
+          HttpResponse.json({
+            items: [
+              buildInitiativeJoinRequest({
+                id: 11,
+                user: ada,
+                response: buildFormResponse({
+                  id: 90,
+                  form_id: 3,
+                  form_version_id: 30,
+                  answers: [
+                    buildPropertySummary({
+                      property_id: 601,
+                      type: MetadataType.text,
+                      value: "To build things",
+                    }),
+                  ],
+                }),
               }),
-            }),
-          ])
+            ],
+          })
         ),
         communityHttp.get("/forms/:formId/versions/:versionId", () =>
           HttpResponse.json(

@@ -21,9 +21,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.messages import CalendarEventMessages
+from app.core.relationships import RelationshipType
+from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.core.user_input_validators import resolve_zone
 from app.db.guild_standing import GuildContext
+from app.db.query import ids_in
 from app.db.session import require_guild_context
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
@@ -32,6 +35,7 @@ from app.models.tenant.calendar_event import (
     CalendarEventAnswer,
     CalendarEventAttendee,
 )
+from app.schemas.query import ConditionItem
 from app.schemas.tenant.calendar_event import (
     CalendarEventSummary,
     serialize_calendar_event_summary,
@@ -40,7 +44,9 @@ from app.services import permissions as permissions_service
 from app.services.tenant import calendar_occurrences as occurrences_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people
+from app.services.tenant import relationships as relationships_service
 from app.services.tenant import tags as tags_service
+from app.services.tenant.list_conditions import condition_clauses, condition_fields
 from app.services.tenant.tool_listing import initiative_switch_clause
 
 # ---------------------------------------------------------------------------
@@ -238,18 +244,63 @@ def occurrences(
 
 
 async def _exec_events(session, stmt, *, slim: bool = False) -> list[CalendarEvent]:
-    """Run a CalendarEvent select, de-duplicate, and carry each row's tags.
+    """Run a CalendarEvent select, de-duplicate, and carry each row's tags,
+    properties and the calendars it is part of.
 
     Every select of events goes through here, so this is the one place that
-    has to remember them — and it costs the page two queries, not one per row.
-    ``slim`` leaves the tags and properties off, for a view that shows neither.
+    has to remember them — and it costs the page a query each, not one per row.
+    ``slim`` leaves them off, for a view that shows none.
     """
     result = await session.exec(stmt)
     events = list(result.unique().all())
     if not slim:
         await tags_service.annotate_tags(session, events)
         await metadata_service.annotate_properties(session, events)
+        await _annotate_part_of_calendars(session, events)
     return events
+
+
+async def _annotate_part_of_calendars(
+    session: AsyncSession, events: list[CalendarEvent]
+) -> None:
+    """Set ``part_of_calendar_ids`` on each of ``events``. An occurrence
+    changed on its own is in the calendars its series is part of."""
+    linked = await relationships_service.related_for_many(
+        session,
+        SearchEntityType.calendar_event.value,
+        list({key for e in events for key in (e.id, e.series_id) if key is not None}),
+        relationship_type=RelationshipType.part_of,
+        other_kind=Tool.calendar.value,
+        direction="outbound",
+    )
+    for event in events:
+        ids = {
+            calendar.id
+            for key in (event.id, event.series_id)
+            for calendar in linked.get(key, ())
+        }
+        object.__setattr__(event, "part_of_calendar_ids", sorted(ids))
+
+
+async def _in_calendars(
+    session: AsyncSession, calendar_ids: Sequence[int]
+) -> ColumnElement[bool]:
+    """Events of ``calendar_ids``, and those that are part of one. An occurrence
+    changed on its own is in the calendars its series is part of."""
+    linked = await relationships_service.related_for_many(
+        session,
+        Tool.calendar.value,
+        calendar_ids,
+        relationship_type=RelationshipType.part_of,
+        other_kind=SearchEntityType.calendar_event.value,
+        direction="inbound",
+    )
+    events = {event.id for ends in linked.values() for event in ends}
+    return or_(
+        ids_in(CalendarEvent.calendar_id, calendar_ids),
+        ids_in(CalendarEvent.id, events),
+        ids_in(CalendarEvent.series_id, events),
+    )
 
 
 async def guild_calendar_event_conditions(
@@ -264,13 +315,13 @@ async def guild_calendar_event_conditions(
     start_after: datetime | None = None,
     start_before: datetime | None = None,
     tz: str | None = None,
-    property_filters: str | None = None,
+    conditions: Sequence[ConditionItem] = (),
     whole_series: bool = False,
 ) -> list:
     """The WHERE every guild calendar-event read shares: the ``calendar-entries``
     aggregate fetches by it and the calendar export fetches and counts by it,
-    so access is identical. The guild scope, feature gate, window, property
-    filters and the sharing gate.
+    so access is identical. The guild scope, feature gate, window, the caller's
+    ``conditions`` and the sharing gate.
 
     ``whole_series`` is an export's window (:func:`series_in_window`).
 
@@ -289,27 +340,35 @@ async def guild_calendar_event_conditions(
         calendars = initiative_switch_clause(Tool.calendar, Calendar)
         if initiative_id is not None:
             calendars = and_(calendars, Calendar.initiative_id == initiative_id)
-    conditions: list = [
+    clauses: list = [
         CalendarEvent.calendar_id.in_(select(Calendar.id).where(calendars))
     ]
 
     if calendar_ids:
-        conditions.append(CalendarEvent.calendar_id.in_(tuple(set(calendar_ids))))
+        clauses.append(await _in_calendars(session, calendar_ids))
     if exclude_calendar_ids:
-        conditions.append(
-            CalendarEvent.calendar_id.not_in(tuple(set(exclude_calendar_ids)))
+        # An event leaves with the last calendar it is in, as on the page.
+        kept = await session.exec(
+            select(Calendar.id).where(
+                calendars, ~ids_in(Calendar.id, exclude_calendar_ids)
+            )
         )
+        clauses.append(await _in_calendars(session, kept.all()))
 
     window = series_in_window if whole_series else starts_in_window
-    conditions += window(start_after, start_before, tz)
+    clauses += window(start_after, start_before, tz)
 
-    conditions += await metadata_service.property_filter_clauses(
-        session, "calendar_event", property_filters
+    clauses += await condition_clauses(
+        session,
+        "calendar_events",
+        condition_fields("calendar_events", CalendarEventSummary.model_fields),
+        conditions,
+        guild_context,
     )
 
     # An event is reached through its calendar, so the sharing gate applies to
     # the calendar the event names.
-    conditions.append(
+    clauses.append(
         permissions_service.listing_scope_clause(
             Tool.calendar,
             CalendarEvent.calendar_id,
@@ -319,7 +378,7 @@ async def guild_calendar_event_conditions(
         )
     )
 
-    return conditions
+    return clauses
 
 
 async def query_guild_calendar_events(
@@ -484,7 +543,7 @@ async def set_event_attendees(
             sa_delete(CalendarEventAttendee)
             .where(
                 CalendarEventAttendee.calendar_event_id == event.id,
-                CalendarEventAttendee.user_id.not_in(wanted),
+                ~ids_in(CalendarEventAttendee.user_id, wanted),
             )
             .returning(CalendarEventAttendee.user_id)
         )
@@ -492,7 +551,9 @@ async def set_event_attendees(
     if removed:
         await session.exec(
             sa_delete(CalendarEventAnswer).where(
-                CalendarEventAnswer.user_id.in_([user_id for (user_id,) in removed]),
+                ids_in(
+                    CalendarEventAnswer.user_id, [user_id for (user_id,) in removed]
+                ),
                 _answers_given_to(event),
             )
         )

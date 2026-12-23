@@ -38,7 +38,7 @@ beforeEach(() => {
       asked += 1;
       return HttpResponse.json({ datasets, functions: [], tokens: [] });
     }),
-    communityHttp.post("/plugins/", () => {
+    communityHttp.post("/plugins", () => {
       datasets = ["hoard_items", "projects", "tasks"];
       return HttpResponse.json({});
     })

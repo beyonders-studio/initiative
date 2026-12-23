@@ -49,7 +49,7 @@ def test_delivery_keeps_a_name_inside_the_community_directory(tmp_path, monkeypa
 # ---------------------------------------------------------------------------
 
 
-def _request(*keys: str):
+def _request(*keys: str, force_zip: bool = False):
     from app.services.export.contract import RenderItem, RenderRequest
 
     return RenderRequest(
@@ -57,6 +57,7 @@ def _request(*keys: str):
         template_id="data-table",
         format="zip",
         batch=tuple(RenderItem(key=k, data={}) for k in keys),
+        force_zip=force_zip,
     )
 
 
@@ -84,22 +85,21 @@ async def test_render_to_storage_beats_once_per_artifact(monkeypatch, force_zip)
     """The worker's heartbeat is awaited after every rendered artifact, on
     both the in-memory path and the on-disk archive, and the archive still
     lands in storage whole."""
-    from types import SimpleNamespace
-
     from app.services.export import engine
-    from app.services.export.adapters import ADAPTERS
 
     storage = _RecordingStorage()
     monkeypatch.setattr(engine, "get_backend", lambda: _Streaming())
     monkeypatch.setattr(engine, "get_guild_storage", lambda _guild_id: storage)
-    monkeypatch.setitem(ADAPTERS, "beat-test", SimpleNamespace(force_zip=force_zip))
     beats: list[int] = []
 
     async def beat() -> None:
         beats.append(1)
 
     location = await engine.render_to_storage(
-        _request("a", "b", "c"), job_id=9, source="beat-test", heartbeat=beat
+        _request("a", "b", "c", force_zip=force_zip),
+        job_id=9,
+        source="beat-test",
+        heartbeat=beat,
     )
 
     assert len(beats) == 3
@@ -112,10 +112,7 @@ def _stored_file_job(monkeypatch):
     """A batch of one rendered item and one stored file, which storage hands
     over in two pieces. Answers the request, the storage and the keys the
     renderer was asked for."""
-    from types import SimpleNamespace
-
     from app.services.export import engine
-    from app.services.export.adapters import ADAPTERS
     from app.services.export.contract import RenderItem, RenderRequest
     from app.services.storage import ReadableBlob
 
@@ -131,7 +128,6 @@ def _stored_file_job(monkeypatch):
     storage.open_readable = lambda key: ReadableBlob(stream=iter([b"raffle ", b"reel"]))
     monkeypatch.setattr(engine, "get_backend", lambda: Recording())
     monkeypatch.setattr(engine, "get_guild_storage", lambda _guild_id: storage)
-    monkeypatch.setitem(ADAPTERS, "copy-test", SimpleNamespace(force_zip=True))
     request = RenderRequest(
         guild_id=1,
         template_id="data-table",
@@ -145,6 +141,7 @@ def _stored_file_job(monkeypatch):
                 format="file",
             ),
         ),
+        force_zip=True,
     )
     return request, storage, asked
 
@@ -210,10 +207,8 @@ async def test_an_archive_upload_outlives_a_heartbeat_that_stops_it(monkeypatch)
     """A heartbeat that raises while the archive is being stored stops the
     export only once the upload has finished with the file it reads."""
     import time
-    from types import SimpleNamespace
 
     from app.services.export import engine
-    from app.services.export.adapters import ADAPTERS
 
     class SlowStorage(_RecordingStorage):
         def write_file(self, key, path, *, content_type=None):
@@ -224,7 +219,6 @@ async def test_an_archive_upload_outlives_a_heartbeat_that_stops_it(monkeypatch)
     monkeypatch.setattr(engine, "HEARTBEAT_SECONDS", 0.01)
     monkeypatch.setattr(engine, "get_backend", lambda: _Streaming())
     monkeypatch.setattr(engine, "get_guild_storage", lambda _guild_id: storage)
-    monkeypatch.setitem(ADAPTERS, "slow-test", SimpleNamespace(force_zip=True))
     beats: list[int] = []
 
     async def beat() -> None:
@@ -234,7 +228,10 @@ async def test_an_archive_upload_outlives_a_heartbeat_that_stops_it(monkeypatch)
 
     with pytest.raises(LookupError):
         await engine.render_to_storage(
-            _request("a"), job_id=9, source="slow-test", heartbeat=beat
+            _request("a", force_zip=True),
+            job_id=9,
+            source="slow-test",
+            heartbeat=beat,
         )
     # The archive was stored whole.
     [stored] = storage.written.values()

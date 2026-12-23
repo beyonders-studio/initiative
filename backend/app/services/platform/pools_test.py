@@ -249,14 +249,14 @@ async def test_registration_is_refused_when_the_deployment_is_full(
         },
     )
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == AuthMessages.ACCOUNT_LIMIT_REACHED
+    assert response.json()["code"] == AuthMessages.ACCOUNT_LIMIT_REACHED
     # Signing in would call the deletion off, and the deployment is full.
     response = await client.post(
         "/api/v1/auth/token",
         data={"username": "leaving@example.com", "password": "testpassword123"},
     )
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == AuthMessages.ACCOUNT_LIMIT_REACHED
+    assert response.json()["code"] == AuthMessages.ACCOUNT_LIMIT_REACHED
 
 
 async def test_billing_tells_a_person_how_much_of_a_pool_is_used(

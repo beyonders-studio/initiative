@@ -25,7 +25,7 @@ from app.api.deps import (
 )
 from app.core.messages import ModerationMessages
 from app.core.moderation import LegalBasis, ModerationAct, RemovalReason
-from app.db.query import build_paginated_response
+from app.db.query import build_paginated_response, ids_in
 from app.models.platform.user import User
 from app.models.tenant.moderation import ModerationAction
 from app.schemas.tenant.evidence import EvidenceRead
@@ -108,7 +108,7 @@ async def list_reports(
     """This initiative's reports.
 
     No capability check here: the tables carry RLS that admits exactly the
-    people who already see everything in the initiative, plus the guild admin.
+    people who already see everything in the initiative, plus the community admin.
     A reader who is not one of them gets an empty list, the same way they get
     404 for any content they are not in.
     """
@@ -222,7 +222,7 @@ async def read_initiative_sharing(
     initiative *membership*, which is right for reading the grants on a
     resource you can already reach and too wide for an aggregate over every
     resource in the initiative. The standing required is the one the moderation
-    tables admit — "Full access", or guild admin — read from the standing the
+    tables admit — "Full access", or community admin — read from the standing the
     seam computed for this request.
     """
     if not (guild_context.overrides_sharing(initiative_id) or guild_context.is_admin):
@@ -258,7 +258,7 @@ async def _people(session: AsyncSession, ids: set[int]) -> dict[int, ModerationP
     if not ids:
         return {}
     rows = (
-        await session.exec(select(MemberProfile).where(MemberProfile.id.in_(ids)))
+        await session.exec(select(MemberProfile).where(ids_in(MemberProfile.id, ids)))
     ).all()
     return {row.id: ModerationPerson(id=row.id, name=display_name(row)) for row in rows}
 

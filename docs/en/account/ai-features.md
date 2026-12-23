@@ -63,12 +63,12 @@ You get a short summary of what changed since you were last there, reading only 
 In any document, wiki page or post:
 
 1. Select the text you want help with.
-2. Select the sparkle button (**Writing help**) in the toolbar above it.
+2. Select the sparkle button (**Writing help**) in the toolbar above it, or open the **Tools** tab.
 3. Pick **Rewrite**, **Shorten**, **Fix spelling and grammar** or **Translate…** and a language.
 4. Read the suggestion that appears under your text.
 5. Select **Replace** to swap it in, **Insert below** to keep both, or **Discard**.
 
-To have AI keep going from where your cursor is, type `/`, pick **Continue writing**, then select **Insert** or **Discard**.
+To have AI write the next few sentences from where your cursor is, type `/`, pick **Write more**, then select **Insert** or **Discard**.
 
 Nothing in the document changes until you pick. Only your selection and the text around it are sent. If somebody else edits the same sentence while the suggestion is being written, **Replace** steps aside so it doesn't flatten their change; **Insert below** still works, and the two of you can sort it out from there.
 
@@ -84,7 +84,7 @@ AI features work by sending text to whichever provider your community uses: a ta
 
 This is the one place in Initiative where your work deliberately goes somewhere else, so here it is plainly:
 
-- **The Initiative project never trains on your content**, and has no way to. See [Why the rules are what they are](../security/data-and-compliance.md#why-the-rules-are-what-they-are).
+- **The Initiative project never trains on your content**, and has no way to. See [What leaves the server](../security/data-and-compliance.md#ai).
 - **What the provider does with it is between your server and that provider.** Some train on what they receive, some don't, and some let you choose. We can't promise on their behalf.
 
 That's why every AI feature waits for a button press, and why AI can be switched off entirely.

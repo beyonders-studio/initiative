@@ -10,9 +10,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.models.platform.user import Presence
+from app.schemas.base import DocumentedModel
 from app.schemas.platform.user import ProfileDecorations
 
 #: A Curve25519 or Ed25519 public key is 32 bytes, which is 44 base64
@@ -39,24 +40,24 @@ MAX_ONE_TIME_KEYS = 100
 MAX_GROUP_MEMBERS = 40
 
 
-class DmOneTimeKeyUpload(BaseModel):
+class DmOneTimeKeyUpload(DocumentedModel):
     key_id: str = Field(min_length=1, max_length=64)
     public_key: str = Field(min_length=1, max_length=KEY_B64_LENGTH)
-    #: The publishing device's signature over the key.
     signature: str = Field(min_length=1, max_length=SIGNATURE_B64_LENGTH)
-    #: On a claim: whether this is the device's reusable fallback key, which is
-    #: signed under its own tag. Ignored on upload.
+    """The publishing device's signature over the key."""
     fallback: bool = False
+    """On a claim: whether this is the device's reusable fallback key, which is signed
+    under its own tag. Ignored on upload."""
 
 
-class DmDeviceRegistration(BaseModel):
+class DmDeviceRegistration(DocumentedModel):
     identity_key: str = Field(min_length=1, max_length=KEY_B64_LENGTH)
     fingerprint_key: str = Field(min_length=1, max_length=KEY_B64_LENGTH)
-    #: The device's signature over its keys and account.
     signature: str = Field(min_length=1, max_length=SIGNATURE_B64_LENGTH)
-    #: The reusable last-resort key, so a sender who arrives after the pool is
-    #: drained can still open a session.
+    """The device's signature over its keys and account."""
     fallback_key: DmOneTimeKeyUpload
+    """The reusable last-resort key, so a sender who arrives after the pool is drained
+    can still open a session."""
     one_time_keys: list[DmOneTimeKeyUpload] = Field(
         default_factory=list, max_length=MAX_ONE_TIME_KEYS
     )
@@ -66,49 +67,47 @@ class DmDeviceRegistration(BaseModel):
     # keeps a name field out of a request body.
 
 
-class DmOneTimeKeyBatch(BaseModel):
+class DmOneTimeKeyBatch(DocumentedModel):
     device_id: uuid.UUID
     one_time_keys: list[DmOneTimeKeyUpload] = Field(
         min_length=1, max_length=MAX_ONE_TIME_KEYS
     )
 
 
-class DmDeviceRead(BaseModel):
+class DmDeviceRead(DocumentedModel):
     """One of the caller's own devices, for the Security page."""
 
     id: uuid.UUID
-    #: This device's own public identity key. Needed to recognise a message
-    #: arriving from one of the account's other clients, and public by nature.
     identity_key: str
+    """This device's public identity key."""
     fingerprint_key: str
     signature: str
     label: str | None
     created_at: datetime
     last_seen_at: datetime
-    #: How many unclaimed prekeys it has left, so the client knows to top up.
     one_time_key_count: int
+    """How many unclaimed one-time keys it has left."""
 
 
-class DmDevicesResponse(BaseModel):
+class DmDevicesResponse(DocumentedModel):
     devices: list[DmDeviceRead]
-    #: The device a registration created.
     device_id: uuid.UUID | None = None
+    """The device a registration created."""
 
 
-class DmSessionKey(BaseModel):
+class DmSessionKey(DocumentedModel):
     """What a sender needs to open a session with one device."""
 
     device_id: uuid.UUID
     identity_key: str
     fingerprint_key: str
-    #: The device's signature over its keys and account.
     signature: str
-    #: Absent only if the device published nothing at all, which a registered
-    #: device cannot do — a fallback key is required at registration.
+    """The device's signature over its keys and account."""
     one_time_key: DmOneTimeKeyUpload | None = None
+    """The key to open a session with."""
 
 
-class DmSessionKeysRequest(BaseModel):
+class DmSessionKeysRequest(DocumentedModel):
     """Which devices to claim for: the ones a sender has no session with yet.
     Every device of the account when absent."""
 
@@ -121,47 +120,42 @@ class DmOwnSessionKeysRequest(DmSessionKeysRequest):
     device_id: uuid.UUID
 
 
-class DmSessionKeysResponse(BaseModel):
+class DmSessionKeysResponse(DocumentedModel):
     user_id: int
     devices: list[DmSessionKey]
 
 
-class DmConversationCreate(BaseModel):
+class DmConversationCreate(DocumentedModel):
     user_id: int = Field(ge=1)
 
 
-class DmGroupCreate(BaseModel):
-    #: Everybody else on it. The caller is on it by proposing it, and is not
-    #: named here.
+class DmGroupCreate(DocumentedModel):
     user_ids: list[int] = Field(min_length=2, max_length=MAX_GROUP_MEMBERS)
+    """Everybody else on it. The caller is on it and is not named here."""
 
 
-class DmRosterCheckRequest(BaseModel):
-    #: The roster as it stands while somebody is still choosing names. The
-    #: caller is counted but not named, the same as when it is proposed.
+class DmRosterCheckRequest(DocumentedModel):
     user_ids: list[int] = Field(max_length=MAX_GROUP_MEMBERS * 2)
+    """Everybody else on the roster. The caller is counted and is not named here."""
 
 
-class DmRosterCheckResponse(BaseModel):
+class DmRosterCheckResponse(DocumentedModel):
     """Whether this roster could be proposed, and what is wrong if not.
 
     Asked while the roster is being built rather than only when it is
     submitted, so the answer arrives while somebody can still drop a name.
     """
 
-    #: Two accounts on the roster that cannot message each other. Empty when
-    #: there is no such pair. Only the first is reported -- the fix for one is
-    #: the fix for the next, and listing every pair would name accounts the
-    #: caller would then be comparing against each other.
     unreachable_pair: list[int] = []
-    #: How many accounts one conversation may carry, so the client can say so
-    #: rather than hard-code it.
+    """The first two accounts found on the roster that cannot message each other; empty
+    when there are none."""
     max_members: int = MAX_GROUP_MEMBERS
-    #: Whether the roster as it stands is past that.
+    """How many accounts one conversation may carry."""
     too_large: bool = False
+    """Whether the roster as it stands is past that."""
 
 
-class DmRosterMember(BaseModel):
+class DmRosterMember(DocumentedModel):
     """One person on a conversation, as a client has to draw them.
 
     The public projection of an account and nothing else: what it is called,
@@ -175,87 +169,56 @@ class DmRosterMember(BaseModel):
     discriminator: int
     avatar_url: str | None = None
     profile_decorations: ProfileDecorations = Field(default_factory=ProfileDecorations)
-    #: How they are appearing, so a roster reads like every other list of
-    #: people. Read live rather than stored.
     presence: Presence = Presence.offline
+    """How they are appearing now."""
 
 
-class DmConversationRead(BaseModel):
+class DmConversationRead(DocumentedModel):
     id: uuid.UUID
-    #: For a pair, the other party. For a group, the lowest member id that is
-    #: not the caller — kept so a client written before groups renders something
-    #: rather than failing on a missing field. A client that knows about groups
-    #: reads ``member_ids``.
     other_user_id: int
+    """For a pair, the other person. For a group, its lowest member id that is not the
+    caller; read ``member_ids`` instead."""
     created_at: datetime
-    #: ``direct`` or ``group``.
     kind: str = "direct"
-    #: Everybody on it except the caller, whether or not they have answered.
-    #: Who has and has not is deliberately absent: a roster is what somebody
-    #: agrees to, and reporting who is still deciding would put each invitee's
-    #: hesitation in front of the others.
+    """``direct`` or ``group``."""
     member_ids: list[int] = []
-    #: The same people as profiles, in the same order, so a thread can be named
-    #: and drawn by who is on it. Keyed by ``user_id`` rather than read by
-    #: position: an account that has since gone contributes an id and no
-    #: profile, and a client that indexed into this would then draw the wrong
-    #: face against the right name. Sent rather than looked up: a roster needs no
-    #: accepted grant between every pair, so the client may know nothing about
-    #: somebody it is nonetheless in a conversation with. Nothing here is
-    #: private -- it is the public projection every signed-in account can read
-    #: of any account, and the bell line and the push already name the same
-    #: people.
+    """Everybody on it except the caller, whether or not they have answered."""
     members: list[DmRosterMember] = []
-    #: Whether the caller has answered their own invitation. False on every
-    #: conversation a pair opens, because both sides agreed before it existed.
+    """The same people as profiles. Match them by ``user_id``: an account that has since
+    gone has an id here and no profile."""
     pending: bool = False
+    """Whether the caller still has to answer their invitation. Never for a pair."""
 
 
-class DmConversationsResponse(BaseModel):
+class DmConversationsResponse(DocumentedModel):
     conversations: list[DmConversationRead]
 
 
-class DmOutboundMessage(BaseModel):
+class DmOutboundMessage(DocumentedModel):
     recipient_device_id: uuid.UUID
-    #: Olm's own framing: 0 is a pre-key message, 1 continues a session.
     message_type: int = Field(ge=0, le=1)
+    """Olm's own framing: 0 is a pre-key message, 1 continues a session."""
     payload: str = Field(min_length=1, max_length=MAX_PAYLOAD_B64)
 
 
-class DmSendRequest(BaseModel):
+class DmSendRequest(DocumentedModel):
     messages: list[DmOutboundMessage] = Field(min_length=1, max_length=64)
-    #: Deliver without a bell line. The server cannot read what it carries, so
-    #: only the sender can say that this one is not news to anybody -- a client
-    #: reporting that it collected or read something, rather than a person
-    #: saying it. The recipient's tabs are still woken, because a device that
-    #: is not told has nothing to collect.
     silent: bool = False
-    #: Wake this account's *own* other installations with a push, not just the
-    #: tabs that happen to be open. For the one thing a device sends its owner
-    #: that a person has to get up and answer -- a new install asking to be sent
-    #: the history it arrived without. The far device has to be opened by
-    #: somebody before it can reply, and a websocket frame does not open it.
-    #:
-    #: Only the sender can say this, for the same reason only the sender can say
-    #: ``silent``: the server cannot read what it carries. It says "worth
-    #: waking", never what for, and the push that results names nothing.
+    """Deliver without a notification, for a message that only reports that something
+    was collected or read."""
     wake_own_devices: bool = False
+    """Also wake the sender's own other devices with a push, for a message one of them
+    has to answer."""
 
 
-class DmSendResponse(BaseModel):
-    #: How many messages the server took from the sender -- which is all of
-    #: them, or the request failed. Deliberately not what was written and
-    #: deliberately not per-recipient: what reached whom is not something the
-    #: sender is told, and a count that moved would be telling them.
+class DmSendResponse(DocumentedModel):
     accepted: int
-    #: Members whose mailbox was too full to take this. Named because a full
-    #: mailbox is a fact about capacity that the sender can act on -- send it
-    #: again later, or say something out of band. Nothing here ever reports a
-    #: copy that was dropped for any other reason.
+    """How many messages the server took: all of them, or the request failed."""
     queue_full_for: list[int] = []
+    """Members whose mailbox was too full to take this. Send it to them again later."""
 
 
-class DmQueueItemRead(BaseModel):
+class DmQueueItemRead(DocumentedModel):
     id: int
     conversation_id: uuid.UUID
     message_type: int
@@ -263,13 +226,13 @@ class DmQueueItemRead(BaseModel):
     created_at: datetime
 
 
-class DmQueueResponse(BaseModel):
+class DmQueueResponse(DocumentedModel):
     items: list[DmQueueItemRead]
-    #: Another page follows the last item.
     more: bool = False
+    """Another page follows the last item."""
 
 
-class DmQueueAck(BaseModel):
+class DmQueueAck(DocumentedModel):
     device_id: uuid.UUID
     message_ids: list[int] = Field(min_length=1, max_length=500)
 
@@ -279,7 +242,7 @@ class DmQueueAck(BaseModel):
 MAX_VERIFICATION_BODY = 4096
 
 
-class DmVerificationSend(BaseModel):
+class DmVerificationSend(DocumentedModel):
     """One message of a verification, from one of the caller's devices to
     another of them. ``body`` is the client's own JSON, relayed as-is."""
 
@@ -288,12 +251,12 @@ class DmVerificationSend(BaseModel):
     body: str = Field(min_length=1, max_length=MAX_VERIFICATION_BODY)
 
 
-class DmVerificationMessage(BaseModel):
+class DmVerificationMessage(DocumentedModel):
     id: int
     sender_device_id: uuid.UUID
     body: str
     created_at: datetime
 
 
-class DmVerificationInbox(BaseModel):
+class DmVerificationInbox(DocumentedModel):
     items: list[DmVerificationMessage]

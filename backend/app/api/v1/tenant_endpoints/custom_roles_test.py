@@ -9,9 +9,7 @@ from app.testing import create_guild_plugin
 
 
 async def _make(client, actor, **role) -> int:
-    made = await client.post(
-        actor.g("/custom-roles/"), headers=actor.headers, json=role
-    )
+    made = await client.post(actor.g("/custom-roles"), headers=actor.headers, json=role)
     assert made.status_code == 201, made.text
     return made.json()["id"]
 
@@ -44,7 +42,7 @@ async def test_a_member_role_opens_the_surfaces_it_names_until_roles_close(
     holders = await client.get(
         member.g("/custom-roles/holders"), headers=member.headers
     )
-    assert holders.json() == [{"user_id": member.user.id, "role_id": doors}]
+    assert holders.json()["items"] == [{"user_id": member.user.id, "role_id": doors}]
 
     issued = await client.post(invites, headers=member.headers, json={})
     assert issued.status_code == 201, issued.text
@@ -54,23 +52,22 @@ async def test_a_member_role_opens_the_surfaces_it_names_until_roles_close(
     )
     assert guest_invite.status_code == 403
     listed = await client.get(invites, headers=member.headers)
-    assert listed.status_code == 200 and len(listed.json()) == 1
+    assert listed.status_code == 200 and len(listed.json()["items"]) == 1
 
     refused = await client.post(
-        admin.g("/custom-roles/"),
+        admin.g("/custom-roles"),
         headers=admin.headers,
         json={"name": "Bins", "base_rung": "member", "surfaces": ["trash"]},
     )
     assert refused.status_code == 400
     assert (
-        refused.json()["detail"]
-        == CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS
+        refused.json()["code"] == CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS
     )
 
     other = await _make(client, admin, name="Roll", base_rung="member", surfaces=[])
 
     made = await client.post(
-        admin.g("/custom-roles/"),
+        admin.g("/custom-roles"),
         headers=admin.headers,
         json={"name": "Doors", "base_rung": "member", "surfaces": []},
     )
@@ -79,7 +76,7 @@ async def test_a_member_role_opens_the_surfaces_it_names_until_roles_close(
     )
     for response in (made, renamed):
         assert response.status_code == 409
-        assert response.json()["detail"] == CustomRoleMessages.CUSTOM_ROLE_NAME_TAKEN
+        assert response.json()["code"] == CustomRoleMessages.CUSTOM_ROLE_NAME_TAKEN
 
     await rules.put(
         session,
@@ -91,7 +88,7 @@ async def test_a_member_role_opens_the_surfaces_it_names_until_roles_close(
     await session.commit()
     closed = await _give(client, admin, member.user.id, None)
     assert closed.status_code == 403
-    assert closed.json()["detail"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
+    assert closed.json()["code"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
     still = await client.get(invites, headers=member.headers)
     assert still.status_code == 200
 
@@ -120,7 +117,7 @@ async def test_a_narrowed_admin_hands_out_no_more_than_it_holds(
 
     async def make(actor, rung: str, permissions) -> int:
         made = await client.post(
-            actor.g("/custom-roles/"),
+            actor.g("/custom-roles"),
             headers=actor.headers,
             json={
                 "name": f"{rung} {len(permissions)}",
@@ -136,23 +133,23 @@ async def test_a_narrowed_admin_hands_out_no_more_than_it_holds(
     assert await make(admin, "member", console) == 400
     assert await make(admin, "admin", [{**console[0], "permission": "x"}]) == 422
     assert await make(admin, "admin", console) == 201
-    listed = await client.get(admin.g("/custom-roles/"), headers=admin.headers)
-    assert {r["name"]: r["plugin_permissions"] for r in listed.json()} == {
+    listed = await client.get(admin.g("/custom-roles"), headers=admin.headers)
+    assert {r["name"]: r["plugin_permissions"] for r in listed.json()["items"]} == {
         "Roster": [],
         "admin 1": console,
     }
 
     beyond = await client.post(
-        narrowed.g("/custom-roles/"),
+        narrowed.g("/custom-roles"),
         headers=narrowed.headers,
         json={"name": "Doors", "base_rung": "member", "surfaces": ["invites"]},
     )
     assert beyond.status_code == 403
-    assert beyond.json()["detail"] == CustomRoleMessages.CUSTOM_ROLE_BEYOND_YOURS
+    assert beyond.json()["code"] == CustomRoleMessages.CUSTOM_ROLE_BEYOND_YOURS
 
     widens = await _give(client, narrowed, narrowed.user.id, None)
     assert widens.status_code == 403
-    assert widens.json()["detail"] == CustomRoleMessages.CUSTOM_ROLE_WIDENS_AN_ADMIN
+    assert widens.json()["code"] == CustomRoleMessages.CUSTOM_ROLE_WIDENS_AN_ADMIN
     # Every surface and no plug-in permission: taking it off would widen them
     # to every plug-in permission, so it is not every job.
     jobs = await _make(
@@ -166,7 +163,7 @@ async def test_a_narrowed_admin_hands_out_no_more_than_it_holds(
     assert (await _give(client, admin, whole.user.id, jobs)).status_code == 204
     widens = await _give(client, whole, whole.user.id, None)
     assert widens.status_code == 403
-    assert widens.json()["detail"] == CustomRoleMessages.CUSTOM_ROLE_WIDENS_AN_ADMIN
+    assert widens.json()["code"] == CustomRoleMessages.CUSTOM_ROLE_WIDENS_AN_ADMIN
 
     promoted = await client.patch(
         f"/api/v1/communities/{admin.guild.id}/members/{member.user.id}",
@@ -174,4 +171,4 @@ async def test_a_narrowed_admin_hands_out_no_more_than_it_holds(
         json={"role": "admin"},
     )
     assert promoted.status_code == 403
-    assert promoted.json()["detail"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE
+    assert promoted.json()["code"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE

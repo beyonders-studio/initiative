@@ -57,6 +57,7 @@ from app.core.rate_limit import limiter
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.db import post_commit
+from app.db.query import ids_in
 from app.db.session import require_actor_context
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
@@ -66,6 +67,7 @@ from app.models.tenant.file import (
     FileVersion,
 )
 from app.schemas.ai_generation import AIStreamEvent
+from app.schemas.query import ItemList
 from app.schemas.tenant.file import (
     FileCreate,
     FileRead,
@@ -208,7 +210,9 @@ def visible_file_conditions(
         conditions.append(File.file_type == file_type)
 
     if kind is not None:
-        conditions.append(File.file_type.in_([t.value for t in types_of_kind(kind)]))
+        conditions.append(
+            ids_in(File.file_type, [t.value for t in types_of_kind(kind)])
+        )
 
     if untagged:
         conditions.append(
@@ -256,7 +260,7 @@ async def serialize_file_page(
     ]
 
 
-@router.post("/", response_model=FileRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=FileRead, status_code=status.HTTP_201_CREATED)
 @max_document_body
 async def create_file(
     file_in: FileCreate,
@@ -264,6 +268,8 @@ async def create_file(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
 ) -> FileRead:
+    """Create a file written in Initiative, with ``content`` as what it holds.
+    ``POST /files/upload`` makes one from an uploaded file."""
     resource_access.refuse_plugin_sharing(guild_context, file_in, "grants")
     initiative = await resource_access.prepare_create(
         session, Tool.file, file_in.initiative_id, current_user, guild_context
@@ -331,8 +337,12 @@ async def upload_file(
     guild_context: FilesWrite,
     name: str = Form(...),
     initiative_id: int = Form(...),
-    upload: UploadFile | None = FormFile(None, alias="file"),
-    upload_id: str | None = Form(None),
+    upload: UploadFile | None = FormFile(
+        None, alias="file", description="The file. Not with ``upload_id``."
+    ),
+    upload_id: str | None = Form(
+        None, description="A finished resumable upload, in place of ``file``."
+    ),
 ) -> FileRead:
     """Upload a file: sent with the request as ``file``, or sent in pieces
     before it as a resumable upload, named by ``upload_id``."""
@@ -498,8 +508,12 @@ async def upload_file_version(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
     file_id: int,
-    upload: UploadFile | None = FormFile(None, alias="file"),
-    upload_id: str | None = Form(None),
+    upload: UploadFile | None = FormFile(
+        None, alias="file", description="The file. Not with ``upload_id``."
+    ),
+    upload_id: str | None = Form(
+        None, description="A finished resumable upload, in place of ``file``."
+    ),
 ) -> FileVersionRead:
     """Upload a new version of an uploaded file, sent as ``file`` or as a
     resumable upload named by ``upload_id``. Requires write access."""
@@ -645,13 +659,13 @@ async def put_video_thumbnail(
     await session.commit()
 
 
-@router.get("/{file_id}/versions", response_model=list[FileVersionRead])
+@router.get("/{file_id}/versions", response_model=ItemList[FileVersionRead])
 async def list_file_versions(
     file_id: int,
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> list[FileVersionRead]:
+) -> ItemList[FileVersionRead]:
     """List all stored versions of an uploaded file, newest first. Read access."""
     file = await resource_access.load_authorized(
         session, Tool.file, file_id, current_user, guild_context
@@ -662,10 +676,12 @@ async def list_file_versions(
             detail=FileMessages.NOT_AN_UPLOADED_FILE,
         )
 
-    return [
-        file_versions.read(FileVersionRead, version, file)
-        for version in await file_versions.versions_newest_first(session, file)
-    ]
+    return ItemList(
+        items=[
+            file_versions.read(FileVersionRead, version, file)
+            for version in await file_versions.versions_newest_first(session, file)
+        ]
+    )
 
 
 @router.delete(
@@ -718,6 +734,7 @@ async def read_file(
         ),
     ] = True,
 ) -> FileRead:
+    """One file, with its content unless ``include_content`` is false."""
     file = await resource_access.load_authorized(
         session,
         Tool.file,
@@ -747,6 +764,7 @@ async def update_file(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
 ) -> FileRead:
+    """Change a file. A field left out stays as it is. Requires write access."""
     file = await resource_access.load_authorized(
         session, Tool.file, file_id, current_user, guild_context, access="write"
     )

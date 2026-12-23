@@ -69,6 +69,7 @@ export type WidgetPictures = (format: string) => Promise<Record<string, string>>
 export function useExportFormat({
   endpoint,
   params,
+  filters = {},
   filenameStem,
   pictures,
   resumePending,
@@ -76,18 +77,21 @@ export function useExportFormat({
 }: Pick<
   ExportButtonProps,
   "endpoint" | "params" | "filenameStem" | "pictures" | "resumePending" | "onExport"
->) {
+> & {
+  /** What narrows the export, as its route's `filters` takes it. */
+  filters?: Record<string, unknown>;
+}) {
   const { busy, start } = useExportJob({ resumePending });
   // Picturing the widgets comes before the job, and is part of it.
   const [drawing, setDrawing] = useState(false);
   const exportAs = async (option: ExportFormatOption) => {
     if (busy || drawing) return;
     onExport?.();
-    let drawn: Record<string, string> | null = null;
+    const narrowed = { ...filters };
     if (pictures && option.format !== "json") {
       setDrawing(true);
       try {
-        drawn = await pictures(option.format);
+        narrowed.widgets = { pictures: await pictures(option.format) };
       } finally {
         setDrawing(false);
       }
@@ -98,7 +102,7 @@ export function useExportFormat({
         ...params,
         format: option.format,
         ...option.extraParams,
-        ...(drawn ? { filters: JSON.stringify({ widgets: { pictures: drawn } }) } : {}),
+        ...(Object.keys(narrowed).length > 0 ? { filters: JSON.stringify(narrowed) } : {}),
       },
       fallbackFilename: `${option.filenameStem ?? filenameStem}.${option.format}`,
     });

@@ -54,6 +54,7 @@ backend/htmlcov/
 frontend/node_modules
 frontend/dist/
 frontend/dist-editor/
+frontend/dist-prerender/
 frontend/vite.config.js
 frontend/vite.config.d.ts
 frontend/capacitor.config.js

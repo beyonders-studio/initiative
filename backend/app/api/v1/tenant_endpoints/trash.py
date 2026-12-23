@@ -238,17 +238,17 @@ async def trash_page(
     return items, count.one()
 
 
-@router.get("/", response_model=TrashListResponse)
+@router.get("", response_model=TrashListResponse)
 async def list_community_trash(
     session: RLSSessionDep,
     guild_context: GuildContextDep,
     page: TrashPage = 1,
     page_size: TrashPageSize = 50,
 ) -> TrashListResponse:
-    """The active guild's trash, newest first, for whoever holds the trash or
+    """The active community's trash, newest first, for whoever holds the trash or
     reads the community on a content grant.
 
-    This is the guild settings trash view. Members use the user-scoped
+    This is the community settings trash view. Members use the user-scoped
     ``GET /me/trash`` for their own deletions; they never reach this endpoint.
     """
     if not (guild_context.holds_surface(AdminSurface.trash) or guild_context.pam_read):
@@ -376,15 +376,15 @@ async def purge_trash_entity(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> Response:
-    """Hard-purge a trashed entity. Guild-admin only, fully guild-scoped.
+    """Hard-purge a trashed entity. Community-admin only, fully community-scoped.
 
-    Runs entirely on the routed guild-admin RLS session — no standing-BYPASSRLS
-    ``app_admin`` connection. The guild-schema content tables carry PERMISSIVE
+    Runs entirely on the routed community-admin RLS session — no standing-BYPASSRLS
+    ``app_admin`` connection. The community-schema content tables carry PERMISSIVE
     ``initiative_member_delete`` policies that defer to ``initiative_access``,
     whose community-admin leg (``app.guild_admin = 'true'``) admits the routed
     admin for the hard delete, beside the RESTRICTIVE purge guard, which asks
-    for the community's trash, so the guild role itself does it.
-    ``_load_trash_entity`` 404s unless the entity is in THIS guild's trash (and
+    for the community's trash, so the community role itself does it.
+    ``_load_trash_entity`` 404s unless the entity is in THIS community's trash (and
     still soft-deleted) — that is the authorization boundary — and
     ``for_update=True`` locks the row so a concurrent restore can't slip in
     between the ``deleted_at`` check and the delete (which would otherwise

@@ -27,11 +27,13 @@ describe("BulkEditTagsDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     server.use(
-      communityHttp.get("/tags/", () =>
-        HttpResponse.json([
-          { ...alpha, community_id: 1, created_at: "", updated_at: "" },
-          { ...beta, community_id: 1, created_at: "", updated_at: "" },
-        ])
+      communityHttp.get("/tags", () =>
+        HttpResponse.json({
+          items: [
+            { ...alpha, community_id: 1, created_at: "", updated_at: "" },
+            { ...beta, community_id: 1, created_at: "", updated_at: "" },
+          ],
+        })
       )
     );
   });
@@ -124,7 +126,7 @@ describe("BulkEditTagsDialog", () => {
   it("surfaces a failed bulk call and leaves the dialog open", async () => {
     server.use(
       communityHttp.post("/tags/bulk", () =>
-        HttpResponse.json({ detail: "INVALID_TAG_IDS" }, { status: 400 })
+        HttpResponse.json({ code: "INVALID_TAG_IDS" }, { status: 400 })
       )
     );
     const onSuccess = vi.fn();

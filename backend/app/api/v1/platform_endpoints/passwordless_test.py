@@ -157,13 +157,13 @@ async def test_the_password_stays_where_it_cannot_go(
     only_headers = get_auth_headers(only)
     response = await client.post(REMOVE, headers=only_headers)
     assert response.status_code == 409
-    assert response.json()["detail"] == "PASSWORD_IS_LAST_METHOD"
+    assert response.json()["code"] == "PASSWORD_IS_LAST_METHOD"
 
     nothing = await _account(session, "pl-nopw@example.com", password=None)
     await _seed_passkey(session, nothing)
     response = await client.post(REMOVE, headers=get_auth_headers(nothing))
     assert response.status_code == 400
-    assert response.json()["detail"] == "PASSWORD_NOT_HELD"
+    assert response.json()["code"] == "PASSWORD_NOT_HELD"
 
     device = await _account(session, "pl-device@example.com")
     device_id = device.id
@@ -176,7 +176,7 @@ async def test_the_password_stays_where_it_cannot_go(
         },
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "SESSION_REQUIRED"
+    assert response.json()["code"] == "SESSION_REQUIRED"
 
     session.expire_all()
     account = await session.get(User, device_id)
@@ -196,7 +196,7 @@ async def test_the_password_stays_where_it_cannot_go(
 
     response = await client.post(REMOVE, headers=stranded_headers)
     assert response.status_code == 503
-    assert response.json()["detail"] == "SESSION_STORE_UNAVAILABLE"
+    assert response.json()["code"] == "SESSION_STORE_UNAVAILABLE"
 
     session.expire_all()
     account = await session.get(User, stranded_id)
@@ -209,7 +209,7 @@ async def test_the_password_stays_where_it_cannot_go(
     await _withdraw_passkeys(session)
     response = await client.post(REMOVE, headers=only_headers)
     assert response.status_code == 409
-    assert response.json()["detail"] == "PASSWORD_IS_LAST_METHOD"
+    assert response.json()["code"] == "PASSWORD_IS_LAST_METHOD"
 
 
 async def test_the_allowance_is_the_account_s_not_the_address_s(
@@ -375,14 +375,14 @@ async def test_a_refused_recovery_leaves_the_account_as_it_was(
 
     response = await client.post(RECOVER, json=body)
     assert response.status_code == 400
-    assert response.json()["detail"] == "RECOVERY_CODE_INVALID"
+    assert response.json()["code"] == "RECOVERY_CODE_INVALID"
 
     for _ in range(sign_in_locks.LOCK_AFTER_FAILURES):
         await sign_in_locks.record_failure(session, holder_id)
     await session.commit()
     response = await client.post(RECOVER, json=body)
     assert response.status_code == 429
-    assert response.json()["detail"] == "SIGN_IN_LOCKED"
+    assert response.json()["code"] == "SIGN_IN_LOCKED"
 
     mistaken = await _account(session, "pl-badcode@example.com", password=None)
     mistaken_id = mistaken.id
@@ -397,7 +397,7 @@ async def test_a_refused_recovery_leaves_the_account_as_it_was(
         },
     )
     assert nobody.status_code == 400
-    assert nobody.json()["detail"] == "RECOVERY_CODE_INVALID"
+    assert nobody.json()["code"] == "RECOVERY_CODE_INVALID"
     capfd.readouterr()
 
     response = await client.post(
@@ -409,7 +409,7 @@ async def test_a_refused_recovery_leaves_the_account_as_it_was(
         },
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "RECOVERY_CODE_INVALID"
+    assert response.json()["code"] == "RECOVERY_CODE_INVALID"
 
     refusals = _events(
         emitted(capfd), mistaken_id, AuditEventType.AUTH_SECOND_FACTOR_FAILED
@@ -446,7 +446,7 @@ async def test_a_refused_recovery_leaves_the_account_as_it_was(
             json={"email": email, "recovery_code": codes[0], "password": password},
         )
         assert response.status_code == code, email
-        assert response.json()["detail"] == detail, email
+        assert response.json()["code"] == detail, email
 
         session.expire_all()
         # The code was not spent: nothing about the account changed.
@@ -474,7 +474,7 @@ async def test_a_refused_recovery_leaves_the_account_as_it_was(
         },
     )
     assert response.status_code == 503
-    assert response.json()["detail"] == "SESSION_STORE_UNAVAILABLE"
+    assert response.json()["code"] == "SESSION_STORE_UNAVAILABLE"
 
     session.expire_all()
     account = await session.get(User, unlanded_id)

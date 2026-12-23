@@ -44,6 +44,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.db import gucs
+from app.db.query import ids_in
 from app.db.session import raise_flag, routed_guild_id, routed_tools
 from app.models.platform.user import User
 from app.schemas.tenant.brand import Brand
@@ -770,8 +771,9 @@ async def _apply_initiative_defaults(
             (
                 await session.exec(
                     select(GuildPlugin.listing_uid, GuildPlugin.id).where(
-                        col(GuildPlugin.listing_uid).in_(
-                            [rule["listing_uid"] for rule in listings]
+                        ids_in(
+                            col(GuildPlugin.listing_uid),
+                            [rule["listing_uid"] for rule in listings],
                         )
                     )
                 )

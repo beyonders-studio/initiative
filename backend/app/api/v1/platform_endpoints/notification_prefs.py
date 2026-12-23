@@ -178,7 +178,9 @@ async def read_my_notification_preferences(
     )
 
 
-@me_router.put("/notification-preferences", response_model=NotificationPreferencesRead)
+@me_router.patch(
+    "/notification-preferences", response_model=NotificationPreferencesRead
+)
 async def update_my_notification_preferences(
     payload: NotificationPreferencesUpdate,
     session: UserSessionDep,

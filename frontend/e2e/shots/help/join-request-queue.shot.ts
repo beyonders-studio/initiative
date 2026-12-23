@@ -25,15 +25,27 @@ interface Directory {
 // Each of them asks once; the community admin then opens the queue.
 test("join request queue", async ({ page }) => {
   await page.goto("/");
-  const directory = await api<Directory[]>(page, "GET", "/c/1/initiatives/directory");
+  const { items: directory } = await api<{ items: Directory[] }>(
+    page,
+    "GET",
+    "/c/1/initiatives/directory"
+  );
   const lmop = directory.find((initiative) => initiative.name.includes("Lost Mine"));
   if (!lmop) throw new Error("No Lost Mine of Phandelver initiative");
 
-  const waiting = await api<unknown[]>(page, "GET", `/c/1/initiatives/${lmop.id}/join-requests`);
+  const { items: waiting } = await api<{ items: unknown[] }>(
+    page,
+    "GET",
+    `/c/1/initiatives/${lmop.id}/join-requests`
+  );
   if (waiting.length < ASKING.length) {
     for (const { email, message } of ASKING) {
       await signInAs(page, email);
-      const mine = await api<Directory[]>(page, "GET", "/c/1/initiatives/directory");
+      const { items: mine } = await api<{ items: Directory[] }>(
+        page,
+        "GET",
+        "/c/1/initiatives/directory"
+      );
       if (!mine.find((initiative) => initiative.id === lmop.id)?.has_pending_request) {
         await api(page, "POST", `/c/1/initiatives/${lmop.id}/join-requests`, { message });
       }

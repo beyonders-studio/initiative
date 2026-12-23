@@ -69,7 +69,7 @@ function DocumentUnderTest({ document = documentWithAChip() }) {
 describe("a smart chip in a real document", () => {
   it("shows what the thing is doing now, not the words stored beside it", async () => {
     server.use(
-      communityHttp.post("/smart-chips/", async ({ request }) => {
+      communityHttp.post("/smart-chips", async ({ request }) => {
         const { refs } = (await request.json()) as { refs: string[] };
         // One reference per chip: the answer names its own thing.
         expect(refs).toEqual(["project:4:progress"]);
@@ -99,7 +99,7 @@ describe("a smart chip in a real document", () => {
   });
 
   it("falls back to the stored label when the thing cannot be read", async () => {
-    server.use(communityHttp.post("/smart-chips/", () => HttpResponse.json({ items: [] })));
+    server.use(communityHttp.post("/smart-chips", () => HttpResponse.json({ items: [] })));
 
     renderPage(DocumentUnderTest);
 
@@ -108,7 +108,7 @@ describe("a smart chip in a real document", () => {
 
   /** A task's box as the server reads it: done once a save says so. */
   const serveTheBox = (task: { done: boolean }) =>
-    communityHttp.post("/smart-chips/", () =>
+    communityHttp.post("/smart-chips", () =>
       HttpResponse.json({
         items: [
           {
@@ -170,7 +170,7 @@ describe("a smart chip in a real document", () => {
     server.use(
       serveTheBox({ done: false }),
       communityHttp.patch("/tasks/12", () =>
-        HttpResponse.json({ detail: "TASK_STATUS_NOT_FOUND_FOR_PROJECT" }, { status: 400 })
+        HttpResponse.json({ code: "TASK_STATUS_NOT_FOUND_FOR_PROJECT" }, { status: 400 })
       )
     );
 

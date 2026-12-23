@@ -17,7 +17,17 @@ from operator import attrgetter
 from typing import Any, Final, Protocol
 
 from fastapi import HTTPException, status
-from sqlalchemy import Float, Select, String, and_, cast, exists, func, or_
+from sqlalchemy import (
+    Float,
+    Integer,
+    Select,
+    String,
+    and_,
+    cast,
+    func,
+    literal,
+    or_,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -26,15 +36,19 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.messages import CalendarEventMessages, QueryMessages
-from app.core.relationships import RelationshipType
+from app.core.relationships import (
+    WAITS_FOR_START,
+    RelationshipType,
+    found_by,
+    node_id,
+)
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.core.user_input_validators import resolve_zone
-from app.db.blocking import blocking_kinds
+from app.db.blocking import still_open
 from app.db.guild_standing import ActorContext
 from app.db.query import (
     apply_filters,
-    apply_sorting,
     check_ops,
     clamp_page,
     effective_page_size,
@@ -42,7 +56,8 @@ from app.db.query import (
     ids_in,
     paginate_sequence,
     parse_conditions,
-    parse_sort_fields,
+    parse_sort,
+    sort_clauses,
 )
 from app.db.session import require_guild_context, routed_guild_id, routed_tools
 from app.models.platform.user import User
@@ -52,8 +67,16 @@ from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.task import RecurrenceStrategy, Task, TaskAssignee, TaskPriority
-from app.schemas.query import ConditionItem, FilterCondition, FilterOp, SortDir
-from app.schemas.tenant.task import TaskListRead
+from app.schemas.query import (
+    ConditionItem,
+    FilterCondition,
+    FilterOp,
+    SortDir,
+    SortField,
+)
+from app.schemas.tenant.relationship import TaskEdgeRead
+from app.schemas.tenant.tag import tag_summaries
+from app.schemas.tenant.task import ChecklistProgress, TaskListRead, TaskParentSummary
 from app.services import fields as fields_registry
 from app.services import permissions as permissions_service
 from app.services.cross_guild import (
@@ -69,7 +92,6 @@ from app.services.permissions import with_tool
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
-from app.services.tenant import task_hierarchy
 
 
 def _sort_ctx(tz: str | None) -> SortContext:
@@ -80,9 +102,6 @@ def _sort_ctx(tz: str | None) -> SortContext:
 def _task_sort_fields(tz: str | None = None) -> dict[str, object]:
     """Allowed sort fields for the list endpoint, from the field registry."""
     return fields_registry.sort_fields("tasks", _sort_ctx(tz))
-
-
-TASK_DEFAULT_SORT = [(Task.position, "asc"), (Task.id, "asc")]
 
 
 # Attribute sorters for the cross-guild merge. attrgetter is faster than a
@@ -104,6 +123,10 @@ _GLOBAL_SORT_ATTRGETTERS = {
 # replicate that here. TaskPriority is a str-enum, so a plain-string priority
 # hashes to the same key.
 _PRIORITY_SORT_ORDER = {p: i for i, p in enumerate(TaskPriority)}
+
+
+#: What the cross-guild merge orders by.
+ACROSS_GUILDS_SORTED = frozenset({*_GLOBAL_SORT_ATTRGETTERS, "priority", "date_group"})
 
 
 #: The sort keys the task dataset computes rather than stores. Each is worked
@@ -168,15 +191,13 @@ def _sort_global_task_keys(
             return lambda pair: pair[1].date_group
         if field == "priority":
             # None priority → None so the nulls-last partition applies it in
-            # both directions (mirrors apply_sorting()'s nulls_last()).
+            # both directions (mirrors sort_clauses()'s nulls_last()).
             return lambda pair: (
                 _PRIORITY_SORT_ORDER.get(pair[1].priority)
                 if pair[1].priority is not None
                 else None
             )
-        base = _GLOBAL_SORT_ATTRGETTERS.get(field)
-        if base is None:
-            return None
+        base = _GLOBAL_SORT_ATTRGETTERS[field]
         return lambda pair: base(pair[1])
 
     # Stable radix sort: apply the least-significant key first. ``id`` asc is the
@@ -184,10 +205,6 @@ def _sort_global_task_keys(
     rows.sort(key=lambda pair: pair[1].id)
     for sf in reversed(sort_fields):
         getter = _getter(sf.field)
-        if getter is None:
-            # Unknown field: skipped, like apply_sorting() ignoring columns
-            # absent from allowed_fields.
-            continue
         reverse = sf.dir == SortDir.desc
         non_null = [r for r in rows if getter(r) is not None]
         nulls = [r for r in rows if getter(r) is None]
@@ -233,85 +250,203 @@ def _comment_count_expression():
     )
 
 
-def _dependencies() -> tuple:
-    """A task's live outbound ``depends_on`` edges: "outbound" because the
-    source of a dependency is the end that waits."""
+#: What marks a thing waited on to start, rather than to finish, in what
+#: :func:`_annotate_links` answers.
+_TO_START = ">"
+
+_TASK: Final = SearchEntityType.task.value
+_PART_OF: Final = RelationshipType.part_of.value
+_TAGGED: Final = RelationshipType.tagged_with.value
+#: The stored kinds of waiting, and those that wait for the other to start.
+_WAITS: Final = frozenset(found_by(RelationshipType.depends_on))
+_STARTS: Final = frozenset(t.value for t in WAITS_FOR_START)
+#: The links a list row reads: what it waits on, the task it is part of and
+#: its parts, and its tags.
+_ROW_LINKS: Final = (*sorted(_WAITS), _PART_OF, _TAGGED)
+
+
+def _row_links(ids: Collection[int]):
+    """The live links a list row reads (:data:`_ROW_LINKS`) with one of the
+    tasks ``ids`` at either end, oldest first, found by node on both ends'
+    indexes."""
     edge = EntityRelationship
+    nodes = [node_id(_TASK, task_id) for task_id in ids]
     return (
-        edge.source_type == SearchEntityType.task.value,
-        edge.relationship_type == RelationshipType.depends_on.value,
-        edge.removed_at.is_(None),
+        select(
+            edge.id,
+            edge.source_type,
+            edge.source_id,
+            edge.relationship_type,
+            edge.target_type,
+            edge.target_id,
+        )
+        .where(
+            or_(ids_in(edge.source_node, nodes), ids_in(edge.target_node, nodes)),
+            edge.relationship_type.in_(_ROW_LINKS),
+            edge.removed_at.is_(None),  # type: ignore[union-attr]
+        )
+        .order_by(edge.id)
     )
 
 
-def _blocker_kinds_expression():
-    """The kinds of thing this task waits on, or NULL where it waits on
-    nothing: what :func:`_open_blocker_counts` reads to know which kinds to
-    ask about.
+async def _annotate_links(
+    session: AsyncSession, tasks: list[Task], ids: set[int]
+) -> dict[int, list[str]]:
+    """Set ``parent``, ``subtask_progress``, ``tags`` and ``relations`` on each
+    of ``tasks``, whose ids are ``ids``, and answer what each waits on, as
+    ``kind:id`` marked where it waits for it to start
+    (:func:`_open_blocker_counts`).
 
-    Correlated on ``Task`` like :func:`_comment_count_expression`, so it rides
-    along with the row instead of costing a query of its own.
+    One read of the live links with one of them at either end, its ids sent as
+    one array. The links' policy asks after both ends of every link read, so
+    the list, the board and the Gantt share this one read rather than each
+    reading its own. A second read, of the tasks a part-of link reaches, gives
+    the parent's title and whether each part is done: a task's parent is its
+    earliest part-of link to a live task, and an archived part is finished with
+    rather than work still to do, so it counts towards neither number.
     """
-    edge = EntityRelationship
-    # As a tuple: the cross-guild hydrate dedupes its rows, and a list does
-    # not hash.
-    kinds = func.array_agg(
-        edge.target_type.distinct(), type_=ARRAY(String, as_tuple=True)
+    rows = (await session.exec(_row_links(ids))).all()
+    waits: dict[int, list[str]] = {}
+    tagged: list[tuple[int, int]] = []
+    ups: dict[int, list[int]] = {}
+    downs: dict[int, list[int]] = {}
+    relations: dict[int, list[TaskEdgeRead]] = {}
+    for link_id, source_type, source_id, kind, target_type, target_id in rows:
+        mine = source_type == _TASK and source_id in ids
+        if kind == _TAGGED:
+            if mine:
+                tagged.append((source_id, target_id))
+            continue
+        if mine and kind in _WAITS:
+            marked = _TO_START if kind in _STARTS else ""
+            waits.setdefault(source_id, []).append(f"{marked}{target_type}:{target_id}")
+        if source_type != _TASK or target_type != _TASK:
+            continue
+        relation = TaskEdgeRead(
+            id=link_id, source_id=source_id, target_id=target_id, relationship_type=kind
+        )
+        for end in {source_id, target_id} & ids:
+            relations.setdefault(end, []).append(relation)
+        if kind == _PART_OF:
+            if source_id in ids:
+                ups.setdefault(source_id, []).append(target_id)
+            if target_id in ids:
+                downs.setdefault(target_id, []).append(source_id)
+
+    far = {other for others in (*ups.values(), *downs.values()) for other in others}
+    ends = (
+        {
+            row.id: row
+            for row in (
+                await session.exec(
+                    select(
+                        Task.id,
+                        Task.title,
+                        Task.completed_at,
+                        Task.archived_at,
+                        Task.deleted_at,
+                    ).where(ids_in(Task.id, far))
+                )
+            ).all()
+        }
+        if far
+        else {}
     )
-    return (
-        select(kinds)
-        .where(*_dependencies(), edge.source_id == Task.id)
-        .correlate(Task)
-        .scalar_subquery()
-        .label("blocker_kinds")
-    )
+    tags = await tags_service.tags_of(session, tagged)
+    for task in tasks:
+        parent = next(
+            (
+                ends[up]
+                for up in ups.get(task.id or 0, ())
+                if up in ends and ends[up].deleted_at is None
+            ),
+            None,
+        )
+        parts = {
+            down: ends[down].completed_at is not None
+            for down in downs.get(task.id or 0, ())
+            if down in ends
+            and ends[down].archived_at is None
+            and ends[down].deleted_at is None
+        }
+        object.__setattr__(
+            task,
+            "parent",
+            TaskParentSummary(id=parent.id, title=parent.title) if parent else None,
+        )
+        object.__setattr__(
+            task,
+            "subtask_progress",
+            ChecklistProgress(completed=sum(parts.values()), total=len(parts))
+            if parts
+            else None,
+        )
+        object.__setattr__(task, "tags", tag_summaries(tags.get(task.id or 0, [])))
+        object.__setattr__(task, "relations", relations.get(task.id or 0, []))
+    return waits
 
 
 async def _open_blocker_counts(
-    session: AsyncSession, kinds: Mapping[int, Collection[str] | None]
+    session: AsyncSession, blockers: Mapping[int, Collection[str] | None]
 ) -> dict[int, int]:
     """How many things are still holding each task up, for tasks mapped to the
-    kinds they wait on (:func:`_blocker_kinds_expression`): their dependencies
-    whose far end is still outstanding.
+    things they wait on (:func:`_annotate_links`).
 
     What counts as outstanding is per kind and comes from
-    :func:`app.db.blocking.blocking_kinds`, in the routed community: a task
-    not yet done, an event not yet passed, a counter short of its target, a
-    tool plug-in's item while its declared ``open_while`` holds. A kind with
-    no rule is not counted at all, which is the honest reading — nothing says
-    when a file stops blocking. One ``EXISTS`` arm per such kind, so a kind
-    gains a count the day it gains a rule.
+    :func:`app.db.blocking.still_open`, in the routed community: a task not
+    yet done, or not yet started for a link that waits for that, an event not
+    yet passed, a counter short of its target, a tool plug-in's item while its
+    declared ``open_while`` holds. A kind with no rule is not counted at all,
+    which is the honest reading — nothing says when a file stops blocking.
 
-    Only the kinds these tasks wait on get an arm, and tasks that wait on
-    nothing cost no query: each arm reads its kind's table under that table's
-    policies, so planning every kind for every list cost far more than
-    counting the few tasks that wait on something. RLS does the rest: the
-    relationships policy clears both endpoints, so a blocker this reader
-    cannot open is not counted at them.
+    The edges are not read again. The policy on them asks after both ends of
+    each one, which cost more than everything else a list does, and the ids
+    were read through it. Each blocker is asked about under its own table's
+    policies.
+
+    Only the kinds these tasks wait on get an ``EXISTS`` arm, the start of one
+    only where a task waits for it, and tasks that wait on nothing cost no
+    query: each arm reads its kind's table under that table's policies, so
+    planning every kind for every list cost far more than counting the few
+    tasks that wait on something.
     """
-    waiting = {task_id: waits for task_id, waits in kinds.items() if waits}
-    present = {kind for waits in waiting.values() for kind in waits}
-    edge = EntityRelationship
+    waits = [
+        (task_id, *blocker.rsplit(":", 1))
+        for task_id, waited_on in blockers.items()
+        for blocker in waited_on or ()
+    ]
+    tools = routed_tools(session)
+    edge = (
+        func.unnest(
+            literal([task_id for task_id, _, _ in waits], ARRAY(Integer)),
+            literal([kind for _, kind, _ in waits], ARRAY(String)),
+            literal([int(target_id) for _, _, target_id in waits], ARRAY(Integer)),
+        )
+        .table_valued("source_id", "kind", "target_id")
+        .render_derived()
+    )
+    near = (literal(SearchEntityType.task.value), edge.c.source_id)
     arms = [
-        and_(
-            edge.target_type == kind,
-            exists(
-                select(1)
-                .select_from(table)
-                .where(table.c["id"] == edge.target_id, open_when)
-            ),
+        and_(edge.c.kind == marked, blocks)
+        # Sorted, so the same kinds are one statement, planned once.
+        for marked in sorted({kind for _, kind, _ in waits})
+        if (
+            blocks := still_open(
+                tools,
+                marked.removeprefix(_TO_START),
+                edge.c.target_id,
+                near,
+                start=marked.startswith(_TO_START),
+            )
         )
-        for kind, table, open_when in blocking_kinds(
-            routed_tools(session), near=(edge.source_type, edge.source_id)
-        )
-        if kind in present
+        is not None
     ]
     if not arms:
         return {}
     statement = (
-        select(edge.source_id, func.count())
-        .where(*_dependencies(), ids_in(edge.source_id, waiting), or_(*arms))
-        .group_by(edge.source_id)
+        select(edge.c.source_id, func.count())
+        .where(or_(*arms))
+        .group_by(edge.c.source_id)
     )
     return dict((await session.exec(statement)).all())
 
@@ -321,17 +456,16 @@ async def _annotate_tasks(
     tasks: list[Task],
     *,
     comment_counts: dict[int, int] | None = None,
-    blocker_kinds: Mapping[int, Collection[str] | None] | None = None,
 ) -> None:
-    """Annotate tasks with comment counts, blockers, checklist progress, and
-    their parent and parts (:func:`task_hierarchy.annotate`).
+    """Annotate tasks with comment counts, checklist progress, and what their
+    links say (:func:`_annotate_links`): their parent and parts, their tags,
+    their relations, and how many of the things they wait on are still open.
 
-    Checklist progress is read from the column the row already carries, so only
-    the comment count and the kinds each task waits on need a query — and
-    passing either in skips even that, for a caller that selected them
-    alongside the rows (:func:`_comment_count_expression`,
-    :func:`_blocker_kinds_expression`). Blockers are then counted only for
-    tasks that wait on something.
+    Checklist progress is read from the column the row already carries, so the
+    comment count needs a query of its own, and passing it in skips even that,
+    for a caller that selected it alongside the rows
+    (:func:`_comment_count_expression`). Blockers are counted only for tasks
+    that wait on something.
     """
     task_ids = [task.id for task in tasks if task.id is not None]
     if not task_ids:
@@ -346,17 +480,8 @@ async def _annotate_tasks(
         )
         comment_counts = dict((await session.exec(stmt)).all())
 
-    if blocker_kinds is None:
-        edge = EntityRelationship
-        stmt = (
-            select(edge.source_id, func.array_agg(edge.target_type.distinct()))
-            .where(*_dependencies(), ids_in(edge.source_id, task_ids))
-            .group_by(edge.source_id)
-        )
-        blocker_kinds = dict((await session.exec(stmt)).all())
-    blocker_counts = await _open_blocker_counts(session, blocker_kinds)
-
-    await task_hierarchy.annotate(session, tasks)
+    blockers = await _annotate_links(session, tasks, set(task_ids))
+    blocker_counts = await _open_blocker_counts(session, blockers)
     for task in tasks:
         object.__setattr__(task, "comment_count", comment_counts.get(task.id, 0))
         object.__setattr__(
@@ -497,7 +622,6 @@ async def list_reads(
     """List rows for the rows a :func:`list_row_statement` returned."""
     tasks = [row[0] for row in rows]
     await _annotate_tasks(session, tasks)
-    await tags_service.annotate_tags(session, tasks)
     await metadata_service.annotate_properties(session, tasks)
     return [
         _task_to_list_read(task, head, has_description, guild_id=guild_id)
@@ -521,12 +645,9 @@ _LIST_ROW_OPTIONS = (
 def list_statement(build, q: TaskListQuery, *options, columns=()):
     """``build``'s tasks, each with ``columns`` beside it, in the order ``q``
     asked for, loaded with ``options``."""
-    return apply_sorting(
-        build(select(Task, *columns)).options(*options),
-        Task,
-        sort_fields=q.sort_fields,
-        allowed_fields=_task_sort_fields(q.tz),
-        default_sort=TASK_DEFAULT_SORT,
+    order = sort_clauses(q.sort_fields, _task_sort_fields(q.tz)) or [Task.position]
+    return (
+        build(select(Task, *columns)).options(*options).order_by(*order, Task.id.asc())
     )
 
 
@@ -540,7 +661,7 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
     """Tasks with everything a ``TaskRead`` reads, in board order.
 
     The many-to-one links are joined onto the row, and the comment count and
-    the kinds each task waits on ride along as columns, so the whole response
+    the things each task waits on ride along as columns, so the whole response
     costs the row plus one query per collection, and one more where a task
     waits on something. Always ``populate_existing``: a caller that just wrote through
     the session reads the rows as they now are rather than as the identity map
@@ -549,11 +670,7 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
     if not task_ids:
         return []
     statement = (
-        select(
-            Task,
-            _comment_count_expression(),
-            _blocker_kinds_expression(),
-        )
+        select(Task, _comment_count_expression())
         .where(ids_in(Task.id, task_ids))
         .options(
             joinedload(Task.project).joinedload(Project.initiative),
@@ -568,12 +685,8 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
     rows = (await session.exec(statement)).all()
     tasks = [row[0] for row in rows]
     await _annotate_tasks(
-        session,
-        tasks,
-        comment_counts={row[0].id: row[1] for row in rows},
-        blocker_kinds={row[0].id: row[2] for row in rows},
+        session, tasks, comment_counts={row[0].id: row[1] for row in rows}
     )
-    await tags_service.annotate_tags(session, tasks)
     await metadata_service.annotate_properties(session, tasks)
     await _annotate_series_sizes(session, tasks)
     return tasks
@@ -650,6 +763,19 @@ def _confining_project_id(
     return None
 
 
+def _names_tasks(conditions: list[ConditionItem]) -> bool:
+    """Whether this request names the tasks it reads: a plain top-level ``id``
+    equality or ``in_``, which holds for every row returned, as
+    :func:`_confining_project_id` reads a project."""
+    return any(
+        isinstance(cond, FilterCondition)
+        and cond.field == "id"
+        and not cond.negate
+        and cond.op in (FilterOp.eq, FilterOp.in_)
+        for cond in conditions
+    )
+
+
 async def _allowed_project_ids(
     session: AsyncSession,
     user: User | None,
@@ -716,15 +842,11 @@ def _global_task_options(*, slim: bool = False):
 
 def _global_row_columns(slim: bool) -> tuple:
     """What a cross-guild list row selects beside the task: the description's
-    head and flag, then its comment count and the kinds it waits on, which a
-    slim row leaves out (:func:`_global_list_reads`)."""
+    head and flag, then its comment count, which a slim row leaves out
+    (:func:`_global_list_reads`)."""
     if slim:
         return _DESCRIPTION_COLUMNS
-    return (
-        *_DESCRIPTION_COLUMNS,
-        _comment_count_expression(),
-        _blocker_kinds_expression(),
-    )
+    return (*_DESCRIPTION_COLUMNS, _comment_count_expression())
 
 
 async def _global_list_reads(
@@ -745,12 +867,8 @@ async def _global_list_reads(
             set_committed_value(task, "assignees", [])
     else:
         await _annotate_tasks(
-            session,
-            tasks,
-            comment_counts={row[0].id: row[3] for row in rows},
-            blocker_kinds={row[0].id: row[4] for row in rows},
+            session, tasks, comment_counts={row[0].id: row[3] for row in rows}
         )
-        await tags_service.annotate_tags(session, tasks)
         await metadata_service.annotate_properties(session, tasks)
     return [
         _task_to_list_read(
@@ -1061,7 +1179,7 @@ class TaskListQuery:
     and the cross-guild /me aggregates so they stay in lockstep."""
 
     user_conditions: list
-    sort_fields: list | None
+    sort_fields: list[SortField]
     tz: str | None
     # project_id narrows which projects the guild path checks access on; guild_ids
     # restricts the cross-guild fan-out. Every other field filters through
@@ -1098,10 +1216,15 @@ def check_task_conditions(
     return user_conditions
 
 
+def check_task_sort(sort: str | None) -> None:
+    """Refuse a ``sort`` the task list would refuse."""
+    parse_sort(sort, _task_sort_fields())
+
+
 async def parse_task_list_query(
     session,
     conditions: str | None,
-    sorting: str | None,
+    sort: str | None,
     tz: str | None,
     *,
     across_guilds_for: User | None = None,
@@ -1121,13 +1244,12 @@ async def parse_task_list_query(
             detail=QueryMessages.INVALID_CONDITIONS,
         )
 
-    try:
-        sort_fields = parse_sort_fields(sorting) or None
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=QueryMessages.INVALID_SORT_FIELDS,
-        )
+    sort_fields = parse_sort(
+        sort,
+        ACROSS_GUILDS_SORTED
+        if across_guilds_for is not None
+        else _task_sort_fields(tz),
+    )
 
     tz = resolve_zone(tz).key if tz else None
 
@@ -1225,10 +1347,16 @@ async def guild_task_query_builder(
             or_(Task.archived_at.is_(None), Task.archived_at == Project.archived_at)
         )
 
-    allowed_ids = (
-        projects
-        if projects is not None
-        else await _allowed_project_ids(
+    allowed_ids: Collection[int] | None
+    if projects is not None:
+        allowed_ids = projects
+    elif _names_tasks(q.user_conditions):
+        # Read as each is on its own, under the table's rules alone: what has
+        # been shared, and outside archived projects, is the spanning list's
+        # question, not that of a task named by id (a Gantt's far ends).
+        allowed_ids = None
+    else:
+        allowed_ids = await _allowed_project_ids(
             session,
             current_user,
             context,
@@ -1237,7 +1365,6 @@ async def guild_task_query_builder(
             # templates join the set.
             project_id=_confining_project_id(q.user_conditions),
         )
-    )
     if allowed_ids is not None:
         if not allowed_ids:
             return None
@@ -1264,13 +1391,13 @@ async def count_tasks_for_export(
     current_user: User,
     *,
     conditions: str | None = None,
-    sorting: str | None = None,
+    sort: str | None = None,
     tz: str | None = None,
     include_archived: bool = False,
 ) -> int:
     """Row count for an export snapshot — the cheap pre-render signal for the
     inline-vs-job auto-select and the export size ceiling."""
-    q = await parse_task_list_query(session, conditions, sorting, tz)
+    q = await parse_task_list_query(session, conditions, sort, tz)
     build = await guild_task_query_builder(
         session,
         current_user,
@@ -1289,14 +1416,14 @@ async def task_ids_for_export(
     current_user: User,
     *,
     conditions: str | None = None,
-    sorting: str | None = None,
+    sort: str | None = None,
     tz: str | None = None,
     include_archived: bool = False,
     limit: int,
 ) -> list[int]:
     """The ids an export snapshot holds, up to ``limit``: what a grouped
     export counts its rows from."""
-    q = await parse_task_list_query(session, conditions, sorting, tz)
+    q = await parse_task_list_query(session, conditions, sort, tz)
     build = await guild_task_query_builder(
         session,
         current_user,
@@ -1314,7 +1441,7 @@ async def query_task_reads_for_export(
     current_user: User,
     *,
     conditions: str | None = None,
-    sorting: str | None = None,
+    sort: str | None = None,
     tz: str | None = None,
     include_archived: bool = False,
     max_rows: int,
@@ -1322,7 +1449,7 @@ async def query_task_reads_for_export(
     """The task list's own rows for an export: the ``list_tasks`` visibility,
     filters and order, unpaginated up to ``max_rows``, read as the list reads
     them, so an export holds what the list shows."""
-    q = await parse_task_list_query(session, conditions, sorting, tz)
+    q = await parse_task_list_query(session, conditions, sort, tz)
     build = await guild_task_query_builder(
         session,
         current_user,
@@ -1512,7 +1639,7 @@ async def query_guild_tasks(
     guild_context: ActorContext,
     *,
     conditions: str | None = None,
-    sorting: str | None = None,
+    sort: str | None = None,
     tz: str | None = None,
     include_archived: bool = False,
     start_after: datetime | None = None,
@@ -1528,7 +1655,7 @@ async def query_guild_tasks(
     result to the calendar window, and ``initiative_id`` to one initiative's
     projects, regardless of ``conditions``.
     """
-    q = await parse_task_list_query(session, conditions, sorting, tz)
+    q = await parse_task_list_query(session, conditions, sort, tz)
     build = await guild_task_query_builder(
         session,
         current_user,

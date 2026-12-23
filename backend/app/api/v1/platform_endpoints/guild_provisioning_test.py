@@ -65,7 +65,7 @@ async def test_a_guild_is_provisioned_on_creation_and_kept_until_the_purge(
     headers = get_auth_headers(user)
 
     resp = await client.post(
-        "/api/v1/communities/", headers=headers, json={"name": "Del Prov"}
+        "/api/v1/communities", headers=headers, json={"name": "Del Prov"}
     )
     assert resp.status_code == 201
     gid = resp.json()["id"]
@@ -139,10 +139,10 @@ async def test_a_failed_provisioning_or_deprovisioning_leaves_no_orphan(
         guilds_endpoint.guilds_service, "seed_guild_content", provisioning_fails
     )
     resp = await client.post(
-        "/api/v1/communities/", headers=headers, json={"name": "Rollback Guild"}
+        "/api/v1/communities", headers=headers, json={"name": "Rollback Guild"}
     )
     assert resp.status_code == 500
-    assert resp.json()["detail"] == "COMMUNITY_PROVISION_FAILED"
+    assert resp.json()["code"] == "COMMUNITY_PROVISION_FAILED"
     remaining = (
         await session.exec(select(Guild).where(Guild.name == "Rollback Guild"))
     ).all()
@@ -150,7 +150,7 @@ async def test_a_failed_provisioning_or_deprovisioning_leaves_no_orphan(
     monkeypatch.setattr(guilds_endpoint.guilds_service, "seed_guild_content", seed)
 
     resp = await client.post(
-        "/api/v1/communities/", headers=headers, json={"name": "Teardown Fail"}
+        "/api/v1/communities", headers=headers, json={"name": "Teardown Fail"}
     )
     gid = resp.json()["id"]
 
@@ -181,7 +181,7 @@ async def test_a_failed_provisioning_or_deprovisioning_leaves_no_orphan(
     assert await _schema_exists(engine, guild_schema_name(gid))
 
     resp = await client.post(
-        "/api/v1/communities/", headers=headers, json={"name": "Still Here"}
+        "/api/v1/communities", headers=headers, json={"name": "Still Here"}
     )
     live_gid = resp.json()["id"]
 

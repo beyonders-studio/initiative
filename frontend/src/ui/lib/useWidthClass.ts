@@ -36,10 +36,14 @@ export const classForWidth = (width: number): WidthClass => {
   return current;
 };
 
-/** The screen's breakpoint: for the sidebar, navigation and other chrome. */
+/** The screen's breakpoint: for the sidebar, navigation and other chrome.
+ *  Outside a browser (a page rendered ahead) there is no screen: `base`. */
 export const useWidthClass = (): WidthClass => {
   const queries = useMemo(
-    () => WIDTH_CLASSES.slice(1).map((name) => window.matchMedia(`(width >= ${breakpoint(name)})`)),
+    () =>
+      typeof window === "undefined"
+        ? []
+        : WIDTH_CLASSES.slice(1).map((name) => window.matchMedia(`(width >= ${breakpoint(name)})`)),
     []
   );
   const subscribe = useCallback(
@@ -56,8 +60,12 @@ export const useWidthClass = (): WidthClass => {
     () => WIDTH_CLASSES[queries.filter((query) => query.matches).length],
     [queries]
   );
-  return useSyncExternalStore(subscribe, getSnapshot);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 };
+
+/** How far from its entry a submenu opens, in pixels. A phone has no room
+ *  beside a menu, so there it opens over it. */
+export const useSubmenuOffset = (): number => (useWidthClass() === "base" ? -160 : 0);
 
 /**
  * The breakpoint of an element's content box, which is what `canvas-sm:` and

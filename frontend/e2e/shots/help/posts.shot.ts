@@ -11,7 +11,11 @@ test.beforeEach(async ({ page }) => laterForUpdates(page));
 // then the poll on the finale.
 test("posts", async ({ page }) => {
   await signInAs(page, "user1@example.com");
-  const initiatives = await api<{ id: number; name: string }[]>(page, "GET", "/c/1/initiatives/");
+  const { items: initiatives } = await api<{ items: { id: number; name: string }[] }>(
+    page,
+    "GET",
+    "/c/1/initiatives"
+  );
   const strahd = initiatives.find((initiative) => initiative.name === "Campaign: Curse of Strahd");
   if (!strahd) throw new Error("No Curse of Strahd initiative");
 

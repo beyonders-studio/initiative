@@ -5,6 +5,7 @@ reaches across initiatives, and an answer rendered from the side that asked —
 so a caller never has to know that a symmetric edge is stored in node-id order.
 """
 
+import json
 from datetime import UTC, datetime
 
 from httpx2 import AsyncClient
@@ -38,7 +39,7 @@ from app.testing.schema_harness import route_session_to_guild
 
 
 def _url(a) -> str:
-    return a.g("/relationships/")
+    return a.g("/relationships")
 
 
 def _linking_body(file_id: int) -> dict:
@@ -91,7 +92,7 @@ async def test_a_link_is_made_read_from_either_side_taken_back_and_replaced(
         _url(a), headers=a.headers, params={"entity": f"file:{doc.id}"}
     )
     assert from_doc.status_code == 200, from_doc.text
-    (edge,) = from_doc.json()
+    (edge,) = from_doc.json()["items"]
     assert edge["other"]["type"] == "project"
     assert edge["other"]["id"] == a.project.id
 
@@ -101,14 +102,14 @@ async def test_a_link_is_made_read_from_either_side_taken_back_and_replaced(
     for again_body in (payload, reversed_payload):
         again = await client.post(_url(a), headers=a.headers, json=again_body)
         assert again.status_code == 409
-        assert again.json()["detail"] == RelationshipMessages.EXISTS
+        assert again.json()["code"] == RelationshipMessages.EXISTS
 
     removed = await client.delete(a.g(f"/relationships/{edge_id}"), headers=a.headers)
     assert removed.status_code == 204, removed.text
     listing = await client.get(
         _url(a), headers=a.headers, params={"entity": f"project:{a.project.id}"}
     )
-    assert listing.json() == []
+    assert listing.json()["items"] == []
     await route_session_to_guild(session, a.guild.id)
     kept = await session.get(EntityRelationship, edge_id)
     assert kept is not None
@@ -129,12 +130,85 @@ async def test_a_link_is_made_read_from_either_side_taken_back_and_replaced(
         _url(a), headers=a.headers, params=params, json=[first.id]
     )
     assert set_one.status_code == 200, set_one.text
-    assert [e["other"]["id"] for e in set_one.json()] == [first.id]
+    assert [e["other"]["id"] for e in set_one.json()["items"]] == [first.id]
     set_other = await client.put(
         _url(a), headers=a.headers, params=params, json=[second.id]
     )
     assert set_other.status_code == 200, set_other.text
-    assert [e["other"]["id"] for e in set_other.json()] == [second.id]
+    assert [e["other"]["id"] for e in set_other.json()["items"]] == [second.id]
+
+
+async def test_a_task_waits_on_another_thing_in_one_way_at_a_time(
+    client: AsyncClient, acting_user, session
+):
+    """A link that names its ends changes the one the two have, ``depends_on``
+    included, and nothing takes its place by saying less. Asking for
+    ``depends_on`` finds every kind of it, and for one kind just that."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    ship, draft = [await create_task(session, a.project) for _ in range(2)]
+    task, other, file, project = [
+        {"type": kind, "id": row.id}
+        for kind, row in (
+            ("task", ship),
+            ("task", draft),
+            ("file", await create_file(session, a.initiative, a.user)),
+            ("project", a.project),
+        )
+    ]
+
+    async def post(rtype: str, target: dict = other, source: dict = task):
+        return await client.post(
+            _url(a),
+            headers=a.headers,
+            json={"source": source, "relationship_type": rtype, "target": target},
+        )
+
+    async def listed(rtype: str | None = None) -> list[str]:
+        response = await client.get(
+            _url(a),
+            headers=a.headers,
+            params={"entity": f"task:{task['id']}"}
+            | ({"relationship_type": rtype} if rtype else {}),
+        )
+        assert response.status_code == 200, response.text
+        return [edge["relationship_type"] for edge in response.json()["items"]]
+
+    made = await post("depends_on")
+    assert made.status_code == 201, made.text
+    for rtype in ("starts_after_start", "finishes_after_finish"):
+        changed = await post(rtype)
+        assert changed.status_code == 201, changed.text
+        assert changed.json()["id"] == made.json()["id"]
+        assert await listed() == [rtype]
+        for again in (rtype, "depends_on"):
+            response = await post(again)
+            assert response.status_code == 409, response.text
+            assert response.json()["code"] == RelationshipMessages.EXISTS
+    # The other way round is a link of its own.
+    assert (await post("starts_after_finish", task, other)).status_code == 201
+    assert len(await listed()) == 2
+
+    assert len(await listed("depends_on")) == 2
+    assert await listed("finishes_after_finish") == ["finishes_after_finish"]
+    assert await listed("starts_after_start") == []
+    for rtype, found in (("depends_on", 2), ("finishes_after_finish", 1)):
+        linked = {"linked": {"kind": "task", "type": rtype, "direction": "outbound"}}
+        response = await client.get(
+            a.g("/tasks"),
+            headers=a.headers,
+            params={"conditions": json.dumps([linked])},
+        )
+        assert response.status_code == 200, response.text
+        assert len(response.json()["items"]) == found, rtype
+
+    # Only a task has ends to wait by, and only for something that starts.
+    for source, target in ((task, file), (project, other)):
+        response = await post("starts_after_finish", target, source)
+        assert response.status_code == 400, response.text
+        assert response.json()["code"] == RelationshipMessages.NO_ENDS
+    assert (await post("depends_on", file)).is_success
 
 
 async def test_a_link_the_surface_does_not_make_is_refused(
@@ -159,13 +233,13 @@ async def test_a_link_the_surface_does_not_make_is_refused(
     project = {"type": "project", "id": a.project.id}
     response = await post(a, project, "related_to", project)
     assert response.status_code == 400
-    assert response.json()["detail"] == RelationshipMessages.SELF
+    assert response.json()["code"] == RelationshipMessages.SELF
 
     elsewhere = await create_initiative(session, a.guild, a.user)
     far_doc = await create_file(session, elsewhere, a.user)
     response = await post(a, project, "attached", {"type": "file", "id": far_doc.id})
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == RelationshipMessages.CROSS_INITIATIVE
+    assert response.json()["code"] == RelationshipMessages.CROSS_INITIATIVE
 
     admin = await acting_user(
         guild_role=CommunityRole.admin, guild=a.guild, initiative=a.initiative
@@ -180,19 +254,19 @@ async def test_a_link_the_surface_does_not_make_is_refused(
         {"type": "file", "id": admin_file.id},
     )
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == RelationshipMessages.CROSS_INITIATIVE
+    assert response.json()["code"] == RelationshipMessages.CROSS_INITIATIVE
 
     for kind in ("comment", f"stranger.{'x' * 14}"):
         response = await client.get(
             _url(a), headers=a.headers, params={"entity": f"{kind}:1"}
         )
         assert response.status_code == 404, kind
-        assert response.json()["detail"] == KindMessages.NOT_FOUND
+        assert response.json()["code"] == KindMessages.NOT_FOUND
     response = await client.get(
         _url(a), headers=a.headers, params={"entity": f"user:{a.user.id}"}
     )
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == RelationshipMessages.BAD_ENDPOINT
+    assert response.json()["code"] == RelationshipMessages.BAD_ENDPOINT
     response = await client.put(
         _url(a),
         headers=a.headers,
@@ -212,7 +286,7 @@ async def test_a_link_the_surface_does_not_make_is_refused(
     await session.commit()
     response = await post(a, project, "attached", {"type": "file", "id": doc.id})
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == RelationshipMessages.ENDPOINT_ARCHIVED
+    assert response.json()["code"] == RelationshipMessages.ENDPOINT_ARCHIVED
 
 
 async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
@@ -239,7 +313,7 @@ async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
         },
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == RelationshipMessages.DERIVED
+    assert refused.json()["code"] == RelationshipMessages.DERIVED
     refused = await client.put(
         _url(a),
         headers=a.headers,
@@ -251,7 +325,7 @@ async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
         json=[],
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == RelationshipMessages.DERIVED
+    assert refused.json()["code"] == RelationshipMessages.DERIVED
 
     await route_session_to_guild(session, a.guild.id)
     await content_references.sync_for_entity(
@@ -275,22 +349,22 @@ async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
 
     listed = await ask(doc.id)
     assert listed.status_code == 200, listed.text
-    (edge,) = listed.json()
+    (edge,) = listed.json()["items"]
     assert edge["provenance"] == "content"
 
     into = await ask(other.id, direction="inbound")
-    assert [row["other"]["id"] for row in into.json()] == [doc.id]
-    assert into.json()[0]["other"]["updated_at"] is not None, (
+    assert [row["other"]["id"] for row in into.json()["items"]] == [doc.id]
+    assert into.json()["items"][0]["other"]["updated_at"] is not None, (
         "a list ordered by recency needs the far end's own moment"
     )
     out_of = await ask(other.id, direction="outbound")
-    assert out_of.json() == [], "the target names nothing; it is named"
+    assert out_of.json()["items"] == [], "the target names nothing; it is named"
 
     refused = await client.delete(
         a.g(f"/relationships/{edge['id']}"), headers=a.headers
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == RelationshipMessages.DERIVED
+    assert refused.json()["code"] == RelationshipMessages.DERIVED
 
 
 # ---------------------------------------------------------------------------
@@ -376,7 +450,7 @@ async def test_a_far_end_says_what_it_is_looks_like_and_lives_in(
     from_task = await client.get(
         _url(a), headers=a.headers, params={"entity": f"task:{task.id}"}
     )
-    (edge,) = from_task.json()
+    (edge,) = from_task.json()["items"]
     assert edge["other"]["tool_title"] is None
 
     # An event's files and a task's files are the same request with different
@@ -424,7 +498,7 @@ async def test_who_may_make_remove_and_read_a_link(
     hidden_doc = await create_file(session, hidden, a.user)
     response = await link(b, project, "attached", {"type": "file", "id": hidden_doc.id})
     assert response.status_code == 404
-    assert response.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+    assert response.json()["code"] == RelationshipMessages.ENDPOINT_NOT_FOUND
 
     # A replace is a bulk removal, so it answers the question a DELETE does:
     # anyone who can read both ends of an ``attached`` may make one, but not
@@ -444,11 +518,11 @@ async def test_who_may_make_remove_and_read_a_link(
         json=[],
     )
     assert wipe.status_code == 403, wipe.text
-    assert wipe.json()["detail"] == RelationshipMessages.REMOVE_DENIED
+    assert wipe.json()["code"] == RelationshipMessages.REMOVE_DENIED
     still = await client.get(
         _url(a), headers=a.headers, params={"entity": f"project:{a.project.id}"}
     )
-    assert [e["other"]["id"] for e in still.json()] == [doc.id]
+    assert [e["other"]["id"] for e in still.json()["items"]] == [doc.id]
 
     # "This blocks that" is stored as *that* depending on this, so the far end
     # is the source, and a directional edge asks write on its source: refused
@@ -465,7 +539,7 @@ async def test_who_may_make_remove_and_read_a_link(
         {"type": "task", "id": mine.id},
     )
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == RelationshipMessages.SOURCE_NOT_WRITABLE
+    assert response.json()["code"] == RelationshipMessages.SOURCE_NOT_WRITABLE
 
     # `attached` describes the pair rather than either end, so being able to
     # open both is the whole of what it asks.
@@ -494,13 +568,13 @@ async def test_who_may_make_remove_and_read_a_link(
     ):
         refused = await link(b, source, rtype, target)
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == RelationshipMessages.ITEM_NOT_WRITABLE
+        assert refused.json()["code"] == RelationshipMessages.ITEM_NOT_WRITABLE
     outside = await link(a, item, "related_to", {"type": "user", "id": stranger.id})
     assert outside.status_code == 404, outside.text
-    assert outside.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+    assert outside.json()["code"] == RelationshipMessages.ENDPOINT_NOT_FOUND
     between = await link(a, a_end, "related_to", b_end)
     assert between.status_code == 400, between.text
-    assert between.json()["detail"] == RelationshipMessages.BETWEEN_PEOPLE
+    assert between.json()["code"] == RelationshipMessages.BETWEEN_PEOPLE
 
     # A guest given the project reads the task's link to somebody, drawn as
     # the community shows them; a member who cannot open the task reads no row.
@@ -529,7 +603,7 @@ async def test_who_may_make_remove_and_read_a_link(
         params={"entity": f"task:{jane_task.id}"},
     )
     assert response.status_code == 200, response.text
-    (edge,) = response.json()
+    (edge,) = response.json()["items"]
     other = edge["other"]
     assert (other["type"], other["id"], other["initiative_id"]) == (
         "user",
@@ -709,7 +783,7 @@ async def test_a_neighbourhood_walks_what_the_reader_may_open_as_far_as_asked(
         params={"entity": f"file:{hidden.id}"},
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+    assert response.json()["code"] == RelationshipMessages.ENDPOINT_NOT_FOUND
 
     # Past its reach it is refused.
     response = await client.get(
@@ -718,23 +792,6 @@ async def test_a_neighbourhood_walks_what_the_reader_may_open_as_far_as_asked(
         params={"entity": f"project:{a.project.id}", "hops": 4},
     )
     assert response.status_code == 422
-
-    # A hop can name more far ends than one statement takes ids for, so they
-    # are looked up in pieces, and the answer is the same as in one.
-    centre_project = await create_project(session, a.initiative, a.user)
-    files = [await create_file(session, a.initiative, a.user) for _ in range(3)]
-    await _seed(
-        session,
-        a.guild.id,
-        *[(("project", centre_project.id), "attached", ("file", f.id)) for f in files],
-    )
-    with monkeypatch.context() as patch:
-        patch.setattr(relationships_service, "RESOLVE_CHUNK", 1)
-        nodes, edges = await _neighbourhood(
-            client, a, f"project:{centre_project.id}", hops=2
-        )
-    assert nodes == {("file", f.id): 1 for f in files}
-    assert len(edges) == 3
 
     # On a tight budget it walks on from the earliest links first.
     centre_project = await create_project(session, a.initiative, a.user)
@@ -759,65 +816,6 @@ async def test_a_neighbourhood_walks_what_the_reader_may_open_as_far_as_asked(
         ("file", later.id): 1,
         ("file", past_earlier.id): 2,
     }
-
-
-async def test_a_projects_task_edges_are_read_at_once(
-    client: AsyncClient, acting_user, session
-):
-    """The edges from or to the project's tasks, with the other projects'
-    tasks they reach; none to a task the reader cannot open."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    first, second, part = [await create_task(session, a.project) for _ in range(3)]
-    other_project = await create_project(session, a.initiative, a.user, name="Other")
-    elsewhere = await create_task(session, other_project, title="Elsewhere")
-    # Shared with the initiative, where the reader is; the closed initiative's
-    # project is not, whatever its sharing says.
-    for project in (a.project, other_project):
-        await create_resource_grant(session, project, all_initiative_members=True)
-    closed = await create_initiative(session, a.guild, a.user, name="Closed")
-    unseen = await create_task(
-        session, await create_project(session, closed, a.user, name="Unseen")
-    )
-    doc = await create_file(session, a.initiative, a.user)
-    await _seed(
-        session,
-        a.guild.id,
-        (("task", first.id), "depends_on", ("task", second.id)),
-        (("task", part.id), "part_of", ("task", first.id)),
-        (("task", first.id), "depends_on", ("task", elsewhere.id)),
-        (("task", second.id), "depends_on", ("task", unseen.id)),
-        (("task", second.id), "attached", ("file", doc.id)),
-    )
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-
-    response = await client.get(
-        b.g("/relationships/tasks"),
-        headers=b.headers,
-        params={"project_id": a.project.id},
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert sorted(
-        (edge["source_id"], edge["relationship_type"], edge["target_id"])
-        for edge in body["edges"]
-    ) == sorted(
-        [
-            (first.id, "depends_on", second.id),
-            (part.id, "part_of", first.id),
-            (first.id, "depends_on", elsewhere.id),
-        ]
-    )
-    assert all(isinstance(edge["id"], int) for edge in body["edges"])
-    assert [
-        (task["id"], task["project_name"], task["done"]) for task in body["others"]
-    ] == [(elsewhere.id, "Other", False)]
 
 
 async def test_a_tool_plugins_rows_are_ends_like_any_other(
@@ -861,7 +859,7 @@ async def test_a_tool_plugins_rows_are_ends_like_any_other(
         _url(seat), headers=seat.headers, params={"entity": f"{item_kind}:{counter}"}
     )
     assert listed.status_code == 200, listed.text
-    assert [(e["direction"], e["other"]["type"]) for e in listed.json()] == [
+    assert [(e["direction"], e["other"]["type"]) for e in listed.json()["items"]] == [
         ("inbound", "task")
     ]
     nodes, _ = await _neighbourhood(client, seat, f"task:{task.id}")
@@ -878,10 +876,10 @@ async def test_a_tool_plugins_rows_are_ends_like_any_other(
         json=[task.id],
     )
     assert response.status_code == 200, response.text
-    assert [e["other"]["id"] for e in response.json()] == [task.id]
+    assert [e["other"]["id"] for e in response.json()["items"]] == [task.id]
 
     response = await client.post(
-        seat.g("/comments/"),
+        seat.g("/comments"),
         headers=seat.headers,
         json={
             "subject_type": item_kind,
@@ -898,6 +896,6 @@ async def test_a_tool_plugins_rows_are_ends_like_any_other(
             "relationship_type": "references",
         },
     )
-    assert [(e["direction"], e["other"]["id"]) for e in named.json()] == [
+    assert [(e["direction"], e["other"]["id"]) for e in named.json()["items"]] == [
         ("outbound", task.id)
     ]

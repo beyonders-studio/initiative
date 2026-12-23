@@ -32,6 +32,7 @@ from app.api.deps import (
 from app.core.audit_events import AuditEventType
 from app.core.messages import CustomRoleMessages, GuildMessages, GuildPluginMessages
 from app.core.rules import SURFACE_CUSTOM_ROLES, SetBy
+from app.db.query import ids_in
 from app.models.platform.guild import (
     MEMBER_ROLE_SURFACES,
     AdminSurface,
@@ -39,6 +40,7 @@ from app.models.platform.guild import (
     GuildMembership,
 )
 from app.models.tenant.custom_role import CustomRole, CustomRolePluginPermission
+from app.schemas.query import ItemList
 from app.schemas.tenant.custom_role import (
     CustomRoleAssignment,
     CustomRoleCreate,
@@ -119,7 +121,7 @@ async def _kept(session: AsyncSession, *role_ids: int) -> dict[int, Kept]:
     """What each of these roles keeps of the plug-ins' permissions."""
     rows = await session.exec(
         select(CustomRolePluginPermission).where(
-            col(CustomRolePluginPermission.role_id).in_(role_ids)
+            ids_in(col(CustomRolePluginPermission.role_id), role_ids)
         )
     )
     kept: dict[int, set[tuple[int, str]]] = {role_id: set() for role_id in role_ids}
@@ -269,15 +271,15 @@ async def _flush_named(session: AsyncSession) -> None:
         ) from None
 
 
-@router.get("/", response_model=list[CustomRoleRead])
+@router.get("", response_model=ItemList[CustomRoleRead])
 async def list_custom_roles(
     session: RLSSessionDep, _context: GuildContextDep
-) -> list[CustomRoleRead]:
+) -> ItemList[CustomRoleRead]:
     """The community's custom roles, for anybody in it: who holds what is
     shown beside each member."""
     roles = await custom_roles_service.list_roles(session)
     kept = await _kept(session, *(int(role.id or 0) for role in roles))
-    return [_read(role, kept[int(role.id or 0)]) for role in roles]
+    return ItemList(items=[_read(role, kept[int(role.id or 0)]) for role in roles])
 
 
 @router.get("/held", response_model=HeldSurfacesRead)
@@ -304,13 +306,15 @@ async def read_held_surfaces(
     )
 
 
-@router.post("/", response_model=CustomRoleRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CustomRoleRead, status_code=status.HTTP_201_CREATED)
 async def create_custom_role(
     payload: CustomRoleCreate,
     session: SettingsRLSSessionDep,
     context: RolesWriteContext,
     current_user: CurrentUser,
 ) -> CustomRoleRead:
+    """Create a role that gives members part of an admin's reach. Nobody can make
+    one that gives more than they hold."""
     surfaces = set(payload.surfaces)
     kept = await _requested(session, payload.plugin_permissions)
     _require_gives(context, payload.base_rung, surfaces, kept)
@@ -375,17 +379,19 @@ async def delete_custom_role(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/holders", response_model=list[CustomRoleHolder])
+@router.get("/holders", response_model=ItemList[CustomRoleHolder])
 async def list_custom_role_holders(
     session: RLSSessionDep, context: GuildContextDep
-) -> list[CustomRoleHolder]:
+) -> ItemList[CustomRoleHolder]:
     """Who holds which role, for anybody in the community."""
-    return [
-        CustomRoleHolder(user_id=user_id, role_id=role_id)
-        for user_id, role_id in await custom_roles_service.holders(
-            session, context.guild_id
-        )
-    ]
+    return ItemList(
+        items=[
+            CustomRoleHolder(user_id=user_id, role_id=role_id)
+            for user_id, role_id in await custom_roles_service.holders(
+                session, context.guild_id
+            )
+        ]
+    )
 
 
 @router.put("/holders/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

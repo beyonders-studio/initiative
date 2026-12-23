@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 
-from app.schemas.base import MentionStr
+from app.schemas.base import DocumentedModel, MentionStr
 from app.schemas.query import PageMeta
 
 
-class SearchHit(BaseModel):
+class SearchHit(DocumentedModel):
     """One thing found.
 
     ``entity_type``/``entity_id`` name what was found. ``tool``/``tool_id`` name
@@ -30,33 +30,31 @@ class SearchHit(BaseModel):
 
 class SearchResults(PageMeta):
     items: list[SearchHit]
-    #: True when nothing matched what was typed and these are the closest
-    #: titles instead — so a reader is told which of the two they are reading.
     fuzzy: bool = False
+    """Whether nothing matched what was typed and these are the closest
+    titles instead."""
 
 
-class SearchSuggestion(BaseModel):
+class SearchSuggestion(DocumentedModel):
     """A jump-to target for a picker: enough to render and route."""
 
     model_config = ConfigDict(from_attributes=True)
 
     entity_type: str
+    """The kind of thing it is."""
     entity_id: int
-    #: A comment's is the start of what was written, so it mentions as the
-    #: comment does.
+    """Which one."""
     title: MentionStr
+    """What it is called; for a comment, its opening words."""
     initiative_id: int | None = None
     tool: str | None = None
+    """The kind of the tool it is in, or its own when it is a tool."""
     tool_id: int | None = None
-    #: Whether this reader may change the thing, not only open it. A picker
-    #: needs it to know which links are theirs to make: a relation describing
-    #: its source is the source's to assert, so a thing somebody can only read
-    #: cannot be the source of one.
+    """That tool."""
     can_write: bool = False
-    #: What the thing it lives in is called, and the initiative it sits in.
-    #: A title alone does not identify anything: six projects run from one
-    #: template hold six tasks called "Do a thing", and the only difference
-    #: between them is which project they are in. ``tool_title`` is None for a
-    #: row that IS a tool — a project does not live in a project.
+    """Whether the reader may change it, not only open it."""
     tool_title: str | None = None
+    """What the tool it is in is called; ``null`` for something that is a
+    tool itself."""
     initiative_name: str | None = None
+    """What its initiative is called."""

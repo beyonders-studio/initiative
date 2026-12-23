@@ -99,6 +99,7 @@ export function buildTask(overrides: Partial<TaskListRead> = {}): TaskListRead {
     completed_at: null,
     tags: [],
     properties: [],
+    relations: [],
     ...overrides,
   };
 }
@@ -114,7 +115,6 @@ export function buildTaskListResponse(
       page_size: 50,
       has_next: false,
       has_prev: false,
-      sorting: null,
     };
   }
   return {
@@ -124,7 +124,6 @@ export function buildTaskListResponse(
     page_size: 50,
     has_next: false,
     has_prev: false,
-    sorting: null,
     ...itemsOrOverrides,
   };
 }

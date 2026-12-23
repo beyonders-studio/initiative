@@ -24,6 +24,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tool_set import ToolSet
 from app.core.tools import CONTENT_KINDS, plural_of
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.db.tool_rows import locate
 from app.models.platform.notification import Notification
@@ -138,10 +139,10 @@ def _titles(
             return None
         table = located.table
         return select(table.c.id, table.c.name).where(
-            table.c.id.in_(ids), table.c.deleted_at.is_(None)
+            ids_in(table.c.id, ids), table.c.deleted_at.is_(None)
         )
     return select(source.id, getattr(source, cast(str, column))).where(
-        source.id.in_(ids)
+        ids_in(source.id, ids)
     )
 
 

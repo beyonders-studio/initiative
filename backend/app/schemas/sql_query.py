@@ -35,102 +35,91 @@ class ControlPicks(SanitizedBaseModel):
 class QueryRequest(SanitizedBaseModel):
     """One statement to read."""
 
-    #: The statement. Bounded so that reading it is bounded: everything this
-    #: surface accepts fits comfortably, and a payload past it is not a query
-    #: anybody wrote by hand.
     sql: str = Field(min_length=1, max_length=20_000)
-    #: Which initiative the answer is about. A statement names datasets, not a
-    #: scope, so a surface that belongs to one initiative says so and the rows
-    #: come back narrowed to it. Omitted means the whole guild the reader
-    #: reaches.
+    """The statement."""
     initiative_id: int | None = Field(default=None, gt=0)
-    #: What the widget the statement is being written for sits on, as a
-    #: reference: ``dashboard:7``, ``file:12``. A statement that reads a
-    #: plug-in is run only for somebody who may change it, and in its
-    #: initiative, as the widget's preview is.
+    """The initiative whose rows it reads. Omitted, the whole community the reader
+    reaches."""
     subject: str | None = Field(default=None, min_length=1, max_length=200)
-    #: What the dashboard's controls show, so a preview reads what its tile
-    #: does. A word with no control to follow reads as it would without one.
+    """What the widget the statement is for sits on, as a reference such as
+    ``dashboard:7`` or ``file:12``. A statement that reads a plug-in runs only for
+    somebody who may change it."""
     controls: ControlPicks | None = None
+    """What the dashboard's controls are set to, for a statement that follows them."""
 
 
 class QueryColumnDescription(SanitizedBaseModel):
     """One output column, as the database describes it before running."""
 
     name: str
-    #: The same vocabulary the field registry uses, so a client reading a
-    #: query's shape and a client reading a dataset's fields read one thing.
     type: FieldType
-    #: For a date rounded with ``date_trunc``, the unit it is rounded to —
-    #: ``day``, ``week``, ``month``, ``quarter`` or ``year``. A chart labels
-    #: its points by this rather than by guessing from the dates.
+    """What the column holds, in the words a dataset's fields use."""
     grain: str | None = None
-    #: A SQL DATE is a calendar label, encoded at UTC midnight rather than a
-    #: timestamp to convert into the viewer's timezone.
+    """For a date rounded with ``date_trunc``, the unit it is rounded to: ``day``,
+    ``week``, ``month``, ``quarter`` or ``year``."""
     date_only: bool = False
+    """Whether it is a whole day, sent as midnight UTC, rather than a time to convert to
+    the reader's zone."""
 
 
 class QuerySheetDescription(SanitizedBaseModel):
     """A range a statement reads with ``sheet()``, as the file holds it now."""
 
-    #: The name the statement reads it under.
     alias: str
-    #: The workbook's visible sheets, for picking one.
+    """The name the statement reads it under."""
     sheets: list[str]
-    #: Its columns, described as a dataset's fields are.
+    """The workbook's visible sheets, for picking one."""
     fields: list[FieldDescription]
+    """Its columns, described as a dataset's fields are."""
 
 
 class QueryPluginDescription(SanitizedBaseModel):
     """A plug-in's endpoint a statement reads with ``plugin()``, as the
     install's pinned definition declares it."""
 
-    #: The name the statement reads it under.
     alias: str
-    #: Its columns, described as a dataset's fields are.
+    """The name the statement reads it under."""
     fields: list[FieldDescription]
+    """Its columns, described as a dataset's fields are."""
 
 
 class QueryShapeResponse(SanitizedBaseModel):
     """What a statement would return, without returning it."""
 
     columns: list[QueryColumnDescription]
-    #: The datasets the statement reads.
     relations: list[str]
-    #: The ranges of spreadsheets it reads.
+    """The datasets the statement reads."""
     sheets: list[QuerySheetDescription] = []
-    #: The plug-in endpoints it reads.
+    """The ranges of spreadsheets it reads."""
     plugins: list[QueryPluginDescription] = []
+    """The plug-in endpoints it reads."""
 
 
 class QueryResponse(SanitizedBaseModel):
     """What the statement returned."""
 
-    #: The output columns, in order, named and typed. Names are not necessarily
-    #: distinct; the statement is prepared to run either way, so saying what it
-    #: returns costs nothing extra here.
     columns: list[QueryColumnDescription]
-    #: One list per row, positional against ``columns``.
+    """The columns, in order, named and typed. Two may have the same name."""
     rows: list[list[Any]]
-    #: Whether there were more rows than one query returns.
+    """One list per row, in the order of ``columns``."""
     truncated: bool
-    #: The datasets the statement read.
+    """Whether there were more rows than one query returns."""
     relations: list[str]
+    """The datasets the statement read."""
 
 
 class QueryColumnSpec(SanitizedBaseModel):
     """One thing a built query returns."""
 
     field: str = Field(min_length=1, max_length=100)
-    #: Reduce the column across the group rather than returning it as it is:
-    #: ``count``, ``count_distinct`` (its different values), ``sum``, ``avg``,
-    #: ``min`` or ``max``.
     aggregate: str | None = Field(default=None, max_length=20)
-    #: Round a date down before grouping by it.
+    """Reduce the column across the group rather than returning it as it is: ``count``,
+    ``count_distinct`` (its different values), ``sum``, ``avg``, ``min`` or ``max``."""
     bucket: str | None = Field(default=None, max_length=20)
+    """Round a date down before grouping by it."""
     alias: str | None = Field(default=None, max_length=100)
-    #: Add a count or a total up along the grouping: a running total.
     running: bool = False
+    """Add a count or a total up along the grouping."""
 
 
 class QueryConditionSpec(SanitizedBaseModel):
@@ -139,8 +128,8 @@ class QueryConditionSpec(SanitizedBaseModel):
     field: str = Field(min_length=1, max_length=100)
     op: FilterOp = FilterOp.eq
     value: Any = None
-    #: The same comparison, answered the other way.
     negate: bool = False
+    """Match the rows this condition leaves out instead."""
 
 
 class QueryFilterGroupSpec(SanitizedBaseModel):
@@ -170,24 +159,24 @@ class QuerySortSpec(SanitizedBaseModel):
 class QuerySheetSpec(SanitizedBaseModel):
     """A range of a spreadsheet a built query reads."""
 
-    #: The spreadsheet's id.
     file: int = Field(gt=0)
-    #: The range in A1 notation, its sheet before the last ``!``. Omitted
-    #: reads the first visible sheet's filled area.
+    """The spreadsheet's id."""
     range: str | None = Field(default=None, min_length=1, max_length=200)
+    """The range in A1 notation, its sheet before the last ``!``. Omitted reads the
+    first visible sheet's filled area."""
 
 
 class QueryPluginSpec(SanitizedBaseModel):
     """A plug-in's read endpoint a built query reads."""
 
-    #: The plug-in's public id, ``<publisher>.<slug>``.
     plugin: str = Field(min_length=1, max_length=100)
-    #: The endpoint's name after the plug-in's prefix.
+    """The plug-in's public id, ``<publisher>.<slug>``."""
     endpoint: str = Field(min_length=1, max_length=100)
-    #: Its parameters by name: a value, or a list of them.
+    """The endpoint's name after the plug-in's prefix."""
     params: dict[str, str | int | bool | list[str | int | bool]] = Field(
         default_factory=dict, max_length=12
     )
+    """Its parameters by name: a value, or a list of them."""
 
 
 class QueryBuildRequest(SanitizedBaseModel):
@@ -204,19 +193,16 @@ class QueryBuildRequest(SanitizedBaseModel):
     plugin: QueryPluginSpec | None = None
     columns: list[QueryColumnSpec] = Field(min_length=1, max_length=20)
     where: list[QueryFilterNode] = Field(default_factory=list, max_length=20)
-    # As many as there are columns: what a statement is grouped by is drawn
-    # from what it shows.
     group_by: list[str] = Field(default_factory=list, max_length=20)
-    #: What each group's counts and totals must be: conditions naming a counted
-    #: or totalled column by the name the statement gives it.
+    """The columns shown that it is grouped by."""
     having: list[QueryFilterNode] = Field(default_factory=list, max_length=20)
+    """What each group's counts and totals must be: conditions naming a counted or
+    totalled column by the name the statement gives it."""
     order_by: QuerySortSpec | None = None
     limit: int | None = Field(default=None, gt=0, le=10_000)
-    #: Which initiative the answer is about. A statement names datasets, not a
-    #: scope, so a surface that belongs to one initiative says so and the rows
-    #: come back narrowed to it. Omitted means the whole guild the reader
-    #: reaches.
     initiative_id: int | None = Field(default=None, gt=0)
+    """The initiative whose rows it reads. Omitted, the whole community the reader
+    reaches."""
 
 
 class QueryVocabulary(SanitizedBaseModel):
@@ -228,14 +214,13 @@ class QueryVocabulary(SanitizedBaseModel):
     a name the validator would refuse — nor stop offering one it accepts.
     """
 
-    #: The relations a statement may name. The registry's own datasets.
     datasets: list[str]
-    #: The functions it may call, spelled as they are written.
+    """The datasets a statement may read."""
     functions: list[str]
-    #: The names that are not columns and are resolved from the request rather
-    #: than from the statement. ``me`` is the reader, so a saved statement that
-    #: uses it answers per person without holding anybody's id.
+    """The functions it may call, spelled as they are written."""
     tokens: list[str] = []
+    """Names filled in from the request. ``me`` is the reader, so a saved statement that
+    uses it answers for each person."""
 
 
 class QueryBuildResponse(SanitizedBaseModel):
@@ -243,14 +228,14 @@ class QueryBuildResponse(SanitizedBaseModel):
 
     sql: str
     columns: list[QueryColumnDescription]
-    #: What the description calls each column, in order: the name its sort,
-    #: grouping and group conditions name it by.
     names: list[str] = []
+    """What the description calls each column, in order: the name its sort, grouping and
+    group conditions name it by."""
     relations: list[str]
-    #: The range it reads, when it reads one.
     sheets: list[QuerySheetDescription] = []
-    #: The plug-in endpoint it reads, when it reads one.
+    """The range it reads, when it reads one."""
     plugins: list[QueryPluginDescription] = []
+    """The plug-in endpoint it reads, when it reads one."""
 
 
 class QueryFollowWidget(SanitizedBaseModel):
@@ -258,31 +243,31 @@ class QueryFollowWidget(SanitizedBaseModel):
 
     id: str = Field(min_length=1, max_length=100)
     sql: str | None = Field(default=None, min_length=1, max_length=20_000)
-    #: What the builder saved, for a statement made in it.
     spec: QueryBuildRequest | None = None
-    #: Rewrite it to follow the control by ``column``, or by nothing when
-    #: that is null. Left false, only what it could follow is answered.
+    """What the builder saved, for a statement made in it."""
     rewrite: bool = False
+    """Rewrite it to follow the control by ``column``, or by nothing when that is null.
+    Left false, only what it could follow is answered."""
     column: str | None = Field(default=None, max_length=200)
 
 
 class QueryFollowRequest(SanitizedBaseModel):
     """One of a dashboard's controls, and its widgets' statements."""
 
-    #: ``dates`` (the Date range), ``grain`` (the Date grouping) or
-    #: ``filter:<key>`` (the Filter of that kind).
     control: str = Field(min_length=1, max_length=120)
-    #: What a statement that stops following the Date grouping is grouped by.
+    """``dates`` (the Date range), ``grain`` (the Date grouping) or ``filter:<key>``
+    (the Filter of that kind)."""
     unit: DateBucket = DateBucket.week
+    """What a statement that stops following the Date grouping is grouped by."""
     widgets: list[QueryFollowWidget] = Field(max_length=50)
 
 
 class QueryFollowCandidate(SanitizedBaseModel):
     """A column a statement could follow a control by."""
 
-    #: As the statement names it: ``t.completed_at``, or the field alone in a
-    #: statement made in the builder.
     column: str
+    """As the statement names it: ``t.completed_at``, or the field alone in a statement
+    made in the builder."""
     dataset: str
     field: str
 
@@ -293,15 +278,13 @@ class QueryFollowAnswer(SanitizedBaseModel):
 
     candidates: list[QueryFollowCandidate] = []
     column: str | None = None
-    #: The date it rounds with ``date_trunc``: what it would start on.
     suggested: str | None = None
+    """The date it rounds with ``date_trunc``: what it would start on."""
     sql: str | None = None
-    #: What the builder saves for it, as a binding stores it: a
-    #: :class:`QueryBuildRequest`, left untyped so the request's schema stays
-    #: one shape for both directions.
     spec: dict[str, Any] | None = None
-    #: The code a statement that cannot be read was refused with.
+    """What the builder saves for it: a description ``/query/build`` takes."""
     error: str | None = None
+    """The code a statement that cannot be read was refused with."""
 
 
 class QueryFollowResponse(SanitizedBaseModel):

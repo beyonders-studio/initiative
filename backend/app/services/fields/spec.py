@@ -93,6 +93,7 @@ ORDERED: frozenset[FilterOp] = EQUALITY | frozenset(
 )
 TEXTUAL: frozenset[FilterOp] = EQUALITY | frozenset({FilterOp.ilike})
 MEMBERSHIP: frozenset[FilterOp] = EQUALITY | frozenset({FilterOp.in_})
+ANY_OP: frozenset[FilterOp] = ORDERED | TEXTUAL | MEMBERSHIP
 
 _IN = frozenset({FilterOp.in_})
 _EQ = frozenset({FilterOp.eq})

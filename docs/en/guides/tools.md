@@ -227,7 +227,7 @@ To see what an edit changed a field from and to, select **See changes** on its c
 Everything in a tool keeps its history: each task, event, contact, post, file, dashboard and plug-in row, and the tool itself. So when the deadline moved and nobody remembers moving it, you can see who did and put it back. Anyone who can edit the thing can look back through its history. People who can only read it don't see it.
 
 1. Open it.
-2. Select **More actions** (the three dots beside its name), then **Version history**.
+2. Select **More actions** (the three dots beside its name), then **Version history** › **See all versions**.
 3. Pick a version.
 
 Each version says who made it, when, and what changed: a field's old value beside its new one, a tag added, somebody assigned, a trip to the trash and back. Edits made close together show as one version, and **Expand** lists the edits inside it. Versions somebody else made since you last opened it on this device are marked **New**. Each version's menu holds the rest:

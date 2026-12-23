@@ -394,7 +394,7 @@ async def test_the_trash_lists_each_tree_once_and_restores_it_whole(
     trash = f"/api/v1/c/{guild.id}/trash"
 
     async def listed(reader: dict[str, str] = headers) -> set[tuple[str, int]]:
-        response = await client.get(f"{trash}/", headers=reader)
+        response = await client.get(trash, headers=reader)
         assert response.status_code == 200, response.text
         return {(i["entity_type"], i["entity_id"]) for i in response.json()["items"]}
 
@@ -512,7 +512,7 @@ async def test_trash_listings_page_newest_first(session: AsyncSession, client):
     def keyed(items: list[dict]) -> list[tuple[int, str, int]]:
         return [(i["community_id"], i["entity_type"], i["entity_id"]) for i in items]
 
-    guild_total, guild_items = await walk(f"/api/v1/c/{guilds[0].id}/trash/")
+    guild_total, guild_items = await walk(f"/api/v1/c/{guilds[0].id}/trash")
     mine_total, mine_items = await walk("/api/v1/me/trash")
 
     assert (guild_total, len(guild_items)) == (3, 3)
@@ -678,7 +678,7 @@ async def test_nothing_comes_back_under_something_still_in_the_trash(
                 child_restored = await client.post(restore_child, headers=headers)
                 frozen = (
                     child_first.status_code == 409
-                    and child_first.json()["detail"] == "PARENT_IS_FROZEN"
+                    and child_first.json()["code"] == "PARENT_IS_FROZEN"
                 )
                 if not (
                     frozen

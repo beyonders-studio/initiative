@@ -22,13 +22,14 @@ import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toolDetailRoute, toolRouteSegment } from "@/lib/tools";
 import { Checkbox } from "@/ui/checkbox";
-import { DataTable } from "@/ui/data-table";
+import { DataTable, type DataTableRowWrapperProps } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { buildPropertyColumns, propertyColumnIds } from "@/ui/properties/propertyColumns";
 import { RelativeTime } from "@/ui/relative-time";
 import { SortHeader } from "@/ui/sort-icon";
 
 import type { ToolIndexRow } from "./ToolIndexPage";
+import { SortableRow, ToolIndexDragHandle } from "./ToolIndexSortable";
 
 /** The list fields a table header sorts by, as its column ids. */
 export const TABLE_SORT_FIELDS: ReadonlySet<string> = new Set(["name", "updated_at"]);
@@ -66,6 +67,9 @@ type ToolIndexTableProps = {
   /** Whether a row carries its pin: not on a list of templates, which are
    *  never pinned. */
   pinnable?: boolean;
+  /** Whether its rows are dragged into order, each by a handle at its start:
+   *  for a table drawn in a `SortableList`. */
+  reorderable?: boolean;
   selection: TableSelection;
   sorting: SortingState;
   onSortingChange: (sorting: SortingState) => void;
@@ -75,6 +79,8 @@ type ToolIndexTableProps = {
     next: ColumnVisibilityState | ((prev: ColumnVisibilityState) => ColumnVisibilityState)
   ) => void;
 };
+
+const sortableRow = (props: DataTableRowWrapperProps<ToolIndexRow>) => <SortableRow {...props} />;
 
 const NO_COLUMNS: AppColumnDef<ToolIndexRow>[] = [];
 const useNoColumns = () => NO_COLUMNS;
@@ -88,6 +94,7 @@ export const ToolIndexTable = ({
   onOpen,
   virtualize,
   pinnable = true,
+  reorderable = false,
   selection,
   sorting,
   onSortingChange,
@@ -168,6 +175,18 @@ export const ToolIndexTable = ({
       size: 240,
     };
     return [
+      ...(reorderable
+        ? [
+            {
+              id: "drag",
+              header: () => null,
+              cell: () => <ToolIndexDragHandle label={t("reorder.label")} iconSize="sm" />,
+              enableSorting: false,
+              enableHiding: false,
+              size: 44,
+            } satisfies AppColumnDef<ToolIndexRow>,
+          ]
+        : []),
       ...(active
         ? [
             {
@@ -250,6 +269,7 @@ export const ToolIndexTable = ({
     laidOut,
     onOpen,
     pinnable,
+    reorderable,
   ]);
 
   return (
@@ -265,6 +285,7 @@ export const ToolIndexTable = ({
       enableResetSorting
       getRowId={(row) => String(row.id)}
       enableVirtualization={virtualize}
+      rowWrapper={reorderable ? sortableRow : undefined}
     />
   );
 };

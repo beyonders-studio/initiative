@@ -7,6 +7,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.notification_categories import PERSONAL_TYPES, Channel, category_of
+from app.db.query import ids_in
 from app.models.platform.notification import Notification, NotificationType
 from app.services import keyset_cursor
 from app.services.platform import (
@@ -431,7 +432,7 @@ async def unread_counts(
     result = await session.exec(
         select(Notification.user_id, func.count())
         .where(
-            Notification.user_id.in_(list(user_ids)),
+            ids_in(Notification.user_id, user_ids),
             Notification.read_at.is_(None),
         )
         .group_by(Notification.user_id)

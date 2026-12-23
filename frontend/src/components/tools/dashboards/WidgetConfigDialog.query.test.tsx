@@ -98,7 +98,7 @@ const serve = () => {
       // The validator refuses a name the registry does not have; everything
       // else in these tests is a statement it accepts.
       if (body.sql.includes("nope")) {
-        return HttpResponse.json({ detail: "QUERY_UNKNOWN_FIELD" }, { status: 400 });
+        return HttpResponse.json({ code: "QUERY_UNKNOWN_FIELD" }, { status: 400 });
       }
       return HttpResponse.json({
         columns: [{ name: "tasks", type: "number" }],

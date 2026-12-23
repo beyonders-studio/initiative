@@ -19,6 +19,9 @@
  *    on their board.
  * 5. The window turns into a phone showing the same chores.
  *
+ * Until the last scene, a hint at its bottom left says to scroll, and goes on
+ * to the next scene when it is selected.
+ *
  * What the window shows is Initiative's own: the rail, the sidebar's parts,
  * the board's columns and task cards, dashboard tiles drawn by the widgets'
  * scene renderer, the calendar, the notification line and the community
@@ -93,6 +96,7 @@ import { isCloudOrigin } from "@/lib/cloud";
 import { TASK_CARD, taskFields } from "@/lib/layouts/tasks";
 import { TOOL_ICONS, TOOLS, toolNavLabelKey } from "@/lib/tools";
 import { DarkBand } from "@/pages/site/DarkBand";
+import { prefersReducedMotion } from "@/pages/site/effects";
 import type { TranslateFn } from "@/types/i18n";
 import { Badge } from "@/ui/badge";
 import { BoardColumn, boardStackClass } from "@/ui/board-column";
@@ -346,6 +350,7 @@ const task = (
   completed_at: null,
   tags: [],
   properties: [],
+  relations: [],
   ...more,
 });
 
@@ -1054,7 +1059,10 @@ const VolunteersPage = ({ shown }: { shown: boolean }) => {
       setAddedAt(null);
       return;
     }
-    const timer = window.setTimeout(() => setAddedAt(Date.now()), reducedMotion() ? 0 : 1400);
+    const timer = window.setTimeout(
+      () => setAddedAt(Date.now()),
+      prefersReducedMotion() ? 0 : 1400
+    );
     return () => window.clearTimeout(timer);
   }, [shown]);
   const pickup = t("landing:tour.app.volunteers.pickup");
@@ -1648,10 +1656,6 @@ const useScrolledScene = (
   return { scene, go };
 };
 
-const reducedMotion = () =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** The tagline's look, the hero's. */
 const HEADING = "font-extrabold tracking-tight";
 const LEAD = "text-white";
@@ -1678,8 +1682,43 @@ const Pinned = () => {
         <Fitted className="min-h-0 flex-1">
           <Stage scene={scene} onOpen={go} />
         </Fitted>
+        <ScrollHint scene={scene} onGo={go} />
       </div>
     </div>
+  );
+};
+
+/**
+ * Says the walkthrough goes on as the page scrolls, and goes to the next
+ * scene when it is selected. Beside the word a drop falls out of a coin every
+ * third of a second. It leaves on the last scene, where the page goes on.
+ */
+const ScrollHint = ({ scene, onGo }: { scene: Scene; onGo: (to: Scene) => void }) => {
+  const { t } = useTranslation("landing");
+  const next = SCENES[SCENES.indexOf(scene) + 1];
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className={cn(
+        "absolute bottom-6 left-8 gap-2 rounded-full border-white/10 bg-white/10 text-white transition-[opacity,visibility,background-color] duration-300 hover:bg-white/20 hover:text-white active:bg-white/25",
+        !next && "invisible opacity-0"
+      )}
+      onClick={() => next && onGo(next)}
+    >
+      <span className="grid size-2 rounded-full bg-white" aria-hidden="true">
+        {[0, 1, 2, 3, 4, 5].map((drop) => (
+          <span
+            key={drop}
+            className="col-start-1 row-start-1 rounded-full"
+            style={{
+              animation: `coinDrop 2s cubic-bezier(.445,.05,.55,.95) ${drop / 3}s infinite`,
+            }}
+          />
+        ))}
+      </span>
+      {t("tour.scroll")}
+    </Button>
   );
 };
 
@@ -1726,7 +1765,7 @@ const Still = () => {
 
 export const Walkthrough = () => {
   const wide = atLeast(useWidthClass(), "md");
-  const [still] = useState(reducedMotion);
+  const [still] = useState(prefersReducedMotion);
 
   return (
     // Clipped rather than hidden: a hidden overflow would stop the stage

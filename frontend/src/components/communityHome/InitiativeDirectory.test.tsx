@@ -86,8 +86,8 @@ const group = (name: string) => screen.getByRole("heading", { name }).parentElem
 const stubMembership = (initiative: Parameters<typeof buildInitiative>[0] = {}) => {
   const user = buildUser({ id: 42 });
   server.use(
-    communityHttp.get("/initiatives/", () =>
-      HttpResponse.json([buildInitiative({ id: 7, name: "Apollo", ...initiative })])
+    communityHttp.get("/initiatives", () =>
+      HttpResponse.json({ items: [buildInitiative({ id: 7, name: "Apollo", ...initiative })] })
     )
   );
   return user;
@@ -302,7 +302,7 @@ describe("InitiativeDirectory", () => {
 
   it("explains a refused request in the reader's own words", async () => {
     stubJoinRequests(() =>
-      HttpResponse.json({ detail: "INITIATIVE_JOIN_REQUEST_ALREADY_PENDING" }, { status: 409 })
+      HttpResponse.json({ code: "INITIATIVE_JOIN_REQUEST_ALREADY_PENDING" }, { status: 409 })
     );
 
     renderDirectory([requestEntry()]);
@@ -390,7 +390,7 @@ describe("InitiativeDirectory", () => {
         return answered.length === 0
           ? HttpResponse.json(
               {
-                detail: "FORM_JOIN_FORM_UNANSWERED",
+                code: "FORM_JOIN_FORM_UNANSWERED",
                 params: { form_id: "3", subject_id: String(OPEN_ID) },
               },
               { status: 409 }
@@ -426,7 +426,7 @@ describe("InitiativeDirectory", () => {
   });
 
   it("explains a refused join in the reader's own words", async () => {
-    stubJoins(() => HttpResponse.json({ detail: "INITIATIVE_NOT_JOINABLE" }, { status: 403 }));
+    stubJoins(() => HttpResponse.json({ code: "INITIATIVE_NOT_JOINABLE" }, { status: 403 }));
 
     renderDirectory([openEntry()]);
 

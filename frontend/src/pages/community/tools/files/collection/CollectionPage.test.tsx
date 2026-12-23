@@ -18,6 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { DragEndEvent } from "@dnd-kit/core";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, type RequestHandler } from "msw";
@@ -39,6 +40,19 @@ import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
 import { numberFormat } from "@/ui/lib/intl";
 
 import { CollectionPage } from "./CollectionPage";
+
+/** jsdom lays nothing out to drag over, so a drop is told to the list itself. */
+const drag = vi.hoisted(() => ({ finish: (_event: DragEndEvent) => {} }));
+vi.mock("@dnd-kit/core", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@dnd-kit/core")>();
+  return {
+    ...original,
+    DndContext: (props: React.ComponentProps<typeof original.DndContext>) => {
+      drag.finish = (event) => props.onDragEnd?.(event);
+      return <original.DndContext {...props} />;
+    },
+  };
+});
 
 const read = (relative: string) => fs.readFileSync(path.resolve(__dirname, relative), "utf-8");
 
@@ -102,8 +116,8 @@ const serve = (collection: object, files: object[], layouts: object, ...more: Re
         has_prev: false,
       })
     ),
-    communityHttp.get("/layouts/", () => HttpResponse.json(layouts)),
-    communityHttp.get("/relationships/", () => HttpResponse.json([]))
+    communityHttp.get("/layouts", () => HttpResponse.json(layouts)),
+    communityHttp.get("/relationships", () => HttpResponse.json({ items: [] }))
   );
 
 /** Only the table, laid out with `columns`. */
@@ -166,6 +180,67 @@ describe("a collection's page", () => {
     await waitFor(() => expect(removed).toEqual(["4"]));
   });
 
+  it("moves a file in its own order, and only in that order", async () => {
+    const moved: unknown[] = [];
+    let answer = () => {};
+    const sorts: (string | null)[] = [];
+    const files = ["Hero", "Footer", "Logo"].map((name, index) =>
+      buildCollectionFile({ id: index + 4, name })
+    );
+    serve(
+      buildCollection({ id: 5, file_count: 3 }),
+      files,
+      tableOf(["name", "size"]),
+      communityHttp.get("/collections/:id/files", ({ request }) => {
+        sorts.push(new URL(request.url).searchParams.get("sort"));
+        return HttpResponse.json({
+          items: files,
+          total_count: files.length,
+          page: 1,
+          page_size: 60,
+          has_next: false,
+          has_prev: false,
+        });
+      }),
+      communityHttp.post("/collections/:id/files/:file/move", async ({ request, params }) => {
+        moved.push({ file: params.file, ...((await request.json()) as object) });
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const user = userEvent.setup();
+    renderCollection();
+
+    expect(await screen.findAllByRole("button", { name: "Reorder" })).toHaveLength(3);
+    const drop = (id: string, over: string) =>
+      act(() => drag.finish({ active: { id }, over: { id: over } } as unknown as DragEndEvent));
+    const shown = () =>
+      screen.getAllByRole("link", { name: /^(Hero|Footer|Logo)$/ }).map((row) => row.textContent);
+    drop("4", "5");
+    // It is where it was let go at once, not back where it came from first.
+    expect(shown()).toEqual(["Footer", "Hero", "Logo"]);
+    await waitFor(() => expect(moved).toEqual([{ file: "4", after_file_id: 5 }]));
+    // Moved again before that is saved, it waits its turn.
+    drop("4", "6");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(moved).toHaveLength(1);
+    expect(shown()).toEqual(["Footer", "Logo", "Hero"]);
+    answer();
+    await waitFor(() => expect(moved[1]).toEqual({ file: "4", after_file_id: 6 }));
+    expect(sorts[0]).toBe("position");
+
+    // Sorted by a column, there is no order to drag a file into, and a move
+    // still being saved changes nothing in it.
+    await user.click(screen.getByRole("button", { name: "Name" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Reorder" })).not.toBeInTheDocument()
+    );
+    await waitFor(() => expect(shown()).toEqual(["Hero", "Footer", "Logo"]));
+    answer();
+  });
+
   it("draws its table's columns as its layout names them, its own fields among them", async () => {
     const price = buildPropertyDefinition({
       id: 22,
@@ -193,12 +268,14 @@ describe("a collection's page", () => {
         }),
       ],
       tableOf(["name", "property:22", "size"]),
-      communityHttp.get("/property-definitions/", () => HttpResponse.json([]))
+      communityHttp.get("/property-definitions", () => HttpResponse.json({ items: [] }))
     );
     renderCollection();
 
     await waitFor(() =>
       expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+        // The handles' column, which has no name.
+        "",
         "Name",
         "Price",
         "Size",
@@ -250,9 +327,9 @@ describe("a collection's page", () => {
         }),
       ],
       tableOf(["name", "property:21"]),
-      communityHttp.get("/property-definitions/", () => {
+      communityHttp.get("/property-definitions", () => {
         propertiesServed = true;
-        return HttpResponse.json([]);
+        return HttpResponse.json({ items: [] });
       })
     );
     const user = userEvent.setup();

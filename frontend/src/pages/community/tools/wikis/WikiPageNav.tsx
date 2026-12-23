@@ -53,7 +53,7 @@ export const WikiPageNav = ({
     gp(
       row.kind === WikiPageKind.file
         ? wikiFileRoute(initiativeId, wikiId, row.id)
-        : wikiPageRoute(initiativeId, wikiId, row.id)
+        : wikiPageRoute(initiativeId, row.wiki_id, row.id)
     );
 
   return (

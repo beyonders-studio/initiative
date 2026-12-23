@@ -18,7 +18,7 @@ from app.services.tenant import sends as sends_service
 router = APIRouter()
 
 
-@router.post("/", response_model=SendResult)
+@router.post("", response_model=SendResult)
 async def send(
     payload: SendCreate,
     session: RLSSessionDep,

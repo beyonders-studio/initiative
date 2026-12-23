@@ -101,6 +101,7 @@ from app.testing.passkeys import (
     stub_registration,
 )
 from app.testing.push import create_push_token, push_switched_on
+from app.testing.refusals import refusal_body
 from app.testing.routing import (
     as_role,
     platform_session,
@@ -117,6 +118,7 @@ from app.testing.tool_plugins import (
     counters_listing,
     counters_tool_manifest,
     counters_tool_set,
+    for_served_plugin_api,
     install_counters,
     install_tool_plugin,
     list_counters,
@@ -196,6 +198,7 @@ __all__ = [
     "emitted",
     "enable_all_tools",
     "entitlement_statement",
+    "for_served_plugin_api",
     "get_auth_headers",
     "get_auth_token",
     "grant_role_permission",
@@ -213,6 +216,7 @@ __all__ = [
     "platform_session",
     "png_bytes",
     "push_switched_on",
+    "refusal_body",
     "registration_for",
     "route_as",
     "route_as_install",

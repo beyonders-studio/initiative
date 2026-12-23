@@ -41,8 +41,7 @@ def _templated(tool: Tool) -> dict[str, str]:
     return {
         f"list_{tool.plural}": (
             f"List the {many} in a community that the caller can see. Narrow "
-            "with `initiative_id`, `search`, `tag_ids`, `property_filters` or "
-            "`conditions`; follow `has_next` for more pages."
+            "with `initiative_id`, `search`, `tag_ids` or `conditions`; follow `has_next` for more pages."
         ),
         f"read_{tool.value}": f"Read one {one} by id.",
         f"create_{tool.value}": (
@@ -110,8 +109,7 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     # --- Projects and tasks -------------------------------------------------
     "list_projects": (
         "List the projects in a community that the caller can see. Narrow with "
-        "`initiative_id`, `search`, `tag_ids`, `property_filters` or "
-        "`conditions`; `slim` "
+        "`initiative_id`, `search`, `tag_ids` or `conditions`; `slim` "
         "returns only ids and names, and `writable` only the projects the "
         "caller may add tasks to. Follow `has_next` for more pages."
     ),
@@ -147,7 +145,7 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "list_tasks": (
         "List tasks in a community, filtered with `conditions` — for one "
         "project, `project_id`; for one initiative, `initiative_ids`. Sort with "
-        "`sorting`; follow `has_next` for more pages. Archived tasks are left "
+        "`sort`; follow `has_next` for more pages. Archived tasks are left "
         "out unless `include_archived`."
     ),
     "list_task_groups": (
@@ -373,7 +371,7 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "link or property filed on it (`source`, `source_row`), and each save "
         "of its body (`action` `edited`). Name the item by `kind` (`task`, "
         "`file`, `wiki_page`, …) and `item_id`; only its editors can read it. "
-        "Follow `next_before` for older changes."
+        "Follow `next_cursor` for older changes."
     ),
     "read_version_body": (
         "A document's, spreadsheet's, whiteboard's or wiki page's body as it "
@@ -392,9 +390,13 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "create_relationship": (
         "Link two things in the same initiative, each named as `{type, id}`. "
-        "`depends_on`: the source cannot proceed until the target; `part_of`: "
-        "the source is a piece of the target; `attached` and `related_to` "
-        "belong together. 409 if the link is already there."
+        "`depends_on`: the source cannot proceed until the target; a task "
+        "waiting on a task, an event or a project can say which end waits for "
+        "which: `starts_after_finish`, `starts_after_start`, "
+        "`finishes_after_finish` or `finishes_after_start`, each changing the "
+        "one they have. `part_of`: the source is a piece of the target; "
+        "`attached` and `related_to` belong together. 409 if the link is "
+        "already there."
     ),
     # --- Tool plug-ins ------------------------------------------------------
     "read_plugin_tool": (

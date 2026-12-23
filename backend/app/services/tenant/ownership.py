@@ -53,6 +53,7 @@ from app.core.plugin_scopes import (
 )
 from app.core.tool_set import ToolRecord, ToolSet
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.db.session import install_context, routed_tools, session_tools
 from app.db.tool_rows import table_of
 from app.models.platform.guild import GuildMembership
@@ -164,7 +165,7 @@ async def annotate_owner_plugins(session: AsyncSession, rows: Iterable[Any]) -> 
     installs = (
         await session.exec(
             select(GuildPlugin.id, GuildPlugin.name, GuildPlugin.listing_uid).where(
-                GuildPlugin.id.in_({install_id for _row, install_id in owned})
+                ids_in(GuildPlugin.id, {install_id for _row, install_id in owned})
             )
         )
     ).all()
@@ -327,7 +328,7 @@ async def eligible_plugin_owners(
     for install_id, initiative_id in (
         await session.exec(
             select(PluginPlacement.install_id, PluginPlacement.initiative_id).where(
-                PluginPlacement.install_id.in_([row[0] for row in installs])
+                ids_in(PluginPlacement.install_id, [row[0] for row in installs])
             )
         )
     ).all():

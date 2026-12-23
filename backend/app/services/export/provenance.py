@@ -23,6 +23,8 @@ from collections.abc import Iterable
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.db.query import ids_in
+
 # The one catalog source this build publishes itself.
 BUILTIN_SOURCE = "builtin"
 
@@ -50,7 +52,7 @@ async def builtin_listing_uids(
         return frozenset()
     rows = await session.exec(
         select(MarketplaceListing.uid).where(
-            MarketplaceListing.uid.in_(wanted),
+            ids_in(MarketplaceListing.uid, wanted),
             MarketplaceListing.source == BUILTIN_SOURCE,
         )
     )

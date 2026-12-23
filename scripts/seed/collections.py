@@ -410,7 +410,9 @@ async def seed(c: Community) -> None:
         c.session.add(collection)
         await c.session.flush()
         c.ids["collections"].append(collection.id)
-        for f, added, added_by, _ in held:
+        # Its own order starts with the newest added.
+        held.sort(key=lambda each: each[1], reverse=True)
+        for position, (f, added, added_by, _) in enumerate(held):
             c.session.add(
                 CollectionFile(
                     collection_id=collection.id,
@@ -418,6 +420,7 @@ async def seed(c: Community) -> None:
                     initiative_id=initiative_id,
                     added_by=added_by,
                     added_at=added,
+                    position=position,
                 )
             )
             c.ids["collection_files"].append([collection.id, f.id])

@@ -198,6 +198,7 @@ export function buildUser(overrides: Partial<UserRead> = {}): UserRead {
     },
     week_starts_on: 0,
     time_format: "system",
+    metric_units: false,
     timezone: "America/New_York",
     recent_tabs_limit: 20,
     count_toward_engagement_ranking: true,

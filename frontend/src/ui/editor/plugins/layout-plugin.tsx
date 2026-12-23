@@ -1,52 +1,14 @@
-import { createCommand, type LexicalCommand, type LexicalEditor, type NodeKey } from "lexical";
-import { type JSX, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { createCommand, type LexicalCommand, type NodeKey } from "lexical";
+import { Columns2Icon, Columns3Icon, Columns4Icon } from "lucide-react";
 
-import { Button } from "@/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
-
-const LAYOUTS = [
-  { label: "columnLayouts.twoEqual", value: "1fr 1fr" },
-  { label: "columnLayouts.twoQuarterLeft", value: "1fr 3fr" },
-  { label: "columnLayouts.threeEqual", value: "1fr 1fr 1fr" },
-  { label: "columnLayouts.threeWideMiddle", value: "1fr 2fr 1fr" },
-  { label: "columnLayouts.fourEqual", value: "1fr 1fr 1fr 1fr" },
+/** The columns offered, each with its widths as a grid template. */
+export const COLUMN_LAYOUTS = [
+  { label: "columnLayouts.twoEqual", Icon: Columns2Icon, template: "1fr 1fr" },
+  { label: "columnLayouts.twoQuarterLeft", Icon: Columns2Icon, template: "1fr 3fr" },
+  { label: "columnLayouts.threeEqual", Icon: Columns3Icon, template: "1fr 1fr 1fr" },
+  { label: "columnLayouts.threeWideMiddle", Icon: Columns3Icon, template: "1fr 2fr 1fr" },
+  { label: "columnLayouts.fourEqual", Icon: Columns4Icon, template: "1fr 1fr 1fr 1fr" },
 ] as const;
-
-export function InsertLayoutDialog({
-  activeEditor,
-  onClose,
-}: {
-  activeEditor: LexicalEditor;
-  onClose: () => void;
-}): JSX.Element {
-  const { t } = useTranslation("editor");
-  const [layout, setLayout] = useState<string>(LAYOUTS[0].value);
-  const buttonLabel = LAYOUTS.find((item) => item.value === layout)?.label;
-
-  const onClick = () => {
-    activeEditor.dispatchCommand(INSERT_LAYOUT_COMMAND, layout);
-    onClose();
-  };
-
-  return (
-    <>
-      <Select onValueChange={setLayout} defaultValue={layout}>
-        <SelectTrigger className="w-full">
-          <SelectValue placeholder={buttonLabel && t(buttonLabel)} />
-        </SelectTrigger>
-        <SelectContent className="w-full">
-          {LAYOUTS.map(({ label, value }) => (
-            <SelectItem key={value} value={value}>
-              {t(label)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button onClick={onClick}>{t("insert")}</Button>
-    </>
-  );
-}
 
 export const INSERT_LAYOUT_COMMAND: LexicalCommand<string> = createCommand<string>();
 

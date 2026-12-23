@@ -21,8 +21,10 @@ import type {
   AIConnectionUpdate,
   AIModelsResponse,
   ConnectionScope,
+  ItemListAIConnectionResponse,
   PlatformAISettings,
 } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
@@ -122,11 +124,11 @@ export const useFetchPlatformConnectionModels = (
 
 // ── Community connections (community-scoped) ──────────────────────────────────────────
 
-export const useCommunityConnections = (options?: QueryOpts<AIConnectionResponse[]>) => {
+export const useCommunityConnections = (options?: QueryOpts<ItemListAIConnectionResponse>) => {
   const communityId = useActiveCommunityId();
   const { enabled: userEnabled = true, ...rest } = options ?? {};
   return useListCommunityConnections(communityId, {
-    query: { enabled: userEnabled && communityId > 0, ...rest },
+    query: { enabled: userEnabled && communityId > 0, ...rest, select: itemsOf },
   });
 };
 

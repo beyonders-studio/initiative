@@ -476,14 +476,14 @@ async def _member_rows(session, *, plugin_id: int, user_id: int) -> dict:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/", response_model=CommunityPluginListResponse)
+@router.get("", response_model=CommunityPluginListResponse)
 async def list_community_plugins(
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
     viewer: AgeViewerDep,
 ) -> CommunityPluginListResponse:
-    """Every plug-in installed in this guild, enabled or not.
+    """Every plug-in installed in this community, enabled or not.
 
     Disabled ones are included so an admin can find and re-enable them; the
     sidebar filters to enabled. A service plug-in this deployment has not set
@@ -547,7 +547,7 @@ async def get_community_plugin(
     """One install with its connections, from the caller's own perspective.
 
     Any member may read this: the per-member connection blocks report the
-    caller's own state, and a guild-scoped one reports presence rather than
+    caller's own state, and a community-scoped one reports presence rather than
     values to everybody but the seat that sets them, so there is nothing here
     that belongs to somebody else.
     """
@@ -556,7 +556,7 @@ async def get_community_plugin(
 
 
 @router.post(
-    "/",
+    "",
     response_model=CommunityPluginRead,
     status_code=status.HTTP_201_CREATED,
     dependencies=[_SURFACE_OPEN],
@@ -568,11 +568,11 @@ async def install_community_plugin(
     guild_context: SeatWriteContextDep,
     viewer: AgeViewerDep,
 ) -> CommunityPluginRead:
-    """Install a listing as a guild plug-in.
+    """Install a listing as a community plug-in.
 
     The request names a listing; everything stored comes from the catalog row
     and from what the install creates here. One install per listing: a plug-in
-    mounts a single guild-wide surface, so a second copy would have nothing to
+    mounts a single community-wide surface, so a second copy would have nothing to
     be — rename or re-share the one that exists instead.
 
     Nothing about connections gates this. A plug-in whose credentials are all
@@ -613,7 +613,7 @@ async def upgrade_community_plugin(
 ) -> CommunityPluginDetail:
     """Re-pin an installed plug-in to its listing's current version, now.
 
-    The button an admin presses when their guild has turned automatic updates
+    The button an admin presses when their community has turned automatic updates
     off — and the shortcut past the sweep for one that has not. Either way it is
     the same re-pin ``services.tenant.plugin_updates`` performs on its own
     schedule, so an install cannot end up in a state only one of the two routes
@@ -689,7 +689,7 @@ async def upgrade_community_plugin(
                     if payload is None
                     else GuildPluginMessages.UPGRADE_VERSION_MOVED
                 ),
-                **upgrade_asks_read(
+                "pending_update": upgrade_asks_read(
                     version.version,
                     asks,
                     declined=plugin.declined_version == version.version,
@@ -816,15 +816,15 @@ async def update_community_plugin(
 ) -> CommunityPluginRead:
     """Rename a plug-in, place it, choose how it updates, or turn it off.
 
-    Renaming is always allowed — a guild may call a plug-in whatever it likes.
+    Renaming is always allowed — a community may call a plug-in whatever it likes.
     Turning one off is a different matter for a plug-in the deployment provides:
     that switch belongs to the operator, so it is refused by name here.
 
-    ``auto_update`` is the guild's own cadence, and it is on until an admin says
+    ``auto_update`` is the community's own cadence, and it is on until an admin says
     otherwise. Turning it off does not freeze the plug-in — it moves the decision to
     this page, where the Update button applies exactly what the sweep would
     have. It is offered on every install, provided ones included: the operator
-    decides whether a plug-in exists, and the guild decides when it changes under
+    decides whether a plug-in exists, and the community decides when it changes under
     them.
 
     ``placed_initiative_ids`` is ``"all"``, every initiative and each new
@@ -944,7 +944,7 @@ async def uninstall_community_plugin(
     once it has: the community's admins' choice alone (403
     ``COMMUNITY_PLUGIN_ERASE_ADMIN_ONLY`` for anyone else).
 
-    A plug-in the deployment provides to every guild is not removable here, and
+    A plug-in the deployment provides to every community is not removable here, and
     so not erasable either (§7.7): the operator's registration decides whether
     it exists at all.
     """
@@ -997,14 +997,14 @@ async def update_community_plugin_config(
     guild_context: SeatWriteContextDep,
     viewer: AgeViewerDep,
 ) -> CommunityPluginDetail:
-    """Set the guild-wide values a plug-in's connections ask for.
+    """Set the community-wide values a plug-in's connections ask for.
 
     Validated against the *pinned* definition, so what an install accepts is the
     form it was configured against rather than whatever the catalog says today.
     Secret fields are encrypted on the way in and never come back out; the
     response reports which fields hold a value.
 
-    Only guild-scoped connections are settable here. A per-member one is that
+    Only community-scoped connections are settable here. A per-member one is that
     member's to make, and the fields a plug-in marks ``managed`` come from its
     ``after_connect`` hook rather than through a form.
 
@@ -1193,14 +1193,14 @@ async def create_initiative_plugin_handoff(
 ) -> CommunityPluginHandoff:
     """Mint the credential for a surface opened inside one initiative.
 
-    The install is the guild's — there is one of it, not one per initiative —
+    The install is the community's — there is one of it, not one per initiative —
     but the surface is being opened somewhere narrower, and the token says so.
 
     Three gates, outermost first. The initiative must be one this caller can
     reach. The manifest must declare the surface for this scope, and the seat
     must have placed the plug-in here. And the caller's role here must hold the
     permission the surface names, as a tool's permissions are held — which a
-    guild admin and the initiative's managers always do.
+    community admin and the initiative's managers always do.
 
     The initiative in the minted token is this route's, never the caller's to
     supply, so a plug-in can scope what it shows without asking a second question
@@ -1304,7 +1304,7 @@ async def connect_community_plugin(
     * **A member's own account.** Any member may, because the vendor is going to
       authorize *them* and what the resulting credential reaches is what they
       already reach.
-    * **The guild's own credential**, where the vendor authorizes an
+    * **The community's own credential**, where the vendor authorizes an
       organization through a page of its own rather than through anything an
       admin could type. The seat only — it is one credential for everybody.
 
@@ -1395,12 +1395,12 @@ async def disconnect_community_plugin(
     current_user: CurrentUser,
     guild_context: GuildContextDep,
 ) -> None:
-    """Disconnect: a member's own account, or a guild-wide credential.
+    """Disconnect: a member's own account, or a community-wide credential.
 
     Which one depends on the connection's scope, not on who is asking. A
     per-member connection is always the caller's own — an admin ending somebody
     else's uses the Members endpoints, which record who acted. Clearing a
-    guild-wide credential is an admin action, since it is the guild's.
+    community-wide credential is an admin action, since it is the community's.
     """
     plugin = await _load(session, plugin_id)
     connection = _connection_or_404(plugin, connection_id)
@@ -1599,7 +1599,7 @@ async def list_community_plugin_members(
     """Who has connected which of this plug-in's per-member connections, and who
     answered its requests to act as them — a page of members at a time.
 
-    Guild admins only, and never secret values: what this supports is governance
+    Community admins only, and never secret values: what this supports is governance
     — seeing which vendor account somebody connected as, and ending it — rather
     than looking at credentials.
     """
@@ -1793,8 +1793,8 @@ async def revoke_all_member_consents(
 
     Ends every member's answer to the plug-in's requests to act as them, pending
     ones included. The companion to ``revoke-all`` for connections: for a
-    suspected plug-in compromise, reacting fast should not cost the guild its
-    configuration. Members may allow requests again once the guild is
+    suspected plug-in compromise, reacting fast should not cost the community its
+    configuration. Members may allow requests again once the community is
     satisfied.
     """
     plugin = await _load(session, plugin_id)
@@ -1818,7 +1818,7 @@ async def revoke_all_member_connections(
     """End every member's connection at once, leaving the install standing.
 
     For a suspected plug-in or vendor compromise: reacting fast should not cost the
-    guild its configuration.
+    community its configuration.
     """
     plugin = await _load(session, plugin_id)
 

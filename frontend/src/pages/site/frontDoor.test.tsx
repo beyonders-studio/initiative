@@ -195,6 +195,24 @@ describe("WelcomePage", () => {
     );
   });
 
+  it("goes on to the walkthrough's next scene from its scroll hint", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    // jsdom lays nothing out: the walkthrough's track starts at the top of
+    // the window and is 1000px longer than its pinned stage, which jsdom
+    // gives no height.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 1000, height: 1000 })
+    );
+    renderHome();
+
+    const hint = await screen.findByRole("button", { name: landing.tour.scroll });
+    scrollTo.mockClear();
+    fireEvent.click(hint);
+    // From the notes to the med spa's board, which starts 15% of the way in,
+    // and a little past it.
+    expect(scrollTo).toHaveBeenCalledWith({ top: expect.closeTo(180) });
+  });
+
   it("offers only signing in when registration is closed", async () => {
     server.use(stubBootstrap(false));
     renderHome();
@@ -624,9 +642,16 @@ describe("WhatsNewPage", () => {
       stubChangelog(),
       http.get("/api/v1/ideas/shipped", ({ request }) => {
         asked.push(new URL(request.url).searchParams.get("release"));
-        return HttpResponse.json([
-          buildIdea({ title: "Resumable uploads", status: shipped, votes: 12, release: "0.73.2" }),
-        ]);
+        return HttpResponse.json({
+          items: [
+            buildIdea({
+              title: "Resumable uploads",
+              status: shipped,
+              votes: 12,
+              release: "0.73.2",
+            }),
+          ],
+        });
       })
     );
     renderPost(CLOUD_ORIGIN);
@@ -651,7 +676,7 @@ describe("WhatsNewPage", () => {
       stubChangelog(),
       http.get("/api/v1/ideas/shipped", () => {
         asked += 1;
-        return HttpResponse.json([]);
+        return HttpResponse.json({ items: [] });
       })
     );
     const cloud = renderPost(CLOUD_ORIGIN);

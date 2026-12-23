@@ -138,7 +138,7 @@ describe("useNotificationStream", () => {
     let unread = 61;
     const cursors: (string | null)[] = [];
     server.use(
-      http.get("/api/v1/notifications/", ({ request }) => {
+      http.get("/api/v1/notifications", ({ request }) => {
         cursors.push(new URL(request.url).searchParams.get("cursor"));
         return HttpResponse.json({
           notifications: [arrived, ...held.slice(0, 49)],

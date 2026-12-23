@@ -34,7 +34,7 @@
   "checklist": "Checkliste",
   "clearFormatting": "Formatierung entfernen",
   "collapseCallout": "Hinweisbox zuklappen",
-  "columnsLayout": "Spaltenlayout",
+  "columnsLayout": "Spalten",
   "tableCommands": {
     "insertRowsAbove_one": "Zeile oberhalb einfügen",
     "insertRowsAbove_other": "{{count}} Zeilen oberhalb einfügen",
@@ -71,7 +71,8 @@
     "lower-alpha": "a. b. c.",
     "upper-alpha": "A. B. C.",
     "lower-roman": "i. ii. iii.",
-    "upper-roman": "I. II. III."
+    "upper-roman": "I. II. III.",
+    "label": "Nummerierungsart"
   },
   "diagram": "Diagramm",
   "diagramError": "Dieses Diagramm enthält einen Fehler: {{message}}",
@@ -87,11 +88,9 @@
   "fontSize": "Schriftgröße",
   "format": "Format",
   "formatCells": "Zellen formatieren",
-  "horizontalRule": "Horizontale Linie",
   "image": "Bild",
   "indent": "Einzug vergrößern",
   "insert": "Einfügen",
-  "insertColumnsLayout": "Spaltenlayout einfügen",
   "insertImage": "Bild einfügen",
   "insertLink": "Link einfügen",
   "insertTable": "Tabelle einfügen",
@@ -238,8 +237,18 @@
     "taskDue": "Fälligkeitsdatum",
     "taskPriority": "Priorität",
     "taskStatus": "Aufgabenstatus",
-    "whichFact": "Welchen Wert soll der Chip anzeigen?",
-    "writeHint": "Klicken zum Schreiben"
+    "writeHint": "Klicken zum Schreiben",
+    "samples": {
+      "status": "Erledigt",
+      "assignee": "Sam",
+      "due": "Freitag",
+      "priority": "Hoch",
+      "checklist": "Erledigt",
+      "progress": "4 von 9",
+      "when": "3. März",
+      "phone": "555-0100",
+      "email": "sam@example.com"
+    }
   },
   "summary": {
     "title": "Zusammenfassung",
@@ -258,7 +267,7 @@
     "shorten": "Kürzen",
     "fix": "Rechtschreibung und Grammatik korrigieren",
     "translate": "Übersetzen…",
-    "continue": "Weiterschreiben",
+    "continue": "Mehr schreiben",
     "preview": "Vorgeschlagener Text",
     "writing": "Wird geschrieben…",
     "discard": "Verwerfen",
@@ -267,7 +276,15 @@
     "replace": "Ersetzen",
     "changed": "Der Text wurde während des Schreibens geändert. Füge dies stattdessen darunter ein oder verwirf es.",
     "cannotKeep": "Die Schreibhilfe kann diese Auswahl nicht unverändert zurücksetzen: Sie reicht über Listenpunkte oder eine Überschrift oder enthält etwa ein Bild. Wähle stattdessen Text innerhalb eines davon aus.",
-    "error": "Das konnte nicht geschrieben werden. Bitte versuche es erneut."
+    "error": "Das konnte nicht geschrieben werden. Bitte versuche es erneut.",
+    "notes": {
+      "rewrite": "Sagt den ausgewählten Text anders",
+      "shorten": "Sagt den ausgewählten Text mit weniger Worten",
+      "fix": "Korrigiert den ausgewählten Text",
+      "translate": "Übersetzt den ausgewählten Text in eine andere Sprache",
+      "continue": "Schreibt die nächsten Sätze ab deinem Cursor"
+    },
+    "selectFirst": "{{title}} (wähle zuerst Text aus)"
   },
   "syncing": "Dokument wird synchronisiert...",
   "placeholder": "Drücke / für Befehle...",
@@ -313,6 +330,7 @@
     "apply": "Anwenden"
   },
   "columnLayouts": {
+    "one": "Eine Spalte",
     "twoEqual": "2 Spalten (gleich breit)",
     "twoQuarterLeft": "2 Spalten (25 % - 75 %)",
     "threeEqual": "3 Spalten (gleich breit)",
@@ -345,14 +363,12 @@
     "clearDocumentConfirm": "Alles darin wird entfernt. Mit Rückgängig holst du es zurück.",
     "markdownSource": "Markdown-Quelltext",
     "link": "Link",
-    "paragraphStyles": "Absatzformate",
-    "alignIndent": "Ausrichtung und Einzug",
-    "lists": "Aufzählung und Nummerierung",
     "dictate": "Diktieren",
     "stopDictating": "Diktieren beenden",
     "replaced_one": "{{count}} Treffer ersetzt",
     "replaced_other": "{{count}} Treffer ersetzt",
-    "table": "Tabelle"
+    "import": "Importieren…",
+    "findReplace": "Suchen und ersetzen"
   },
   "suggestions": {
     "mode": "Modus: {{mode}}",
@@ -436,6 +452,120 @@
     "nested": "Text fließt nur um ein Bild oder eine Form in einem einfachen Absatz oder einer Überschrift, nicht in einer Liste, Tabelle, einem Zitat, einer Hinweisbox oder einer Spalte.",
     "fromLeft": "Von links",
     "fromLine": "Von der Zeile",
-    "px": "px"
-  }
+    "px": "px",
+    "command": "Textumbruch",
+    "selectFirst": "Textumbruch (wähle zuerst ein Bild oder eine Form aus)"
+  },
+  "ribbon": {
+    "home": "Start",
+    "insert": "Einfügen",
+    "design": "Entwurf",
+    "layout": "Layout",
+    "tools": "Extras",
+    "tableDesign": "Tabellenentwurf",
+    "tableLayout": "Tabellenlayout",
+    "font": "Schriftart",
+    "paragraph": "Absatz",
+    "styles": "Formatvorlagen",
+    "code": "Code",
+    "tables": "Tabellen",
+    "illustrations": "Illustrationen",
+    "live": "Aus Initiative",
+    "text": "Text",
+    "pageSetup": "Seite einrichten",
+    "arrange": "Anordnen",
+    "voice": "Sprache",
+    "editing": "Bearbeiten",
+    "ai": "KI",
+    "options": "Optionen",
+    "rowsAndColumns": "Zeilen und Spalten",
+    "merge": "Verbinden",
+    "cellSize": "Zellengröße",
+    "data": "Daten"
+  },
+  "largerText": "Text vergrößern",
+  "smallerText": "Text verkleinern",
+  "picture": "Bild",
+  "video": "Video",
+  "pictureFrom": {
+    "label": "Bild einfügen aus",
+    "computer": "Mein Computer",
+    "computerNote": "Datei hochladen",
+    "camera": "Foto aufnehmen",
+    "library": "Fotomediathek",
+    "initiative": "Diese Initiative",
+    "initiativeNote": "Ein Bild, das schon in Dateien liegt",
+    "web": "Webadresse",
+    "webNote": "Link zu einem Bild einfügen"
+  },
+  "linkTo": {
+    "recent": "Zuletzt geöffnet",
+    "address": "Webadresse",
+    "addressNote": "Link eingeben oder einfügen"
+  },
+  "page": {
+    "margins": "Seitenränder",
+    "marginsNamed": {
+      "normal": "Normal",
+      "narrow": "Schmal",
+      "moderate": "Mittel",
+      "wide": "Breit"
+    },
+    "everySide": "{{size}} auf jeder Seite",
+    "endsAndSides": "Oben und unten {{ends}}, Seiten {{sides}}",
+    "orientation": "Ausrichtung",
+    "portrait": "Hochformat",
+    "landscape": "Querformat",
+    "size": "Papierformat",
+    "papers": {
+      "letter": "Letter",
+      "legal": "Legal",
+      "tabloid": "Tabloid",
+      "a4": "A4",
+      "a3": "A3",
+      "a5": "A5"
+    },
+    "breaks": "Umbrüche",
+    "break": "Seitenumbruch",
+    "breakNote": "Was folgt, beginnt auf einer neuen Seite",
+    "columnBreak": "Spaltenumbruch",
+    "columnBreakNote": "Was folgt, beginnt in der nächsten Spalte",
+    "hyphenation": "Silbentrennung",
+    "noHyphens": "Keine",
+    "noHyphensNote": "Lange Wörter rutschen in die nächste Zeile",
+    "hyphenate": "Automatisch",
+    "hyphenateNote": "Lange Wörter werden am Zeilenende getrennt",
+    "left": "Links",
+    "right": "Rechts",
+    "before": "Vor",
+    "after": "Nach",
+    "indentLeft": "Einzug links",
+    "indentRight": "Einzug rechts"
+  },
+  "autoFit": {
+    "label": "AutoAnpassen",
+    "contents": "An Inhalt anpassen",
+    "contentsNote": "Spalten so breit wie ihre Wörter",
+    "window": "An Seite anpassen",
+    "windowNote": "Die Tabelle füllt die Seite",
+    "fixed": "Feste Breite",
+    "fixedNote": "Spalten bleiben, wie du sie einstellst"
+  },
+  "columnWidth": "Spaltenbreite",
+  "sort": "Sortieren",
+  "view": {
+    "layout": "Layout",
+    "page": "Seitenlayout",
+    "web": "Weblayout",
+    "read": "Lesemodus",
+    "ruler": "Lineal",
+    "gridlines": "Gitternetzlinien der Tabelle",
+    "zoom": "Zoom",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "actualSize": "Originalgröße",
+    "pageWidth": "Seitenbreite"
+  },
+  "delete": "Löschen",
+  "shading": "Schattierung"
 }

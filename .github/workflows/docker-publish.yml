@@ -579,7 +579,7 @@ jobs:
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: |
             artifacts/*.apk
@@ -599,3 +599,65 @@ jobs:
         with:
           webhook-url: ${{ secrets.WEBHOOK_URL }}
           content: ":tada: Initiative ${{ needs.decide.outputs.version }} has been published! Download the apk from the [GitHub Release](${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}) or pull `ghcr.io/beyonders-studio/initiative:${{ needs.decide.outputs.version }}`."
+
+  stable:
+    # A patch fixes the release it follows, so when `stable` is on that line
+    # (an earlier X.Y.*) it moves to the patch now: no 72 hours, and no
+    # approval beyond the release's own. A patch to a line `stable` is not on,
+    # and every minor or major, waits for Promote Stable.
+    needs: [decide, release]
+    # Only for a pushed release tag, which the release app makes when a release
+    # merges (the Release tags ruleset). A run by hand takes any branch and
+    # version, so it never moves stable.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push'
+      && needs.release.result == 'success'
+      && !endsWith(needs.decide.outputs.version, '.0') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # One move of the tag at a time, Promote Stable's included.
+    concurrency:
+      group: promote-stable
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Move stable to this patch when it is on the same line
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          # GHCR repository names are lowercase; the owner's login may not be.
+          IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/initiative"
+          digest_of() {
+            docker buildx imagetools inspect "$IMAGE_NAME:$1" --format '{{json .Manifest}}' | jq -er .digest
+          }
+          stable=$(digest_of stable)
+          digest=$(digest_of "$VERSION")
+          # Only earlier patches count, so a rerun of an old release never
+          # moves stable back.
+          base=""
+          for (( patch = ${VERSION##*.} - 1; patch >= 0; patch-- )); do
+            # A version that was never published has no tag to match.
+            if [[ "$(digest_of "${VERSION%.*}.$patch" || true)" == "$stable" ]]; then
+              base="${VERSION%.*}.$patch"
+              break
+            fi
+          done
+          if [[ -z "$base" ]]; then
+            echo "stable is not on an earlier ${VERSION%.*} release, so it stays where it is. Promote Stable moves it." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          docker buildx imagetools create -t "$IMAGE_NAME:stable" "$IMAGE_NAME@$digest"
+          echo "stable is now $VERSION ($digest), from $base" | tee -a "$GITHUB_STEP_SUMMARY"

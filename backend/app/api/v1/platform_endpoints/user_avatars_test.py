@@ -95,7 +95,7 @@ async def test_the_owner_sets_replaces_and_drops_a_picture_anyone_may_fetch(
             headers=headers,
             files={"file": (filename, data, "image/png")},
         )
-        assert (response.status_code, response.json()["detail"]) == (
+        assert (response.status_code, response.json()["code"]) == (
             status,
             detail,
         ), filename

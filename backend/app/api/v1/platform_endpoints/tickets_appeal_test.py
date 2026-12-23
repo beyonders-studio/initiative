@@ -127,7 +127,7 @@ async def test_a_suspended_account_appeals_and_follows_it(
         ),
     ):
         assert response.status_code == 403, response.text
-        assert response.json()["detail"] == AuthMessages.ACCOUNT_SUSPENDED
+        assert response.json()["code"] == AuthMessages.ACCOUNT_SUSPENDED
     response = await _appeal(
         client, headers, files=[("files", ("note.txt", b"words", "text/plain"))]
     )
@@ -168,7 +168,7 @@ async def test_a_suspended_account_appeals_and_follows_it(
 
     staff = appeals_desk["staff"]
     response = await client.post(
-        staff.g("/comments/"),
+        staff.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": case.task_id,
@@ -184,7 +184,7 @@ async def test_a_suspended_account_appeals_and_follows_it(
 
     again = await _appeal(client, headers, body="Please.")
     assert again.status_code == 409, again.text
-    assert again.json()["detail"] == TicketMessages.TOO_MANY_OPEN
+    assert again.json()["code"] == TicketMessages.TOO_MANY_OPEN
     await set_rls_context(session, SystemGuild(appeals_desk["guild_id"]))
     done = (
         await session.exec(
@@ -225,7 +225,7 @@ async def test_a_suspended_account_appeals_and_follows_it(
     member = await acting_user()
     response = await _appeal(client, member.headers)
     assert response.status_code == 409, response.text
-    assert response.json()["detail"] == AppealMessages.NOT_SUSPENDED
+    assert response.json()["code"] == AppealMessages.NOT_SUSPENDED
 
     without_factor = await create_user(session)
     await _suspend(client, session, without_factor)
@@ -261,4 +261,4 @@ async def test_with_nothing_bound_the_screen_offers_the_address(client, session)
     assert screen["can_appeal"] is False
     response = await _appeal(client, headers)
     assert response.status_code == 503, response.text
-    assert response.json()["detail"] == AppealMessages.NOWHERE_TO_SEND
+    assert response.json()["code"] == AppealMessages.NOWHERE_TO_SEND

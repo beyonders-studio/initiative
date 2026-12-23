@@ -7,6 +7,7 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Path,
     Query,
     Request,
     Response,
@@ -151,6 +152,7 @@ from app.schemas.platform.user import (
     UserSummary,
     UserSummaryListResponse,
 )
+from app.schemas.query import ItemList
 from app.schemas.tenant.ownership import (
     OwnedContentItem,
     OwnedContentResponse,
@@ -265,11 +267,11 @@ async def read_me(
     unmet, because every screen that could answer it is drawn from this."""
     # No initiative_roles enrichment: initiative membership is guild-schema
     # content, which a platform-path request cannot (and must not) read.
-    # Guild-scoped rosters (/c/{community_id}/users/) still serve it; clients
+    # Guild-scoped rosters (/c/{community_id}/users) still serve it; clients
     # derive per-guild manager state from guild-scoped initiative data.
     payload = await users_service.to_self_read(session, current_user)
     # The hosted deployment's terms. Short-circuits on the deployment switch
-    # for every self-hoster, and costs one indexed count everywhere else.
+    # for every self-hoster, and costs one indexed read everywhere else.
     payload.legal_acceptance_required = await legal_service.acceptance_outstanding(
         session, user=current_user
     )
@@ -335,7 +337,7 @@ async def get_user_stats(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_id: int | None = Query(
         default=None,
-        description="Optional guild ID to filter stats",
+        description="Optional community ID to filter stats",
         alias="community_id",
     ),
     days: int = Query(
@@ -352,7 +354,7 @@ async def get_user_stats(
     return stats
 
 
-@guild_router.get("/", response_model=UserCommunityMemberListResponse)
+@guild_router.get("", response_model=UserCommunityMemberListResponse)
 async def list_users(
     session: SettingsRLSSessionDep,
     _current_user: Annotated[User, Depends(get_current_active_user)],
@@ -380,7 +382,7 @@ async def list_users(
     and what an administrator keeps while its content is closed.
 
     Ordered like ``/search``: nearest first while searching, otherwise by name
-    where the guild shows names, then by handle.
+    where the community shows names, then by handle.
     """
     if guests and not holds_guild_role(
         guild_context, CommunityRole.admin, settings=True
@@ -492,7 +494,7 @@ async def _search_members_for_plugin(
         matches, closest = users_service.member_match(term, match_names=False)
         base = base.where(matches)
     if user_id:
-        base = base.where(MemberProfile.id.in_(user_id))
+        base = base.where(ids_in(MemberProfile.id, user_id))
 
     count_stmt = select(func.count()).select_from(base.subquery())
     data_stmt = base.order_by(
@@ -530,7 +532,8 @@ async def search_users(
         ),
     ),
     user_id: Annotated[
-        list[PersonId] | None, Query(max_length=MAX_ID_FILTER_VALUES)
+        list[PersonId] | None,
+        Query(max_length=MAX_ID_FILTER_VALUES, description="Only these members."),
     ] = None,
     initiative_id: int | None = Query(
         default=None,
@@ -548,7 +551,9 @@ async def search_users(
             "person's picker; an installed plug-in's search does not take it."
         ),
     ),
-    resource_id: int | None = Query(default=None),
+    resource_id: int | None = Query(
+        default=None, description="That row, beside ``tool``."
+    ),
     self_first: bool = Query(
         default=False,
         description=(
@@ -560,20 +565,11 @@ async def search_users(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=0, le=100),
 ) -> UserSummaryListResponse:
-    """Slim, searchable, paginated roster for typeahead/pickers.
+    """Find members of the community, for a picker.
 
-    Same authorization as the full member list (``RLSSessionDep`` +
-    ``GuildContextDep``, membership re-validated per request): the params
-    are additive filters on an already-RLS-gated query, so they only ever
-    narrow the row set. Returns :class:`UserSummary` (no email, roles, or
-    ``initiative_roles`` enrichment) instead of the heavy ``UserCommunityMember``.
-
-    Pass ``user_id`` one or more times to resolve a known selection (a picker
-    rehydrating stored ids into names/avatars) rather than searching.
-
-    An installed plug-in (``members:read``) names members by its own references
-    and reads each as an :class:`PluginPerson`: the reference, the handle and the
-    display name set in the community.
+    With ``user_id``, one or more, it answers those members instead, for names and
+    pictures of people already picked. An installed plug-in (``members:read``) reads
+    each as its reference, handle, display name and picture.
     """
     if initiative_id is not None and not (
         initiative_id in guild_context.member_initiatives
@@ -624,7 +620,7 @@ async def search_users(
         matches, closest = users_service.member_match(term)
         base = base.where(matches)
     if user_id:
-        base = base.where(MemberProfile.id.in_(user_id))
+        base = base.where(ids_in(MemberProfile.id, user_id))
 
     count_stmt = select(func.count()).select_from(base.subquery())
     you_first = (
@@ -651,7 +647,7 @@ async def search_users(
                 await session.exec(
                     select(GuildMembership.user_id, GuildMembership.role).where(
                         GuildMembership.guild_id == guild_context.guild_id,
-                        GuildMembership.user_id.in_([user.id for user in users]),
+                        ids_in(GuildMembership.user_id, [user.id for user in users]),
                     )
                 )
             ).all()
@@ -912,9 +908,9 @@ async def read_user_profile(
     together. ``#`` never survives a URL, and the number's four digits are
     fixed width, so the two come apart again exactly.
 
-    A profile is public and has no guild in it: it carries the handle, the
+    A profile is public and has no community in it: it carries the handle, the
     face, the status, the look and how they appear, and it is the same page
-    whoever opens it. That is why it is not reached through a guild — no
+    whoever opens it. That is why it is not reached through a community — no
     part of the answer depends on one.
 
     Read from ``public.user_profiles``, the view that *is* the public
@@ -964,12 +960,12 @@ async def read_user_profile(
     )
 
 
-@router.get("/{handle}/communities", response_model=list[DirectoryCommunityRead])
+@router.get("/{handle}/communities", response_model=ItemList[DirectoryCommunityRead])
 async def read_user_communities(
     handle: str,
     system_session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
-) -> list[DirectoryCommunityRead]:
+) -> ItemList[DirectoryCommunityRead]:
     """The listed communities one person belongs to.
 
     A separate read from the profile on purpose: the profile is the public
@@ -979,7 +975,7 @@ async def read_user_communities(
     somebody else — so it takes the system engine, exactly as the directory
     does, with the same service-side filters deciding what may appear.
 
-    Only guilds that opted into the directory. One someone is in that did not
+    Only communities that opted into the directory. One someone is in that did not
     is nobody else's business, and does not appear here for anyone.
     """
     parsed = usernames.parse_url_handle(handle)
@@ -1030,24 +1026,26 @@ async def read_user_communities(
         GuildImageVariant.icon,
         GuildImageVariant.card,
     )
-    return [
-        DirectoryCommunityRead(
-            id=guild.id,
-            name=guild.name,
-            description=guild.description,
-            icon_url=images.get(guild.id, {}).get(GuildImageVariant.icon),
-            banner=CommunityBannerRead(
-                image_url=images.get(guild.id, {}).get(GuildImageVariant.card),
-                **guild.banner,
-            ),
-            categories=[CommunityCategory(value) for value in guild.categories],
-            location=guild.location,
-            member_count=members.get(guild.id, 0),
-            online_count=online.get(guild.id, 0),
-            already_member=guild.id in mine,
-        )
-        for guild in guilds
-    ]
+    return ItemList(
+        items=[
+            DirectoryCommunityRead(
+                id=guild.id,
+                name=guild.name,
+                description=guild.description,
+                icon_url=images.get(guild.id, {}).get(GuildImageVariant.icon),
+                banner=CommunityBannerRead(
+                    image_url=images.get(guild.id, {}).get(GuildImageVariant.card),
+                    **guild.banner,
+                ),
+                categories=[CommunityCategory(value) for value in guild.categories],
+                location=guild.location,
+                member_count=members.get(guild.id, 0),
+                online_count=online.get(guild.id, 0),
+                already_member=guild.id in mine,
+            )
+            for guild in guilds
+        ]
+    )
 
 
 #: A guild exports what it knows about its own members. An account's platform
@@ -1071,15 +1069,15 @@ async def export_users_csv(
     guild_context: MembersContext,
     user_id: Annotated[list[int] | None, Query()] = None,
 ) -> Response:
-    """Export guild members as a CSV file. Pass `user_id` one or more times to
+    """Export community members as a CSV file. Pass `user_id` one or more times to
     restrict the export to a subset. Without `user_id`, all visible members are
-    included. Guild-admin only."""
+    included. Community-admin only."""
     stmt = users_service.guild_members(
         select(MemberProfile, GuildMembership.role, GuildMembership.oidc_provider_id),
         guild_id=guild_context.guild_id,
     ).order_by(MemberProfile.created_at.asc())
     if user_id:
-        stmt = stmt.where(MemberProfile.id.in_(user_id))
+        stmt = stmt.where(ids_in(MemberProfile.id, user_id))
     result = await session.exec(stmt)
     rows = result.all()
 
@@ -1338,14 +1336,10 @@ async def accept_legal_documents(
 ) -> UserRead:
     """Agree to the documents this deployment requires.
 
-    For an account that never met the signup form — one an identity provider
-    provisioned on first sign-in. The form's own notice is the agreement for
-    everybody else, recorded as the account is created.
-
-    Saying it again appends: the table records acceptances, not a state, and
-    agreeing to a newer revision is a real event rather than a correction to
-    an old one. The screen only appears while something is outstanding, so in
-    practice this is written once.
+    For an account that never met the signup form, such as one an identity
+    provider made on first sign-in, and for every account when a document gets
+    a new version. Records the version agreed to, beside the earlier ones.
+    Does nothing while `legal_acceptance_required` is false.
 
     A deployment with no terms of its own has nothing to accept, so this
     answers 404 rather than writing an empty record.
@@ -1542,6 +1536,9 @@ async def update_me(
     response: Response,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> UserRead:
+    """Change the reader's own account. A field left out stays as it is.
+    ``password`` is sent on its own, and the session must have just proved who it
+    is."""
     update_data = user_in.model_dump(exclude_unset=True)
     password = update_data.get("password")
     if password:
@@ -1581,6 +1578,8 @@ async def update_me(
         normalized_time_format = normalize_time_format(update_data["time_format"])
         if normalized_time_format is not None:
             current_user.time_format = normalized_time_format
+    if update_data.get("metric_units") is not None:
+        current_user.metric_units = update_data["metric_units"]
     if "recent_tabs_limit" in update_data:
         current_user.recent_tabs_limit = personal_items_service.clamp_recent_limit(
             update_data["recent_tabs_limit"]
@@ -1960,7 +1959,7 @@ async def list_unowned_content(
     current_admin: Annotated[User, Depends(get_current_active_user)],
     guild_context: MembersContext,
 ) -> OwnedContentResponse:
-    """Everything in this guild that no current member or live plug-in owns, and
+    """Everything in this community that no current member or live plug-in owns, and
     the plug-ins that may own all of it.
 
     Both the content released when someone left and anything orphaned before
@@ -1981,7 +1980,7 @@ async def claim_unowned_content(
     current_admin: Annotated[User, Depends(get_current_active_user)],
     guild_context: MembersContext,
 ) -> OwnershipTransferResponse:
-    """Give everything nobody owns to one guild admin, or to a plug-in that may
+    """Give everything nobody owns to one community admin, or to a plug-in that may
     own all of it (422 ``OWNER_PLUGIN_NOT_ELIGIBLE`` otherwise)."""
     recipient = await _recipient(
         session, guild_id=guild_context.guild_id, payload=payload
@@ -2003,7 +2002,7 @@ async def list_owned_content(
     current_admin: Annotated[User, Depends(get_current_active_user)],
     guild_context: MembersContext,
 ) -> OwnedContentResponse:
-    """What this user owns in this guild, for the transfer dialog to list,
+    """What this user owns in this community, for the transfer dialog to list,
     and the plug-ins that may own all of it.
 
     Works for anyone the grants still name, member or not — accounts get
@@ -2025,10 +2024,10 @@ async def transfer_ownership(
     current_admin: Annotated[User, Depends(get_current_active_user)],
     guild_context: MembersContext,
 ) -> OwnershipTransferResponse:
-    """Move everything ``user_id`` owns in this guild to a guild admin, or to
+    """Move everything ``user_id`` owns in this community to a community admin, or to
     a plug-in that may own all of it (422 ``OWNER_PLUGIN_NOT_ELIGIBLE`` otherwise).
 
-    The only place ownership is moved by hand, and guild-admin only.
+    The only place ownership is moved by hand, and community-admin only.
     """
     if user_id == payload.new_owner_id:
         raise HTTPException(
@@ -2062,7 +2061,7 @@ async def remove_member(
         "rule lets them back in until the ban is lifted.",
     ),
 ) -> None:
-    """Remove a member from this guild, and with ``ban``, keep them out.
+    """Remove a member from this community, and with ``ban``, keep them out.
 
     Ends their memberships and the access those carried. It does not move
     ownership: content they own stays recorded as theirs and stops being
@@ -2128,18 +2127,22 @@ async def remove_member(
     await content_sockets.revoke_user(guild_context.guild_id, user_id)
 
 
-@guild_router.get("/bans", response_model=list[CommunityBanRead])
+@guild_router.get("/bans", response_model=ItemList[CommunityBanRead])
 async def list_bans(
     session: SessionDep,
     guild_context: MembersContext,
-) -> list[CommunityBanRead]:
+) -> ItemList[CommunityBanRead]:
     """Everybody this community has banned, the most recent first."""
-    return [
-        CommunityBanRead(user=UserSummary.model_validate(person), banned_at=banned_at)
-        for person, banned_at in await moderation_service.list_bans(
-            session, guild_id=guild_context.guild_id
-        )
-    ]
+    return ItemList(
+        items=[
+            CommunityBanRead(
+                user=UserSummary.model_validate(person), banned_at=banned_at
+            )
+            for person, banned_at in await moderation_service.list_bans(
+                session, guild_id=guild_context.guild_id
+            )
+        ]
+    )
 
 
 @guild_router.delete("/bans/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -2283,8 +2286,10 @@ async def read_user_avatar(user_id: int, digest: str, session: SessionDep) -> Re
     },
 )
 async def read_member_avatar(
-    person: PersonId,
-    digest: str,
+    person: Annotated[PersonId, Path(description="The person.")],
+    digest: Annotated[
+        str, Path(description="Which picture, from their ``avatar_url``.")
+    ],
     session: ActorSessionDep,
     guild_context: MembersRead,
 ) -> Response:

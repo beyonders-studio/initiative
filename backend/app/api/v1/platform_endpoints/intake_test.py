@@ -112,7 +112,7 @@ async def test_nothing_binds_until_a_community_is_named(client, session, owner):
             f"/api/v1/settings/intake/{path}", json=json, headers=headers
         )
         assert response.status_code == status, path
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
     await _point(client, owner)
     await set_rls_context(session, Unattributed())
@@ -303,14 +303,14 @@ async def test_a_binding_takes_only_a_live_project_and_its_own_statuses_and_type
 
     refused = await _blueprint(client, owner, "security")
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "INTAKE_INITIATIVE_SHARED"
+    assert refused.json()["code"] == "INTAKE_INITIATIVE_SHARED"
     refused = await client.put(
         "/api/v1/settings/intake/moderation",
         json={"project_id": project_id},
         headers=headers,
     )
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "INTAKE_INITIATIVE_SHARED"
+    assert refused.json()["code"] == "INTAKE_INITIATIVE_SHARED"
 
     from app.models.tenant.task import TaskStatus
     from app.services.tenant import task_statuses as task_statuses_service
@@ -367,7 +367,7 @@ async def test_a_binding_takes_only_a_live_project_and_its_own_statuses_and_type
             "/api/v1/settings/intake/support", json=body, headers=headers
         )
         assert response.status_code == 400, body
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
     typed = await client.put(
         "/api/v1/settings/intake/support",
@@ -501,7 +501,7 @@ async def test_streams_that_do_not_keep_to_themselves_share_an_initiative(
         headers=headers,
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "INTAKE_STATUS_NOT_IN_PROJECT"
+    assert refused.json()["code"] == "INTAKE_STATUS_NOT_IN_PROJECT"
 
     await intake_service.open_case(IntakeStream.feedback, title="An idea")
     listed = await client.get("/api/v1/settings/intake", headers=headers)

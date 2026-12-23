@@ -228,43 +228,43 @@ async def test_who_lists_and_reads_the_guilds_initiatives(
     )
 
     for caller in (admin, member):
-        response = await client.get(caller.g("/initiatives/"), headers=caller.headers)
+        response = await client.get(caller.g("/initiatives"), headers=caller.headers)
         assert response.status_code == 200
-        listed = {entry["name"] for entry in response.json()}
+        listed = {entry["name"] for entry in response.json()["items"]}
         assert caller.initiative.name in listed
         assert "Theirs" not in listed
 
     whole = await client.get(
-        admin.g("/initiatives/?scope=community"), headers=admin.headers
+        admin.g("/initiatives?scope=community"), headers=admin.headers
     )
     assert whole.status_code == 200, whole.text
-    assert "Theirs" in {entry["name"] for entry in whole.json()}
+    assert "Theirs" in {entry["name"] for entry in whole.json()["items"]}
     refused = await client.get(
-        member.g("/initiatives/?scope=community"), headers=member.headers
+        member.g("/initiatives?scope=community"), headers=member.headers
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
 
     base = owner.g(f"/initiatives/{theirs.id}")
     absent = await client.get(base, headers=member.headers)
     assert absent.status_code == 404, absent.text
-    assert absent.json()["detail"] == InitiativeMessages.NOT_FOUND
+    assert absent.json()["code"] == InitiativeMessages.NOT_FOUND
 
     for tier, level in (("support", "read"), ("operator", "read_write")):
         grantee = await acting_user(tier)
         await create_access_grant(
             session, user=grantee.user, guild=owner.guild, access_level=level
         )
-        listing = await client.get(owner.g("/initiatives/"), headers=grantee.headers)
+        listing = await client.get(owner.g("/initiatives"), headers=grantee.headers)
         assert listing.status_code == 200, listing.text
-        assert "Theirs" in {entry["name"] for entry in listing.json()}, tier
+        assert "Theirs" in {entry["name"] for entry in listing.json()["items"]}, tier
         if tier == "support":
             detail = await client.get(base, headers=grantee.headers)
             assert detail.status_code == 200, detail.text
             assert detail.json()["name"] == "Theirs"
             roles = await client.get(f"{base}/roles", headers=grantee.headers)
             assert roles.status_code == 200, roles.text
-            assert "project_manager" in {role["name"] for role in roles.json()}
+            assert "project_manager" in {role["name"] for role in roles.json()["items"]}
 
     # The owner is an admin of a second guild too. Ids are per-schema, so
     # Theirs's id may name an initiative of the other guild — but it never
@@ -274,9 +274,9 @@ async def test_who_lists_and_reads_the_guilds_initiatives(
         session, user=owner.user, guild=guild2, role=CommunityRole.admin
     )
     await create_initiative(session, guild2, owner.user, name="Guild 2 Initiative")
-    own = await client.get(owner.g("/initiatives/"), headers=owner.headers)
+    own = await client.get(owner.g("/initiatives"), headers=owner.headers)
     assert own.status_code == 200
-    names = {entry["name"] for entry in own.json()}
+    names = {entry["name"] for entry in own.json()["items"]}
     assert "Theirs" in names
     assert "Guild 2 Initiative" not in names
     crossed = await client.get(
@@ -309,13 +309,13 @@ async def test_a_guild_admin_makes_files_and_removes_an_initiative_its_managers_
     owner, initiative = await _initiative_with_owner(session, acting_user)
     admin = await _caller(acting_user, "admin", owner, initiative)
     member = await _caller(acting_user, "member", owner, initiative)
-    create = owner.g("/initiatives/")
+    create = owner.g("/initiatives")
     url = owner.g(f"/initiatives/{initiative.id}")
 
     for actor in (owner, member):
         refused = await client.post(create, headers=actor.headers, json={"name": "X"})
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
+        assert refused.json()["code"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
     for name, asked_for, expected_policy in (
         ("New Initiative", {}, "private"),
         ("Opened", {"join_policy": "open"}, "open"),
@@ -346,11 +346,11 @@ async def test_a_guild_admin_makes_files_and_removes_an_initiative_its_managers_
         create, headers=admin.headers, json={"name": "New Initiative"}
     )
     assert taken.status_code == 409
-    assert taken.json()["detail"] == InitiativeMessages.NAME_EXISTS
+    assert taken.json()["code"] == InitiativeMessages.NAME_EXISTS
 
     refused = await client.patch(url, headers=member.headers, json={"name": "X"})
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == InitiativeMessages.MANAGER_REQUIRED
+    assert refused.json()["code"] == InitiativeMessages.MANAGER_REQUIRED
     for actor, name in ((owner, "Updated Initiative"), (admin, "Renamed")):
         response = await client.patch(
             url,
@@ -365,7 +365,7 @@ async def test_a_guild_admin_makes_files_and_removes_an_initiative_its_managers_
         url, headers=admin.headers, json={"name": "New Initiative"}
     )
     assert taken.status_code == 409
-    assert taken.json()["detail"] == InitiativeMessages.NAME_EXISTS
+    assert taken.json()["code"] == InitiativeMessages.NAME_EXISTS
     # A required field is omitted to keep it, never nulled.
     for field in ("name", "join_policy", "keep_content_in", "tools"):
         response = await client.patch(url, headers=owner.headers, json={field: None})
@@ -378,15 +378,15 @@ async def test_a_guild_admin_makes_files_and_removes_an_initiative_its_managers_
     for actor in (owner, member):
         refused = await client.post(archive, headers=actor.headers)
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
+        assert refused.json()["code"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
     archived = await client.post(archive, headers=admin.headers)
     assert archived.status_code == 200
     assert archived.json()["archived_at"] is not None
     listing = await client.get(
-        admin.g("/initiatives/?scope=community"), headers=admin.headers
+        admin.g("/initiatives?scope=community"), headers=admin.headers
     )
     assert listing.status_code == 200
-    entry = next(i for i in listing.json() if i["id"] == initiative.id)
+    entry = next(i for i in listing.json()["items"] if i["id"] == initiative.id)
     assert entry["archived_at"] is not None
     unarchived = await client.post(
         owner.g(f"/unarchive/initiative/{initiative.id}"), headers=admin.headers
@@ -397,7 +397,7 @@ async def test_a_guild_admin_makes_files_and_removes_an_initiative_its_managers_
     for actor in (owner, member):
         refused = await client.delete(url, headers=actor.headers)
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
+        assert refused.json()["code"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
     deleted = await client.delete(url, headers=admin.headers)
     assert deleted.status_code == 204, deleted.text
 
@@ -507,7 +507,7 @@ async def test_search_initiative_members_slim_and_filtered(
 async def test_the_members_search_lists_the_most_active_first_where_ranking_is_on(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """``sort_by=active`` lists first who changed the most in the initiative,
+    """``sort=active`` lists first who changed the most in the initiative,
     counting people's own changes only, and then everybody else as the name
     order does. Somebody who asked not to be counted is not ranked; a search is
     nearest first; and a deployment that turned ranking off ranks nobody."""
@@ -559,12 +559,12 @@ async def test_the_members_search_lists_the_most_active_first_where_ranking_is_o
 
     by_name = await listed()
     rest = [i for i in by_name if i not in (bob.user.id, alice.user.id)]
-    assert await listed(sort_by="active") == [bob.user.id, alice.user.id, *rest]
-    assert await listed(sort_by="active", search="a") == await listed(search="a")
+    assert await listed(sort="active") == [bob.user.id, alice.user.id, *rest]
+    assert await listed(sort="active", search="a") == await listed(search="a")
 
     await rules.put(session, "engagement_ranking_enabled", False)
     await session.commit()
-    assert await listed(sort_by="active") == by_name
+    assert await listed(sort="active") == by_name
 
 
 async def test_the_roster_answers_its_members_and_a_guild_admin_a_page_at_a_time(
@@ -599,7 +599,7 @@ async def test_the_roster_answers_its_members_and_a_guild_admin_a_page_at_a_time
         path = owner.g(f"/initiatives/{initiative.id}{endpoint}")
         refused = await client.get(path, headers=outsider.headers)
         assert refused.status_code == 404, (endpoint, refused.text)
-        assert refused.json()["detail"] == InitiativeMessages.NOT_FOUND
+        assert refused.json()["code"] == InitiativeMessages.NOT_FOUND
         for actor in (insider, admin):
             response = await client.get(path, headers=actor.headers)
             assert response.status_code == 200, (endpoint, response.text)
@@ -622,7 +622,7 @@ async def test_the_roster_answers_its_members_and_a_guild_admin_a_page_at_a_time
         here = await _roster(client, insider, initiative.id, online="true")
     finally:
         content_sockets.leave(socket)  # type: ignore[arg-type]
-    listed = await client.get(insider.g("/initiatives/"), headers=insider.headers)
+    listed = await client.get(insider.g("/initiatives"), headers=insider.headers)
 
     assert (first["total_count"], len(first["items"]), first["has_next"]) == (
         2,
@@ -638,7 +638,7 @@ async def test_the_roster_answers_its_members_and_a_guild_admin_a_page_at_a_time
     assert listed.status_code == 200, listed.text
     assert [
         (row["id"], row["member_count"], row["role_display_name"])
-        for row in listed.json()
+        for row in listed.json()["items"]
     ] == [(initiative.id, 2, "Member")]
 
 
@@ -691,7 +691,7 @@ async def test_a_manager_staffs_the_initiative_and_a_guild_admin_lands_on_a_mana
         json={"user_id": newcomer.user.id, "role": "member"},
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == InitiativeMessages.MANAGER_REQUIRED
+    assert refused.json()["code"] == InitiativeMessages.MANAGER_REQUIRED
     added = await client.post(
         members,
         headers=owner.headers,
@@ -705,7 +705,7 @@ async def test_a_manager_staffs_the_initiative_and_a_guild_admin_lands_on_a_mana
         json={"user_id": stranger.user.id, "role": "member"},
     )
     assert outside.status_code == 400
-    assert outside.json()["detail"] == "USER_NOT_IN_COMMUNITY"
+    assert outside.json()["code"] == "USER_NOT_IN_COMMUNITY"
 
     demoted = await client.patch(
         f"{members}/{owner.user.id}",
@@ -713,7 +713,7 @@ async def test_a_manager_staffs_the_initiative_and_a_guild_admin_lands_on_a_mana
         json={"role_id": role_ids["member"]},
     )
     assert demoted.status_code == 400
-    assert demoted.json()["detail"] == "INITIATIVE_MUST_HAVE_PM"
+    assert demoted.json()["code"] == "INITIATIVE_MUST_HAVE_PM"
 
     leads = await client.post(
         owner.g(f"/initiatives/{initiative.id}/roles"),
@@ -736,7 +736,7 @@ async def test_a_manager_staffs_the_initiative_and_a_guild_admin_lands_on_a_mana
         owner.g(f"/initiatives/{initiative.id}/roles"), headers=owner.headers
     )
     assert roles.status_code == 200, roles.text
-    counts = {r["name"]: r["member_count"] for r in roles.json()}
+    counts = {r["name"]: r["member_count"] for r in roles.json()["items"]}
     # The owner on the manager role, the insider on leads, the newcomer on
     # member.
     assert (counts["leads"], counts["member"], sum(counts.values())) == (1, 1, 3)
@@ -875,14 +875,14 @@ async def test_the_directory_lists_what_is_joinable_and_the_callers_own(
     for caller in (plain, other_admin):
         response = await client.get(directory, headers=caller.headers)
         assert response.status_code == 200
-        listed = {entry["name"]: entry for entry in response.json()}
+        listed = {entry["name"]: entry for entry in response.json()["items"]}
         assert set(listed) == {"Knockable", "Anyone"}
         assert listed["Knockable"]["join_policy"] == "request"
         assert listed["Anyone"]["join_policy"] == "open"
 
     response = await client.get(directory, headers=member.headers)
     assert response.status_code == 200
-    entries = response.json()
+    entries = response.json()["items"]
     # Membership outranks the alphabet: "Zebra Ours" leads despite sorting last.
     assert [entry["name"] for entry in entries] == [
         "Zebra Ours",
@@ -965,7 +965,7 @@ async def test_each_door_answers_who_knocks_and_who_walks_in(
         )
         assert response.status_code == status_code, (policy, response.text)
         if detail is not None:
-            assert response.json()["detail"] == detail
+            assert response.json()["code"] == detail
 
     shared = owner.g(f"/projects/{project.id}")
     before = await client.get(shared, headers=guild_member.headers)
@@ -978,7 +978,7 @@ async def test_each_door_answers_who_knocks_and_who_walks_in(
     ):
         response = await client.post(door(policy, "join"), headers=actor.headers)
         assert response.status_code == status_code, (policy, response.text)
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
     for actor, policy, role_name, is_manager in (
         (guild_member, "open", "member", False),
@@ -1148,7 +1148,7 @@ async def test_the_join_settings_answer_each_caller_and_pairing(
         assert response.status_code == status_code, (patch, response.text)
         body = response.json()
         if isinstance(expected, str):
-            assert body["detail"] == expected, patch
+            assert body["code"] == expected, patch
         else:
             assert (body["join_policy"], body["auto_join"]) == expected
 
@@ -1204,11 +1204,11 @@ async def test_the_join_queue_is_read_and_answered_only_by_whoever_manages_it(
     for actor in (owner, admin_outside):
         response = await client.get(queue, headers=actor.headers)
         assert response.status_code == 200, response.text
-        assert {row["user"]["id"] for row in response.json()} == askers
+        assert {row["user"]["id"] for row in response.json()["items"]} == askers
     for actor in (plain, asker):
         response = await client.get(queue, headers=actor.headers)
         assert response.status_code == 403, response.text
-        assert response.json()["detail"] == InitiativeMessages.MANAGER_REQUIRED
+        assert response.json()["code"] == InitiativeMessages.MANAGER_REQUIRED
 
     for actor, badge in (
         (owner, len(knocks)),
@@ -1221,7 +1221,7 @@ async def test_the_join_queue_is_read_and_answered_only_by_whoever_manages_it(
             actor.g("/initiatives/directory"), headers=actor.headers
         )
         assert response.status_code == 200
-        entry = next(e for e in response.json() if e["id"] == initiative.id)
+        entry = next(e for e in response.json()["items"] if e["id"] == initiative.id)
         assert entry["pending_join_request_count"] == badge, actor.user.id
         assert entry["has_pending_request"] is (actor is asker)
 
@@ -1235,7 +1235,7 @@ async def test_the_join_queue_is_read_and_answered_only_by_whoever_manages_it(
                 f"{queue}/{request_id}/{action}", headers=actor.headers
             )
             assert response.status_code == 403, (action, response.text)
-            assert response.json()["detail"] == detail
+            assert response.json()["code"] == detail
     other = await create_initiative(
         session, owner.guild, owner.user, name="Elsewhere", join_policy="request"
     )
@@ -1244,7 +1244,7 @@ async def test_the_join_queue_is_read_and_answered_only_by_whoever_manages_it(
         headers=owner.headers,
     )
     assert misplaced.status_code == 404
-    assert misplaced.json()["detail"] == "INITIATIVE_JOIN_REQUEST_NOT_FOUND"
+    assert misplaced.json()["code"] == "INITIATIVE_JOIN_REQUEST_NOT_FOUND"
     # The person knocking is still outside it.
     assert (
         await initiatives_service.get_initiative_membership(
@@ -1332,7 +1332,7 @@ async def test_a_join_request_is_filed_denied_asked_again_and_approved(
 
     response = await client.get(requests, headers=manager.headers)
     assert response.status_code == 200
-    queue = response.json()
+    queue = response.json()["items"]
     # Pending only by default: the denied row is history, not a decision.
     assert len(queue) == 1
     assert queue[0]["status"] == "pending"
@@ -1344,7 +1344,7 @@ async def test_a_join_request_is_filed_denied_asked_again_and_approved(
     assert queue[0]["prior_denials"] == 1
     history = await client.get(f"{requests}?status=denied", headers=manager.headers)
     assert history.status_code == 200
-    assert [row["status"] for row in history.json()] == ["denied"]
+    assert [row["status"] for row in history.json()["items"]] == ["denied"]
 
     approve = f"{requests}/{again.json()['id']}/approve"
     approved = await client.post(approve, headers=manager.headers)
@@ -1364,7 +1364,7 @@ async def test_a_join_request_is_filed_denied_asked_again_and_approved(
     assert after.json()["name"] == "Shared work"
     repeat = await client.post(approve, headers=manager.headers)
     assert repeat.status_code == 409
-    assert repeat.json()["detail"] == "INITIATIVE_JOIN_REQUEST_ALREADY_RESOLVED"
+    assert repeat.json()["code"] == "INITIATIVE_JOIN_REQUEST_ALREADY_RESOLVED"
 
     waiting = await client.post(requests, headers=late.headers, json={})
     assert waiting.status_code == 201, waiting.text
@@ -1614,7 +1614,9 @@ async def test_a_communitys_defaults_stand_over_every_initiative(
         json={"name": "editors", "display_name": "Editors"},
     )
     assert editors.status_code == 201, editors.text
-    roles = (await client.get(f"{initiative_url}/roles", headers=pm.headers)).json()
+    roles = (await client.get(f"{initiative_url}/roles", headers=pm.headers)).json()[
+        "items"
+    ]
     member_role = next(r for r in roles if r["name"] == "member")
     hidden = await client.patch(
         f"{initiative_url}/roles/{member_role['id']}",
@@ -1635,7 +1637,7 @@ async def test_a_communitys_defaults_stand_over_every_initiative(
         defaults_url, headers=pm.headers, json={"tools": {"post": True}}
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == InitiativeMessages.DEFAULTS_ADMIN_ONLY
+    assert refused.json()["code"] == InitiativeMessages.DEFAULTS_ADMIN_ONLY
 
     set_ = {
         "tools": {"post": True},
@@ -1662,8 +1664,10 @@ async def test_a_communitys_defaults_stand_over_every_initiative(
         initiative_url, headers=pm.headers, json={"tools": {"post": False}}
     )
     assert switch.status_code == 409
-    assert switch.json()["detail"] == InitiativeMessages.SET_BY_COMMUNITY
-    roles = (await client.get(f"{initiative_url}/roles", headers=pm.headers)).json()
+    assert switch.json()["code"] == InitiativeMessages.SET_BY_COMMUNITY
+    roles = (await client.get(f"{initiative_url}/roles", headers=pm.headers)).json()[
+        "items"
+    ]
     member_role = next(r for r in roles if r["name"] == "member")
     assert member_role["permissions"]["posts_enabled"] is True
     # Held to the members' answer while custom roles are off.
@@ -1691,7 +1695,7 @@ async def test_a_communitys_defaults_stand_over_every_initiative(
         json={"name": "editors", "display_name": "Editors"},
     )
     assert added.status_code == 403
-    assert added.json()["detail"] == InitiativeMessages.CUSTOM_ROLES_OFF
+    assert added.json()["code"] == InitiativeMessages.CUSTOM_ROLES_OFF
 
     cleared = await client.patch(
         defaults_url,
@@ -1716,7 +1720,9 @@ async def test_a_communitys_defaults_stand_over_every_initiative(
     seen = await members_view()
     assert seen["tools"]["post"] is False
     assert Tool.post.value not in seen["can"]["view"]
-    roles = (await client.get(f"{initiative_url}/roles", headers=pm.headers)).json()
+    roles = (await client.get(f"{initiative_url}/roles", headers=pm.headers)).json()[
+        "items"
+    ]
     member_role = next(r for r in roles if r["name"] == "member")
     assert member_role["permissions"]["posts_enabled"] is False
     assert member_role["permissions"]["create_files"] is True
@@ -1769,14 +1775,12 @@ async def test_a_role_holds_a_plug_in_s_permissions_as_it_holds_a_tool_s(
     defaults_url = admin.g("/initiatives/defaults")
 
     async def answers(name: str) -> dict[str, bool]:
-        roles = (await client.get(roles_url, headers=admin.headers)).json()
+        roles = (await client.get(roles_url, headers=admin.headers)).json()["items"]
         role = next(r for r in roles if r["name"] == name)
         return {a["permission"]: a["enabled"] for a in role["plugin_permissions"]}
 
     async def opens() -> list[int]:
-        listed = (
-            await client.get(member.g("/plugins/"), headers=member.headers)
-        ).json()
+        listed = (await client.get(member.g("/plugins"), headers=member.headers)).json()
         [item] = listed["items"]
         [board] = item["surface_access"]
         return board["openable_initiatives"]
@@ -1785,7 +1789,7 @@ async def test_a_role_holds_a_plug_in_s_permissions_as_it_holds_a_tool_s(
     assert await answers("member") == {"use": False, "prices": True}
     assert await opens() == []
 
-    roles = (await client.get(roles_url, headers=admin.headers)).json()
+    roles = (await client.get(roles_url, headers=admin.headers)).json()["items"]
     member_role = next(r for r in roles if r["name"] == "member")
     role_url = f"{roles_url}/{member_role['id']}"
     use = {"install_id": plugin.id, "permission": "use", "enabled": True}
@@ -1809,7 +1813,7 @@ async def test_a_role_holds_a_plug_in_s_permissions_as_it_holds_a_tool_s(
         json={"plugin_permissions": [{**use, "permission": "costs"}]},
     )
     assert unknown.status_code == 422
-    assert unknown.json()["detail"] == GuildPluginMessages.PERMISSION_UNKNOWN
+    assert unknown.json()["code"] == GuildPluginMessages.PERMISSION_UNKNOWN
 
     # The community sets members' answer for every initiative.
     off = {**use, "enabled": False}
@@ -1824,7 +1828,7 @@ async def test_a_role_holds_a_plug_in_s_permissions_as_it_holds_a_tool_s(
         role_url, headers=admin.headers, json={"plugin_permissions": [use]}
     )
     assert refused.status_code == 409
-    assert refused.json()["detail"] == InitiativeMessages.SET_BY_COMMUNITY
+    assert refused.json()["code"] == InitiativeMessages.SET_BY_COMMUNITY
 
     # Handed back, the role's own answer applies again.
     cleared = await client.patch(
@@ -1867,7 +1871,7 @@ async def test_a_tool_plug_ins_switch_and_role_keys_are_a_tools(
 
     async def member_role() -> dict:
         roles = await client.get(f"{initiative_url}/roles", headers=admin.headers)
-        return next(r for r in roles.json() if r["name"] == "member")
+        return next(r for r in roles.json()["items"] if r["name"] == "member")
 
     seen = await members_view()
     assert seen["tools"][kind] is True
@@ -1925,7 +1929,7 @@ async def test_a_tool_plug_ins_switch_and_role_keys_are_a_tools(
         method = client.post if url.endswith("/roles") else client.patch
         refused = await method(url, headers=admin.headers, json=body)
         assert refused.status_code == 422, (url, refused.text)
-        assert refused.json()["detail"] == InitiativeMessages.TOOL_UNKNOWN
+        assert refused.json()["code"] == InitiativeMessages.TOOL_UNKNOWN
 
 
 async def _personal_key(session: AsyncSession, user) -> dict[str, str]:
@@ -1952,7 +1956,7 @@ async def test_an_initiative_closed_to_ai_is_absent_to_a_personal_key(
     assert (read["allow_ai"], read["can"]["close_to_ai"]) == (True, False)
     refused = await client.patch(url, headers=a.headers, json={"allow_ai": False})
     assert refused.status_code == 404
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_AUTH_NOT_ENABLED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_AUTH_NOT_ENABLED
 
     await guild_administration(session, a.guild, auth_options=["restrictions"])
     read = (await client.get(url, headers=a.headers)).json()
@@ -1991,11 +1995,11 @@ async def test_a_community_lets_ai_reach_only_what_it_chose(
         settings_url, headers=seat.headers, json={"allow_ai": False}
     )
     assert off.status_code == 200, off.text
-    refused = await client.get(seat.g("/initiatives/"), headers=key)
+    refused = await client.get(seat.g("/initiatives"), headers=key)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_AI_REFUSED
-    listed = await client.get(seat.g("/initiatives/"), headers=seat.headers)
-    assert {entry["id"] for entry in listed.json()} >= {
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_AI_REFUSED
+    listed = await client.get(seat.g("/initiatives"), headers=seat.headers)
+    assert {entry["id"] for entry in listed.json()["items"]} >= {
         seat.initiative.id,
         elsewhere.id,
     }
@@ -2007,8 +2011,8 @@ async def test_a_community_lets_ai_reach_only_what_it_chose(
     )
     assert chose.status_code == 200, chose.text
     assert chose.json()["allow_ai_initiatives"] == [seat.initiative.id]
-    listed = await client.get(seat.g("/initiatives/"), headers=key)
-    assert [entry["id"] for entry in listed.json()] == [seat.initiative.id]
+    listed = await client.get(seat.g("/initiatives"), headers=key)
+    assert [entry["id"] for entry in listed.json()["items"]] == [seat.initiative.id]
     gone = await client.get(seat.g(f"/initiatives/{elsewhere.id}"), headers=key)
     assert gone.status_code == 404
 

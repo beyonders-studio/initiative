@@ -60,7 +60,7 @@ async def test_picking_a_handle(client: AsyncClient, session: AsyncSession):
             "/api/v1/auth/register", json={**refused, "username": username}
         )
         assert response.status_code == 422, username
-        assert response.json()["detail"] == code
+        assert response.json()["code"] == code
 
     nameless = {k: v for k, v in refused.items() if k != "username"}
     response = await client.post("/api/v1/auth/register", json=nameless)
@@ -136,7 +136,7 @@ async def test_picking_a_handle(client: AsyncClient, session: AsyncSession):
         "/api/v1/me/username", headers=headers, json={"username": "owner"}
     )
     assert reserved.status_code == 422
-    assert reserved.json()["detail"] == "USERNAME_RESERVED"
+    assert reserved.json()["code"] == "USERNAME_RESERVED"
 
     picked = await client.patch(
         "/api/v1/me/username", headers=headers, json={"username": "mine-now"}
@@ -149,7 +149,7 @@ async def test_picking_a_handle(client: AsyncClient, session: AsyncSession):
         "/api/v1/me/username", headers=headers, json={"username": "second-thoughts"}
     )
     assert again.status_code == 409
-    assert again.json()["detail"] == "USERNAME_ALREADY_CHOSEN"
+    assert again.json()["code"] == "USERNAME_ALREADY_CHOSEN"
 
 
 async def test_a_guild_names_its_members_by_handle_and_finds_them_by_it(
@@ -189,7 +189,7 @@ async def test_a_guild_names_its_members_by_handle_and_finds_them_by_it(
         )
     headers = get_auth_headers(admin)
 
-    response = await client.get(f"/api/v1/c/{guild.id}/users/", headers=headers)
+    response = await client.get(f"/api/v1/c/{guild.id}/users", headers=headers)
 
     assert response.status_code == 200
     assert all("email" not in row for row in response.json()["items"])

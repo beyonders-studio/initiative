@@ -145,7 +145,7 @@ class TestOperatorRescan:
             capfd.readouterr()
             response = await client.post(RESCAN_URL, headers=actor.headers)
             assert response.status_code == 400, directory
-            assert response.json()["detail"] == detail
+            assert response.json()["code"] == detail
             assert emitted(capfd, AuditEventType.MARKETPLACE_CATALOG_REFRESHED) == []
 
 
@@ -206,8 +206,8 @@ class TestUploadingAListingFile:
             headers=owner.headers,
         )
         assert invalid.status_code == 422
-        assert invalid.json()["detail"] == MarketplaceMessages.LISTING_UPLOAD_INVALID
-        assert "initiative-wiki" in invalid.json()["problem"]
+        assert invalid.json()["code"] == MarketplaceMessages.LISTING_UPLOAD_INVALID
+        assert "initiative-wiki" in invalid.json()["detail"]
 
         response = await client.post(
             UPLOAD_URL, json={"manifest": _wiki_manifest()}, headers=owner.headers
@@ -238,7 +238,7 @@ class TestUploadingAListingFile:
             headers=owner.headers,
         )
         assert taken.status_code == 422
-        assert "builtin" in taken.json()["problem"]
+        assert "builtin" in taken.json()["detail"]
 
         manifest = _plugin_manifest(
             registration={"kind": "container", "scope_ceiling": ["projects:read"]}
@@ -247,7 +247,7 @@ class TestUploadingAListingFile:
             UPLOAD_URL, json={"manifest": manifest}, headers=owner.headers
         )
         assert plugin.status_code == 201, plugin.text
-        services = await client.get("/api/v1/plugin-services/", headers=owner.headers)
+        services = await client.get("/api/v1/plugin-services", headers=owner.headers)
         [registration] = services.json()["items"]
         assert registration["public_id"] == "ours.tracker"
         assert registration["listing_uid"] == manifest["uid"]

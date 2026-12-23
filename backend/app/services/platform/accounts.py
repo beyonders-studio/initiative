@@ -34,6 +34,7 @@ from datetime import timedelta
 
 from sqlmodel import col, select
 
+from app.db.query import ids_in
 from app.models.platform.user import User
 
 __all__ = ["load", "load_all", "load_event_reminder_leads", "load_one"]
@@ -66,7 +67,7 @@ async def load(
     from app.db.session import SystemSessionLocal
     from app.models.platform.user_ignore import UserIgnore
 
-    statement = select(User).where(User.id.in_(tuple(wanted)))
+    statement = select(User).where(ids_in(User.id, wanted))
     if excluding_ignorers_of is not None:
         statement = statement.where(
             ~select(UserIgnore.user_id)
@@ -129,7 +130,7 @@ async def load_event_reminder_leads(user_ids: Collection[int]) -> dict[int, time
         rows = (
             await system_session.exec(
                 select(User.id, User.event_reminder_minutes_before).where(
-                    col(User.id).in_(sorted(user_ids)),
+                    ids_in(col(User.id), user_ids),
                     User.event_reminder_minutes_before.is_not(None),
                 )
             )

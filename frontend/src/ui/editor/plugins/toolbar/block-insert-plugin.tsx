@@ -3,16 +3,16 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
-import { entry } from "@/ui/editor/plugins/toolbar/menu-bar-plugin";
+import { entry } from "@/ui/editor/plugins/toolbar/action-menu";
 import {
-  type InsertAction,
+  type HostAction,
   useBlockInsertActions,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 
-/** The insert menu: pictures, tables, embeds and the rest. */
-export function BlockInsertPlugin(props: { rich: boolean; hostActions: readonly InsertAction[] }) {
+/** A notice's insert menu: pictures, tables, embeds and what the host adds. */
+export function BlockInsertPlugin({ hostActions }: { hostActions: readonly HostAction[] }) {
   const { t } = useTranslation("editor");
-  const actions = useBlockInsertActions(props);
+  const actions = useBlockInsertActions(hostActions);
 
   return (
     <DropdownMenu>

@@ -158,7 +158,7 @@ async def test_the_seat_sets_reads_and_clears_the_policy(
         json={"auth_policy": {"policy": "required", "provider_id": provider.id}},
     )
     assert unsatisfied.status_code == 400
-    assert unsatisfied.json()["detail"] == "AUTH_RULE_SELF_UNSATISFIED"
+    assert unsatisfied.json()["code"] == "AUTH_RULE_SELF_UNSATISFIED"
     # One code for four different asks, so the header is what tells the page
     # which line of the form the refusal is about.
     assert unsatisfied.headers["X-Auth-Policy-Unmet"] == "provider"
@@ -219,7 +219,7 @@ async def test_a_requirement_names_a_working_provider_of_this_communitys(
         _settings(guild_id), headers=seat.headers, json=guests_sso
     )
     assert unanswerable.status_code == 409, unanswerable.text
-    assert unanswerable.json()["detail"] == "AUTH_RULE_NOT_OFFERED"
+    assert unanswerable.json()["code"] == "AUTH_RULE_NOT_OFFERED"
 
     switched_off = await create_auth_provider(session, slug="off", enabled=False)
     await create_guild_provider_connection(
@@ -243,7 +243,7 @@ async def test_a_requirement_names_a_working_provider_of_this_communitys(
             headers=_sat_headers(seat.user, [provider_id] if provider_id else []),
             json={"auth_policy": body},
         )
-        got = (response.status_code, response.json()["detail"])
+        got = (response.status_code, response.json()["code"])
         assert got == (400, "COMMUNITY_AUTH_POLICY_INVALID_PROVIDER"), (case, got)
 
     await create_guild_provider_connection(session, guild=seat.guild, provider=corp)
@@ -278,10 +278,10 @@ async def test_a_guest_is_asked_the_guests_rule_and_a_member_the_members(
     assert asked.json()["auth_policy"]["policy"] == "open"
     assert asked.json()["guest_auth_policy"]["provider_slug"] == "corp"
 
-    refused = await client.get(seat.g("/initiatives/"), headers=guest_headers)
+    refused = await client.get(seat.g("/initiatives"), headers=guest_headers)
     assert refused.status_code == 401
     assert refused.headers["X-Auth-Step-Up"] == "corp"
-    member_in = await client.get(seat.g("/initiatives/"), headers=seat.headers)
+    member_in = await client.get(seat.g("/initiatives"), headers=seat.headers)
     assert member_in.status_code == 200
 
     # The other way round: members come through corp, guests come as they are.
@@ -294,9 +294,9 @@ async def test_a_guest_is_asked_the_guests_rule_and_a_member_the_members(
         },
     )
     assert swapped.status_code == 200, swapped.text
-    guest_in = await client.get(seat.g("/initiatives/"), headers=guest_headers)
+    guest_in = await client.get(seat.g("/initiatives"), headers=guest_headers)
     assert guest_in.status_code == 200
-    member_refused = await client.get(seat.g("/initiatives/"), headers=seat.headers)
+    member_refused = await client.get(seat.g("/initiatives"), headers=seat.headers)
     assert member_refused.status_code == 401
 
     # Both open is no row at all.
@@ -345,7 +345,7 @@ async def test_without_the_entitlement_a_requirement_is_read_and_lifted_only(
         },
     )
     assert put.status_code == 404
-    assert put.json()["detail"] == "COMMUNITY_AUTH_NOT_ENABLED"
+    assert put.json()["code"] == "COMMUNITY_AUTH_NOT_ENABLED"
     session.expire_all()
     assert (await _members_rule(session, guild_id)).policy == "required"
 
@@ -386,15 +386,15 @@ async def test_a_required_provider_steps_up_every_session_that_lacks_it(
     await session.commit()
     api_key = _bearer(secret)
 
-    no_credential = await client.get(member.g("/initiatives/"))
+    no_credential = await client.get(member.g("/initiatives"))
     assert no_credential.status_code == 401
     assert no_credential.headers["WWW-Authenticate"] == "Bearer"
     assert "error=" not in no_credential.headers["WWW-Authenticate"]
 
     # Unsatisfied (legacy) session: 401 naming the provider to step up with.
-    blocked = await client.get(member.g("/initiatives/"), headers=member.headers)
+    blocked = await client.get(member.g("/initiatives"), headers=member.headers)
     assert blocked.status_code == 401
-    assert blocked.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
+    assert blocked.json()["code"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
     assert blocked.headers["X-Auth-Step-Up"] == "corp"
     # And the same answer in the standard form (RFC 9470 §3), for a client
     # that knows OAuth and nothing about this app.
@@ -404,7 +404,7 @@ async def test_a_required_provider_steps_up_every_session_that_lacks_it(
     )
 
     # A session that satisfied the provider passes.
-    allowed = await client.get(member.g("/initiatives/"), headers=satisfied)
+    allowed = await client.get(member.g("/initiatives"), headers=satisfied)
     assert allowed.status_code == 200
 
     for shape, named, methods, step_up_slug in (
@@ -412,9 +412,9 @@ async def test_a_required_provider_steps_up_every_session_that_lacks_it(
         ("any of ours", None, [LoginMethod.sso], ""),
     ):
         await create_guild_auth_policy(session, member.guild, named, methods=methods)
-        keyed = await client.get(member.g("/initiatives/"), headers=api_key)
+        keyed = await client.get(member.g("/initiatives"), headers=api_key)
         assert keyed.status_code == 401, (shape, keyed.text)
-        assert keyed.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED", shape
+        assert keyed.json()["code"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED", shape
         assert keyed.headers["X-Auth-Step-Up"] == step_up_slug, shape
 
     # Operator turns per-guild sign-in off after the requirement was set: both
@@ -422,12 +422,12 @@ async def test_a_required_provider_steps_up_every_session_that_lacks_it(
     await create_guild_auth_policy(session, member.guild, provider)
     await guild_administration(session, member.guild, auth_options=[])
 
-    still_blocked = await client.get(member.g("/initiatives/"), headers=member.headers)
+    still_blocked = await client.get(member.g("/initiatives"), headers=member.headers)
     assert still_blocked.status_code == 401
-    assert still_blocked.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
+    assert still_blocked.json()["code"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
     assert still_blocked.headers["X-Auth-Step-Up"] == "corp"
 
-    still_allowed = await client.get(member.g("/initiatives/"), headers=satisfied)
+    still_allowed = await client.get(member.g("/initiatives"), headers=satisfied)
     assert still_allowed.status_code == 200
 
 
@@ -459,11 +459,11 @@ async def test_an_ordinary_admin_reads_the_connections_and_the_last_seat_stays(
 
     read = await client.get(_settings(guild_id), headers=admin.headers)
     assert read.status_code == 403
-    assert read.json()["detail"] == "COMMUNITY_SUPERADMIN_REQUIRED"
+    assert read.json()["code"] == "COMMUNITY_SUPERADMIN_REQUIRED"
 
     listed = await client.get(connections, headers=admin.headers)
     assert listed.status_code == 200
-    assert [row["provider_slug"] for row in listed.json()] == ["corp"]
+    assert [row["provider_slug"] for row in listed.json()["items"]] == ["corp"]
 
     offered = await client.get(f"{connections}/available", headers=admin.headers)
     assert offered.status_code == 200
@@ -486,7 +486,7 @@ async def test_an_ordinary_admin_reads_the_connections_and_the_last_seat_stays(
     for write in writes:
         refused = await write()
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == "COMMUNITY_SUPERADMIN_REQUIRED"
+        assert refused.json()["code"] == "COMMUNITY_SUPERADMIN_REQUIRED"
 
     # And the row is untouched.
     session.expire_all()
@@ -497,13 +497,13 @@ async def test_an_ordinary_admin_reads_the_connections_and_the_last_seat_stays(
         f"/api/v1/settings/auth/providers/{provider_id}", headers=owner.headers
     )
     assert in_use.status_code == 409
-    assert in_use.json()["detail"] == "AUTH_PROVIDER_IN_USE"
+    assert in_use.json()["code"] == "AUTH_PROVIDER_IN_USE"
 
     left = await client.delete(
         f"/api/v1/communities/{guild_id}/leave", headers=keyholder.headers
     )
     assert left.status_code == 400, left.text
-    assert left.json()["detail"] == "CANNOT_VACATE_LAST_SUPERADMIN"
+    assert left.json()["code"] == "CANNOT_VACATE_LAST_SUPERADMIN"
 
     await rules.put(session, "auth_policy", SignInRequirement(), guild_id=guild_id)
     await session.commit()
@@ -511,7 +511,7 @@ async def test_an_ordinary_admin_reads_the_connections_and_the_last_seat_stays(
         f"/api/v1/communities/{guild_id}/leave", headers=keyholder.headers
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == "CANNOT_VACATE_LAST_SUPERADMIN"
+    assert refused.json()["code"] == "CANNOT_VACATE_LAST_SUPERADMIN"
 
     second = await acting_user(
         guild_role=CommunityRole.superadmin, guild=await session.get(Guild, guild_id)
@@ -1048,15 +1048,15 @@ async def test_a_session_that_has_met_the_ask_is_admitted_and_one_that_has_not_a
         )
         headers = await ask.met_by(session, member.guild, member.user)
 
-        allowed = await client.get(member.g("/initiatives/"), headers=headers)
+        allowed = await client.get(member.g("/initiatives"), headers=headers)
         assert allowed.status_code == 200, (ask.id, allowed.text)
 
         refused = await client.get(
-            member.g("/initiatives/"),
+            member.g("/initiatives"),
             headers=_bearer(get_auth_token(member.user, amr=ask.unmet_amr)),
         )
         assert refused.status_code == 401, ask.id
-        assert refused.json()["detail"] == ask.refusal, ask.id
+        assert refused.json()["code"] == ask.refusal, ask.id
         assert refused.headers["X-Auth-Step-Up-Community"] == str(guild_id), ask.id
         # And the standard form beside it (RFC 9470), for a client that knows
         # OAuth and nothing about this app.
@@ -1074,7 +1074,7 @@ async def test_a_session_that_has_met_the_ask_is_admitted_and_one_that_has_not_a
             session, member.guild, methods=[LoginMethod(ask.method)]
         )
         other = await client.get(
-            member.g("/initiatives/"),
+            member.g("/initiatives"),
             headers=_bearer(get_auth_token(member.user, amr=amr)),
         )
         assert other.status_code == 200, (ask.id, amr, other.text)
@@ -1083,7 +1083,7 @@ async def test_a_session_that_has_met_the_ask_is_admitted_and_one_that_has_not_a
     elsewhere = await create_auth_provider(session, slug="somewhere-else")
     await create_guild_auth_policy(session, member.guild, methods=[LoginMethod.sso])
     blocked = await client.get(
-        member.g("/initiatives/"),
+        member.g("/initiatives"),
         headers=_bearer(
             get_auth_token(
                 member.user, amr=["oidc:whatever"], satisfied_providers=[elsewhere.id]
@@ -1091,7 +1091,7 @@ async def test_a_session_that_has_met_the_ask_is_admitted_and_one_that_has_not_a
         ),
     )
     assert blocked.status_code == 401
-    assert blocked.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
+    assert blocked.json()["code"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
 
 
 async def test_the_ask_is_written_only_by_a_session_that_has_met_it(
@@ -1124,7 +1124,7 @@ async def test_the_ask_is_written_only_by_a_session_that_has_met_it(
             json={"auth_policy": body},
         )
         assert refused.status_code == 400, ask.id
-        assert refused.json()["detail"] == "AUTH_RULE_SELF_UNSATISFIED", ask.id
+        assert refused.json()["code"] == "AUTH_RULE_SELF_UNSATISFIED", ask.id
         assert refused.headers["X-Auth-Policy-Unmet"] == ask.method, ask.id
 
         saved = await client.patch(url, headers=met[ask.id], json={"auth_policy": body})
@@ -1151,7 +1151,7 @@ async def test_the_ask_is_written_only_by_a_session_that_has_met_it(
             },
         )
         assert withheld.status_code == 409, ask.id
-        assert withheld.json()["detail"] == "AUTH_RULE_NOT_OFFERED", ask.id
+        assert withheld.json()["code"] == "AUTH_RULE_NOT_OFFERED", ask.id
         assert withheld.headers["X-Auth-Policy-Unmet"] == ask.method, ask.id
 
     # Under ``everyone`` this seat is asked for a factor like anybody else, so
@@ -1211,12 +1211,10 @@ async def test_a_community_asks_for_a_factor_without_asking_about_arrival(
     )
 
     async def asked() -> bool:
-        reached = await client.get(seat.g("/initiatives/"), headers=seat.headers)
+        reached = await client.get(seat.g("/initiatives"), headers=seat.headers)
         if reached.status_code == 200:
             return False
-        assert reached.json()["detail"] == "COMMUNITY_AUTH_FACTOR_REQUIRED", (
-            reached.text
-        )
+        assert reached.json()["code"] == "COMMUNITY_AUTH_FACTOR_REQUIRED", reached.text
         return True
 
     assert await asked()

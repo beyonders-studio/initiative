@@ -28,6 +28,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.audit_events import AuditEventType
 from app.core.clock import utcnow
 from app.core.rate_limit import SIGN_IN_FAILURES
+from app.db.query import ids_in
 from app.models.platform.sign_in_lock import SignInLock
 from app.services import audit as audit_service
 from app.services.auth import addresses
@@ -168,9 +169,7 @@ async def closed(
     if not user_ids:
         return {}
     result = await session.exec(
-        select(SignInLock).where(
-            SignInLock.user_id.in_(user_ids)  # type: ignore[attr-defined]
-        )
+        select(SignInLock).where(ids_in(SignInLock.user_id, user_ids))
     )
     now = utcnow()
     return {row.user_id: row for row in result.all() if _is_closed(row, now)}

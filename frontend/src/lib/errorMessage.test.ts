@@ -16,86 +16,61 @@ function apiError(status: number, data: unknown): AxiosError {
   return error;
 }
 
-/** The shape FastAPI's 422 handler emits — a list, not a code. */
-function validation422(msg: string, field = "title") {
-  return apiError(422, {
-    detail: [{ type: "value_error", loc: ["body", field], msg }],
-  });
-}
+/** A request the API could not read, or one a validator refused by name. */
+const invalid = (code = "REQUEST_INVALID") =>
+  apiError(422, { code, detail: "English", errors: [{ pointer: "#/title", detail: "Too long" }] });
 
 describe("getErrorMessage", () => {
-  it("localizes a flat code raised by a schema validator", () => {
-    const message = getErrorMessage(validation422("Value error, RESERVED_SIGIL_IN_NAME"));
-    expect(message).toBe("Names and titles can’t contain # or @.");
-  });
-
-  it("localizes a flat code from a string detail", () => {
-    const message = getErrorMessage(apiError(400, { detail: "RESERVED_SIGIL_IN_NAME" }));
-    expect(message).toBe("Names and titles can’t contain # or @.");
-  });
-
-  it("falls back rather than showing pydantic's own wording", () => {
-    const message = getErrorMessage(
-      validation422("String should have at most 255 characters"),
-      "errors:fallback"
+  it("localizes the code", () => {
+    const refused = apiError(400, { code: "RESERVED_SIGIL_IN_NAME", detail: "English" });
+    expect(getErrorMessage(refused)).toBe("Names and titles can’t contain # or @.");
+    expect(getErrorMessage(invalid("RESERVED_SIGIL_IN_NAME"), "errors:fallback")).toBe(
+      "Names and titles can’t contain # or @."
     );
-    expect(message).not.toContain("String should have");
   });
 
-  it("never returns a non-string for a list-shaped detail", () => {
-    expect(typeof getErrorMessage(validation422("Value error, NOT_A_KNOWN_CODE"))).toBe("string");
+  it("says the caller's fallback for a request the API could not read", () => {
+    expect(getErrorMessage(invalid(), "errors:fallback")).toBe(
+      "Something went wrong. Please try again."
+    );
+    expect(getErrorMessage(invalid())).toBe("Something in that request isn't right.");
+  });
+
+  it("says the API's own wording for a code it has none for", () => {
+    const refused = apiError(400, { code: "NEWER_THAN_THIS_BUILD", detail: "Something specific" });
+    expect(getErrorMessage(refused, "errors:fallback")).toBe("Something specific");
+  });
+
+  it("falls back when nothing came back to read", () => {
+    const lost = new AxiosError("Network Error", "ERR_NETWORK");
+    expect(getErrorMessage(lost)).toBe("Something went wrong. Please try again.");
+    expect(getErrorMessage(null, "errors:RATE_LIMITED")).toBe(
+      "Too many requests. Please wait a moment and try again."
+    );
   });
 
   it("names the kind a shared refusal is about", () => {
-    expect(getErrorMessage(apiError(404, { detail: "NOT_FOUND", params: { kind: "file" } }))).toBe(
+    expect(getErrorMessage(apiError(404, { code: "NOT_FOUND", params: { kind: "file" } }))).toBe(
       "File not found"
     );
     expect(
-      getErrorMessage(apiError(403, { detail: "NO_ACCESS", params: { kind: "calendar_event" } }))
+      getErrorMessage(apiError(403, { code: "NO_ACCESS", params: { kind: "calendar_event" } }))
     ).toBe("You don't have access to this event");
   });
 
   it("names the fields a person left empty, built-ins in the reader's words", () => {
     expect(
       getErrorMessage(
-        apiError(400, { detail: "REQUIRED_FIELDS_MISSING", params: { fields: "dates\nSize" } })
+        apiError(400, { code: "REQUIRED_FIELDS_MISSING", params: { fields: "dates\nSize" } })
       )
     ).toBe("Fill in what is required first: Start and due dates and Size.");
-  });
-
-  it("keeps an unknown string detail verbatim", () => {
-    expect(getErrorMessage(apiError(400, { detail: "Something specific" }))).toBe(
-      "Something specific"
-    );
   });
 });
 
 describe("getErrorCode", () => {
-  it("reads the code out of a 422 list", () => {
-    expect(getErrorCode(validation422("Value error, RESERVED_SIGIL_IN_NAME"))).toBe(
-      "RESERVED_SIGIL_IN_NAME"
-    );
-  });
-
-  it("is null when a 422 carries no flat code", () => {
-    expect(getErrorCode(validation422("Field required"))).toBeNull();
-  });
-
-  it("reads a plain string detail", () => {
-    expect(getErrorCode(apiError(403, { detail: "FORBIDDEN" }))).toBe("FORBIDDEN");
-  });
-});
-
-describe("a 429", () => {
-  it("reads the app's own refusal rather than calling it a rate limit", () => {
-    expect(getErrorMessage(apiError(429, { detail: "QUERY_BUSY" }))).toBe(
-      "This community already has as many queries running as it may. Try again in a moment."
-    );
-  });
-
-  it("still says rate limited when the limiter answered without a code", () => {
-    expect(getErrorMessage(apiError(429, { error: "1 per 1 minute" }))).toBe(
-      "Too many requests. Please wait a moment and try again."
-    );
+  it("reads the code, and is null for an error without one", () => {
+    expect(getErrorCode(apiError(403, { code: "FORBIDDEN", detail: "English" }))).toBe("FORBIDDEN");
+    expect(getErrorCode(apiError(404, { detail: "Not Found" }))).toBeNull();
+    expect(getErrorCode(new AxiosError("Network Error", "ERR_NETWORK"))).toBeNull();
   });
 });

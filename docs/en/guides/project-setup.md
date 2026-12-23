@@ -34,6 +34,8 @@ Mail only gets in from an email address on a member's account. Anybody else's is
 
 Every project starts with three statuses: **To Do**, **In Progress** and **Done**. Each one belongs to one of four stages (**Backlog**, **To Do**, **In Progress**, **Done**), which is how **Archive done tasks** knows what counts as done. Backlog is there if you want a holding pen ahead of To Do.
 
+The stage also decides when a task stops [holding up others](projects-and-tasks.md#say-what-a-task-is-waiting-on). Put a review column under **In Progress** and the tasks waiting on the work keep waiting until the review is over. Put it under **Done** and they're free to go.
+
 ### Add a status
 
 1. Open the project and select **Settings**.
@@ -41,6 +43,9 @@ Every project starts with three statuses: **To Do**, **In Progress** and **Done*
 3. Under **Add status**, type a name.
 4. Pick its category, and an icon and color if you like.
 5. Select **Add**.
+
+![The Task statuses tab, with a new status called Out for delivery typed in above the three every project starts with](../images/projects/task-statuses.webp#only-light)
+![The Task statuses tab, with a new status called Out for delivery typed in above the three every project starts with](../images/projects/task-statuses.dark.webp#only-dark)
 
 ### Rename, recolor or reorder statuses
 
@@ -73,7 +78,8 @@ Board cards and table rows show each task's type as its icon, and lists filter a
 
 A project holds up to 20 types.
 
-![The Task types tab, with the four starting types and their Edit page buttons](../../images/releases/task-types.webp)
+![The Task types tab, with the four starting types and their Edit page buttons](../../images/releases/task-types.webp#only-light)
+![The Task types tab, with the four starting types and their Edit page buttons](../../images/releases/task-types.dark.webp#only-dark)
 
 ### Add a type
 
@@ -83,6 +89,9 @@ A project holds up to 20 types.
 4. Pick a ready-made type, **Blank**, or one of the project's own types under **Or start from one of this project's types**.
 5. Change the **Name** if you like.
 6. Select **Add**.
+
+![The Add a type dialog, with Purchase picked from the ready-made types](../images/projects/add-type.webp#only-light)
+![The Add a type dialog, with Purchase picked from the ready-made types](../images/projects/add-type.dark.webp#only-dark)
 
 The ready-made types come in groups, and each is only a suggestion. Pick **Event** and call it "Game", and nobody will ever know.
 

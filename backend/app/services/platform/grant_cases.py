@@ -42,6 +42,7 @@ from app.core.intake import STREAMS, CaseField, CommunityNoticeRule, IntakeStrea
 from app.core.messages import AccessGrantMessages
 from app.core.user_display import handle_of
 from app.db import cohorts
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.db.soft_delete_filter import select_including_deleted
@@ -317,7 +318,7 @@ async def cases_of(grant_ids: Collection[int] | None = None) -> dict[int, int]:
         return {}
     query = select(CaseGrant.grant_id, CaseGrant.task_id)
     if grant_ids is not None:
-        query = query.where(col(CaseGrant.grant_id).in_(grant_ids))
+        query = query.where(ids_in(col(CaseGrant.grant_id), grant_ids))
     async with cohorts.system_session(guild_id) as session:
         await set_rls_context(session, SystemGuild(guild_id, read_only=True))
         rows = (await session.exec(query)).all()
@@ -739,7 +740,9 @@ async def report_activity(session: AsyncSession, *, now: datetime | None = None)
         for g in (
             await session.exec(
                 select(Guild).where(
-                    Guild.id.in_({grant.guild_id for grant in [*ended, *live, *late]})
+                    ids_in(
+                        Guild.id, {grant.guild_id for grant in [*ended, *live, *late]}
+                    )
                 )
             )
         ).all()
@@ -749,9 +752,10 @@ async def report_activity(session: AsyncSession, *, now: datetime | None = None)
         for u in (
             await session.exec(
                 select(User).where(
-                    User.id.in_(
+                    ids_in(
+                        User.id,
                         {grant.user_id for grant in [*ended, *live, *late]}
-                        | {g.revoked_by_id for g in ended if g.revoked_by_id}
+                        | {g.revoked_by_id for g in ended if g.revoked_by_id},
                     )
                 )
             )

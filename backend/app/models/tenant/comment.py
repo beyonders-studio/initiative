@@ -18,6 +18,7 @@ from sqlalchemy import (
 from sqlmodel import Field, Relationship
 
 from app.core.tools import COMMENT_TARGETS
+from app.db.query import ids_in
 from app.db.registry_checks import FROM_REGISTRY, listed
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant._mixins import CreatedByMixin, HoldMixin, SoftDeleteMixin
@@ -198,5 +199,5 @@ def said_on(kind: str, ids: Any) -> ColumnElement[bool]:
     of them.
     """
     if isinstance(ids, (list, tuple, set, frozenset)):
-        return and_(Comment.subject_type == kind, Comment.subject_id.in_(tuple(ids)))
+        return and_(Comment.subject_type == kind, ids_in(Comment.subject_id, ids))
     return and_(Comment.subject_type == kind, Comment.subject_id == ids)

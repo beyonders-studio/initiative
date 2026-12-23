@@ -23,7 +23,12 @@ from app.models.tenant.initiative import InitiativeRoleModel
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
 from app.services.tenant import tags as tags_service
-from app.testing import checklist_items, route_session_to_guild, switch_tools
+from app.testing import (
+    checklist_items,
+    refusal_body,
+    route_session_to_guild,
+    switch_tools,
+)
 from app.testing.factories import (
     create_file,
     create_guild,
@@ -162,14 +167,12 @@ async def test_people_search_names_who_can_open_the_project(
     await create_resource_grant(
         session, read_only, user=writer.user, level=ResourceAccessLevel.read
     )
-    response = await client.get(
-        writer.g("/projects/?slim=true"), headers=writer.headers
-    )
+    response = await client.get(writer.g("/projects?slim=true"), headers=writer.headers)
     assert response.status_code == 200
     item = next(p for p in response.json()["items"] if p["id"] == project.id)
     assert (item["can"]["edit"], item["can"]["delete"]) == (True, False)
     writable = await client.get(
-        writer.g("/projects/?slim=true&writable=true"), headers=writer.headers
+        writer.g("/projects?slim=true&writable=true"), headers=writer.headers
     )
     assert writable.status_code == 200
     assert [p["id"] for p in writable.json()["items"]] == [project.id]
@@ -200,7 +203,7 @@ async def test_listing_and_reading_projects(
         session, mine, name="Backlog", category=TaskStatusCategory.backlog, position=0
     )
 
-    response = await client.get(admin.g("/projects/"), headers=admin.headers)
+    response = await client.get(admin.g("/projects"), headers=admin.headers)
     assert response.status_code == 200
     body = response.json()
     assert {p["id"] for p in body["items"]} == {mine.id, theirs.id}
@@ -209,13 +212,13 @@ async def test_listing_and_reading_projects(
     assert [item["task_statuses"] for item in body["items"]] == [[], []]
 
     response = await client.get(
-        admin.g("/projects/?archived=true"), headers=admin.headers
+        admin.g("/projects?archived=true"), headers=admin.headers
     )
     assert response.status_code == 200
     assert archived.id in {p["id"] for p in response.json()["items"]}
 
     response = await client.get(
-        admin.g(f"/projects/?initiative_id={admin.initiative.id}"),
+        admin.g(f"/projects?initiative_id={admin.initiative.id}"),
         headers=admin.headers,
     )
     assert response.status_code == 200
@@ -231,7 +234,7 @@ async def test_listing_and_reading_projects(
     assert [s["category"] for s in statuses] == ["backlog", "done"]
 
     # Slim keeps id/name/initiative/can but drops the heavy relationships.
-    response = await client.get(admin.g("/projects/?slim=true"), headers=admin.headers)
+    response = await client.get(admin.g("/projects?slim=true"), headers=admin.headers)
     assert response.status_code == 200
     item = next(p for p in response.json()["items"] if p["id"] == mine.id)
     assert item["name"] == "Mine"
@@ -250,7 +253,7 @@ async def test_listing_and_reading_projects(
 
     async def found(term: str) -> list[tuple[int, str]]:
         response = await client.get(
-            admin.g("/projects/"), params={"search": term}, headers=admin.headers
+            admin.g("/projects"), params={"search": term}, headers=admin.headers
         )
         assert response.status_code == 200
         return [(p["id"], p["name"]) for p in response.json()["items"]]
@@ -262,7 +265,7 @@ async def test_listing_and_reading_projects(
     # total_count reflects the full matching set even when a page truncates
     # it, and pages don't overlap.
     response = await client.get(
-        admin.g("/projects/?page=1&page_size=2"), headers=admin.headers
+        admin.g("/projects?page=1&page_size=2"), headers=admin.headers
     )
     assert response.status_code == 200
     body = response.json()
@@ -270,7 +273,7 @@ async def test_listing_and_reading_projects(
     assert body["total_count"] >= 3
     assert body["has_next"] is True
     page2 = await client.get(
-        admin.g("/projects/?page=2&page_size=2"), headers=admin.headers
+        admin.g("/projects?page=2&page_size=2"), headers=admin.headers
     )
     assert page2.status_code == 200
     ids_p1 = {p["id"] for p in body["items"]}
@@ -281,16 +284,16 @@ async def test_listing_and_reading_projects(
     # rows; a list is not where that exemption should surface. A create says
     # so rather than letting RLS drop the row.
     await switch_tools(session, admin.initiative, {Tool.project: False})
-    listed = await client.get(admin.g("/projects/"), headers=admin.headers)
+    listed = await client.get(admin.g("/projects"), headers=admin.headers)
     assert listed.status_code == 200
     assert [p["id"] for p in listed.json()["items"]] == [theirs.id]
     response = await client.post(
-        admin.g("/projects/"),
+        admin.g("/projects"),
         headers=admin.headers,
         json={"name": "Nope", "initiative_id": admin.initiative.id},
     )
     assert response.status_code == 403
-    assert response.json() == Tool.project.disabled().body
+    assert response.json() == refusal_body(Tool.project.disabled())
 
     # The same user is a guild admin in a second guild. Under schema-per-guild
     # ids are per-schema, so mine.id may collide with a guild 2 project — but it
@@ -301,7 +304,7 @@ async def test_listing_and_reading_projects(
     )
     initiative2 = await create_initiative(session, guild2, admin.user)
     await create_project(session, initiative2, admin.user, name="Guild 2 Project")
-    response = await client.get(admin.g("/projects/"), headers=admin.headers)
+    response = await client.get(admin.g("/projects"), headers=admin.headers)
     names = {p["name"] for p in response.json()["items"]}
     assert "Theirs" in names
     assert "Guild 2 Project" not in names
@@ -381,7 +384,7 @@ async def test_project_counts_and_the_sharing_a_new_project_takes(
         for initiative in (admin.initiative, other_initiative)
     ]
     response = await client.post(
-        admin.g("/projects/"),
+        admin.g("/projects"),
         headers=admin.headers,
         json={
             "name": "Shared",
@@ -422,7 +425,7 @@ async def test_a_member_reorders_creates_dates_and_duplicates_projects(
     url = user.g("/projects/reorder")
 
     async def listed() -> list[int]:
-        response = await client.get(user.g("/projects/"), headers=user.headers)
+        response = await client.get(user.g("/projects"), headers=user.headers)
         return [p["id"] for p in response.json()["items"]]
 
     # A place is kept on the reader's row for the project, beside a bookmark.
@@ -446,7 +449,7 @@ async def test_a_member_reorders_creates_dates_and_duplicates_projects(
     assert await listed() == [third.id, first.id, second.id]
 
     response = await client.post(
-        user.g("/projects/"),
+        user.g("/projects"),
         headers=user.headers,
         json={
             "name": "Scheduled Project",
@@ -467,13 +470,13 @@ async def test_a_member_reorders_creates_dates_and_duplicates_projects(
         for g in created["grants"]
     } == {("owner", user.user.id, False), ("read", None, True)}
     assert created["can"]["delete"] is True
-    listed_items = (
-        await client.get(user.g("/projects/"), headers=user.headers)
-    ).json()["items"]
+    listed_items = (await client.get(user.g("/projects"), headers=user.headers)).json()[
+        "items"
+    ]
     item = next(p for p in listed_items if p["id"] == created["id"])
     assert (item["start_date"], item["end_date"]) == ("2026-03-02", "2026-09-30")
     undated = await client.post(
-        user.g("/projects/"),
+        user.g("/projects"),
         headers=user.headers,
         json={"name": "Undated Project", "initiative_id": user.initiative.id},
     )
@@ -502,7 +505,7 @@ async def test_a_member_reorders_creates_dates_and_duplicates_projects(
     assert cleared.json()["end_date"] is None
 
     review = await create_task_status(session, first, name="Review")
-    layouts_url = user.g("/layouts/")
+    layouts_url = user.g("/layouts")
     source = {"tool": "project", "tool_id": first.id}
     in_review = {
         "name": "In review",
@@ -513,7 +516,7 @@ async def test_a_member_reorders_creates_dates_and_duplicates_projects(
         "kind": "table",
         "definition": {"columns": ["title", "dueDate"], "presets": [in_review]},
     }
-    for path, body in (("", columns), ("default", {"kind": "board"})):
+    for path, body in (("", columns), ("/default", {"kind": "board"})):
         saved = await client.put(
             f"{layouts_url}{path}", params=source, json=body, headers=user.headers
         )
@@ -567,12 +570,12 @@ async def test_updating_and_deleting_a_project(
     url = f"/projects/{project.id}"
 
     response = await client.post(
-        outsider.g("/projects/"),
+        outsider.g("/projects"),
         headers=outsider.headers,
         json={"name": "Forbidden Project", "initiative_id": admin.initiative.id},
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == "INITIATIVE_NOT_FOUND"
+    assert response.json()["code"] == "INITIATIVE_NOT_FOUND"
     for method, payload in (("PATCH", {"name": "Hacked Name"}), ("DELETE", None)):
         response = await client.request(
             method, outsider.g(url), headers=outsider.headers, json=payload
@@ -658,11 +661,11 @@ async def test_sharing_a_project_between_members(
         created_by=owner.user.id,
     )
     r = await client.get(
-        member.g(f"/relationships/?entity=project:{linked.id}"),
+        member.g(f"/relationships?entity=project:{linked.id}"),
         headers=member.headers,
     )
     assert r.status_code == 200, r.text
-    assert doc.id in [link["other"]["id"] for link in r.json()]
+    assert doc.id in [link["other"]["id"] for link in r.json()["items"]]
 
     # Pinning lists the project in its initiative's sidebar, which is the
     # initiative's managers' to arrange; renaming is still plain write.
@@ -673,7 +676,7 @@ async def test_sharing_a_project_between_members(
     url = member.g(f"/projects/{pinned.id}")
     response = await client.patch(url, json={"pinned": True}, headers=member.headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED"
+    assert response.json()["code"] == "INITIATIVE_MANAGER_REQUIRED"
     response = await client.patch(
         url, json={"name": "Renamed by an editor"}, headers=member.headers
     )
@@ -689,7 +692,7 @@ async def _tasks_by_title(
 ) -> dict[str, dict]:
     conditions = json.dumps([{"field": "project_id", "op": "eq", "value": project_id}])
     response = await client.get(
-        actor.g(f"/tasks/?conditions={conditions}"), headers=actor.headers
+        actor.g(f"/tasks?conditions={conditions}"), headers=actor.headers
     )
     assert response.status_code == 200
     return {item["title"]: item for item in response.json()["items"]}
@@ -697,10 +700,10 @@ async def _tasks_by_title(
 
 async def _relations_of(client: AsyncClient, actor, task_id: int) -> list[dict]:
     response = await client.get(
-        actor.g(f"/relationships/?entity=task:{task_id}"), headers=actor.headers
+        actor.g(f"/relationships?entity=task:{task_id}"), headers=actor.headers
     )
     assert response.status_code == 200
-    return response.json()
+    return response.json()["items"]
 
 
 async def _template_with_dependency(session: AsyncSession, admin) -> tuple:
@@ -738,7 +741,7 @@ async def test_a_project_from_a_template_is_anchored_on_its_new_dates(
 
     async def from_template(template, name: str, **dates) -> dict[str, dict]:
         response = await client.post(
-            admin.g("/projects/"),
+            admin.g("/projects"),
             headers=admin.headers,
             json={
                 "name": name,
@@ -885,7 +888,7 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
     )
     other_initiative = await create_initiative(session, admin.guild, admin.user)
     response = await client.post(
-        admin.g("/projects/"),
+        admin.g("/projects"),
         headers=admin.headers,
         json={
             "name": "From template",
@@ -947,10 +950,10 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
     )
     assert response.status_code == 201
     copy_links = await client.get(
-        admin.g(f"/relationships/?entity=project:{response.json()['id']}"),
+        admin.g(f"/relationships?entity=project:{response.json()['id']}"),
         headers=admin.headers,
     )
-    assert [r["other"]["id"] for r in copy_links.json()] == [attached.id]
+    assert [r["other"]["id"] for r in copy_links.json()["items"]] == [attached.id]
     tasks = await _tasks_by_title(client, admin, response.json()["id"])
     new_first, new_second = tasks["Design"], tasks["Build"]
     relations = await _relations_of(client, admin, new_first["id"])
@@ -987,7 +990,7 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
     await session.commit()
     await create_task(session, template, title="Load in", task_type_id=types[3].id)
     response = await client.post(
-        admin.g("/projects/"),
+        admin.g("/projects"),
         headers=admin.headers,
         json={
             "name": "Friday gig",
@@ -1003,7 +1006,7 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
     tasks = await _tasks_by_title(client, admin, body["id"])
     assert tasks["Load in"]["task_type_id"] == copied["Show"]
     layouts = await client.get(
-        admin.g("/layouts/"),
+        admin.g("/layouts"),
         params={"tool": "project", "tool_id": body["id"]},
         headers=admin.headers,
     )

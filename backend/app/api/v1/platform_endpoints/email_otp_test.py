@@ -102,7 +102,7 @@ async def test_a_code_signs_the_account_in_once(
 
         again = await client.post(VERIFY_URL, json={"challenge": handle, "code": code})
         assert again.status_code == 400
-        assert again.json()["detail"] == "EMAIL_OTP_INVALID"
+        assert again.json()["code"] == "EMAIL_OTP_INVALID"
 
 
 async def test_asking_reads_the_same_whether_or_not_the_address_is_known(
@@ -191,7 +191,7 @@ async def test_a_code_answers_only_its_own_live_challenge(
 
     def _refused(response) -> None:
         assert response.status_code == 400, response.text
-        assert response.json()["detail"] == "EMAIL_OTP_INVALID"
+        assert response.json()["code"] == "EMAIL_OTP_INVALID"
 
     handle = await _ask(client, "attempts@example.com")
     real = caught[-1][1]
@@ -258,15 +258,15 @@ async def test_the_routes_close_when_the_method_is_withdrawn(
     )
 
     assert send.status_code == 403
-    assert send.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
+    assert send.json()["code"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
     assert verify.status_code == 403
     assert register.status_code == 403
-    assert register.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
+    assert register.json()["code"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
 
     await _permit(session, mail=False)
     refused = await client.post(SEND_URL, json={"email": "closed@example.com"})
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
+    assert refused.json()["code"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
 
 
 async def test_a_second_factor_is_still_asked_for(
@@ -296,7 +296,7 @@ async def test_a_second_factor_is_still_asked_for(
     )
 
     assert answered.status_code == 401
-    assert answered.json()["detail"] == "TOTP_REQUIRED"
+    assert answered.json()["code"] == "TOTP_REQUIRED"
     assert answered.json()["challenge"]
 
     # The session it opens records what both legs proved: the code, not a
@@ -399,7 +399,7 @@ async def test_an_unheld_address_is_offered_a_sign_up(
         REGISTER_URL, json={"registration_ticket": ticket, "username": "twiceagain"}
     )
     assert again.status_code == 400
-    assert again.json()["detail"] == "EMAIL_OTP_INVALID"
+    assert again.json()["code"] == "EMAIL_OTP_INVALID"
 
     app = {"Origin": "https://studio.beyonders.initiative"}
     ticket = await _sign_up_to_ticket(
@@ -420,7 +420,7 @@ async def test_an_unheld_address_is_offered_a_sign_up(
         VERIFY_URL, json={"challenge": handle, "code": "000000"}
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "EMAIL_OTP_INVALID"
+    assert refused.json()["code"] == "EMAIL_OTP_INVALID"
 
 
 async def test_the_send_asks_for_the_captcha_where_one_is_configured(
@@ -441,7 +441,7 @@ async def test_the_send_asks_for_the_captcha_where_one_is_configured(
     with captcha_switched_on():
         refused = await client.post(SEND_URL, json={"email": "reader@example.com"})
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "CAPTCHA_REQUIRED"
+    assert refused.json()["code"] == "CAPTCHA_REQUIRED"
 
     await create_user(session, email="reader@example.com")
 
@@ -483,7 +483,7 @@ async def test_an_emailed_code_confirms_the_session_already_open(
         headers=await signed_in_headers(session, unproved, amr=["otp"]),
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == "EMAIL_OTP_NO_PROVED_ADDRESS"
+    assert refused.json()["code"] == "EMAIL_OTP_NO_PROVED_ADDRESS"
     assert caught == []
 
     user = await create_user(session, email="confirm@example.com", hashed_password=None)
@@ -491,7 +491,7 @@ async def test_an_emailed_code_confirms_the_session_already_open(
 
     refused = await client.post(REGENERATE_URL, headers=headers)
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert refused.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     sent = await client.post(STEP_UP_SEND_URL, headers=headers)
     assert sent.status_code == 200, sent.text
@@ -503,7 +503,7 @@ async def test_an_emailed_code_confirms_the_session_already_open(
         json={"challenge": sent.json()["challenge"], "code": "not-it"},
     )
     assert wrong.status_code == 400
-    assert wrong.json()["detail"] == "EMAIL_OTP_INVALID"
+    assert wrong.json()["code"] == "EMAIL_OTP_INVALID"
 
     confirmed = await client.post(
         STEP_UP_VERIFY_URL,

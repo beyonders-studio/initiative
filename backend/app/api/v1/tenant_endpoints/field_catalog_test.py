@@ -90,7 +90,7 @@ async def test_a_member_reads_the_vocabulary_and_a_datasets_fields_where_they_ar
     assert {field["name"] for field in body["fields"]} >= {"title", "priority"}
     response = await client.get(member.g("/fields/pg_shadow"), headers=member.headers)
     assert response.status_code == 404
-    assert response.json()["detail"] == "QUERY_UNKNOWN_RELATION"
+    assert response.json()["code"] == "QUERY_UNKNOWN_RELATION"
 
     for path in ("/query/vocabulary", "/fields/tasks"):
         response = await client.get(member.g(path), headers=elsewhere.headers)
@@ -129,7 +129,7 @@ async def test_a_plug_in_reads_a_kinds_fields_with_its_tools_read(
 
     refused = await client.get(url, headers=install_headers(installed, ["files:read"]))
     assert refused.status_code == 403
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     read = await client.get(url, headers=install_headers(installed, ["projects:read"]))
     assert read.status_code == 200, read.text

@@ -12,6 +12,7 @@ from app.schemas.base import LexicalState, MentionStr, SanitizedBaseModel, Title
 from app.schemas.color import ColorStr
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
+from app.schemas.tenant.brand import Theme, ThemeWrite
 from app.schemas.tenant.created_by import CreatedByRead
 from app.schemas.tenant.file import smart_link_url
 from app.schemas.tenant.property import (
@@ -38,10 +39,9 @@ class WikiCreate(WikiBase, PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     initiative_id: int
     tag_ids: list[int] | None = None
-    # Initial sharing — the same grant list the PUT /grants endpoint takes. A
-    # wiki defaults to readable by the whole initiative: it is written to be
-    # read.
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
+    """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
+    initiative can read it."""
 
 
 class WikiSettings(SanitizedBaseModel):
@@ -51,42 +51,52 @@ class WikiSettings(SanitizedBaseModel):
     one switch is one request rather than a whole form.
     """
 
-    #: How siblings are ordered in the tree.
     page_order: WikiPageOrder | None = None
-    #: How deep the contents rail goes — 2 to 4 heading levels.
+    """How pages side by side are ordered."""
     contents_depth: int | None = Field(default=None, ge=2, le=4)
-    #: Whether a page shows what links to it.
+    """How many heading levels a page's contents show, 2 to 4."""
     show_connections: bool | None = None
+    """Whether a page shows what links to it."""
     show_updated_at: bool | None = None
-    #: Whether a page's body fills the screen or holds to a reading measure.
+    """Whether pages show when they last changed."""
     reading_width: WikiReadingWidth | None = None
-    #: The wiki's own accent. Null or empty takes the app's.
+    """Whether a page's body fills the screen or holds to a reading measure."""
     accent_color: ColorStr = None
-    #: A page whose body seeds every new one. ``null`` clears it; a set value
-    #: has to be one of this wiki's own pages.
+    """The wiki's own accent color; ``null`` or empty for the app's."""
     template_page_id: int | None = None
+    """The page every new one starts as a copy of; ``null`` for none. One of this wiki's
+    own."""
 
 
 class WikiUpdate(WikiSettings):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     description: MentionStr | None = Field(default=None, max_length=2000)
-    #: The page the wiki opens on. ``null`` clears the choice and it opens on
-    #: the first top-level page; a set value has to be one of its own pages.
     home_page_id: int | None = None
+    """The page the wiki opens on, one of its own. ``null`` opens it on
+    the first one."""
+    theme: ThemeWrite | None = None
+    """The theme every page in it is drawn in; ``null`` puts them on the
+    community's brand."""
 
 
 class WikiSummary(WikiBase, ToolSummaryBase[ToolCan]):
     initiative_id: int
-    #: The page it opens on, or ``null`` where none was chosen.
     home_page_id: int | None = None
-    #: What this wiki is for — see :class:`WikiSettings`.
+    """The page it opens on, or ``null`` where none was chosen."""
     page_order: WikiPageOrder = WikiPageOrder.manual
+    """How pages side by side are ordered."""
     contents_depth: int = 3
+    """How many heading levels a page's contents show."""
     show_connections: bool = True
+    """Whether pages show what links to them."""
     show_updated_at: bool = True
+    """Whether pages show when they last changed."""
     reading_width: WikiReadingWidth = WikiReadingWidth.wide
+    """How wide a page's text is."""
     accent_color: str | None = None
+    """The wiki's own accent color; ``null`` for the app's."""
     template_page_id: int | None = None
+    """The page every new one starts as a copy of; ``null`` for none."""
     comment_count: int = 0
 
 
@@ -95,7 +105,11 @@ class WikiRead(WikiSummary):
     reader knows are there and can't open. The pages are fetched as a tree of
     their own, because a wiki is navigated rather than read end to end."""
 
+    theme: Theme | None = None
+    """Its pages' theme, or ``null`` when they are drawn in the community's
+    brand."""
     hidden_files: HiddenFiles = Field(default_factory=HiddenFiles)
+    """The files in it the reader can't open."""
 
 
 class WikiListResponse(PageMeta):
@@ -103,19 +117,14 @@ class WikiListResponse(PageMeta):
 
 
 class WikiPageCreate(PropertiesOnCreate):
-    #: Optional, and usually absent: a page is made before it is about
-    #: anything, so it starts with no name rather than one somebody has to
-    #: delete before typing their own. Every surface that draws a page falls
-    #: back to "Untitled" for one that has not been named yet.
     title: TitleStr | None = Field(default=None, max_length=255)
-    #: What to file the new page under. Absent means the top of the wiki.
+    """Its name. Omitted, it has none yet."""
     parent_page_id: int | None = None
-    #: A page starts as a draft, and is published when somebody says so. A new
-    #: page is empty and unnamed for as long as it takes to write it, and a
-    #: wiki people read should not be showing them that — so the default is the
-    #: safe half of the answer, and publishing is a decision.
+    """The page to file it under. Omitted, the top of the wiki."""
     is_draft: bool = True
+    """Whether it starts as a draft."""
     content: LexicalState | None = None
+    """What it starts with, as the editor stores it (Lexical JSON)."""
     tag_ids: list[int] | None = None
 
 
@@ -128,16 +137,18 @@ class WikiPageUpdate(PropertiesOnUpdate):
 
     title: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     is_draft: bool | None = None
+    """Whether it is a draft."""
     content: LexicalState | None = None
-    #: The ``content_version`` of the read this ``content`` was made from.
-    #: Given and still current, the write merges in, into a live editing
-    #: session too; given and out of date, it is refused with
-    #: ``*_CONTENT_CHANGED``. Left out, a live session refuses the write.
+    """Its text, as the editor stores it (Lexical JSON)."""
     content_version: str | None = None
-    #: The content is a version put back from history, which holds its own
-    #: suggestions: it replaces the document's suggestions too. Left out, a
-    #: block the content leaves alone keeps the suggestions in it.
+    """The ``content_version`` of the read this ``content`` was made from. Given and
+    still current, the write merges in, into a live editing session too; given and out
+    of date, it is refused with ``*_CONTENT_CHANGED``. Left out, a live session refuses
+    the write."""
     replaces_suggestions: bool = False
+    """The content is a version put back from history, which holds its own suggestions:
+    it replaces the document's suggestions too. Left out, a block the content leaves
+    alone keeps the suggestions in it."""
     tag_ids: list[int] | None = None
 
 
@@ -149,12 +160,12 @@ class WikiPageMove(SanitizedBaseModel):
     tree nobody arranged.
     """
 
-    #: What the page is now filed under. Absent — the default — is the top of
-    #: the wiki, so a move that says nothing about filing unfiles the page.
     parent_page_id: int | None = None
-    #: Index among the pages filed in the same place, after the move.
-    #: Out-of-range clamps.
+    """The page to file it under. Omitted, the top of the wiki."""
     position: int = Field(default=0, ge=0)
+    """Its place among the pages filed there, from 0. One past the end puts it last."""
+    wiki_id: int | None = None
+    """The wiki to place it in, where that is another it is part of. Omitted, its own."""
 
 
 class WikiPageKind(str, Enum):
@@ -182,11 +193,11 @@ class WikiPageHeading(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     text: str
-    #: 1-6, from the heading tag.
+    """What it says."""
     level: int
-    #: What the rendered heading's ``id`` is, so a link from the navigation
-    #: lands on it.
+    """1 to 6."""
     anchor: str
+    """The heading's own ``id`` on the page, for a link to it."""
 
 
 class WikiPageSummary(CreatedByRead):
@@ -203,48 +214,47 @@ class WikiPageSummary(CreatedByRead):
 
     id: int
     wiki_id: int
+    """The wiki it is in, which is not the one listed where the page is only part of
+    that one."""
     community_id: GuildId = Field(
         validation_alias=AliasChoices("community_id", "guild_id")
     )
-    #: Which of the two things this row is. A file keeps its own id, so a
-    #: client keys rows on the pair rather than on the number alone.
     kind: WikiPageKind = WikiPageKind.page
-    #: What this row is filed under: a page, or ``None`` for the top. A
-    #: file is filed like a page is, but never holds anything itself.
+    """Whether it is a page or a file. The two have ids of their own, so one of each may
+    share a number."""
     parent_page_id: int | None = None
+    """The page it is filed under; ``null`` at the top."""
     position: int = 0
-    #: A file placed in a wiki is never a draft: it is not this wiki's to
-    #: hold back, and it is readable wherever else it already lives.
     is_draft: bool = False
+    """Whether it is a draft. A file never is."""
     title: str
     slug: str
+    """Its name in its address."""
     created_at: datetime
     updated_at: datetime
-    #: What is written on the page, so the navigation can nest it without
-    #: opening it.
     headings: list[WikiPageHeading] = Field(default_factory=list)
+    """The headings on the page."""
     tags: list[TagSummary] = Field(default_factory=list)
     properties: list[PropertySummary] = Field(default_factory=list)
-    #: A file row's kind of file and the facts its icon is drawn
-    #: from — a PDF, a spreadsheet and a link to a design tool each look like
-    #: what they are. ``None`` on a page.
     file_type: str | None = None
+    """For a file, what kind of file it is; ``null`` for a page."""
     file_content_type: str | None = None
     original_filename: str | None = None
     smart_link_url: str | None = None
+    """For a smart link, the address it points at."""
 
 
 class WikiPageRead(WikiPageSummary):
     """One page, opened."""
 
     content: LexicalState = Field(default_factory=dict)
-    #: The version of ``content`` this read returns. Send it back with a
-    #: ``PATCH`` of ``content`` so the write merges into the body only if
-    #: nobody has changed it since. ``null`` when the body was left out.
     content_version: str | None = None
-    #: When a moderator closed its comments: they still read, and nothing is
-    #: added or edited until it is reopened. Null while it is open.
+    """The version of ``content`` this read returns. Send it back with a ``PATCH`` of
+    ``content`` so the write merges into the body only if nobody has changed it since.
+    ``null`` when the body was left out."""
     comments_locked_at: datetime | None = None
+    """When a moderator closed its comments, which can then only be read; ``null`` while
+    they are open."""
 
 
 class WikiPageTree(SanitizedBaseModel):
@@ -261,10 +271,15 @@ class WikiPageTree(SanitizedBaseModel):
 
 
 def serialize_wiki_page_summary(
-    page: Any, *, context: ActorContext, heading_nodes: list | None = None
+    page: Any,
+    *,
+    context: ActorContext,
+    heading_nodes: list | None = None,
+    **placed: int | None,
 ) -> WikiPageSummary:
     """A page as a row. ``heading_nodes`` are its headings as the tree read
-    them (``wikis.heading_nodes``), in place of its body."""
+    them (``wikis.heading_nodes``), in place of its body, and ``placed`` where
+    a wiki it is part of files it, in place of its own wiki's."""
     from app.services.tenant.wikis import page_headings
 
     headings = page_headings(page.content if heading_nodes is None else heading_nodes)
@@ -275,6 +290,7 @@ def serialize_wiki_page_summary(
         headings=[WikiPageHeading(**h) for h in headings],
         tags=annotated_tags(page),
         properties=annotated_properties(page),
+        **placed,
     )
 
 

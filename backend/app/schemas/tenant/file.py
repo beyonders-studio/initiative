@@ -37,42 +37,46 @@ class FileBase(SanitizedBaseModel):
     name: str
     initiative_id: int
     featured_image_url: str | None = None
+    """The picture shown for it on a card."""
     is_template: bool = False
 
 
 class FileCreate(FileBase, PropertiesOnCreate):
     content: LexicalState | None = Field(default_factory=dict)
-    #: An uploaded file is made by uploading the file (``POST /files/upload``).
+    """What it starts with: for a document, the editor's state (Lexical JSON)."""
     file_type: Literal[
         FileType.lexical,
         FileType.excalidraw,
         FileType.url,
         FileType.sheet,
     ] = FileType.lexical
-    # Initial sharing — the same grant list the PUT /grants endpoint takes.
+    """The kind of file. An uploaded one is made with ``POST /files/upload``."""
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
+    """Who it is shared with, as ``PUT …/grants`` takes it."""
 
 
 class FileUpdate(SanitizedBaseModel):
     name: str | None = None
     content: LexicalState | None = None
-    #: The ``content_version`` of the read this ``content`` was made from.
-    #: Given and still current, the write merges in, into a live editing
-    #: session too; given and out of date, it is refused with
-    #: ``*_CONTENT_CHANGED``. Left out, a live session refuses the write.
+    """Its new content: for a document, the editor's state (Lexical JSON)."""
     content_version: str | None = None
-    #: The content is a version put back from history, which holds its own
-    #: suggestions: it replaces the document's suggestions too. Left out, a
-    #: block the content leaves alone keeps the suggestions in it.
+    """The ``content_version`` of the read this ``content`` was made from. Given and
+    still current, the write merges in, into a live editing session too; given and out
+    of date, it is refused with ``*_CONTENT_CHANGED``. Left out, a live session refuses
+    the write."""
     replaces_suggestions: bool = False
+    """The content is a version put back from history, which holds its own suggestions:
+    it replaces the document's suggestions too. Left out, a block the content leaves
+    alone keeps the suggestions in it."""
     featured_image_url: str | None = None
+    """The picture shown for it on a card."""
     is_template: bool | None = None
-    #: A document's or a spreadsheet's theme; ``null`` puts it on the
-    #: community's brand.
     theme: ThemeWrite | None = None
-    #: One of an uploaded file's versions, to show again: restoring an
-    #: earlier version, with the later ones kept.
+    """A document's or a spreadsheet's theme; ``null`` puts it on the
+    community's brand."""
     current_version_id: int | None = None
+    """One of an uploaded file's versions, to show again: restoring an earlier version,
+    with the later ones kept."""
 
 
 class FileSummary(FileBase, ToolSummaryBase[ToolCan]):
@@ -83,34 +87,38 @@ class FileSummary(FileBase, ToolSummaryBase[ToolCan]):
     model_config = ConfigDict(validate_by_name=True)
 
     initiative: InitiativeSummary | None = None
-    #: The person holding the file's owner grant, or None when it is
-    #: unowned or a plug-in owns it.
+    """The initiative it is in."""
     owner: UserPublic | None = Field(default=None, validation_alias="owner_source")
-    #: The installed plug-in holding the owner grant, or None when a person owns
-    #: the file or nobody does. At most one of ``owner`` and this is set.
+    """The person who owns the file; ``null`` when a plug-in owns it, or nobody does."""
     owner_plugin: OwnerPluginSummary | None = Field(
         default=None, validation_alias="owner_plugin_source"
     )
+    """The installed plug-in that owns the file; ``null`` when a person owns it, or
+    nobody does."""
     #: ``FileBase``'s, marked here: a request takes it as it is.
     featured_image_url: Annotated[str | None, UPLOAD_PATH] = None
+    """The picture shown for it on a card."""
     comment_count: int = 0
     file_type: FileType = FileType.lexical
-    # Uploaded file fields, read from its current version
+    """What kind of file it is."""
     file_url: Annotated[str | None, UPLOAD_PATH] = None
+    """Where to fetch an uploaded file's current version."""
     file_content_type: str | None = None
     file_size: int | None = None
     original_filename: str | None = None
-    #: A smaller picture of an uploaded picture, for a card; ``None`` until
-    #: the app has drawn it, and for every other type.
     thumbnail_url: Annotated[str | None, UPLOAD_PATH] = None
-    #: An uploaded picture's size in pixels, turned upright; ``None`` until
-    #: the app has drawn its thumbnail, and for every other type.
+    """A smaller picture of an uploaded picture, for a card; ``null`` until the app has
+    drawn it, and for every other type."""
     width: int | None = None
+    """An uploaded picture's size in pixels, turned upright; ``null`` until the app has
+    drawn its thumbnail, and for every other type."""
     height: int | None = None
+    """The picture's height, in pixels."""
     # Smart-link URL surfaced on the summary so cards can render the
     # provider-specific icon without fetching the full content JSONB.
     # Only populated when file_type == "url".
     smart_link_url: str | None = None
+    """The address a smart link points at; ``null`` for any other kind."""
 
     @computed_field
     @property
@@ -151,14 +159,14 @@ class FileListResponse(PageMeta):
 
 class FileRead(FileSummary):
     content: LexicalState = Field(default_factory=dict)
-    #: Its theme, or ``null`` when it is drawn in the community's brand.
     theme: Theme | None = None
-    #: The collections it is in that the reader can see.
+    """Its theme, or ``null`` when it is drawn in the community's brand."""
     collection_ids: list[int] = Field(default_factory=list)
-    #: The version of ``content`` this read returns. Send it back with a
-    #: ``PATCH`` of ``content`` so the write merges into the body only if
-    #: nobody has changed it since. ``null`` when the body was left out.
+    """The collections it is in that the reader can see."""
     content_version: str | None = None
+    """The version of ``content`` this read returns. Send it back with a ``PATCH`` of
+    ``content`` so the write merges into the body only if nobody has changed it since.
+    ``null`` when the body was left out."""
 
     @computed_field
     @property
@@ -179,12 +187,14 @@ class FileVersionRead(CreatedByRead):
 
     id: int
     version_number: int
+    """Which version it is, from 1."""
     file_content_type: str | None = None
     file_size: int | None = None
     original_filename: str | None = None
-    #: ``null`` for a version a plug-in acting as its community uploaded.
     created_at: datetime
+    """``null`` for a version a plug-in acting as its community uploaded."""
     is_current: bool = False
+    """Whether it is the file's current version."""
 
 
 def smart_link_url(file: Any) -> str | None:

@@ -58,7 +58,7 @@ const byWhom = (essays: Partial<ToolRow> = {}) => [
 
 beforeEach(() => {
   server.use(
-    communityHttp.get("/plugins/", () =>
+    communityHttp.get("/plugins", () =>
       HttpResponse.json({ items: [buildToolPlugin({ id: 9, name: "Shelf keeper" })] })
     )
   );

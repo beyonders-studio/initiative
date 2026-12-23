@@ -262,7 +262,7 @@ async def test_a_notice_is_recorded_once_written_and_told_once(
 
     unsigned = await client.post("/api/v1/billing/notices", json={"notices": [payload]})
     assert unsigned.status_code == 403
-    assert unsigned.json()["detail"] == "BILLING_MISSING_SIGNATURE"
+    assert unsigned.json()["code"] == "BILLING_MISSING_SIGNATURE"
     wrong_audience = await _post(client, "notices", payload, aud="initiative:other")
     assert wrong_audience.status_code == 403
     first = await _post(client, "notices", payload, jti="notice-once")
@@ -271,7 +271,7 @@ async def test_a_notice_is_recorded_once_written_and_told_once(
         client, "notices", await _notice(guild_id), jti="notice-once"
     )
     assert replayed.status_code == 403
-    assert replayed.json()["detail"] == "BILLING_REPLAYED_TOKEN"
+    assert replayed.json()["code"] == "BILLING_REPLAYED_TOKEN"
     assert len(await _told(session, owner_id)) == 1
 
     for fields in ({"kind": "trial_extended"}, {"day": "soon"}, {"key": "x" * 129}):

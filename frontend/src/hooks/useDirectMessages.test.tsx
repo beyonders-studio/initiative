@@ -20,7 +20,7 @@ vi.mock("@/lib/mascotToast", () => ({
   toast: { error: mocks.error, success: mocks.success },
 }));
 
-const failing = { response: { status: 409, data: { detail: "CONTACT_GRANT_CANNOT_REACH" } } };
+const failing = { response: { status: 409, data: { code: "CONTACT_GRANT_CANNOT_REACH" } } };
 
 vi.mock("@/api/generated/direct-messages/direct-messages", () => {
   const make = (options?: { mutation?: { onError?: (e: unknown) => void } }) => ({

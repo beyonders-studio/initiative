@@ -1,5 +1,5 @@
 import json
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, NoReturn
 
@@ -240,7 +240,9 @@ async def get_current_user(
     request: Request,
     session: SessionDep,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
-    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_cookie: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE_NAME, include_in_schema=False)
+    ] = None,
 ) -> User:
     # ``bearer_token`` and ``session_cookie`` declare the schemes for the API
     # description; the credential itself is read once, by ``identify``.
@@ -276,7 +278,9 @@ async def get_current_user_optional(
     request: Request,
     session: SessionDep,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
-    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_cookie: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE_NAME, include_in_schema=False)
+    ] = None,
 ) -> User | None:
     try:
         return await get_current_user(request, session, bearer_token, session_cookie)
@@ -2008,7 +2012,9 @@ async def get_actor_user(
     request: Request,
     session: SessionDep,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
-    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_cookie: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE_NAME, include_in_schema=False)
+    ] = None,
 ) -> User | None:
     """The person a scoped route serves, or ``None`` for an installed plug-in.
 
@@ -2028,18 +2034,20 @@ async def get_actor_user(
 ActorUserDep = Annotated[User | None, Depends(get_actor_user)]
 
 
+def route_dependencies(route: Any) -> Iterator[Any]:
+    """Every callable a route depends on, however deep."""
+    pending = list(getattr(getattr(route, "dependant", None), "dependencies", ()) or ())
+    while pending:
+        current = pending.pop()
+        yield current.call
+        pending.extend(current.dependencies or ())
+
+
 def _route_dependency_value(route: Any, attribute: str) -> Any:
     """The first value of ``attribute`` among a route's dependencies, or
     ``None``."""
-    dependant = getattr(route, "dependant", None)
-    pending = list(getattr(dependant, "dependencies", ()) or ())
-    while pending:
-        current = pending.pop()
-        found = getattr(current.call, attribute, None)
-        if found is not None:
-            return found
-        pending.extend(current.dependencies or ())
-    return None
+    values = (getattr(call, attribute, None) for call in route_dependencies(route))
+    return next((value for value in values if value is not None), None)
 
 
 def route_plugin_scope(route: Any) -> str | None:
@@ -2320,7 +2328,9 @@ async def get_upload_user(
     session: SessionDep,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
     token_param: Annotated[str | None, Query(alias="token")] = None,
-    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_cookie: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE_NAME, include_in_schema=False)
+    ] = None,
 ) -> User:
     """Auth dependency for /uploads/* and authenticated file downloads.
 

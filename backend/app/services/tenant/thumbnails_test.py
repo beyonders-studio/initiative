@@ -104,7 +104,7 @@ async def test_each_pending_picture_is_drawn_once_and_counts_toward_no_limit(
     assert name.startswith(attachments.THUMBNAIL_PREFIX)
     upload = (await session.exec(select(Upload).where(Upload.filename == name))).one()
     assert upload.content_type == "image/webp"
-    assert upload.initiative_id == file.initiative_id
+    assert (upload.initiative_id, upload.file_id) == (file.initiative_id, file.id)
     with Image.open(get_guild_storage(guild.id).open_readable(name).path) as drawn:
         assert max(drawn.size) == thumbnails.EDGE
     # Stored, but counted toward no limit, and news to nobody.

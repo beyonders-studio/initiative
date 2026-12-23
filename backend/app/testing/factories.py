@@ -2123,8 +2123,9 @@ async def create_collection(
             file_id=file.id,
             initiative_id=initiative.id,
             added_by=creator.id,
+            position=position,
         )
-        for file in files
+        for position, file in enumerate(files)
     )
     await session.flush()
     if shape is not None:
@@ -2252,6 +2253,7 @@ def _file_overrides(overrides: dict[str, Any]) -> dict[str, Any]:
             "file_content_type",
             "file_size",
             "original_filename",
+            "thumbnail_url",
         )
         if key in overrides
     }

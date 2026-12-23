@@ -58,7 +58,7 @@ export const IntakePage = () => {
   const [communitySearch, setCommunitySearch] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const communitiesQuery = usePlatformCommunities(
-    { search: communitySearch || undefined, sort_by: "name", page_size: 25 },
+    { search: communitySearch || undefined, sort: "name", page_size: 25 },
     { enabled: isOwner && pickerOpen }
   );
 

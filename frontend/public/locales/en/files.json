@@ -74,7 +74,6 @@
     "noInitiatives": "No initiatives here you can add files to."
   },
   "theme": {
-    "button": "Theme",
     "brand": "Brand",
     "custom": "Custom",
     "builtIn": {
@@ -83,9 +82,7 @@
       "friendly": "Friendly",
       "typewriter": "Typewriter"
     },
-    "yours": "Your themes",
     "saveToMine": "Save to my themes",
-    "removeFromMine": "Remove from my themes",
     "saved": "{{name}} is in your themes",
     "saveFailed": "Your themes couldn't be saved.",
     "changeFailed": "The theme couldn't be changed.",
@@ -93,9 +90,13 @@
     "customize": "Customize…",
     "customizeTitle": "Customize the theme",
     "customizeDescription": "Changes apply to this file as you make them.",
+    "customizeWiki": "Changes apply to every page in this wiki as you make them.",
     "name": "Name",
     "colors": "Colors",
-    "fonts": "Fonts"
+    "fonts": "Fonts",
+    "themes": "Themes",
+    "wikiThemes": "Themes for the whole wiki",
+    "thisTheme": "This theme"
   },
   "detail": {
     "notFound": "File not found",
@@ -122,7 +123,9 @@
     "readOnly": "You only have read access to this file.",
     "enterFullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
-    "updatedLabel": "Updated"
+    "updatedLabel": "Updated",
+    "lightOrDark": "Light or dark",
+    "matchInitiative": "Match Initiative"
   },
   "featuredImage": {
     "label": "Featured image",
@@ -193,8 +196,7 @@
     "sortMergedBlocked": "Unmerge the cells that span more than one row before sorting.",
     "cutUnderWidget": "Move the widget off these cells before moving them.",
     "widget": {
-      "insert": "Widget",
-      "insertLabel": "Insert widget"
+      "insert": "Widget"
     },
     "formula": {
       "menu": "Functions",
@@ -219,7 +221,6 @@
       "inputLabel": "Formula bar — edit the active cell's formula or value"
     },
     "format": {
-      "title": "Format",
       "font": "Font",
       "bold": "Bold",
       "italic": "Italic",
@@ -402,6 +403,9 @@
     "uploadFiles": "Upload files",
     "dropPrompt": "Drop files to upload them into this collection",
     "removeFrom": "Remove from collection",
+    "removeFromNamed": "Remove from {{name}}",
+    "removeTitle": "Remove this file from {{name}}?",
+    "removeDescription": "This deletes the file's values of the collection's properties. The file stays in Files.",
     "removed_one": "{{count}} file removed from the collection",
     "removed_other": "{{count}} files removed from the collection",
     "emptied": "Its last file is out, so the collection went to the trash",
@@ -416,6 +420,7 @@
     "anyCollection": "Any collection",
     "groupByTag": "Group by tag",
     "order": "Order",
+    "ownOrder": "Collection order",
     "newestFirst": "Newest first",
     "oldestFirst": "Oldest first",
     "views": {

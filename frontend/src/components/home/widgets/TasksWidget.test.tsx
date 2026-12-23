@@ -91,10 +91,7 @@ describe("TasksWidget saved sort", () => {
     // saved sort, rather than the default sort followed by a throwaway refetch.
     expect(tableRequests(requests)).toHaveLength(1);
     // Ties keep the project's own order, as on a project's table.
-    expect(JSON.parse(tableRequests(requests)[0].get("sorting") ?? "[]")).toEqual([
-      { field: "priority", dir: "desc" },
-      { field: "position", dir: "asc" },
-    ]);
+    expect(tableRequests(requests)[0].get("sort")).toBe("-priority,position");
   });
 });
 
@@ -330,7 +327,7 @@ describe("TasksWidget status changes", () => {
         });
       }),
       http.get("/api/v1/c/:communityId/projects/:projectId/task-statuses", () =>
-        HttpResponse.json([todo, done])
+        HttpResponse.json({ items: [todo, done] })
       ),
       http.patch("/api/v1/c/:communityId/tasks/:taskId", async () => {
         await delay("infinite");
@@ -386,7 +383,7 @@ describe("TasksWidget status changes", () => {
     stubTwoTasksAndStatuses();
     server.use(
       http.get("/api/v1/c/:communityId/tasks/column-limits", () =>
-        HttpResponse.json([{ project_id: 5, status_id: 11, limit: 1, count: 1 }])
+        HttpResponse.json({ items: [{ project_id: 5, status_id: 11, limit: 1, count: 1 }] })
       )
     );
     renderMyTasks();
@@ -432,10 +429,12 @@ describe("TasksWidget status changes", () => {
         });
       }),
       http.get("/api/v1/c/:communityId/projects/:projectId/task-statuses", () =>
-        HttpResponse.json([todo, done])
+        HttpResponse.json({ items: [todo, done] })
       ),
       http.get("/api/v1/c/:communityId/tasks/column-limits", () =>
-        HttpResponse.json([{ project_id: 5, status_id: done.id, limit: 1, count: left ? 0 : 1 }])
+        HttpResponse.json({
+          items: [{ project_id: 5, status_id: done.id, limit: 1, count: left ? 0 : 1 }],
+        })
       ),
       http.patch("/api/v1/c/:communityId/tasks/:taskId", () => {
         left = true;
@@ -538,6 +537,6 @@ describe("TasksWidget on a phone", () => {
       op: "in_",
       value: ["high"],
     });
-    expect(JSON.parse(query.sorting as string)[0]).toEqual({ field: "title", dir: "asc" });
+    expect((query.sort as string).split(",")[0]).toBe("title");
   });
 });

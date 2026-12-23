@@ -414,21 +414,39 @@
     "alignMiddle": "Mittig ausrichten",
     "alignBottom": "Unten ausrichten",
     "borders": "Rahmen",
-    "borderStyle": "Rahmenstil",
-    "borderColor": "Rahmenfarbe",
-    "borderAll": "Alle Rahmen",
-    "borderOuter": "Außenrahmen",
-    "borderTop": "Oberer Rahmen",
-    "borderRight": "Rechter Rahmen",
-    "borderBottom": "Unterer Rahmen",
-    "borderLeft": "Linker Rahmen",
-    "borderNone": "Kein Rahmen",
-    "borderThin": "Dünn",
-    "borderMedium": "Mittel",
-    "borderThick": "Dick",
-    "borderDashed": "Gestrichelt",
-    "borderDotted": "Gepunktet",
-    "borderDouble": "Doppelt"
+    "borderStyle": "Linienart",
+    "borderColor": "Stiftfarbe",
+    "lines": {
+      "thin": "Dünn",
+      "medium": "Mittel",
+      "thick": "Dick",
+      "dashed": "Gestrichelt",
+      "dotted": "Gepunktet",
+      "double": "Doppelt"
+    },
+    "border": {
+      "bottom": "Unterer Rahmen",
+      "top": "Oberer Rahmen",
+      "left": "Linker Rahmen",
+      "right": "Rechter Rahmen",
+      "none": "Kein Rahmen",
+      "all": "Alle Rahmen",
+      "outer": "Außenrahmen",
+      "inside": "Innere Rahmen",
+      "insideHorizontal": "Innerer waagerechter Rahmen",
+      "insideVertical": "Innerer senkrechter Rahmen"
+    },
+    "places": {
+      "top-left": "Oben links",
+      "top-center": "Oben zentriert",
+      "top-right": "Oben rechts",
+      "middle-left": "Mitte links",
+      "middle-center": "Mitte zentriert",
+      "middle-right": "Mitte rechts",
+      "bottom-left": "Unten links",
+      "bottom-center": "Unten zentriert",
+      "bottom-right": "Unten rechts"
+    }
   },
   "fontSize": {
     "label": "Schriftgröße",
@@ -685,19 +703,7 @@
       "actionButtonBlank": "Interaktive Schaltfläche: Leer"
     }
   },
-  "menuBar": {
-    "label": "Menüs",
-    "file": "Datei",
-    "edit": "Bearbeiten",
-    "view": "Ansicht",
-    "insert": "Einfügen",
-    "format": "Format",
-    "tools": "Extras",
-    "import": "Importieren…",
-    "text": "Text"
-  },
   "find": {
-    "menu": "Suchen und ersetzen",
     "searchPlaceholder": "Suchen",
     "replacePlaceholder": "Ersetzen durch",
     "next": "Nächster Treffer",
@@ -706,6 +712,19 @@
     "replaceAll": "Alle ersetzen",
     "matchCase": "Groß-/Kleinschreibung",
     "noMatches": "Keine Treffer",
-    "position": "{{index}} von {{count}}"
+    "position": "{{index}} von {{count}}",
+    "options": "Suchoptionen",
+    "closeReplace": "Ersetzen schließen"
+  },
+  "ribbon": {
+    "menus": "Menüs",
+    "file": "Datei",
+    "view": "Ansicht",
+    "tabs": "Menüband-Registerkarten",
+    "commands": "Befehle für {{tab}}",
+    "more": "Weitere Befehle",
+    "all": "Alle: {{name}}",
+    "increase": "{{name}}: mehr",
+    "decrease": "{{name}}: weniger"
   }
 }

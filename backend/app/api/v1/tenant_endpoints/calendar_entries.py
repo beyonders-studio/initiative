@@ -48,13 +48,14 @@ from app.services.tenant import calendar_events as events_service
 from app.services.tenant import calendar_occurrences as occurrences_service
 from app.services.tenant import posts as posts_service
 from app.services.tenant import task_queries
+from app.services.tenant.list_conditions import on_properties, read_conditions
 
 router = APIRouter()
 # Cross-guild "my calendar" aggregate. Mounted under /api/v1/me.
 me_router = APIRouter()
 
 
-@router.get("/", response_model=CalendarEntriesResponse)
+@router.get("", response_model=CalendarEntriesResponse)
 async def list_calendar_entries(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -63,10 +64,12 @@ async def list_calendar_entries(
     initiative_id: int | None = Query(default=None),
     scope: Literal["community"] | None = Query(default=None),
     calendar_ids: list[int] | None = Query(default=None),
-    property_filters: str | None = Query(default=None),
     conditions: str | None = Query(
         default=None,
-        description="Task filter conditions (same JSON shape as GET /tasks).",
+        description=(
+            "The task list's conditions, for the tasks. Those on custom "
+            "properties, and groups of nothing else, narrow the events too."
+        ),
     ),
     tz: str | None = Query(default=None),
     include_events: bool = Query(default=True),
@@ -74,7 +77,7 @@ async def list_calendar_entries(
     include_projects: bool = Query(default=False),
     include_polls: bool = Query(default=False),
 ) -> CalendarEntriesResponse:
-    """Events + task markers for one guild's calendar over a date window.
+    """Events + task markers for one community's calendar over a date window.
 
     ``start_after``/``start_before`` are required and bound both legs; the
     window may span at most ``MAX_CALENDAR_WINDOW``.
@@ -87,7 +90,7 @@ async def list_calendar_entries(
     exactly it rather than everything and filtering client-side.
 
     ``scope=community`` is the same question asked by kind rather than by name: every
-    guild calendar, however many there are. The calendar plug-in shows all of them
+    community calendar, however many there are. The calendar plug-in shows all of them
     at once, and a list of ids it had to assemble first would be a page of them.
 
     ``initiative_id`` and ``scope`` bound every leg: an initiative's tasks are
@@ -106,7 +109,7 @@ async def list_calendar_entries(
             start_after=window.start_after,
             start_before=window.start_before,
             tz=tz,
-            property_filters=property_filters,
+            conditions=on_properties(read_conditions(conditions)),
         )
         events_out = events_service.occurrences(
             [
@@ -232,10 +235,10 @@ async def list_my_calendar_entries(
         ),
     ),
 ) -> CalendarEntriesResponse:
-    """Cross-guild events + assigned-task markers for the My Calendar page.
+    """Cross-community events + assigned-task markers for the My Calendar page.
 
     Both legs run on the caller's own ``platform_<tier>`` session, as
-    ``/me/tasks`` does, and are read on one visit to each member guild, made
+    ``/me/tasks`` does, and are read on one visit to each member community, made
     with the membership role held there (``calendar_entries``): the event leg,
     and the task leg as ``/me/tasks`` reads it, fetch-all over the window.
     """

@@ -15,6 +15,7 @@ from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
 from app.core.messages import DataJobMessages
 from app.models.platform.user import User
 from app.models.tenant.data_job import DataJob
+from app.schemas.query import ItemList
 from app.schemas.tenant.data_job import DataJobRead, serialize_data_job
 
 router = APIRouter()
@@ -22,18 +23,20 @@ router = APIRouter()
 _LIST_LIMIT = 50
 
 
-@router.get("/", response_model=list[DataJobRead])
+@router.get("", response_model=ItemList[DataJobRead])
 async def list_data_jobs(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> list[DataJobRead]:
+) -> ItemList[DataJobRead]:
     """The caller's imports and exports, newest first (RLS scopes the rows:
     own rows, or the whole community for its admin)."""
     jobs = await session.exec(
         select(DataJob).order_by(col(DataJob.created_at).desc()).limit(_LIST_LIMIT)
     )
-    return [serialize_data_job(job, guild_id=guild_context.guild_id) for job in jobs]
+    return ItemList(
+        items=[serialize_data_job(job, guild_id=guild_context.guild_id) for job in jobs]
+    )
 
 
 @router.get("/{job_id}", response_model=DataJobRead)
@@ -43,6 +46,7 @@ async def get_data_job(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> DataJobRead:
+    """How far an import or an export has got, and its result once it is done."""
     job = await session.get(DataJob, job_id)
     if job is None:  # includes rows RLS hides — 404, never 403
         raise HTTPException(

@@ -1,4 +1,9 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -8,6 +13,7 @@ import {
   getListCollectionFilesQueryKey,
   getListCollectionShapesQueryKey,
   listCollectionFiles,
+  moveCollectionFile,
   removeCollectionFiles,
   setCollectionFileMetadata,
   updateCollection,
@@ -30,9 +36,10 @@ import type {
   TimelineResponse,
 } from "@/api/generated/initiativeAPI.schemas";
 import { ContentKind } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useCommunityMutation } from "@/hooks/useApiMutation";
+import { useCommunityMutation, useOptimisticMutation } from "@/hooks/useApiMutation";
 import { type FieldSaveKind, heldKey } from "@/hooks/useFieldSave";
 import type { MutationOpts } from "@/types/mutation";
 import type { QueryOpts } from "@/types/query";
@@ -63,6 +70,7 @@ export const useCollectionShapes = (enabled: boolean) => {
       queryKey: [...getListCollectionShapesQueryKey(communityId), i18n.language],
       staleTime: Number.POSITIVE_INFINITY,
       enabled,
+      select: itemsOf,
     },
   });
 };
@@ -140,7 +148,7 @@ export const collectionMetadataSaves = (collectionId: number) => {
       patch: () => Promise.reject(new Error("a file's collection metadata takes no patch")),
       properties: ContentKind.file,
       setProperties: (communityId, fileId, body) =>
-        setCollectionFileMetadata(communityId, collectionId, fileId, body),
+        setCollectionFileMetadata(communityId, collectionId, fileId, body).then(itemsOf),
       lists: () => q.allCollections(),
       itself: (fileId) => q.file(fileId),
     };
@@ -221,6 +229,68 @@ export const useRemoveCollectionFiles = (
     },
     options
   );
+
+/** A file dropped on another in its collection's order. */
+export interface FileMove {
+  fileId: number;
+  /** The file it was dropped on, which it goes right before or right after. */
+  beside: number;
+  after: boolean;
+}
+
+/** `files` with the move made, and unchanged by one already made. */
+export const withMove = <T extends { id: number }>(
+  files: T[],
+  { fileId, beside, after }: FileMove
+): T[] => {
+  const file = files.find(({ id }) => id === fileId);
+  const rest = files.filter((each) => each !== file);
+  const at = rest.findIndex(({ id }) => id === beside);
+  if (!file || at === -1) return files;
+  rest.splice(after ? at + 1 : at, 0, file);
+  return rest;
+};
+
+/** Move a file in its collection's order, which everybody sees. `params` are
+ *  the list's it was dragged in, whose pages show it moved at once. */
+export const useMoveCollectionFile = (collectionId: number, params: CollectionFilesParams) => {
+  const qc = useQueryClient();
+  // Moves are saved in the order they were made, each where the one before left
+  // the files, and only the last refetches what is shown.
+  const mutationKey = ["moveCollectionFile", collectionId];
+  return useOptimisticMutation<InfiniteData<CollectionFileListResponse>, void, FileMove>(
+    {
+      queryKey: (communityId) => getListCollectionFilesQueryKey(communityId, collectionId, params),
+      apply: (feed, move) => {
+        const moved = withMove(
+          feed.pages.flatMap((page) => page.items),
+          move
+        );
+        let start = 0;
+        return {
+          ...feed,
+          pages: feed.pages.map((page) => {
+            const items = moved.slice(start, start + page.items.length);
+            start += page.items.length;
+            return { ...page, items };
+          }),
+        };
+      },
+      mutationFn: (communityId, { fileId, beside, after }) =>
+        moveCollectionFile(
+          communityId,
+          collectionId,
+          fileId,
+          after ? { after_file_id: beside } : { before_file_id: beside }
+        ),
+      invalidate: () => {
+        if (qc.isMutating({ mutationKey }) <= 1) void invalidate(q.allCollections());
+      },
+      errorKey: "common:reorder.error",
+    },
+    { mutationKey, scope: { id: `moveCollectionFile:${collectionId}` } }
+  );
+};
 
 /** A file to upload into a collection, with the values of its metadata it
  *  starts with there. */

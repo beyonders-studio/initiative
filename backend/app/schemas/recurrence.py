@@ -53,22 +53,22 @@ EventRule = Annotated[
 
 class RecurrencePreviewRequest(SanitizedBaseModel):
     rule: str = Field(max_length=recurrence.MAX_LENGTH)
-    #: The series start: an event's start, a task's due date.
     start: datetime
-    #: The zone the rule's days were picked in; UTC without one, and for an
-    #: all-day event, whose days are UTC dates.
+    """The series start: an event's start, a task's due date."""
     tz: str | None = Field(default=None, max_length=64)
+    """The zone the rule's days were picked in; UTC without one, and for an all-day
+    event, whose days are UTC dates."""
     kind: Literal["task", "event"]
-    #: A stored rule's own shift, to preview it as it runs; without one, the
-    #: shift is taken in ``tz``.
     shift: int | None = Field(default=None, ge=-1440, le=1440)
+    """A stored rule's own shift, to preview it as it runs; without one, it is worked
+    out from ``tz``."""
     count: int = Field(default=5, ge=1, le=20)
 
 
 class RecurrencePreview(SanitizedBaseModel):
-    #: The rule as it is stored.
     rule: str
-    #: The shift stored beside it (``app.core.recurrence``).
+    """The rule as it is stored."""
     shift: int
-    #: The next starts, from the series start.
+    """How many minutes the start is moved by to land on the rule's days."""
     occurrences: list[datetime]
+    """The next starts, from the series start."""

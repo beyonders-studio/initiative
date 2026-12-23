@@ -24,6 +24,7 @@ from app.models.platform.member_moderation import MemberModeration, ModerationKi
 from app.services.platform import guilds as guilds_service
 from app.services.platform import member_moderation as moderation_service
 from app.services.tenant import task_statuses as task_statuses_service
+from app.testing import refusal_body
 
 
 def _entry(client_json, guild):
@@ -61,10 +62,14 @@ async def test_a_banned_member_stays_out_until_the_ban_is_lifted(
         admin.g(f"/users/{member.user.id}?ban=true"), headers=admin.headers
     )
     assert response.status_code == 204, response.text
-    mine = (await client.get("/api/v1/communities/", headers=member.headers)).json()
+    mine = (await client.get("/api/v1/communities", headers=member.headers)).json()[
+        "items"
+    ]
     assert _entry(mine, admin.guild) is None
 
-    bans = (await client.get(admin.g("/users/bans"), headers=admin.headers)).json()
+    bans = (await client.get(admin.g("/users/bans"), headers=admin.headers)).json()[
+        "items"
+    ]
     assert [ban["user"]["id"] for ban in bans] == [member.user.id]
 
     await set_rls_context(session, Unattributed())
@@ -96,7 +101,7 @@ async def test_a_banned_member_stays_out_until_the_ban_is_lifted(
         json={"code": await _invite_code(client, admin)},
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == GuildMessages.BANNED_FROM_COMMUNITY
+    assert refused.json()["code"] == GuildMessages.BANNED_FROM_COMMUNITY
 
     lifted = await client.delete(
         admin.g(f"/users/bans/{member.user.id}"), headers=admin.headers
@@ -159,24 +164,24 @@ async def test_a_timed_out_member_reads_and_writes_nothing_until_it_ends(
         )
         assert response.status_code == want, (until, response.text)
         if code is not None:
-            assert response.json()["detail"] == code
+            assert response.json()["code"] == code
 
     entry = _entry(
-        (await client.get("/api/v1/communities/", headers=member.headers)).json(),
+        (await client.get("/api/v1/communities", headers=member.headers)).json()[
+            "items"
+        ],
         admin.guild,
     )
     assert entry["content_read_only"] is True
     assert datetime.fromisoformat(entry["timed_out_until"]) == ends_at
 
-    reads = await client.get(member.g("/initiatives/"), headers=member.headers)
+    reads = await client.get(member.g("/initiatives"), headers=member.headers)
     assert reads.status_code == 200
-    writes = await client.post(
-        member.g("/tasks/"), headers=member.headers, json=payload
-    )
+    writes = await client.post(member.g("/tasks"), headers=member.headers, json=payload)
     assert writes.status_code == 403, writes.text
-    assert writes.json() == Tool.project.write_required().body
+    assert writes.json() == refusal_body(Tool.project.write_required())
 
-    roster = (await client.get(admin.g("/users/"), headers=admin.headers)).json()
+    roster = (await client.get(admin.g("/users"), headers=admin.headers)).json()
     timed_out = {row["id"]: row["timed_out_until"] for row in roster["items"]}
     assert timed_out[member.user.id] is not None
     assert timed_out[admin.user.id] is None
@@ -192,9 +197,7 @@ async def test_a_timed_out_member_reads_and_writes_nothing_until_it_ends(
         admin.g(f"/users/{member.user.id}/timeout"), headers=admin.headers
     )
     assert lifted.status_code == 204, lifted.text
-    writes = await client.post(
-        member.g("/tasks/"), headers=member.headers, json=payload
-    )
+    writes = await client.post(member.g("/tasks"), headers=member.headers, json=payload)
     assert writes.status_code == 201, writes.text
 
     left = await client.delete(
@@ -217,7 +220,9 @@ async def test_a_timed_out_member_reads_and_writes_nothing_until_it_ends(
     )
     await session.commit()
     entry = _entry(
-        (await client.get("/api/v1/communities/", headers=leaver.headers)).json(),
+        (await client.get("/api/v1/communities", headers=leaver.headers)).json()[
+            "items"
+        ],
         admin.guild,
     )
     assert entry["content_read_only"] is False

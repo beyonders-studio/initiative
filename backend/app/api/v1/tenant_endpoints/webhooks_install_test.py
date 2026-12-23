@@ -138,7 +138,7 @@ async def test_an_install_subscribes_to_what_its_scopes_read_where_it_is_placed(
             event_types=event_types,
         )
         assert response.status_code == 403, (event_types, response.text)
-        assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+        assert response.json()["code"] == PluginMessages.SCOPE_REQUIRED
     await route_session_to_guild(session, installed.guild.id)
     assert (await session.exec(select(WebhookSubscription))).all() == []
 
@@ -146,7 +146,7 @@ async def test_an_install_subscribes_to_what_its_scopes_read_where_it_is_placed(
         client, installed, headers, initiative_id=installed.unplaced.id
     )
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert response.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     response = await _subscribe(
         client,
@@ -156,14 +156,14 @@ async def test_an_install_subscribes_to_what_its_scopes_read_where_it_is_placed(
         event_types=["files.renamed"],
     )
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == WebhookSubscriptionMessages.UNKNOWN_EVENT_TYPE
+    assert response.json()["code"] == WebhookSubscriptionMessages.UNKNOWN_EVENT_TYPE
 
     narrowed = install_headers(
         installed, ["files:read"], initiative_id=installed.placed.id
     )
     community_wide = await _subscribe(client, installed, narrowed)
     assert community_wide.status_code == 403, community_wide.text
-    assert community_wide.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert community_wide.json()["code"] == PluginMessages.SCOPE_REQUIRED
     own = await _subscribe(
         client, installed, narrowed, initiative_id=installed.placed.id
     )
@@ -242,7 +242,7 @@ async def test_an_install_subscribes_to_a_tool_plugins_rows_by_their_kinds(
     # Its kinds name nothing in a community without the tool.
     response = await subscribe([read])
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == WebhookSubscriptionMessages.UNKNOWN_EVENT_TYPE
+    assert response.json()["code"] == WebhookSubscriptionMessages.UNKNOWN_EVENT_TYPE
 
     await install_tool_plugin(client, session, installed.seat)
     response = await subscribe([read], fields=["count", "archived_at"])
@@ -251,11 +251,11 @@ async def test_an_install_subscribes_to_a_tool_plugins_rows_by_their_kinds(
 
     response = await subscribe([read], fields=["nothing"])
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == WebhookSubscriptionMessages.UNKNOWN_FIELD
+    assert response.json()["code"] == WebhookSubscriptionMessages.UNKNOWN_FIELD
 
     response = await subscribe(["files:read"])
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert response.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     carried = await _subscribe(
         client,
@@ -341,7 +341,7 @@ async def test_an_install_rewrites_and_removes_only_its_own_subscriptions(
 
     refused = await patch(event_types=["tasks.created"])
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     # A person's, registered through the ordinary route.
     with _mock_public_dns():
@@ -387,7 +387,7 @@ async def test_an_install_rewrites_and_removes_only_its_own_subscriptions(
             await client.delete(url, headers=headers),
         ):
             assert response.status_code == 404, response.text
-            assert response.json()["detail"] == WebhookSubscriptionMessages.NOT_FOUND
+            assert response.json()["code"] == WebhookSubscriptionMessages.NOT_FOUND
         row = await _row(session, guild_id, not_its_own)
         assert row is not None and row.fields is None
 
@@ -418,7 +418,7 @@ async def test_an_install_rewrites_and_removes_only_its_own_subscriptions(
         assert listed.status_code == 200, listed.text
         return [
             row["community_ref"]
-            for row in listed.json()
+            for row in listed.json()["items"]
             if row["id"] == kept.json()["id"]
         ]
 

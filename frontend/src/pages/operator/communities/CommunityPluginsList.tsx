@@ -77,7 +77,7 @@ export const CommunityPluginsList = ({ communityId }: { communityId: number }) =
     );
   }
   if (plugins.isError || !plugins.data) return <StatusMessage onRetry={plugins.refetch} />;
-  if (plugins.data.length === 0) {
+  if (plugins.data.items.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("communities.plugins.empty")}</p>;
   }
 
@@ -87,7 +87,7 @@ export const CommunityPluginsList = ({ communityId }: { communityId: number }) =
   return (
     <>
       <ul className="space-y-3">
-        {plugins.data.map((plugin) => {
+        {plugins.data.items.map((plugin) => {
           const name = plugin.name ?? plugin.listing_uid;
           const actions = plugin.allowed_actions;
           return (

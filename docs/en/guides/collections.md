@@ -57,6 +57,8 @@ A big batch shows its progress as it goes, and names any file that couldn't go u
 2. Tick the files.
 3. Select **Remove from collection**.
 
+Looking at the file itself? Point at the collection's name under the file's title and select the **✕**. On a touch screen it's always there. If the file holds values of the collection's properties, like a caption, you're asked first, because taking it out deletes them.
+
 The files stay in Files. Take the last one out and the collection goes to the trash by itself. Restore one of those files from the trash and the collection comes back with it.
 
 ## Look through a collection
@@ -72,9 +74,24 @@ Pick a view from the row above the files:
 
 ![A collection of maps and handouts in the Masonry view, with Add files, Group by tag and Filters above it](../images/files/collection.png)
 
-**Group by tag**, beside the views on **Grid** and **Masonry**, gathers the files under each of their tags. **Filters** narrows the files, and in the picture views it has **Order**: **Newest first** or **Oldest first**.
+**Group by tag**, beside the views on **Grid** and **Masonry**, gathers the files under each of their tags. **Filters** narrows the files, and in the picture views it has **Order**: **Collection order**, **Newest first** or **Oldest first**. The order you pick there, or by selecting a heading in the **Table**, is only for you.
 
 Click a picture to see it full size, with the collection's details for it beside it, and arrow through the rest. Click any other file to open its details in a panel. **Open file** goes to the file itself.
+
+## Put the files in order
+
+A collection keeps one order for everybody who looks at it, so the good photo of the cake can go first and the one with Sam's thumb in it can go last. Anybody who can add files to the collection can change the order.
+
+- On **Grid** or **Masonry**, drag a file to where it belongs. On a phone, press and hold it first.
+- On **Table**, drag the **Reorder** handle at the start of the row.
+- From the keyboard, press Tab until you reach a file's **Reorder** handle, then press Space. Move the file with the arrow keys and press Space again to drop it, or Escape to put it back.
+
+Files added later go to the top. **Timeline** goes by date, so its files stay where the calendar puts them.
+
+If a file won't drag, you're probably looking at the collection in an order of your own:
+
+- On **Grid** and **Masonry**, turn off **Group by tag**, then set **Order** under **Filters** to **Collection order**.
+- On **Table**, select **Reset Sorting** above the files.
 
 ## Choose what a collection shows
 

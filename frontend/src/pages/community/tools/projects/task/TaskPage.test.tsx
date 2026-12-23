@@ -141,7 +141,7 @@ const renderTaskPage = ({
     }),
     // The collection routes go first: `:projectId` would otherwise swallow
     // them and answer a list request with a single project.
-    communityHttp.get("/projects/", ({ request }) => {
+    communityHttp.get("/projects", ({ request }) => {
       const params = new URL(request.url).searchParams;
       listed.push(params);
       // The move dialog's destinations come a page at a time.
@@ -149,7 +149,7 @@ const renderTaskPage = ({
         params.get("writable") === "true" ? buildPage([project, ...destinations]) : [project]
       );
     }),
-    communityHttp.get("/projects/writable", () => HttpResponse.json([project])),
+    communityHttp.get("/projects/writable", () => HttpResponse.json({ items: [project] })),
     communityHttp.get("/initiatives/:id", () =>
       HttpResponse.json(
         buildInitiative({
@@ -160,7 +160,7 @@ const renderTaskPage = ({
       )
     ),
     communityHttp.get("/projects/:projectId", () => HttpResponse.json(project)),
-    communityHttp.get("/projects/:id/task-statuses/", () => HttpResponse.json(statuses)),
+    communityHttp.get("/projects/:id/task-statuses", () => HttpResponse.json({ items: statuses })),
     communityHttp.delete("/tasks/:taskId", ({ request }) => {
       const scope = new URL(request.url).searchParams.get("scope");
       gone = scope !== "this" || lastOccurrence;
@@ -276,13 +276,15 @@ describe("TaskPage", () => {
     /** A project whose second type is Idea, laid out as `layouts` says. */
     const withIdea = (layouts: ReturnType<typeof required>) =>
       server.use(
-        communityHttp.get("/projects/:id/task-types/", () =>
-          HttpResponse.json([
-            buildTaskType({ id: 1, name: "Task", project_id: PROJECT_ID, is_default: true }),
-            buildTaskType({ id: 9, name: "Idea", project_id: PROJECT_ID, position: 1 }),
-          ])
+        communityHttp.get("/projects/:id/task-types", () =>
+          HttpResponse.json({
+            items: [
+              buildTaskType({ id: 1, name: "Task", project_id: PROJECT_ID, is_default: true }),
+              buildTaskType({ id: 9, name: "Idea", project_id: PROJECT_ID, position: 1 }),
+            ],
+          })
         ),
-        communityHttp.get("/layouts/", () => HttpResponse.json(layouts))
+        communityHttp.get("/layouts", () => HttpResponse.json(layouts))
       );
 
     /** Picks the tag Wiring in the dialog asking for what is required, and
@@ -300,7 +302,9 @@ describe("TaskPage", () => {
     beforeEach(() => {
       toasts.error.mockClear();
       server.use(
-        communityHttp.get("/tags/", () => HttpResponse.json([buildTag({ id: 7, name: "Wiring" })]))
+        communityHttp.get("/tags", () =>
+          HttpResponse.json({ items: [buildTag({ id: 7, name: "Wiring" })] })
+        )
       );
     });
 
@@ -320,7 +324,7 @@ describe("TaskPage", () => {
       // Idea's page holds the tags alone: the type picker is not on it.
       withIdea(required(9, "Idea"));
       const { sent } = renderTaskPage({
-        refuse: () => HttpResponse.json({ detail: "SOMETHING_WENT_WRONG" }, { status: 500 }),
+        refuse: () => HttpResponse.json({ code: "SOMETHING_WENT_WRONG" }, { status: 500 }),
       });
 
       await choose(/^type$/i, /idea/i);
@@ -364,7 +368,7 @@ describe("TaskPage", () => {
         communityHttp.post("/tasks/:taskId/move", () =>
           HttpResponse.json(
             {
-              detail: "REQUIRED_FIELDS_MISSING",
+              code: "REQUIRED_FIELDS_MISSING",
               params: { fields: "assignees", keys: "assignees" },
             },
             { status: 400 }
@@ -397,7 +401,7 @@ describe("TaskPage", () => {
           return body.changes
             ? HttpResponse.json(buildTask({ id: TASK_ID, project_id: 8 }))
             : HttpResponse.json(
-                { detail: "REQUIRED_FIELDS_MISSING", params: { fields: "tags", keys: "tags" } },
+                { code: "REQUIRED_FIELDS_MISSING", params: { fields: "tags", keys: "tags" } },
                 { status: 400 }
               );
         })
@@ -637,7 +641,7 @@ describe("TaskPage", () => {
       refuse: (body) =>
         body.description_base === task.description
           ? undefined
-          : HttpResponse.json({ detail: "DESCRIPTION_CHANGED" }, { status: 409 }),
+          : HttpResponse.json({ code: "DESCRIPTION_CHANGED" }, { status: 409 }),
     });
     await shown("Old words");
     // Somebody else saves theirs first.
@@ -699,7 +703,7 @@ describe("TaskPage", () => {
     // still names the one it came from.
     const MOVED_TO = PROJECT_ID + 1;
     server.use(
-      communityHttp.get("/layouts/", ({ request }) =>
+      communityHttp.get("/layouts", ({ request }) =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts:
@@ -734,7 +738,7 @@ describe("TaskPage", () => {
     const ran = vi.fn();
     const action = { id: "link", name: { en: "Link an issue" }, on: ["task"], menu: true };
     server.use(
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({
           items: [
             {
@@ -941,7 +945,7 @@ describe("TaskPage", () => {
           return new HttpResponse(null, { status: 500 });
         }
         task.properties = task.properties.filter((p) => !body.removed?.includes(p.property_id));
-        return HttpResponse.json(task.properties);
+        return HttpResponse.json({ items: task.properties });
       })
     );
 
@@ -990,7 +994,7 @@ describe("TaskPage", () => {
             ...p,
             value: body.values.find((v) => v.property_id === p.property_id)?.value ?? p.value,
           }));
-        return HttpResponse.json(task.properties);
+        return HttpResponse.json({ items: task.properties });
       })
     );
 
@@ -1021,8 +1025,8 @@ describe("TaskPage", () => {
       buildTaskType({ id: 2, name: "Bug", icon: "bug", layout_preset: "fix" }),
     ];
     server.use(
-      communityHttp.get("/projects/:id/task-types/", () => HttpResponse.json(types)),
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/projects/:id/task-types", () => HttpResponse.json({ items: types })),
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -1074,8 +1078,8 @@ describe("TaskPage", () => {
 
   it("shows no type in a project with only one", async () => {
     server.use(
-      communityHttp.get("/projects/:id/task-types/", () =>
-        HttpResponse.json([buildTaskType({ id: 1, name: "Task", is_default: true })])
+      communityHttp.get("/projects/:id/task-types", () =>
+        HttpResponse.json({ items: [buildTaskType({ id: 1, name: "Task", is_default: true })] })
       )
     );
     renderTaskPage();
@@ -1086,12 +1090,12 @@ describe("TaskPage", () => {
 
   it("draws a property the layout places on its own, saving it there", async () => {
     server.use(
-      communityHttp.get("/property-definitions/", () =>
-        HttpResponse.json([
-          buildPropertyDefinition({ id: 9, name: "Risk", type: MetadataType.text }),
-        ])
+      communityHttp.get("/property-definitions", () =>
+        HttpResponse.json({
+          items: [buildPropertyDefinition({ id: 9, name: "Risk", type: MetadataType.text })],
+        })
       ),
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -1124,7 +1128,7 @@ describe("TaskPage", () => {
             value: body.values[0]?.value,
           }),
         ];
-        return HttpResponse.json(task.properties);
+        return HttpResponse.json({ items: task.properties });
       })
     );
 
@@ -1148,14 +1152,14 @@ describe("TaskPage", () => {
   it("says when a placed property could not be loaded, and loads it again", async () => {
     let fail = true;
     server.use(
-      communityHttp.get("/property-definitions/", () =>
+      communityHttp.get("/property-definitions", () =>
         fail
           ? new HttpResponse(null, { status: 500 })
-          : HttpResponse.json([
-              buildPropertyDefinition({ id: 9, name: "Risk", type: MetadataType.text }),
-            ])
+          : HttpResponse.json({
+              items: [buildPropertyDefinition({ id: 9, name: "Risk", type: MetadataType.text })],
+            })
       ),
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [

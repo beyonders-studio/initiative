@@ -29,8 +29,8 @@ describe("query-keys community scoping", () => {
   });
 
   it("invalidates only the active community's queries, and the cross-community /me aggregate", async () => {
-    const activeCommunity = seed(["/api/v1/c/5/tasks/"]);
-    const otherCommunity = seed(["/api/v1/c/7/tasks/"]);
+    const activeCommunity = seed(["/api/v1/c/5/tasks"]);
+    const otherCommunity = seed(["/api/v1/c/7/tasks"]);
     const meAggregate = seed(["/api/v1/me/tasks"]);
 
     setInvalidationCommunity(5);
@@ -42,7 +42,7 @@ describe("query-keys community scoping", () => {
   });
 
   it("refreshes how full the columns are only with the task changes that can move it", async () => {
-    const list = seed(["/api/v1/c/5/tasks/"]);
+    const list = seed(["/api/v1/c/5/tasks"]);
     const limits = seed(["/api/v1/c/5/tasks/column-limits", { project_id: 3 }]);
 
     setInvalidationCommunity(5);
@@ -65,7 +65,7 @@ describe("query-keys community scoping", () => {
   });
 
   it("refreshes the calendar entries with projects and posts, whose dates they show", async () => {
-    const entries = seed(["/api/v1/c/5/calendar-entries/"]);
+    const entries = seed(["/api/v1/c/5/calendar-entries"]);
 
     setInvalidationCommunity(5);
     await invalidate(q.allFiles());
@@ -73,13 +73,13 @@ describe("query-keys community scoping", () => {
     await invalidate(q.toolLists(Tool.project));
     expect(entries()).toBe(true);
 
-    const again = seed(["/api/v1/c/5/calendar-entries/", { include_polls: true }]);
+    const again = seed(["/api/v1/c/5/calendar-entries", { include_polls: true }]);
     await invalidate(q.toolLists(Tool.post));
     expect(again()).toBe(true);
   });
 
   it.each(TOOLS)("a %s list reaches its cross-community /me twin", async (tool) => {
-    const communityList = seed([`/api/v1/c/5/${toolRouteSegment(tool)}/`]);
+    const communityList = seed([`/api/v1/c/5/${toolRouteSegment(tool)}`]);
     const meList = seed([`/api/v1/me/${toolRouteSegment(tool)}`]);
 
     setInvalidationCommunity(5);
@@ -92,8 +92,8 @@ describe("query-keys community scoping", () => {
   it("a property write reaches the row's own reads and the tool it sits in", async () => {
     const page = seed(["/api/v1/c/5/wiki-pages/9"]);
     const tree = seed(["/api/v1/c/5/wikis/3/pages"]);
-    const unrelated = seed(["/api/v1/c/5/files/"]);
-    const calendarEntries = seed(["/api/v1/c/5/calendar-entries/"]);
+    const unrelated = seed(["/api/v1/c/5/files"]);
+    const calendarEntries = seed(["/api/v1/c/5/calendar-entries"]);
 
     setInvalidationCommunity(5);
     await invalidate(q.propertyHolder(ContentKind.wiki_page));
@@ -109,8 +109,8 @@ describe("query-keys community scoping", () => {
   });
 
   it("falls back to plain matching when no active community is set", async () => {
-    const communityA = seed(["/api/v1/c/5/tasks/"]);
-    const communityB = seed(["/api/v1/c/7/tasks/"]);
+    const communityA = seed(["/api/v1/c/5/tasks"]);
+    const communityB = seed(["/api/v1/c/7/tasks"]);
 
     // No setInvalidationCommunity call (personal mode / pre-mount): scoping is skipped.
     await invalidate(q.allTasks());
@@ -121,9 +121,9 @@ describe("query-keys community scoping", () => {
 
   describe("boundaries do not cross", () => {
     it("community invalidation never touches personal / platform keys", async () => {
-      const communityScoped = seed(["/api/v1/c/5/initiatives/"]);
+      const communityScoped = seed(["/api/v1/c/5/initiatives"]);
       const meTasks = seed(["/api/v1/me/tasks"]);
-      const notifications = seed(["/api/v1/notifications/"]);
+      const notifications = seed(["/api/v1/notifications"]);
       const recents = seed(["/api/v1/me/personal-items"]);
 
       setInvalidationCommunity(5);
@@ -136,8 +136,8 @@ describe("query-keys community scoping", () => {
     });
 
     it("personal invalidation never touches community keys", async () => {
-      const notifications = seed(["/api/v1/notifications/"]);
-      const communityTasks = seed(["/api/v1/c/5/tasks/"]);
+      const notifications = seed(["/api/v1/notifications"]);
+      const communityTasks = seed(["/api/v1/c/5/tasks"]);
 
       setInvalidationCommunity(5);
       await invalidate(q.notifications());
@@ -146,13 +146,13 @@ describe("query-keys community scoping", () => {
       expect(communityTasks()).toBe(false);
     });
 
-    // The community member roster is community-scoped (`/api/v1/c/{id}/users/`) even though
+    // The community member roster is community-scoped (`/api/v1/c/{id}/users`) even though
     // its mutations go through the platform `/api/v1/communities/...` path — a role change
     // must refresh the active community's roster without a manual reload.
     it("community member invalidation hits the active community roster only", async () => {
-      const activeRoster = seed(["/api/v1/c/5/users/", { page: 2, page_size: 20 }]);
+      const activeRoster = seed(["/api/v1/c/5/users", { page: 2, page_size: 20 }]);
       const activeSearch = seed(["/api/v1/c/5/users/search", { search: "ada" }]);
-      const otherRoster = seed(["/api/v1/c/7/users/"]);
+      const otherRoster = seed(["/api/v1/c/7/users"]);
 
       setInvalidationCommunity(5);
       await invalidate(q.communityMembers());
@@ -187,9 +187,9 @@ describe("query-keys community scoping", () => {
     };
 
     it("drops community-scoped data and keeps every key that addresses no community", async () => {
-      const communityScoped = survives(["/api/v1/c/5/projects/"]);
+      const communityScoped = survives(["/api/v1/c/5/projects"]);
       const kept = [
-        ["/api/v1/communities/"],
+        ["/api/v1/communities"],
         ["/api/v1/communities/directory", { search: "chess" }],
         ["/api/v1/access-grants/queue", { status: "pending" }],
         ["/api/v1/me"],
@@ -208,9 +208,9 @@ describe("query-keys community scoping", () => {
     });
 
     it("keeps the arriving community's own data, and a person's own views of the departing one's lists", async () => {
-      const arriving = survives(["/api/v1/c/5/projects/"]);
+      const arriving = survives(["/api/v1/c/5/projects"]);
       const arrivingDetail = survives(["/api/v1/c/5/tasks/12"]);
-      const departing = survives(["/api/v1/c/4/projects/"]);
+      const departing = survives(["/api/v1/c/4/projects"]);
       const views = survives(["/api/v1/c/4/view-preferences"]);
 
       await resetCommunityScopedQueries(5);
@@ -246,7 +246,7 @@ describe("patchCachedPost", () => {
   const markRead = (post: PostRead) => ({ ...post, is_read: true });
 
   it("patches a post inside an infinite feed's pages, leaving the others identical", () => {
-    const key = ["/api/v1/c/5/posts/", { initiative_id: 1 }];
+    const key = ["/api/v1/c/5/posts", { initiative_id: 1 }];
     const untouched = { items: [{ id: 1, is_read: false }], page: 1 };
     queryClient.setQueryData(key, {
       pageParams: [1, 2],
@@ -264,7 +264,7 @@ describe("patchCachedPost", () => {
   });
 
   it("still patches a single page of items and a single post", () => {
-    const listKey = ["/api/v1/c/5/posts/"];
+    const listKey = ["/api/v1/c/5/posts"];
     const postKey = ["/api/v1/c/5/posts/7"];
     queryClient.setQueryData(listKey, { items: [{ id: 7, is_read: false }] });
     queryClient.setQueryData(postKey, { id: 7, is_read: false });

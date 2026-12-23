@@ -43,7 +43,7 @@ from typing import Annotated, Any, Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
-from sqlalchemy import and_, any_, false, func, literal, select, union_all
+from sqlalchemy import and_, any_, func, literal, select, union_all
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -71,13 +71,7 @@ from app.core.messages import QueryMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tool_set import ToolRecord, ToolSet
 from app.core.tools import Tool
-from app.db.query import (
-    apply_filters,
-    build_filter_clause,
-    build_paginated_response,
-    iter_leaf_conditions,
-    parse_conditions,
-)
+from app.db.query import build_paginated_response, ids_in
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.collection import Collection, CollectionFile
@@ -90,7 +84,7 @@ from app.models.tenant.post import Post
 from app.models.tenant.project import Project
 from app.models.tenant.wiki import Wiki
 from app.schemas.kinds import require_kind
-from app.schemas.query import CONDITION_FORMS, FilterOp
+from app.schemas.query import CONDITION_FORMS, SORT_FORM
 from app.schemas.tenant.calendar import (
     CalendarListResponse,
     CalendarRead,
@@ -130,8 +124,7 @@ from app.schemas.tenant.wiki import (
     WikiRead,
     WikiSummary,
 )
-from app.services import fields as fields_registry
-from app.services.fields.spec import FieldContext, FieldSpec
+from app.services.fields.spec import FieldSpec
 from app.services.permissions import Action
 from app.services.tenant import archive as archive_service
 from app.services.tenant import calendars as calendars_service
@@ -141,12 +134,14 @@ from app.services.tenant import contacts as contacts_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import files as files_service
 from app.services.tenant import forms as forms_service
+from app.services.tenant import list_conditions as list_conditions_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import posts as posts_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import timeline as timeline_service
 from app.services.tenant import tool_listing
 from app.services.tenant import wikis as wikis_service
+from app.services.tenant.list_conditions import condition_clauses, read_conditions
 
 router = APIRouter(route_class=ActorRoute)
 
@@ -197,15 +192,10 @@ class ListParam:
     default: Any
 
 
-_SORT_DIR_DESCRIPTION = "asc (default) or desc."
 _ROW_SEARCH_DESCRIPTION = (
     "Full-text match over the row — its name and its description. "
     "Reads the same index the search page does, so a list's filter "
     "box and a search agree about what matches."
-)
-_TOOL_SORT_DESCRIPTION = (
-    "Order by one of: name, initiative, updated_at. Omit for this "
-    "tool's own default order."
 )
 
 
@@ -219,25 +209,20 @@ def search_param(description: str | None = _ROW_SEARCH_DESCRIPTION) -> ListParam
     return ListParam("search", str | None, Query(default=None, description=description))
 
 
-def sort_by_param(
-    description: str = _TOOL_SORT_DESCRIPTION, *, columns: bool = True
-) -> ListParam:
-    """A list's order. A tool's own list also takes every column its
-    conditions take that orders (:func:`condition_fields`); ``columns=False``
-    is for a list that orders by its named keys alone."""
-    if columns:
-        description = (
-            f"{description} Also any column this list's conditions take that "
-            "orders, such as a date."
-        )
+def _tool_sort(default: str = "the tool's own order", *also: str) -> ListParam:
+    """The order of a tool's own list, which takes every column its conditions
+    take that orders (:func:`condition_fields`)."""
+    names = ", ".join(("name", "initiative", "updated_at", *also))
     return ListParam(
-        "sort_by", str | None, Query(default=None, description=description)
-    )
-
-
-def sort_dir_param(description: str | None = _SORT_DIR_DESCRIPTION) -> ListParam:
-    return ListParam(
-        "sort_dir", str | None, Query(default=None, description=description)
+        "sort",
+        str | None,
+        Query(
+            default=None,
+            description=(
+                f"What to order by: {names}, or any column this list's conditions "
+                f"take that orders, such as a date. {SORT_FORM} Without it, {default}."
+            ),
+        ),
     )
 
 
@@ -250,24 +235,6 @@ def _tag_ids(tool: Tool, description: str | None = None) -> ListParam:
         description = f"Only {plural} carrying any of these tags."
     return ListParam(
         "tag_ids", list[int] | None, Query(default=None, description=description)
-    )
-
-
-def _property_filters() -> ListParam:
-    """Every tool carries properties, so every list narrows by them — ALL-of,
-    each a typed comparison against one property's value."""
-    return ListParam(
-        "property_filters",
-        str | None,
-        Query(
-            default=None,
-            description=(
-                "JSON-encoded list of property-value filters, e.g. "
-                '`[{"property_id": 12, "op": "eq", "value": "live"}]`. '
-                f"Maximum {metadata_service.MAX_PROPERTY_FILTERS} "
-                "conditions per request."
-            ),
-        ),
     )
 
 
@@ -325,17 +292,18 @@ def page_param() -> ListParam:
     return ListParam("page", int, Query(default=1, ge=1))
 
 
-def page_size_param(
-    default: int, *, ge: int, le: int, description: str | None = None
-) -> ListParam:
+def page_size_param(default: int, *, ge: int, le: int) -> ListParam:
     """A tool's page defaults, declared where they can be compared.
 
     They differ on purpose — a board of posts carries whole bodies and pages in
     fives, a dashboard list is a sidebar and fetches a hundred — and the
     clients depend on them, so they are stated per tool rather than averaged.
     """
+    whole = "The most a page holds. `0` for as many as the server sends at once."
     return ListParam(
-        "page_size", int, Query(default=default, ge=ge, le=le, description=description)
+        "page_size",
+        int,
+        Query(default=default, ge=ge, le=le, description=None if ge else whole),
     )
 
 
@@ -354,8 +322,7 @@ _NOT_FILTERS = frozenset(
         "writable",
         "page",
         "page_size",
-        "sort_by",
-        "sort_dir",
+        "sort",
     }
 )
 
@@ -385,16 +352,10 @@ def _list_item(tool: Tool) -> type[BaseModel]:
 @cache
 def condition_fields(tool: Tool) -> dict[str, FieldSpec]:
     """What one tool's list may be narrowed by in ``conditions``, and ordered
-    by: the columns of the tool's dataset (``app.services.fields``) that its
-    list returns, each with the operators its type takes and ordering where
-    it orders. Derived, so a column the list starts returning is one its
-    conditions take."""
-    returned = _list_item(tool).model_fields
-    return {
-        spec.name: spec
-        for spec in fields_registry.dataset(tool.plural).fields
-        if spec.column is not None and spec.filterable and spec.name in returned
-    }
+    by."""
+    return list_conditions_service.condition_fields(
+        tool.plural, _list_item(tool).model_fields
+    )
 
 
 def _list_filters(model: type[BaseModel], raw: str | None) -> dict[str, Any]:
@@ -470,7 +431,8 @@ class ToolListSpec:
     views: Mapping[str, Mapping[str, Any]] = field(
         default_factory=lambda: dict(DEFAULT_VIEWS)
     )
-    list_doc: str | None = None
+    #: What its list has to say beside the sentence every list starts with.
+    list_note: str = ""
     #: Whether an installed plug-in may list this tool, under its read scope.
     serves_plugins: bool = True
 
@@ -497,83 +459,19 @@ async def _default_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     ]
 
 
-async def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
-    """The WHERE a list's ``conditions`` add, parsed and applied as the task
-    list's are, on :func:`condition_fields`, with its linked and named_in
-    conditions read through the field registry, and the custom fields theirs
-    name loaded as the task list loads its own. A field the list does not
-    take, or an operator its type does not, is a 400. An installed plug-in
-    names a person by its own reference, as it does in every field typed as
-    one."""
-    raw = req.values.get("conditions")
-    if not raw:
-        return []
-    fields = condition_fields(spec.tool)
-    ops = {name: field.ops for name, field in fields.items()}
-    try:
-        parsed = parse_conditions(raw)
-        for leaf in iter_leaf_conditions(parsed):
-            if leaf.op not in ops.get(leaf.field, ()):
-                raise ValueError(f"the list does not take {leaf.field} {leaf.op}")
-        property_ids, plugin_field_ids = metadata_service.condition_values(parsed)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=QueryMessages.INVALID_CONDITIONS,
-        )
-    ctx = FieldContext(
-        guild_id=req.guild_id,
-        user_id=req.user_id,
-        property_definitions=await metadata_service.load_definitions_by_ids(
-            req.session, property_ids
-        ),
-        plugin_fields=await metadata_service.filter_fields(
-            req.session, plugin_field_ids
-        ),
-        tools=req.guild_context.tools,
-    )
-    if req.user is None:
-        fields_registry.read_people(
-            spec.tool.plural, parsed, ctx.property_definitions, ctx.tools
-        )
-    # The list's WHERE is a list of clauses, so the filters are read back off
-    # the statement they narrow.
-    narrowed = apply_filters(
-        select(spec.model.id),
-        spec.model,
-        parsed,
-        allowed_fields={
-            name: _matching(field.column) for name, field in fields.items()
-        },
-        allowed_ops=ops,
-        joins=fields_registry.joins(spec.tool.plural, ctx),
-    ).whereclause
-    return [] if narrowed is None else [narrowed]
-
-
-def _matching(column: Any) -> Callable[[FilterOp, Any], Any]:
-    """One column's clause for a condition: an empty ``in_`` matches no row."""
-
-    def clause(op: FilterOp, value: Any) -> Any:
-        if op is FilterOp.in_ and not value:
-            return false()
-        return build_filter_clause(column, op, value)
-
-    return clause
-
-
 async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     """The WHERE one tool's list answers ``req`` with — what an export of the
     tool narrows by, too. Every tool carries properties and its own columns,
     so every list narrows by them the same way."""
     return [
         *await (spec.conditions or _default_conditions)(spec, req),
-        *await metadata_service.property_filter_clauses(
+        *await condition_clauses(
             req.session,
-            spec.tool.value,
-            req.values.get("property_filters"),
+            spec.tool.plural,
+            condition_fields(spec.tool),
+            read_conditions(req.values.get("conditions")),
+            req.guild_context,
         ),
-        *await _condition_clauses(spec, req),
     ]
 
 
@@ -736,7 +634,7 @@ async def reader_order(
     )
     statement = select(spec.model.id).where(*await list_conditions(spec, request))
     if ids is not None:
-        statement = statement.where(col(spec.model.id).in_(list(ids)))
+        statement = statement.where(ids_in(col(spec.model.id), ids))
     if spec.refine is not None:
         statement = spec.refine(request)(statement)
     statement = statement.order_by(*spec.default_order(request))
@@ -801,7 +699,14 @@ async def _community_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     return conditions
 
 
-_COMMUNITY_SCOPE = ListParam("scope", Literal["community"] | None, Query(default=None))
+_COMMUNITY_SCOPE = ListParam(
+    "scope",
+    Literal["community"] | None,
+    Query(
+        default=None,
+        description="``community`` for only the ones that belong to the community rather than to an initiative.",
+    ),
+)
 
 
 async def _contact_conditions(spec: ToolListSpec, req: ListRequest) -> list:
@@ -933,13 +838,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                     ),
                 ),
             ),
-            sort_by_param(
-                "Order by one of: name, initiative, updated_at. Omit to keep "
-                "the reader's own manual order."
-            ),
-            sort_dir_param(),
+            _tool_sort("the reader's own manual order"),
             _tag_ids(Tool.project),
-            _property_filters(),
             _conditions(),
             page_param(),
             page_size_param(0, ge=0, le=100),
@@ -961,7 +861,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             _initiative_id(),
             search_param(description=None),
             _tag_ids(Tool.file, description="Filter by tag IDs"),
-            _property_filters(),
             _conditions(),
             ListParam(
                 "untagged",
@@ -982,22 +881,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             _COLLECTION_FILTER,
             page_param(),
             page_size_param(20, ge=0, le=100),
-            sort_by_param("Order by one of: name, initiative, updated_at, created_at."),
-            sort_dir_param(),
+            _tool_sort(),
             _archived(),
-        ),
-        list_doc=(
-            "List files in the active guild visible to the current user.\n"
-            "\n"
-            "DAC: Files shared with the reader directly or through "
-            "their initiative role.\n"
-            "\n"
-            "Pagination: page_size=0 serves the full set in server-bounded "
-            "windows —\n"
-            "walk page=1,2,... until has_next is false.\n"
-            "\n"
-            'Cross-guild "my files" lives under /me/files (see '
-            "list_my_files)."
         ),
     ),
     Tool.calendar: ToolListSpec(
@@ -1015,25 +900,12 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             _initiative_id(),
             _COMMUNITY_SCOPE,
             search_param(),
-            sort_by_param(),
-            sort_dir_param(),
+            _tool_sort(),
             _tag_ids(Tool.calendar),
-            _property_filters(),
             _conditions(),
             _archived(),
             page_param(),
             page_size_param(100, ge=1, le=200),
-        ),
-        list_doc=(
-            "List calendars visible to the current user (guild admins see "
-            "all).\n"
-            "\n"
-            "``scope=community`` narrows to the guild's own calendars — the ones the "
-            "calendar\n"
-            "plug-in holds, belonging to no initiative. That is the opposite of the\n"
-            "unfiltered list, which is everything in scope, so it is asked for by "
-            "name\n"
-            "rather than inferred from an absent ``initiative_id``."
         ),
     ),
     Tool.dashboard: ToolListSpec(
@@ -1057,23 +929,13 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             _initiative_id(),
             _COMMUNITY_SCOPE,
             search_param(),
-            sort_by_param(),
-            sort_dir_param(),
+            _tool_sort(),
             _tag_ids(Tool.dashboard),
-            _property_filters(),
             _conditions(),
             _archived(),
             _include_preview(),
             page_param(),
             page_size_param(100, ge=1, le=200),
-        ),
-        list_doc=(
-            "List dashboards visible to the current user (guild admins see "
-            "all).\n"
-            "\n"
-            "``scope=community`` narrows to the community's own dashboards, the "
-            "ones the\n"
-            "dashboards plug-in holds, belonging to no initiative."
         ),
     ),
     Tool.post: ToolListSpec(
@@ -1093,13 +955,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 "Reads the same index the search page does, so the board's "
                 "filter and a search agree about what matches."
             ),
-            sort_by_param(
-                "Order by one of: name, initiative, updated_at. Omit for the "
-                "board order — live pins first, then newest first."
-            ),
-            sort_dir_param(),
+            _tool_sort("live pins first, then newest first"),
             _tag_ids(Tool.post),
-            _property_filters(),
             _conditions(),
             _archived(),
             ListParam(
@@ -1131,20 +988,11 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 posts_endpoints.BOARD_PAGE_SIZE,
                 ge=1,
                 le=posts_endpoints.MAX_BOARD_PAGE_SIZE,
-                description=(
-                    "Posts per page. Small by default: a board renders each "
-                    "post's body, so a page is that many editors to mount."
-                ),
             ),
         ),
-        list_doc=(
-            "List posts visible to the current user (guild admins see all).\n"
-            "\n"
-            "Returns whole posts — a board shows notices, not headlines — which "
-            "is why\n"
-            "it pages in fives. A scheduled notice is here only for the people "
-            "who\n"
-            "could edit it; for everyone else the board starts when it goes up."
+        list_note=(
+            "A scheduled notice is here only for the people who could edit it, "
+            "until it goes up."
         ),
     ),
     Tool.wiki: ToolListSpec(
@@ -1163,18 +1011,13 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 "Full-text match over the wiki's name and description, through "
                 "the same index the search page reads."
             ),
-            sort_by_param(
-                "Order by one of: name, initiative, updated_at. Omit for newest first."
-            ),
-            sort_dir_param(),
+            _tool_sort("newest first"),
             _tag_ids(Tool.wiki),
-            _property_filters(),
             _conditions(),
             _archived(),
             page_param(),
             page_size_param(100, ge=0, le=500),
         ),
-        list_doc="List wikis visible to the current user (guild admins see all).",
     ),
     Tool.contact: ToolListSpec(
         tool=Tool.contact,
@@ -1194,12 +1037,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 "Full-text match over the contact's name, through the same "
                 "index the search page reads."
             ),
-            sort_by_param(
-                "Order by one of: name, initiative, updated_at. Omit for by name."
-            ),
-            sort_dir_param(),
+            _tool_sort("by name"),
             _tag_ids(Tool.contact),
-            _property_filters(),
             _conditions(),
             _archived(),
             ListParam(
@@ -1212,13 +1051,6 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             page_param(),
             page_size_param(100, ge=0, le=500),
-        ),
-        list_doc=(
-            "List contacts visible to the current user (guild admins see all).\n"
-            "\n"
-            "``scope=community`` narrows to the community's own contacts, the "
-            "ones the\n"
-            "community contacts plug-in holds, belonging to no initiative."
         ),
     ),
     Tool.form: ToolListSpec(
@@ -1239,23 +1071,12 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 "Full-text match over the form's name and introduction, through "
                 "the same index the search page reads."
             ),
-            sort_by_param(
-                "Order by one of: name, initiative, updated_at. Omit for by name."
-            ),
-            sort_dir_param(),
+            _tool_sort("by name"),
             _tag_ids(Tool.form),
-            _property_filters(),
             _conditions(),
             _archived(),
             page_param(),
             page_size_param(100, ge=0, le=500),
-        ),
-        list_doc=(
-            "List forms visible to the current user (guild admins see all).\n"
-            "\n"
-            "``scope=community`` narrows to the community's own forms, the ones "
-            "the\n"
-            "community forms plug-in holds, belonging to no initiative."
         ),
     ),
 }
@@ -1400,8 +1221,7 @@ async def _list(spec: ToolListSpec, request: ListRequest) -> Any:
         spec.model,
         conditions=conditions,
         loader_options=spec.loader_options(request),
-        sort_by=values.get("sort_by"),
-        sort_dir=values.get("sort_dir"),
+        sort=values.get("sort"),
         default_order=spec.default_order(request),
         page=values["page"],
         page_size=values["page_size"],
@@ -1436,12 +1256,15 @@ def _mount_list(spec: ToolListSpec) -> None:
         _actor_params(spec.tool) if spec.serves_plugins else _CONTEXT_PARAMS,
     )
     router.add_api_route(
-        f"/{spec.tool.route_segment}/",
+        f"/{spec.tool.route_segment}",
         list_rows,
         methods=["GET"],
         response_model=spec.response_model,
         name=f"list_{spec.tool.plural}",
-        description=spec.list_doc,
+        description=(
+            f"List the {spec.tool.plural} the caller can see. An administrator "
+            f"of the community sees every one. {spec.list_note}"
+        ).strip(),
         tags=_tags(spec),
     )
 
@@ -1474,7 +1297,7 @@ async def get_tool_counts_by_initiative(
 
     What the sidebar and the initiative directory badge: each tool's ``active``
     view, counted by the same conditions as its list, in one statement for
-    every tool rather than a request per tool. Rows belonging to the guild
+    every tool rather than a request per tool. Rows belonging to the community
     rather than an initiative fall outside every group.
     """
     lists = counted_lists(guild_context.tools)
@@ -1523,7 +1346,7 @@ async def get_tool_counts(
     tree beside the one being shown.
 
     Every figure is a count of the tool's own list. ``views`` counts each view
-    in the initiative (or the guild) whatever the page's filters, so a toggle
+    in the initiative (or the community) whatever the page's filters, so a toggle
     says how much sits behind each view before it is opened. The tag counts
     are for ``view`` after ``search`` and the tool's own filters, so the tree
     and the list beside it agree; tags are not a filter here, because the tree
@@ -1611,8 +1434,7 @@ async def _collection_file_conditions(spec: ToolListSpec, req: ListRequest) -> l
             collections_service.added_from(
                 values["collection_id"],
                 values["until"],
-                oldest_first=values.get("sort_by") == "added_at"
-                and values.get("sort_dir") == "asc",
+                oldest_first=(values.get("sort") or "").startswith("added_at"),
             )
         )
     return conditions
@@ -1636,8 +1458,9 @@ async def _serialize_collection_files(
 
 
 def _collection_files(collection_id: int) -> ToolListSpec:
-    """The Files list narrowed to one collection, which also orders by when
-    each file was added to it, and by that unless told otherwise."""
+    """The Files list narrowed to one collection, which also orders by its own
+    order and by when each file was added to it, and by that unless told
+    otherwise."""
     added_at = col(CollectionFile.added_at)
     return replace(
         TOOL_LISTS[Tool.file],
@@ -1654,7 +1477,10 @@ def _collection_files(collection_id: int) -> ToolListSpec:
             )
         ),
         default_order=_order(added_at.desc(), File.id.desc()),
-        extra_sort_fields={"added_at": added_at},
+        extra_sort_fields={
+            "added_at": added_at,
+            "position": col(CollectionFile.position),
+        },
     )
 
 
@@ -1666,7 +1492,7 @@ _UNTIL_ADDED = ListParam(
         description=(
             "Start the list at this instant, measured by when each file was "
             "added to the collection. Newest first it is a ceiling and the page "
-            "walks back from it; oldest first (sort_by=added_at, sort_dir=asc) "
+            "walks back from it; oldest first (`sort=added_at`) "
             "a floor and the page walks forward. This is how a timeline jumps "
             "to a month: pair it with the matching end of the month's bucket."
         ),
@@ -1676,12 +1502,12 @@ _UNTIL_ADDED = ListParam(
 #: with its own order and the timeline's anchor.
 _COLLECTION_FILES_PARAMS = (
     *(
-        sort_by_param(
-            "Order by one of: name, initiative, updated_at, created_at, "
-            "added_at (when each was added to the collection). Omit for "
-            "added_at, newest first."
+        _tool_sort(
+            "newest added first",
+            "added_at (when each was added to the collection)",
+            "position (the collection's own order)",
         )
-        if p.name == "sort_by"
+        if p.name == "sort"
         else p
         for p in TOOL_LISTS[Tool.file].params
         if p is not _COLLECTION_FILTER

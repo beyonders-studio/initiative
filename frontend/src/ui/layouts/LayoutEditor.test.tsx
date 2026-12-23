@@ -159,7 +159,7 @@ const EditorPage = ({
 };
 
 const editor = (kind: string, onClose = vi.fn(), set = buildToolLayoutSet(), calendar = false) => {
-  server.use(communityHttp.get("/layouts/", () => HttpResponse.json(set)));
+  server.use(communityHttp.get("/layouts", () => HttpResponse.json(set)));
   renderPage(() => <EditorPage kind={kind} onClose={onClose} calendar={calendar} />);
   return { user: userEvent.setup(), onClose };
 };
@@ -178,7 +178,7 @@ const firePointer = (
 const outline = () => screen.findByRole("navigation", { name: /outline/i });
 
 /** A plug-in placed on the initiative's tasks, with a field of its own. */
-const ciPlugin = communityHttp.get("/plugins/", () =>
+const ciPlugin = communityHttp.get("/plugins", () =>
   HttpResponse.json({
     items: [
       {
@@ -211,7 +211,7 @@ beforeEach(() => {
         description: "Every road, to scale.",
       })
     ),
-    communityHttp.get("/tasks/", () =>
+    communityHttp.get("/tasks", () =>
       HttpResponse.json(
         buildTaskListResponse([
           buildTask({
@@ -225,7 +225,7 @@ beforeEach(() => {
       )
     ),
     definitionsHandler([buildPropertyDefinition({ id: 12, name: "Effort" })]),
-    communityHttp.put("/layouts/", async ({ request }) => {
+    communityHttp.put("/layouts", async ({ request }) => {
       const body = (await request.json()) as Write;
       sent.push({ save: body });
       return HttpResponse.json(buildSavedLayoutSet(buildToolLayoutSet(), body));
@@ -332,7 +332,7 @@ describe("LayoutEditor", () => {
         definitionsHandler([buildPropertyDefinition({ id: 12, name: "Effort" })], {
           project: [buildPropertyDefinition({ id: 14, name: "Sprint", project_id: 1 })],
         }),
-        communityHttp.get("/layouts/", () => HttpResponse.json(buildToolLayoutSet()))
+        communityHttp.get("/layouts", () => HttpResponse.json(buildToolLayoutSet()))
       );
       renderPage(() => <EditorPage kind="table" onClose={vi.fn()} canManage={canManage} />);
 
@@ -359,7 +359,7 @@ describe("LayoutEditor", () => {
   it("makes a new field the project's property, or the initiative's metadata if asked", async () => {
     const made: Record<string, unknown>[] = [];
     server.use(
-      communityHttp.post("/property-definitions/", async ({ request }) => {
+      communityHttp.post("/property-definitions", async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         made.push(body);
         return HttpResponse.json(
@@ -423,7 +423,7 @@ describe("LayoutEditor", () => {
   it("changes nothing while a save is under way, and still asks before leaving", async () => {
     let answer = () => {};
     server.use(
-      communityHttp.put("/layouts/", async ({ request }) => {
+      communityHttp.put("/layouts", async ({ request }) => {
         const body = (await request.json()) as Write;
         await new Promise<void>((resolve) => {
           answer = resolve;
@@ -848,7 +848,7 @@ describe("LayoutEditor", () => {
     it("makes a new field of the kind picked and places it", async () => {
       const made: Record<string, unknown>[] = [];
       server.use(
-        communityHttp.post("/property-definitions/", async ({ request }) => {
+        communityHttp.post("/property-definitions", async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           made.push(body);
           return HttpResponse.json(
@@ -1038,7 +1038,7 @@ describe("LayoutEditor", () => {
     it("lays out the event detail alone, sending it and nothing else", async () => {
       const event = buildCalendarEvent({ id: 9, title: "Standup", location: "Room 2" });
       server.use(
-        communityHttp.get("/calendar-entries/", () =>
+        communityHttp.get("/calendar-entries", () =>
           HttpResponse.json({ events: [event], tasks: [], task_occurrences: [] })
         ),
         communityHttp.get("/calendar-events/:eventId", () => HttpResponse.json(event))
@@ -1069,7 +1069,7 @@ describe("LayoutEditor", () => {
             has_prev: false,
           })
         ),
-        communityHttp.get("/layouts/", () =>
+        communityHttp.get("/layouts", () =>
           HttpResponse.json(
             buildToolLayoutSet({ tool: "collection", hidden: ["masonry", "timeline"] })
           )
@@ -1118,7 +1118,7 @@ describe("LayoutEditor", () => {
     it("makes a property of the collection's on a file's page and places it", async () => {
       const made: Record<string, unknown>[] = [];
       server.use(
-        communityHttp.post("/property-definitions/", async ({ request }) => {
+        communityHttp.post("/property-definitions", async ({ request }) => {
           const body = (await request.json()) as Record<string, unknown>;
           made.push(body);
           return HttpResponse.json(

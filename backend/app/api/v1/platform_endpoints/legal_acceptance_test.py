@@ -2,8 +2,8 @@
 
 An account created through the signup form agreed there — the notice sits
 above the button, and the acceptance is written as the account is. An account
-an identity provider provisioned met no form, so it is asked once, before it
-can do anything else. Neither happens on a deployment with no terms of its
+an identity provider provisioned met no form, so it is asked before it can do
+anything else. Neither happens on a deployment with no terms of its
 own.
 """
 
@@ -118,7 +118,7 @@ async def test_a_self_hosted_deployment_asks_for_no_agreement(
     assert me.json()["legal_acceptance_required"] is False
     response = await client.post("/api/v1/me/legal-acceptance", headers=actor.headers)
     assert response.status_code == 404
-    assert response.json()["detail"] == LegalMessages.NOT_CONFIGURED
+    assert response.json()["code"] == LegalMessages.NOT_CONFIGURED
 
 
 async def test_an_account_that_met_no_form_is_asked_until_it_accepts(

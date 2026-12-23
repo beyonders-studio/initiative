@@ -1,21 +1,21 @@
 import type { EditorThemeClasses } from "lexical";
 
+import { PRIMARY_TEXT, SECONDARY_TEXT } from "@/ui/lib/theme-colors";
+
 import "./editor-theme.css";
 
 // The text styles take their fonts and colors from the file's theme. Outside
 // a file its variables are unset, so each falls back to the text around it.
 const HEADING_FONT = "[font-family:var(--theme-heading)]";
-const PRIMARY = "[color:var(--theme-primary)]";
 
 export const editorTheme: EditorThemeClasses = {
   ltr: "text-left",
   rtl: "text-right",
-  title: `${HEADING_FONT} ${PRIMARY} scroll-m-20 text-5xl font-bold tracking-tight md:text-6xl mt-6 first:mt-0`,
-  subtitle:
-    "[font-family:var(--theme-body)] [color:var(--theme-secondary)] text-xl leading-8 mt-2 first:mt-0",
+  title: `${HEADING_FONT} ${PRIMARY_TEXT} scroll-m-20 text-5xl font-bold tracking-tight md:text-6xl mt-6 first:mt-0`,
+  subtitle: `[font-family:var(--theme-body)] ${SECONDARY_TEXT} text-xl leading-8 mt-2 first:mt-0`,
   heading: {
-    h1: `${HEADING_FONT} ${PRIMARY} scroll-m-20 text-4xl font-extrabold tracking-tight md:text-5xl mt-6 first:mt-0`,
-    h2: `${HEADING_FONT} ${PRIMARY} scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight mt-6 first:mt-0`,
+    h1: `${HEADING_FONT} ${PRIMARY_TEXT} scroll-m-20 text-4xl font-extrabold tracking-tight md:text-5xl mt-6 first:mt-0`,
+    h2: `${HEADING_FONT} ${PRIMARY_TEXT} scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight mt-6 first:mt-0`,
     h3: `${HEADING_FONT} scroll-m-20 text-2xl font-semibold tracking-tight mt-6 first:mt-0`,
     h4: `${HEADING_FONT} scroll-m-20 text-xl font-semibold tracking-tight mt-6 first:mt-0`,
     h5: `${HEADING_FONT} scroll-m-20 text-lg font-semibold tracking-tight mt-6 first:mt-0`,
@@ -65,7 +65,6 @@ export const editorTheme: EditorThemeClasses = {
   },
   image: "relative inline-block user-select-none cursor-default editor-image",
   inlineImage: "relative inline-block user-select-none cursor-default inline-editor-image",
-  keyword: "text-purple-900 font-bold",
   shape: "inline-block align-middle",
   code: "EditorTheme__code",
   codeHighlight: {
@@ -135,6 +134,7 @@ export const editorTheme: EditorThemeClasses = {
     focus: "ring-2 ring-primary ring-offset-2",
   },
   hr: 'p-0.5 border-none my-3 mx-0 cursor-pointer after:content-[""] after:block after:h-0.5 after:bg-muted selected:ring-2 selected:ring-primary selected:ring-offset-2 selected:user-select-none',
+  pageBreak: "EditorTheme__pageBreak",
   indent: "[--lexical-indent-base-value:40px]",
   mark: "",
   markOverlap: "",

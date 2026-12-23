@@ -17,6 +17,7 @@ import { useMyToolRows } from "@/hooks/useMyTools";
 import { useProperties } from "@/hooks/useProperties";
 import { useTaskListName } from "@/hooks/useTaskListName";
 import { communityPath } from "@/lib/communityUrl";
+import { sortParam } from "@/lib/filters/listParams";
 import { taskSortFields, taskSpecConditions } from "@/lib/filters/taskFilters";
 import type { HomeTaskList } from "@/lib/home/firstHome";
 import type { HomeWidgetOptions } from "@/lib/home/layout";
@@ -380,9 +381,10 @@ export const tasksPhone = (
   const myTasks = partOf(keptView(preferences, MY_TASKS_VIEW).view, LIST, MY_TASKS_VIEW);
   const filters =
     options.filters !== undefined ? MY_TASKS_VIEW.read(options.filters) : myTasks.filters;
+  const sort = sortParam(taskSortFields(myTasks.sorting));
   return {
     conditions: JSON.stringify(taskSpecConditions({ ...filters, due: null })),
-    sorting: JSON.stringify(taskSortFields(myTasks.sorting)),
+    ...(sort ? { sort } : {}),
     ...(filters.due ? { due: filters.due } : {}),
   };
 };

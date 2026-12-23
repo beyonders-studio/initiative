@@ -34,6 +34,7 @@ from app.core.messages import GuildMessages, InitiativeMessages, IntakeMessages
 from app.core.tools import Tool
 from app.db import cohorts, operations_schema
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.query import ids_in
 from app.db.request_context import SystemGuild
 from app.db.session import routed_guild_id, set_rls_context
 from app.models.platform.app_setting import AppSetting
@@ -277,7 +278,7 @@ async def _write_binding(
             (
                 await session.exec(
                     select(TaskStatus.id)
-                    .where(TaskStatus.id.in_(named))  # type: ignore[union-attr]
+                    .where(ids_in(TaskStatus.id, named))
                     .where(TaskStatus.project_id == project.id)
                 )
             ).all()

@@ -28,9 +28,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from typing import Any
 
-from fastapi.routing import APIRoute, iter_route_contexts
-
 from app.api.deps import route_plugin_scope_declaration
+from app.api.openapi import operations
 from app.core.config import API_V1_STR, PLUGIN_SERVER_URL
 from app.core.identity_boundary import MentionForm
 from app.schemas.platform.user import PluginPerson
@@ -71,29 +70,11 @@ def _scoped_operations(
     openapi_schema: dict[str, Any], routes: Iterable[Any]
 ) -> Iterator[tuple[str, str, str, Any, dict[str, Any]]]:
     """Each operation of a route that declares a plug-in scope: the route's
-    name, its path, the method, the declaration and the operation. A route in
-    an included router is read as FastAPI runs it, with the router's prefix
-    and dependencies."""
-    paths = openapi_schema["paths"]
-    for route in iter_route_contexts(list(routes)):
-        original, path = route.original_route, route.path_format
-        if (
-            not isinstance(original, APIRoute)
-            or path is None
-            or not route.include_in_schema
-        ):
-            continue
+    name, its path, the method, the declaration and the operation."""
+    for route, path, method, operation in operations(openapi_schema, routes):
         declaration = route_plugin_scope_declaration(route)
-        if declaration is None:
-            continue
-        for method in sorted(route.methods or ()):
-            yield (
-                original.name,
-                path,
-                method.lower(),
-                declaration,
-                paths[path][method.lower()],
-            )
+        if declaration is not None:
+            yield route.original_route.name, path, method, declaration, operation
 
 
 def mark_plugin_scopes(openapi_schema: dict[str, Any], routes: Iterable[Any]) -> None:
@@ -146,10 +127,10 @@ def _as_references(node: Any) -> Any:
             return {**kept, "type": "string", "x-identity": identity}
         copied = {key: _as_references(value) for key, value in node.items()}
         mentions = node.get("x-mentions")
-        if mentions is not None:
-            copied.setdefault("description", _MENTIONS[mentions])
-        if node.get("x-upload"):
-            copied.setdefault("description", _UPLOAD)
+        for note in (_MENTIONS.get(mentions), node.get("x-upload") and _UPLOAD):
+            if note:
+                said = copied.get("description")
+                copied["description"] = f"{said} {note}" if said else note
         return copied
     if isinstance(node, list):
         return [_as_references(item) for item in node]

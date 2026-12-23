@@ -217,6 +217,23 @@ describe("useAuth identity ordering", () => {
     expect(auth.user?.username).toBe("After");
   });
 
+  it("leaves somebody working when new terms are published, and asks on the next open", async () => {
+    const account = buildUser();
+    const owing = { ...account, legal_acceptance_required: true };
+    get.mockResolvedValueOnce({ data: account }).mockResolvedValue({ data: owing });
+    const { unmount } = renderAuth();
+    await waitFor(() => expect(auth.user?.id).toBe(account.id));
+
+    await act(async () => {
+      await auth.refreshUser();
+    });
+    expect(auth.user?.legal_acceptance_required).toBe(false);
+
+    unmount();
+    renderAuth();
+    await waitFor(() => expect(auth.user?.legal_acceptance_required).toBe(true));
+  });
+
   it("does not let a read in flight undo a sign-out", async () => {
     get.mockResolvedValueOnce({ data: buildUser({ username: "Signed in" }) });
     renderAuth();
@@ -321,7 +338,7 @@ describe("useAuth identity ordering", () => {
 describe("useAuth second factor", () => {
   /** The 401 both sign-in routes answer with when a factor is outstanding. */
   const challengeRefusal = (challenge: string) => ({
-    response: { status: 401, data: { detail: "TOTP_REQUIRED", challenge } },
+    response: { status: 401, data: { code: "TOTP_REQUIRED", challenge } },
   });
 
   it("hands the page the challenge instead of an error message", async () => {
@@ -336,8 +353,8 @@ describe("useAuth second factor", () => {
   });
 
   it.each([
-    ["an ordinary refusal", { status: 400, data: { detail: "INCORRECT_CREDENTIALS" } }],
-    ["a 401 that carries no challenge", { status: 401, data: { detail: "TOTP_REQUIRED" } }],
+    ["an ordinary refusal", { status: 400, data: { code: "INCORRECT_CREDENTIALS" } }],
+    ["a 401 that carries no challenge", { status: 401, data: { code: "TOTP_REQUIRED" } }],
   ])("still reports %s as a refusal", async (_what, response) => {
     get.mockResolvedValue({ data: buildUser() });
     renderAuth();

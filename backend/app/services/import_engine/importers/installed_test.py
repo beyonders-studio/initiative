@@ -83,7 +83,7 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
 
     group = await call(
         "POST",
-        f"/plugin-tools/{GROUP}/",
+        f"/plugin-tools/{GROUP}",
         {
             "initiative_id": a.initiative.id,
             "name": "Party",
@@ -93,7 +93,7 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
     gold, silver = [
         await call(
             "POST",
-            f"/plugin-tools/{COUNTER}/",
+            f"/plugin-tools/{COUNTER}",
             {"parent_id": group["id"], "name": name, "fields": fields},
         )
         for name, fields in (
@@ -117,7 +117,7 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
     )
     await call(
         "POST",
-        "/relationships/",
+        "/relationships",
         {
             "source": {"type": COUNTER, "id": gold["id"]},
             "relationship_type": "depends_on",
@@ -127,7 +127,7 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
 
     # The group's counters listed as a table of their own.
     laid_out = await client.put(
-        a.g("/layouts/"),
+        a.g("/layouts"),
         headers=a.headers,
         params={"tool": COUNTER, "tool_id": group["id"]},
         json={"kind": "table", "definition": {"columns": ["name", "count"]}},
@@ -222,7 +222,7 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
 
     async def refusal(actor: Any, body: Any, initiative_id: int) -> tuple:
         response = await _import(client, actor, body, initiative_id)
-        return response.status_code, response.json()["detail"]
+        return response.status_code, response.json()["code"]
 
     # A kind the community has not installed.
     stranger = {**envelope, "type": f"initiative-counter_group.{'x' * 14}"}

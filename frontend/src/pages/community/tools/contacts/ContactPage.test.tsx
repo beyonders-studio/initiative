@@ -61,7 +61,7 @@ const link = (
 const showContact = (contact: ContactRead, links: RelationshipRead[] = []) => {
   server.use(
     communityHttp.get("/contacts/:contactId", () => HttpResponse.json(contact)),
-    communityHttp.get("/relationships/", () => HttpResponse.json(links))
+    communityHttp.get("/relationships", () => HttpResponse.json({ items: links }))
   );
   return renderPage(ContactPage, {
     initialRoute: "/c/$communityId/i/$initiativeId/contacts/$contactId",
@@ -139,8 +139,8 @@ describe("a contact's page", () => {
           has_next: false,
         })
       ),
-      communityHttp.post("/tasks/", () => HttpResponse.json(buildTask({ id: 77 }))),
-      communityHttp.post("/relationships/", async ({ request }) => {
+      communityHttp.post("/tasks", () => HttpResponse.json(buildTask({ id: 77 }))),
+      communityHttp.post("/relationships", async ({ request }) => {
         const body = (await request.json()) as RelationshipCreate;
         sent.push(body);
         return HttpResponse.json(

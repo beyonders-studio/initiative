@@ -542,11 +542,13 @@ async def test_a_plugin_token_lists_the_installs_a_page_at_a_time(
     page = await client.get(INSTALLATIONS_URL, params={"limit": 1}, headers=headers)
 
     assert page.status_code == 200, page.text
-    assert page.json() == [{"installation": await _installation(first), "active": True}]
+    assert page.json()["items"] == [
+        {"installation": await _installation(first), "active": True}
+    ]
     link = page.headers["link"]
     assert link.startswith("<?") and link.endswith('>; rel="next"')
     last = await client.get(f"{INSTALLATIONS_URL}{link[1:-13]}", headers=headers)
-    assert last.json() == [
+    assert last.json()["items"] == [
         {"installation": await _installation(second), "active": True}
     ]
     assert "link" not in last.headers
@@ -603,7 +605,9 @@ async def test_a_plugin_token_lists_the_installs_a_page_at_a_time(
 
     assert response.status_code == 200, response.text
     # Suspended there: nothing about it goes out, its listing included.
-    assert {entry["installation"]: entry["active"] for entry in response.json()} == {
+    assert {
+        entry["installation"]: entry["active"] for entry in response.json()["items"]
+    } == {
         installations[paused_by]: False
         for paused_by in (
             "install_off",
@@ -618,7 +622,7 @@ async def test_a_plugin_token_lists_the_installs_a_page_at_a_time(
     out_of_reach = await client.get(INSTALLATIONS_URL, headers=headers)
 
     assert out_of_reach.status_code == 200, out_of_reach.text
-    assert out_of_reach.json() == []
+    assert out_of_reach.json()["items"] == []
 
 
 # ---------------------------------------------------------------------------

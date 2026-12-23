@@ -97,7 +97,7 @@ async def test_create_list_and_delete_api_key(
 
     missing = await client.delete("/api/v1/me/api-keys/99999", headers=headers)
     assert missing.status_code == 404
-    assert missing.json()["detail"] == "USER_API_KEY_NOT_FOUND"
+    assert missing.json()["code"] == "USER_API_KEY_NOT_FOUND"
     other = await create_user(session, email="user2@example.com")
     capfd.readouterr()
     refused = await client.delete(
@@ -182,7 +182,7 @@ async def test_a_key_authenticates_until_the_password_changes(
         "/api/v1/me/api-keys", headers=ro_headers, json={"name": "nope"}
     )
     assert write.status_code == 403
-    assert write.json()["detail"] == "USER_API_KEY_READ_ONLY"
+    assert write.json()["code"] == "USER_API_KEY_READ_ONLY"
     (line,) = emitted(capfd, AuditEventType.API_KEY_SCOPE_VIOLATION)
     assert line["target"] == {"type": "api_key", "id": create.json()["api_key"]["id"]}
     assert line["detail"]["scope"] == "read_only"
@@ -242,18 +242,14 @@ async def test_guild_bound_key_is_pinned_to_its_guild(
     }
     key_headers = {"Authorization": f"Bearer {create.json()['secret']}"}
 
-    own = await client.get(f"/api/v1/c/{guild_a.id}/initiatives/", headers=key_headers)
+    own = await client.get(f"/api/v1/c/{guild_a.id}/initiatives", headers=key_headers)
     assert own.status_code == 200
-    other = await client.get(
-        f"/api/v1/c/{guild_b.id}/initiatives/", headers=key_headers
-    )
+    other = await client.get(f"/api/v1/c/{guild_b.id}/initiatives", headers=key_headers)
     assert other.status_code == 403
-    assert other.json()["detail"] == "COMMUNITY_ACCESS_DENIED"
+    assert other.json()["code"] == "COMMUNITY_ACCESS_DENIED"
     # The same user's session JWT reaches guild B — so the block was the key
     # pin, not a membership problem.
-    jwt_other = await client.get(
-        f"/api/v1/c/{guild_b.id}/initiatives/", headers=headers
-    )
+    jwt_other = await client.get(f"/api/v1/c/{guild_b.id}/initiatives", headers=headers)
     assert jwt_other.status_code == 200
 
     for community_id in (stranger_guild.id, 999999):
@@ -263,7 +259,7 @@ async def test_guild_bound_key_is_pinned_to_its_guild(
             json={"name": "Sneaky", "community_id": community_id},
         )
         assert response.status_code == 403, community_id
-        assert response.json()["detail"] == "USER_API_KEY_COMMUNITY_FORBIDDEN"
+        assert response.json()["code"] == "USER_API_KEY_COMMUNITY_FORBIDDEN"
 
     pinned = await client.post(
         "/api/v1/me/api-keys",
@@ -281,7 +277,7 @@ async def test_guild_bound_key_is_pinned_to_its_guild(
     ):
         response = await client.request(method, path, headers=pinned_headers, json=body)
         assert response.status_code == 403, (method, path)
-        assert response.json()["detail"] == "SESSION_REQUIRED"
+        assert response.json()["code"] == "SESSION_REQUIRED"
 
     async def _key_count() -> int:
         return len(
@@ -337,7 +333,7 @@ async def test_a_phone_keeps_one_key_for_its_widgets_while_it_is_signed_in(
         "/api/v1/me/api-keys", headers=get_auth_headers(user), json=body
     )
     assert browser.status_code == 400
-    assert browser.json()["detail"] == "USER_API_KEY_DEVICE_ONLY"
+    assert browser.json()["code"] == "USER_API_KEY_DEVICE_ONLY"
     first = await client.post("/api/v1/me/api-keys", headers=phone, json=body)
     made = await client.post("/api/v1/me/api-keys", headers=phone, json=body)
     assert first.status_code == made.status_code == 201, made.text
@@ -347,7 +343,7 @@ async def test_a_phone_keeps_one_key_for_its_widgets_while_it_is_signed_in(
     assert [(row.install_id, row.read_only) for row in rows] == [(install, True)]
 
     assert (await client.get("/api/v1/me/api-keys", headers=phone)).json()["keys"] == []
-    listed = (await client.get("/api/v1/auth/sessions", headers=phone)).json()
+    listed = (await client.get("/api/v1/auth/sessions", headers=phone)).json()["items"]
     devices = [row for row in listed if row["device"]]
     assert [row["widgets"] for row in listed] == [row["device"] for row in listed]
     assert len(devices) == 1

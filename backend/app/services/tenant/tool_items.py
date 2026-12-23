@@ -18,6 +18,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
+from app.db.query import ids_in
 from app.db.session import routed_tools
 from app.models.tenant.file import File
 from app.services.tenant.tags import TOOL_TAG_LINKS
@@ -93,7 +94,7 @@ async def load_tool_items(
         if not ids:
             continue
         model = spec.model
-        result = await session.exec(select(model).where(model.id.in_(ids)))  # type: ignore[attr-defined]
+        result = await session.exec(select(model).where(ids_in(model.id, ids)))  # type: ignore[attr-defined]
         for row in result.all():
             items[(tool.value, row.id)] = ToolItem(
                 tool=tool.value,
@@ -109,7 +110,7 @@ async def load_tool_items(
         table = record.table
         result = await session.exec(
             sa_select(table.c.id, table.c.initiative_id, table.c.name).where(
-                table.c.id.in_(ids), table.c.deleted_at.is_(None)
+                ids_in(table.c.id, ids), table.c.deleted_at.is_(None)
             )
         )
         for row_id, initiative_id, name in result.all():

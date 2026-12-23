@@ -161,7 +161,7 @@ async def _settle() -> None:
 
 async def _install(client: AsyncClient, actor):
     response = await client.post(
-        actor.g("/plugins/"), headers=actor.headers, json={"listing_uid": SERVICE_UID}
+        actor.g("/plugins"), headers=actor.headers, json={"listing_uid": SERVICE_UID}
     )
     await _settle()
     return response
@@ -216,11 +216,11 @@ async def test_an_entitled_listing_installs_only_on_an_active_statement(
     a = await _seat(acting_user)
     response = await _install(client, a)
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.ENTITLEMENT_REQUIRED
+    assert response.json()["code"] == GuildPluginMessages.ENTITLEMENT_REQUIRED
     await _hold(a.guild.id, {"active": False})
     response = await _install(client, a)
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.ENTITLEMENT_REQUIRED
+    assert response.json()["code"] == GuildPluginMessages.ENTITLEMENT_REQUIRED
 
     await _hold(a.guild.id, {"active": False, "reason": "term_full"}, version=2)
     billing.sent = []

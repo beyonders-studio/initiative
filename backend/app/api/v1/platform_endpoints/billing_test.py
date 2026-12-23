@@ -116,7 +116,7 @@ async def test_the_envelope_holds_every_claim_and_both_keys(
     unreadable key answers 503, not 403."""
     unsigned = await client.post("/api/v1/billing/changes", json={})
     assert unsigned.status_code == 403
-    assert unsigned.json()["detail"] == "BILLING_MISSING_SIGNATURE"
+    assert unsigned.json()["code"] == "BILLING_MISSING_SIGNATURE"
 
     now = int(time.time())
     for claims, detail in (
@@ -137,13 +137,13 @@ async def test_the_envelope_holds_every_claim_and_both_keys(
     ):
         response = await billing_boundary.post(client, "changes", {}, **claims)
         assert response.status_code == 403, (claims, response.text)
-        assert response.json()["detail"] == detail, claims
+        assert response.json()["code"] == detail, claims
 
     first = await billing_boundary.post(client, "changes", {}, jti="once")
     again = await billing_boundary.post(client, "changes", {}, jti="once")
     assert first.status_code == 200, first.text
     assert again.status_code == 403
-    assert again.json()["detail"] == "BILLING_REPLAYED_TOKEN"
+    assert again.json()["code"] == "BILLING_REPLAYED_TOKEN"
     assert (
         await session.exec(select(BillingJti.jti).where(BillingJti.jti == "once"))
     ).all() == ["once"]
@@ -152,7 +152,7 @@ async def test_the_envelope_holds_every_claim_and_both_keys(
         client, "communities/sync", {"communities": []}
     )
     assert malformed.status_code == 422
-    assert malformed.json()["detail"] == "BILLING_INVALID_PAYLOAD"
+    assert malformed.json()["code"] == "BILLING_INVALID_PAYLOAD"
 
     monkeypatch.setattr(
         config_module.settings,
@@ -166,7 +166,7 @@ async def test_the_envelope_holds_every_claim_and_both_keys(
     monkeypatch.setattr(config_module.settings, "BILLING_PUBLIC_KEY_PEM", "garbage")
     response = await billing_boundary.post(client, "changes", {})
     assert response.status_code == 503
-    assert response.json()["detail"] == "BILLING_NOT_CONFIGURED"
+    assert response.json()["code"] == "BILLING_NOT_CONFIGURED"
 
 
 # --- communities/sync and communities/read -------------------------------------
@@ -466,7 +466,7 @@ async def test_the_deployments_rules_stand_over_the_seat_until_withdrawn(
         settings_url, headers=seat.headers, json={"allow_ai": False}
     )
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "COMMUNITY_RULE_SET_BY_DEPLOYMENT"
+    assert refused.json()["code"] == "COMMUNITY_RULE_SET_BY_DEPLOYMENT"
 
     await _sync(client, (guild_id, 3, restricted))
     released = await read()
@@ -534,11 +534,11 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
     admin = await acting_user(guild_role=CommunityRole.admin)
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     gid = admin.guild.id
-    base = admin.g("/custom-roles/")
+    base = admin.g("/custom-roles")
 
     async def listed() -> dict[str, dict]:
         response = await client.get(base, headers=admin.headers)
-        return {role["name"]: role for role in response.json()}
+        return {role["name"]: role for role in response.json()["items"]}
 
     own = await client.post(
         base,
@@ -574,14 +574,14 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
         ),
     ):
         assert refused.status_code == 409
-        assert refused.json()["detail"] == "CUSTOM_ROLE_SET_BY_DEPLOYMENT"
+        assert refused.json()["code"] == "CUSTOM_ROLE_SET_BY_DEPLOYMENT"
     taken = await client.post(
         base,
         headers=admin.headers,
         json={"name": "DOOR", "base_rung": "member", "surfaces": []},
     )
     assert taken.status_code == 409
-    assert taken.json()["detail"] == "CUSTOM_ROLE_NAME_RESERVED"
+    assert taken.json()["code"] == "CUSTOM_ROLE_NAME_RESERVED"
 
     await _sync(client, (gid, 2, _fields(custom_roles=doors)))
     assert (await listed())["door"] == deployed
@@ -590,7 +590,7 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
     anew = (await listed())["door"]
     assert anew["id"] != deployed["id"] and anew["base_rung"] == "admin"
     holders = await client.get(admin.g("/custom-roles/holders"), headers=admin.headers)
-    assert holders.json() == []
+    assert holders.json()["items"] == []
 
     await _sync(client, (gid, 4, _fields()))
     assert set(await listed()) == {"Door (community)"}

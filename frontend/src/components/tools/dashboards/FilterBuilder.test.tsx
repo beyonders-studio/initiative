@@ -104,11 +104,13 @@ describe("FilterBuilder", () => {
 
   it("picks a property from the initiative's own", async () => {
     server.use(
-      communityHttp.get("/property-definitions/", () =>
-        HttpResponse.json([
-          buildPropertyDefinition({ id: 7, name: "Points" }),
-          buildPropertyDefinition({ id: 8, name: "Sprint" }),
-        ])
+      communityHttp.get("/property-definitions", () =>
+        HttpResponse.json({
+          items: [
+            buildPropertyDefinition({ id: 7, name: "Points" }),
+            buildPropertyDefinition({ id: 8, name: "Sprint" }),
+          ],
+        })
       )
     );
     mount(
@@ -123,15 +125,16 @@ describe("FilterBuilder", () => {
     const garden = buildProject({ id: 3, name: "Garden", initiative_id: 1 });
     const kitchen = buildProject({ id: 4, name: "Kitchen", initiative_id: 1 });
     server.use(
-      communityHttp.get("/projects/", () =>
+      communityHttp.get("/projects", () =>
         HttpResponse.json({ items: [garden, kitchen], total_count: 2, has_next: false })
       ),
-      communityHttp.get("/projects/:projectId/task-types/", ({ params }) =>
-        HttpResponse.json(
-          params.projectId === "3"
-            ? [buildTaskType({ id: 12, project_id: 3, name: "Bug" })]
-            : [buildTaskType({ id: 13, project_id: 4, name: "Recipe" })]
-        )
+      communityHttp.get("/projects/:projectId/task-types", ({ params }) =>
+        HttpResponse.json({
+          items:
+            params.projectId === "3"
+              ? [buildTaskType({ id: 12, project_id: 3, name: "Bug" })]
+              : [buildTaskType({ id: 13, project_id: 4, name: "Recipe" })],
+        })
       )
     );
     mount(

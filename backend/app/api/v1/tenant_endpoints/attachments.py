@@ -115,7 +115,7 @@ async def _store_image(
 
 
 @router.post(
-    "/", response_model=AttachmentUploadResponse, status_code=status.HTTP_201_CREATED
+    "", response_model=AttachmentUploadResponse, status_code=status.HTTP_201_CREATED
 )
 async def upload_attachment(
     current_user: ImageUploadUser,
@@ -123,6 +123,8 @@ async def upload_attachment(
     guild_context: GuildContextDep,
     file: UploadFile = File(...),
 ) -> AttachmentUploadResponse:
+    """Upload a picture to show in a description, a comment or another text. The
+    answer holds its address."""
     return await _store_image(
         session=session,
         guild_id=guild_context.guild_id,

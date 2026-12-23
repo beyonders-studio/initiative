@@ -126,11 +126,11 @@ describe("realtime comment frames", () => {
     const thread = seedThread("task", ENTITY_ID);
     const task = seed([`/api/v1/c/${COMMUNITY}/tasks/${ENTITY_ID}`]);
     // A task list row carries its comment count.
-    const taskList = seed([`/api/v1/c/${COMMUNITY}/tasks/`, { project_id: 7 }]);
+    const taskList = seed([`/api/v1/c/${COMMUNITY}/tasks`, { project_id: 7 }]);
     const activity = seed([`/api/v1/c/${COMMUNITY}/projects/7/activity`]);
     const project = seed([`/api/v1/c/${COMMUNITY}/projects/7`]);
     const otherActivity = seed([`/api/v1/c/${COMMUNITY}/projects/70/activity`]);
-    const projectList = seed([`/api/v1/c/${COMMUNITY}/projects/`, { page: 1 }]);
+    const projectList = seed([`/api/v1/c/${COMMUNITY}/projects`, { page: 1 }]);
     const counts = seed([`/api/v1/c/${COMMUNITY}/tools/counts/by-initiative`]);
     const initiative = seed([`/api/v1/c/${COMMUNITY}/initiatives/3`]);
     const members = seed([`/api/v1/c/${COMMUNITY}/initiatives/3/members`]);
@@ -271,7 +271,7 @@ describe("realtime resource frames", () => {
   });
 
   it("moves the counts only when a row arrives, leaves or changes where it counts", () => {
-    const list = seed([`/api/v1/c/${COMMUNITY}/wikis/`, { page: 1 }]);
+    const list = seed([`/api/v1/c/${COMMUNITY}/wikis`, { page: 1 }]);
     const counts = seed([`/api/v1/c/${COMMUNITY}/tools/counts/by-initiative`]);
     const group = (action: string, changed: string[]) => ({
       resource: { type: "wikis", id: ENTITY_ID },
@@ -323,8 +323,8 @@ describe("realtime resource frames", () => {
 
   it("refreshes a response read by its own id and its form's reads", () => {
     const response = seed([`/api/v1/c/${COMMUNITY}/form-responses/${ENTITY_ID}`]);
-    const tasks = seed([`/api/v1/c/${COMMUNITY}/tasks/`]);
-    const links = seed([`/api/v1/c/${COMMUNITY}/relationships/`]);
+    const tasks = seed([`/api/v1/c/${COMMUNITY}/tasks`]);
+    const links = seed([`/api/v1/c/${COMMUNITY}/relationships`]);
     const responses = seed([`/api/v1/c/${COMMUNITY}/forms/7/responses`]);
     const other = seed([`/api/v1/c/${COMMUNITY}/form-responses/${ENTITY_ID + 1}`]);
 
@@ -349,8 +349,8 @@ describe("realtime resource frames", () => {
   });
 
   it("refreshes the tasks and links a form holds back once a response is submitted", () => {
-    const tasks = seed([`/api/v1/c/${COMMUNITY}/tasks/`]);
-    const links = seed([`/api/v1/c/${COMMUNITY}/relationships/`]);
+    const tasks = seed([`/api/v1/c/${COMMUNITY}/tasks`]);
+    const links = seed([`/api/v1/c/${COMMUNITY}/relationships`]);
 
     applyChanges(
       [
@@ -393,7 +393,7 @@ describe("realtime resource frames", () => {
   it("refreshes every task, listed or open, when a project's types change", () => {
     // A task carries its type's name, look and page shape, and the change
     // names the project, not the tasks of the type.
-    const list = seed([`/api/v1/c/${COMMUNITY}/tasks/`, { project_id: 7 }]);
+    const list = seed([`/api/v1/c/${COMMUNITY}/tasks`, { project_id: 7 }]);
     const page = seed([`/api/v1/c/${COMMUNITY}/tasks/${ENTITY_ID}`]);
     const chip = seed(chipKey(COMMUNITY, `task:${ENTITY_ID}:status`));
     const event = seed(chipKey(COMMUNITY, "calendar_event:4:when"));
@@ -419,7 +419,7 @@ describe("realtime resource frames", () => {
   it("refreshes a project's layouts when they change, and not on any other update", () => {
     // The layouts are read at an address of their own, so the project's own
     // refresh does not reach them.
-    const layouts = seed([`/api/v1/c/${COMMUNITY}/layouts/`, { tool: "project", tool_id: 7 }]);
+    const layouts = seed([`/api/v1/c/${COMMUNITY}/layouts`, { tool: "project", tool_id: 7 }]);
     const project = (changed: string[]) => ({
       resource: { type: "projects", id: 7 },
       parents: [],
@@ -456,7 +456,7 @@ describe("realtime resource frames", () => {
 
   it("refreshes the plug-in list and an install's own reads, in this community only", () => {
     // Community-wide and parentless: nothing else on the client covers it.
-    const list = seed([`/api/v1/c/${COMMUNITY}/plugins/`]);
+    const list = seed([`/api/v1/c/${COMMUNITY}/plugins`]);
     const detail = seed([`/api/v1/c/${COMMUNITY}/plugins/${ENTITY_ID}`]);
     const members = seed([`/api/v1/c/${COMMUNITY}/plugins/${ENTITY_ID}/members`, { page: 1 }]);
     const other = seed([`/api/v1/c/${COMMUNITY + 1}/plugins/${ENTITY_ID}`]);
@@ -476,9 +476,9 @@ describe("realtime resource frames", () => {
     const counter = "counter.tsjvtcm0s7gv2x";
     const group = "counter_group.tsjvtcm0s7gv2x";
     const row = seed([`/api/v1/c/${COMMUNITY}/plugin-tools/${counter}/${ENTITY_ID}`]);
-    const items = seed([`/api/v1/c/${COMMUNITY}/plugin-tools/${counter}/`, { parent_id: 7 }]);
-    const groups = seed([`/api/v1/c/${COMMUNITY}/plugin-tools/${group}/`, { initiative_id: 1 }]);
-    const another = seed([`/api/v1/c/${COMMUNITY}/plugin-tools/board.abc/`, { initiative_id: 1 }]);
+    const items = seed([`/api/v1/c/${COMMUNITY}/plugin-tools/${counter}`, { parent_id: 7 }]);
+    const groups = seed([`/api/v1/c/${COMMUNITY}/plugin-tools/${group}`, { initiative_id: 1 }]);
+    const another = seed([`/api/v1/c/${COMMUNITY}/plugin-tools/board.abc`, { initiative_id: 1 }]);
 
     applyChanges(
       [
@@ -631,7 +631,7 @@ describe("realtime socket lifecycle", () => {
     socket.open();
     let reads = 0;
     const listed = new QueryObserver(queryClient, {
-      queryKey: [`/api/v1/c/${COMMUNITY}/tasks/`],
+      queryKey: [`/api/v1/c/${COMMUNITY}/tasks`],
       queryFn: () => ++reads,
     }).subscribe(() => {});
     await vi.advanceTimersByTimeAsync(0);

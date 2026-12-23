@@ -5,16 +5,16 @@ import {
   $isTableCellNode,
   $isTableRowNode,
 } from "@lexical/table";
+import { calculateZoomLevel } from "@lexical/utils";
 import { $getNearestNodeFromDOMNode, registerEventListener } from "lexical";
 import { type PointerEvent, type ReactPortal, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { $columnWidths } from "@/ui/editor/extensions/table-commands-extension";
+import { $columnWidths, $setColumnWidth } from "@/ui/editor/extensions/table-commands-extension";
 import { cn } from "@/ui/lib/utils";
 
 /** How near a cell's right or bottom edge the pointer grabs it, in px. */
 const GRAB = 4;
-const MIN_COLUMN_WIDTH = 32;
 const MIN_ROW_HEIGHT = 24;
 
 /** A cell's right edge (a column's) or bottom edge (a row's), as a line
@@ -89,8 +89,10 @@ export function TableResizePlugin({
   const column = edge.axis === "column";
   const at = (event: PointerEvent) => (column ? event.clientX : event.clientY);
 
-  const resize = (by: number) =>
+  const resize = (dragged: number) =>
     editor.update(() => {
+      // Dragged in px of the screen, and kept in px of the page.
+      const by = dragged / calculateZoomLevel(edge.cell, true);
       const cell = $getNearestNodeFromDOMNode(edge.cell);
       const rect = $isTableCellNode(cell) ? $getTableCellNodeRect(cell) : null;
       if (!$isTableCellNode(cell) || !rect) return;
@@ -98,10 +100,9 @@ export function TableResizePlugin({
       if (column) {
         // A table first resized is measured as it is drawn, so only the
         // dragged column moves.
-        const widths = $columnWidths(editor, table);
         const index = rect.columnIndex + rect.colSpan - 1;
-        widths[index] = Math.max(MIN_COLUMN_WIDTH, Math.round((widths[index] ?? 0) + by));
-        table.setColWidths(widths);
+        const width = $columnWidths(editor, table)[index] ?? 0;
+        $setColumnWidth(editor, table, index, index, width + by);
       } else {
         const row = table.getChildAtIndex(rect.rowIndex + rect.rowSpan - 1);
         if (!$isTableRowNode(row)) return;

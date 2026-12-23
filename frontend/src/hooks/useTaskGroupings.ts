@@ -16,13 +16,13 @@ import type {
   ListLayoutReadKind,
   ListTaskGroupsParams,
   ListTasksParams,
-  TaskListRead,
   TaskStatusRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useListTaskGroups } from "@/api/generated/tasks/tasks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useFieldCatalog } from "@/hooks/useFieldCatalog";
 import { BOARD_COLUMNS, groupingName, taskGroups } from "@/lib/layouts/taskGroupings";
+import { groupsWithOthers, type ProjectTask } from "@/lib/partOfProject";
 import type { TranslateFn } from "@/types/i18n";
 import type { FieldDef } from "@/ui/layouts/fields";
 import { activeGrouping, groupables, offeredGroupings } from "@/ui/layouts/grouping";
@@ -38,34 +38,12 @@ export function useGroupables(fields: ReadonlyMap<string, FieldDef>, t: Translat
   );
 }
 
-export function useTaskGroupings({
-  fields,
-  statuses,
-  tasks,
-  groupings,
-  kind,
-  grouping,
-  params,
-  t,
-}: {
-  fields: ReadonlyMap<string, FieldDef>;
-  statuses: TaskStatusRead[];
-  tasks: TaskListRead[];
-  /** The layout's own groupings; none offers every field that groups. */
-  groupings: LayoutGrouping[] | null | undefined;
-  kind: ListLayoutReadKind;
-  /** The table column the list is grouped by, as a person's view keeps it. */
-  grouping: GroupingState;
-  /** The list the groups are of; none, for tasks that are not one. */
-  params?: ListTasksParams;
-  t: TranslateFn;
-}) {
-  const communityId = useActiveCommunityId();
-  const all = useGroupables(fields, t);
-  const entry = useMemo(
-    () => activeGrouping(groupings, kind, grouping, all),
-    [groupings, kind, grouping, all]
-  );
+/** The groups the server worked out for the tasks `params` lists. */
+const useGroupsOf = (
+  communityId: number,
+  entry: LayoutGrouping | undefined,
+  params: ListTasksParams | undefined
+) => {
   const groupParams = useMemo<ListTaskGroupsParams | undefined>(
     () =>
       entry && params
@@ -92,7 +70,47 @@ export function useTaskGroupings({
       },
     },
   });
-  const data = groupParams && served.data ? served.data : undefined;
+  return groupParams && served.data ? served.data : undefined;
+};
+
+export function useTaskGroupings({
+  fields,
+  statuses,
+  tasks,
+  groupings,
+  kind,
+  grouping,
+  params,
+  partOfParams,
+  t,
+}: {
+  fields: ReadonlyMap<string, FieldDef>;
+  statuses: TaskStatusRead[];
+  tasks: ProjectTask[];
+  /** The layout's own groupings; none offers every field that groups. */
+  groupings: LayoutGrouping[] | null | undefined;
+  kind: ListLayoutReadKind;
+  /** The table column the list is grouped by, as a person's view keeps it. */
+  grouping: GroupingState;
+  /** The list the groups are of; none, for tasks that are not one. */
+  params?: ListTasksParams;
+  /** The list of the tasks among them from other projects. */
+  partOfParams?: ListTasksParams;
+  t: TranslateFn;
+}) {
+  const communityId = useActiveCommunityId();
+  const all = useGroupables(fields, t);
+  const entry = useMemo(
+    () => activeGrouping(groupings, kind, grouping, all),
+    [groupings, kind, grouping, all]
+  );
+  const own = useGroupsOf(communityId, entry, params);
+  const hasOthers = tasks.some((task) => task.ownProject);
+  const others = useGroupsOf(communityId, entry, hasOthers ? partOfParams : undefined);
+  const data = useMemo(() => {
+    if (!hasOthers || !entry || !own) return own;
+    return others && groupsWithOthers(entry.field, own, others, tasks, statuses);
+  }, [hasOthers, entry, own, others, tasks, statuses]);
   const offered = useMemo(
     () =>
       offeredGroupings({

@@ -15,6 +15,7 @@ import {
   useListShareRequests,
   useReadShareStanding,
 } from "@/api/generated/sharing/sharing";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -48,7 +49,7 @@ export const useShareStanding = (
 /** The requests waiting on the reader's answer: from one ask, or on one thing. */
 export const useShareRequests = (params: ListShareRequestsParams, enabled = true) => {
   const communityId = useActiveCommunityId();
-  return useListShareRequests(communityId, params, { query: { enabled } });
+  return useListShareRequests(communityId, params, { query: { enabled, select: itemsOf } });
 };
 
 /** Ask for one thing, or for the files of a collection or a wiki. */

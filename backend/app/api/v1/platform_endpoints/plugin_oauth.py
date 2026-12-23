@@ -52,6 +52,7 @@ from app.schemas.platform.plugin_oauth import (
     PluginInstallationRead,
     PluginOAuthErrorResponse,
 )
+from app.schemas.query import ItemList
 from app.services.auth import assistant_sign_in
 from app.services.marketplace import (
     plugin_installs,
@@ -266,7 +267,7 @@ def _plugin_token(request: Request) -> PluginAccessToken:
     return unsealed
 
 
-@router.get("/installations", response_model=list[PluginInstallationRead])
+@router.get("/installations", response_model=ItemList[PluginInstallationRead])
 async def list_plugin_installations(
     request: Request,
     response: Response,
@@ -276,7 +277,7 @@ async def list_plugin_installations(
     cursor: str | None = Query(default=None, max_length=512),
     # Declares the scheme for the API description; read by ``bearer_plugin_token``.
     bearer: Annotated[str | None, Depends(oauth2_scheme)] = None,
-) -> list[PluginInstallationRead]:
+) -> ItemList[PluginInstallationRead]:
     """The calling plug-in's installs, a page at a time. Takes a plug-in token.
 
     The next page, when there is one, is named in a ``Link`` header
@@ -292,7 +293,11 @@ async def list_plugin_installations(
     if next_cursor is not None:
         query = urlencode({"cursor": next_cursor, "limit": limit})
         response.headers["Link"] = f'<?{query}>; rel="next"'
-    return [
-        PluginInstallationRead(installation=listing.installation, active=listing.active)
-        for listing in listings
-    ]
+    return ItemList(
+        items=[
+            PluginInstallationRead(
+                installation=listing.installation, active=listing.active
+            )
+            for listing in listings
+        ]
+    )

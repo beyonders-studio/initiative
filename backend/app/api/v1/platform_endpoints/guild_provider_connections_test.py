@@ -80,7 +80,7 @@ async def test_the_seat_connects_narrows_and_disconnects(
     assert "client_id" not in body
 
     listed = await client.get(_base(guild.id), headers=headers)
-    assert [row["provider_slug"] for row in listed.json()] == ["google"]
+    assert [row["provider_slug"] for row in listed.json()["items"]] == ["google"]
 
     same = await client.patch(
         f"{_base(guild.id)}/{body['id']}",
@@ -99,7 +99,7 @@ async def test_the_seat_connects_narrows_and_disconnects(
 
     gone = await client.delete(f"{_base(guild.id)}/{body['id']}", headers=headers)
     assert gone.status_code == 204, gone.text
-    assert (await client.get(_base(guild.id), headers=headers)).json() == []
+    assert (await client.get(_base(guild.id), headers=headers)).json()["items"] == []
 
     written = emitted(capfd)
     target = {"type": "guild_provider_connection", "id": body["id"]}
@@ -133,11 +133,11 @@ async def test_the_seat_connects_narrows_and_disconnects(
     await create_guild_provider_connection(session, guild=guild, provider=theirs)
     available = await client.get(f"{_base(guild_id)}/available", headers=headers)
     assert available.status_code == 200, available.text
-    names = {row["display_name"] for row in available.json()}
+    names = {row["display_name"] for row in available.json()["items"]}
     assert {"Google", "Acme Okta"} <= names
-    assert provider_id in {row["id"] for row in available.json()}
+    assert provider_id in {row["id"] for row in available.json()["items"]}
     # A community picks by name. No issuer, no client, no secret.
-    row = next(r for r in available.json() if r["display_name"] == "Google")
+    row = next(r for r in available.json()["items"] if r["display_name"] == "Google")
     assert set(row) == {"id", "display_name", "icon", "login_ready"}
 
     # A narrowing is both halves or neither; half of one narrows nothing.
@@ -147,7 +147,7 @@ async def test_the_seat_connects_narrows_and_disconnects(
         json={"provider_id": provider_id, "claim": "hd", "claim_values": []},
     )
     assert half.status_code == 422, half.text
-    assert half.json()["detail"] == AuthProviderMessages.CONNECTION_HALF_NARROWED
+    assert half.json()["code"] == AuthProviderMessages.CONNECTION_HALF_NARROWED
 
     # And neither half is refused too, while the connection is on:
     # communities here are separate tenants, so a provider vouching for
@@ -156,7 +156,7 @@ async def test_the_seat_connects_narrows_and_disconnects(
         _base(guild_id), headers=headers, json={"provider_id": provider_id}
     )
     assert neither.status_code == 422, neither.text
-    assert neither.json()["detail"] == AuthProviderMessages.CONNECTION_NEEDS_NARROWING
+    assert neither.json()["code"] == AuthProviderMessages.CONNECTION_NEEDS_NARROWING
 
     # Off, it may name nobody: that is how a community declines the
     # deployment's answer for a provider, and it admits nobody by being off.
@@ -179,7 +179,7 @@ async def test_the_seat_connects_narrows_and_disconnects(
         },
     )
     assert again.status_code == 409, again.text
-    assert again.json()["detail"] == AuthProviderMessages.CONNECTION_EXISTS
+    assert again.json()["code"] == AuthProviderMessages.CONNECTION_EXISTS
 
     _, other_guild = await _seat(session)
     elsewhere = await create_guild_provider_connection(
@@ -191,7 +191,7 @@ async def test_the_seat_connects_narrows_and_disconnects(
         json={"enabled": False},
     )
     assert response.status_code == 404, response.text
-    assert response.json()["detail"] == AuthProviderMessages.CONNECTION_NOT_FOUND
+    assert response.json()["code"] == AuthProviderMessages.CONNECTION_NOT_FOUND
 
     ordinary = await create_user(session)
     await create_guild_membership(
@@ -252,11 +252,11 @@ async def test_a_requirement_keeps_the_connections_it_needs(
         await session.commit()
         response = await client.delete(url, headers=headers)
         assert response.status_code == 409, (half, response.text)
-        assert response.json()["detail"] == AuthProviderMessages.IN_USE, half
+        assert response.json()["code"] == AuthProviderMessages.IN_USE, half
         if not half:
             disabled = await client.patch(url, headers=headers, json={"enabled": False})
             assert disabled.status_code == 409, disabled.text
-            assert disabled.json()["detail"] == AuthProviderMessages.IN_USE
+            assert disabled.json()["code"] == AuthProviderMessages.IN_USE
         await rules.put(
             session, f"{half}auth_policy", SignInRequirement(), guild_id=guild.id
         )
@@ -270,7 +270,7 @@ async def test_a_requirement_keeps_the_connections_it_needs(
     await session.commit()
     last = await client.delete(url, headers=headers)
     assert last.status_code == 409, last.text
-    assert last.json()["detail"] == AuthProviderMessages.IN_USE
+    assert last.json()["code"] == AuthProviderMessages.IN_USE
 
     second = await create_auth_provider(session, slug="second")
     await create_guild_provider_connection(session, guild=guild, provider=second)
@@ -289,7 +289,7 @@ async def test_the_seat_orders_the_groups_that_give_custom_roles(
     await create_guild_provider_connection(session, guild=guild, provider=provider)
     await session.commit()
     headers = get_auth_headers(admin)
-    roles = f"/api/v1/c/{guild.id}/custom-roles/"
+    roles = f"/api/v1/c/{guild.id}/custom-roles"
     doors = (
         await client.post(
             roles,
@@ -320,7 +320,7 @@ async def test_the_seat_orders_the_groups_that_give_custom_roles(
         f"{url}/order", headers=headers, json={"rule_ids": list(reversed(ids))}
     )
     assert ordered.status_code == 200, ordered.text
-    assert [r["claim_value"] for r in ordered.json()] == ["crew", "staff"]
+    assert [r["claim_value"] for r in ordered.json()["items"]] == ["crew", "staff"]
 
     # A rule's group is changed in place, and still cannot repeat another's.
     renamed = await client.patch(
@@ -347,7 +347,7 @@ async def test_the_seat_orders_the_groups_that_give_custom_roles(
     await session.commit()
     closed = await client.delete(f"{url}/{ids[0]}", headers=headers)
     assert closed.status_code == 403
-    assert closed.json()["detail"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
+    assert closed.json()["code"] == GuildMessages.COMMUNITY_SURFACE_CLOSED
     unchanged = await client.patch(
         f"{url}/{ids[0]}", headers=headers, json={"claim_value": "galley"}
     )

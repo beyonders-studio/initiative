@@ -19,9 +19,8 @@ import { SmartChipKind } from "@/api/generated/initiativeAPI.schemas";
  * Keyed by the generated pair, so a chip the server adds cannot be silently
  * missing here: the type refuses a menu without it.
  *
- * Its own module because both ways in read it: the `/` menu builds an entry per
- * fact from it, and the toolbar's dialog uses it to name the facts a chosen
- * thing has.
+ * Its own module because both ways in read it: the `/` menu and the Insert
+ * menu each build an entry per fact from it.
  */
 export const SMART_CHIP_MENU: Record<
   SmartChipKind,

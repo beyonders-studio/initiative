@@ -47,7 +47,7 @@ import { useSpreadsheetSheets } from "@/components/tools/files/spreadsheet/useSp
 import { useSpreadsheetStructure } from "@/components/tools/files/spreadsheet/useSpreadsheetStructure";
 import type { CellTints } from "@/components/tools/history/bodies";
 import type { CellRef } from "@/components/tools/history/CellHistory";
-import { matchHistoryShortcut } from "@/hooks/useYjsHistory";
+import { IS_APPLE, matchHistoryShortcut } from "@/hooks/useYjsHistory";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { followLine, type LineMover } from "@/lib/spreadsheet/axis";
@@ -94,9 +94,8 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/ui/context-menu";
-import { FindBar } from "@/ui/find-bar";
 import { cn } from "@/ui/lib/utils";
-import type { PageMenus } from "@/ui/menu-bar";
+import type { PageMenus } from "@/ui/ribbon";
 
 export type { SpreadsheetContent };
 
@@ -143,7 +142,7 @@ interface SpreadsheetFileEditorProps {
   /** The file this workbook is, and its initiative: the dashboard widgets
    *  over its cells read through it. Without it none is drawn or placed. */
   file?: { id: number; initiativeId: number };
-  /** What the page adds to the workbook's menus. */
+  /** What the page adds to the workbook's ribbon. */
   menus?: PageMenus;
 }
 
@@ -689,16 +688,14 @@ export const SpreadsheetFileEditor = ({
         });
         setCell(targetRow, targetCol, `=${name}(${rangeRef})`);
         selectCell(targetRow, targetCol);
-        // Return focus to the grid so arrow keys work immediately (the menu
-        // suppresses its own close-auto-focus so it can't fight this).
-        focusGrid();
         return;
       }
       // Begin editing the focus cell; the editing-input focus effect takes
-      // over once the input mounts.
-      beginEdit(sel.focus.row, sel.focus.col, `=${name}(`);
+      // over once the input mounts. After the menu has closed: until then it
+      // takes focus back, and the edit ends where it began.
+      requestAnimationFrame(() => beginEdit(sel.focus.row, sel.focus.col, `=${name}(`));
     },
-    [readOnly, selBox, sel.mode, sel.focus, grid, setCell, selectCell, beginEdit, focusGrid]
+    [readOnly, selBox, sel.mode, sel.focus, grid, setCell, selectCell, beginEdit]
   );
 
   // Delete every cell value covered by the selection. For a range that's
@@ -732,19 +729,18 @@ export const SpreadsheetFileEditor = ({
     sheetId: activeSheetId,
     setInputsOn,
   });
-  const { setOpen: setFindOpen } = find;
-  const closeFind = useCallback(() => {
-    setFindOpen(false);
-    focusGrid();
-  }, [setFindOpen, focusGrid]);
+  const { ask: askFind, setReplacing } = find;
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
       if (editing) return;
-      // Find and replace, which a reader has too, for finding.
-      if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "F")) {
+      // Find, which a reader has too, and Excel's Ctrl+H to replace. A Mac's
+      // Cmd+H hides the app.
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === "f" || (key === "h" && !IS_APPLE))) {
         e.preventDefault();
-        setFindOpen(true);
+        if (key === "h" && !readOnly) setReplacing(true);
+        askFind();
         return;
       }
       if (readOnly) return;
@@ -827,7 +823,8 @@ export const SpreadsheetFileEditor = ({
       clip,
       clipboard.cut,
       dropClip,
-      setFindOpen,
+      askFind,
+      setReplacing,
       undoHistory,
       redoHistory,
       sel.focus,
@@ -1318,18 +1315,7 @@ export const SpreadsheetFileEditor = ({
           </div>
         </div>
       )}
-      {/* Toolbar buttons must not take focus: the grid owns the keyboard,
-          and clipboard events only reach a focused element. Inputs and the
-          labels wrapping them keep their default click behaviour. */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: mousedown only suppresses focus theft; every control inside keeps its own semantics */}
-      <div
-        className="flex min-w-0 shrink-0 flex-col overflow-hidden border-border border-b bg-muted/20 px-2 py-1"
-        onMouseDown={(e) => {
-          const target = e.target as HTMLElement | null;
-          if (target?.closest("input,label,textarea,[contenteditable]")) return;
-          e.preventDefault();
-        }}
-      >
+      <div className="shrink-0 border-border border-b bg-muted/20">
         <SpreadsheetToolbar
           selection={
             {
@@ -1352,7 +1338,7 @@ export const SpreadsheetFileEditor = ({
           onMerge={mergeSelection}
           onInsertWidget={file ? insertWidget : undefined}
           onImport={onImportFile && !importing ? () => importInputRef.current?.click() : undefined}
-          onFind={() => setFindOpen(true)}
+          find={find}
           menus={menus}
           returnFocus={focusGrid}
           onPreviewStyle={setStylePreview}
@@ -1372,23 +1358,6 @@ export const SpreadsheetFileEditor = ({
         onBlur={onEditorBlur}
         readOnly={readOnly}
       />
-
-      {find.open && (
-        <FindBar
-          query={find.query}
-          replacement={find.replacement}
-          toggles={find.toggles}
-          matchCount={find.matchCount}
-          matchIndex={find.matchIndex}
-          canReplace={!readOnly}
-          onQueryChange={find.setQuery}
-          onReplacementChange={find.setReplacement}
-          onStep={find.step}
-          onReplace={find.replaceCurrent}
-          onReplaceAll={find.replaceEvery}
-          onClose={closeFind}
-        />
-      )}
 
       <CellMenu
         onCellHistory={

@@ -106,7 +106,7 @@ async def _file(
 async def _say(client, desk, task_id: int, content: str, audience="filer"):
     staff = desk["staff"]
     return await client.post(
-        staff.g("/comments/"),
+        staff.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": task_id,
@@ -253,7 +253,7 @@ async def test_a_filer_and_the_team_follow_a_case_until_it_closes(
         ),
     ):
         assert response.status_code == 404
-        assert response.json()["detail"] == TicketMessages.NOT_FOUND
+        assert response.json()["code"] == TicketMessages.NOT_FOUND
     taken = await add_filer_reply(
         guild_id=desk["guild_id"],
         task_id=theirs,
@@ -321,7 +321,7 @@ async def test_a_filer_and_the_team_follow_a_case_until_it_closes(
     # A note among the team cannot hang under something said to the
     # requester, where neither the thread nor the conversation would show it.
     response = await client.post(
-        staff.g("/comments/"),
+        staff.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": mine,
@@ -331,7 +331,7 @@ async def test_a_filer_and_the_team_follow_a_case_until_it_closes(
         headers=staff.headers,
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == CommentMessages.AUDIENCE_MISMATCH
+    assert response.json()["code"] == CommentMessages.AUDIENCE_MISMATCH
 
     await _move(session, desk, mine, desk["awaiting"])
     listed = (await client.get(TICKETS, headers=filer.headers)).json()["items"]
@@ -389,7 +389,7 @@ async def test_a_filer_and_the_team_follow_a_case_until_it_closes(
         f"{TICKETS}/{mine}/replies", data={"body": "Hello?"}, headers=filer.headers
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == TicketMessages.REPLY_NOT_TAKEN
+    assert response.json()["code"] == TicketMessages.REPLY_NOT_TAKEN
 
 
 async def test_only_a_filed_case_in_the_operations_community_is_a_case(
@@ -400,7 +400,7 @@ async def test_only_a_filed_case_in_the_operations_community_is_a_case(
     asks. Taking also needs write."""
     staff = desk["staff"]
     created = await client.post(
-        staff.g("/tasks/"),
+        staff.g("/tasks"),
         json={"title": "Plain", "project_id": desk["project_id"]},
         headers=staff.headers,
     )
@@ -414,11 +414,11 @@ async def test_only_a_filed_case_in_the_operations_community_is_a_case(
         await _take(client, staff, plain),
     ):
         assert response.status_code == 404
-        assert response.json()["detail"] == TaskMessages.NOT_A_CASE
+        assert response.json()["code"] == TaskMessages.NOT_A_CASE
     for task_id in (plain, unfiled.task_id):
         said = await _say(client, desk, task_id, "To nobody.")
         assert said.status_code == 400
-        assert said.json()["detail"] == CommentMessages.NOT_SAID_TO_A_FILER
+        assert said.json()["code"] == CommentMessages.NOT_SAID_TO_A_FILER
 
     outsider = await _colleague(session, acting_user, desk, shared=False)
     filer = await acting_user("member")
@@ -428,7 +428,7 @@ async def test_only_a_filed_case_in_the_operations_community_is_a_case(
         guild_role=CommunityRole.admin, initiative=True, project=True
     )
     created = await client.post(
-        member.g("/tasks/"),
+        member.g("/tasks"),
         json={"title": "Plain", "project_id": member.project.id},
         headers=member.headers,
     )
@@ -439,7 +439,7 @@ async def test_only_a_filed_case_in_the_operations_community_is_a_case(
         await _take(client, member, task_id),
     ):
         assert response.status_code == 404
-        assert response.json()["detail"] == TaskMessages.NOT_A_CASE
+        assert response.json()["code"] == TaskMessages.NOT_A_CASE
 
 
 async def test_a_new_case_is_told_once_to_everyone_who_works_cases(

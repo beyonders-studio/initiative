@@ -23,21 +23,21 @@ class PluginPermissionRef(SanitizedBaseModel):
 class CustomRoleRead(SanitizedBaseModel):
     id: int
     name: str
-    #: The rung the role applies on: ``member`` or ``admin``.
     base_rung: CommunityRole
+    """The rung the role applies on: ``member`` or ``admin``."""
     surfaces: list[AdminSurface]
-    #: The plug-ins' community permissions a role on the admin rung keeps, as
-    #: ``surfaces`` keeps parts of administering the community.
     plugin_permissions: list[PluginPermissionRef] = []
-    #: Who defined the role. The community gives a role the deployment
-    #: defined, and does not change or delete it.
+    """The plug-ins' community permissions a role on the admin rung keeps, as
+    ``surfaces`` keeps parts of administering the community."""
     set_by: SetBy
+    """Who defined the role. The community gives a role the deployment defined, and does
+    not change or delete it."""
 
 
 class CustomRoleCreate(SanitizedBaseModel):
     name: TitleStr = Field(min_length=1, max_length=CUSTOM_ROLE_NAME_MAX_LENGTH)
-    #: ``member`` or ``admin`` (``CUSTOM_ROLE_RUNGS``).
     base_rung: CommunityRole
+    """The rung the role applies on: ``member`` or ``admin``."""
     surfaces: list[AdminSurface] = Field(default_factory=list)
     plugin_permissions: list[PluginPermissionRef] = Field(
         default_factory=list, max_length=1000
@@ -56,15 +56,15 @@ class CustomRoleUpdate(SanitizedBaseModel):
         default=None, min_length=1, max_length=CUSTOM_ROLE_NAME_MAX_LENGTH
     )
     surfaces: list[AdminSurface] | None = None
-    #: The whole set of plug-ins' community permissions the role keeps.
     plugin_permissions: list[PluginPermissionRef] | None = Field(
         default=None, max_length=1000
     )
+    """The whole set of plug-ins' community permissions the role keeps."""
 
 
 class CustomRoleAssignment(SanitizedBaseModel):
-    #: The role to give, or ``None`` to take the person's role off.
     role_id: int | None = None
+    """The role to give, or ``null`` to take the person's role off."""
 
 
 class CustomRoleHolder(SanitizedBaseModel):
@@ -73,11 +73,10 @@ class CustomRoleHolder(SanitizedBaseModel):
 
 
 class HeldSurfacesRead(SanitizedBaseModel):
-    #: The admin surfaces the reader holds in the community, as the request's
-    #: standing computed them.
     surfaces: list[AdminSurface]
-    #: The installed plug-ins' community permissions they hold, likewise.
+    """The parts of administering the community the reader holds."""
     plugin_permissions: list[PluginPermissionRef] = []
+    """The installed plug-ins' community permissions they hold, likewise."""
 
 
 #: A group as a provider spells it, without the spaces around it.
@@ -87,11 +86,10 @@ GroupName = Annotated[
 
 
 class CustomRoleClaimRuleCreate(SanitizedBaseModel):
-    #: One of the community's connected sign-in providers.
     provider_id: int
-    #: The group the provider asserts, as the community's other claim rules
-    #: name it.
+    """One of the community's connected sign-in providers."""
     claim_value: GroupName
+    """The group the provider asserts, as the community's other claim rules name it."""
     role_id: int
 
 
@@ -108,10 +106,10 @@ class CustomRoleClaimRuleRead(SanitizedBaseModel):
     provider_id: int
     claim_value: str
     role_id: int
-    #: Earlier first; the first matching rule decides the role.
     position: int
+    """Earlier first; the first matching rule decides the role."""
 
 
 class CustomRoleClaimRuleOrder(SanitizedBaseModel):
-    #: Every rule's id, once, in the order a sign-in should read them.
     rule_ids: list[int]
+    """Every rule's id, once, in the order a sign-in should read them."""
