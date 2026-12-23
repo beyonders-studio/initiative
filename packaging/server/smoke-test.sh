@@ -152,12 +152,12 @@ else:
 login = call("POST", "/auth/token", data={"username": state["email"], "password": state["password"]})
 client.headers["Authorization"] = "Bearer " + login["access_token"]
 if "community_id" not in state:
-    state["community_id"] = call("POST", "/communities/", json={"name": "Native package validation"})["id"]
+    state["community_id"] = call("POST", "/communities", json={"name": "Native package validation"})["id"]
 prefix = f"/c/{state['community_id']}"
 if "task_id" not in state:
-    initiative = call("POST", prefix + "/initiatives/", json={"name": "Native packaging"})
-    project = call("POST", prefix + "/projects/", json={"name": "Upgrade smoke", "initiative_id": initiative["id"]})
-    task = call("POST", prefix + "/tasks/", json={"title": "Preserve native upgrade data", "project_id": project["id"]})
+    initiative = call("POST", prefix + "/initiatives", json={"name": "Native packaging"})
+    project = call("POST", prefix + "/projects", json={"name": "Upgrade smoke", "initiative_id": initiative["id"]})
+    task = call("POST", prefix + "/tasks", json={"title": "Preserve native upgrade data", "project_id": project["id"]})
     state["task_id"] = task["id"]
 assert call("GET", prefix + f"/tasks/{state['task_id']}")["title"] == "Preserve native upgrade data"
 manifest = call("GET", "/native/bundle/manifest")
