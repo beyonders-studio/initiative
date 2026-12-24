@@ -10,9 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
+- 
+### Added
+
+- **Ask somebody to approve a task.** Under **Approval**, ask whoever has to sign off, and the task can't be finished or moved to another project until each of them selects **Approve**. **Request changes** takes a comment that goes on the task, and cards and tables show how many have approved.
 
 ### Fixed
 
+- **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, no longer closes as the table finishes loading.
 
 ## [0.85.0] - 2026-12-23

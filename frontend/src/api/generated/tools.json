@@ -15,7 +15,7 @@
         "detail": "task",
         "typed": true
       },
-      "item_tables": ["tasks", "task_statuses", "task_types", "task_assignees"]
+      "item_tables": ["tasks", "task_statuses", "task_types", "task_assignees", "task_approvals"]
     },
     "file": {
       "code": 6,

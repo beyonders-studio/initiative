@@ -64,7 +64,7 @@ from app.models.tenant.initiative import (
 )
 from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
 from app.models.tenant.resource_grant import ResourceGrant
-from app.models.tenant.task import Task, TaskAssignee
+from app.models.tenant.task import Task, TaskApproval, TaskAssignee
 from app.services.membership import live_membership_clause
 from app.services.platform.users import guild_members, visible_to_other_people
 from app.services.tenant.initiative_tools import member_permission_sql, tool_on_sql
@@ -363,6 +363,15 @@ PERSON_REFS: dict[str, tuple[PersonRef, ...]] = {
             lambda pid: TaskAssignee.task_id.in_(
                 sa_select(Task.id).where(Task.project_id == pid)
             ),
+        ),
+        # An approval outlives its approver, and holds the task until somebody
+        # asks another.
+        PersonRef(
+            TaskApproval.user_id,
+            lambda pid: TaskApproval.task_id.in_(
+                sa_select(Task.id).where(Task.project_id == pid)
+            ),
+            clears=True,
         ),
     ),
     Tool.calendar: (

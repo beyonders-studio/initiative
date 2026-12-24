@@ -649,6 +649,11 @@
       "subject": "Rappel : {{task}}",
       "title": "Rappel",
       "body": "Vous avez demandé un rappel pour <strong>{{task}}</strong>."
+    },
+    "approvalRequested": {
+      "subject": "Demande d'approbation",
+      "title": "Demande d'approbation",
+      "body": "<strong>{{asker}}</strong> vous demande d'approuver <strong>{{title}}</strong>"
     }
   },
   "item": {

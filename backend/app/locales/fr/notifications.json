@@ -13,6 +13,10 @@
     "reminder": {
       "title": "Rappel",
       "body": "{{task}}"
+    },
+    "approvalRequested": {
+      "title": "Demande d'approbation",
+      "body": "{{asker}} vous demande d'approuver {{title}}"
     }
   },
   "comingUp": {

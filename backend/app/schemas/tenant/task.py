@@ -8,7 +8,12 @@ from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_val
 from app.core.identity_boundary import GuildId, PersonId
 from app.core.intake import Conversation, IntakeStream
 from app.models.platform.user import UserStatus
-from app.models.tenant.task import RecurrenceStrategy, TaskPriority, TaskStatusCategory
+from app.models.tenant.task import (
+    ApprovalAnswer,
+    RecurrenceStrategy,
+    TaskPriority,
+    TaskStatusCategory,
+)
 from app.schemas.base import (
     MentionStr,
     RichMentionStr,
@@ -54,6 +59,32 @@ class TaskAssigneeSummary(PersonShape):
     display_name: str | None = None
     avatar_url: str | None = None
     status: UserStatus = UserStatus.active
+
+
+class TaskApprovalRead(CreatedByRead):
+    """Somebody asked to approve a task, and their answer. ``created_by`` is who
+    asked."""
+
+    model_config = ConfigDict(
+        from_attributes=True, json_schema_serialization_defaults_required=True
+    )
+
+    id: int
+    approver: TaskAssigneeSummary | None = None
+    """Who is asked; ``null`` once they have left, until somebody asks another in
+    their place."""
+    answer: ApprovalAnswer | None = None
+    """What they answered; ``null`` until they answer."""
+    answered_at: datetime | None = None
+    """When they answered."""
+
+
+class TaskApprovalAnswer(SanitizedBaseModel):
+    """The caller's answer to the approval a task asks of them."""
+
+    answer: ApprovalAnswer
+    comment: RichMentionStr | None = None
+    """Posted on the task as an ordinary comment."""
 
 
 #: Characters a checklist item id may hold. The client mints one per item so a
@@ -157,6 +188,8 @@ class TaskCreate(TaskBase, PropertiesOnCreate):
     from it. Omitted, the rule's days are UTC days."""
     assignee_ids: list[PersonId] = Field(default_factory=list)
     """The people to put on it."""
+    approver_ids: list[PersonId] = Field(default_factory=list, max_length=100)
+    """The people to ask to approve it. It is not done until each has."""
     task_status_id: int | None = None
     """The status it starts in. Omitted, the project's default."""
     task_type_id: int | None = None
@@ -199,6 +232,11 @@ class TaskUpdate(PropertiesOnUpdate):
     """People to put on the task beside whoever is on it. Not with ``assignee_ids``."""
     remove_assignee_ids: list[PersonId] | None = Field(default=None, max_length=100)
     """People to take off the task. Not with ``assignee_ids``."""
+    add_approver_ids: list[PersonId] | None = Field(default=None, max_length=100)
+    """People to ask to approve it, beside whoever it asks already."""
+    remove_approval_ids: list[int] | None = Field(default=None, max_length=100)
+    """Approvals to take off it, by their ``id``: each by whoever asked for it, or
+    whoever may change who the project is shared with."""
     start_date: datetime | None = None
     """When work on it starts. ``null`` clears it."""
     due_date: datetime | None = None
@@ -292,6 +330,8 @@ class TaskRead(TaskBase, CreatedByRead):
     """Who made it."""
     assignees: list[UserPublic] = []
     """The people on it."""
+    approvals: list[TaskApprovalRead] = []
+    """Who it asks to approve it, in the order they were asked."""
     recurrence_occurrence_count: int = 0
     """How many of its series came before it."""
     recurrence_shift: int = 0
@@ -354,6 +394,8 @@ class TaskListRead(TaskBase, CreatedByRead):
     archived_at: datetime | None = None
     assignees: list[TaskAssigneeSummary] = []
     """The people on it."""
+    approvals: list[TaskApprovalRead] = []
+    """Who it asks to approve it, in the order they were asked."""
     recurrence_occurrence_count: int = 0
     """How many of its series came before it."""
     recurrence_shift: int = 0

@@ -48,13 +48,10 @@ from app.db.guild_standing import ActorContext
 from app.db.query import ids_in
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
-from app.models.tenant._mixins import ActorKind
-from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.post import Post
 from app.schemas.tenant.post import PostUpdate, post_body_too_long
 from app.services import notifications as notifications_service
 from app.services.notifications import PluginAuthor
-from app.services.platform import accounts as accounts_service
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import content_references
 from app.services.tenant import metadata as metadata_service
@@ -197,21 +194,6 @@ async def announce_post(
     )
 
 
-async def _author_of(session: AsyncSession, post: Post) -> User | PluginAuthor | None:
-    """Who posted a notice, for its announcement: the member, or the installed
-    plug-in. ``None`` for Initiative's, or when that account or install is gone."""
-    if post.created_by is None:
-        return None
-    if post.created_by_kind == ActorKind.member:
-        return await accounts_service.load_one(post.created_by)
-    name = (
-        await session.exec(
-            select(GuildPlugin.name).where(GuildPlugin.id == post.created_by)
-        )
-    ).first()
-    return PluginAuthor(name=name) if name is not None else None
-
-
 def scheduled() -> ColumnElement[bool]:
     """A notice waiting for its time: scheduled, not yet up, not in the trash."""
     return and_(
@@ -269,7 +251,7 @@ async def publish_due_posts(session: AsyncSession, *, now: datetime) -> list[int
     await tags_service.annotate_tags(session, posts)
     await metadata_service.annotate_properties(session, posts)
     for post in posts:
-        author = await _author_of(session, post)
+        author = await notifications_service.recorded_author(session, post)
         if author is None:
             # The account is gone; the notice still goes up, silently.
             logger.warning("Post %s published with no author to attribute", post.id)

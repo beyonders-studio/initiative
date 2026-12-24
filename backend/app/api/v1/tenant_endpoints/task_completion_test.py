@@ -9,14 +9,20 @@ The rule's unresolved-status case is unit-tested in
 ``app/services/tenant/task_completion_test.py``.
 """
 
+import json
+
 from httpx2 import AsyncClient
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.messages import TaskMessages
 from app.models.platform.guild import CommunityRole
+from app.models.platform.notification import Notification, NotificationType
 from app.models.tenant.project import Project
+from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
 from app.services.tenant import task_statuses as task_statuses_service
-from app.testing import Actor
+from app.testing import Actor, create_resource_grant, drain_notices
 from app.testing.factories import create_project
 
 
@@ -166,3 +172,115 @@ async def test_a_task_is_complete_exactly_while_its_status_is_done(
     )
     assert response.status_code == 200, response.text
     assert (await _get_task(client, a, waiting["id"]))["completed_at"] is not None
+
+
+async def test_a_task_waiting_on_an_approval_stays_out_of_done(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """However a task would reach done, a drag or its column turned done, one
+    waiting on an approval stays out. Its duplicate asks the same people,
+    unanswered and asked by whoever copied it, and a duplicate that is done
+    asks nobody; the next task of its series asks them too, as they were
+    asked before. Each tells them, since each waits on them."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    approver, copier = [
+        await acting_user(
+            guild_role=CommunityRole.member,
+            guild=a.guild,
+            initiative=a.initiative,
+            initiative_role="member",
+        )
+        for _ in range(2)
+    ]
+    await create_resource_grant(session, a.project, user=approver.user)
+    await create_resource_grant(
+        session, a.project, user=copier.user, level=ResourceAccessLevel.write
+    )
+    statuses = await _statuses(session, a.project)
+    done, todo = statuses[TaskStatusCategory.done], statuses[TaskStatusCategory.todo]
+    created = await client.post(
+        a.g("/tasks"),
+        headers=a.headers,
+        json={
+            "project_id": a.project.id,
+            "title": "Waits",
+            "task_status_id": todo.id,
+            "approver_ids": [approver.user.id],
+            "due_date": "2026-12-01T09:00:00Z",
+            "recurrence": "RRULE:FREQ=WEEKLY",
+        },
+    )
+    assert created.status_code == 201, created.text
+    task = created.json()
+
+    dragged = await client.post(
+        a.g("/tasks/reorder"),
+        headers=a.headers,
+        json={
+            "project_id": a.project.id,
+            "items": [{"id": task["id"], "task_status_id": done.id, "position": 0}],
+        },
+    )
+    turned = await client.patch(
+        a.g(f"/projects/{a.project.id}/task-statuses/{todo.id}"),
+        headers=a.headers,
+        json={"category": "done"},
+    )
+    for refused in (dragged, turned):
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["code"] == TaskMessages.AWAITING_APPROVAL
+    assert (await _get_task(client, a, task["id"]))["completed_at"] is None
+
+    copy = await client.post(
+        a.g(f"/tasks/{task['id']}/duplicate"), headers=copier.headers, json={}
+    )
+    assert copy.status_code == 201, copy.text
+    [copied] = copy.json()["approvals"]
+    assert (copied["approver"]["id"], copied["answer"]) == (approver.user.id, None)
+    assert copied["created_by"] == copier.user.id
+
+    async def told() -> int:
+        await drain_notices()
+        notices = await session.exec(
+            select(Notification.id).where(
+                Notification.user_id == approver.user.id,
+                Notification.type == NotificationType.task_approval_requested,
+            )
+        )
+        return len(notices.all())
+
+    assert await told() == 2
+
+    answered = await client.put(
+        a.g(f"/tasks/{task['id']}/approval"),
+        headers=approver.headers,
+        json={"answer": "approved"},
+    )
+    assert answered.status_code == 200, answered.text
+    finished = await _set_status(client, a, task["id"], done.id)
+    assert finished["completed_at"] is not None
+    listing = await client.get(
+        a.g("/tasks"),
+        params={
+            "conditions": json.dumps(
+                [{"field": "project_id", "op": "eq", "value": a.project.id}]
+            )
+        },
+        headers=a.headers,
+    )
+    [following] = [
+        t
+        for t in listing.json()["items"]
+        if t["id"] not in {task["id"], copy.json()["id"]}
+    ]
+    [asked_again] = following["approvals"]
+    assert (asked_again["answer"], asked_again["created_by"]) == (None, a.user.id)
+    assert await told() == 3
+
+    done_copy = await client.post(
+        a.g(f"/tasks/{task['id']}/duplicate"), headers=a.headers, json={}
+    )
+    assert done_copy.status_code == 201, done_copy.text
+    assert done_copy.json()["approvals"] == []

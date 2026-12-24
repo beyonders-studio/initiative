@@ -21,6 +21,8 @@ from zoneinfo import ZoneInfo
 import pytest
 from httpx2 import AsyncClient
 from pydantic import ValidationError
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -28,7 +30,9 @@ from app.core.messages import CommonMessages, TaskMessages
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.models.platform.guild import CommunityRole
+from app.models.platform.notification import Notification, NotificationType
 from app.models.tenant.batched_notice import BatchedNotice
+from app.models.tenant.comment import Comment, said_on
 from app.models.tenant.metadata import MetadataType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task, TaskAssignee, TaskStatusCategory
@@ -36,7 +40,7 @@ from app.schemas.tenant.task import MAX_CHECKLIST_ITEMS, TaskReorderItem
 from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant import task_types as task_types_service
 from app.services.tenant.task_series import advance_recurrence_if_needed
-from app.testing import create_resource_grant, guild_of
+from app.testing import create_resource_grant, drain_notices, guild_of
 from app.testing.factories import (
     assign_tag,
     checklist_items,
@@ -1601,6 +1605,170 @@ async def test_a_board_keeps_its_column_limits_and_order(
     assert data[task3.id]["position"] == 3.0
     assert datetime.fromisoformat(data[task2.id]["updated_at"]) == task2_updated_before
     assert datetime.fromisoformat(data[task3.id]["updated_at"]) > task2_updated_before
+
+
+# ---------------------------------------------------------------------------
+# Approvals
+# ---------------------------------------------------------------------------
+
+
+async def test_a_task_waits_on_everyone_it_asks_to_approve_it(
+    client: AsyncClient, session: AsyncSession, acting_user, reading_as
+):
+    """A task asks people who can open its project to approve it, and tells
+    each. It is not done, nor moved, until each has approved, and one who has
+    left holds it too. Only the approver answers, with a comment posted on the
+    task, until it is done; whoever asked, or whoever may share the project,
+    takes one off. The table holds the same."""
+    owner = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+
+    async def member():
+        return await acting_user(
+            guild_role=CommunityRole.member,
+            guild=owner.guild,
+            initiative=owner.initiative,
+            initiative_role="member",
+        )
+
+    editor, approver, outsider = await member(), await member(), await member()
+    await create_resource_grant(
+        session, owner.project, user=editor.user, level=ResourceAccessLevel.write
+    )
+    await create_resource_grant(session, owner.project, user=approver.user)
+    elsewhere = await create_project(session, owner.initiative, owner.user)
+    statuses = await task_statuses_service.ensure_default_statuses(
+        session, owner.project.id, locale="en"
+    )
+    await session.commit()
+    done = next(s for s in statuses if s.category == TaskStatusCategory.done)
+
+    def asking(**body) -> dict:
+        return {"title": "Launch", "project_id": owner.project.id, **body}
+
+    unreadable = await client.post(
+        owner.g("/tasks"),
+        headers=owner.headers,
+        json=asking(approver_ids=[outsider.user.id]),
+    )
+    assert unreadable.status_code == 422, unreadable.text
+    done_already = await client.post(
+        owner.g("/tasks"),
+        headers=owner.headers,
+        json=asking(approver_ids=[approver.user.id], task_status_id=done.id),
+    )
+    assert done_already.status_code == 409, done_already.text
+    created = await client.post(
+        owner.g("/tasks"),
+        headers=owner.headers,
+        json=asking(approver_ids=[approver.user.id]),
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["id"]
+    [asked] = created.json()["approvals"]
+    assert asked["approver"]["id"] == approver.user.id
+    assert (asked["answer"], asked["created_by"]) == (None, owner.user.id)
+    await drain_notices()
+    told = await session.exec(
+        select(Notification.user_id).where(
+            Notification.type == NotificationType.task_approval_requested
+        )
+    )
+    assert told.all() == [approver.user.id]
+    name = asked["approver"]["display_name"] or asked["approver"]["username"]
+
+    async def patch(who, **body):
+        return await client.patch(
+            owner.g(f"/tasks/{task_id}"), headers=who.headers, json=body
+        )
+
+    async def answer(who, given: str, comment: str | None = None):
+        return await client.put(
+            owner.g(f"/tasks/{task_id}/approval"),
+            headers=who.headers,
+            json={"answer": given, "comment": comment},
+        )
+
+    def refused_for(response, names: str) -> None:
+        assert response.status_code == 409, response.text
+        body = response.json()
+        assert body["code"] == TaskMessages.AWAITING_APPROVAL
+        assert body["params"]["names"] == names
+
+    # An editor asks and takes off their own ask, but not another's.
+    added = await patch(editor, add_approver_ids=[editor.user.id])
+    assert added.status_code == 200, added.text
+    mine = next(
+        a["id"] for a in added.json()["approvals"] if a["created_by"] == editor.user.id
+    )
+    assert (await patch(editor, remove_approval_ids=[mine])).status_code == 200
+    assert (await patch(editor, remove_approval_ids=[asked["id"]])).status_code == 403
+    refused_for(await patch(owner, status_category="done"), name)
+    moving = await client.post(
+        owner.g(f"/tasks/{task_id}/move"),
+        headers=owner.headers,
+        json={"target_project_id": elsewhere.id},
+    )
+    refused_for(moving, name)
+
+    assert (await answer(editor, "approved")).status_code == 403
+    changes = await answer(approver, "changes_requested", "Fix the copy")
+    assert changes.status_code == 200, changes.text
+    assert changes.json()["approvals"][0]["answer"] == "changes_requested"
+    said = await session.exec(select(Comment.content).where(said_on("task", task_id)))
+    assert said.all() == ["Fix the copy"]
+    refused_for(await patch(owner, status_category="done"), name)
+
+    # The table: nobody else answers, empties an approver, takes off what they
+    # did not ask, or asks with an answer already given.
+    params = {"id": asked["id"], "task": task_id, "member": editor.user.id}
+    as_editor = await reading_as(editor.user.id, owner.guild.id)
+    for change in ("answer = 'approved'", "user_id = NULL"):
+        with pytest.raises(DBAPIError, match="only its approver answers an approval"):
+            await as_editor.exec(
+                text(f"UPDATE task_approvals SET {change} WHERE id = :id"),
+                params=params,
+            )
+        await as_editor.rollback()
+    taken = await as_editor.exec(
+        text("DELETE FROM task_approvals WHERE id = :id"), params=params
+    )
+    assert taken.rowcount == 0
+    with pytest.raises(DBAPIError, match="row-level security"):
+        await as_editor.exec(
+            text(
+                "INSERT INTO task_approvals (task_id, user_id, answer, created_at)"
+                " VALUES (:task, :member, 'approved', now())"
+            ),
+            params=params,
+        )
+    await as_editor.rollback()
+
+    assert (await answer(approver, "approved")).status_code == 200
+    finished = await patch(editor, status_category="done")
+    assert finished.status_code == 200, finished.text
+    assert finished.json()["completed_at"] is not None
+    assert (await answer(approver, "changes_requested")).status_code == 403
+
+    # One who has left still holds the task, until somebody asks another. Their
+    # leaving empties the approval as the departure does.
+    reopened = await patch(owner, status_category="todo")
+    assert reopened.status_code == 200, reopened.text
+    await route_session_to_guild(session, owner.guild.id)
+    await session.exec(
+        text("SELECT set_config('app.departing_user', :leaving, true)"),
+        params={"leaving": str(approver.user.id)},
+    )
+    await session.exec(
+        text("UPDATE task_approvals SET user_id = NULL WHERE id = :id"),
+        params=params,
+    )
+    await session.commit()
+    refused_for(await patch(owner, status_category="done"), "")
+    replaced = await patch(owner, remove_approval_ids=[asked["id"]])
+    assert replaced.status_code == 200, replaced.text
+    assert (await patch(owner, status_category="done")).status_code == 200
 
 
 # ---------------------------------------------------------------------------

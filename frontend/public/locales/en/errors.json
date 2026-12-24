@@ -130,6 +130,7 @@
   "IDEA_NOT_FOUND": "That idea isn't here anymore",
   "IDEA_CLOSED": "This idea is closed, so its votes stay as they are",
   "TASK_STATUS_AT_LIMIT": "That column is full. Move a task out of it first.",
+  "TASK_AWAITING_APPROVAL": "This is waiting for {{names}} to approve it",
   "TASK_ALREADY_IN_PROJECT": "Task already belongs to this project",
   "TASK_CANNOT_MOVE_TO_TEMPLATE": "Cannot move task to a template project",
   "TASK_PROJECT_MISMATCH": "Task does not belong to this project",
@@ -940,7 +941,8 @@
     "tags": "Tags",
     "dates": "Start and due dates",
     "location": "Location",
-    "attendees": "Attendees"
+    "attendees": "Attendees",
+    "approvals": "Approval"
   },
   "CUSTOM_ROLE_NOT_FOUND": "That role doesn't exist any more.",
   "REVISION_NOT_FOUND": "That version isn't in this item's history any more.",

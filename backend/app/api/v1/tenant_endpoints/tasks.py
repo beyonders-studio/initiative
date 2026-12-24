@@ -35,7 +35,7 @@ from app.db.session import routed_guild_id
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment, said_on
-from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
+from app.models.tenant.task import Task, TaskApproval, TaskStatus, TaskStatusCategory
 from app.schemas.ai_generation import (
     GenerateChecklistResponse,
     GenerateDescriptionResponse,
@@ -58,6 +58,7 @@ from app.schemas.tenant.task import (
     ChecklistItemToggle,
     ColumnFillRead,
     IdeaJoin,
+    TaskApprovalAnswer,
     TaskCaseRead,
     TaskCreate,
     TaskListResponse,
@@ -68,6 +69,7 @@ from app.schemas.tenant.task import (
 )
 from app.services import ai_generation as ai_generation_service
 from app.services import fields as fields_registry
+from app.services import notifications as notifications_service
 from app.services.fields.grouping import GroupingError, group_rows
 from app.services.platform import ideas as ideas_service
 from app.services.tenant import archive as archive_service
@@ -77,10 +79,13 @@ from app.services.tenant import (
     column_limits,
     named_people,
     required_fields,
+    task_approvals,
+    task_completion,
     task_hierarchy,
     task_queries,
     task_series,
 )
+from app.services.tenant import comments as comments_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_creation as task_creation_service
@@ -627,13 +632,15 @@ async def move_task(
     """Move a task to another project, where it starts in the default status.
     People who can't open that project are taken off it, and property values stay
     behind when it changes initiative. ``changes`` is applied once it is there.
-    Requires write access to both projects."""
+    A task waiting on an approval stays where it is. Requires write access to
+    both projects."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     if task.project_id == move_in.target_project_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=TaskMessages.ALREADY_IN_PROJECT,
         )
+    await task_completion.refuse_waiting(session, TaskApproval.task_id == task.id)
 
     target_project = await resource_access.load_authorized(
         session,
@@ -668,7 +675,7 @@ async def move_task(
     task.task_status = default_status
     task.position = 0
     task.updated_at = now
-    sync_completed_at(task, default_status.category, now=now)
+    await sync_completed_at(session, task, default_status.category, now=now)
     session.add(task)
     await column_limits.refuse_full_columns(
         session, guild_context, target_project.id, [task]
@@ -728,8 +735,9 @@ async def duplicate_task(
     guild_context: ProjectsWrite,
 ) -> Task:
     """Copy the task beside itself, at the end of its project, as
-    "<title> (Copy)", with its assignees, tags, links and properties; its
-    checklist starts unticked."""
+    "<title> (Copy)", with its assignees, tags, links, properties and who it
+    asks to approve it; its checklist starts unticked, and nobody's answer
+    comes along."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     # The copy stays in the project, whose sharing is already committed, so
     # who it may name is asked of the copy's own assignees alone.
@@ -741,6 +749,16 @@ async def duplicate_task(
     (copy,) = await task_creation_service.copy_tasks(
         session, [task], task.project, assignees=keep
     )
+    # Asked of the same people by whoever copies it; a copy that is done waits
+    # on nobody, so it asks nobody.
+    if copy.completed_at is None:
+        await task_approvals.copy(
+            session,
+            {task.id: copy.id},
+            asked_by=await notifications_service.author_of(
+                session, guild_context, current_user
+            ),
+        )
     await column_limits.refuse_full_columns(
         session, guild_context, task.project_id, [copy]
     )
@@ -766,6 +784,32 @@ async def delete_task(
         session, task, user=current_user, context=guild_context, scope=scope
     )
     await session.commit()
+
+
+@router.put("/{task_id}/approval", response_model=TaskRead)
+async def answer_approval(
+    task_id: int,
+    answer_in: TaskApprovalAnswer,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+) -> Task:
+    """Answer the approval this task asks of you, until it is done. Read access
+    to its project suffices: answering is not editing the task. A comment is
+    posted on the task."""
+    task = await resource_access.load_child(session, Task, task_id)
+    await task_approvals.answer(session, task, current_user.id, answer_in.answer)
+    if answer_in.comment:
+        await comments_service.create_comment(
+            session,
+            author=current_user,
+            guild_id=guild_context.guild_id,
+            content=answer_in.comment,
+            subject=("task", task.id),
+        )
+    await session.commit()
+    await post_commit.settle(session)
+    return await _response(session, task.id)
 
 
 @router.post("/{task_id}/skip", response_model=TaskRead)
@@ -872,8 +916,11 @@ async def reorder_tasks(
 
         task.position = item.position
         task.updated_at = now
-        sync_completed_at(
-            task, task.task_status.category if task.task_status else None, now=now
+        await sync_completed_at(
+            session,
+            task,
+            task.task_status.category if task.task_status else None,
+            now=now,
         )
         session.add(task)
         await task_series.advance_recurrence_if_needed(

@@ -299,6 +299,7 @@ describe("LayoutEditor", () => {
       "priority",
       "tags",
       "comments",
+      "approvals",
       "property:12",
     ]);
   });
@@ -716,6 +717,7 @@ describe("LayoutEditor", () => {
         "property:12",
         "tags",
         "comments",
+        "approvals",
       ]);
     });
 

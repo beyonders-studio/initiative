@@ -2,15 +2,17 @@ import { Link } from "@tanstack/react-router";
 import { Ban, CornerLeftUp, MessageSquare } from "lucide-react";
 import { memo } from "react";
 
-import type {
-  ChecklistProgress,
-  DetailLayoutDefinitionInput,
-  PropertyDefinitionRead,
-  TaskAssigneeSummary,
-  TaskListRead,
-  TaskParentSummary,
-  TaskPriority,
-  TaskTypeRead,
+import {
+  ApprovalAnswer,
+  type ChecklistProgress,
+  type DetailLayoutDefinitionInput,
+  type PropertyDefinitionRead,
+  type TaskApprovalRead,
+  type TaskAssigneeSummary,
+  type TaskListRead,
+  type TaskParentSummary,
+  type TaskPriority,
+  type TaskTypeRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { TagsFieldBadges } from "@/components/tags/TagBadge";
@@ -174,6 +176,28 @@ const AssigneesField = memo(function AssigneesField({ value, variant }: FieldRen
   return <TaskAssigneeList assignees={people} className="text-xs" />;
 });
 
+// How many of those asked have approved, warning while one asks for changes.
+// One who has left has not. A task that asks nobody shows nothing on a card.
+const ApprovalsField = memo(function ApprovalsField({ value, variant, env }: FieldRendererProps) {
+  const approvals = value as TaskApprovalRead[] | null;
+  if (!approvals) {
+    return variant === "cell" ? (
+      <span className="text-muted-foreground text-sm">&mdash;</span>
+    ) : null;
+  }
+  const approved = approvals.filter(
+    (approval) => approval.approver && approval.answer === ApprovalAnswer.approved
+  ).length;
+  const changes = approvals.some(
+    (approval) => approval.answer === ApprovalAnswer.changes_requested
+  );
+  return (
+    <Badge variant={changes ? "warning" : approved === approvals.length ? "default" : "secondary"}>
+      {env.t("projects:approvals.progress", { approved, total: approvals.length })}
+    </Badge>
+  );
+});
+
 const RecurrenceField = memo(function RecurrenceField({
   value,
   item,
@@ -311,6 +335,12 @@ export const taskFields = (
       value: (task) => task.assignees,
     }),
     builtin({
+      id: "approvals",
+      render: ApprovalsField,
+      requireable: true,
+      value: (task) => (task.approvals.length > 0 ? task.approvals : null),
+    }),
+    builtin({
       id: "startDate",
       kind: "date",
       phrase: "kanban.starts",
@@ -389,6 +419,7 @@ export const TASK_COLUMNS = [
   "priority",
   "tags",
   "comments",
+  "approvals",
 ];
 
 // A table's column for a task's field, where its id is not the field's: what
@@ -434,6 +465,7 @@ export const TASK_CARD: LayoutNode = {
         field("priority"),
         field("comments"),
         field("blockers"),
+        field("approvals"),
         field("tags"),
         { type: "properties" },
       ],
@@ -483,6 +515,7 @@ const PLAIN: Record<Region, LayoutNode[]> = {
         { type: "status" },
         field("priority"),
         field("assignees"),
+        field("approvals"),
         { type: "dates" },
         field("recurrence"),
         field("tags"),
@@ -518,6 +551,7 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
           field("priority"),
           { type: "status" },
           field("assignees"),
+          field("approvals"),
           { type: "dates" },
           field("tags"),
           { type: "properties" }
@@ -537,9 +571,16 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
     side: [
       at(
         2,
-        section(field("type"), { type: "status" }, field("assignees"), field("tags"), {
-          type: "properties",
-        })
+        section(
+          field("type"),
+          { type: "status" },
+          field("assignees"),
+          field("approvals"),
+          field("tags"),
+          {
+            type: "properties",
+          }
+        )
       ),
       at(4, { type: "relations" }),
     ],
@@ -562,6 +603,7 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
           { type: "dates" },
           { type: "status" },
           field("assignees"),
+          field("approvals"),
           field("priority"),
           field("tags"),
           { type: "properties" }
@@ -587,6 +629,7 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
           { type: "dates" },
           { type: "status" },
           field("assignees"),
+          field("approvals"),
           field("priority"),
           field("tags"),
           { type: "properties" }
@@ -611,6 +654,7 @@ const TASK_SHAPES: Record<string, Record<Region, LayoutNode[]>> = {
           field("type"),
           { type: "status" },
           field("assignees"),
+          field("approvals"),
           { type: "dates" },
           field("recurrence"),
           field("priority"),
