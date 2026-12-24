@@ -130,3 +130,36 @@ async def test_a_views_property_conditions_become_a_list(session) -> None:
     )
     await session.commit()
     assert dict(held) == {key: left for key, (_, left) in cases.items()}
+
+
+async def test_a_tools_tags_show_beside_its_layout(session) -> None:
+    """Migration 20261223_0671: a tool's list kept as ``tags`` becomes cards
+    with the tag tree shown, its other layouts keep the tree hidden, and any
+    other list is left. Stepped down, each comes back as it was."""
+    owner = await create_user(session)
+    guild = await create_guild(session, creator=owner)
+    parts = {"list": {"sorting": [{"id": "name", "desc": False}]}}
+    cases = {
+        "view:initiative:4:files": (
+            {"layout": "tags", "parts": parts},
+            {"layout": "grid", "tags": True, "parts": parts},
+        ),
+        "view:community:contacts": (
+            {"layout": "list"},
+            {"layout": "list", "tags": False},
+        ),
+        "view:initiative:4:projects": ({"parts": parts}, {"parts": parts}),
+        "view:collection:9": ({"layout": "grid"}, {"layout": "grid"}),
+    }
+    await route_session_to_guild(session, guild.id)
+    for key, (kept, _) in cases.items():
+        session.add(ViewPreference(user_id=owner.id, scope_key=key, value=kept))
+    await session.commit()
+
+    migration = load_revision("20261223_0671_a_tools_tags_show_beside_its_layout")
+    held = f'SELECT scope_key, value FROM "guild_{guild.id}".view_preferences'
+    await session.run_sync(_step(migration, True))
+    assert dict(await _rows(session, held)) == {k: up for k, (_, up) in cases.items()}
+    await session.run_sync(_step(migration, False))
+    assert dict(await _rows(session, held)) == {k: was for k, (was, _) in cases.items()}
+    await session.commit()
