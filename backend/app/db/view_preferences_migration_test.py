@@ -133,7 +133,7 @@ async def test_a_views_property_conditions_become_a_list(session) -> None:
 
 
 async def test_a_tools_tags_show_beside_its_layout(session) -> None:
-    """Migration 20261223_0671: a tool's list kept as ``tags`` becomes cards
+    """Migration 20261223_0673: a tool's list kept as ``tags`` becomes cards
     with the tag tree shown, its other layouts keep the tree hidden, and any
     other list is left. Stepped down, each comes back as it was."""
     owner = await create_user(session)
@@ -156,7 +156,7 @@ async def test_a_tools_tags_show_beside_its_layout(session) -> None:
         session.add(ViewPreference(user_id=owner.id, scope_key=key, value=kept))
     await session.commit()
 
-    migration = load_revision("20261223_0671_a_tools_tags_show_beside_its_layout")
+    migration = load_revision("20261223_0673_a_tools_tags_show_beside_its_layout")
     held = f'SELECT scope_key, value FROM "guild_{guild.id}".view_preferences'
     await session.run_sync(_step(migration, True))
     assert dict(await _rows(session, held)) == {k: up for k, (_, up) in cases.items()}

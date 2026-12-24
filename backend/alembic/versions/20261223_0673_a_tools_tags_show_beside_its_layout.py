@@ -8,8 +8,8 @@ tree hidden, as it was, since the files list now opens with it shown.
 
 The downgrade gives a view with the tree shown the ``tags`` layout back.
 
-Revision ID: 20261223_0671
-Revises: 20261218_0670
+Revision ID: 20261223_0673
+Revises: 20261223_0672
 Create Date: 2026-12-23
 """
 
@@ -17,8 +17,8 @@ from alembic import op
 
 from app.db.guild_migrations import apply_to_all_guild_schemas
 
-revision = "20261223_0671"
-down_revision = "20261218_0670"
+revision = "20261223_0673"
+down_revision = "20261223_0672"
 branch_labels = None
 depends_on = None
 
