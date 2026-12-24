@@ -127,6 +127,7 @@ A task can hold:
 | **Start date** and **Due date** | When work should begin and when it's due. Both optional. |
 | **Remind me** | A reminder for you alone. Nobody else sees it or gets it. |
 | **Assignees** | One person or several. |
+| **Approval** | Who has to approve it before it can be finished. See [Ask somebody to approve a task](#ask-somebody-to-approve-a-task). |
 | **Repeat** | Brings the task back on a schedule. See [Make a task repeat](#make-a-task-repeat). |
 | **Checklist** | The smaller steps. See [Break a task into steps](#break-a-task-into-steps). |
 | **Tags** | Labels for finding things later. See [Tags](tags.md). |
@@ -205,6 +206,36 @@ A task has started once it's in a column of the **In Progress** stage, and finis
 
 The waiting task shows how many things are holding it up, and the count drops as each one stops. Nothing stops anybody finishing a blocked task anyway, because sometimes the thing it was waiting on turns out not to matter. On the Gantt, an arrow runs from each task to the ones waiting on it. More on links in [Mentions & links](mentions-and-links.md#connections).
 
+## Ask somebody to approve a task
+
+Some work isn't done until the right person has looked at it: the wedding cake sketch the bride signs off on, or the new wholesale price list Sam wants to read before it goes anywhere near the Corner Café. Ask them to approve the task, and it can't be finished until they have.
+
+Anyone who can edit the task can ask. The person asked needs to be able to open the project, and seeing it is enough.
+
+1. Open the task.
+2. Under **Approval**, select **Ask someone to approve** and pick the person.
+
+They hear about it under **Waiting on you** in their notifications. Until everybody asked has approved, the task can't go into a column of the **Done** stage, by its **Status**, by a drag on the board or by its column changing stage, and it can't move to another project. Try it and Initiative says who it's waiting for. Cards and tables show how many have approved so far, as in "1/2 approved".
+
+### Approve a task, or ask for changes
+
+When a task asks you to approve it, open it and find **Approval**.
+
+1. To say why, type it in **Add a comment (optional)**.
+2. Select **Approve** or **Request changes**.
+
+Your comment goes on the task like any other, so whoever is doing the work reads it there. You can change your answer until the task is finished. After **Request changes**, somebody fixes the thing and says so in a comment, and you hear about that because you're on the task.
+
+Only you can answer for yourself. A teammate can't, and neither can a plug-in or an automation.
+
+### Take somebody off
+
+Whoever asked can take that person off with the **×** beside their name. So can anybody who can change who the project is shared with: its owner, the initiative's Moderators and community admins. Everybody else finds a note there saying who can. To decide it yourself, one of those people takes the approver off and asks you instead, so the answer is yours under your own name.
+
+If somebody asked leaves the community, their place stays on the task as **Former member**, and the task waits until one of those people takes it off and asks somebody else.
+
+The next task of a repeating series and a [duplicate](#duplicate-a-task) ask the same people, with nobody's answer carried over. A duplicate of a finished task asks nobody, and an imported project asks its people again.
+
 ## Make a task repeat
 
 For the things that keep coming back: the weekly report, the monthly treasurer's update, taking the trash out.
@@ -260,6 +291,7 @@ The one thing that catches people out: every project has its own statuses, so a 
 - Each of its properties keeps its value where the new project has a property with the same name and type. The rest are dropped.
 - Moving it into another initiative drops the old initiative's metadata from it, and anyone assigned who can't open the new project comes off it.
 - If the new project's page for this type requires something the task doesn't have, a small box asks for just those fields before the move goes through.
+- A task waiting on an [approval](#ask-somebody-to-approve-a-task) stays where it is until everybody has approved.
 
 ## Show a task in more than one project
 
@@ -284,7 +316,7 @@ To take it off the other project, [remove the link](mentions-and-links.md#remove
 1. Open the task.
 2. Open **More actions** and select **Duplicate task**.
 
-The copy appears at the end of the same project with "(Copy)" after its name, and opens. It keeps the assignees, tags, links and properties, and its checklist starts unticked, because the copy hasn't done any of it yet.
+The copy appears at the end of the same project with "(Copy)" after its name, and opens. It keeps the assignees, tags, links and properties, and its checklist starts unticked, because the copy hasn't done any of it yet. For the same reason it asks the same people to approve it, with no answers yet.
 
 ## Archive or delete a task
 
