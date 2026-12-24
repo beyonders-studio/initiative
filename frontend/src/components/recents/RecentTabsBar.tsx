@@ -6,13 +6,8 @@ import type { PersonalItemRead } from "@/api/generated/initiativeAPI.schemas";
 import { renderRecentIcon } from "@/lib/recentIcon";
 import { type RecentKey, recentKeyMatches, recentRoute } from "@/lib/recentRoute";
 import { Button } from "@/ui/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/ui/context-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { cn } from "@/ui/lib/utils";
 import { SkeletonPillRow, SkeletonRegion } from "@/ui/page-skeletons";
 import { ScrollArea, ScrollBar } from "@/ui/scroll-area";
@@ -91,19 +86,19 @@ export const RecentTabsBar = ({
                   </div>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
-                  <ContextMenuItem onSelect={() => onClose(item)}>
+                  <DropdownMenuItem onSelect={() => onClose(item)}>
                     {t("common:close")}
-                  </ContextMenuItem>
-                  <ContextMenuItem
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
                     onSelect={() => onCloseOthers(item)}
                     disabled={(items?.length ?? 0) <= 1}
                   >
                     {t("tabsBar.closeOthers")}
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem onSelect={() => onCloseAll()}>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => onCloseAll()}>
                     {t("tabsBar.closeAll")}
-                  </ContextMenuItem>
+                  </DropdownMenuItem>
                 </ContextMenuContent>
               </ContextMenu>
             );

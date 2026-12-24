@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { type ComponentType, lazy } from "react";
 
@@ -73,6 +74,13 @@ export const connectKit = (): void => {
     ),
     useBlocker: useRouterBlocker,
     openExternal: (url) => openExternal(url),
+    // The phone apps tap; a browser and the desktop app give nothing.
+    haptic: Capacitor.isNativePlatform()
+      ? () =>
+          void import("@capacitor/haptics").then(({ Haptics, ImpactStyle }) =>
+            Haptics.impact({ style: ImpactStyle.Light })
+          )
+      : undefined,
     storage: { getItem: (key) => getItem(key), setItem: (key, value) => setItem(key, value) },
     emojibaseUrl: __EMOJIBASE_URL__,
     spellCheckDictionary: async () => {
