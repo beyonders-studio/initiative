@@ -44,7 +44,8 @@
   "bindingSource": {
     "query": "SQL-Abfrage",
     "plugin": "Plug-in-Daten",
-    "item": "Ein Element"
+    "item": "Ein Element",
+    "values": "Von Hand eingetragen"
   },
   "gallery": {
     "title": "Widget-Galerie",
@@ -107,6 +108,17 @@
     "summaryWholePage": "Die ganze Seite",
     "summaryFirstSheet": "Das erste Blatt",
     "summarySectionMissing": "Nicht mehr auf der Seite"
+  },
+  "written": {
+    "source": "Zahl",
+    "queried": "Abgefragt",
+    "writtenIn": "Von Hand eingetragen",
+    "today": "Heutige Zahl",
+    "todayHint": "Wird mit dem heutigen Datum gespeichert. Trag eine neue ein, sobald sie sich ändert.",
+    "earlier": "Früher eingetragen",
+    "remove": "Zahl vom {{day}} entfernen",
+    "day": "Tag",
+    "value": "Wert"
   },
   "picker": {
     "title": "Widget hinzufügen",

@@ -44,7 +44,8 @@
   "bindingSource": {
     "query": "Requête SQL",
     "plugin": "Données du plug-in",
-    "item": "Un élément"
+    "item": "Un élément",
+    "values": "Saisi à la main"
   },
   "gallery": {
     "title": "Galerie de widgets",
@@ -107,6 +108,17 @@
     "summaryWholePage": "La page entière",
     "summaryFirstSheet": "La première feuille",
     "summarySectionMissing": "N'est plus sur la page"
+  },
+  "written": {
+    "source": "Nombre",
+    "queried": "Issu d'une requête",
+    "writtenIn": "Saisi à la main",
+    "today": "Nombre du jour",
+    "todayHint": "Enregistré avec la date du jour. Saisissez-en un nouveau dès qu'il change.",
+    "earlier": "Saisis auparavant",
+    "remove": "Supprimer le nombre du {{day}}",
+    "day": "Jour",
+    "value": "Valeur"
   },
   "picker": {
     "title": "Ajouter un widget",

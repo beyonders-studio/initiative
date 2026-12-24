@@ -389,6 +389,53 @@ def test_a_summary_binding_names_one_thing_and_a_part_of_it():
     assert {KINDS[kind].tool for kind in SUMMARY_KINDS} == set(Tool) - {Tool.dashboard}
 
 
+def test_a_number_written_in_is_stored_a_day_at_a_time():
+    """A stat, chart or progress widget's number may be written in rather than
+    queried: each value with its day, stored the way a target is, earliest
+    first and one a day. It keeps nothing else, and nothing else is one."""
+
+    def written(values, widget_type="stat") -> dict:
+        binding = {"source": "values", "values": values, "sql": STATEMENT}
+        return {"type": widget_type, "binding": binding}
+
+    stored = normalize_dashboard_definition(
+        _definition(
+            written(
+                [
+                    {"day": "2026-12-20", "value": "2.5"},
+                    {"day": "2026-12-01", "value": 40},
+                ],
+                "chart",
+            ),
+            written(None, "progress"),
+        )
+    )
+    assert [widget["binding"] for widget in stored["widgets"]] == [
+        {
+            "source": "values",
+            "values": [
+                {"day": "2026-12-01", "value": "40"},
+                {"day": "2026-12-20", "value": "2.5"},
+            ],
+        },
+        {"source": "values", "values": []},
+    ]
+    for refused in (
+        "40",
+        [40],
+        [{"day": "2026-12-01"}],
+        [{"day": "2026-02-30", "value": 1}],
+        [{"day": "2026-12-01", "value": True}],
+        [{"day": "2026-12-01", "value": 1}, {"day": "2026-12-01", "value": 2}],
+    ):
+        got = _refusal(_definition(written(refused)))
+        assert got == DashboardMessages.BINDING_INVALID, (refused, got)
+    assert (
+        _refusal(_definition(written([], "table")))
+        == DashboardMessages.BINDING_SOURCE_NOT_ALLOWED
+    )
+
+
 def test_a_plugin_widget_is_stored_by_its_shape_alone():
     """A plug-in widget keeps its namespaced type and its binding, with a grid
     from the plug-in widget floor rather than a primitive's. The check is

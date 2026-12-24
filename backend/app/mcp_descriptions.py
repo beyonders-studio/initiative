@@ -276,7 +276,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "`2026-10-01..2026-12-06`), `compare` (`previous-period`, "
         "`previous-year`, `previous-year-weekday`, `none` or a range), "
         "`grain` and `filter` (`project:12,14`); a widget's `ignores` names "
-        "the controls it does not follow."
+        "the controls it does not follow. A number written in by hand is in "
+        "its widget's `values` binding, read by `read_dashboard`."
     ),
     # --- Notices ------------------------------------------------------------
     "create_post": (

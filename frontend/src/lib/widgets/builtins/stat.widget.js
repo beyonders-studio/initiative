@@ -369,7 +369,10 @@ function render(data, config, context) {
   const name = (row) =>
     labelAt !== undefined && row[labelAt] !== null ? String(row[labelAt]) : undefined;
   const values = rows.map(number);
-  const total = values.reduce((sum, value) => sum + value, 0);
+  // A running number already counts everything before each row, so the latest
+  // row is the whole of it.
+  const runs = data.columns?.[valueAt]?.running === true;
+  const total = runs ? values[values.length - 1] : values.reduce((sum, value) => sum + value, 0);
   const heading = data.columns?.[valueAt] ? data.columns[valueAt].name : undefined;
 
   // A label that orders — a date — makes this a time series: report the total,
@@ -412,7 +415,7 @@ function render(data, config, context) {
     let running = 0;
     const climbed = [];
     for (const row of ordered) {
-      running += number(row);
+      running = runs ? number(row) : running + number(row);
       if (typeof row[labelAt] === "number") climbed.push({ t: row[labelAt], y: running });
     }
     const node = aimed(
