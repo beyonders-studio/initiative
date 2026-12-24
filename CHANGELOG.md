@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **One View menu for lists.** **View** picks **Grid** or **List**, and **Tags** shows the tag tree beside either one, so you can browse a table by tag. A calendar picks its day, week, month, year or list there too.
+
 ### Fixed
 
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, no longer closes as the table finishes loading.
