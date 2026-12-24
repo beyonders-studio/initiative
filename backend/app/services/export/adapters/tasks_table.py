@@ -59,6 +59,19 @@ from app.services.tenant import task_queries
 # plain-text excerpt, where only the person's markup is left to flatten.
 
 
+def _approved(task: TaskListRead) -> str:
+    """How many of those asked have approved, as the list shows it: one who
+    has left has not."""
+    if not task.approvals:
+        return ""
+    approved = sum(
+        1
+        for approval in task.approvals
+        if approval.approver and approval.answer == ApprovalAnswer.approved
+    )
+    return f"{approved}/{len(task.approvals)}"
+
+
 #: How each field of a task's layout fills a table export's column: the field
 #: as the registry names it, which heads the column, and what fills its cell.
 #: ``None`` for one an export leaves out. Every ``TaskFieldId`` has an entry
@@ -96,16 +109,7 @@ TASK_EXPORT_FIELDS: dict[str, tuple[str, Callable[[TaskListRead, str], Any]] | N
             sorted((tag.name for tag in t.tags), key=str.casefold)
         ),
     ),
-    # How many of those asked have approved, as the list shows it.
-    TaskFieldId.approvals: (
-        "approvals",
-        lambda t, loc: (
-            f"{sum(a.answer == ApprovalAnswer.approved for a in t.approvals)}"
-            f"/{len(t.approvals)}"
-            if t.approvals
-            else ""
-        ),
-    ),
+    TaskFieldId.approvals: ("approvals", lambda t, loc: _approved(t)),
 }
 
 #: What a table export shows when its view names no columns: an export queued

@@ -69,6 +69,7 @@ from app.schemas.tenant.task import (
 )
 from app.services import ai_generation as ai_generation_service
 from app.services import fields as fields_registry
+from app.services import notifications as notifications_service
 from app.services.fields.grouping import GroupingError, group_rows
 from app.services.platform import ideas as ideas_service
 from app.services.tenant import archive as archive_service
@@ -734,8 +735,9 @@ async def duplicate_task(
     guild_context: ProjectsWrite,
 ) -> Task:
     """Copy the task beside itself, at the end of its project, as
-    "<title> (Copy)", with its assignees, tags, links and properties; its
-    checklist starts unticked."""
+    "<title> (Copy)", with its assignees, tags, links, properties and who it
+    asks to approve it; its checklist starts unticked, and nobody's answer
+    comes along."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     # The copy stays in the project, whose sharing is already committed, so
     # who it may name is asked of the copy's own assignees alone.
@@ -747,6 +749,16 @@ async def duplicate_task(
     (copy,) = await task_creation_service.copy_tasks(
         session, [task], task.project, assignees=keep
     )
+    # Asked of the same people by whoever copies it; a copy that is done waits
+    # on nobody, so it asks nobody.
+    if copy.completed_at is None:
+        await task_approvals.copy(
+            session,
+            {task.id: copy.id},
+            asked_by=await notifications_service.author_of(
+                session, guild_context, current_user
+            ),
+        )
     await column_limits.refuse_full_columns(
         session, guild_context, task.project_id, [copy]
     )

@@ -548,9 +548,7 @@ async def copy_tasks(
     ``assignees`` when it is given; otherwise all, for the caller to sweep with
     ``named_people.sweep`` once ``target``'s sharing is readable), with the
     tags, the links (a link between two of the sources joins
-    their copies), whoever each source asks to approve it, unanswered and
-    asked by whoever copies it, and, inside one initiative, the property
-    values.
+    their copies) and, inside one initiative, the property values.
 
     ``status_of`` gives each copy its status in another project, and
     ``type_of`` its type; without them the copies keep their sources'. Without
@@ -630,12 +628,6 @@ async def copy_tasks(
                 session, copy, author_id=author_id
             )
     copied_ids = {s.id: c.id for s, c in zip(sources, copies)}
-    # A copy that is done waits on nobody, so it is asked of nobody.
-    await task_approvals.copy(
-        session,
-        {s.id: c.id for s, c in zip(sources, copies) if c.completed_at is None},
-        keep_asker=False,
-    )
     await tags_service.copy_entity_tags(
         session, tags_service.TAG_LINKS["task"], copied_ids
     )

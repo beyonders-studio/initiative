@@ -12,15 +12,17 @@ The rule's unresolved-status case is unit-tested in
 import json
 
 from httpx2 import AsyncClient
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import TaskMessages
 from app.models.platform.guild import CommunityRole
+from app.models.platform.notification import Notification, NotificationType
 from app.models.tenant.project import Project
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
 from app.services.tenant import task_statuses as task_statuses_service
-from app.testing import Actor, create_resource_grant
+from app.testing import Actor, create_resource_grant, drain_notices
 from app.testing.factories import create_project
 
 
@@ -179,7 +181,7 @@ async def test_a_task_waiting_on_an_approval_stays_out_of_done(
     waiting on an approval stays out. Its duplicate asks the same people,
     unanswered and asked by whoever copied it, and a duplicate that is done
     asks nobody; the next task of its series asks them too, as they were
-    asked before."""
+    asked before. Each tells them, since each waits on them."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -239,6 +241,18 @@ async def test_a_task_waiting_on_an_approval_stays_out_of_done(
     assert (copied["approver"]["id"], copied["answer"]) == (approver.user.id, None)
     assert copied["created_by"] == copier.user.id
 
+    async def told() -> int:
+        await drain_notices()
+        notices = await session.exec(
+            select(Notification.id).where(
+                Notification.user_id == approver.user.id,
+                Notification.type == NotificationType.task_approval_requested,
+            )
+        )
+        return len(notices.all())
+
+    assert await told() == 2
+
     answered = await client.put(
         a.g(f"/tasks/{task['id']}/approval"),
         headers=approver.headers,
@@ -263,6 +277,7 @@ async def test_a_task_waiting_on_an_approval_stays_out_of_done(
     ]
     [asked_again] = following["approvals"]
     assert (asked_again["answer"], asked_again["created_by"]) == (None, a.user.id)
+    assert await told() == 3
 
     done_copy = await client.post(
         a.g(f"/tasks/{task['id']}/duplicate"), headers=a.headers, json={}

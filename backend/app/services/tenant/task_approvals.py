@@ -69,11 +69,27 @@ async def ask(
     )
     if task.completed_at is not None:
         await task_completion.refuse_waiting(session, TaskApproval.task_id == task.id)
-    name = await notifications_service.actor_name(session, asked_by)
+    await _tell(session, task, asked, asked_by)
+    return asked
+
+
+async def _tell(
+    session: AsyncSession,
+    task: Task,
+    user_ids: Collection[int],
+    asked_by: User | notifications_service.PluginAuthor | None,
+) -> None:
+    """Tell ``user_ids``, under Waiting on you, that ``asked_by`` asks them to
+    approve ``task``: Initiative, where nobody is left to name."""
+    name = (
+        await notifications_service.actor_name(session, asked_by)
+        if asked_by is not None
+        else "Initiative"
+    )
     await notifications_service.notify(
         session,
         NotificationType.task_approval_requested,
-        asked,
+        user_ids,
         about=("task", task.id),
         key="task.approvalRequested",
         values={"asker": name, "title": task.title},
@@ -86,7 +102,6 @@ async def ask(
         actor=asked_by,
         email_names_line=False,
     )
-    return asked
 
 
 async def take_off(
@@ -148,11 +163,15 @@ async def answer(
 
 
 async def copy(
-    session: AsyncSession, copies: Mapping[int, int], *, keep_asker: bool
+    session: AsyncSession,
+    copies: Mapping[int, int],
+    *,
+    asked_by: User | notifications_service.PluginAuthor | None,
 ) -> None:
     """Ask the people asked to approve each task (``{source: copy}``) to
-    approve its copy too, unanswered. ``keep_asker`` keeps who asked, for the
-    next task of a series; otherwise whoever makes the copy asks."""
+    approve its copy too, unanswered, and tell them: the copy waits on them.
+    ``asked_by``, who makes the copy, asks; ``None`` keeps who asked before,
+    for the next task of a series."""
     if not copies:
         return
     sources = (
@@ -164,21 +183,37 @@ async def copy(
     ).all()
     if not sources:
         return
-    now = datetime.now(UTC)
-    session.add_all(
+    made = [
         TaskApproval(
             task_id=copies[source.task_id],
             user_id=source.user_id,
-            created_at=now,
             **(
                 {
                     "created_by": source.created_by,
                     "created_by_kind": source.created_by_kind,
                 }
-                if keep_asker
+                if asked_by is None
                 else {}
             ),
         )
         for source in sources
-    )
+    ]
+    session.add_all(made)
     await session.flush()
+    # One notice per copy and asker, naming them.
+    asking: dict[tuple[int, int | None, ActorKind | None], list[TaskApproval]] = {}
+    for approval in made:
+        if approval.user_id is not None:
+            key = (approval.task_id, approval.created_by, approval.created_by_kind)
+            asking.setdefault(key, []).append(approval)
+    for approvals in asking.values():
+        first = approvals[0]
+        task = await session.get(Task, first.task_id)
+        if task is None:
+            continue
+        await _tell(
+            session,
+            task,
+            [approval.user_id for approval in approvals if approval.user_id],
+            asked_by or await notifications_service.recorded_author(session, first),
+        )
