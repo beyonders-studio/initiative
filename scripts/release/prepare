@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# What a release changes besides VERSION and CHANGELOG.md. The shared Release
+# workflow (beyonders-studio/.github) runs it on the release branch once the
+# version moves, and again after a backport; what it changes is committed
+# with the release. Running it twice changes nothing the second time.
+#
+#   RELEASE_VERSION       the version being released
+#   RELEASE_FORCE_NATIVE  true to move MIN_NATIVE_VERSION without a native change
+#
+# Needs the backend and frontend set up (.github/actions/release-setup).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+version="${RELEASE_VERSION:?}"
+# main holds the last release.
+last=origin/main
+
+# Whether the phone apps' native shell changed since the last release. An
+# update over the air ships only web assets, so old installs can't run a
+# bundle that needs a new Capacitor plugin, config or native project.
+native_changed() {
+    git diff --quiet "$last" HEAD -- frontend/capacitor.config.ts frontend/android frontend/ios || return 0
+    # The Capawesome Electron platform is the desktop app's (desktop_changed).
+    local re='"@(capacitor|capacitor-community|capgo|capawesome)/' desktop='"@capawesome/capacitor-electron"'
+    [[ "$(git show "$last:frontend/package.json" | grep -E "$re" | grep -vF "$desktop" | sort)" \
+        != "$(git show HEAD:frontend/package.json | grep -E "$re" | grep -vF "$desktop" | sort)" ]]
+}
+
+# Whether the desktop app's shell changed: its Electron project, or the
+# Capawesome Electron platform it runs on.
+desktop_changed() {
+    git diff --quiet "$last" HEAD -- frontend/electron || return 0
+    local desktop='"@capawesome/capacitor-electron"'
+    [[ "$(git show "$last:frontend/package.json" | grep -F "$desktop" || true)" \
+        != "$(git show HEAD:frontend/package.json | grep -F "$desktop" || true)" ]]
+}
+
+# Each floor moves to the release when its app changed, so Build and Release
+# builds that app (docker-publish.yml's decide step compares the floors with
+# the last tag's). A floor never moves back.
+floor=$(tr -d '[:space:]' <MIN_NATIVE_VERSION)
+if [[ "${RELEASE_FORCE_NATIVE:-false}" == true ]] || native_changed; then
+    echo "$version" >MIN_NATIVE_VERSION
+    echo "The native shell changed (or force-native): MIN_NATIVE_VERSION $floor → $version, so the release builds a new APK."
+else
+    echo "No native change: MIN_NATIVE_VERSION stays $floor, so the release updates over the air."
+fi
+floor=$(tr -d '[:space:]' <MIN_DESKTOP_VERSION)
+if desktop_changed; then
+    echo "$version" >MIN_DESKTOP_VERSION
+    echo "The desktop app changed: MIN_DESKTOP_VERSION $floor → $version, so the release builds new installers."
+else
+    echo "No desktop change: MIN_DESKTOP_VERSION stays $floor."
+fi
+
+# Every generated API file carries VERSION in its header, so a release
+# regenerates them all, and a backport the ones a fix's schema change brought
+# in with the default branch's version.
+spec=$(mktemp)
+trap 'rm -f "$spec"' EXIT
+(cd backend && .venv/bin/python scripts/export_openapi.py "$spec")
+frontend/scripts/generate-api.sh --from-spec "$spec"

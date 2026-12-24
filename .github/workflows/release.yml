@@ -1,20 +1,36 @@
 name: Release
 
-# scripts/promote.sh behind a button: Actions → Release → Run workflow. It
-# runs as the release app, so the pull request it opens gets its CI and the
-# release branch its candidate build (release-candidate.yml), as one a person
-# opened would; a branch pushed with the workflow's own token starts neither.
-# Every run waits for a code owner's approval (the release environment), which
-# holds the app's client ID (a variable) and private key (a secret).
+# Actions → Release → Run workflow. A patch, minor or major cuts
+# release/vX.Y.Z from dev and opens its pull request into main; a backport
+# brings merged pull requests into an open release through a pull request into
+# its branch. Both run the shared release workflow (beyonders-studio/.github),
+# as the release app, so what they open gets its CI and the release branch its
+# candidate build (release-candidate.yml). scripts/release/prepare moves the
+# native floors and regenerates the API client. docs promotes the docs site
+# alone, with scripts/promote.sh. Every run waits for a code owner's approval
+# (the release environment).
 
 on:
   workflow_dispatch:
     inputs:
       kind:
-        description: What to promote to main
+        description: patch, minor or major cuts a release; backport brings fixes into one; docs promotes the docs
         type: choice
-        options: [patch, minor, major, docs]
+        options: [patch, minor, major, backport, docs]
         default: patch
+      from:
+        description: "A patch's start: dev, or the last release (main), which then takes only what is backported"
+        type: choice
+        options: [default-branch, last-release]
+        default: default-branch
+      pull-requests:
+        description: "Backport: the merged pull requests into dev, by number (3985, 3990)"
+        type: string
+        default: ""
+      into:
+        description: "Backport: the open release's branch (release/v0.86.0)"
+        type: string
+        default: ""
       force-native:
         description: Build a fresh app even when no native change is detected
         type: boolean
@@ -24,35 +40,36 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  options:
-    # Before anyone is asked to approve: a combination promote.sh refuses.
-    name: Check the options
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - name: Refuse a fresh app build without a version bump
-        if: inputs.kind == 'docs' && inputs.force-native
-        run: |
-          echo "::error::force-native builds the app for a new version; docs promotes no version."
-          exit 1
+  release:
+    if: inputs.kind != 'docs'
+    uses: beyonders-studio/.github/.github/workflows/release.yml@38de1c784104cbe48467c6eaa3515b252f861ff9
+    with:
+      kind: ${{ inputs.kind }}
+      same-branch: false
+      from: ${{ inputs.from }}
+      pull-requests: ${{ inputs.pull-requests }}
+      into: ${{ inputs.into }}
+      force-native: ${{ inputs.force-native }}
+      dry-run: ${{ inputs.dry-run }}
+    permissions:
+      contents: read
+    secrets: inherit
 
-  promote:
-    name: promote.sh --${{ inputs.kind }}
-    needs: options
+  docs:
+    name: promote.sh --docs
+    if: inputs.kind == 'docs'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     environment: release
-    env:
-      # The script commits; a hook installed by pnpm install has nothing to add.
-      HUSKY: "0"
+    permissions:
+      contents: read
     steps:
       - name: Get the release app's token
         id: app
@@ -60,25 +77,15 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          # What promote.sh does: push a branch, open a labelled pull request,
-          # and read CI on dev. The release branch is cut from dev, whose
-          # workflows usually differ from main's, and GitHub refuses an app's
-          # push of such a branch without the workflows grant.
+          # Push the docs branch and open its pull request.
           permission-contents: write
           permission-pull-requests: write
-          permission-checks: read
-          permission-statuses: read
-          permission-workflows: write
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
-
-      # The script regenerates the API client for the new version.
-      - uses: ./.github/actions/setup-backend
-      - uses: ./.github/actions/setup-frontend
 
       - name: Commit as the release app
         env:
@@ -91,15 +98,11 @@ jobs:
           # The script checks both branches against origin.
           git branch main origin/main
 
-      - name: Run promote.sh
+      - name: Run promote.sh --docs
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          KIND: ${{ inputs.kind }}
-          FORCE_NATIVE: ${{ inputs.force-native }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
-          args=(-y)
-          if [[ "$KIND" == docs ]]; then args+=(--docs); else args+=("--$KIND"); fi
-          if [[ "$FORCE_NATIVE" == true ]]; then args+=(--force-native); fi
+          args=(-y --docs)
           if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
           scripts/promote.sh "${args[@]}"

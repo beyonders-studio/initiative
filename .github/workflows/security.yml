@@ -29,7 +29,8 @@ name: Security
 
 on:
   pull_request:
-    branches: [main, dev]
+    # release/v*: a backport into an open release.
+    branches: [main, dev, "release/v*"]
   push:
     branches: [main, dev]
   schedule:
