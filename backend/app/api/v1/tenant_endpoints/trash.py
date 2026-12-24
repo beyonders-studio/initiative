@@ -23,7 +23,6 @@ from sqlalchemy import (
     Table,
     Text,
     and_,
-    case,
     cast,
     func,
     literal,
@@ -42,7 +41,6 @@ from app.core.messages import GuildMessages, TrashMessages
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.core.user_display import display_name
 from app.db.base import MODELS_BY_TABLE
-from app.db.frozen import PARK, RELEASED_NAMES
 from app.db.query import build_paginated_response
 from app.db.session import routed_tools
 from app.db.soft_delete_filter import select_including_deleted
@@ -112,23 +110,11 @@ def _trashed(tools: ToolSet, only_deleted_by: int | None) -> Subquery:
     upwards = cascade_parents(tools)
     legs = []
     for entity_type, (table, name_field) in entity_registry(tools).items():
-        label = cast(table.c[name_field], Text)
-        released = RELEASED_NAMES.get(MODELS_BY_TABLE.get(table.name))
-        if released is not None and released[0] == name_field:
-            # Listed by the name it takes back, not the one it is parked behind.
-            parked = literal(PARK, Text) + cast(table.c.id, Text)
-            label = case(
-                (
-                    func.right(label, func.length(parked)) == parked,
-                    func.left(label, -func.length(parked)),
-                ),
-                else_=label,
-            )
         leg = select(
             literal(entity_type, Text).label("entity_type"),
             table.c.id.label("entity_id"),
             # One character past the limit is enough to tell a name was cut.
-            func.left(label, _NAME_LIMIT + 1).label("name"),
+            func.left(cast(table.c[name_field], Text), _NAME_LIMIT + 1).label("name"),
             table.c.deleted_at,
             table.c.deleted_by,
             table.c.deleted_by_kind,

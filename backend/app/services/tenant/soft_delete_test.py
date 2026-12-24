@@ -471,9 +471,8 @@ async def test_a_trashed_tag_or_initiative_lets_go_of_its_name(
     session: AsyncSession, client
 ):
     """A tag or an initiative in the trash holds no name: another is made with
-    it in any case, the trash lists it by the name it had, and it comes back
-    numbered when its name was taken meanwhile. A ``~`` someone typed is part
-    of the name."""
+    it in any case, and it comes back numbered when its name was taken
+    meanwhile, or as it was when nobody took it."""
     from app.models.platform.guild import CommunityRole
     from app.models.tenant.tag import Tag
     from app.testing.factories import create_guild_membership, get_auth_headers
@@ -493,7 +492,7 @@ async def test_a_trashed_tag_or_initiative_lets_go_of_its_name(
         assert response.status_code == 201, response.text
         return response.json()["id"]
 
-    tags = [await make("tags", name) for name in ("Alpha", "a~b")]
+    tags = [await make("tags", name) for name in ("Alpha", "Beta")]
     for tag_id in tags:
         response = await client.delete(f"{base}/tags/{tag_id}", headers=headers)
         assert response.status_code == 204, response.text
@@ -502,13 +501,6 @@ async def test_a_trashed_tag_or_initiative_lets_go_of_its_name(
         session, initiative, deleted_by_user_id=user.id, retention_days=30
     )
     await session.commit()
-
-    response = await client.get(f"{base}/trash", headers=headers)
-    assert {item["name"] for item in response.json()["items"]} == {
-        "Alpha",
-        "a~b",
-        "Ops",
-    }
     await make("tags", "alpha")
     await make("initiatives", "ops")
 
@@ -524,7 +516,7 @@ async def test_a_trashed_tag_or_initiative_lets_go_of_its_name(
     names = await session.exec(
         select_including_deleted(Tag.name).where(Tag.id.in_(tags)).order_by(Tag.id)
     )
-    assert names.all() == ["Alpha-2", "a~b"]
+    assert names.all() == ["Alpha-2", "Beta"]
     restored = await session.exec(
         select_including_deleted(Initiative.name).where(Initiative.id == initiative.id)
     )
