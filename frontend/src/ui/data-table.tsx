@@ -6,6 +6,7 @@ import {
   flexRender,
   type GroupingState,
   type PaginationState,
+  type Renderable,
   type RowData,
   type RowSelectionState,
   type SortingState,
@@ -713,9 +714,9 @@ export function DataTable<TData extends RowData>({
           {headerGroup.headers.map((header) => {
             return (
               <TableHead key={header.id}>
-                {header.isPlaceholder
-                  ? null
-                  : flexRender(header.column.columnDef.header, header.getContext())}
+                {header.isPlaceholder ? null : (
+                  <ColumnSlot render={header.column.columnDef.header} props={header.getContext()} />
+                )}
               </TableHead>
             );
           })}
@@ -773,13 +774,11 @@ export function DataTable<TData extends RowData>({
                 />
               );
             }
-            const cells = row
-              .getVisibleCells()
-              .map((cell) => (
-                <TableCell key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </TableCell>
-              ));
+            const cells = row.getVisibleCells().map((cell) => (
+              <TableCell key={cell.id}>
+                <ColumnSlot render={cell.column.columnDef.cell} props={cell.getContext()} />
+              </TableCell>
+            ));
             if (rowWrapper) {
               return (
                 <Fragment key={row.id}>
@@ -1155,6 +1154,24 @@ function GroupedRow<TData extends RowData>({
 }
 
 /**
+ * What a column draws in a header or a cell. The column's function is called
+ * here, not mounted as a component of its own: a caller rebuilds its columns
+ * when what they draw changes, and a new function would be a new component,
+ * remounting every cell and closing a menu open in one.
+ */
+function ColumnSlot<P extends object>({
+  render,
+  props,
+}: {
+  render: Renderable<P> | undefined;
+  props: P;
+}): ReactNode {
+  return typeof render === "function"
+    ? (render as (props: P) => ReactNode)(props)
+    : flexRender(render, props);
+}
+
+/**
  * Memoized cell content for virtual rows. Only re-renders when the underlying
  * row data, its selection, whether it is open or the columns change — NOT on
  * every scroll position update.
@@ -1181,7 +1198,7 @@ const MemoizedVirtualCells = memo(
       <>
         {row.getVisibleCells().map((cell) => (
           <TableCell key={cell.id}>
-            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            <ColumnSlot render={cell.column.columnDef.cell} props={cell.getContext()} />
           </TableCell>
         ))}
       </>
@@ -1265,9 +1282,11 @@ function VirtualRow<TData extends RowData>({
 function GroupedRowContent<TData extends RowData>({ row }: { row: AppRow<TData> }) {
   const labelId = useId();
   const groupedCell = row.getAllCells().find((cell) => cell.getIsGrouped?.());
-  const groupContent = groupedCell?.column.columnDef.cell
-    ? flexRender(groupedCell.column.columnDef.cell, groupedCell.getContext())
-    : ((groupedCell?.getValue() ?? row.id) as ReactNode);
+  const groupContent = groupedCell?.column.columnDef.cell ? (
+    <ColumnSlot render={groupedCell.column.columnDef.cell} props={groupedCell.getContext()} />
+  ) : (
+    ((groupedCell?.getValue() ?? row.id) as ReactNode)
+  );
   const toggleExpandHandler = row.getToggleExpandedHandler?.();
   const canToggle = typeof toggleExpandHandler === "function";
   const isExpanded = row.getIsExpanded();
