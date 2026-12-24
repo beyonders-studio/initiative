@@ -44,7 +44,8 @@
   "bindingSource": {
     "query": "Consulta SQL",
     "plugin": "Datos del complemento",
-    "item": "Un elemento"
+    "item": "Un elemento",
+    "values": "Escrito a mano"
   },
   "gallery": {
     "title": "Galería de widgets",
@@ -107,6 +108,17 @@
     "summaryWholePage": "La página entera",
     "summaryFirstSheet": "La primera hoja",
     "summarySectionMissing": "Ya no está en la página"
+  },
+  "written": {
+    "source": "Número",
+    "queried": "Consultado",
+    "writtenIn": "Escrito a mano",
+    "today": "Número de hoy",
+    "todayHint": "Se guarda con la fecha de hoy. Escribe uno nuevo cada vez que cambie.",
+    "earlier": "Escritos antes",
+    "remove": "Quitar el número del {{day}}",
+    "day": "Día",
+    "value": "Valor"
   },
   "picker": {
     "title": "Añadir un widget",

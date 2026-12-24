@@ -1465,6 +1465,7 @@ export type BindingSource = (typeof BindingSource)[keyof typeof BindingSource];
 export const BindingSource = {
   item: "item",
   query: "query",
+  values: "values",
 } as const;
 
 export interface BodyFileTicket {

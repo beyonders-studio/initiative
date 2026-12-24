@@ -155,6 +155,14 @@ knows neither can leave them out.
 - POST /api/v1/notifications/{notification_id}/read added the new `task_approval_requested` enum value to the `type` response property for the response status `200`
 - POST /api/v1/notifications/{notification_id}/unread added the new `task_approval_requested` enum value to the `type` response property for the response status `200`
 
+### A widget's number can be written in
+
+A widget's binding may be `values`, a number written in by hand, so the widget
+catalog lists it among the sources a Chart, Stat or Progress widget takes. A
+client that knows only `query` and `item` can leave it out.
+
+- GET /api/v1/c/{community_id}/dashboards/widget-catalog added the new `values` enum value to the `widgets/items/sources/items/` response property for the response status `200`
+
 ## After 0.84.1
 
 ### Refusals are problem documents
