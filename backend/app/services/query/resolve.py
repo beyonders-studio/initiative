@@ -1345,7 +1345,7 @@ def _check_controls(
     class Check(Visitor):
         def visit_FuncCall(self, ancestors: Any, call: ast.FuncCall) -> None:
             names = _name_parts(call.funcname)
-            args = tuple(call.args or ())
+            args: tuple[Any, ...] = tuple(call.args or ())
             if names[-1:] == ["date_trunc"] and args and _is_word(args[0], GRAIN):
                 follows.add("grain")
                 # A constant from a closed set, not a parameter: ``GROUP BY``
