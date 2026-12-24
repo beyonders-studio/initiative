@@ -941,7 +941,8 @@
     "tags": "Tags",
     "dates": "Start and due dates",
     "location": "Location",
-    "attendees": "Attendees"
+    "attendees": "Attendees",
+    "approvals": "Approval"
   },
   "CUSTOM_ROLE_NOT_FOUND": "That role doesn't exist any more.",
   "REVISION_NOT_FOUND": "That version isn't in this item's history any more.",

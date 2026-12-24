@@ -938,7 +938,8 @@
     "tags": "Tags",
     "dates": "Start- und Fälligkeitsdatum",
     "location": "Ort",
-    "attendees": "Teilnehmer"
+    "attendees": "Teilnehmer",
+    "approvals": "Freigabe"
   },
   "CUSTOM_ROLE_NOT_FOUND": "Diese Rolle gibt es nicht mehr.",
   "REVISION_NOT_FOUND": "Diese Version ist nicht mehr im Verlauf dieses Eintrags.",

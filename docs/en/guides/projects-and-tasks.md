@@ -210,7 +210,7 @@ The waiting task shows how many things are holding it up, and the count drops as
 
 Some work isn't done until the right person has looked at it: the wedding cake sketch the bride signs off on, or the new wholesale price list Sam wants to read before it goes anywhere near the Corner Café. Ask them to approve the task, and it can't be finished until they have.
 
-Anyone who can edit the task can ask. The person asked needs to be able to open the project, and seeing it is enough.
+Anyone who can edit the task can ask, until it's finished. The person asked needs to be able to open the project, and seeing it is enough.
 
 1. Open the task.
 2. Under **Approval**, select **Ask someone to approve** and pick the person.

@@ -938,7 +938,8 @@
     "tags": "Etiquetas",
     "dates": "Fechas de inicio y vencimiento",
     "location": "Ubicación",
-    "attendees": "Asistentes"
+    "attendees": "Asistentes",
+    "approvals": "Aprobación"
   },
   "CUSTOM_ROLE_NOT_FOUND": "Ese rol ya no existe.",
   "REVISION_NOT_FOUND": "Esa versión ya no está en el historial de este elemento.",

@@ -697,7 +697,7 @@ const ApprovalsEditor = ({ item: task, label }: EditorProps) => {
             </div>
           );
         })}
-        {readOnly ? null : (
+        {readOnly || task.completed_at !== null ? null : (
           <MemberPicker
             searchMembers={searchMembers}
             scope={scope}

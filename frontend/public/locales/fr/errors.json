@@ -938,7 +938,8 @@
     "tags": "Étiquettes",
     "dates": "Dates de début et d’échéance",
     "location": "Lieu",
-    "attendees": "Participants"
+    "attendees": "Participants",
+    "approvals": "Approbation"
   },
   "CUSTOM_ROLE_NOT_FOUND": "Ce rôle n'existe plus.",
   "REVISION_NOT_FOUND": "Cette version n'est plus dans l'historique de cet élément.",
