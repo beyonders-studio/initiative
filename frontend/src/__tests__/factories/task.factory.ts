@@ -68,6 +68,7 @@ export function buildTask(overrides: Partial<TaskListRead> = {}): TaskListRead {
     priority: "medium",
     project_id: 1,
     assignees: [],
+    approvals: [],
     start_date: null,
     due_date: null,
     recurrence: null,

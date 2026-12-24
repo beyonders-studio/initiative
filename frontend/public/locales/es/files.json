@@ -423,9 +423,6 @@
     "ownOrder": "Orden de la colección",
     "newestFirst": "Más recientes primero",
     "oldestFirst": "Más antiguos primero",
-    "views": {
-      "label": "Vista"
-    },
     "groups": {
       "untagged": "Sin etiqueta",
       "count_one": "{{count}} archivo",

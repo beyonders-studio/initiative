@@ -128,7 +128,7 @@ import type { DialogProps } from "@/types/dialog";
 import type { TranslateFn } from "@/types/i18n";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
-import { DropdownMenuItem } from "@/ui/dropdown-menu";
+import { DropdownMenuCheckboxItem, DropdownMenuItem } from "@/ui/dropdown-menu";
 import { DropOverlay } from "@/ui/file-drop";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
@@ -166,9 +166,8 @@ export type ToolIndexRow = BulkAccessItem & {
   mark?: ReactNode;
 };
 
-type ToolIndexLayout = "grid" | "list" | "tags";
-const isLayout = (value: unknown): value is ToolIndexLayout =>
-  value === "grid" || value === "list" || value === "tags";
+type ToolIndexLayout = "grid" | "list";
+const isLayout = (value: unknown): value is ToolIndexLayout => value === "grid" || value === "list";
 
 /** How the shared page has narrowed the list, handed to the tool's list hook. */
 export type ToolIndexFilters = {
@@ -230,6 +229,8 @@ export type ToolIndexEntry = {
   cardHasBookmark?: true;
   /** The layout a reader starts on, before they pick one. Cards otherwise. */
   defaultLayout?: ToolIndexLayout;
+  /** The tag tree is shown beside the list until the reader hides it. */
+  opensWithTags?: true;
   /** The list opens in name order, as an address book does, rather than with
    *  the last changed first. */
   byName?: true;
@@ -418,7 +419,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyTitle: "noFiles",
       emptyBody: "noFilesDescription",
     },
-    defaultLayout: "tags",
+    opensWithTags: true,
     tiles: true,
     // Made from a type, an upload, a link or a template, not just a name.
     CreateDialog: CreateFileDialog,
@@ -576,7 +577,8 @@ const BY_NAME: SortingState = [{ id: "name", desc: false }];
 
 /**
  * Where one person's view of an initiative's tool list is kept: how it is
- * drawn (cards, rows or by tag), their filters but for a typed search, and
+ * drawn (cards or rows) and whether the tag tree is beside it, their filters
+ * but for a typed search, and
  * the table's order and columns. What an older release kept (how each tool
  * was drawn, the same in every initiative, and the table's order and columns
  * on the device) is carried over.
@@ -606,7 +608,12 @@ const toolListViewSpec = (
     const columns = deviceJSON(toolTableStorageKey(tool, "columns"));
     if (typeof layout !== "string" && !order && !columns) return null;
     return {
-      layout: typeof layout === "string" ? layout : null,
+      // The tags view of then is cards beside the tag tree.
+      ...(typeof layout === "string"
+        ? layout === "tags"
+          ? { layout: "grid", tags: true }
+          : { layout, tags: false }
+        : {}),
       parts: {
         [LIST]: {
           ...(Array.isArray(order?.sorting) ? { sorting: order.sorting } : {}),
@@ -687,13 +694,12 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   const search = useDebouncedValue(filters.search ?? "", 300).trim();
 
   const { view, setView, page, pageSize, setPage, setPageSize } = useListPage(tool);
-  // How the list is drawn — cards, rows or by tag — remembered per tool.
-  const defaultLayout = entry.defaultLayout ?? "grid";
-  // The tag tree is counted per initiative, so the community's own rows are
-  // drawn as cards or rows.
+  // How the list is drawn, cards or rows, and whether the tag tree is beside
+  // it: remembered per tool. The tree is counted per initiative, so the
+  // community's own rows go without it.
+  const layout = isLayout(listView.layout) ? listView.layout : (entry.defaultLayout ?? "grid");
   const community = fixedInitiativeId === null;
-  const kept = isLayout(listView.layout) ? listView.layout : defaultLayout;
-  const layout: ToolIndexLayout = community && kept === "tags" ? defaultLayout : kept;
+  const tagsShown = !community && (listView.tags ?? entry.opensWithTags ?? false);
   const setLayout = listView.rememberLayout;
   // A tool plug-in's lists, as its initiative laid them out: its cards are
   // drawn as every tool's, and a table it declares is its list view.
@@ -702,7 +708,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     layout: layout === "list" ? "table" : "grid",
   });
   const pluginTable = plugin && layout === "list" && laid.list?.kind === "table" ? laid.list : null;
-  const tagTree = useTagTreeSelection(layout === "tags");
+  const tagTree = useTagTreeSelection(tagsShown);
 
   // The order a reader picks in a tool's table outlives the visit, and is the
   // list's order in every layout. A tool that keeps the reader's own order
@@ -736,15 +742,15 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     pageSize,
   });
 
-  // How much sits in each view, whatever the filters say; and in the tags
-  // view, how much carries each tag under the list's own filters, so the tree
+  // How much sits in each view, whatever the filters say; and with the tag
+  // tree shown, how much carries each tag under the list's own filters, so the tree
   // and the list beside it agree.
-  const tagCountFilters = layout === "tags" ? countFilters(listFilters) : undefined;
+  const tagCountFilters = tagsShown ? countFilters(listFilters) : undefined;
   const countsQuery = useToolCounts(
     builtIn,
     {
       initiative_id: fixedInitiativeId,
-      ...(layout === "tags"
+      ...(tagsShown
         ? { view, include_tags: true, ...(tagCountFilters ? { filters: tagCountFilters } : {}) }
         : {}),
     },
@@ -871,7 +877,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
 
   const ToolIcon = plugin ? plugin.tool.icon : TOOL_ICONS[builtIn];
   const cardGrid = entry.tiles
-    ? layout === "tags"
+    ? tagsShown
       ? "grid grid-cols-fill-36/4 gap-4"
       : "grid grid-cols-fill-36/5 gap-4"
     : "grid grid-cols-fill-60/3 gap-4";
@@ -909,7 +915,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       ) : null}
     </div>
   );
-  // The cards, as the grid and the tags view both draw them.
+  // The cards, beside the tag tree or not.
   const cards = draggable ? (
     <SortableCards
       items={orderedRows.map((row) => ({ id: row.id, card: cardOf(row) }))}
@@ -931,6 +937,88 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       ))}
     </div>
   );
+
+  // The rows as the picked layout draws them.
+  const drawnRows =
+    plugin && pluginTable ? (
+      fixedInitiativeId !== null ? (
+        <ToolRows
+          tool={plugin.tool}
+          table={plugin.table}
+          list={pluginTable}
+          // The rows a tool plug-in's entry lists are its rows.
+          rows={list.rows as (ToolIndexRow & ToolRow)[]}
+          initiativeId={fixedInitiativeId}
+          sorting={listView.sorting}
+          onSortingChange={(next) => {
+            setSorting(next);
+            setPage(1);
+          }}
+          selection={selection}
+        />
+      ) : null
+    ) : layout === "list" && entry.table ? (
+      <ToolIndexTable
+        tool={builtIn}
+        initiativeId={fixedInitiativeId}
+        rows={list.rows}
+        useColumns={entry.table.useColumns}
+        pinnable={view !== "templates"}
+        selection={selection}
+        sorting={tableState.sorting}
+        onSortingChange={(next) => {
+          setSorting(next);
+          setPage(1);
+        }}
+        columnVisibility={listView.columns}
+        onColumnVisibilityChange={listView.setColumns}
+      />
+    ) : layout === "list" ? (
+      <ul className="divide-y rounded-lg border">
+        {list.rows.map((row) => (
+          <li key={row.id}>
+            <SelectableGridItem
+              active={selection.active}
+              selected={selection.selectedIds.has(row.id)}
+              onToggle={(options) => selection.toggle(row, options)}
+              label={row.name}
+            >
+              <div className="flex items-center hover:bg-accent/50">
+                <Link
+                  to={gp(
+                    plugin
+                      ? toolPluginRowRoute(row.initiative_id ?? 0, tool, row.id)
+                      : toolDetailRoute(builtIn, row.initiative_id, row.id)
+                  )}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
+                >
+                  {row.mark ?? (
+                    <ToolIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
+                  <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
+                  {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
+                  <span className="flex-1" />
+                  {row.tags?.length ? (
+                    <TagBadgeList tags={row.tags} limit={3} nested className="shrink-0" />
+                  ) : null}
+                </Link>
+                {/* Beside the row's link rather than in it. */}
+                <BookmarkButton
+                  tool={builtIn}
+                  entityId={row.id}
+                  name={row.name}
+                  initiativeId={row.initiative_id}
+                  iconSize="sm"
+                  className="mx-1.5"
+                />
+              </div>
+            </SelectableGridItem>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      cards
+    );
 
   // A narrower list may not reach the page being read.
   const changeFilters = (next: ToolListFilters) => {
@@ -978,11 +1066,19 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
           options: [
             { value: "grid", label: t("common:toolbar.viewGrid"), icon: LayoutGrid },
             { value: "list", label: t("common:toolbar.viewList"), icon: List },
-            ...(community
-              ? []
-              : [{ value: "tags" as const, label: t("common:toolbar.viewTags"), icon: Tags }]),
           ],
-          label: t("common:toolbar.view"),
+          items: community ? null : (
+            <DropdownMenuCheckboxItem
+              checked={tagsShown}
+              onCheckedChange={(shown) => {
+                listView.setTags(shown);
+                setPage(1);
+              }}
+            >
+              <Tags className="h-4 w-4" />
+              {t("common:toolbar.viewTags")}
+            </DropdownMenuCheckboxItem>
+          ),
         }}
         menuItems={
           plugin ? (
@@ -1053,8 +1149,8 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       ) : list.isError ? (
         <StatusMessage onRetry={list.refetch} />
       ) : list.rows.length > 0 ||
-        (layout === "tags" && (tagTree.selectedPaths.size > 0 || activeFilterCount > 0)) ? (
-        // In the tags view a narrowed list that matches nothing keeps the tree
+        (tagsShown && (tagTree.selectedPaths.size > 0 || activeFilterCount > 0)) ? (
+        // Beside the tag tree a narrowed list that matches nothing keeps the tree
         // on screen, so another tag can be picked or the pick undone.
         <>
           <BulkAccessSection
@@ -1071,24 +1167,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
               ) : null
             }
           />
-          {plugin && pluginTable ? (
-            fixedInitiativeId !== null ? (
-              <ToolRows
-                tool={plugin.tool}
-                table={plugin.table}
-                list={pluginTable}
-                // The rows a tool plug-in's entry lists are its rows.
-                rows={list.rows as (ToolIndexRow & ToolRow)[]}
-                initiativeId={fixedInitiativeId}
-                sorting={listView.sorting}
-                onSortingChange={(next) => {
-                  setSorting(next);
-                  setPage(1);
-                }}
-                selection={selection}
-              />
-            ) : null
-          ) : layout === "tags" ? (
+          {tagsShown ? (
             <TagBrowseLayout
               allTags={tagTree.allTags}
               tagCounts={countsQuery.data?.tag_counts ?? {}}
@@ -1100,77 +1179,15 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
               }}
             >
               {list.rows.length > 0 ? (
-                cards
+                drawnRows
               ) : (
                 <p className="py-8 text-center text-muted-foreground text-sm">
                   {tx(entry.text.noMatches)}
                 </p>
               )}
             </TagBrowseLayout>
-          ) : layout === "list" && entry.table ? (
-            <ToolIndexTable
-              tool={builtIn}
-              initiativeId={fixedInitiativeId}
-              rows={list.rows}
-              useColumns={entry.table.useColumns}
-              pinnable={view !== "templates"}
-              selection={selection}
-              sorting={tableState.sorting}
-              onSortingChange={(next) => {
-                setSorting(next);
-                setPage(1);
-              }}
-              columnVisibility={listView.columns}
-              onColumnVisibilityChange={listView.setColumns}
-            />
-          ) : layout === "list" ? (
-            <ul className="divide-y rounded-lg border">
-              {list.rows.map((row) => (
-                <li key={row.id}>
-                  <SelectableGridItem
-                    active={selection.active}
-                    selected={selection.selectedIds.has(row.id)}
-                    onToggle={(options) => selection.toggle(row, options)}
-                    label={row.name}
-                  >
-                    <div className="flex items-center hover:bg-accent/50">
-                      <Link
-                        to={gp(
-                          plugin
-                            ? toolPluginRowRoute(row.initiative_id ?? 0, tool, row.id)
-                            : toolDetailRoute(builtIn, row.initiative_id, row.id)
-                        )}
-                        className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
-                      >
-                        {row.mark ?? (
-                          <ToolIcon
-                            className="h-4 w-4 shrink-0 text-muted-foreground"
-                            aria-hidden
-                          />
-                        )}
-                        <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
-                        {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
-                        <span className="flex-1" />
-                        {row.tags?.length ? (
-                          <TagBadgeList tags={row.tags} limit={3} nested className="shrink-0" />
-                        ) : null}
-                      </Link>
-                      {/* Beside the row's link rather than in it. */}
-                      <BookmarkButton
-                        tool={builtIn}
-                        entityId={row.id}
-                        name={row.name}
-                        initiativeId={row.initiative_id}
-                        iconSize="sm"
-                        className="mx-1.5"
-                      />
-                    </div>
-                  </SelectableGridItem>
-                </li>
-              ))}
-            </ul>
           ) : (
-            cards
+            drawnRows
           )}
 
           <PaginationBar

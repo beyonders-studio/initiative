@@ -1651,7 +1651,7 @@ async def _create_task(
         ],
     )
     # Done-ness and completed_at always agree, as they do on every write path.
-    sync_completed_at(task, status.category, now=NOW)
+    await sync_completed_at(c.session, task, status.category, now=NOW)
     c.session.add(task)
     await c.session.flush()
     c.tasks[task.title] = task

@@ -649,6 +649,11 @@
       "subject": "Recordatorio: {{task}}",
       "title": "Recordatorio",
       "body": "Pediste que te recordáramos <strong>{{task}}</strong>."
+    },
+    "approvalRequested": {
+      "subject": "Solicitud de aprobación",
+      "title": "Solicitud de aprobación",
+      "body": "<strong>{{asker}}</strong> te pide que apruebes <strong>{{title}}</strong>"
     }
   },
   "item": {

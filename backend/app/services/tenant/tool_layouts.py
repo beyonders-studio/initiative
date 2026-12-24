@@ -148,7 +148,15 @@ DETAIL_FIELDS: dict[str, frozenset[str]] = {
 #: what a plug-in fills and what nobody fills (who made it, when) cannot be.
 REQUIREABLE: dict[str, frozenset[str]] = {
     "task": frozenset(
-        {"description", "assignees", "checklist", "recurrence", "tags", "dates"}
+        {
+            "description",
+            "assignees",
+            "checklist",
+            "recurrence",
+            "tags",
+            "dates",
+            "approvals",
+        }
     ),
     "calendar_event": frozenset(
         {"description", "location", "recurrence", "attendees", "tags"}

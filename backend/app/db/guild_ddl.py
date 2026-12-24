@@ -811,6 +811,13 @@ _AUTHORED_SECTION = """\
 --   import, or the system engine. tr_calendar_event_answers_owner_guard keeps
 --   who answered and what they answered theirs; the event's editors may still
 --   move an answer with the event, or clear it.
+-- task_approvals: an approval is asked unanswered, an import's too: an
+--   answer is the approver's own, which nobody else writes for them.
+--   tr_task_approvals_guard keeps its answer the approver's,
+--   given in their own request rather than a plug-in's, and empties the
+--   approver only as they leave or by whoever may take the approval off. One is taken off by whoever
+--   asked, whoever may change who the task's project is shared with, or the
+--   system engine.
 -- ==========================================================================="""
 
 #: Where what someone writes carries them as its author.
@@ -922,6 +929,45 @@ $answer_owner$;
 """
 
 
+def _takes_approval_off(row: str) -> str:
+    """Whether the request may take off the approval ``row`` names: it asked
+    for it, or may change who the task's project is shared with."""
+    return (
+        f"({IN_POLICY.system}"
+        f" OR ({row}.created_by_kind = 'member'"
+        f" AND {row}.created_by = {gucs.USER_ID.once})"
+        " OR EXISTS (SELECT 1 FROM tasks t JOIN projects p ON p.id = t.project_id"
+        f" WHERE t.id = {row}.task_id"
+        f" AND resource_shares('{Tool.project.value}', p.id, {gucs.USER_ID.once},"
+        f" p.initiative_id, {STANDING})))"
+    )
+
+
+# Answering takes only read, so the guard is what keeps an answer the
+# approver's. An approver is emptied, their answer kept, only as they leave or
+# by whoever may take the approval off: anyone else emptying one would hold
+# the task.
+_APPROVAL_GUARD_FN = f"""
+CREATE OR REPLACE FUNCTION public.fn_task_approval_guard() RETURNS trigger
+    LANGUAGE plpgsql AS $approval$
+BEGIN
+    IF {IN_POLICY.system} OR (
+        (NEW.task_id, NEW.created_by, NEW.created_by_kind)
+            IS NOT DISTINCT FROM (OLD.task_id, OLD.created_by, OLD.created_by_kind)
+        AND ((NEW.user_id IS NULL AND (NEW.answer, NEW.answered_at)
+                IS NOT DISTINCT FROM (OLD.answer, OLD.answered_at)
+              AND (OLD.user_id = {gucs.DEPARTING_USER} OR {_takes_approval_off("OLD")}))
+             OR (NEW.user_id = OLD.user_id AND OLD.user_id = {gucs.USER_ID.once}
+                 AND {gucs.INSTALL_ID} IS NULL))
+    ) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'only its approver answers an approval' USING ERRCODE = '42501';
+END;
+$approval$;
+"""
+
+
 def _authored_block(tools: ToolSet) -> str:
     queue = join_handler("initiative_id")
     return "\n".join(
@@ -963,6 +1009,21 @@ def _authored_block(tools: ToolSet) -> str:
                 "CREATE OR REPLACE TRIGGER tr_calendar_event_answers_owner_guard"
                 " BEFORE UPDATE ON calendar_event_answers FOR EACH ROW"
                 " EXECUTE FUNCTION public.fn_calendar_event_answer_owner_guard();"
+            ),
+            "DROP POLICY IF EXISTS approval_asked ON task_approvals;",
+            (
+                "CREATE POLICY approval_asked ON task_approvals AS RESTRICTIVE"
+                " FOR INSERT WITH CHECK (answer IS NULL AND answered_at IS NULL);"
+            ),
+            "DROP POLICY IF EXISTS approval_taken_off ON task_approvals;",
+            (
+                "CREATE POLICY approval_taken_off ON task_approvals AS RESTRICTIVE"
+                f" FOR DELETE USING {_takes_approval_off('task_approvals')};"
+            ),
+            (
+                "CREATE OR REPLACE TRIGGER tr_task_approvals_guard"
+                " BEFORE UPDATE ON task_approvals FOR EACH ROW"
+                " EXECUTE FUNCTION public.fn_task_approval_guard();"
             ),
         ]
     )
@@ -2558,6 +2619,7 @@ def render_shared_trigger_fns() -> str:
             _STAMP_AUTHOR_FN,
             _COMMENT_AUTHOR_GUARD_FN,
             _ANSWER_OWNER_GUARD_FN,
+            _APPROVAL_GUARD_FN,
             PLUGIN_CONNECTION_SECRET_FIELDS_FN,
             CUSTOM_ROLE_RUNG_FIXED_FN,
             PLUGIN_SECRET_FIELDS_FN,

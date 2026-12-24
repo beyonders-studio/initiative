@@ -210,6 +210,10 @@ class ProjectExportTask(SanitizedBaseModel):
     # What the community called each assignee, beside ``assignee_handles``
     # (which an import matches on), for a reader of the file.
     assignee_names: list[str] = []
+    # Who it asks to approve it, as its assignees are named. An import asks
+    # them again, unanswered: an answer is the approver's own.
+    approver_handles: list[str] = []
+    approver_names: list[str] = []
     # The handles the description mentions, as a comment's are.
     mention_handles: list[str] = []
 

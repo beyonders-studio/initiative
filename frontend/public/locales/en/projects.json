@@ -326,6 +326,7 @@
       "priority": "Priority",
       "comments": "Comments",
       "blockers": "Blockers",
+      "approvals": "Approval",
       "tags": "Tags",
       "type": "Type"
     },
@@ -366,5 +367,17 @@
     "deleteTitle": "Delete this property?",
     "deleteBody": "This removes the property and every task's value of it in this project.",
     "none": "No properties yet"
+  },
+  "approvals": {
+    "progress": "{{approved}}/{{total}} approved",
+    "approved": "Approved",
+    "changes_requested": "Changes requested",
+    "waiting": "Waiting",
+    "approve": "Approve",
+    "requestChanges": "Request changes",
+    "comment": "Add a comment (optional)",
+    "ask": "Ask someone to approve",
+    "takeOff": "Take {{name}} off",
+    "whoTakesOff": "Only whoever asked, or whoever can change who this project is shared with, can take this off."
   }
 }

@@ -62,6 +62,7 @@ from app.models.platform.notice_outbox import NoticeOutboxItem
 from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.user import User
 from app.models.platform.user_notification_prefs import UserNotificationPrefs
+from app.models.tenant._mixins import ActorKind, CreatedByMixin
 from app.models.tenant.batched_notice import BatchedNotice, BatchedNoticeKind
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import (
@@ -125,6 +126,24 @@ async def actor_name(session: AsyncSession, actor: User | PluginAuthor) -> str:
     if isinstance(actor, PluginAuthor):
         return actor.name
     return await name_here(session, actor)
+
+
+async def recorded_author(
+    session: AsyncSession, row: CreatedByMixin
+) -> User | PluginAuthor | None:
+    """Who made ``row``, as a notification names them: the member, or the
+    installed plug-in. ``None`` for Initiative's, or when that account or
+    install is gone."""
+    if row.created_by is None:
+        return None
+    if row.created_by_kind == ActorKind.member:
+        return await accounts_service.load_one(row.created_by)
+    name = (
+        await session.exec(
+            select(GuildPlugin.name).where(GuildPlugin.id == row.created_by)
+        )
+    ).scalar_one_or_none()
+    return PluginAuthor(name=name) if name is not None else None
 
 
 async def author_of(

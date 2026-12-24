@@ -507,10 +507,16 @@ describe("a tool plug-in's index page", () => {
       ).toHaveTextContent("2")
     );
 
-    // Its list view is the table it declares, its tags view every tool's.
-    await userEvent.click(screen.getByRole("tab", { name: shared("toolbar.viewList") }));
+    // Its list view is the table it declares, its tags every tool's.
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    await userEvent.click(
+      await screen.findByRole("menuitemradio", { name: shared("toolbar.viewList") })
+    );
     expect(await screen.findByRole("columnheader", { name: /About/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: shared("toolbar.viewTags") })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: shared("toolbar.viewTags") })
+    ).toBeInTheDocument();
   });
 });
 
@@ -582,6 +588,29 @@ describe("the file index page", () => {
     renderIn("list", true, kept);
     await waitFor(() => expect(requests.length).toBeGreaterThan(0));
     expect(requests.at(-1)?.get("sort")).toBe("name");
+  });
+
+  it("shows the tag tree beside the layout picked, and keeps it for the next visit", async () => {
+    stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    const kept = keepViewPreferences(1);
+    const notTagged = translate("tree.notTagged", { ns: "tags" });
+
+    renderIn("list", true, kept);
+    await screen.findByText("Brief");
+    expect(screen.queryByText(notTagged)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    await userEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: shared("toolbar.viewTags") })
+    );
+    // The table stays, with the tree beside it.
+    expect((await screen.findAllByText(notTagged)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: shared("name") })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(Object.values(kept)).toContainEqual(
+        expect.objectContaining({ layout: "list", tags: true })
+      )
+    );
   });
 
   describe("file drop", () => {
