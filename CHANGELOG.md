@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **One View menu for lists.** **View** picks **Grid** or **List**, and **Tags** shows the tag tree beside either one, so you can browse a table by tag. A calendar picks its day, week, month, year or list there too.
+- **One View menu for lists.** **View** picks **Grid** or **List**. **Tags** shows the tag tree beside either one, so you can browse a table by tag. A calendar picks its day, week, month, year or list there too.
 
 ### Fixed
 
