@@ -71,6 +71,8 @@ from app.db.initiative_rls import (
 from app.db.names import object_name
 from app.db.soft_delete_filter import SOFT_DELETE_TABLES
 from app.models.tenant._mixins import ArchiveMixin, SoftDeleteMixin, archive_models
+from app.models.tenant.initiative import Initiative
+from app.models.tenant.tag import Tag
 from app.models.tenant.wiki import WikiPage
 
 #: The SQLSTATE the guard raises, with a constraint name so it is told apart
@@ -103,7 +105,10 @@ LIFECYCLE_COLUMNS: tuple[str, ...] = tuple(
 )
 
 #: Rows that hold a NAME which is unique among their siblings, mapped to the
-#: column holding it and the column that says which siblings it competes with.
+#: column holding it and the column that says which siblings it competes with,
+#: or ``None`` when it competes with every row of its table in the community.
+#: Names are compared case-insensitively, as the indexes holding tags' and
+#: initiatives' names unique compare them.
 #:
 #: A name is an address somebody types, not a fact about the row, so a row in
 #: the bin has no business keeping one: a wiki page called "Step 1", thrown
@@ -117,14 +122,16 @@ LIFECYCLE_COLUMNS: tuple[str, ...] = tuple(
 #: below take that change as part of the lifecycle — see
 #: :func:`_released_name_step` — so a name comes and goes whatever the row is
 #: inside, archived or not.
-RELEASED_NAMES: dict[type, tuple[str, str]] = {
+RELEASED_NAMES: dict[type, tuple[str, str | None]] = {
     WikiPage: ("slug", "wiki_id"),
+    Tag: ("name", None),
+    Initiative: ("name", None),
 }
 
-#: What a parked name is parked behind. Deliberately outside the alphabet these
-#: names are generated from (see ``names.slugify``), so a parked name
-#: can never be one a live row would pick, and the id after it makes it unique
-#: among everything else in the bin.
+#: What a parked name is parked behind, followed by the row's id, which makes
+#: it unique among everything else in the bin. A slug never holds it (see
+#: ``names.slugify``); a name people type may, so a parked name is told by
+#: that whole ending rather than by the character.
 PARK = "~"
 
 
@@ -734,7 +741,7 @@ def _released_name_step() -> str:
         OR
         (was ->> 'deleted_at' IS NOT NULL AND now_ ->> 'deleted_at' IS NULL
          AND right(was ->> released, length(parked)) = parked
-         AND strpos(now_ ->> released, '{PARK}') = 0
+         AND right(now_ ->> released, length(parked)) <> parked
          AND starts_with(left(was ->> released, -length(parked)),
                          regexp_replace(now_ ->> released, '-[0-9]+$', '')))
     ) THEN

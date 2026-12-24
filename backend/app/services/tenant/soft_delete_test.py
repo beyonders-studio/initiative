@@ -467,6 +467,70 @@ async def test_the_trash_lists_each_tree_once_and_restores_it_whole(
     assert await live_comments() == {comment_id for _, comment_id in threads.values()}
 
 
+async def test_a_trashed_tag_or_initiative_lets_go_of_its_name(
+    session: AsyncSession, client
+):
+    """A tag or an initiative in the trash holds no name: another is made with
+    it in any case, the trash lists it by the name it had, and it comes back
+    numbered when its name was taken meanwhile. A ``~`` someone typed is part
+    of the name."""
+    from app.models.platform.guild import CommunityRole
+    from app.models.tenant.tag import Tag
+    from app.testing.factories import create_guild_membership, get_auth_headers
+
+    user = await create_user(session)
+    guild = await create_guild(session, creator=user)
+    await create_guild_membership(
+        session, user=user, guild=guild, role=CommunityRole.admin
+    )
+    headers = get_auth_headers(user)
+    base = f"/api/v1/c/{guild.id}"
+
+    async def make(path: str, name: str) -> int:
+        response = await client.post(
+            f"{base}/{path}", headers=headers, json={"name": name}
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    tags = [await make("tags", name) for name in ("Alpha", "a~b")]
+    for tag_id in tags:
+        response = await client.delete(f"{base}/tags/{tag_id}", headers=headers)
+        assert response.status_code == 204, response.text
+    initiative = await create_initiative(session, guild, user, name="Ops")
+    await soft_delete_entity(
+        session, initiative, deleted_by_user_id=user.id, retention_days=30
+    )
+    await session.commit()
+
+    response = await client.get(f"{base}/trash", headers=headers)
+    assert {item["name"] for item in response.json()["items"]} == {
+        "Alpha",
+        "a~b",
+        "Ops",
+    }
+    await make("tags", "alpha")
+    await make("initiatives", "ops")
+
+    for kind, row_id in (
+        ("tag", tags[0]),
+        ("tag", tags[1]),
+        ("initiative", initiative.id),
+    ):
+        response = await client.post(
+            f"{base}/trash/{kind}/{row_id}/restore", headers=headers
+        )
+        assert response.status_code == 200, response.text
+    names = await session.exec(
+        select_including_deleted(Tag.name).where(Tag.id.in_(tags)).order_by(Tag.id)
+    )
+    assert names.all() == ["Alpha-2", "a~b"]
+    restored = await session.exec(
+        select_including_deleted(Initiative.name).where(Initiative.id == initiative.id)
+    )
+    assert restored.one() == "Ops-2"
+
+
 async def test_trash_listings_page_newest_first(session: AsyncSession, client):
     """Both trash listings are windows over one order, newest first, and walking
     their pages meets every row once. ``/me/trash`` cuts its pages from the

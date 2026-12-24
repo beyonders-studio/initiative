@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, no longer closes as the table finishes loading.
+- **A name in the trash is free.** A new tag or initiative can take the name of one in the trash, which used to fail with an error. Restoring one whose name was taken since brings it back with a number, as "Alpha-2".
 
 ## [0.85.0] - 2026-12-23
 

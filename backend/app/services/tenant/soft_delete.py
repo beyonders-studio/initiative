@@ -90,9 +90,9 @@ def _park_name(row: SoftDeleteMixin) -> None:
         return
     column, _scope = spec
     current = getattr(row, column, None)
-    if not current or PARK in current:
-        return
     suffix = f"{PARK}{row.id}"
+    if not current or current.endswith(suffix):
+        return
     limit = _name_limit(type(row), column, len(current) + len(suffix))
     setattr(row, column, f"{current[: limit - len(suffix)]}{suffix}")
 
@@ -101,30 +101,32 @@ async def _reclaim_name(session: AsyncSession, row: SoftDeleteMixin) -> None:
     """Take the name back, in the same write that restores the row.
 
     The one it parked, if it is still free; the same with ``-2``, ``-3``, … if
-    a row written since has it. Live siblings only — the query goes through the
-    session's soft-delete filter — so two rows in the bin never argue over a
-    name neither of them is using. Asked before the row is written, while it
-    is still in the bin and so not one of its own siblings.
+    a row written since has it, whatever its case. Live siblings only — the
+    query goes through the session's soft-delete filter — so two rows in the
+    bin never argue over a name neither of them is using. Asked before the row
+    is written, while it is still in the bin and so not one of its own siblings.
     """
     spec = RELEASED_NAMES.get(type(row))
     if spec is None:
         return
     column, scope_column = spec
     parked = getattr(row, column, None) or ""
-    if PARK not in parked:
+    if not parked.endswith(f"{PARK}{row.id}"):
         return
-    wanted = parked.rsplit(PARK, 1)[0]
+    wanted = parked.removesuffix(f"{PARK}{row.id}")
     model = type(row)
-    statement = select(getattr(model, column)).where(
-        getattr(model, scope_column) == getattr(row, scope_column)
-    )
-    taken = set((await session.exec(statement)).all())
+    statement = select(getattr(model, column))
+    if scope_column is not None:
+        statement = statement.where(
+            getattr(model, scope_column) == getattr(row, scope_column)
+        )
+    taken = {name.lower() for name in (await session.exec(statement)).all()}
 
-    limit = _name_limit(model, column, len(wanted))
     candidate = wanted
     suffix = 2
-    while candidate in taken:
+    while candidate.lower() in taken:
         tail = f"-{suffix}"
+        limit = _name_limit(model, column, len(wanted) + len(tail))
         candidate = f"{wanted[: limit - len(tail)]}{tail}"
         suffix += 1
     setattr(row, column, candidate)
