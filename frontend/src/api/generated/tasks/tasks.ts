@@ -38,6 +38,7 @@ import type {
   ListTasksParams,
   Problem,
   ReadTaskParams,
+  TaskApprovalAnswer,
   TaskCaseRead,
   TaskCreate,
   TaskListResponse,
@@ -1357,7 +1358,8 @@ export const useJoinIdeaIntoAnother = <TError = ErrorType<Problem>, TContext = u
  * Move a task to another project, where it starts in the default status.
  * People who can't open that project are taken off it, and property values stay
  * behind when it changes initiative. ``changes`` is applied once it is there.
- * Requires write access to both projects.
+ * A task waiting on an approval stays where it is. Requires write access to
+ * both projects.
  * @summary Move task
  */
 export const moveTask = (
@@ -1530,6 +1532,100 @@ export const useDuplicateTask = <TError = ErrorType<Problem>, TContext = unknown
   TContext
 > => {
   return useMutation(getDuplicateTaskMutationOptions(options), queryClient);
+};
+/**
+ * Answer the approval this task asks of you, until it is done. Read access
+ * to its project suffices: answering is not editing the task. A comment is
+ * posted on the task.
+ * @summary Answer approval
+ */
+export const answerApproval = (
+  communityId: number,
+  taskId: number,
+  taskApprovalAnswer: BodyType<TaskApprovalAnswer>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<TaskRead>(
+    {
+      url: `/api/v1/c/${communityId}/tasks/${taskId}/approval`,
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      data: taskApprovalAnswer,
+      signal,
+    },
+    options
+  );
+};
+
+export const getAnswerApprovalMutationKey = () => ["answerApproval"] as const;
+
+export const getAnswerApprovalMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof answerApproval>>,
+    TError,
+    AnswerApprovalMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof answerApproval>>,
+  TError,
+  AnswerApprovalMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAnswerApprovalMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof answerApproval>>,
+    AnswerApprovalMutationVariables
+  > = (props) => {
+    const { communityId, taskId, data } = props ?? {};
+
+    return answerApproval(communityId, taskId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AnswerApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof answerApproval>>>;
+export type AnswerApprovalMutationBody = BodyType<TaskApprovalAnswer>;
+export type AnswerApprovalMutationError = ErrorType<Problem>;
+export type AnswerApprovalMutationVariables = {
+  communityId: number;
+  taskId: number;
+  data: BodyType<TaskApprovalAnswer>;
+};
+
+/**
+ * @summary Answer approval
+ */
+export const useAnswerApproval = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof answerApproval>>,
+      TError,
+      AnswerApprovalMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof answerApproval>>,
+  TError,
+  AnswerApprovalMutationVariables,
+  TContext
+> => {
+  return useMutation(getAnswerApprovalMutationOptions(options), queryClient);
 };
 /**
  * Move a repeating task on to its next occurrence without completing it.

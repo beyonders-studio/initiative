@@ -1217,13 +1217,15 @@ export const ProjectTasksSection = ({
               layouts={() => instanceTarget(Tool.project, projectId)}
               title={t("taskComposer.createTask")}
               ready={(task) => task.title.trim() !== ""}
-              create={({ item, fields, properties }) =>
+              create={({ item, fields: { add_approver_ids, ...fields }, properties }) =>
                 createTask.mutateAsync({
                   project_id: projectId,
                   task_status_id: item.task_status_id,
                   task_type_id: item.task_type_id,
                   priority: item.priority,
                   ...fields,
+                  // Who the draft asks to approve it, as an edit asks.
+                  approver_ids: add_approver_ids ?? [],
                   properties,
                 } as TaskCreate)
               }

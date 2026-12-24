@@ -1,4 +1,5 @@
 import { format } from "date-fns";
+import { Info, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -8,13 +9,16 @@ import {
   useEffectEvent,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
   ActorKind,
+  ApprovalAnswer,
   ContentKind,
   SearchEntityType,
+  type TaskApprovalRead,
   type TaskListRead,
   type TaskPriority,
   type TaskRead,
@@ -46,6 +50,7 @@ import { useSmartTitle, useSmartTitlesOn } from "@/hooks/useSmartTitle";
 import {
   TASK_SAVES,
   type TaskEdit,
+  useAnswerApproval,
   useGenerateTaskDescription,
   useTaskFieldSave,
   useTaskSaveOptions,
@@ -67,6 +72,8 @@ import {
   toMember,
 } from "@/lib/userDisplay";
 import { Avatar, AvatarFallback, AvatarImage } from "@/ui/avatar";
+import { Badge } from "@/ui/badge";
+import { Button } from "@/ui/button";
 import { DateTimePicker } from "@/ui/date-time-picker";
 import { Label } from "@/ui/label";
 import { useItemContext } from "@/ui/layouts/DetailLayoutView";
@@ -105,6 +112,7 @@ import {
   type TaskRecurrenceValue,
 } from "@/ui/recurrence/recurrence";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { Textarea } from "@/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 
 import { DescriptionField } from "./DescriptionField";
@@ -125,6 +133,9 @@ export interface TaskLayoutContext {
   isFull?: (taskStatusId: number) => boolean;
   initiativeId: number | null;
   currentUserId?: number;
+  /** The reader may change who the project is shared with, and so take any
+   *  approval off its tasks. */
+  sharesProject?: boolean;
   askScope: ReturnType<typeof useScopePrompt>["ask"];
   /** The overflow menu of what else can be done with the task. */
   actions: ReactNode;
@@ -346,6 +357,7 @@ export const withoutValues = (task: TaskRead, keys: readonly string[]): TaskRead
     ...task,
     ...(asked.has("description") ? { description: null } : {}),
     ...(asked.has("assignees") ? { assignees: [] } : {}),
+    ...(asked.has("approvals") ? { approvals: [] } : {}),
     ...(asked.has("checklist") ? { checklist: [] } : {}),
     ...(asked.has("recurrence") ? { recurrence: null } : {}),
     ...(asked.has("tags") ? { tags: [] } : {}),
@@ -415,6 +427,7 @@ const filledInList = filledBy<TaskListRead, TaskUpdate>(
     description: (task, sent) =>
       Object.hasOwn(sent, "description") ? hasText(sent.description) : task.has_description,
     assignees: (task, sent) => hasAny(sentOr(sent, "assignee_ids", task.assignees)),
+    approvals: (task, sent) => hasAny(task.approvals) || hasAny(sent.add_approver_ids),
     checklist: (task) => (task.checklist_progress?.total ?? 0) > 0,
     recurrence: (task, sent) => sentOr(sent, "recurrence", task.recurrence) != null,
     tags: (task) => hasAny(task.tags),
@@ -586,6 +599,148 @@ const AssigneesEditor = ({ item: task, label }: EditorProps) => {
         emptyMessage={t("taskForm.assigneesEmptyMessage")}
         currentUserId={currentUserId}
       />
+    </FieldFrame>
+  );
+};
+
+const ANSWER_BADGE = {
+  [ApprovalAnswer.approved]: "default",
+  [ApprovalAnswer.changes_requested]: "warning",
+} as const;
+
+/** Who the task asks to approve it, and what each answered. Whoever can change
+ *  the task asks; whoever asked, or whoever may share the project, takes one
+ *  off, and anyone else who can change it is told who can. The reader asked
+ *  answers, with a comment if they like, until the task is done. One being
+ *  added is created asking whoever is picked. */
+const ApprovalsEditor = ({ item: task, label }: EditorProps) => {
+  const { t } = useTranslation(["projects", "common", "tasks"]);
+  const { readOnly, currentUserId, sharesProject, askScope, preview } = useTaskLayout();
+  const save = useTaskFieldSave(task, label, askScope);
+  const searchMembers = useSearchMembers();
+  const answer = useAnswerApproval(task.id);
+  const [comment, setComment] = useState("");
+  const adding = useContext(ItemDraftContext) !== null;
+  const draft = useFieldDraft<number[]>(
+    [],
+    (ids) => save.save({ patch: { add_approver_ids: ids }, shows: {} }),
+    sameIds
+  );
+  const scope = { type: "canOpen", tool: Tool.project, id: task.project_id } as const;
+  if (adding) {
+    return (
+      <FieldFrame label={label} save={save}>
+        <MemberPicker
+          multiple
+          searchMembers={searchMembers}
+          scope={scope}
+          value={draft.value}
+          onChange={draft.edit}
+          placeholder={t("approvals.ask")}
+          emptyMessage={t("tasks:taskForm.assigneesEmptyMessage")}
+          currentUserId={currentUserId}
+        />
+      </FieldFrame>
+    );
+  }
+  const mine = task.approvals.find((approval) => approval.approver?.id === currentUserId);
+  const takesOff = (approval: TaskApprovalRead) =>
+    sharesProject ||
+    (approval.created_by_kind === ActorKind.member && approval.created_by === currentUserId);
+  const send = (given: ApprovalAnswer) =>
+    answer.mutate(
+      { answer: given, comment: comment.trim() || null },
+      { onSuccess: () => setComment("") }
+    );
+  return (
+    <FieldFrame label={label} save={save}>
+      <div className="flex flex-col gap-2">
+        {task.approvals.map((approval) => {
+          const name = approval.approver
+            ? getUserDisplayName(approval.approver)
+            : t("common:formerMember");
+          return (
+            <div key={approval.id} className="flex items-center gap-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">{name}</span>
+              <Badge variant={approval.answer ? ANSWER_BADGE[approval.answer] : "secondary"}>
+                {t(`approvals.${approval.answer ?? "waiting"}`)}
+              </Badge>
+              {readOnly ? null : takesOff(approval) ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("approvals.takeOff", { name })}
+                  onClick={() =>
+                    void save.save({
+                      patch: { remove_approval_ids: [approval.id] },
+                      shows: {
+                        approvals: task.approvals.filter((each) => each.id !== approval.id),
+                      },
+                    })
+                  }
+                >
+                  <X />
+                </Button>
+              ) : (
+                <TooltipProvider delayDuration={200}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Info
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-label={t("approvals.whoTakesOff")}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent>{t("approvals.whoTakesOff")}</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
+            </div>
+          );
+        })}
+        {readOnly ? null : (
+          <MemberPicker
+            searchMembers={searchMembers}
+            scope={scope}
+            value={null}
+            onChange={(id) =>
+              id === null
+                ? undefined
+                : void save.save({ patch: { add_approver_ids: [id] }, shows: {} })
+            }
+            placeholder={t("approvals.ask")}
+            emptyMessage={t("tasks:taskForm.assigneesEmptyMessage")}
+          />
+        )}
+        {mine && task.completed_at === null && !preview ? (
+          <>
+            <Textarea
+              value={comment}
+              onChange={(event) => setComment(event.target.value)}
+              placeholder={t("approvals.comment")}
+              aria-label={t("approvals.comment")}
+              rows={2}
+            />
+            <div className="flex flex-wrap gap-2">
+              {[ApprovalAnswer.approved, ApprovalAnswer.changes_requested].map((given) => (
+                <Button
+                  key={given}
+                  size="sm"
+                  variant={mine.answer === given ? "default" : "outline"}
+                  aria-pressed={mine.answer === given}
+                  disabled={answer.isPending}
+                  onClick={() => send(given)}
+                >
+                  {t(
+                    given === ApprovalAnswer.approved
+                      ? "approvals.approve"
+                      : "approvals.requestChanges"
+                  )}
+                </Button>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </div>
     </FieldFrame>
   );
 };
@@ -883,6 +1038,7 @@ export const TASK_DETAIL: InitiativeDetail<TaskRead, TaskLayoutContext, TaskUpda
     type: TypeEditor,
     description: DescriptionEditor,
     assignees: AssigneesEditor,
+    approvals: ApprovalsEditor,
     priority: PriorityEditor,
     recurrence: TaskRecurrenceEditor,
     tags: TagsEditor,
@@ -919,6 +1075,7 @@ export const TASK_DETAIL: InitiativeDetail<TaskRead, TaskLayoutContext, TaskUpda
     {
       description: (task, sent) => hasText(sentOr(sent, "description", task.description)),
       assignees: (task, sent) => hasAny(sentOr(sent, "assignee_ids", task.assignees)),
+      approvals: (task, sent) => hasAny(task.approvals) || hasAny(sent.add_approver_ids),
       checklist: (task, sent) => hasAny(sentOr(sent, "checklist", task.checklist)),
       recurrence: (task, sent) => sentOr(sent, "recurrence", task.recurrence) != null,
       tags: (task, sent) => hasAny(sentOr(sent, "tag_ids", task.tags)),
@@ -929,6 +1086,9 @@ export const TASK_DETAIL: InitiativeDetail<TaskRead, TaskLayoutContext, TaskUpda
     },
     (task) => task.properties
   ),
+  // A task held for an approval says by whom, wherever its layout leaves the
+  // field out.
+  keepsShown: (task) => (task.approvals.length > 0 ? ["approvals"] : []),
 };
 
 /** A task not yet added to `projectId`, in `status` and of `type`, as its
@@ -968,6 +1128,7 @@ export const blankTask = (
   created_by_install: null,
   creator: null,
   assignees: [],
+  approvals: [],
   comment_count: 0,
   blocked_by_open_count: 0,
   project: null,
