@@ -61,6 +61,31 @@ async function selecting(harness: React.ReactElement) {
   return { user, getCheckboxes: await enterSelectionMode(user) };
 }
 
+describe("DataTable columns", () => {
+  it("keeps what a cell holds when its columns are built again", async () => {
+    function Presses() {
+      const [count, setCount] = useState(0);
+      return (
+        <button type="button" onClick={() => setCount((c) => c + 1)}>
+          Pressed {count}
+        </button>
+      );
+    }
+    // A caller that builds its columns on every render, as one does when what they draw changes.
+    const built = (): AppColumnDef<Row>[] => [
+      { id: "presses", header: () => "Presses", cell: () => <Presses /> },
+    ];
+    const user = userEvent.setup();
+    const { rerender } = render(<DataTable columns={built()} data={rows.slice(0, 1)} />);
+
+    await user.click(screen.getByRole("button", { name: "Pressed 0" }));
+    rerender(<DataTable columns={built()} data={rows.slice(0, 1)} />);
+
+    expect(screen.getByRole("button", { name: "Pressed 1" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Presses" })).toBeInTheDocument();
+  });
+});
+
 describe("DataTable row selection", () => {
   it("shift+clicking selects the inclusive range in displayed order", async () => {
     const { user, getCheckboxes } = await selecting(<Harness />);
