@@ -6,7 +6,15 @@
  * same {@link TabularData}, whatever the statement read.
  */
 
-import type { CellValue, ColumnGrain, DataColumn, WidgetData, WidgetSource } from "./dataShapes";
+import type {
+  CellValue,
+  ColumnGrain,
+  DataColumn,
+  DataMeta,
+  TabularData,
+  WidgetData,
+  WidgetSource,
+} from "./dataShapes";
 
 /** A cell, in the three shapes a JSON value can usefully be.
  *
@@ -45,6 +53,31 @@ const COLUMN_GRAINS = ["day", "week", "month", "quarter", "year"] as const;
 
 const isColumnGrain = (grain: string | null | undefined): grain is ColumnGrain =>
   COLUMN_GRAINS.some((known) => known === grain);
+
+/**
+ * A number written in by hand, as the rows a statement would answer: a day and
+ * a number each, earliest first. Each is where the number stood on its day, so
+ * its column says so. A value still being typed that is not a number yet is
+ * left out.
+ */
+export const writtenRows = (
+  values: { day: string; value: string | number }[],
+  names: { day: string; value: string }
+): TabularData & { meta: DataMeta } => {
+  const rows = values
+    .map(({ day, value }) => [Date.parse(`${day}T00:00:00Z`), Number(value)])
+    .filter((row) => row.every(Number.isFinite))
+    .sort((a, b) => a[0] - b[0]);
+  return {
+    source: "rows",
+    columns: [
+      { name: names.day, type: "date", date_only: true },
+      { name: names.value, type: "number", running: true },
+    ],
+    rows,
+    meta: { total: rows.length },
+  };
+};
 
 /** The envelope for a binding we fetched nothing for — one whose parameters the
  *  instance config has not filled in yet. */

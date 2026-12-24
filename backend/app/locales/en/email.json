@@ -649,6 +649,11 @@
       "subject": "Reminder: {{task}}",
       "title": "Reminder",
       "body": "You asked to be reminded of <strong>{{task}}</strong>."
+    },
+    "approvalRequested": {
+      "subject": "Asked to approve",
+      "title": "Asked to approve",
+      "body": "<strong>{{asker}}</strong> asks you to approve <strong>{{title}}</strong>"
     }
   },
   "item": {

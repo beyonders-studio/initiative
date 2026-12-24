@@ -44,7 +44,8 @@
   "bindingSource": {
     "query": "SQL query",
     "plugin": "Plug-in data",
-    "item": "One item"
+    "item": "One item",
+    "values": "Written in"
   },
   "gallery": {
     "title": "Widget gallery",
@@ -107,6 +108,17 @@
     "summaryWholePage": "The whole page",
     "summaryFirstSheet": "The first sheet",
     "summarySectionMissing": "No longer on the page"
+  },
+  "written": {
+    "source": "Number",
+    "queried": "Queried",
+    "writtenIn": "Written in",
+    "today": "Today's number",
+    "todayHint": "Saved with today's date. Write a new one whenever it changes.",
+    "earlier": "Written earlier",
+    "remove": "Remove the number from {{day}}",
+    "day": "Day",
+    "value": "Value"
   },
   "picker": {
     "title": "Add a widget",

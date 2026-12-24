@@ -86,48 +86,52 @@ def _name_limit(model: type, column: str, fallback: int) -> int:
 def _park_name(row: SoftDeleteMixin) -> None:
     """Let go of the row's name, in the same write that stamps it."""
     spec = RELEASED_NAMES.get(type(row))
-    if spec is None:
+    if spec is None or not spec.parks:
         return
-    column, _scope = spec
-    current = getattr(row, column, None)
+    current = getattr(row, spec.column, None)
     if not current or PARK in current:
         return
     suffix = f"{PARK}{row.id}"
-    limit = _name_limit(type(row), column, len(current) + len(suffix))
-    setattr(row, column, f"{current[: limit - len(suffix)]}{suffix}")
+    limit = _name_limit(type(row), spec.column, len(current) + len(suffix))
+    setattr(row, spec.column, f"{current[: limit - len(suffix)]}{suffix}")
 
 
 async def _reclaim_name(session: AsyncSession, row: SoftDeleteMixin) -> None:
     """Take the name back, in the same write that restores the row.
 
-    The one it parked, if it is still free; the same with ``-2``, ``-3``, … if
-    a row written since has it. Live siblings only — the query goes through the
-    session's soft-delete filter — so two rows in the bin never argue over a
-    name neither of them is using. Asked before the row is written, while it
-    is still in the bin and so not one of its own siblings.
+    The one it parked, or the one it kept, if it is still free; the same with
+    ``-2``, ``-3``, … if a row written since has it, whatever its case. Live
+    siblings only — the query goes through the session's soft-delete filter —
+    so two rows in the bin never argue over a name neither of them is using.
+    Asked before the row is written, while it is still in the bin and so not
+    one of its own siblings.
     """
     spec = RELEASED_NAMES.get(type(row))
     if spec is None:
         return
-    column, scope_column = spec
-    parked = getattr(row, column, None) or ""
-    if PARK not in parked:
+    wanted = getattr(row, spec.column, None) or ""
+    if spec.parks:
+        if PARK not in wanted:
+            return
+        wanted = wanted.rsplit(PARK, 1)[0]
+    if not wanted:
         return
-    wanted = parked.rsplit(PARK, 1)[0]
     model = type(row)
-    statement = select(getattr(model, column)).where(
-        getattr(model, scope_column) == getattr(row, scope_column)
-    )
-    taken = set((await session.exec(statement)).all())
+    statement = select(getattr(model, spec.column))
+    if spec.scope is not None:
+        statement = statement.where(
+            getattr(model, spec.scope) == getattr(row, spec.scope)
+        )
+    taken = {name.lower() for name in (await session.exec(statement)).all()}
 
-    limit = _name_limit(model, column, len(wanted))
     candidate = wanted
     suffix = 2
-    while candidate in taken:
+    while candidate.lower() in taken:
         tail = f"-{suffix}"
+        limit = _name_limit(model, spec.column, len(wanted) + len(tail))
         candidate = f"{wanted[: limit - len(tail)]}{tail}"
         suffix += 1
-    setattr(row, column, candidate)
+    setattr(row, spec.column, candidate)
 
 
 def _compute_purge_at(

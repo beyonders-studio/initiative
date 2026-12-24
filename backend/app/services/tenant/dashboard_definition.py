@@ -146,13 +146,17 @@ _TARGET_OPTIONS = {"target": _free("number"), "target_date": _free("date")}
 
 #: What a binding may name. A **query** is a statement over this guild's
 #: datasets, its spreadsheets' ranges and its plug-ins' read endpoints; an
-#: **item** is one thing, read in full by its own read (a summary's); and
-#: **plugin** is an installed listing's own widget's endpoint.
+#: **item** is one thing, read in full by its own read (a summary's);
+#: **values** are a widget's number written in by hand, each with the day it
+#: was written; and **plugin** is an installed listing's own widget's endpoint.
 QUERY_SOURCE = "query"
 ITEM_SOURCE = "item"
+VALUES_SOURCE = "values"
 TABULAR_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE})
+#: A widget whose number is queried, or written in instead.
+_NUMBER_SOURCES = TABULAR_SOURCES | {VALUES_SOURCE}
 #: The sources a built-in widget may bind.
-BUILTIN_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE, ITEM_SOURCE})
+BUILTIN_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE, ITEM_SOURCE, VALUES_SOURCE})
 #: The longest section a summary names: a heading's words or a sheet's name.
 MAX_SECTION_LENGTH = 200
 #: More headings of the same words than a page holds.
@@ -265,6 +269,7 @@ WIDGET_SPECS: dict[str, WidgetSpec] = {
             "direction": _option("up_good", "down_good"),
             **_TARGET_OPTIONS,
         },
+        sources=_NUMBER_SOURCES,
         draws_comparison=True,
     ),
     # A series drawn as bars/lines/area/slices.
@@ -298,6 +303,7 @@ WIDGET_SPECS: dict[str, WidgetSpec] = {
             "emphasis": _option("none", "largest", "last"),
             **_TARGET_OPTIONS,
         },
+        sources=_NUMBER_SOURCES,
         draws_comparison=True,
     ),
     # Staged counts, widest bucket first.
@@ -333,6 +339,7 @@ WIDGET_SPECS: dict[str, WidgetSpec] = {
             "format": _option("percent", "plain"),
             **_TARGET_OPTIONS,
         },
+        sources=_NUMBER_SOURCES,
     ),
     # Density over a calendar grid. Task counts bucketed by day is what it draws
     # at launch; nothing about the widget is specific to that source.
@@ -705,6 +712,8 @@ def _normalize_binding(
         _fail(DashboardMessages.BINDING_SOURCE_NOT_ALLOWED)
     if source == ITEM_SOURCE:
         return normalize_item_binding(binding)
+    if source == VALUES_SOURCE:
+        return {"source": source, "values": _written_values(binding.get("values"))}
     params = {
         key: value
         for key, value in binding.items()
@@ -761,6 +770,28 @@ def normalize_item_binding(binding: dict[str, Any]) -> dict[str, Any]:
     else:
         _fail(DashboardMessages.BINDING_INVALID)
     return cleaned
+
+
+def _written_values(raw: Any) -> list[dict[str, str]]:
+    """A widget's number written in by hand: each value with the day it was
+    written, earliest first and one a day, stored the way a target is. Checked
+    here because nothing fetches them: the widget draws what is stored."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        _fail(DashboardMessages.BINDING_INVALID)
+    written: dict[str, str] = {}
+    for entry in raw:
+        entry = _require_mapping(entry, DashboardMessages.BINDING_INVALID)
+        day = _free_value("date", entry.get("day"), DashboardMessages.BINDING_INVALID)
+        value = _free_value(
+            "number", entry.get("value"), DashboardMessages.BINDING_INVALID
+        )
+        if day is None or value is None or day in written:
+            _fail(DashboardMessages.BINDING_INVALID)
+            raise AssertionError  # unreachable; _fail raises
+        written[day] = value
+    return [{"day": day, "value": written[day]} for day in sorted(written)]
 
 
 def _checked_statement(raw: Any, tools: ToolSet | None) -> str | None:
@@ -865,7 +896,9 @@ _MAX_FREE_VALUE = 32
 _EXACT_WHOLE = 10**15
 
 
-def _free_value(kind: OptionKind, value: Any) -> str | None:
+def _free_value(
+    kind: OptionKind, value: Any, code: str = DashboardMessages.WIDGET_OPTION_INVALID
+) -> str | None:
     """A number or a day, as it is stored: ``None`` when it is left empty.
 
     A number is written plainly (``50``, ``2.5``). A day is ``YYYY-MM-DD``,
@@ -875,16 +908,16 @@ def _free_value(kind: OptionKind, value: Any) -> str | None:
         return None
     if kind == "number":
         if isinstance(value, bool):
-            _fail(DashboardMessages.WIDGET_OPTION_INVALID)
+            _fail(code)
         if isinstance(value, str) and len(value) > _MAX_FREE_VALUE:
-            _fail(DashboardMessages.WIDGET_OPTION_INVALID)
+            _fail(code)
         try:
             number = float(value)
         except TypeError, ValueError:
-            _fail(DashboardMessages.WIDGET_OPTION_INVALID)
+            _fail(code)
             raise AssertionError  # unreachable; _fail raises
         if not math.isfinite(number):
-            _fail(DashboardMessages.WIDGET_OPTION_INVALID)
+            _fail(code)
         # A whole number short enough to be exact is written as one; anything
         # else in the shortest form that reads back the same (``1e+32``), so a
         # stored value is always one that saves again.
@@ -892,12 +925,12 @@ def _free_value(kind: OptionKind, value: Any) -> str | None:
             return str(int(number))
         return repr(number)
     if not isinstance(value, str) or len(value) != len("2026-06-30"):
-        _fail(DashboardMessages.WIDGET_OPTION_INVALID)
+        _fail(code)
         raise AssertionError  # unreachable; _fail raises
     try:
         return date.fromisoformat(value).isoformat()
     except ValueError:
-        _fail(DashboardMessages.WIDGET_OPTION_INVALID)
+        _fail(code)
         raise AssertionError  # unreachable; _fail raises
 
 
@@ -957,7 +990,9 @@ def _normalize_widget(
     if options:
         cleaned["options"] = options
     mapping = _normalize_mapping(widget.get("mapping"), spec)
-    if mapping:
+    # A number written in is always a day and a value, which inference fills;
+    # a mapping kept from the query it replaced would point at the wrong one.
+    if mapping and cleaned["binding"]["source"] != VALUES_SOURCE:
         cleaned["mapping"] = mapping
     return cleaned
 

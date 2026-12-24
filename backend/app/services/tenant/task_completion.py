@@ -13,6 +13,11 @@ Two kinds of writer have to route through here:
   for every task sitting in it without touching a single task row —
   :func:`resync_status_tasks`.
 
+Both hold back a task waiting on an approval (:func:`refuse_waiting`): one
+asked of somebody who has not approved, or whose approver has left. Being the
+only way into ``done``, they hold every path there — an edit, a board move, a
+column's change of stage, a plug-in or an automation.
+
 The per-task rule is deliberately *state-derived* rather than edge-triggered:
 it reads the category the task holds now, not the one it held before, so a
 caller never has to thread the previous value through, and re-running it on an
@@ -24,13 +29,54 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlmodel import select, update
+from sqlalchemy import or_
+from sqlalchemy.sql.elements import ColumnElement
+from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
+from app.core.errors import CodedError
+from app.core.messages import TaskMessages
+from app.models.platform.user_profile_view import MemberProfile
+from app.models.tenant.task import (
+    ApprovalAnswer,
+    Task,
+    TaskApproval,
+    TaskStatus,
+    TaskStatusCategory,
+)
 
 
-def sync_completed_at(
+async def refuse_waiting(session: AsyncSession, which: ColumnElement[bool]) -> None:
+    """Refuse a write while any approval ``which`` picks (by its ``task_id``)
+    is not approved, naming who it waits for: each approver's name, or an empty
+    line for one who has left."""
+    waiting = (
+        await session.exec(
+            select(MemberProfile.display_name, MemberProfile.username)
+            .select_from(TaskApproval)
+            .outerjoin(MemberProfile, MemberProfile.id == TaskApproval.user_id)
+            .where(
+                which,
+                or_(
+                    col(TaskApproval.user_id).is_(None),
+                    col(TaskApproval.answer).is_distinct_from(ApprovalAnswer.approved),
+                ),
+            )
+            .order_by(TaskApproval.id)
+        )
+    ).all()
+    if waiting:
+        raise CodedError(
+            TaskMessages.AWAITING_APPROVAL,
+            409,
+            params={
+                "names": "\n".join(name or handle or "" for name, handle in waiting)
+            },
+        )
+
+
+async def sync_completed_at(
+    session: AsyncSession,
     task: Task,
     category: TaskStatusCategory | None,
     *,
@@ -39,12 +85,16 @@ def sync_completed_at(
     """Align ``task.completed_at`` with ``category``, the category of the status
     the task holds *after* the caller's change.
 
-    Call it on every path that creates a task or reassigns its status. Stamps
-    ``now`` on entry to ``done``, clears on exit, and leaves an already-complete
-    task's timestamp alone so done → done keeps the original completion time.
+    Call it on every path that creates a task or reassigns its status, once the
+    task holds the approvals the change gives it. Stamps ``now`` on entry to
+    ``done``, unless an approval holds it back, clears on exit, and leaves an
+    already-complete task's timestamp alone so done → done keeps the original
+    completion time. A task not yet written has no approvals to wait on.
     """
     if category == TaskStatusCategory.done:
         if task.completed_at is None:
+            if task.id is not None:
+                await refuse_waiting(session, TaskApproval.task_id == task.id)
             task.completed_at = now
     elif task.completed_at is not None:
         task.completed_at = None
@@ -62,9 +112,18 @@ async def resync_status_tasks(
     Recategorising a column moves its tasks across the done boundary without
     any task row being written, so the set is fixed up in one statement. Tasks
     that already agree are left untouched, which preserves the completion time
-    of anything that was already done.
+    of anything that was already done. Into ``done``, a task in it waiting on
+    an approval holds the change back.
     """
     if category == TaskStatusCategory.done:
+        await refuse_waiting(
+            session,
+            col(TaskApproval.task_id).in_(
+                select(Task.id).where(
+                    Task.task_status_id == status_id, col(Task.completed_at).is_(None)
+                )
+            ),
+        )
         statement = (
             update(Task)
             .where(Task.task_status_id == status_id, Task.completed_at.is_(None))

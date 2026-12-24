@@ -8,10 +8,10 @@ const binding = (partial: Partial<WidgetBinding> & { source: WidgetSource }): Wi
   partial as WidgetBinding;
 
 describe("the source registry", () => {
-  it("describes the three bindings there are", () => {
+  it("describes the four bindings there are", () => {
     // The registry is what the config dialog and unboundSlots read, so a
     // binding missing here has no controls and no description anywhere.
-    expect(Object.keys(SOURCES).sort()).toEqual(["item", "plugin", "query"]);
+    expect(Object.keys(SOURCES).sort()).toEqual(["item", "plugin", "query", "values"]);
   });
 
   it("says a statement is the whole of a query binding", () => {

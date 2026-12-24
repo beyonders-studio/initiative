@@ -118,6 +118,7 @@ Beside any date column under **Show**, pick how to round it: **By day**, **By we
 ### Add a target, a running total or a split
 
 - **A target.** A **Chart**, **Stat** or **Progress** widget can take a **Target** and a **Target date**, under **Display** in **Configure**. It draws the target and says whether you've **Reached** it, are **On track**, are **Behind**, or **Missed** it, judged from the trend so far.
+- **A number nobody can query.** Set **Number** under **Data** to **Written in** and type it as **Today's number**. Each one keeps the day it was written, so when it changes, write the new one, and a **Chart** reads the trend from them as it would from a query.
 - **A running total** (a burn-up). Show a count or total as **Running count** or **Running total**, with another column shown as **Value** beside it, and each point adds up everything before it.
 - **A split.** Add a second text column (status, say, beside the sprint) and a **Chart** draws one series per value, as its **Split by**. Choose **Stacked** to pile them up. Past twelve series, the smallest fold into "Other".
 - **Points per sprint.** Read **Metadata and property values**, filter by **Metadata or property**, then show **Metadata or property › Name** and the **Total** of **Number**.

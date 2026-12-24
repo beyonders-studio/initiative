@@ -87,7 +87,7 @@ class ProjectImporter(NamesPeopleInPassing):
         for task in envelope.tasks:
             for comment in task.comments:
                 note(comment.author_handle, comment.author_name, 1)
-            for handle in task.assignee_handles:
+            for handle in (*task.assignee_handles, *task.approver_handles):
                 note(handle, None, 0)
         # Mentions and user-type property values, read as every envelope's are.
         for person in super().people(validated):

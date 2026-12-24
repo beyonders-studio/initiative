@@ -110,7 +110,15 @@ describe("what the editor allows", () => {
       fields
     ).map((each) => each.id);
 
-    expect(ids).toEqual(["assignees", "startDate", "priority", "comments", "tags", "property:12"]);
+    expect(ids).toEqual([
+      "assignees",
+      "approvals",
+      "startDate",
+      "priority",
+      "comments",
+      "tags",
+      "property:12",
+    ]);
   });
 
   it("requires what a person fills in, and nothing a counter's page holds", () => {
@@ -199,6 +207,7 @@ describe("a task detail laid out", () => {
       "status",
       "priority",
       "assignees",
+      "approvals",
       "dates",
       "recurrence",
       "tags",

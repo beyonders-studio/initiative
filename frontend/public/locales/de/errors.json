@@ -133,6 +133,7 @@
   "IDEA_NOT_FOUND": "Diese Idee gibt es hier nicht mehr",
   "IDEA_CLOSED": "Diese Idee ist abgeschlossen, ihre Stimmen bleiben, wie sie sind",
   "TASK_STATUS_AT_LIMIT": "Diese Spalte ist voll. Verschiebe zuerst eine Aufgabe daraus.",
+  "TASK_AWAITING_APPROVAL": "Das wartet noch auf die Freigabe von {{names}}",
   "TASK_ALREADY_IN_PROJECT": "Die Aufgabe gehört bereits zu diesem Projekt",
   "TASK_CANNOT_MOVE_TO_TEMPLATE": "Die Aufgabe kann nicht in ein Vorlagenprojekt verschoben werden",
   "TASK_PROJECT_MISMATCH": "Die Aufgabe gehört nicht zu diesem Projekt",
@@ -937,7 +938,8 @@
     "tags": "Tags",
     "dates": "Start- und Fälligkeitsdatum",
     "location": "Ort",
-    "attendees": "Teilnehmer"
+    "attendees": "Teilnehmer",
+    "approvals": "Freigabe"
   },
   "CUSTOM_ROLE_NOT_FOUND": "Diese Rolle gibt es nicht mehr.",
   "REVISION_NOT_FOUND": "Diese Version ist nicht mehr im Verlauf dieses Eintrags.",

@@ -490,6 +490,7 @@ export const TaskPage = () => {
           isFull: columnLimits.isFull,
           initiativeId: project?.initiative_id ?? null,
           currentUserId: currentUser?.id,
+          sharesProject: Boolean(project?.can.share),
           askScope: scopePrompt.ask,
           actions,
           leaving: leavingRef,

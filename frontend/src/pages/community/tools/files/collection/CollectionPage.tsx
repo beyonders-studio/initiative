@@ -80,7 +80,7 @@ import type { ToolIndexRow } from "@/pages/community/tools/ToolIndexPage";
 import { TABLE_SORT_FIELDS, ToolIndexTable } from "@/pages/community/tools/ToolIndexTable";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { DropdownMenuItem } from "@/ui/dropdown-menu";
+import { DropdownMenuCheckboxItem, DropdownMenuItem } from "@/ui/dropdown-menu";
 import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DropOverlay } from "@/ui/file-drop";
 import { Label } from "@/ui/label";
@@ -269,6 +269,8 @@ export function CollectionPage() {
   );
   const wall = list !== undefined && list !== "table";
   const groupByTags = view.grouping.includes("tags");
+  // Masonry and grid can be grouped by tag, from the View menu.
+  const groupable = list === "masonry" || list === "grid";
   const { setGrouping, setFilters: keepFilters, setSorting } = view;
 
   const [searchText, setSearchText] = useState("");
@@ -564,31 +566,22 @@ export function CollectionPage() {
           activeCount: activeFilterCount,
         }}
         view={
-          list && listOptions.length > 1
+          list && (listOptions.length > 1 || groupable)
             ? {
                 value: list,
                 onChange: (next) => view.rememberLayout(next),
                 options: listOptions,
-                label: t("collections.views.label"),
+                items: groupable ? (
+                  <DropdownMenuCheckboxItem
+                    checked={groupByTags}
+                    onCheckedChange={(on) => setGrouping(on ? ["tags"] : [])}
+                  >
+                    <Tags className="h-4 w-4" />
+                    {t("collections.groupByTag")}
+                  </DropdownMenuCheckboxItem>
+                ) : null,
               }
             : undefined
-        }
-        trailing={
-          list === "masonry" || list === "grid" ? (
-            <Button
-              // The same shape as the filter button beside it: outline when
-              // off, secondary when on, label hidden on a narrow row.
-              variant={groupByTags ? "secondary" : "outline"}
-              size="sm"
-              className="h-9 gap-2"
-              aria-pressed={groupByTags}
-              aria-label={t("collections.groupByTag")}
-              onClick={() => setGrouping(groupByTags ? [] : ["tags"])}
-            >
-              <Tags className="h-4 w-4" />
-              <span className="hidden sm:inline">{t("collections.groupByTag")}</span>
-            </Button>
-          ) : null
         }
         onEnterSelection={!selecting && rows.length > 0 ? selection.enter : undefined}
         actions={

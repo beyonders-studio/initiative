@@ -14,14 +14,14 @@ interface TagBrowseLayoutProps {
   untaggedCount?: number | null;
   selectedPaths: Set<string>;
   onToggleTag: (fullPath: string, ctrlKey: boolean) => void;
-  /** What the picked tags narrow: the tool's own cards. */
+  /** What the picked tags narrow: the tool's own rows, in the picked layout. */
   children: ReactNode;
 }
 
 /**
  * A list browsed by tag: the tag tree beside it on a wide screen, a row of tag
- * chips above it on a phone. Every tool's tags view is this around its own
- * cards.
+ * chips above it on a phone. Every tool's list is this around its cards or rows
+ * when the reader shows its tags.
  */
 export const TagBrowseLayout = ({
   allTags,

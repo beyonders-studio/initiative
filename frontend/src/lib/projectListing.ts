@@ -291,6 +291,7 @@ export const projectListingBoard = (
       created_by_kind: ActorKind.system,
       created_by_install: null,
       assignees: [],
+      approvals: [],
       comment_count: 0,
       blocked_by_open_count: 0,
       community_id: null,

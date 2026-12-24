@@ -326,6 +326,7 @@
       "priority": "Priorität",
       "comments": "Kommentare",
       "blockers": "Blocker",
+      "approvals": "Freigabe",
       "tags": "Tags",
       "type": "Typ"
     },
@@ -366,5 +367,17 @@
     "deleteTitle": "Diese Eigenschaft löschen?",
     "deleteBody": "Damit werden die Eigenschaft und die Werte aller Aufgaben dafür in diesem Projekt entfernt.",
     "none": "Noch keine Eigenschaften"
+  },
+  "approvals": {
+    "progress": "{{approved}}/{{total}} freigegeben",
+    "approved": "Freigegeben",
+    "changes_requested": "Änderungen erbeten",
+    "waiting": "Ausstehend",
+    "approve": "Freigeben",
+    "requestChanges": "Änderungen erbitten",
+    "comment": "Kommentar hinzufügen (optional)",
+    "ask": "Um Freigabe bitten",
+    "takeOff": "{{name}} entfernen",
+    "whoTakesOff": "Nur wer gefragt hat oder wer ändern darf, mit wem dieses Projekt geteilt ist, kann das entfernen."
   }
 }

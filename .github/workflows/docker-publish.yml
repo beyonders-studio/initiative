@@ -55,7 +55,7 @@ jobs:
         id: decide
         run: |
           # The Android app only needs rebuilding when the native shell changed — which
-          # promote.sh records by moving MIN_NATIVE_VERSION forward. Compare this ref's value
+          # scripts/release/prepare records by moving MIN_NATIVE_VERSION forward. Compare this ref's value
           # against the previous release tag; web-only releases reuse the existing APK and
           # update over the air. The committed file is the single source of truth, so both the
           # workflow_dispatch and manual tag-push paths behave identically.

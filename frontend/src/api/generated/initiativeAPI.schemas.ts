@@ -1061,6 +1061,16 @@ export interface AppConfig {
 }
 
 /**
+ * What somebody asked to approve a task answered.
+ */
+export type ApprovalAnswer = (typeof ApprovalAnswer)[keyof typeof ApprovalAnswer];
+
+export const ApprovalAnswer = {
+  approved: "approved",
+  changes_requested: "changes_requested",
+} as const;
+
+/**
  * Many things of one kind to archive, or to take back out, together: every
  * one of them or none.
  */
@@ -1455,6 +1465,7 @@ export type BindingSource = (typeof BindingSource)[keyof typeof BindingSource];
 export const BindingSource = {
   item: "item",
   query: "query",
+  values: "values",
 } as const;
 
 export interface BodyFileTicket {
@@ -2302,6 +2313,30 @@ export interface TaskAssigneeSummary {
   status: UserStatus;
 }
 
+/**
+ * Somebody asked to approve a task, and their answer. ``created_by`` is who
+ * asked.
+ */
+export interface TaskApprovalRead {
+  /** The person who made it; ``null`` when a plug-in or Initiative did. */
+  created_by: number | null;
+  /** Whether a member, a plug-in or Initiative made it. */
+  created_by_kind: ActorKind;
+  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
+  created_by_install: number | null;
+  /** Its id. */
+  id: number;
+  /**
+   * Who is asked; ``null`` once they have left, until somebody asks another in
+   * their place.
+   */
+  approver: TaskAssigneeSummary | null;
+  /** What they answered; ``null`` until they answer. */
+  answer: ApprovalAnswer | null;
+  /** When they answered. */
+  answered_at: string | null;
+}
+
 export interface ChecklistProgress {
   /** How many items are ticked. */
   completed: number;
@@ -2425,6 +2460,8 @@ export interface TaskListRead {
   archived_at: string | null;
   /** The people on it. */
   assignees: TaskAssigneeSummary[];
+  /** Who it asks to approve it, in the order they were asked. */
+  approvals: TaskApprovalRead[];
   /** How many of its series came before it. */
   recurrence_occurrence_count: number;
   /** How many minutes the start is moved by to land on the rule's days. */
@@ -3364,6 +3401,7 @@ export const TaskFieldId = {
   comments: "comments",
   blockers: "blockers",
   tags: "tags",
+  approvals: "approvals",
 } as const;
 
 /**
@@ -8323,6 +8361,7 @@ export const TaskDetailFieldId = {
   checklist: "checklist",
   priority: "priority",
   tags: "tags",
+  approvals: "approvals",
 } as const;
 
 /**
@@ -11552,6 +11591,7 @@ export const TaskColumnFieldId = {
   priority: "priority",
   comments: "comments",
   tags: "tags",
+  approvals: "approvals",
 } as const;
 
 /**
@@ -12803,6 +12843,8 @@ export interface TaskRead {
   creator: UserPublic | null;
   /** The people on it. */
   assignees: UserPublic[];
+  /** Who it asks to approve it, in the order they were asked. */
+  approvals: TaskApprovalRead[];
   /** How many of its series came before it. */
   recurrence_occurrence_count: number;
   /** How many minutes the start is moved by to land on the rule's days. */
@@ -13704,6 +13746,7 @@ export type NotificationType = (typeof NotificationType)[keyof typeof Notificati
 
 export const NotificationType = {
   task_assignment: "task_assignment",
+  task_approval_requested: "task_approval_requested",
   overdue_tasks: "overdue_tasks",
   coming_up: "coming_up",
   initiative_added: "initiative_added",
@@ -18060,6 +18103,15 @@ export interface TaggedEntitiesResponse {
 }
 
 /**
+ * The caller's answer to the approval a task asks of them.
+ */
+export interface TaskApprovalAnswer {
+  answer: ApprovalAnswer;
+  /** Posted on the task as an ordinary comment. */
+  comment?: string | null;
+}
+
+/**
  * How an operations case was filed, for the people working it.
  */
 export interface TaskCaseRead {
@@ -18140,6 +18192,11 @@ export interface TaskCreate {
   tz?: string | null;
   /** The people to put on it. */
   assignee_ids?: number[];
+  /**
+   * The people to ask to approve it. It is not done until each has.
+   * @maxItems 100
+   */
+  approver_ids?: number[];
   /** The status it starts in. Omitted, the project's default. */
   task_status_id?: number | null;
   /** One of the project's task types; its default when not given. */
@@ -18211,6 +18268,13 @@ export interface TaskUpdate {
   add_assignee_ids?: number[] | null;
   /** People to take off the task. Not with ``assignee_ids``. */
   remove_assignee_ids?: number[] | null;
+  /** People to ask to approve it, beside whoever it asks already. */
+  add_approver_ids?: number[] | null;
+  /**
+   * Approvals to take off it, by their ``id``: each by whoever asked for it, or
+   * whoever may change who the project is shared with.
+   */
+  remove_approval_ids?: number[] | null;
   /** When work on it starts. ``null`` clears it. */
   start_date?: string | null;
   /** When it is due. ``null`` clears it. */

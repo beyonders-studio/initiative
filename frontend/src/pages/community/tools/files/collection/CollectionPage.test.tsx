@@ -163,14 +163,15 @@ describe("a collection's page", () => {
     renderCollection();
 
     expect(await screen.findByRole("heading", { name: "Round 4" })).toBeInTheDocument();
-    const lists = await screen.findByRole("tablist", { name: "View" });
-    expect(
-      within(lists)
-        .getAllByRole("tab")
-        .map((tab) => tab.getAttribute("aria-label"))
-    ).toEqual(["Grid", "Table"]);
+    await user.click(screen.getByRole("button", { name: "View" }));
+    expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
+      "Grid",
+      "Table",
+    ]);
+    // Grouping by tag is in the same menu, for the grid.
+    expect(screen.getByRole("menuitemcheckbox", { name: "Group by tag" })).toBeInTheDocument();
 
-    await user.click(within(lists).getByRole("tab", { name: "Table" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Table" }));
     await screen.findByRole("link", { name: "Hero" });
 
     await user.click(screen.getByRole("button", { name: "More actions" }));

@@ -53,9 +53,11 @@ describe("a person's view of a list", () => {
   it("drops what has the wrong type rather than breaking the list", () => {
     const view = sanitizeListView({
       layout: 3,
+      tags: "yes",
       parts: { [LIST]: { sorting: [{ id: 1 }, { id: "name", desc: true }], grouping: "x" } },
     });
     expect(view.layout).toBeNull();
+    expect(view.tags).toBeNull();
     expect(partOf(view, LIST, spec)).toMatchObject({
       sorting: [{ id: "name", desc: true }],
       grouping: [],

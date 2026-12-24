@@ -40,7 +40,7 @@ and trigger carries one call rather than a chain of its own.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.exc import DBAPIError
@@ -71,6 +71,8 @@ from app.db.initiative_rls import (
 from app.db.names import object_name
 from app.db.soft_delete_filter import SOFT_DELETE_TABLES
 from app.models.tenant._mixins import ArchiveMixin, SoftDeleteMixin, archive_models
+from app.models.tenant.initiative import Initiative
+from app.models.tenant.tag import Tag
 from app.models.tenant.wiki import WikiPage
 
 #: The SQLSTATE the guard raises, with a constraint name so it is told apart
@@ -102,23 +104,40 @@ LIFECYCLE_COLUMNS: tuple[str, ...] = tuple(
     )
 )
 
-#: Rows that hold a NAME which is unique among their siblings, mapped to the
-#: column holding it and the column that says which siblings it competes with.
+
+class ReleasedName(NamedTuple):
+    """Where a row's released name is kept, and how it lets go of it."""
+
+    column: str
+    #: The column that says which siblings it competes with, or ``None`` for
+    #: every row of its table in the community.
+    scope: str | None
+    #: Whether it PARKS the name when it is stamped. A slug parks: the
+    #: constraint holding it unique counts rows in the bin. A name people type
+    #: has no character they cannot type to park it behind, so its unique index
+    #: leaves the bin out instead (``uq_initiatives_name``,
+    #: ``ix_tags_name_unique``) and the name stays as it is.
+    parks: bool
+
+
+#: Rows that hold a NAME which is unique among their siblings.
 #:
 #: A name is an address somebody types, not a fact about the row, so a row in
 #: the bin has no business keeping one: a wiki page called "Step 1", thrown
-#: away, must not stop the next "Step 1" from being written. It therefore
-#: PARKS its name when it is stamped and takes it back when it is restored —
-#: with a suffix, if somebody has taken it in the meantime, because coming back
-#: under a slightly different address always beats not coming back
-#: (``services.tenant.soft_delete``).
+#: away, must not stop the next "Step 1" from being written. It lets go of it
+#: while it is in the bin and takes it back when it is restored — with a
+#: suffix, if somebody has taken it in the meantime, whatever its case,
+#: because coming back under a slightly different address always beats not
+#: coming back (``services.tenant.soft_delete``).
 #:
 #: Both happen in the same UPDATE as the stamp they go with, and the guards
 #: below take that change as part of the lifecycle — see
 #: :func:`_released_name_step` — so a name comes and goes whatever the row is
 #: inside, archived or not.
-RELEASED_NAMES: dict[type, tuple[str, str]] = {
-    WikiPage: ("slug", "wiki_id"),
+RELEASED_NAMES: dict[type, ReleasedName] = {
+    WikiPage: ReleasedName("slug", "wiki_id", parks=True),
+    Tag: ReleasedName("name", None, parks=False),
+    Initiative: ReleasedName("name", None, parks=False),
 }
 
 #: What a parked name is parked behind. Deliberately outside the alphabet these
@@ -714,28 +733,40 @@ def _released_name_step() -> str:
 
     Parking goes with the stamp — the name becomes itself, cut short, behind
     ``PARK`` and the row's id. Taking it back goes with the restore — from a
-    parked name to the part before ``PARK``, cut short and numbered if a live
-    sibling holds it. Any other change to the name is content.
+    parked name to the part before ``PARK``, or from a name that was never
+    parked to itself, cut short and numbered if a live sibling holds it. Any
+    other change to the name is content.
     """
     arms = " ".join(
-        f"WHEN '{model.__tablename__}' THEN '{column}'"
-        for model, (column, _scope) in RELEASED_NAMES.items()
+        f"WHEN '{model.__tablename__}' THEN '{spec.column}'"
+        for model, spec in RELEASED_NAMES.items()
     )
     if not arms:
         return ""
+    parking = (
+        ", ".join(
+            f"'{model.__tablename__}'"
+            for model, spec in RELEASED_NAMES.items()
+            if spec.parks
+        )
+        or "NULL"
+    )
     return f"""
     released := CASE TG_TABLE_NAME {arms} END;
-    parked := '{PARK}' || (was ->> 'id');
+    parked := CASE WHEN TG_TABLE_NAME IN ({parking})
+                   THEN '{PARK}' || (was ->> 'id') ELSE '' END;
     IF released IS NOT NULL AND (
-        (was ->> 'deleted_at' IS NULL AND now_ ->> 'deleted_at' IS NOT NULL
+        (parked <> ''
+         AND was ->> 'deleted_at' IS NULL AND now_ ->> 'deleted_at' IS NOT NULL
          AND right(now_ ->> released, length(parked)) = parked
          AND starts_with(was ->> released,
                          left(now_ ->> released, -length(parked))))
         OR
         (was ->> 'deleted_at' IS NOT NULL AND now_ ->> 'deleted_at' IS NULL
          AND right(was ->> released, length(parked)) = parked
-         AND strpos(now_ ->> released, '{PARK}') = 0
-         AND starts_with(left(was ->> released, -length(parked)),
+         AND (parked = '' OR strpos(now_ ->> released, '{PARK}') = 0)
+         AND starts_with(substr(was ->> released, 1,
+                                length(was ->> released) - length(parked)),
                          regexp_replace(now_ ->> released, '-[0-9]+$', '')))
     ) THEN
         lifecycle := lifecycle || released;

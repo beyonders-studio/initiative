@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ListChecks, MoreHorizontal } from "lucide-react";
+import { ChevronDown, ListChecks, MoreHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,9 +8,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
-import { Tabs, TabsList, TabsTrigger } from "@/ui/tabs";
 
 import { ToolFilterButton } from "./ToolFilterPanel";
 
@@ -30,8 +32,15 @@ type ToolListToolbarProps<V extends string> = {
   /** Filter disclosure state, shared with the page's {@link ToolFilterPanel}.
    *  Omit on a list with no filters. */
   filters?: { open: boolean; onOpenChange: (open: boolean) => void; activeCount?: number };
-  /** View-mode picker. Labels collapse to icons below `sm`. */
-  view?: { value: V; onChange: (value: V) => void; options: ToolViewOption<V>[]; label: string };
+  /** The View menu: how the list is drawn, one of `options`, then `items`,
+   *  what can be shown beside it whichever is picked (the tag tree). Its label
+   *  collapses to the picked option's icon below `sm`. */
+  view?: {
+    value: V;
+    onChange: (value: V) => void;
+    options: ToolViewOption<V>[];
+    items?: ReactNode;
+  };
   /** A view picker the caller owns — for a list whose views are already the
    *  content's own `Tabs`, which can't be nested. Replaces {@link view}. */
   viewControl?: ReactNode;
@@ -75,6 +84,8 @@ export const ToolListToolbar = <V extends string>({
 }: ToolListToolbarProps<V>) => {
   const { t } = useTranslation("common");
   const hasMenu = Boolean(menuItems) || Boolean(onEnterSelection);
+  // The View menu shows the picked layout's icon, the only part of it a phone sees.
+  const ViewIcon = view?.options.find((option) => option.value === view.value)?.icon;
 
   return (
     <div
@@ -109,28 +120,39 @@ export const ToolListToolbar = <V extends string>({
         ) : null}
         {viewControl}
         {view ? (
-          <Tabs
-            value={view.value}
-            onValueChange={(value) => view.onChange(value as V)}
-            className="w-auto"
-          >
-            <TabsList aria-label={view.label} className="h-9">
-              {view.options.map((option) => {
-                const Icon = option.icon;
-                return (
-                  <TabsTrigger
-                    key={option.value}
-                    value={option.value}
-                    aria-label={option.label}
-                    className="inline-flex items-center gap-2 px-2.5 sm:px-3"
-                  >
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 gap-2"
+                aria-label={t("toolbar.view")}
+              >
+                {ViewIcon ? <ViewIcon className="h-4 w-4" /> : null}
+                <span className="hidden sm:inline">{t("toolbar.view")}</span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup
+                value={view.value}
+                onValueChange={(value) => view.onChange(value as V)}
+              >
+                {view.options.map(({ value, label, icon: Icon }) => (
+                  <DropdownMenuRadioItem key={value} value={value}>
                     <Icon className="h-4 w-4" />
-                    <span className="hidden sm:inline">{option.label}</span>
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </Tabs>
+                    {label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              {view.items ? (
+                <>
+                  <DropdownMenuSeparator />
+                  {view.items}
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : null}
         {hasMenu ? (
           <DropdownMenu>

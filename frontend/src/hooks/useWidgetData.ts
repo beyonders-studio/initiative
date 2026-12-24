@@ -8,9 +8,10 @@
  * cannot read the bound rows therefore shows them an empty widget, not the
  * author's data. Nothing a definition can say reaches a URL.
  *
- * Three bindings: a statement, which answers with columns and rows, a
+ * Four bindings: a statement, which answers with columns and rows, a
  * plug-in widget's endpoint, which answers with the plug-in's own rows and
- * values, and one thing, which answers with its summary. A placed widget of
+ * values, one thing, which answers with its summary, and a number written in
+ * by hand, which the binding holds and nothing fetches. A placed widget of
  * any kind is answered with its canvas; the config dialog's preview asks for
  * its own. Every hook below is called
  * on every render with `enabled` gating rather than conditionally, because
@@ -22,13 +23,14 @@
 
 import { parseISO } from "date-fns";
 import { useCallback, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
 
 import { resolvePluginBinding } from "@/api/pluginData";
 import { usePluginData, usePluginWidgetCatalog } from "@/hooks/usePluginData";
 import { useCanvasData, useSqlQuery, useWidgetQuery, useWidgetSummary } from "@/hooks/useSqlQuery";
 import type { DataMeta, WidgetData, WidgetSource } from "@/lib/widgets/dataShapes";
 import { WidgetErrorCode } from "@/lib/widgets/errors";
-import { emptyDataFor, normalizeQueryRows } from "@/lib/widgets/normalize";
+import { emptyDataFor, normalizeQueryRows, writtenRows } from "@/lib/widgets/normalize";
 import { useFormatDateRange } from "@/ui/date-range-field";
 
 /** A normalized definition binding. Everything past `source` is the fetcher's
@@ -62,6 +64,10 @@ export interface WidgetBinding {
    *  of those words it is, or a spreadsheet's sheet. */
   ref?: string | null;
   section?: { heading?: string; occurrence?: number; sheet?: string } | null;
+  /** `values`: the number written in by hand, each with the day it was
+   *  written. Stored as the server wrote it, or as typed while the config
+   *  dialog is open. */
+  values?: { day: string; value: string | number }[] | null;
 }
 
 export interface WidgetDataResult {
@@ -124,6 +130,7 @@ export function useWidgetData(
   subject?: string,
   widgetId?: string
 ): WidgetDataResult {
+  const { t } = useTranslation("dashboards");
   const source = binding.source;
   const isPlugin = source === "plugin";
   const scoped =
@@ -150,7 +157,7 @@ export function useWidgetData(
     ? Boolean(binding.plugin_uid && binding.endpoint_id)
     : source === "item"
       ? Boolean(binding.ref)
-      : Boolean(binding.sql);
+      : source === "query" && Boolean(binding.sql);
   const addressed = Boolean(subject) && Boolean(widgetId) && bound;
   // Placed once is placed for good. A canvas re-renders with its dashboard
   // momentarily unknown, and a widget that flipped back to sending its own
@@ -433,10 +440,27 @@ export function useWidgetData(
         };
       }
 
+      case "values": {
+        const data = writtenRows(binding.values ?? [], {
+          day: t("written.day"),
+          value: t("written.value"),
+        });
+        return {
+          data,
+          isLoading: false,
+          isUnbound: false,
+          isRestricted: false,
+          refetch,
+          meta: data.meta,
+        };
+      }
+
       default:
         return unbound();
     }
   }, [
+    t,
+    binding.values,
     binding.ref,
     widgetQuery.refused,
     summaryAnswer,
