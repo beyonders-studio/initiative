@@ -775,7 +775,6 @@ export const CalendarsView = ({
             label: t(`common:${labelKey}`),
             icon,
           })),
-          label: t("common:calendar.viewMode"),
         }}
         actions={
           communityScope && canCreateCalendars ? (

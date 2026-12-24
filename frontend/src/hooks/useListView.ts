@@ -11,6 +11,7 @@
  * - `layout`: which way they were last looking at it, where it offers several
  *   (a project's list layouts; a collection's masonry, grid or timeline);
  * - `mode`: a calendar's month, week, day or list, or a Gantt's scale;
+ * - `tags`: whether the tag tree is shown beside it, where it offers one;
  * - `parts`: for each layout (one, `LIST`, where there is only one), their
  *   filters, sort, grouping and hidden columns.
  *
@@ -66,6 +67,7 @@ export type PartView<F> = {
 export type StoredListView = {
   layout?: string | null;
   mode?: string | null;
+  tags?: boolean | null;
   parts?: Record<string, Partial<Record<keyof PartView<unknown>, unknown>>>;
 };
 
@@ -123,6 +125,7 @@ export const sanitizeListView = (raw: unknown): StoredListView => {
   return {
     layout: typeof raw.layout === "string" ? raw.layout : null,
     mode: typeof raw.mode === "string" ? raw.mode : null,
+    tags: typeof raw.tags === "boolean" ? raw.tags : null,
     parts,
   };
 };
@@ -325,6 +328,7 @@ export function useListView<F>(
     (layout: string) => change((kept) => ({ ...kept, layout })),
     [change]
   );
+  const setTags = useCallback((tags: boolean) => change((kept) => ({ ...kept, tags })), [change]);
 
   return {
     loaded,
@@ -334,6 +338,8 @@ export function useListView<F>(
     layout: view.layout ?? null,
     /** A calendar's month, week, day or list, or null where they never chose. */
     mode: view.mode ?? null,
+    /** Whether the tag tree is shown, or null where they never chose. */
+    tags: view.tags ?? null,
     ...current,
     /** They picked a grouping on this part, none included, rather than seeing
      *  the default. */
@@ -344,6 +350,7 @@ export function useListView<F>(
     setColumns,
     setMode,
     rememberLayout,
+    setTags,
     apply,
   };
 }

@@ -26,7 +26,8 @@ test("community calendar", async ({ page }) => {
   await page.getByRole("link", { name: "Community calendar", exact: true }).first().click();
   // The list, not the month: the seed dates its events from today, so a month
   // could hold one of them.
-  await page.getByRole("tab", { name: "List", exact: true }).click();
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "List", exact: true }).click();
   await expect(page.getByText("Community meetup").first()).toBeVisible({ timeout: 30_000 });
   await shootMarketplace(page, "community-calendar", page.getByRole("main"));
 });
