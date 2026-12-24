@@ -315,7 +315,7 @@ do_rollback() {
     git checkout -b "$branch" origin/main
 
     # Revert — use -m 1 for merge commits, plain revert for non-merge
-    if git cat-file -p "$merge_sha" | grep -q "^parent.*parent"; then
+    if git rev-parse -q --verify "$merge_sha^2" >/dev/null; then
         git revert -m 1 --no-edit "$merge_sha"
     else
         git revert --no-edit "$merge_sha"
