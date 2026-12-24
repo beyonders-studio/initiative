@@ -1,6 +1,6 @@
 ---
 name: create-pr
-description: Open a pull request for the current changes, then watch it to green — poll CI and the Greptile review together, addressing review findings as soon as they post instead of waiting for the full rollup, fixing failures; asks Greptile to re-review until confidence is high only when the user wants that. Use when the user says "make a PR", "open a pull request", "ship this", or asks to watch a PR's CI / review status.
+description: Open a pull request for the current changes, then watch it to green — poll CI and the Greptile review together, addressing review findings as soon as they post instead of waiting for the full rollup, fixing failures; asks Greptile to re-review until confidence is high only when the user wants that; requests a maintainer's review once it is done. Use when the user says "make a PR", "open a pull request", "ship this", or asks to watch a PR's CI / review status.
 user-invocable: true
 ---
 
@@ -227,7 +227,18 @@ mode from the diff (`backend/CLAUDE.md`, "Which backend tests a pull request run
 If you touch one of the every-test paths, expect the long run and plan the
 batch around it. A documentation-only PR skips the job.
 
-## 7. Report
+## 7. Request review and report
+
+Once §4's loop is finished, ask a maintainer other than the author for the
+review. Nothing requests one automatically, so don't ask before then: the
+request tells them the PR is done. If you stop with a failure or a finding
+still open, don't request it, and say why in the report.
+
+```bash
+AUTHOR=$(gh pr view "$PR" --json author -q .author.login)
+[ "$AUTHOR" = jordandrako ] && REVIEWER=LeeJMorel || REVIEWER=jordandrako
+gh pr edit "$PR" --add-reviewer "$REVIEWER"
+```
 
 Summarize for the user:
 - PR URL and number.
@@ -235,8 +246,8 @@ Summarize for the user:
 - Greptile confidence score and any findings you intentionally left unaddressed
   (with the reason).
 - `mergeStateStatus` — if it's `BLOCKED` only on `REVIEW_REQUIRED`, say so:
-  all automated gates are green and it's waiting on a human approval
-  (@jordandrako / @LeeJMorel), which this skill cannot self-approve.
+  all automated gates are green and it's waiting on the approval you just
+  requested, which this skill cannot give itself.
 
 ## Notes on pacing
 
