@@ -62,8 +62,22 @@ jobs:
       contents: read
     secrets: inherit
 
+  docs-options:
+    # Before anyone is asked to approve: what only a release or a backport takes.
+    name: Check the options
+    if: inputs.kind == 'docs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Refuse release options
+        if: inputs.force-native || inputs.from != 'default-branch' || inputs.pull-requests != '' || inputs.into != ''
+        run: |
+          echo "::error::docs promotes the docs site alone; force-native, from, pull-requests and into are a release's or a backport's."
+          exit 1
+
   docs:
     name: promote.sh --docs
+    needs: docs-options
     if: inputs.kind == 'docs'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
