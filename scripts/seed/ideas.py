@@ -190,7 +190,7 @@ async def seed(session: AsyncSession, guild: Guild, users: dict[str, User]) -> i
             position=float(position),
             created_at=days_ago(idea.age),
         )
-        sync_completed_at(task, status.category, now=NOW)
+        await sync_completed_at(session, task, status.category, now=NOW)
         session.add(task)
         await session.flush()
         if idea.category:
