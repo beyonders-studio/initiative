@@ -5,7 +5,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
@@ -104,8 +104,8 @@ describe("Help", () => {
     offer.contact = null;
     filed.items = [];
     server.use(http.get(HELP_INDEX_URL, () => HttpResponse.json(HELP_INDEX)));
-  });
-  afterEach(() => {
+    // Before the panel is drawn, not after: closing it while it is still
+    // mounted is an update no test is waiting on.
     updateHelp({
       open: false,
       view: "search",

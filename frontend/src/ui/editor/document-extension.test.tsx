@@ -1,7 +1,7 @@
 import { $isListNode } from "@lexical/list";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import {
   $createParagraphNode,
   $createTextNode,
@@ -43,14 +43,16 @@ function documentWith(line: string): LexicalEditor {
     </LexicalExtensionComposer>
   );
 
-  editor.update(
-    () => {
-      const paragraph = $createParagraphNode();
-      paragraph.append($createTextNode(line));
-      $getRoot().clear().append(paragraph);
-      paragraph.selectEnd();
-    },
-    { discrete: true }
+  act(() =>
+    editor.update(
+      () => {
+        const paragraph = $createParagraphNode();
+        paragraph.append($createTextNode(line));
+        $getRoot().clear().append(paragraph);
+        paragraph.selectEnd();
+      },
+      { discrete: true }
+    )
   );
   return editor;
 }
@@ -84,16 +86,18 @@ describe("a document's lists", () => {
   it("are made and ended from the keyboard, a numbered level counting as chosen", () => {
     const editor = documentWith("first");
     const root = document.createElement("div");
-    editor.setRootElement(root);
+    act(() => editor.setRootElement(root));
     // Ctrl+Shift+7, or ⇧⌘7 on a Mac.
     const press = (code: string) =>
-      editor.update(
-        () =>
-          editor.dispatchCommand(
-            KEY_DOWN_COMMAND,
-            new KeyboardEvent("keydown", { code, ctrlKey: true, metaKey: true, shiftKey: true })
-          ),
-        { discrete: true }
+      act(() =>
+        editor.update(
+          () =>
+            editor.dispatchCommand(
+              KEY_DOWN_COMMAND,
+              new KeyboardEvent("keydown", { code, ctrlKey: true, metaKey: true, shiftKey: true })
+            ),
+          { discrete: true }
+        )
       );
     const $list = () => {
       const list = $getRoot().getFirstChild();
@@ -103,7 +107,7 @@ describe("a document's lists", () => {
     press("Digit7");
     expect(editor.read(() => $list()?.getListType())).toBe("number");
 
-    editor.update(() => $setNumberFormat($list()!, "lower-alpha"), { discrete: true });
+    act(() => editor.update(() => $setNumberFormat($list()!, "lower-alpha"), { discrete: true }));
     expect(root.querySelector("ol")?.style.listStyleType).toBe("lower-alpha");
     expect(JSON.stringify(editor.getEditorState())).toContain('"numberFormat":"lower-alpha"');
 

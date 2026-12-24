@@ -6,7 +6,7 @@
  */
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
-import { renderHook, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { type ReactNode, useEffect, useState } from "react";
@@ -136,21 +136,21 @@ describe("useRecordRecentView", () => {
     await waitFor(() => expect(opened).toEqual(["task 7 direct"]));
 
     // Searching for what is already open opens it again.
-    await router.navigate({ href: "/c/3/tasks/7", state: FROM_SEARCH });
+    await act(() => router.navigate({ href: "/c/3/tasks/7", state: FROM_SEARCH }));
     await waitFor(() => expect(opened).toEqual(["task 7 direct", "task 7 search"]));
 
     // Searching for another records that one, not the one being left; moving
     // about on a page opens nothing.
-    await router.navigate({ href: "/c/3/tasks/8", state: FROM_SEARCH });
+    await act(() => router.navigate({ href: "/c/3/tasks/8", state: FROM_SEARCH }));
     await waitFor(() => expect(opened).toHaveLength(3));
-    await router.navigate({ href: "/c/3/tasks/8?tab=details" });
+    await act(() => router.navigate({ href: "/c/3/tasks/8?tab=details" }));
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(opened).toEqual(["task 7 direct", "task 7 search", "task 8 search"]);
 
     // A page that corrects its own address is still at what is open.
-    await router.navigate({ href: "/c/30/tasks/8", replace: true });
+    await act(() => router.navigate({ href: "/c/30/tasks/8", replace: true }));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    await router.navigate({ href: "/c/30/tasks/8", state: FROM_SEARCH });
+    await act(() => router.navigate({ href: "/c/30/tasks/8", state: FROM_SEARCH }));
     await waitFor(() => expect(opened).toHaveLength(4));
     expect(opened[3]).toBe("task 8 search");
     expect(queryClient.getQueryData(key)).toBe(bar);
@@ -176,17 +176,17 @@ describe("useRecordRecentView", () => {
     });
     await waitFor(() => expect(opened.sort()).toEqual(["file 9 direct", "wiki 4 direct"]));
 
-    await router.navigate({ href: "/c/3/wikis/4/pages/2" });
+    await act(() => router.navigate({ href: "/c/3/wikis/4/pages/2" }));
     await waitFor(() => expect(opened).toHaveLength(3));
-    await router.navigate({ href: "/c/3/wikis/4/pages/2", state: FROM_SEARCH });
+    await act(() => router.navigate({ href: "/c/3/wikis/4/pages/2", state: FROM_SEARCH }));
     await waitFor(() => expect(opened).toHaveLength(4));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(opened.slice(2)).toEqual(["wiki 4 direct", "wiki 4 search"]);
 
     // Closing the image and opening it again is another open.
-    await router.navigate({ href: "/c/3/wikis/4/pages/2?tab=info" });
+    await act(() => router.navigate({ href: "/c/3/wikis/4/pages/2?tab=info" }));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    await router.navigate({ href: "/c/3/wikis/4/pages/2?image=9" });
+    await act(() => router.navigate({ href: "/c/3/wikis/4/pages/2?image=9" }));
     await waitFor(() => expect(opened).toHaveLength(5));
     expect(opened[4]).toBe("file 9 direct");
   });

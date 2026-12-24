@@ -142,7 +142,7 @@ describe("renaming a file", () => {
     await user.type(input, "Renamed");
 
     // Well past the autosave debounce, with the field still held.
-    await vi.advanceTimersByTimeAsync(6000);
+    await act(() => vi.advanceTimersByTimeAsync(6000));
 
     expect(patches).toEqual([]);
     expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
@@ -166,7 +166,7 @@ describe("renaming a file", () => {
     await user.type(input, "Renamed");
     await user.tab();
 
-    await vi.advanceTimersByTimeAsync(wait);
+    await act(() => vi.advanceTimersByTimeAsync(wait));
 
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).toMatchObject({ name: "Renamed" });
@@ -182,7 +182,7 @@ describe("renaming a file", () => {
     await user.clear(input);
     await user.type(input, "Renamed");
 
-    await vi.advanceTimersByTimeAsync(6000);
+    await act(() => vi.advanceTimersByTimeAsync(6000));
 
     // The body went; the half-typed name stayed behind with its Save button.
     await waitFor(() => expect(patches).toHaveLength(1));
@@ -202,7 +202,7 @@ describe("renaming a file", () => {
     await user.clear(input);
     await user.type(input, "Renamed");
 
-    await vi.advanceTimersByTimeAsync(11_000);
+    await act(() => vi.advanceTimersByTimeAsync(11_000));
 
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).not.toHaveProperty("name");
@@ -214,7 +214,7 @@ describe("renaming a file", () => {
     renderDoc();
     await screen.findByDisplayValue("Original");
 
-    await vi.advanceTimersByTimeAsync(45_000);
+    await act(() => vi.advanceTimersByTimeAsync(45_000));
 
     expect(patches).toEqual([]);
   });
@@ -283,7 +283,7 @@ describe("switching files", () => {
     const { router } = renderDoc({ queryClient });
     await screen.findByRole("button", { name: "edit the body" });
 
-    await router.navigate({ href: "/g/1/i/1/files/8" });
+    await act(() => router.navigate({ href: "/g/1/i/1/files/8" }));
 
     // The page stays mounted across the switch: an editor still open on the
     // last file would report its body as the next one's edit.

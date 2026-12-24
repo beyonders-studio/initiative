@@ -7,7 +7,7 @@
  * tasks you were most likely working through. It now returns to the project
  * the task belonged to.
  */
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -451,7 +451,7 @@ describe("TaskPage", () => {
     const [message, options] = toasts.success.mock.calls[0];
     expect(message).toBe("Moved to Doing");
 
-    options.action.onClick();
+    act(() => options.action.onClick());
 
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({ task_status_id: TODO.id });
@@ -627,9 +627,11 @@ describe("TaskPage", () => {
     await openDescription();
     expect(await screen.findByRole("textbox", { name: /^description$/i })).toHaveValue("Old words");
 
-    await router.navigate({
-      to: `/c/${COMMUNITY_ID}/i/${INITIATIVE_ID}/projects/${PROJECT_ID}/tasks/${other.id}`,
-    });
+    await act(() =>
+      router.navigate({
+        to: `/c/${COMMUNITY_ID}/i/${INITIATIVE_ID}/projects/${PROJECT_ID}/tasks/${other.id}`,
+      })
+    );
 
     expect(await shown("Its words")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /^description$/i })).not.toBeInTheDocument();
