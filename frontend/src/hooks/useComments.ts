@@ -42,7 +42,7 @@ const COMMENT_PAGE_SIZE = 20;
  *  query's own, so they stay out of the key. */
 export type CommentThreadParams = Omit<ListCommentsParams, "limit" | "cursor">;
 
-type CommentThreadData = InfiniteData<CommentListResponse>;
+type CommentThreadData = InfiniteData<CommentListResponse, string | undefined>;
 
 /** One thread as an infinite query — shared by the hook and the route loaders
  *  that warm it, so both land in the same cache entry. */
