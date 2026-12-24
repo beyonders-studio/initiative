@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, no longer closes as the table finishes loading.
+
 ## [0.85.0] - 2026-12-23
 
 ### Added
