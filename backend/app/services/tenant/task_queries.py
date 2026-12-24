@@ -66,7 +66,13 @@ from app.models.tenant.comment import Comment, in_thread, said_on
 from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
-from app.models.tenant.task import RecurrenceStrategy, Task, TaskAssignee, TaskPriority
+from app.models.tenant.task import (
+    RecurrenceStrategy,
+    Task,
+    TaskApproval,
+    TaskAssignee,
+    TaskPriority,
+)
 from app.schemas.query import (
     ConditionItem,
     FilterCondition,
@@ -629,6 +635,9 @@ async def list_reads(
     ]
 
 
+#: Who a task asks to approve it, and each approver, in one read a page.
+_APPROVALS = selectinload(Task.approvals).joinedload(TaskApproval.approver)
+
 #: What a list row reads beyond the task itself. The description stays in the
 #: database; the row reads :data:`_DESCRIPTION_COLUMNS` instead. Each is read
 #: after the page is cut: the type joined into the page query would have its
@@ -637,6 +646,7 @@ _LIST_ROW_OPTIONS = (
     defer(Task.description),
     selectinload(Task.project).selectinload(Project.initiative),
     selectinload(Task.assignees),
+    _APPROVALS,
     selectinload(Task.task_status),
     selectinload(Task.task_type),
 )
@@ -678,6 +688,7 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
             joinedload(Task.task_type),
             joinedload(Task.creator),
             selectinload(Task.assignees),
+            _APPROVALS,
         )
         .order_by(Task.position.asc(), Task.id.asc())
         .execution_options(populate_existing=True)
@@ -836,7 +847,7 @@ def _global_task_options(*, slim: bool = False):
         joinedload(Task.project).joinedload(Project.initiative),
         joinedload(Task.task_status),
         joinedload(Task.task_type),
-        *(() if slim else (selectinload(Task.assignees),)),
+        *(() if slim else (selectinload(Task.assignees), _APPROVALS)),
     )
 
 
@@ -865,6 +876,7 @@ async def _global_list_reads(
     if slim:
         for task in tasks:
             set_committed_value(task, "assignees", [])
+            set_committed_value(task, "approvals", [])
     else:
         await _annotate_tasks(
             session, tasks, comment_counts={row[0].id: row[3] for row in rows}
@@ -1142,7 +1154,7 @@ class WindowTasks:
             contains_eager(Task.project).contains_eager(Project.initiative),
             joinedload(Task.task_status),
             joinedload(Task.task_type),
-            *(() if self._slim else (selectinload(Task.assignees),)),
+            *(() if self._slim else (selectinload(Task.assignees), _APPROVALS)),
         )
         if not self._sort_fields:
             # The merge's own order, (position, id), compared as the merge

@@ -252,7 +252,13 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
             detail="task",
             typed=True,
         ),
-        item_tables=("tasks", "task_statuses", "task_types", "task_assignees"),
+        item_tables=(
+            "tasks",
+            "task_statuses",
+            "task_types",
+            "task_assignees",
+            "task_approvals",
+        ),
     ),
     Tool.file: ToolSpec(
         code=6,

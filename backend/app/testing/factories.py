@@ -922,7 +922,7 @@ async def create_task(
     # done-ness and completed_at always agree. A ``completed_at`` override on a
     # done task survives (letting a test date a completion), and one on a task
     # that isn't done is dropped rather than persisted as an impossible row.
-    sync_completed_at(task, status.category, now=datetime.now(UTC))
+    await sync_completed_at(session, task, status.category, now=datetime.now(UTC))
     session.add(task)
     if commit:
         await session.commit()

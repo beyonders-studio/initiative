@@ -211,6 +211,8 @@ class TaskFieldId(str, Enum):
     comments = "comments"
     blockers = "blockers"
     tags = "tags"
+    #: Who it asks to approve it, and their answers.
+    approvals = "approvals"
 
 
 class FileFieldId(str, Enum):
@@ -347,6 +349,7 @@ _COLUMNS = {
     "priority",
     "tags",
     "comments",
+    "approvals",
 }
 _PAGE = {
     "title",
@@ -357,6 +360,7 @@ _PAGE = {
     "priority",
     "recurrence",
     "tags",
+    "approvals",
 }
 
 #: What a table draws as a column: the rest of a task (its checklist, how it

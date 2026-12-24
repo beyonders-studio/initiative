@@ -673,6 +673,7 @@ NOT_SEARCHABLE: dict[str, str] = {
     "post_polls": "the question a notice asks, reached from the notice",
     "post_poll_options": "a poll's choices, reached from the notice",
     "calendar_event_answers": "one invitee's answer, reached from the event",
+    "task_approvals": "who is asked to approve a task, reached from the task",
     "form_versions": "a form's questions, reached from the form",
     "initiatives": "structural; discovery is the join surface, not search",
     "event_reminder_dispatches": "scheduler bookkeeping",

@@ -133,6 +133,7 @@
   "IDEA_NOT_FOUND": "Esa idea ya no está aquí",
   "IDEA_CLOSED": "Esta idea está cerrada, así que sus votos se quedan como están",
   "TASK_STATUS_AT_LIMIT": "Esa columna está llena. Saca antes una tarea de ella.",
+  "TASK_AWAITING_APPROVAL": "Esto espera la aprobación de {{names}}",
   "TASK_ALREADY_IN_PROJECT": "La tarea ya pertenece a este proyecto",
   "TASK_CANNOT_MOVE_TO_TEMPLATE": "No se puede mover la tarea a un proyecto de plantilla",
   "TASK_PROJECT_MISMATCH": "La tarea no pertenece a este proyecto",
@@ -937,7 +938,8 @@
     "tags": "Etiquetas",
     "dates": "Fechas de inicio y vencimiento",
     "location": "Ubicación",
-    "attendees": "Asistentes"
+    "attendees": "Asistentes",
+    "approvals": "Aprobación"
   },
   "CUSTOM_ROLE_NOT_FOUND": "Ese rol ya no existe.",
   "REVISION_NOT_FOUND": "Esa versión ya no está en el historial de este elemento.",

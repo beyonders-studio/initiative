@@ -12,6 +12,7 @@ import type {
   ItemListTaskStatusRead,
   ListTasksParams,
   SmartChipState,
+  TaskApprovalAnswer,
   TaskListRead,
   TaskListResponse,
   TaskRead,
@@ -30,6 +31,7 @@ import { setProperties } from "@/api/generated/properties/properties";
 import { bulkEditTags } from "@/api/generated/tags/tags";
 import { getListTaskStatusesQueryKey } from "@/api/generated/task-statuses/task-statuses";
 import {
+  answerApproval,
   archiveDoneTasks,
   createTask,
   deleteTask,
@@ -116,6 +118,15 @@ const movesColumn = (data: TaskUpdate) =>
 /** The task reads a change makes stale: how full the columns are only where
  *  it moves the task between them. */
 const taskListsFor = (data: TaskUpdate) => (movesColumn(data) ? q.allTasks() : q.taskLists());
+
+/** The reader's answer to the approval a task asks of them. Its comment is
+ *  posted on the task, so the task's conversation is read again. */
+export const useAnswerApproval = (taskId: number) =>
+  useCommunityMutation<TaskRead, TaskApprovalAnswer>({
+    mutationFn: (communityId, data) => answerApproval(communityId, taskId, data),
+    invalidate: () => invalidateWrite(q.taskLists(), q.task(taskId), q.allComments()),
+    errorKey: "common:error",
+  });
 
 export const useCreateTask = (options?: MutationOpts<TaskRead, Parameters<typeof createTask>[1]>) =>
   useCommunityMutation<TaskRead, Parameters<typeof createTask>[1]>(

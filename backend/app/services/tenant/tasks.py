@@ -27,6 +27,7 @@ from app.services.tenant import (
     column_limits,
     overwrites,
     required_fields,
+    task_approvals,
     task_hierarchy,
     task_series,
 )
@@ -136,6 +137,8 @@ async def apply_update(
             for person in dict.fromkeys([*current, *(adding or [])])
             if person not in taken_off
         ]
+    asking = update_data.pop("add_approver_ids", None)
+    taking_off = update_data.pop("remove_approval_ids", None)
     tag_ids = update_data.pop("tag_ids", None)
     update_data.pop("properties", None)
     update_data.pop("merge_properties", None)
@@ -243,9 +246,27 @@ async def apply_update(
         series = await writable_series(session, task, user, context)
     now = datetime.now(UTC)
     task.updated_at = now
-    sync_completed_at(
-        task, task.task_status.category if task.task_status else None, now=now
+    if taking_off:
+        await task_approvals.take_off(
+            session,
+            task,
+            taking_off,
+            project=project,
+            user_id=user.id if user is not None else None,
+        )
+    await sync_completed_at(
+        session, task, task.task_status.category if task.task_status else None, now=now
     )
+    # After the task's done-ness is settled: asking of a task that is done
+    # is refused, and of one this edit takes out of done is not.
+    if asking:
+        await task_approvals.ask(
+            session,
+            task,
+            asking,
+            project=project,
+            asked_by=await notifications_service.author_of(session, context, user),
+        )
 
     new_assignee_ids: list[int] = []
     if relative:

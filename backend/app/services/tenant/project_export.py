@@ -46,7 +46,7 @@ from app.models.tenant.metadata import MetadataDefinition, MetadataType
 from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.tag import Tag
-from app.models.tenant.task import Task, TaskStatus
+from app.models.tenant.task import Task, TaskApproval, TaskStatus
 from app.schemas.tenant.import_envelopes import EnvelopeLink, EnvelopePropertyValue
 from app.schemas.tenant.project_export import (
     ProjectExportChecklistItem,
@@ -96,7 +96,10 @@ async def build_project_export(
         await session.exec(
             select(Task)
             .where(Task.project_id == project.id)
-            .options(selectinload(Task.assignees))
+            .options(
+                selectinload(Task.assignees),
+                selectinload(Task.approvals).joinedload(TaskApproval.approver),
+            )
             .order_by(Task.position, Task.id)
         )
     )
@@ -187,6 +190,8 @@ async def build_project_export(
 
         assignee_handles = [handle_of(u) for u in (task.assignees or [])]
         assignee_names = [display_name(u) for u in (task.assignees or [])]
+        # One who has left names nobody to ask.
+        approvers = [a.approver for a in task.approvals if a.approver is not None]
 
         status_name = status_names.get(task.task_status_id) or _fallback_status_name(
             statuses_sorted
@@ -222,6 +227,8 @@ async def build_project_export(
                 tags=task_tags,
                 assignee_handles=assignee_handles,
                 assignee_names=assignee_names,
+                approver_handles=[handle_of(person) for person in approvers],
+                approver_names=[display_name(person) for person in approvers],
                 checklist=checklist,
                 properties=properties,
                 created_at=task.created_at,

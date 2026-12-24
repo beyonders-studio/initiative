@@ -44,6 +44,9 @@ DEFAULT_CHANNEL = "default"
 DIGEST_CHANNEL = "overdue_tasks"
 PUSH_CHANNELS: dict[NotificationType, str] = {
     NotificationType.task_assignment: "task_assignment",
+    # Being asked to approve a task is being given work on it, so it rides the
+    # assignment channel the installed app already registers.
+    NotificationType.task_approval_requested: "task_assignment",
     NotificationType.overdue_tasks: DIGEST_CHANNEL,
     NotificationType.initiative_added: "initiative_added",
     # Join requests are initiative-membership news, so they ride the channel the

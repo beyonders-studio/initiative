@@ -136,6 +136,9 @@ export interface DetailKind<
    *  (`requiredKey`), with what is being sent for it (an item being added)
    *  applied: a kind whose layout requires nothing has none. */
   filled?: (item: I, key: string, sent?: Partial<P>) => boolean;
+  /** The fields an item's page shows whatever its layout places: where the
+   *  layout leaves one out, it heads the detail, as the item's actions do. */
+  keepsShown?: (item: I) => readonly string[];
 }
 
 interface Drawn {
@@ -420,9 +423,12 @@ const ItemDetail = <I extends DetailItem, C, P>({
   }, [spec, layout, more, upFront]);
   const placed = useMemo(() => placedProperties(tree), [tree]);
   // What can be done with the item is always on its page: where its layout
-  // does not place it, it heads the detail.
-  const placesActions = useMemo(() => pageParts(tree).includes("actions"), [tree]);
-  const unplacedActions = !adding && Boolean(home.actions) && !placesActions;
+  // does not place it, it heads the detail. So do the fields it keeps shown.
+  const onPage = useMemo(() => new Set(pageParts(tree)), [tree]);
+  const unplacedActions = !adding && Boolean(home.actions) && !onPage.has("actions");
+  const unplacedFields = adding
+    ? []
+    : (detail.keepsShown?.(item) ?? []).filter((field) => !onPage.has(field));
   const view = useMemo<LayoutContext<I>>(
     () => ({
       fields: detail.fields([], added),
@@ -445,6 +451,11 @@ const ItemDetail = <I extends DetailItem, C, P>({
           <ItemActions />
         </div>
       ) : null}
+      {unplacedFields.map((field) => (
+        <Fragment key={field}>
+          {renderNode({ type: "field", props: { field } }, item, view, parts)}
+        </Fragment>
+      ))}
       {renderNode(tree, item, view, parts)}
     </PlacedProperties.Provider>
   );

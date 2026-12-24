@@ -30,7 +30,7 @@ from app.core.user_display import display_name
 from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.models.tenant.task import TaskStatusCategory
+from app.models.tenant.task import ApprovalAnswer, TaskStatusCategory
 from app.schemas.tenant.task import TaskListRead
 from app.schemas.tenant.tool_layout import (
     PLUGIN_FIELD_PREFIX,
@@ -57,6 +57,19 @@ from app.services.tenant import task_queries
 # comment prints through its Markdown blocks, which read it as ``@Display
 # Name`` and a thing's as its name; the description column holds the list's
 # plain-text excerpt, where only the person's markup is left to flatten.
+
+
+def _approved(task: TaskListRead) -> str:
+    """How many of those asked have approved, as the list shows it: one who
+    has left has not."""
+    if not task.approvals:
+        return ""
+    approved = sum(
+        1
+        for approval in task.approvals
+        if approval.approver and approval.answer == ApprovalAnswer.approved
+    )
+    return f"{approved}/{len(task.approvals)}"
 
 
 #: How each field of a task's layout fills a table export's column: the field
@@ -96,6 +109,7 @@ TASK_EXPORT_FIELDS: dict[str, tuple[str, Callable[[TaskListRead, str], Any]] | N
             sorted((tag.name for tag in t.tags), key=str.casefold)
         ),
     ),
+    TaskFieldId.approvals: ("approvals", lambda t, loc: _approved(t)),
 }
 
 #: What a table export shows when its view names no columns: an export queued

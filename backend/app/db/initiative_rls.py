@@ -2282,10 +2282,16 @@ class NamedPerson:
     #: on leaving the community: the row carries its own lifecycle stamp, and
     #: is read-only while it is put away.
     frozen_kept: bool = False
+    #: Being named on the row subscribes the person to what it is on (an
+    #: assignee to their task), rather than only recording them there.
+    subscribes: bool = True
 
 
 NAMED_PEOPLE: tuple[NamedPerson, ...] = (
     NamedPerson("task_assignees", "user_id"),
+    # An approval stays when its approver leaves, and holds the task until
+    # somebody asks another.
+    NamedPerson("task_approvals", "user_id", clear=True),
     NamedPerson("calendar_event_attendees", "user_id"),
     NamedPerson("calendar_event_answers", "user_id"),
     # A signature says who signed, so it keeps them.
@@ -2295,6 +2301,7 @@ NAMED_PEOPLE: tuple[NamedPerson, ...] = (
         clear=True,
         kept="t.property_id IN (SELECT d.id FROM %1$I.metadata_definitions d"
         " WHERE d.type::text = 'signature')",
+        subscribes=False,
     ),
     # What somebody asked for goes with them: nobody is left to answer for.
     NamedPerson("share_requests", "user_id"),
@@ -2308,7 +2315,9 @@ def named_people(tools: ToolSet) -> tuple[NamedPerson, ...]:
     return (
         *NAMED_PEOPLE,
         *(
-            NamedPerson(table.name, column.name, clear=True, frozen_kept=True)
+            NamedPerson(
+                table.name, column.name, clear=True, frozen_kept=True, subscribes=False
+            )
             for table in tools.installed_tables
             for column in table.c
             if column.info.get("field") == "user_reference"
@@ -2371,6 +2380,10 @@ DAC_WRITE_COMMANDS: dict[str, frozenset[str]] = {
     "post_reads": frozenset(),
     "post_poll_votes": frozenset(),
     "calendar_event_attendees": frozenset(),
+    # Asking for an approval and taking one off are changes to the task; giving
+    # one is answering it, which reading the task is enough for. Whose answer
+    # it is, and who takes one off, the table's own guard and policy say.
+    "task_approvals": frozenset({"INSERT", "DELETE"}),
     # One occurrence's answer, the same gesture as the attendee row's.
     "calendar_event_answers": frozenset(),
     # Filling a form in is answering it, not editing it: reading the form is
@@ -2867,6 +2880,11 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     # -- Facets of their parent ---------------------------------------------
     "task_statuses": Emit(reports_as=reports_as("projects", "project_id", "statuses")),
     "task_types": Emit(reports_as=reports_as("projects", "project_id", "types")),
+    # An approval is read with its task. Who answered is the approver's own
+    # record, not something the task's history puts back.
+    "task_approvals": Emit(
+        reports_as=reports_as("tasks", "task_id", "approvals"), history=False
+    ),
     # A property definition is read in its initiative's list, not at an
     # address of its own, so a change to one reports as that initiative's
     # ``properties``; a project's or a collection's metadata is read with its

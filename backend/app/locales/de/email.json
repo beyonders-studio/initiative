@@ -649,6 +649,11 @@
       "subject": "Erinnerung: {{task}}",
       "title": "Erinnerung",
       "body": "Du wolltest an <strong>{{task}}</strong> erinnert werden."
+    },
+    "approvalRequested": {
+      "subject": "Bitte um Freigabe",
+      "title": "Bitte um Freigabe",
+      "body": "<strong>{{asker}}</strong> bittet dich, <strong>{{title}}</strong> freizugeben"
     }
   },
   "item": {

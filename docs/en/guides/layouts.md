@@ -102,6 +102,8 @@ A page has three regions: **Header** across the top, **Main** the wide column an
 
 A part of the page you've taken off, such as **Comments** or **Relations** (what the thing is linked to), waits under **Panels** in **Add** until you put it back.
 
+A task that asks somebody to [approve it](projects-and-tasks.md#ask-somebody-to-approve-a-task) shows **Approval** at the top of its page even where its layout leaves the field out, so nobody is held up without seeing who by.
+
 ## Make a field required { #required-fields }
 
 Some things are no use half filled in: a bug report with no steps, a booking with no room, an item in the silent auction with no starting bid (which is how the good casserole dish went for nothing last spring). So a page can make a field **required**.

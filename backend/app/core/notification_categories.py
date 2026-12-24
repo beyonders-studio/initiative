@@ -229,6 +229,7 @@ CATEGORY_SPECS: Mapping[NotificationCategory, CategorySpec] = {
                 NotificationType.initiative_join_requested,
                 NotificationType.community_join_requested,
                 NotificationType.share_requested,
+                NotificationType.task_approval_requested,
                 NotificationType.access_grant_requested,
                 NotificationType.plugin_consent_requested,
                 NotificationType.plugin_update_pending,

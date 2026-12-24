@@ -326,6 +326,7 @@
       "priority": "Prioridad",
       "comments": "Comentarios",
       "blockers": "Bloqueos",
+      "approvals": "Aprobación",
       "tags": "Etiquetas",
       "type": "Tipo"
     },
@@ -366,5 +367,17 @@
     "deleteTitle": "¿Eliminar esta propiedad?",
     "deleteBody": "Se eliminarán la propiedad y el valor que cada tarea tenga en este proyecto.",
     "none": "Aún no hay propiedades"
+  },
+  "approvals": {
+    "progress": "{{approved}}/{{total}} aprobado(s)",
+    "approved": "Aprobado",
+    "changes_requested": "Cambios solicitados",
+    "waiting": "Pendiente",
+    "approve": "Aprobar",
+    "requestChanges": "Solicitar cambios",
+    "comment": "Añadir un comentario (opcional)",
+    "ask": "Pedir aprobación a alguien",
+    "takeOff": "Quitar a {{name}}",
+    "whoTakesOff": "Solo quien lo pidió, o quien puede cambiar con quién se comparte este proyecto, puede quitarlo."
   }
 }
