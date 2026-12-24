@@ -496,6 +496,9 @@ class TaskMessages:
     NO_LATER_OCCURRENCE = "TASK_NO_LATER_OCCURRENCE"
     #: A task cannot be part of itself or of one of its own parts.
     PARENT_IS_PART = "TASK_PARENT_IS_PART"
+    #: Somebody asked to approve it has not, or has left: it is not done, and
+    #: does not move to another project, until they have.
+    AWAITING_APPROVAL = "TASK_AWAITING_APPROVAL"
 
 
 class ChecklistMessages:

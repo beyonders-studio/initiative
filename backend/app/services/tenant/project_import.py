@@ -39,6 +39,7 @@ from app.models.tenant.metadata import MetadataType
 from app.models.tenant.project import Project
 from app.models.tenant.task import (
     Task,
+    TaskApproval,
     TaskAssignee,
     TaskStatus,
     TaskStatusCategory,
@@ -413,8 +414,8 @@ async def _import_task(
     context: ImportContext | None = None,
     archives: list[tuple[str, int, datetime]],
 ) -> tuple[int, int]:
-    """Insert one task, its checklist, tags, assignees, property values and
-    comments. Returns (assignees matched & linked, comments written). Its
+    """Insert one task, its checklist, tags, assignees, approvers, property
+    values and comments. Returns (assignees matched & linked, comments written). Its
     archive stamp is added to ``archives``, to go on once it is written.
     """
     status_id = status_name_to_id.get(envelope_task.status_name) or default_status_id
@@ -480,7 +481,8 @@ async def _import_task(
     # A restore keeps the completion time the envelope carries; envelopes taken
     # before the field existed carry none, so it's derived from the restored
     # status instead. Either way the timestamp ends up agreeing with the status.
-    task_completion.sync_completed_at(
+    await task_completion.sync_completed_at(
+        session,
         task,
         status_id_to_category.get(status_id),
         now=datetime.now(UTC),
@@ -550,29 +552,39 @@ async def _import_task(
 
         task.recurrence_anchor, task.recurrence_anchor_count = anchor_from_dates(task)
 
-    # Assignees: the account a person mapped the handle to, else a member
-    # whose handle is the same string (see ``people.initiative_member_id``).
-    # Misses are dropped and counted; who is named is settled once the project
-    # is written (``people.bring_in_named``).
-    seen_user_ids: set[int] = set()
-    for handle in envelope_task.assignee_handles:
-        uid = initiative_member_id(
-            handle,
-            people=context.people if context is not None else PeopleMap(),
-            member_handles=initiative_member_handles,
-        )
-        if uid is None:
-            unmatched_handle_sink.add(handle)
-            continue
-        if uid in seen_user_ids:
-            continue
-        seen_user_ids.add(uid)
-        named_handle_sink.setdefault(uid, handle)
-        session.add(
-            TaskAssignee(
+    # Assignees and approvers: the account a person mapped the handle to, else
+    # a member whose handle is the same string (see
+    # ``people.initiative_member_id``). Misses are dropped and counted; who is
+    # named is settled once the project is written (``people.bring_in_named``).
+    def matched(handles: list[str]) -> list[int]:
+        found: list[int] = []
+        for handle in handles:
+            uid = initiative_member_id(
+                handle,
+                people=context.people if context is not None else PeopleMap(),
+                member_handles=initiative_member_handles,
+            )
+            if uid is None:
+                unmatched_handle_sink.add(handle)
+            elif uid not in found:
+                found.append(uid)
+                named_handle_sink.setdefault(uid, handle)
+        return found
+
+    assignees = matched(envelope_task.assignee_handles)
+    session.add_all(TaskAssignee(task_id=task.id, user_id=uid) for uid in assignees)
+    # Asked again by whoever imports it, unanswered: an answer is the
+    # approver's own, which an envelope cannot give. A task that is done
+    # waits on nobody.
+    if task.completed_at is None:
+        session.add_all(
+            TaskApproval(
                 task_id=task.id,
                 user_id=uid,
+                created_by=importer_id,
+                created_by_kind=ActorKind.member,
             )
+            for uid in matched(envelope_task.approver_handles)
         )
 
     await props.attach(task, envelope_task.properties)
@@ -619,7 +631,7 @@ async def _import_task(
         importer_id=importer_id,
     )
 
-    return len(seen_user_ids), comment_count
+    return len(assignees), comment_count
 
 
 def _timestamps(envelope_task: ProjectExportTask) -> dict[str, datetime]:

@@ -30,7 +30,7 @@ from app.core.user_display import display_name
 from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.models.tenant.task import TaskStatusCategory
+from app.models.tenant.task import ApprovalAnswer, TaskStatusCategory
 from app.schemas.tenant.task import TaskListRead
 from app.schemas.tenant.tool_layout import (
     PLUGIN_FIELD_PREFIX,
@@ -94,6 +94,16 @@ TASK_EXPORT_FIELDS: dict[str, tuple[str, Callable[[TaskListRead, str], Any]] | N
         "tag_ids",
         lambda t, loc: ", ".join(
             sorted((tag.name for tag in t.tags), key=str.casefold)
+        ),
+    ),
+    # How many of those asked have approved, as the list shows it.
+    TaskFieldId.approvals: (
+        "approvals",
+        lambda t, loc: (
+            f"{sum(a.answer == ApprovalAnswer.approved for a in t.approvals)}"
+            f"/{len(t.approvals)}"
+            if t.approvals
+            else ""
         ),
     ),
 }

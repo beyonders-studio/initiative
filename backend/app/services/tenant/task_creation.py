@@ -49,7 +49,12 @@ from app.schemas.tenant.task import ChecklistItemInput, TaskCreate
 from app.services import notifications as notifications_service
 from app.services.tenant import descriptions as descriptions_service
 from app.services.tenant import metadata as metadata_service
-from app.services.tenant import named_people, relationships, task_completion
+from app.services.tenant import (
+    named_people,
+    relationships,
+    task_approvals,
+    task_completion,
+)
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_statuses as task_statuses_service
@@ -216,7 +221,9 @@ async def create_task_row(
             session, project_id=project.id, task_type_id=task_type_id
         ),
     )
-    sync_completed_at(task, selected_status.category, now=now or datetime.now(UTC))
+    await sync_completed_at(
+        session, task, selected_status.category, now=now or datetime.now(UTC)
+    )
     session.add(task)
     await session.flush()
     return task
@@ -249,6 +256,7 @@ async def insert_task(
     task_data = task_in.model_dump(
         exclude={
             "assignee_ids",
+            "approver_ids",
             "task_status_id",
             "task_type_id",
             "tag_ids",
@@ -289,10 +297,13 @@ async def insert_task(
     )
     await column_limits.refuse_full_columns(session, guild_context, project.id, [task])
     await set_task_assignees(session, task, task_in.assignee_ids, project=project)
+    assigned_by = await notifications_service.author_of(
+        session, guild_context, current_user
+    )
+    await task_approvals.ask(
+        session, task, task_in.approver_ids, project=project, asked_by=assigned_by
+    )
     if task.assignees:
-        assigned_by = await notifications_service.author_of(
-            session, guild_context, current_user
-        )
         await notifications_service.notify_assigned(
             session,
             task,
@@ -537,7 +548,9 @@ async def copy_tasks(
     ``assignees`` when it is given; otherwise all, for the caller to sweep with
     ``named_people.sweep`` once ``target``'s sharing is readable), with the
     tags, the links (a link between two of the sources joins
-    their copies) and, inside one initiative, the property values.
+    their copies), whoever each source asks to approve it, unanswered and
+    asked by whoever copies it, and, inside one initiative, the property
+    values.
 
     ``status_of`` gives each copy its status in another project, and
     ``type_of`` its type; without them the copies keep their sources'. Without
@@ -598,7 +611,9 @@ async def copy_tasks(
         )
         # A copy in a done column is complete from the moment it exists:
         # stamped now, since the copy is not what finished when its source did.
-        task_completion.sync_completed_at(copy, categories.get(status_id), now=now)
+        await task_completion.sync_completed_at(
+            session, copy, categories.get(status_id), now=now
+        )
         session.add(copy)
         copies.append(copy)
     await session.flush()
@@ -615,6 +630,12 @@ async def copy_tasks(
                 session, copy, author_id=author_id
             )
     copied_ids = {s.id: c.id for s, c in zip(sources, copies)}
+    # A copy that is done waits on nobody, so it is asked of nobody.
+    await task_approvals.copy(
+        session,
+        {s.id: c.id for s, c in zip(sources, copies) if c.completed_at is None},
+        keep_asker=False,
+    )
     await tags_service.copy_entity_tags(
         session, tags_service.TAG_LINKS["task"], copied_ids
     )

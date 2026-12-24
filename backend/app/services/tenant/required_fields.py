@@ -41,7 +41,7 @@ from app.models.tenant.metadata import (
     MetadataValue,
 )
 from app.models.tenant.post import Post
-from app.models.tenant.task import Task, TaskAssignee
+from app.models.tenant.task import Task, TaskApproval, TaskAssignee
 from app.models.tenant.tool_layout import ToolLayout
 from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX
 from app.services.tenant import metadata as metadata_service
@@ -128,6 +128,9 @@ _BUILT_IN: dict[type, dict[str, Callable[[AsyncSession, Any], Any]]] = {
             session, col(TaskAssignee.task_id), row.id
         ),
         "tags": _tagged,
+        "approvals": lambda session, row: _any(
+            session, col(TaskApproval.task_id), row.id
+        ),
     },
     CalendarEvent: {
         "description": lambda _, row: _text(row.description),
