@@ -1067,7 +1067,6 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             { value: "grid", label: t("common:toolbar.viewGrid"), icon: LayoutGrid },
             { value: "list", label: t("common:toolbar.viewList"), icon: List },
           ],
-          label: t("common:toolbar.view"),
           items: community ? null : (
             <DropdownMenuCheckboxItem
               checked={tagsShown}

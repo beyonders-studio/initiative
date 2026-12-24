@@ -39,7 +39,6 @@ type ToolListToolbarProps<V extends string> = {
     value: V;
     onChange: (value: V) => void;
     options: ToolViewOption<V>[];
-    label: string;
     items?: ReactNode;
   };
   /** A view picker the caller owns — for a list whose views are already the
@@ -123,9 +122,14 @@ export const ToolListToolbar = <V extends string>({
         {view ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-9 gap-2" aria-label={view.label}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 gap-2"
+                aria-label={t("toolbar.view")}
+              >
                 {ViewIcon ? <ViewIcon className="h-4 w-4" /> : null}
-                <span className="hidden sm:inline">{view.label}</span>
+                <span className="hidden sm:inline">{t("toolbar.view")}</span>
                 <ChevronDown className="h-3.5 w-3.5 opacity-60" />
               </Button>
             </DropdownMenuTrigger>
