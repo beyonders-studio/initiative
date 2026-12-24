@@ -384,9 +384,9 @@ function render(data, config, context) {
       : false;
 
   /** The row the options name, the largest or the first, or none for a total.
-   *  A time series always reports its total. */
+   *  A time series and a running number always report their total. */
   const leadOf = (set) => {
-    if (overTime || !set.length) return undefined;
+    if (overTime || runs || !set.length) return undefined;
     if (pick === "first") return set[0];
     if (pick !== "largest") return undefined;
     let best = set[0];

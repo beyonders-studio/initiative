@@ -259,7 +259,12 @@ describe("a number written in", () => {
   );
 
   it("stands where it was last written rather than adding up", async () => {
-    const stat = await draw<MetricNode>("stat", written, { target: "100" }, { value: [1] });
+    const stat = await draw<MetricNode>(
+      "stat",
+      written,
+      { target: "100", pick: "first" },
+      { value: [1] }
+    );
     expect(stat.value).toBe(40);
     expect(stat.caption).toBe("Target 100 · 60 to go");
     const bar = await draw<ProgressNode>("progress", written, { target: "100" }, { value: [1] });

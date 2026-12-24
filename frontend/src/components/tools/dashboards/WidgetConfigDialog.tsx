@@ -308,10 +308,13 @@ export function WidgetConfigDialog({
     // Switching between queried and written in keeps both on the form, so
     // switching back loses nothing; only the chosen one is saved.
     const { values, ...queried } = binding;
+    const written = source === BindingSource.values;
     onSave({
       title: title.trim() || undefined,
-      binding: source === BindingSource.values ? { source, values: values ?? [] } : queried,
+      binding: written ? { source, values: values ?? [] } : queried,
       options: Object.keys(options).length ? options : undefined,
+      // Its columns are always a day and a value, which inference fills.
+      ...(written ? { mapping: undefined } : {}),
     });
     onOpenChange(false);
   };
@@ -608,11 +611,13 @@ function BindingPreview({
   const shape = shapeFor(widget.type, catalogQuery.data);
   const data = live.data;
   const rows = data.source === "rows";
-  const slots = rows ? resolveMapping(data.columns, shape, widget.mapping) : undefined;
+  // A number written in saves without the mapping, so it previews without it.
+  const mapping = binding.source === "values" ? undefined : widget.mapping;
+  const slots = rows ? resolveMapping(data.columns, shape, mapping) : undefined;
   // A statement that does not return the shape this widget draws falls back to
   // the table, exactly as the placed tile does — the pane says it draws what
   // the tile will draw, so the two cannot differ on this either.
-  const drawable = !rows || canDraw(data.columns, shape, widget.mapping);
+  const drawable = !rows || canDraw(data.columns, shape, mapping);
 
   return (
     <aside className="space-y-2">

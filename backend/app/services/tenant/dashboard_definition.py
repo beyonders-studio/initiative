@@ -990,7 +990,9 @@ def _normalize_widget(
     if options:
         cleaned["options"] = options
     mapping = _normalize_mapping(widget.get("mapping"), spec)
-    if mapping:
+    # A number written in is always a day and a value, which inference fills;
+    # a mapping kept from the query it replaced would point at the wrong one.
+    if mapping and cleaned["binding"]["source"] != VALUES_SOURCE:
         cleaned["mapping"] = mapping
     return cleaned
 

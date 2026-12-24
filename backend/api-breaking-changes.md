@@ -7,6 +7,16 @@ message the check printed, under a `## After <release>` heading naming the
 release it breaks from. Once the next release ships, its entries no longer
 matter and can be deleted.
 
+## After 0.85.0
+
+### A widget's number can be written in
+
+A widget's binding may be `values`, a number written in by hand, so the widget
+catalog lists it among the sources a Chart, Stat or Progress widget takes. A
+client that knows only `query` and `item` can leave it out.
+
+- GET /api/v1/c/{community_id}/dashboards/widget-catalog added the new `values` enum value to the `widgets/items/sources/items/` response property for the response status `200`
+
 ## After 0.84.1
 
 ### Refusals are problem documents

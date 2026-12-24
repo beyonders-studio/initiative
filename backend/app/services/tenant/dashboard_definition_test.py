@@ -392,11 +392,12 @@ def test_a_summary_binding_names_one_thing_and_a_part_of_it():
 def test_a_number_written_in_is_stored_a_day_at_a_time():
     """A stat, chart or progress widget's number may be written in rather than
     queried: each value with its day, stored the way a target is, earliest
-    first and one a day. It keeps nothing else, and nothing else is one."""
+    first and one a day. It keeps nothing else, not even a mapping left from
+    the query it replaced, and nothing else is one."""
 
     def written(values, widget_type="stat") -> dict:
         binding = {"source": "values", "values": values, "sql": STATEMENT}
-        return {"type": widget_type, "binding": binding}
+        return {"type": widget_type, "binding": binding, "mapping": {"value": [0]}}
 
     stored = normalize_dashboard_definition(
         _definition(
@@ -410,6 +411,7 @@ def test_a_number_written_in_is_stored_a_day_at_a_time():
             written(None, "progress"),
         )
     )
+    assert not any("mapping" in widget for widget in stored["widgets"])
     assert [widget["binding"] for widget in stored["widgets"]] == [
         {
             "source": "values",
