@@ -1452,8 +1452,9 @@ export const useMoveTask = <TError = ErrorType<Problem>, TContext = unknown>(
 };
 /**
  * Copy the task beside itself, at the end of its project, as
- * "<title> (Copy)", with its assignees, tags, links and properties; its
- * checklist starts unticked.
+ * "<title> (Copy)", with its assignees, tags, links, properties and who it
+ * asks to approve it; its checklist starts unticked, and nobody's answer
+ * comes along.
  * @summary Duplicate task
  */
 export const duplicateTask = (
