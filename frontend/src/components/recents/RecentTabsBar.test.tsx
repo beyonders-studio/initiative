@@ -122,6 +122,31 @@ describe("RecentTabsBar", () => {
     expect(onCloseAll).toHaveBeenCalledTimes(1);
   });
 
+  it("closes each tab after the one opened on, and none from the last", async () => {
+    const onClose = vi.fn();
+    const [alpha, beta, gamma] = ["Alpha", "Beta", "Gamma"].map((name, index) =>
+      buildRecentProjectItem({ entity_id: index + 1, name })
+    );
+    renderWithProviders(
+      <RecentTabsBar
+        items={[alpha, beta, gamma]}
+        onClose={onClose}
+        onCloseOthers={() => {}}
+        onCloseAll={() => {}}
+      />
+    );
+
+    fireEvent.contextMenu(screen.getByText("Alpha"));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Close to the right" }));
+    expect(onClose.mock.calls).toEqual([[beta], [gamma]]);
+
+    fireEvent.contextMenu(screen.getByText("Gamma"));
+    expect(await screen.findByRole("menuitem", { name: "Close to the right" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+  });
+
   it("disables 'close others' when only one tab is open", async () => {
     const only = buildRecentProjectItem({ entity_id: 1, name: "Solo" });
     renderWithProviders(
