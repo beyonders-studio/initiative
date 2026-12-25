@@ -126,10 +126,12 @@ export const useDesktopApp = () => {
 
 /**
  * The tray's menu, named as soon as the app loads, signed in or not: an app
- * opened at sign-in waits in the tray, and the tray is its only way back.
+ * opened at sign-in waits in the tray, and the tray is its only way back. The
+ * right-click menu a browser gives fields, text, links and pictures is named
+ * with it, in the words the kit's own menus use.
  */
 export const useDesktopTray = () => {
-  const { t } = useTranslation("communities");
+  const { t } = useTranslation(["communities", "ui"]);
 
   useEffect(() => {
     if (Capacitor.getPlatform() !== "electron") {
@@ -138,6 +140,20 @@ export const useDesktopTray = () => {
     void Desktop.setTray({
       open: t("notifications.desktop.open"),
       quit: t("notifications.desktop.quit"),
+    }).catch(() => {});
+    void Desktop.setContextMenu({
+      undo: t("ui:contextMenu.undo"),
+      redo: t("ui:contextMenu.redo"),
+      cut: t("ui:contextMenu.cut"),
+      copy: t("ui:copy.label"),
+      paste: t("ui:contextMenu.paste"),
+      pasteAsPlainText: t("ui:contextMenu.pasteAsPlainText"),
+      selectAll: t("ui:selectAll"),
+      addToDictionary: t("ui:contextMenu.addToDictionary"),
+      openInBrowser: t("ui:contextMenu.openInBrowser"),
+      copyLink: t("ui:contextMenu.copyLink"),
+      copyImage: t("ui:contextMenu.copyImage"),
+      saveImageAs: t("ui:contextMenu.saveImageAs"),
     }).catch(() => {});
   }, [t]);
 };

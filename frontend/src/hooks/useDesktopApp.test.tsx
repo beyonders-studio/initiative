@@ -13,6 +13,7 @@ const desktop = vi.hoisted(() => ({
   notify: vi.fn(async () => {}),
   setBadge: vi.fn(async () => {}),
   setTray: vi.fn(async () => {}),
+  setContextMenu: vi.fn(async () => {}),
   clicked: null as ((event: { tag: string }) => void) | null,
   navigate: vi.fn(),
 }));
@@ -26,6 +27,7 @@ vi.mock("@/plugins/desktop", () => ({
     notify: desktop.notify,
     setBadge: desktop.setBadge,
     setTray: desktop.setTray,
+    setContextMenu: desktop.setContextMenu,
     addListener: async (_event: string, listener: (event: { tag: string }) => void) => {
       desktop.clicked = listener;
       return { remove: async () => {} };
@@ -151,6 +153,16 @@ describe("useDesktopTray", () => {
         open: "Open Initiative",
         quit: "Quit Initiative",
       })
+    );
+    // And the right-click menu's, which shows nothing until they arrive.
+    await waitFor(() =>
+      expect(desktop.setContextMenu).toHaveBeenCalledWith(
+        expect.objectContaining({
+          copy: "Copy",
+          selectAll: "Select all",
+          saveImageAs: "Save image as…",
+        })
+      )
     );
   });
 });

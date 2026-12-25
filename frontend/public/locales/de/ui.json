@@ -17,6 +17,18 @@
     "copied": "Kopiert!",
     "unavailable": "Kopieren nicht möglich — bitte manuell kopieren"
   },
+  "contextMenu": {
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "cut": "Ausschneiden",
+    "paste": "Einfügen",
+    "pasteAsPlainText": "Als reinen Text einfügen",
+    "addToDictionary": "Zum Wörterbuch hinzufügen",
+    "openInBrowser": "Im Browser öffnen",
+    "copyLink": "Link kopieren",
+    "copyImage": "Bild kopieren",
+    "saveImageAs": "Bild speichern unter…"
+  },
   "secret": {
     "saved": "Gespeichert",
     "replace": "Ersetzen",

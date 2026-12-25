@@ -2,8 +2,8 @@
  * The desktop app's shell: what closing the window does, what a notification
  * click hands back, what the computer is told about opening at sign-in, when
  * the page hears that the person is at the computer, the window a vendor
- * page opens in, the windows Home widgets pop out into, and reloading a page
- * whose process ended.
+ * page opens in, the windows Home widgets pop out into, reloading a page
+ * whose process ended, and the menu a right click on the page opens.
  */
 import type { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -24,6 +24,17 @@ const { FakeWindow, FakeVendorWindow, FakeNotification, Emitter } = vi.hoisted((
         this.openHandler = handler;
       },
       reload: vi.fn(),
+      undo: vi.fn(),
+      redo: vi.fn(),
+      cut: vi.fn(),
+      copy: vi.fn(),
+      paste: vi.fn(),
+      pasteAndMatchStyle: vi.fn(),
+      selectAll: vi.fn(),
+      replaceMisspelling: vi.fn(),
+      copyImageAt: vi.fn(),
+      downloadURL: vi.fn(),
+      session: { addWordToSpellCheckerDictionary: vi.fn() },
     });
     destroy = vi.fn(() => this.emit("closed"));
     setAlwaysOnTop = vi.fn();
@@ -69,6 +80,8 @@ const { FakeWindow, FakeVendorWindow, FakeNotification, Emitter } = vi.hoisted((
 });
 type FakeWindow = InstanceType<typeof FakeWindow>;
 type FakeVendorWindow = InstanceType<typeof FakeVendorWindow>;
+/** An item of a menu the app built. */
+type MenuItem = { label?: string; type?: string; enabled?: boolean; click?: () => void };
 type RequestListener = (
   details: { url: string; resourceType: string },
   callback: (response: { cancel?: boolean }) => void
@@ -83,6 +96,9 @@ const electron = vi.hoisted(() => ({
   vendorRequests: null as RequestListener | null,
   partition: "",
   openedExternally: [] as string[],
+  copied: [] as string[],
+  /** The menu last shown at the pointer. */
+  popup: null as MenuItem[] | null,
   app: null as unknown as EventEmitter & Record<string, ReturnType<typeof vi.fn>>,
 }));
 
@@ -119,7 +135,18 @@ vi.mock("./app.mjs", () => {
         electron.openedExternally.push(url);
       },
     },
-    Menu: { buildFromTemplate: (template: unknown) => template },
+    clipboard: {
+      writeText: (text: string) => {
+        electron.copied.push(text);
+      },
+    },
+    Menu: {
+      buildFromTemplate: (template: MenuItem[]) => ({
+        popup: () => {
+          electron.popup = template;
+        },
+      }),
+    },
     Notification: FakeNotification,
     powerMonitor: { getSystemIdleTime: () => electron.idle },
     nativeImage: {
@@ -160,6 +187,8 @@ const close = (window: FakeWindow) => {
 beforeEach(() => {
   electron.userData = mkdtempSync(join(tmpdir(), "initiative-desktop-"));
   electron.openedExternally = [];
+  electron.copied = [];
+  electron.popup = null;
   FakeVendorWindow.made = [];
   vi.stubEnv("XDG_CONFIG_HOME", mkdtempSync(join(tmpdir(), "initiative-xdg-")));
   FakeNotification.made = [];
@@ -518,5 +547,134 @@ describe("the page's process ending", () => {
       "2026-12-14T19:06:00.000Z crashed, exit code 1, reloaded",
       "",
     ]);
+  });
+});
+
+describe("the right-click menu", () => {
+  const WORDS = {
+    undo: "Undo",
+    redo: "Redo",
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+    pasteAsPlainText: "Paste as plain text",
+    selectAll: "Select all",
+    addToDictionary: "Add to dictionary",
+    openInBrowser: "Open in browser",
+    copyLink: "Copy link",
+    copyImage: "Copy image",
+    saveImageAs: "Save image as…",
+  };
+  const CANNOT = {
+    canUndo: false,
+    canRedo: false,
+    canCut: false,
+    canCopy: false,
+    canPaste: false,
+    canSelectAll: false,
+  };
+
+  /** Right-click the page as Chromium reports it; the menu that showed, if any. */
+  const rightClick = (window: FakeWindow, params: Record<string, unknown>) => {
+    electron.popup = null;
+    window.webContents.emit(
+      "context-menu",
+      {},
+      {
+        x: 4,
+        y: 8,
+        isEditable: false,
+        editFlags: CANNOT,
+        misspelledWord: "",
+        dictionarySuggestions: [],
+        selectionText: "",
+        linkURL: "",
+        srcURL: "",
+        mediaType: "none",
+        ...params,
+      }
+    );
+    return electron.popup as MenuItem[] | null;
+  };
+  const labels = (menu: MenuItem[] | null) => menu?.map((item) => item.label ?? "-");
+  const pick = (menu: MenuItem[] | null, label: string) =>
+    menu?.find((item) => item.label === label)?.click?.();
+
+  it("shows nothing until the page names its items", () => {
+    const { window } = started();
+
+    expect(rightClick(window, { isEditable: true })).toBeNull();
+  });
+
+  it("fixes a misspelled word, then edits the field as Chromium does", async () => {
+    const { desktop, window } = started();
+    await desktop.setContextMenu(WORDS);
+
+    const menu = rightClick(window, {
+      isEditable: true,
+      misspelledWord: "teh",
+      dictionarySuggestions: ["the", "ten"],
+      editFlags: { ...CANNOT, canPaste: true, canSelectAll: true },
+    });
+    expect(labels(menu)).toEqual([
+      "the",
+      "ten",
+      "Add to dictionary",
+      "-",
+      "Undo",
+      "Redo",
+      "-",
+      "Cut",
+      "Copy",
+      "Paste",
+      "Paste as plain text",
+      "-",
+      "Select all",
+    ]);
+    // Dimmed where they can't run now.
+    expect(menu?.filter((item) => item.enabled === false).map((item) => item.label)).toEqual([
+      "Undo",
+      "Redo",
+      "Cut",
+      "Copy",
+    ]);
+    pick(menu, "the");
+    expect(window.webContents.replaceMisspelling).toHaveBeenCalledWith("the");
+    pick(menu, "Add to dictionary");
+    expect(window.webContents.session.addWordToSpellCheckerDictionary).toHaveBeenCalledWith("teh");
+    pick(menu, "Paste as plain text");
+    expect(window.webContents.pasteAndMatchStyle).toHaveBeenCalled();
+  });
+
+  it("copies selected text, opens a web link in the browser, and copies or saves a picture", async () => {
+    const { desktop, window } = started();
+    await desktop.setContextMenu(WORDS);
+
+    const menu = rightClick(window, {
+      selectionText: "Ana",
+      linkURL: "https://example.test/",
+      mediaType: "image",
+      srcURL: "https://example.test/ana.png",
+    });
+    expect(labels(menu)).toEqual([
+      "Copy",
+      "-",
+      "Open in browser",
+      "Copy link",
+      "-",
+      "Copy image",
+      "Save image as…",
+    ]);
+    for (const item of menu ?? []) {
+      item.click?.();
+    }
+    expect(window.webContents.copy).toHaveBeenCalled();
+    expect(electron.openedExternally).toEqual(["https://example.test/"]);
+    expect(electron.copied).toEqual(["https://example.test/"]);
+    expect(window.webContents.copyImageAt).toHaveBeenCalledWith(4, 8);
+    expect(window.webContents.downloadURL).toHaveBeenCalledWith("https://example.test/ana.png");
+
+    // A link to anything but a web page gets no items, and the page nothing.
+    expect(rightClick(window, { linkURL: "file:///etc/passwd" })).toBeNull();
   });
 });

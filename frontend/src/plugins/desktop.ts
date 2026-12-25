@@ -6,6 +6,23 @@ export interface DesktopTrayMenu {
   quit: string;
 }
 
+/** The words of the menu a right click on a field, text, a link or a picture
+ *  opens, in the person's language. */
+export interface DesktopContextMenu {
+  undo: string;
+  redo: string;
+  cut: string;
+  copy: string;
+  paste: string;
+  pasteAsPlainText: string;
+  selectAll: string;
+  addToDictionary: string;
+  openInBrowser: string;
+  copyLink: string;
+  copyImage: string;
+  saveImageAs: string;
+}
+
 /** The desktop app's own shell (`frontend/electron/plugins`). */
 export interface DesktopPlugin {
   /** Show a system notification; clicking it reports `tag` back. */
@@ -14,6 +31,9 @@ export interface DesktopPlugin {
   setBadge(options: { count: number; overlay?: string; tooltip: string }): Promise<void>;
   /** Name the tray menu, which puts the tray up on Windows and Linux. */
   setTray(menu: DesktopTrayMenu): Promise<void>;
+  /** Name the right-click menu's items where the page draws no menu of its
+   *  own, which puts that menu up. */
+  setContextMenu(menu: DesktopContextMenu): Promise<void>;
   getSettings(): Promise<{ tray: boolean; keepRunning: boolean; openAtLogin: boolean }>;
   setKeepRunning(options: { enabled: boolean }): Promise<void>;
   setOpenAtLogin(options: { enabled: boolean }): Promise<void>;
