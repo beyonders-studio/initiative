@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -123,6 +124,83 @@ describe("one menu's content in both menus", () => {
     card.addEventListener("touchmove", (event) => event.preventDefault());
     fireEvent.touchMove(card, finger);
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+  });
+});
+
+describe("what keeps the platform's own menu", () => {
+  /** A comment: its words with a link, and a reaction picker's search box,
+   *  which a portal draws outside it. */
+  const Comment = ({ onCard }: { onCard?: () => void }) => (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a card's link, as the test needs one.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: as above.
+    <div onClick={onCard}>
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <div>
+            <p data-written="">
+              Words and <a href="https://example.com">the bakery's site</a>
+            </p>
+            {createPortal(<input aria-label="Search emoji" />, document.body)}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <DropdownMenuItem>Reply</DropdownMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    </div>
+  );
+
+  it("leaves a written link, selected words and a portal's field to the platform", () => {
+    render(<Comment />);
+    expect(fireEvent.contextMenu(screen.getByRole("link", { name: "the bakery's site" }))).toBe(
+      true
+    );
+    expect(fireEvent.contextMenu(screen.getByRole("textbox", { name: "Search emoji" }))).toBe(true);
+
+    const words = screen.getByText(/Words and/);
+    window.getSelection()?.selectAllChildren(words);
+    expect(fireEvent.contextMenu(words)).toBe(true);
+    window.getSelection()?.removeAllRanges();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    expect(fireEvent.contextMenu(words)).toBe(false);
+  });
+
+  it("keeps a click in the menu from the card around it", async () => {
+    const onCard = vi.fn();
+    render(<Comment onCard={onCard} />);
+    fireEvent.contextMenu(screen.getByText(/Words and/));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reply" }));
+    expect(onCard).not.toHaveBeenCalled();
+  });
+
+  it("turns down a long press off any item without cancelling the touch", async () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ContextMenuArea
+          menu={() => (
+            <ContextMenuContent>
+              <DropdownMenuItem>Open</DropdownMenuItem>
+            </ContextMenuContent>
+          )}
+        >
+          <ul>
+            <li data-menu-item="1">First</li>
+            <li>Gap</li>
+          </ul>
+        </ContextMenuArea>
+      );
+      expect(fireEvent.pointerDown(screen.getByText("Gap"), { pointerType: "touch" })).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(800));
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      fireEvent.pointerDown(screen.getByText("First"), { pointerType: "touch" });
+      await act(() => vi.advanceTimersByTimeAsync(800));
+      expect(screen.getByRole("menuitem", { name: "Open" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
