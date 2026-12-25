@@ -3740,9 +3740,10 @@ def _setting(raw: Any) -> dict[str, Any]:
         "type": _choice(setting.get("type"), SETTING_TYPES, what=f"{what} type"),
         "label": _label(setting.get("label"), what=what),
     }
-    description = localized_text(setting.get("description"), MAX_TEXT_LENGTH)
-    if description is not None:
-        cleaned["description"] = description
+    for text in ("description", "suffix"):
+        value = localized_text(setting.get(text), MAX_TEXT_LENGTH)
+        if value is not None:
+            cleaned[text] = value
     if setting.get("unique") is not None and _flag(
         setting["unique"], what=f"{what} unique"
     ):
