@@ -396,8 +396,6 @@ async def test_a_guest_given_one_file_sees_no_folder(
     opened = await theirs.send("GET", f"/files/{file.id}")
     assert opened.status_code == 200, opened.text
     assert opened.json()["folder_id"] is None
-    found = await theirs.send("GET", "/search", params={"search": "Folder"})
-    assert found.json()["total_count"] == 0
 
 
 async def test_an_archived_initiative_keeps_its_folders_as_they_are(

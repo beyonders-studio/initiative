@@ -200,7 +200,7 @@ const FolderRow = ({
         <span className="min-w-0 flex-1 truncate text-left">{name}</span>
         <span className="shrink-0 text-muted-foreground text-xs tabular-nums">{count}</span>
       </button>
-      {menu}
+      {menu ?? (canChange ? <span className="w-7 shrink-0" /> : null)}
     </div>
   );
 };
