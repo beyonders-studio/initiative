@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { DragEndEvent } from "@dnd-kit/core";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, type RequestHandler } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -177,6 +177,15 @@ describe("a collection's page", () => {
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Select items" }));
     await user.click((await screen.findAllByRole("checkbox", { name: "Select row" }))[0]);
+    // A right click on a picked file: the selection's menu, taking it out
+    // last but for Delete.
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Hero" }));
+    const items = within(await screen.findByRole("menu")).getAllByRole("menuitem");
+    expect(items.slice(-2).map((item) => item.textContent)).toEqual([
+      "Remove from collection",
+      "Delete",
+    ]);
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Remove from collection" }));
     await waitFor(() => expect(removed).toEqual(["4"]));
   });

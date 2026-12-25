@@ -12,6 +12,7 @@ import { everyCan } from "@/lib/permissions";
 import { toolText } from "@/lib/toolPlugins";
 import { isBuiltInTool, toolRouteSegment } from "@/lib/tools";
 import { Button } from "@/ui/button";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 
 type EntitiesExportButtonProps = Omit<Extract<ExportWizardScope, { kind: "entities" }>, "kind"> & {
   variant?: "outline" | "default";
@@ -62,9 +63,12 @@ interface BulkExportButtonProps {
  * entity in the chosen format, delivered as a zip (a selection of one stays a
  * plain file). Offered only when the viewer may export every one of them — the
  * owner's rung, as deleting is — and in a format every one of them has, and
- * shown disabled otherwise. */
-export function BulkExportButton({ tool, items }: BulkExportButtonProps) {
+ * shown disabled otherwise. The selection bar's `button` and a right-click
+ * menu's `item` open the same `wizard`, which stays mounted while closed so a
+ * job started in it keeps polling. */
+export function useBulkExport({ tool, items }: BulkExportButtonProps) {
   const { t, i18n } = useTranslation("exports");
+  const [open, setOpen] = useState(false);
   const builtIn = isBuiltInTool(tool) ? tool : null;
   const plugin = useReadPluginTool(useActiveCommunityId(), tool, {
     query: { enabled: builtIn === null },
@@ -78,31 +82,58 @@ export function BulkExportButton({ tool, items }: BulkExportButtonProps) {
       ? toolText(plugin.name, i18n.language)
       : tool;
   if (!formats || items.length === 0) {
-    return null;
+    return { button: null, item: null, wizard: null };
   }
-  if (!everyCan(items, "export")) {
-    return <BulkExportUnavailable title={t("export.ownerRequired")} />;
-  }
-  if (formats.length === 0) {
-    return <BulkExportUnavailable title={t("export.noCommonFormat")} />;
-  }
-  return (
-    <EntitiesExportButton
-      tool={tool}
-      ids={items.map((item) => item.id)}
-      formats={formats}
-      filenameStem={exportFilenameStem(name, plugin?.key ?? name)}
-    />
-  );
+  const why = !everyCan(items, "export")
+    ? t("export.ownerRequired")
+    : formats.length === 0
+      ? t("export.noCommonFormat")
+      : null;
+  const label = why ?? t("export.button");
+  return {
+    button: (
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={why !== null}
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen(true)}
+      >
+        <FileDown className="h-4 w-4" />
+        <span className="hidden sm:inline">{t("export.button")}</span>
+      </Button>
+    ),
+    item:
+      why === null ? (
+        <DropdownMenuItem key="export" onSelect={() => setOpen(true)}>
+          <FileDown />
+          {t("export.button")}
+        </DropdownMenuItem>
+      ) : null,
+    wizard:
+      why === null ? (
+        <ExportWizard
+          scope={{
+            kind: "entities",
+            tool,
+            ids: items.map((item) => item.id),
+            formats,
+            filenameStem: exportFilenameStem(name, plugin?.key ?? name),
+          }}
+          open={open}
+          onOpenChange={setOpen}
+        />
+      ) : null,
+  };
 }
 
-/** The export button a selection cannot use, saying why. */
-function BulkExportUnavailable({ title }: { title: string }) {
-  const { t } = useTranslation("exports");
+export function BulkExportButton(props: BulkExportButtonProps) {
+  const { button, wizard } = useBulkExport(props);
   return (
-    <Button variant="outline" size="sm" disabled title={title} aria-label={title}>
-      <FileDown className="h-4 w-4" />
-      <span className="hidden sm:inline">{t("export.button")}</span>
-    </Button>
+    <>
+      {button}
+      {wizard}
+    </>
   );
 }
