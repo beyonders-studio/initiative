@@ -32,6 +32,8 @@ import { TaskFilters } from "@/components/tasks/TaskFilters";
 import { ProjectTasksGanttView } from "@/components/tools/projects/ProjectTasksGanttView";
 import { ProjectTasksKanbanView } from "@/components/tools/projects/ProjectTasksKanbanView";
 import { ProjectTasksTableView } from "@/components/tools/projects/ProjectTasksTableView";
+import { TaskContextMenu } from "@/components/tools/projects/TaskMenu";
+import type { BoardActions } from "@/components/tools/projects/TaskQuickActions";
 import {
   computeMidpoint,
   isDraggingDown,
@@ -97,7 +99,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/t
 
 import { ExportTasksButton } from "./ExportTasksButton";
 import { TaskBulkEditDialog } from "./TaskBulkEditDialog";
-import { TaskBulkEditPanel } from "./TaskBulkEditPanel";
+import {
+  TaskBulkEditPanel,
+  type TaskSelectionActions,
+  TaskSelectionMenu,
+} from "./TaskBulkEditPanel";
 import { ToolLayoutSelect } from "./ToolLayoutSelect";
 
 /** Whether archiving the project's done tasks reaches it: only its own. */
@@ -617,6 +623,48 @@ export const ProjectTasksSection = ({
     [tasks, activeTaskId]
   );
 
+  // Every list's task menu moves a task between the board's columns, as its
+  // cards' do.
+  const columns = useMemo<BoardActions>(
+    () => ({
+      canEdit: canEditTaskDetails,
+      statuses: sortedTaskStatuses,
+      moveTo: changeTaskStatus,
+      isFull: columnLimits.isFull,
+    }),
+    [canEditTaskDetails, sortedTaskStatuses, changeTaskStatus, columnLimits]
+  );
+  const taskMenu = useCallback(
+    (task: ProjectTask) => (
+      <TaskContextMenu task={task} canEdit={mayEdit(task, canEditTaskDetails)} board={columns} />
+    ),
+    [canEditTaskDetails, columns]
+  );
+  // What the selection bar does, which a right click on a selected row offers
+  // too. One on a row not selected opens that task's menu and leaves the
+  // selection be.
+  const { mutate: archiveSelected, isPending: isArchivingSelected } = bulkArchiveTasks;
+  const selection = useMemo<TaskSelectionActions>(
+    () => ({
+      selectedTasks,
+      onEdit: () => setIsBulkEditDialogOpen(true),
+      onEditTags: () => setIsBulkEditTagsDialogOpen(true),
+      onArchive: () => archiveSelected(selectedTasks.map((task) => task.id)),
+      onDelete: () => setIsBulkDeleteDialogOpen(true),
+      isArchiving: isArchivingSelected,
+    }),
+    [selectedTasks, archiveSelected, isArchivingSelected]
+  );
+  const rowMenu = useCallback(
+    (task: ProjectTask) =>
+      canEditTaskDetails && selection.selectedTasks.some((each) => each.id === task.id) ? (
+        <TaskSelectionMenu {...selection} />
+      ) : (
+        taskMenu(task)
+      ),
+    [canEditTaskDetails, selection, taskMenu]
+  );
+
   // Due-date windows are applied server-side now (see buildTaskConditions), so
   // the board, the archive count, and the CSV export all agree with the list.
   const groupedTasks = useMemo(() => {
@@ -1084,7 +1132,7 @@ export const ProjectTasksSection = ({
           <div className="space-y-4">
             {selectedTasks.length > 0 && canEditTaskDetails && (
               <TaskBulkEditPanel
-                selectedTasks={selectedTasks}
+                {...selection}
                 exportParams={
                   keepsContentIn
                     ? undefined
@@ -1098,16 +1146,11 @@ export const ProjectTasksSection = ({
                         ...exportView,
                       }
                 }
-                onEdit={() => setIsBulkEditDialogOpen(true)}
-                onEditTags={() => setIsBulkEditTagsDialogOpen(true)}
-                onArchive={() => bulkArchiveTasks.mutate(selectedTasks.map((t) => t.id))}
-                onDelete={() => setIsBulkDeleteDialogOpen(true)}
-                isArchiving={bulkArchiveTasks.isPending}
               />
             )}
             {/* The table seeds its grouping and sorting once, at mount, so it
-                waits for this person's view; and each layout keeps its own, so
-                moving between projects or layouts is a fresh table. */}
+              waits for this person's view; and each layout keeps its own, so
+              moving between projects or layouts is a fresh table. */}
             {filtersLoaded ? (
               <ProjectTasksTableView
                 key={`${projectId}:${kind}`}
@@ -1133,6 +1176,7 @@ export const ProjectTasksSection = ({
                 displays={layout?.definition.displays}
                 viewGroupings={layout?.definition.groupings}
                 columnLimits={columnLimits}
+                rowMenu={rowMenu}
               />
             ) : null}
             {canEditTaskDetails && (
@@ -1171,6 +1215,7 @@ export const ProjectTasksSection = ({
             taskHref={taskHref}
             canEditTasks={canEditTaskDetails}
             onReschedule={rescheduleTask}
+            taskMenu={taskMenu}
           />
         ) : null}
         {kind === "calendar" ? (
@@ -1184,6 +1229,11 @@ export const ProjectTasksSection = ({
               const meta = entry.meta as { taskId?: number } | undefined;
               const task = tasks.find((each) => each.id === meta?.taskId);
               if (task) void navigate({ to: taskHref(task) });
+            }}
+            entryMenu={(entry) => {
+              const meta = entry.meta as { taskId?: number } | undefined;
+              const task = tasks.find((each) => each.id === meta?.taskId);
+              return task ? taskMenu(task) : null;
             }}
             // Each entry says whether its task may be dragged.
             onEntryReschedule={handleCalendarReschedule}

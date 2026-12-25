@@ -1,33 +1,19 @@
-import { ChevronLeft, ChevronRight, Columns3, UserMinus, UserPlus } from "lucide-react";
-import { createContext, useContext, useState } from "react";
+import { UserPlus } from "lucide-react";
+import { createContext } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TaskListRead, TaskStatusRead } from "@/api/generated/initiativeAPI.schemas";
-import { TaskStatusOption } from "@/components/tasks/TaskStatusOption";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { useUpdateTaskInCommunity } from "@/hooks/useTasks";
 import { toast } from "@/lib/mascotToast";
-import { mayEdit, type ProjectTask, statusFrom } from "@/lib/partOfProject";
 import { Button } from "@/ui/button";
-import {
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from "@/ui/dropdown-menu";
-import { atLeast, useWidthClass } from "@/ui/lib/useWidthClass";
-import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 
 import { TaskAssigneeStack } from "./TaskAssigneeList";
 
-/** What a board offers its cards' menus: its columns, and moving a task
- *  between them as dropping it in one would. */
+/** What a project's list offers its tasks' menus: its board's columns, and
+ *  moving a task between them as dropping it in one would. */
 export type BoardActions = {
   /** The reader may change the project's own tasks. */
   canEdit: boolean;
@@ -44,7 +30,7 @@ export const BoardActionsContext = createContext<BoardActions | null>(null);
  * The server applies it to whoever is on the task when it lands, so someone
  * added since this view loaded stays on it.
  */
-const useAssignMe = (task: TaskListRead) => {
+export const useAssignMe = (task: Pick<TaskListRead, "id" | "community_id" | "assignees">) => {
   const { t } = useTranslation("projects");
   const { user } = useAuth();
   const activeCommunityId = useActiveCommunityId();
@@ -104,104 +90,5 @@ const AssignMeButton = ({ task }: { task: TaskListRead }) => {
         <TooltipContent>{t("quickActions.assignToMe")}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
-  );
-};
-
-/** The menu beside a card's title on a board its reader may change. Moving
- *  it is what a drag does, for a finger or a keyboard that can't drag. */
-export const TaskCardActions = ({ item }: { item: ProjectTask }) => {
-  const board = useContext(BoardActionsContext);
-  return board && mayEdit(item, board.canEdit) ? <CardActions task={item} board={board} /> : null;
-};
-
-const CardActions = ({ task, board }: { task: ProjectTask; board: BoardActions }) => {
-  const { t } = useTranslation(["projects", "common"]);
-  const { canAssign, assigned, change, pending } = useAssignMe(task);
-  // A fly-out needs room beside the menu to land in, which a card in a
-  // phone's column hasn't: there the menu becomes the list of columns, with a
-  // row back out, as the account menu does.
-  const isMobile = !atLeast(useWidthClass(), "md");
-  const [choosingColumn, setChoosingColumn] = useState(false);
-  const canMove = board.statuses.length > 1;
-
-  const columns = (
-    <DropdownMenuRadioGroup
-      value={String(task.task_status_id)}
-      onValueChange={(value) => {
-        const statusId = Number(value);
-        if (statusId !== task.task_status_id) board.moveTo(task.id, statusId);
-      }}
-    >
-      {board.statuses.map((status) => {
-        const full =
-          !task.ownProject && status.id !== task.task_status_id && board.isFull(status.id);
-        return (
-          <DropdownMenuRadioItem
-            key={status.id}
-            value={String(status.id)}
-            disabled={full || !statusFrom(task, status)}
-          >
-            <TaskStatusOption status={status} />
-            {full ? (
-              <span className="ml-auto text-muted-foreground text-xs">{t("kanban.full")}</span>
-            ) : null}
-          </DropdownMenuRadioItem>
-        );
-      })}
-    </DropdownMenuRadioGroup>
-  );
-
-  return (
-    <RowActionsMenu
-      subject={task.title}
-      className="-mt-1.5 -mr-1.5 shrink-0"
-      onOpenChange={(open) => {
-        if (open) setChoosingColumn(false);
-      }}
-    >
-      {choosingColumn && canMove ? (
-        <>
-          <DropdownMenuItem
-            onSelect={(event) => {
-              event.preventDefault();
-              setChoosingColumn(false);
-            }}
-          >
-            <ChevronLeft />
-            {t("common:back")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel>{t("quickActions.moveTo")}</DropdownMenuLabel>
-          {columns}
-        </>
-      ) : null}
-      {!choosingColumn && canAssign ? (
-        <DropdownMenuItem disabled={pending} onSelect={() => change(!assigned)}>
-          {assigned ? <UserMinus /> : <UserPlus />}
-          {t(assigned ? "quickActions.unassignMe" : "quickActions.assignToMe")}
-        </DropdownMenuItem>
-      ) : null}
-      {!choosingColumn && canMove && isMobile ? (
-        <DropdownMenuItem
-          onSelect={(event) => {
-            event.preventDefault();
-            setChoosingColumn(true);
-          }}
-        >
-          <Columns3 />
-          {t("quickActions.moveTo")}
-          <ChevronRight className="ml-auto" />
-        </DropdownMenuItem>
-      ) : null}
-      {!choosingColumn && canMove && !isMobile ? (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Columns3 />
-            {t("quickActions.moveTo")}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>{columns}</DropdownMenuSubContent>
-        </DropdownMenuSub>
-      ) : null}
-    </RowActionsMenu>
   );
 };

@@ -3,53 +3,99 @@ import { useTranslation } from "react-i18next";
 
 import type { TaskListRead } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
+import { ContextMenuContent } from "@/ui/context-menu";
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { SelectionBar } from "@/ui/selection-bar";
 
 import { type ExportParams, ExportTasksButton } from "./ExportTasksButton";
 
-type TaskBulkEditPanelProps = {
+export type TaskSelectionActions = {
   selectedTasks: TaskListRead[];
   onEdit: () => void;
   onEditTags: () => void;
   onArchive: () => void;
   onDelete: () => void;
   isArchiving?: boolean;
-  /** When set, an "Export Selected" action renders ahead of the edit
-   * actions, exporting exactly this selector (an ``id in_`` condition). */
-  exportParams?: ExportParams;
 };
 
-export const TaskBulkEditPanel = ({
-  selectedTasks,
+/** What can be done to the selected tasks, the same in the bar above them
+ *  and in the menu a right click on one of them opens. */
+const useSelectionActions = ({
   onEdit,
   onEditTags,
   onArchive,
   onDelete,
   isArchiving,
+}: TaskSelectionActions) => {
+  const { t } = useTranslation(["tasks", "common"]);
+  return [
+    { key: "tags", icon: <Tags />, label: t("bulkEdit.editTags"), run: onEditTags },
+    { key: "edit", icon: <Pencil />, label: t("common:edit"), run: onEdit },
+    {
+      key: "archive",
+      icon: <Archive />,
+      label: isArchiving ? t("edit.archiving") : t("edit.archive"),
+      run: onArchive,
+      busy: isArchiving,
+    },
+    { key: "delete", icon: <Trash2 />, label: t("common:delete"), run: onDelete },
+  ];
+};
+
+export const TaskBulkEditPanel = ({
   exportParams,
-}: TaskBulkEditPanelProps) => {
-  const { t } = useTranslation(["tasks", "common", "exports"]);
+  ...selection
+}: TaskSelectionActions & {
+  /** When set, an "Export Selected" action renders ahead of the edit
+   * actions, exporting exactly this selector (an ``id in_`` condition). */
+  exportParams?: ExportParams;
+}) => {
+  const { t } = useTranslation(["tasks", "exports"]);
+  const actions = useSelectionActions(selection);
   return (
-    <SelectionBar label={t("bulkEdit.selected", { count: selectedTasks.length })}>
+    <SelectionBar label={t("bulkEdit.selected", { count: selection.selectedTasks.length })}>
       {exportParams && (
         <ExportTasksButton params={exportParams} label={t("exports:export.selected")} />
       )}
-      <Button variant="outline" size="sm" onClick={onEditTags}>
-        <Tags className="h-4 w-4" />
-        {t("bulkEdit.editTags")}
-      </Button>
-      <Button variant="outline" size="sm" onClick={onEdit}>
-        <Pencil className="h-4 w-4" />
-        {t("common:edit")}
-      </Button>
-      <Button variant="outline" size="sm" onClick={onArchive} disabled={isArchiving}>
-        <Archive className="h-4 w-4" />
-        {isArchiving ? t("edit.archiving") : t("edit.archive")}
-      </Button>
-      <Button variant="destructive" size="sm" onClick={onDelete}>
-        <Trash2 className="h-4 w-4" />
-        {t("common:delete")}
-      </Button>
+      {actions.map(({ key, icon, label, run, busy }) => (
+        <Button
+          key={key}
+          variant={key === "delete" ? "destructive" : "outline"}
+          size="sm"
+          onClick={run}
+          disabled={busy}
+        >
+          {icon}
+          {label}
+        </Button>
+      ))}
     </SelectionBar>
+  );
+};
+
+/** The menu a right click on a selected task opens: the bar's actions, for
+ *  every task selected, Archive and Delete last. */
+export const TaskSelectionMenu = (selection: TaskSelectionActions) => {
+  const { t } = useTranslation("tasks");
+  const [tags, edit, ...last] = useSelectionActions(selection);
+  return (
+    <ContextMenuContent>
+      <DropdownMenuLabel>
+        {t("bulkEdit.selected", { count: selection.selectedTasks.length })}
+      </DropdownMenuLabel>
+      {[tags, edit].map(({ key, icon, label, run }) => (
+        <DropdownMenuItem key={key} onSelect={run}>
+          {icon}
+          {label}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      {last.map(({ key, icon, label, run, busy }) => (
+        <DropdownMenuItem key={key} className="text-destructive" disabled={busy} onSelect={run}>
+          {icon}
+          {label}
+        </DropdownMenuItem>
+      ))}
+    </ContextMenuContent>
   );
 };

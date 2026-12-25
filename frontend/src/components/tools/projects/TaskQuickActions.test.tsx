@@ -1,9 +1,9 @@
 /**
  * Taking a task without opening it: the table's assignees column offers it on
- * a task nobody is on, and a board's card offers it in the menu beside its
- * title.
+ * a task nobody is on, and a board's card offers it in the task's menu, beside
+ * its title and on a right click.
  */
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -144,6 +144,34 @@ describe("a table's assignees", () => {
 describe("a board card's menu", () => {
   const openMenu = async (user: ReturnType<typeof userEvent.setup>) =>
     user.click(await screen.findByRole("button", { name: "Actions for Draw the map" }));
+  const entries = async () =>
+    (await screen.findAllByRole("menuitem")).map((entry) => entry.textContent);
+
+  it("is the task's whole menu, and a right click on the card opens the same", async () => {
+    seed({ assignees: [] });
+    project({ layout: "board" });
+    const user = userEvent.setup();
+
+    await openMenu(user);
+    const fromButton = await entries();
+    expect(fromButton).toEqual([
+      "Open",
+      "Open in new tab",
+      "Assign to me",
+      "Move to",
+      "Move to project",
+      "Duplicate task",
+      "Version history",
+      "Copy link",
+      "Archive",
+      "Delete task",
+    ]);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+    fireEvent.contextMenu(screen.getByText("Draw the map"));
+    expect(await entries()).toEqual(fromButton);
+  });
 
   it("puts the reader on the task, leaving whoever is on it to the server", async () => {
     seed({ assignees: [ALEX] });
@@ -237,11 +265,12 @@ describe("a board card's menu", () => {
     await waitFor(() => expect(patches).toEqual([{ task_status_id: 902 }]));
   });
 
-  it("is not there for a reader who cannot change the task", async () => {
+  it("offers a reader who cannot change the task only what reading it allows", async () => {
     seed({ assignees: [] });
     project({ layout: "board", canEdit: false });
+    const user = userEvent.setup();
 
-    expect(await screen.findByText("Draw the map")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /actions for/i })).not.toBeInTheDocument();
+    await openMenu(user);
+    expect(await entries()).toEqual(["Open", "Open in new tab", "Copy link"]);
   });
 });

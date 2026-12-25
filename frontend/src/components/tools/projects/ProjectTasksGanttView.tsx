@@ -4,6 +4,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -65,6 +66,7 @@ import { taskRoute } from "@/lib/tools";
 import type { TranslateFn } from "@/types/i18n";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenuArea } from "@/ui/context-menu";
 import { GroupBySelect } from "@/ui/data-table";
 import {
   DropdownMenu,
@@ -204,6 +206,8 @@ type ProjectTasksGanttViewProps = {
   onReschedule?: (task: Pick<TaskListRead, "id" | "recurrence">, dates: Dates) => Promise<boolean>;
   /** Drawn in the layout editor: nothing opens or moves. */
   editing?: boolean;
+  /** The menu a right click or a long press on a task's row opens. */
+  taskMenu?: (task: ProjectTask) => ReactNode;
 };
 
 /**
@@ -245,6 +249,7 @@ export const ProjectTasksGanttView = ({
   canEditTasks = false,
   onReschedule,
   editing = false,
+  taskMenu,
 }: ProjectTasksGanttViewProps) => {
   const { t, i18n } = useTranslation(["projects", "common", "tasks"]);
   const { t: layoutT } = useTranslation(LAYOUT_NAMESPACES);
@@ -902,376 +907,386 @@ export const ProjectTasksGanttView = ({
           <p id={`${markerId}-keys`} className="sr-only">
             {t(tasks.some(canMove) ? "tasks.ganttKeysMove" : "tasks.ganttKeys")}
           </p>
-          <div
-            ref={body}
-            className="relative"
-            style={{ height: Math.max(rows.length, 1) * ROW_HEIGHT }}
-            role="treegrid"
-            aria-label={t("tasks.viewGantt")}
-            aria-describedby={`${markerId}-keys`}
-            aria-rowcount={rows.length}
-            onKeyDown={onKeyDown}
+          <ContextMenuArea
+            menu={(key) => {
+              const task = tasks.find((each) => String(each.id) === key);
+              return task ? taskMenu?.(task) : null;
+            }}
           >
-            {/* Behind the bars: weekends, gridlines, today and the arrows. */}
             <div
-              className="pointer-events-none absolute inset-y-0"
-              style={{ left: LABEL_WIDTH, width }}
-              aria-hidden
+              ref={body}
+              className="relative"
+              style={{ height: Math.max(rows.length, 1) * ROW_HEIGHT }}
+              role="treegrid"
+              aria-label={t("tasks.viewGantt")}
+              aria-describedby={`${markerId}-keys`}
+              aria-rowcount={rows.length}
+              onKeyDown={onKeyDown}
             >
-              {weekends.map((band) => (
-                <div
-                  key={band.start}
-                  className="absolute inset-y-0 bg-muted/40"
-                  style={{ left: x(band.start), width: x(band.end) - x(band.start) }}
-                />
-              ))}
-              {ticks.map((tick) => (
-                <div
-                  key={tick.at}
-                  className="absolute inset-y-0 w-px bg-border/50"
-                  style={{ left: x(tick.at) }}
-                />
-              ))}
-              <div className="absolute inset-y-0 w-px bg-primary" style={{ left: todayX }} />
-              <svg
-                className="absolute inset-0 overflow-visible"
-                width={width}
-                height={rows.length * ROW_HEIGHT}
+              {/* Behind the bars: weekends, gridlines, today and the arrows. */}
+              <div
+                className="pointer-events-none absolute inset-y-0"
+                style={{ left: LABEL_WIDTH, width }}
+                aria-hidden
               >
-                <defs>
-                  {[false, true].map((late) => (
-                    <marker
-                      key={String(late)}
-                      id={`${markerId}-${late}`}
-                      viewBox="0 0 6 6"
-                      refX="6"
-                      refY="3"
-                      markerWidth="6"
-                      markerHeight="6"
-                      orient="auto"
-                    >
+                {weekends.map((band) => (
+                  <div
+                    key={band.start}
+                    className="absolute inset-y-0 bg-muted/40"
+                    style={{ left: x(band.start), width: x(band.end) - x(band.start) }}
+                  />
+                ))}
+                {ticks.map((tick) => (
+                  <div
+                    key={tick.at}
+                    className="absolute inset-y-0 w-px bg-border/50"
+                    style={{ left: x(tick.at) }}
+                  />
+                ))}
+                <div className="absolute inset-y-0 w-px bg-primary" style={{ left: todayX }} />
+                <svg
+                  className="absolute inset-0 overflow-visible"
+                  width={width}
+                  height={rows.length * ROW_HEIGHT}
+                >
+                  <defs>
+                    {[false, true].map((late) => (
+                      <marker
+                        key={String(late)}
+                        id={`${markerId}-${late}`}
+                        viewBox="0 0 6 6"
+                        refX="6"
+                        refY="3"
+                        markerWidth="6"
+                        markerHeight="6"
+                        orient="auto"
+                      >
+                        <path
+                          d="M0,0 L6,3 L0,6 z"
+                          className={late ? "fill-destructive" : "fill-muted-foreground"}
+                        />
+                      </marker>
+                    ))}
+                  </defs>
+                  {arrows.map((arrow) => (
+                    <g key={arrow.edge.id} className={cn(arrow.faded && "opacity-25")}>
                       <path
-                        d="M0,0 L6,3 L0,6 z"
-                        className={late ? "fill-destructive" : "fill-muted-foreground"}
+                        d={arrow.path}
+                        fill="none"
+                        strokeWidth={1.5}
+                        markerEnd={`url(#${markerId}-${arrow.late})`}
+                        className={arrow.late ? "stroke-destructive" : "stroke-muted-foreground"}
                       />
-                    </marker>
+                    </g>
                   ))}
-                </defs>
-                {arrows.map((arrow) => (
-                  <g key={arrow.edge.id} className={cn(arrow.faded && "opacity-25")}>
+                  {linking ? (
                     <path
-                      d={arrow.path}
+                      d={`M${linking.x1},${linking.y1} L${linking.x2},${linking.y2}`}
                       fill="none"
                       strokeWidth={1.5}
-                      markerEnd={`url(#${markerId}-${arrow.late})`}
-                      className={arrow.late ? "stroke-destructive" : "stroke-muted-foreground"}
+                      strokeDasharray="4 3"
+                      markerEnd={`url(#${markerId}-false)`}
+                      className="stroke-primary"
                     />
-                  </g>
-                ))}
-                {linking ? (
-                  <path
-                    d={`M${linking.x1},${linking.y1} L${linking.x2},${linking.y2}`}
-                    fill="none"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 3"
-                    markerEnd={`url(#${markerId}-false)`}
-                    className="stroke-primary"
-                  />
-                ) : null}
-              </svg>
-            </div>
+                  ) : null}
+                </svg>
+              </div>
 
-            <DropdownMenu
-              open={menu !== null}
-              onOpenChange={(open) => {
-                if (!open) setMenu(null);
-              }}
-            >
-              <DropdownMenuTrigger asChild>
-                <span
-                  className="pointer-events-none absolute h-0 w-0"
-                  style={{ left: LABEL_WIDTH + (menu?.x ?? 0), top: menu?.y ?? 0 }}
-                  aria-hidden
-                />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {menu ? (
-                  <>
-                    <DropdownMenuLabel className="max-w-xs font-normal text-muted-foreground">
-                      {t("tasks.ganttLinkQuestion", {
-                        task: titleOf(menu.task),
-                        other: titleOf(menu.other),
-                      })}
-                    </DropdownMenuLabel>
-                    {menu.ways.map((way) => {
-                      const checked = made.some((edge) => isWay(edge, way));
-                      return (
-                        <DropdownMenuCheckboxItem
-                          key={way}
-                          checked={checked}
-                          onSelect={() => {
-                            if (!checked) link(menu, way);
-                          }}
-                        >
-                          {t(`tasks.ganttWays.${way}` as "tasks.ganttWays.part_of")}
-                        </DropdownMenuCheckboxItem>
-                      );
-                    })}
-                  </>
-                ) : null}
-                {menu?.edge ? (
-                  <DropdownMenuItem
-                    inset
-                    onSelect={() => menu.edge && unrelate.mutate({ id: menu.edge.id })}
-                  >
-                    {t("tasks.ganttRemoveLink")}
-                  </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            {rows.length === 0 ? (
-              <p
-                className="sticky left-0 p-6 text-muted-foreground"
-                style={{ width: LABEL_WIDTH + 320 }}
+              <DropdownMenu
+                open={menu !== null}
+                onOpenChange={(open) => {
+                  if (!open) setMenu(null);
+                }}
               >
-                {t("tasks.ganttEmpty")}
-              </p>
-            ) : null}
-            {drawnIndexes(first, last, [
-              focused,
-              // The rows a drag or a link is drawn from, until it ends.
-              rows.findIndex((row) => row.type === "task" && row.key === drag?.key),
-              linking?.index ?? -1,
-            ]).map((index) => {
-              const row = rows[index];
-              if (!row) return null;
-              // While a link is drawn, a row it can be dropped on lights up
-              // under the pointer and every other row is dimmed.
-              const target = linking && index !== linking.index ? linkable(row) : null;
-              const rowProps = {
-                "data-row": index,
-                onFocus: () => setFocusedIndex(index),
-                "aria-rowindex": index + 1,
-                className: cn(
-                  "group/row absolute inset-x-0 flex border-b outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                  target && linkingOver === index && "bg-accent",
-                  target === false && "opacity-40"
-                ),
-                style: { top: index * ROW_HEIGHT, height: ROW_HEIGHT },
-              } as const;
-              if (row.type === "group") {
+                <DropdownMenuTrigger asChild>
+                  <span
+                    className="pointer-events-none absolute h-0 w-0"
+                    style={{ left: LABEL_WIDTH + (menu?.x ?? 0), top: menu?.y ?? 0 }}
+                    aria-hidden
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  {menu ? (
+                    <>
+                      <DropdownMenuLabel className="max-w-xs font-normal text-muted-foreground">
+                        {t("tasks.ganttLinkQuestion", {
+                          task: titleOf(menu.task),
+                          other: titleOf(menu.other),
+                        })}
+                      </DropdownMenuLabel>
+                      {menu.ways.map((way) => {
+                        const checked = made.some((edge) => isWay(edge, way));
+                        return (
+                          <DropdownMenuCheckboxItem
+                            key={way}
+                            checked={checked}
+                            onSelect={() => {
+                              if (!checked) link(menu, way);
+                            }}
+                          >
+                            {t(`tasks.ganttWays.${way}` as "tasks.ganttWays.part_of")}
+                          </DropdownMenuCheckboxItem>
+                        );
+                      })}
+                    </>
+                  ) : null}
+                  {menu?.edge ? (
+                    <DropdownMenuItem
+                      inset
+                      onSelect={() => menu.edge && unrelate.mutate({ id: menu.edge.id })}
+                    >
+                      {t("tasks.ganttRemoveLink")}
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {rows.length === 0 ? (
+                <p
+                  className="sticky left-0 p-6 text-muted-foreground"
+                  style={{ width: LABEL_WIDTH + 320 }}
+                >
+                  {t("tasks.ganttEmpty")}
+                </p>
+              ) : null}
+              {drawnIndexes(first, last, [
+                focused,
+                // The rows a drag or a link is drawn from, until it ends.
+                rows.findIndex((row) => row.type === "task" && row.key === drag?.key),
+                linking?.index ?? -1,
+              ]).map((index) => {
+                const row = rows[index];
+                if (!row) return null;
+                // While a link is drawn, a row it can be dropped on lights up
+                // under the pointer and every other row is dimmed.
+                const target = linking && index !== linking.index ? linkable(row) : null;
+                const rowProps = {
+                  "data-row": index,
+                  onFocus: () => setFocusedIndex(index),
+                  "aria-rowindex": index + 1,
+                  className: cn(
+                    "group/row absolute inset-x-0 flex border-b outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    target && linkingOver === index && "bg-accent",
+                    target === false && "opacity-40"
+                  ),
+                  style: { top: index * ROW_HEIGHT, height: ROW_HEIGHT },
+                } as const;
+                if (row.type === "group") {
+                  return (
+                    // biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics
+                    <div
+                      key={`group:${row.key}`}
+                      role="row"
+                      tabIndex={index === focused ? 0 : -1}
+                      {...rowProps}
+                      aria-level={1}
+                      aria-expanded={row.open}
+                    >
+                      {/* biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics */}
+                      <div
+                        role="gridcell"
+                        tabIndex={-1}
+                        className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r bg-muted px-2"
+                        style={{ width: LABEL_WIDTH }}
+                      >
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => toggleFold(groupFoldKey(row.key))}
+                          className="-m-0.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                          aria-expanded={row.open}
+                          aria-labelledby={`${markerId}-group-${index}`}
+                        >
+                          <ChevronRight
+                            className={cn(
+                              "h-3.5 w-3.5 transition-transform",
+                              row.open && "rotate-90"
+                            )}
+                            aria-hidden
+                          />
+                        </button>
+                        <span id={`${markerId}-group-${index}`} className="min-w-0 truncate">
+                          {row.label ?? active?.grouping.header(row.key)}
+                        </span>
+                        <span className="text-muted-foreground text-xs tabular-nums">
+                          {row.count}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+                if (row.type === "outside") {
+                  return (
+                    <OutsideRow
+                      key={row.key}
+                      row={row}
+                      index={index}
+                      tabIndex={index === focused ? 0 : -1}
+                      rowProps={rowProps}
+                      href={hrefOf(row)}
+                      editing={editing}
+                      width={width}
+                      x={x}
+                      dayLabel={dayLabel}
+                    />
+                  );
+                }
+                const span = spanOf(row.task);
+                const progress = row.task.subtask_progress?.total
+                  ? row.task.subtask_progress
+                  : null;
+                const progressLabel = progress
+                  ? t("tasks:subtasks.progress", {
+                      completed: progress.completed,
+                      total: progress.total,
+                      count: progress.total,
+                    })
+                  : null;
                 return (
                   // biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics
                   <div
-                    key={`group:${row.key}`}
+                    key={row.key}
                     role="row"
                     tabIndex={index === focused ? 0 : -1}
                     {...rowProps}
-                    aria-level={1}
-                    aria-expanded={row.open}
+                    aria-level={row.depth + (active ? 2 : 1)}
+                    aria-expanded={row.hasParts ? row.open : undefined}
+                    data-menu-item={taskMenu ? row.task.id : undefined}
+                    aria-label={[
+                      row.task.title,
+                      row.task.ownProject && row.task.project_name,
+                      span
+                        ? `${dayLabel(span.start)} – ${dayLabel(addUnits(span.end, "day", -1))}`
+                        : null,
+                      progressLabel,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                   >
                     {/* biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics */}
                     <div
                       role="gridcell"
                       tabIndex={-1}
-                      className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r bg-muted px-2"
-                      style={{ width: LABEL_WIDTH }}
+                      className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r bg-background pr-2 group-hover/row:bg-muted"
+                      style={{ width: LABEL_WIDTH, paddingLeft: 8 + row.depth * INDENT }}
                     >
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        onClick={() => toggleFold(groupFoldKey(row.key))}
-                        className="-m-0.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                        aria-expanded={row.open}
-                        aria-labelledby={`${markerId}-group-${index}`}
-                      >
-                        <ChevronRight
+                      {row.hasParts ? (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => toggleFold(row.key)}
+                          className="-m-0.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                          aria-expanded={row.open}
+                          aria-label={t(row.open ? "tasks.ganttFold" : "tasks.ganttUnfold", {
+                            title: row.task.title,
+                          })}
+                        >
+                          <ChevronRight
+                            className={cn(
+                              "h-3.5 w-3.5 transition-transform",
+                              row.open && "rotate-90"
+                            )}
+                            aria-hidden
+                          />
+                        </button>
+                      ) : (
+                        <span className="w-3.5 shrink-0" aria-hidden />
+                      )}
+                      {typed && row.task.task_type ? (
+                        <TaskTypeMark type={row.task.task_type} />
+                      ) : null}
+                      {editing ? (
+                        <span className="min-w-0 truncate">{row.task.title}</span>
+                      ) : (
+                        <Link
+                          to={taskHref(row.task)}
+                          tabIndex={-1}
                           className={cn(
-                            "h-3.5 w-3.5 transition-transform",
-                            row.open && "rotate-90"
+                            "min-w-0 truncate hover:underline",
+                            row.task.task_status.category === "done" && "text-muted-foreground"
                           )}
-                          aria-hidden
-                        />
-                      </button>
-                      <span id={`${markerId}-group-${index}`} className="min-w-0 truncate">
-                        {row.label ?? active?.grouping.header(row.key)}
-                      </span>
-                      <span className="text-muted-foreground text-xs tabular-nums">
-                        {row.count}
-                      </span>
+                        >
+                          {row.task.title}
+                        </Link>
+                      )}
+                      {row.task.ownProject ? (
+                        <span className="max-w-2/5 shrink-0 truncate text-muted-foreground text-xs">
+                          {row.task.project_name}
+                        </span>
+                      ) : null}
+                      {progress ? (
+                        <span
+                          className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums"
+                          title={progressLabel ?? undefined}
+                        >
+                          {progress.completed}/{progress.total}
+                        </span>
+                      ) : null}
                     </div>
+                    <TaskTrack
+                      row={row}
+                      width={width}
+                      x={x}
+                      span={spanIn(row.key, row.task)}
+                      canMove={canMove(row.task)}
+                      dragging={drag?.key === row.key}
+                      scheduleHint={t("tasks.ganttSchedule")}
+                      linkHint={t("tasks.ganttLink")}
+                      next={nextOf.get(row.task.id)}
+                      followBy={following.has(row.task.id) ? later : 0}
+                      faded={critical && !onPath.has(row.task.id)}
+                      dayLabel={dayLabel}
+                      onPress={(event, hold) => press(event, row.key, row.task, hold)}
+                      onSchedule={(event) => press(event, row.key, row.task, "move", dayAt(event))}
+                      onFollow={follow}
+                      onRelease={release}
+                      onCancel={() => moveDrag(null)}
+                      onLinkStart={(event, on) => startLink(event, row.task, index, on)}
+                      onLinkMove={followLink}
+                      onLinkEnd={endLink}
+                      onLinkCancel={() => setLinking(null)}
+                    />
                   </div>
                 );
-              }
-              if (row.type === "outside") {
-                return (
-                  <OutsideRow
-                    key={row.key}
-                    row={row}
-                    index={index}
-                    tabIndex={index === focused ? 0 : -1}
-                    rowProps={rowProps}
-                    href={hrefOf(row)}
-                    editing={editing}
-                    width={width}
-                    x={x}
-                    dayLabel={dayLabel}
-                  />
-                );
-              }
-              const span = spanOf(row.task);
-              const progress = row.task.subtask_progress?.total ? row.task.subtask_progress : null;
-              const progressLabel = progress
-                ? t("tasks:subtasks.progress", {
-                    completed: progress.completed,
-                    total: progress.total,
-                    count: progress.total,
-                  })
-                : null;
-              return (
-                // biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics
-                <div
-                  key={row.key}
-                  role="row"
-                  tabIndex={index === focused ? 0 : -1}
-                  {...rowProps}
-                  aria-level={row.depth + (active ? 2 : 1)}
-                  aria-expanded={row.hasParts ? row.open : undefined}
-                  aria-label={[
-                    row.task.title,
-                    row.task.ownProject && row.task.project_name,
-                    span
-                      ? `${dayLabel(span.start)} – ${dayLabel(addUnits(span.end, "day", -1))}`
-                      : null,
-                    progressLabel,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
+              })}
+              {onReschedule && canEditTasks && !editing && arrows.length > 0 ? (
+                // Over the rows, so a click on an arrow reaches it: an unseen,
+                // wider line on each, which changes its link or takes it back.
+                // The keyboard does so from the task's Connections.
+                <svg
+                  className="pointer-events-none absolute inset-y-0 z-[5] overflow-visible"
+                  style={{ left: LABEL_WIDTH }}
+                  width={width}
+                  height={rows.length * ROW_HEIGHT}
+                  aria-hidden
                 >
-                  {/* biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics */}
-                  <div
-                    role="gridcell"
-                    tabIndex={-1}
-                    className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r bg-background pr-2 group-hover/row:bg-muted"
-                    style={{ width: LABEL_WIDTH, paddingLeft: 8 + row.depth * INDENT }}
-                  >
-                    {row.hasParts ? (
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        onClick={() => toggleFold(row.key)}
-                        className="-m-0.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                        aria-expanded={row.open}
-                        aria-label={t(row.open ? "tasks.ganttFold" : "tasks.ganttUnfold", {
-                          title: row.task.title,
-                        })}
-                      >
-                        <ChevronRight
-                          className={cn(
-                            "h-3.5 w-3.5 transition-transform",
-                            row.open && "rotate-90"
-                          )}
-                          aria-hidden
-                        />
-                      </button>
-                    ) : (
-                      <span className="w-3.5 shrink-0" aria-hidden />
-                    )}
-                    {typed && row.task.task_type ? (
-                      <TaskTypeMark type={row.task.task_type} />
-                    ) : null}
-                    {editing ? (
-                      <span className="min-w-0 truncate">{row.task.title}</span>
-                    ) : (
-                      <Link
-                        to={taskHref(row.task)}
-                        tabIndex={-1}
-                        className={cn(
-                          "min-w-0 truncate hover:underline",
-                          row.task.task_status.category === "done" && "text-muted-foreground"
-                        )}
-                      >
-                        {row.task.title}
-                      </Link>
-                    )}
-                    {row.task.ownProject ? (
-                      <span className="max-w-2/5 shrink-0 truncate text-muted-foreground text-xs">
-                        {row.task.project_name}
-                      </span>
-                    ) : null}
-                    {progress ? (
-                      <span
-                        className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums"
-                        title={progressLabel ?? undefined}
-                      >
-                        {progress.completed}/{progress.total}
-                      </span>
-                    ) : null}
-                  </div>
-                  <TaskTrack
-                    row={row}
-                    width={width}
-                    x={x}
-                    span={spanIn(row.key, row.task)}
-                    canMove={canMove(row.task)}
-                    dragging={drag?.key === row.key}
-                    scheduleHint={t("tasks.ganttSchedule")}
-                    linkHint={t("tasks.ganttLink")}
-                    next={nextOf.get(row.task.id)}
-                    followBy={following.has(row.task.id) ? later : 0}
-                    faded={critical && !onPath.has(row.task.id)}
-                    dayLabel={dayLabel}
-                    onPress={(event, hold) => press(event, row.key, row.task, hold)}
-                    onSchedule={(event) => press(event, row.key, row.task, "move", dayAt(event))}
-                    onFollow={follow}
-                    onRelease={release}
-                    onCancel={() => moveDrag(null)}
-                    onLinkStart={(event, on) => startLink(event, row.task, index, on)}
-                    onLinkMove={followLink}
-                    onLinkEnd={endLink}
-                    onLinkCancel={() => setLinking(null)}
-                  />
-                </div>
-              );
-            })}
-            {onReschedule && canEditTasks && !editing && arrows.length > 0 ? (
-              // Over the rows, so a click on an arrow reaches it: an unseen,
-              // wider line on each, which changes its link or takes it back.
-              // The keyboard does so from the task's Connections.
-              <svg
-                className="pointer-events-none absolute inset-y-0 z-[5] overflow-visible"
-                style={{ left: LABEL_WIDTH }}
-                width={width}
-                height={rows.length * ROW_HEIGHT}
-                aria-hidden
-              >
-                {arrows.map((arrow) => (
-                  // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut beside the task page's own control
-                  <path
-                    key={arrow.edge.id}
-                    d={arrow.path}
-                    fill="none"
-                    strokeWidth={8}
-                    className="cursor-pointer stroke-transparent"
-                    style={{ pointerEvents: "stroke" }}
-                    data-testid="gantt-arrow"
-                    onClick={(event) => {
-                      const rect = body.current?.getBoundingClientRect();
-                      setMenu({
-                        task: arrow.edge.source_id,
-                        other: arrow.edge.target_id,
-                        ways: [...waysOn("finish"), ...waysOn("start")],
-                        edge: arrow.edge,
-                        x: event.clientX - (rect?.left ?? 0) - LABEL_WIDTH,
-                        y: event.clientY - (rect?.top ?? 0),
-                      });
-                    }}
-                  />
-                ))}
-              </svg>
-            ) : null}
-          </div>
+                  {arrows.map((arrow) => (
+                    // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut beside the task page's own control
+                    <path
+                      key={arrow.edge.id}
+                      d={arrow.path}
+                      fill="none"
+                      strokeWidth={8}
+                      className="cursor-pointer stroke-transparent"
+                      style={{ pointerEvents: "stroke" }}
+                      data-testid="gantt-arrow"
+                      onClick={(event) => {
+                        const rect = body.current?.getBoundingClientRect();
+                        setMenu({
+                          task: arrow.edge.source_id,
+                          other: arrow.edge.target_id,
+                          ways: [...waysOn("finish"), ...waysOn("start")],
+                          edge: arrow.edge,
+                          x: event.clientX - (rect?.left ?? 0) - LABEL_WIDTH,
+                          y: event.clientY - (rect?.top ?? 0),
+                        });
+                      }}
+                    />
+                  ))}
+                </svg>
+              ) : null}
+            </div>
+          </ContextMenuArea>
         </div>
       </div>
       <ConfirmDialog

@@ -732,10 +732,9 @@ describe("TaskPage", () => {
     const description = await fieldNamed(/^description$/i);
     expect(within(description).getByText("Old words")).toBeInTheDocument();
     expect(within(description).queryByRole("tab")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /more actions/i })).not.toBeInTheDocument();
   });
 
-  it("offers a reader the actions a plug-in puts in the task's menu, and only those", async () => {
+  it("offers a reader the actions a plug-in puts in the task's menu, and its link", async () => {
     // Whether the reader may is the plug-in's to say, not the task's.
     const ran = vi.fn();
     const action = { id: "link", name: { en: "Link an issue" }, on: ["task"], menu: true };
@@ -769,6 +768,7 @@ describe("TaskPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: /more actions/i }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Link an issue",
+      "Copy link",
     ]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Link an issue" }));
 
