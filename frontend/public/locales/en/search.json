@@ -35,7 +35,8 @@
     "tag": "Tag",
     "comment": "Comment",
     "post": "Post",
-    "collection": "Collection"
+    "collection": "Collection",
+    "folder": "Folder"
   },
   "switchHint": "Tab to switch",
   "closeMatches": "Nothing matches “{{query}}” exactly. These are the closest.",

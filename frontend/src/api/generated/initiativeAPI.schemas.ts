@@ -584,6 +584,7 @@ export const SearchEntityType = {
   contact: "contact",
   dashboard: "dashboard",
   file: "file",
+  folder: "folder",
   form: "form",
   form_response: "form_response",
   post: "post",
@@ -1584,6 +1585,8 @@ export interface BodyUploadFile {
   name: string;
   /** The initiative it is in. */
   initiative_id: number;
+  /** The folder of the initiative to put it in. */
+  folder_id?: number | null;
   /** The file. Not with ``upload_id``. */
   file?: Blob | File | null;
   /** A finished resumable upload, in place of ``file``. */
@@ -3969,6 +3972,8 @@ export interface CollectionFileSummary {
   is_template: boolean;
   /** The initiative it is in. */
   initiative: InitiativeSummary | null;
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** The person who owns the file; ``null`` when a plug-in owns it, or nobody does. */
   owner: UserPublic | null;
   /**
@@ -9588,6 +9593,8 @@ export interface FileCreate {
   content?: FileCreateContent;
   /** The kind of file. An uploaded one is made with ``POST /files/upload``. */
   file_type?: FileCreateFileType;
+  /** The folder of the initiative to make it in; left out, none. */
+  folder_id?: number | null;
   /** Who it is shared with, as ``PUT …/grants`` takes it. */
   grants?: ResourceGrantSchema[];
 }
@@ -9629,6 +9636,8 @@ export interface FileSummary {
   is_template: boolean;
   /** The initiative it is in. */
   initiative: InitiativeSummary | null;
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** The person who owns the file; ``null`` when a plug-in owns it, or nobody does. */
   owner: UserPublic | null;
   /**
@@ -9754,6 +9763,8 @@ export interface FileRead {
   is_template: boolean;
   /** The initiative it is in. */
   initiative: InitiativeSummary | null;
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** The person who owns the file; ``null`` when a plug-in owns it, or nobody does. */
   owner: UserPublic | null;
   /**
@@ -9984,6 +9995,65 @@ export interface FiledTicketRead {
 export interface FiledTicketList {
   /** What was asked for, in order. */
   items: FiledTicketRead[];
+}
+
+/**
+ * A new folder in an initiative's Files.
+ */
+export interface FolderCreate {
+  /** The initiative it is in. */
+  initiative_id: number;
+  /**
+   * Not one a folder beside it has, whatever its case.
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /** The folder it goes in; left out, the top. */
+  parent_id?: number | null;
+}
+
+/**
+ * Files to put in a folder, or in none: every one of them, or none when
+ * any one may not be moved.
+ */
+export interface FolderFilesMove {
+  /**
+   * The files, all in one initiative.
+   * @minItems 1
+   * @maxItems 500
+   */
+  file_ids: number[];
+  /** The folder they go in; ``null`` takes them out of the one they are in. */
+  folder_id: number | null;
+}
+
+/**
+ * A folder. One is in at most one other, and a file in at most one.
+ */
+export interface FolderRead {
+  /** Its id. */
+  id: number;
+  /** The initiative it is in. */
+  initiative_id: number;
+  /** The folder it is in; ``null`` at the top. */
+  parent_id: number | null;
+  /** Its name. */
+  name: string;
+  /** When it was made. */
+  created_at: string;
+  /** When it last changed. */
+  updated_at: string;
+}
+
+export interface FolderUpdate {
+  /** Its name. */
+  name?: string | null;
+  /**
+   * The folder to move it into; ``null`` moves it to the top. One moved
+   * beside a folder of the same name is numbered: ``Photos (1)``.
+   */
+  parent_id?: number | null;
 }
 
 /**
@@ -12134,6 +12204,11 @@ export interface ItemListEmailAddressRead {
 export interface ItemListFileVersionRead {
   /** What was asked for, in order. */
   items: FileVersionRead[];
+}
+
+export interface ItemListFolderRead {
+  /** What was asked for, in order. */
+  items: FolderRead[];
 }
 
 export interface ItemListIdeaRead {
@@ -18580,6 +18655,12 @@ export type ToolCountsResponseViews = { [key: string]: number };
 export type ToolCountsResponseTagCounts = { [key: string]: number } | null;
 
 /**
+ * How many files each folder holds itself, not counting the folders in it;
+ * ``null`` unless it was asked for.
+ */
+export type ToolCountsResponseFolderCounts = { [key: string]: number } | null;
+
+/**
  * One tool's page: how many rows sit in each of its views, and the tag
  * tree beside the view being shown.
  */
@@ -18592,6 +18673,13 @@ export interface ToolCountsResponse {
   /** How many rows each tag is on; ``null`` unless it was asked for. */
   tag_counts: ToolCountsResponseTagCounts;
   untagged_count: number | null;
+  /**
+   * How many files each folder holds itself, not counting the folders in it;
+   * ``null`` unless it was asked for.
+   */
+  folder_counts: ToolCountsResponseFolderCounts;
+  /** How many files are in no folder; ``null`` unless it was asked for. */
+  unfiled_count: number | null;
 }
 
 /**
@@ -20607,6 +20695,8 @@ export type GetToolCountsParams = {
   filters?: string | null;
   /** Also count the tag tree beside ``view`` */
   include_tags?: boolean;
+  /** For files, also count each folder beside ``view`` */
+  include_folders?: boolean;
 };
 
 export type ListProjectsParams = {
@@ -20660,6 +20750,10 @@ export type ListFilesParams = {
   kind?: FileKind | null;
   /** Filter to the files in one collection */
   collection_id?: number | null;
+  /** Filter to the files in one folder and in every folder under it */
+  folder_id?: number | null;
+  /** Filter to files in no folder */
+  unfiled?: boolean | null;
   /**
    * The page to read, from 1.
    * @minimum 1
@@ -20866,6 +20960,10 @@ export type ListCollectionFilesParams = {
   file_type?: FileType | null;
   /** Filter by kind of file */
   kind?: FileKind | null;
+  /** Filter to the files in one folder and in every folder under it */
+  folder_id?: number | null;
+  /** Filter to files in no folder */
+  unfiled?: boolean | null;
   /**
    * The page to read, from 1.
    * @minimum 1
@@ -20909,6 +21007,10 @@ export type GetCollectionFilesTimelineParams = {
   file_type?: FileType | null;
   /** Filter by kind of file */
   kind?: FileKind | null;
+  /** Filter to the files in one folder and in every folder under it */
+  folder_id?: number | null;
+  /** Filter to files in no folder */
+  unfiled?: boolean | null;
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** IANA zone the month boundaries are cut in, e.g. Pacific/Auckland. Defaults to UTC. */
@@ -21219,6 +21321,11 @@ export type ListCollectionsParams = {
   initiative_id: number;
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
+};
+
+export type ListFoldersParams = {
+  /** Only the ones in this initiative. */
+  initiative_id: number;
 };
 
 export type ReadShareStandingParams = {
@@ -21745,7 +21852,7 @@ export type SearchCommunityParams = {
    * @maxLength 1000
    */
   search: string;
-  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
+  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, folder, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
   types?: string[] | null;
   /** Restrict to one initiative. */
   initiative_id?: number | null;
@@ -21767,7 +21874,7 @@ export type SearchCommunityParams = {
 };
 
 export type RecentCommunityParams = {
-  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
+  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, folder, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
   types?: string[] | null;
   /** Restrict to one initiative. */
   initiative_id?: number | null;
@@ -21788,7 +21895,7 @@ export type SuggestCommunityParams = {
    * @maxLength 200
    */
   search: string;
-  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
+  /** Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, folder, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly. */
   types?: string[] | null;
   /** Restrict to one initiative. */
   initiative_id?: number | null;

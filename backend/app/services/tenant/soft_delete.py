@@ -55,6 +55,7 @@ from app.models.tenant._mixins import ActorKind, SoftDeleteMixin
 from app.models.tenant.batched_notice import BatchedNotice
 from app.models.tenant.comment import Comment, said_on
 from app.models.tenant.file import File
+from app.models.tenant.folder import Folder
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.task import Task
 from app.services.tenant.held import refuse_if_held
@@ -267,6 +268,10 @@ async def restore_entity(
     if entity.deleted_at is None:
         return
     await session.flush()
+    if isinstance(entity, (File, Folder)):
+        from app.services.tenant.folders import rehome
+
+        await rehome(session, entity)
 
     matching = entity.deleted_at
     # The mirror of the stamp above: shallowest first, so a child is never

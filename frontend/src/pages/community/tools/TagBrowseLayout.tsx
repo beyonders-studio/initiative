@@ -1,13 +1,20 @@
-import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, ChevronRight } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { TagTreeView, UNTAGGED_PATH } from "@/components/tags/TagTreeView";
+import { getItem, removeItem, setItem } from "@/lib/storage";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
 import { colorCss, colorInk } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 interface TagBrowseLayoutProps {
+  /** Whether the tags are shown; the folders can be on their own. */
+  showTags?: boolean;
+  /** The list's folders, above its tags: the tree, what its heading holds,
+   *  and what a phone shows in its place. */
+  folders?: { tree: ReactNode; action: ReactNode; trail: ReactNode } | null;
   allTags: TagSummary[];
   tagCounts: Record<number, number>;
   /** Offers "Not tagged"; left off where the list cannot be narrowed to it. */
@@ -19,11 +26,13 @@ interface TagBrowseLayoutProps {
 }
 
 /**
- * A list browsed by tag: the tag tree beside it on a wide screen, a row of tag
- * chips above it on a phone. Every tool's list is this around its cards or rows
+ * A list browsed by tag, by folder or by both: the tag tree beside it on a wide
+ * screen, a row of tag chips above it on a phone. Every tool's list is this around its cards or rows
  * when the reader shows its tags.
  */
 export const TagBrowseLayout = ({
+  showTags = true,
+  folders = null,
   allTags,
   tagCounts,
   untaggedCount,
@@ -31,7 +40,7 @@ export const TagBrowseLayout = ({
   onToggleTag,
   children,
 }: TagBrowseLayoutProps) => {
-  const { t } = useTranslation("tags");
+  const { t } = useTranslation(["tags", "common", "files"]);
   const chipTags = [...allTags]
     .filter((tag) => (tagCounts[tag.id] ?? 0) > 0 || selectedPaths.has(tag.name))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -51,7 +60,13 @@ export const TagBrowseLayout = ({
       {/* On a phone, the tags themselves in a row that scrolls sideways: one
           tap picks or drops a tag, and several can be picked. A tag nothing here carries is
           left out, so the row is only as long as it is useful. */}
-      <div className="-mx-4 flex canvas-sm:hidden gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {folders ? <div className="canvas-sm:hidden">{folders.trail}</div> : null}
+      <div
+        className={cn(
+          "-mx-4 canvas-sm:hidden gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          showTags ? "flex" : "hidden"
+        )}
+      >
         {chipTags.map((tag) => {
           const selected = selectedPaths.has(tag.name);
           return (
@@ -94,9 +109,64 @@ export const TagBrowseLayout = ({
         ) : null}
       </div>
       <div className="canvas-sm:block hidden w-64 shrink-0 rounded-md border border-muted bg-background/40">
-        {tree}
+        {folders ? (
+          <>
+            <BrowseSection
+              name="folders"
+              title={t("files:folders.heading")}
+              action={folders.action}
+            >
+              {folders.tree}
+            </BrowseSection>
+            {showTags ? (
+              <div className="border-muted border-t">
+                <BrowseSection name="tags" title={t("common:toolbar.viewTags")}>
+                  {tree}
+                </BrowseSection>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          tree
+        )}
       </div>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
+  );
+};
+
+/** One of the two ways to browse, under a heading that folds it away; which
+ *  are folded is kept on the device. */
+const BrowseSection = ({
+  name,
+  title,
+  action,
+  children,
+}: {
+  name: string;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) => {
+  const key = `files:browse-${name}-folded`;
+  const [open, setOpen] = useState(() => getItem(key) !== "true");
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) removeItem(key);
+        else setItem(key, "true");
+      }}
+    >
+      <div className="flex min-h-10 items-center gap-1 px-2 pt-1">
+        <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-1 rounded-md py-1 font-medium text-sm">
+          <ChevronRight className={cn("h-4 w-4 transition-transform", open && "rotate-90")} />
+          {title}
+        </CollapsibleTrigger>
+        {action}
+      </div>
+      <CollapsibleContent>{children}</CollapsibleContent>
+    </Collapsible>
   );
 };

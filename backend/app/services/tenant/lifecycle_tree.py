@@ -6,7 +6,8 @@ the foreign keys between the soft-deletable tables, so a table that joins the
 trash can with a key to its parent joins the cascade in the same change, and the
 four lifecycles cannot disagree about it. A comment names what it is said on as
 a pair rather than a key, so it is filed under every kind that takes comments
-(``COMMENT_TARGETS``).
+(``COMMENT_TARGETS``). A file is in a folder by a row of its own
+(``folder_files``), and goes with the folder it is in.
 
 A key that lets go on delete (``SET NULL``) is a pointer rather than ownership —
 a collection's cover file, a wiki's home page — so it is not an edge: the thing
@@ -22,11 +23,11 @@ trashed or archived row freezes everything under it at the database (see
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any
 
-from sqlalchemy import Table, and_, delete, select, update
+from sqlalchemy import Table, and_, delete, exists, select, update
 from sqlalchemy.sql import FromClause
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -40,7 +41,12 @@ from app.db.query import ids_in
 from app.db.session import routed_guild_id, routed_tools
 from app.db.soft_delete_filter import SOFT_DELETE_TABLES
 from app.db.tool_rows import table_of
+from app.models.tenant.file import File
+from app.models.tenant.folder import Folder, FolderFile
 from app.services import audit as audit_service
+
+_FOLDERS: Table = Folder.__table__  # type: ignore[attr-defined]
+_FOLDER_FILES: Table = FolderFile.__table__  # type: ignore[attr-defined]
 
 
 @dataclass(frozen=True)
@@ -54,9 +60,18 @@ class Edge:
     table: Table
     column: str
     kind: str | None = None
+    #: Whether the child is a file in a folder, which a row of its own says.
+    #: A file is filed under its folder only while the two are in the same
+    #: state: both live, or both sent to the trash at once.
+    placed: bool = False
 
     def under(self, child: FromClause, parent_ids: Sequence[int]) -> Any:
         """``child`` rows filed under any of these parents."""
+        if self.placed:
+            folder = _FOLDERS.alias()
+            return exists().where(
+                self._keeps(child, folder), ids_in(folder.c.id, parent_ids)
+            )
         tie = ids_in(child.c[self.column], parent_ids)
         return (
             tie if self.kind is None else and_(child.c.subject_type == self.kind, tie)
@@ -64,9 +79,22 @@ class Edge:
 
     def ties(self, child: FromClause, parent: FromClause) -> Any:
         """``child`` filed under ``parent``, as a join condition."""
+        if self.placed:
+            return self._keeps(child, parent)
         tie = parent.c.id == child.c[self.column]
         return (
             tie if self.kind is None else and_(child.c.subject_type == self.kind, tie)
+        )
+
+    @staticmethod
+    def _keeps(file: FromClause, folder: FromClause) -> Any:
+        return and_(
+            folder.c.deleted_at.is_not_distinct_from(file.c.deleted_at),
+            folder.c.id
+            == select(_FOLDER_FILES.c.folder_id)
+            .where(_FOLDER_FILES.c.file_id == file.c.id)
+            .correlate(file)
+            .scalar_subquery(),
         )
 
 
@@ -135,9 +163,15 @@ def cascade_children(tools: ToolSet) -> dict[Table, list[Edge]]:
         for column in child.columns:
             for fk in column.foreign_keys:
                 parent = fk.column.table
-                if parent not in binned or (fk.ondelete or "").upper() == "SET NULL":
+                if (
+                    parent not in binned
+                    # The initiative a two-column key carries beside the id.
+                    or fk.column.name != "id"
+                    or (fk.ondelete or "").upper() == "SET NULL"
+                ):
                     continue
                 tree.setdefault(parent, []).append(Edge(child, column.name))
+    tree.setdefault(_FOLDERS, []).append(Edge(File.__table__, "id", placed=True))
     # A comment names what it is said on by kind, not by a key, so it is filed
     # under every kind that takes comments.
     comments = tools.tables["comments"]
@@ -154,9 +188,7 @@ def cascade_parents(tools: ToolSet) -> dict[Table, list[Edge]]:
     parents: dict[Table, list[Edge]] = {}
     for parent, children in cascade_children(tools).items():
         for edge in children:
-            parents.setdefault(edge.table, []).append(
-                Edge(parent, edge.column, edge.kind)
-            )
+            parents.setdefault(edge.table, []).append(replace(edge, table=parent))
     return parents
 
 

@@ -53,7 +53,7 @@ export const useCommunityTrashList = (
 
 /** What the built-in trash holds: a tool, a kind inside one, or a comment,
  * an initiative or a tag. */
-export type EntityType = ContentKind | "comment" | "initiative" | "tag";
+export type EntityType = ContentKind | "comment" | "folder" | "initiative" | "tag";
 
 // Maps entity_type -> what a restore makes stale, so the row reappears in
 // active lists across the app without an explicit reload. Child entities (task,
@@ -72,6 +72,7 @@ const RESTORED: Partial<Record<string, () => Spec>> = {
   calendar_event: q.allCalendarEvents,
   post: q.allPosts,
   collection: q.allCollections,
+  folder: q.allFiles,
   dashboard: q.allDashboards,
   contact: q.allContacts,
   form: q.allForms,

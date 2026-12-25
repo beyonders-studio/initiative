@@ -293,10 +293,10 @@ _TOOL_READ_EXCLUSIONS = [
 
 _ROUTE_MAPS = [
     # A collection's own writes are not on the write surface, and adding files
-    # to one would otherwise read as creating a file.
+    # to one would otherwise read as creating a file. A folder's are not either.
     RouteMap(
-        methods=["POST", "PATCH", "DELETE"],
-        pattern=r".*/collections/.*",
+        methods=["POST", "PATCH", "PUT", "DELETE"],
+        pattern=r".*/(collections|folders)/.*",
         mcp_type=MCPType.EXCLUDE,
     ),
     # Nor are imports, and importing contacts would otherwise read as creating

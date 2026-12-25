@@ -14,6 +14,7 @@ import {
   getListFilesQueryKey,
   getReadFileQueryKey,
   listFiles,
+  moveFilesToFolder,
   putVideoThumbnail,
   setFileGrants,
   updateFile,
@@ -131,6 +132,8 @@ type CreateFileInput = {
   file_type?: EditorFileType;
   /** Required for a link ({ url: "..." }). Optional/unused for other types. */
   content?: Record<string, unknown>;
+  /** The folder it goes in; left out, none. */
+  folder_id?: number;
   /** Full non-owner sharing state for the new file. */
   grants?: ResourceGrantSchema[];
 };
@@ -148,6 +151,7 @@ export const useCreateFile = (options?: MutationOpts<FileRead, CreateFileInput>)
           project_id,
           file_type,
           content,
+          folder_id,
           grants = [],
         } = data;
 
@@ -159,6 +163,13 @@ export const useCreateFile = (options?: MutationOpts<FileRead, CreateFileInput>)
             target_initiative_id: initiative_id,
             name,
           });
+          // A copy is made beside its template, wherever that is kept.
+          if (newFile.folder_id !== (folder_id ?? null)) {
+            await moveFilesToFolder(communityId, {
+              file_ids: [newFile.id],
+              folder_id: folder_id ?? null,
+            });
+          }
           // Template copy can't carry grants in payload — apply separately
           const failures = await applyFileGrants(communityId, newFile.id, grants);
           if (failures > 0) {
@@ -172,6 +183,7 @@ export const useCreateFile = (options?: MutationOpts<FileRead, CreateFileInput>)
             is_template: is_template ?? false,
             ...(file_type ? { file_type } : {}),
             ...(content ? { content } : {}),
+            ...(folder_id ? { folder_id } : {}),
             ...(grants.length > 0 ? { grants } : {}),
           };
           newFile = await createFile(communityId, payload);
@@ -203,6 +215,8 @@ type UploadFileInput = {
   name: string;
   initiative_id: number;
   project_id?: number;
+  /** The folder it goes in; left out, none. */
+  folder_id?: number;
   /** Full non-owner sharing state for the uploaded file. */
   grants?: ResourceGrantSchema[];
 } & ResumableOptions;
@@ -215,14 +229,14 @@ export const useUploadFile = (options?: MutationOpts<FileRead, UploadFileInput>)
   return useMutation({
     ...rest,
     mutationFn: async (data: UploadFileInput) => {
-      const { file, name, initiative_id, project_id, grants = [], ...sending } = data;
+      const { file, name, initiative_id, project_id, folder_id, grants = [], ...sending } = data;
 
       const newFile = await uploadInPieces(
         communityId,
         file,
         file instanceof File ? file.name : name,
         { purpose: "file", initiativeId: initiative_id },
-        (upload_id) => uploadFile(communityId, { name, initiative_id, upload_id }),
+        (upload_id) => uploadFile(communityId, { name, initiative_id, folder_id, upload_id }),
         sending
       );
 

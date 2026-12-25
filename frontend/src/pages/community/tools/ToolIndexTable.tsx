@@ -7,7 +7,7 @@
 
 import { Link } from "@tanstack/react-router";
 import type { ColumnVisibilityState, SortingState } from "@tanstack/react-table";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
@@ -70,6 +70,8 @@ type ToolIndexTableProps = {
   /** Whether its rows are dragged into order, each by a handle at its start:
    *  for a table drawn in a `SortableList`. */
   reorderable?: boolean;
+  /** Draws each row, for one dragged elsewhere. */
+  rowWrapper?: (props: DataTableRowWrapperProps<ToolIndexRow>) => ReactNode;
   selection: TableSelection;
   sorting: SortingState;
   onSortingChange: (sorting: SortingState) => void;
@@ -95,6 +97,7 @@ export const ToolIndexTable = ({
   virtualize,
   pinnable = true,
   reorderable = false,
+  rowWrapper,
   selection,
   sorting,
   onSortingChange,
@@ -285,7 +288,7 @@ export const ToolIndexTable = ({
       enableResetSorting
       getRowId={(row) => String(row.id)}
       enableVirtualization={virtualize}
-      rowWrapper={reorderable ? sortableRow : undefined}
+      rowWrapper={reorderable ? sortableRow : rowWrapper}
     />
   );
 };
