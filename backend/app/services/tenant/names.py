@@ -85,11 +85,17 @@ async def numbered_names(
             )
         ).all()
     )
+    limit = column.type.length
+    # A long name is cut short to make room for its number.
+    longest = limit - len(" (999999)") if limit else None
     clashing = {n for n, times in Counter(lowered).items() if n in taken or times > 1}
     if clashing:
         numbered = or_(
             *(
-                func.lower(column).startswith(f"{n} (", autoescape=True)
+                func.lower(column).startswith(
+                    n[:longest] if longest and len(n) > longest else f"{n} (",
+                    autoescape=True,
+                )
                 for n in clashing
             )
         )
@@ -98,7 +104,6 @@ async def numbered_names(
                 await session.exec(select(func.lower(column)).where(numbered, *where))
             ).all()
         )
-    limit = column.type.length
     out: list[str] = []
     for name in names:
         candidate, number = name, 1

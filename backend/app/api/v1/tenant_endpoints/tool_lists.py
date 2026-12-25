@@ -134,6 +134,7 @@ from app.services.tenant import comments as comments_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import files as files_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import list_conditions as list_conditions_service
 from app.services.tenant import metadata as metadata_service
@@ -655,6 +656,10 @@ async def _serialize_projects(spec: ToolListSpec, req: ListRequest, rows: list) 
 
 async def _file_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     values = req.values
+    if (folder_id := values.get("folder_id")) is not None:
+        await folders_service.get_folder(
+            req.session, folder_id, initiative_id=values.get("initiative_id")
+        )
     conditions = files_endpoints.visible_file_conditions(
         req.guild_context,
         req.user_id,

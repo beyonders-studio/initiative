@@ -605,6 +605,7 @@ async def _file(
         create_calendar_event,
         create_collection,
         create_comment,
+        create_folder,
         create_form_response,
         create_task,
         create_wiki_page,
@@ -629,15 +630,7 @@ async def _file(
     if model is Collection:
         return await create_collection(session, parent, user)
     if model is Folder:
-        folder = Folder(
-            initiative_id=parent.id,
-            name="Folder",
-            created_by=user.id,
-            created_by_kind=ActorKind.member,
-        )
-        session.add(folder)
-        await session.commit()
-        return folder
+        return await create_folder(session, parent, user)
     if model is WikiPage:
         if edge.column == "wiki_id":
             return await create_wiki_page(session, parent, user)

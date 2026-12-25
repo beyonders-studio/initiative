@@ -64,6 +64,9 @@ class Edge:
     #: A file is filed under its folder only while the two are in the same
     #: state: both live, or both sent to the trash at once.
     placed: bool = False
+    #: Whether the child is a folder in a folder, which holds to the same: one
+    #: sent to the trash earlier is an entry of its own there.
+    nested: bool = False
 
     def under(self, child: FromClause, parent_ids: Sequence[int]) -> Any:
         """``child`` rows filed under any of these parents."""
@@ -71,6 +74,11 @@ class Edge:
             folder = _FOLDERS.alias()
             return exists().where(
                 self._keeps(child, folder), ids_in(folder.c.id, parent_ids)
+            )
+        if self.nested:
+            folder = _FOLDERS.alias()
+            return exists().where(
+                self.ties(child, folder), ids_in(folder.c.id, parent_ids)
             )
         tie = ids_in(child.c[self.column], parent_ids)
         return (
@@ -82,6 +90,10 @@ class Edge:
         if self.placed:
             return self._keeps(child, parent)
         tie = parent.c.id == child.c[self.column]
+        if self.nested:
+            return and_(
+                tie, parent.c.deleted_at.is_not_distinct_from(child.c.deleted_at)
+            )
         return (
             tie if self.kind is None else and_(child.c.subject_type == self.kind, tie)
         )
@@ -170,7 +182,10 @@ def cascade_children(tools: ToolSet) -> dict[Table, list[Edge]]:
                     or (fk.ondelete or "").upper() == "SET NULL"
                 ):
                     continue
-                tree.setdefault(parent, []).append(Edge(child, column.name))
+                nested = child is parent is _FOLDERS
+                tree.setdefault(parent, []).append(
+                    Edge(child, column.name, nested=nested)
+                )
     tree.setdefault(_FOLDERS, []).append(Edge(File.__table__, "id", placed=True))
     # A comment names what it is said on by kind, not by a key, so it is filed
     # under every kind that takes comments.

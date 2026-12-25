@@ -1386,7 +1386,9 @@ async def _apply_entry(
         "type": entry.type,
         "title": entry.title,
     }
-    if include is not None and not include.get(entry.tool, True):
+    # Folders are part of Files, and come with them or not at all.
+    tool = Tool.file.value if entry.type == _FOLDERS_TYPE else entry.tool
+    if include is not None and not include.get(tool, True):
         return EntryResult(**base, status="skipped")
     if context is not None:
         context.folder_id = (

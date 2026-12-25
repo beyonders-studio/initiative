@@ -38,7 +38,7 @@ from typing import Any
 
 from sqlalchemy import Table
 from sqlalchemy.orm import undefer
-from sqlmodel import col, delete, select
+from sqlmodel import col, delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
@@ -589,6 +589,18 @@ async def hard_purge_entities(
     # find the files whose links have to be blanked.
     await _purge_references(session, doomed, tools)
     await session.flush()
+
+    # A folder sent to the trash before the one it was in stays there.
+    if folders := _doomed(doomed, Folder):
+        await session.exec(
+            update(Folder)
+            .where(
+                ids_in(col(Folder.parent_id), folders),
+                ~ids_in(col(Folder.id), folders),
+            )
+            .values(parent_id=None)
+            .execution_options(include_deleted=True)
+        )
 
     # Leaves before parents: most of the keys between these tables do not
     # cascade in the database.

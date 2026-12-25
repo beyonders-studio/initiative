@@ -112,6 +112,7 @@ async def test_a_folder_is_shown_by_what_its_reader_can_open_in_it(
         await theirs.send("PATCH", f"/folders/{layoffs}", json={"name": "Found"}),
         await theirs.send("PATCH", f"/folders/{empty}", json={"parent_id": layoffs}),
         await theirs.send("DELETE", f"/folders/{layoffs}"),
+        await theirs.send("GET", "/files", params={"folder_id": layoffs}),
         await theirs.move([theirs_file], layoffs),
         await theirs.send(
             "POST",
@@ -217,6 +218,16 @@ async def test_a_name_is_free_in_another_folder_and_numbered_on_a_move(
         "Notes (2)": a,
     }
 
+    # A name with no room for its number is cut short, each to its own.
+    long = "n" * 255
+    for _ in range(3):
+        await mine.move([(await make(long, None)).json()["id"]], b)
+    assert (await mine.files(folder_id=b)).keys() == {
+        long,
+        f"{long[:251]} (1)",
+        f"{long[:251]} (2)",
+    }
+
     # A copy stays in its source's folder.
     copied = await mine.send("POST", f"/files/{ids[0]}/duplicate", json={})
     assert copied.status_code == 201, copied.text
@@ -310,11 +321,14 @@ async def test_what_comes_out_of_the_trash_alone_goes_to_a_folder_still_there(
     file = await mine.file("File", low)
     for path in (f"/files/{file}", f"/folders/{low}", f"/folders/{middle}"):
         assert (await mine.send("DELETE", path)).status_code == 204
+    # Their names were taken since.
+    await mine.file("File", top)
+    await mine.folder("Low", top)
     for kind, row in (("file", file), ("folder", low)):
         restored = await mine.send("POST", f"/trash/{kind}/{row}/restore")
         assert restored.status_code == 200, restored.text
-    assert await mine.files() == {"File": top}
-    assert await mine.folders() == {"Top": None, "Low": top}
+    assert await mine.files() == {"File": top, "File (1)": top}
+    assert await mine.folders() == {"Top": None, "Low": top, "Low (1)": top}
 
 
 async def test_purging_a_folder_takes_what_went_with_it_and_nothing_else(
@@ -324,15 +338,20 @@ async def test_purging_a_folder_takes_what_went_with_it_and_nothing_else(
     mine = _Files(client, session, admin)
     folder = await mine.folder("Folder")
     before = await mine.file("Before", folder)
+    sub = await mine.folder("Sub", folder)
+    await mine.file("In sub", sub)
     await mine.file("With it", folder)
     await mine.send("DELETE", f"/files/{before}")
+    await mine.send("DELETE", f"/folders/{sub}")
     await mine.send("DELETE", f"/folders/{folder}")
     purged = await mine.send("DELETE", f"/trash/folder/{folder}/purge")
     assert purged.status_code == 204, purged.text
     left = await mine.send("GET", "/trash")
-    assert [i["name"] for i in left.json()["items"]] == ["Before"]
+    assert {i["name"] for i in left.json()["items"]} == {"Before", "Sub"}
     await mine.send("POST", f"/trash/file/{before}/restore")
-    assert await mine.files() == {"Before": None}
+    await mine.send("POST", f"/trash/folder/{sub}/restore")
+    assert await mine.files() == {"Before": None, "In sub": sub}
+    assert await mine.folders() == {"Sub": None}
 
 
 async def test_the_counts_beside_the_list_narrow_each_other(

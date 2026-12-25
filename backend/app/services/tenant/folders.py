@@ -484,20 +484,29 @@ async def _nearest_live(
 
 
 async def rehome(session: AsyncSession, row: File | Folder) -> None:
-    """Before a file or a folder comes out of the trash on its own: where the
-    folder it was in is still there, put it in the nearest one that is not."""
-    await _take_turns(session, row.initiative_id)
+    """Before a file or a folder comes out of the trash on its own: put it in
+    the folder it was in, or the nearest one above still there, numbered where
+    its name was taken since."""
+    initiative_id = row.initiative_id
+    await _take_turns(session, initiative_id)
     if isinstance(row, File):
         held = await folder_of(session, row.id)
-        live = await _nearest_live(session, row.initiative_id, held)
+        live = await _nearest_live(session, initiative_id, held)
         if live != held:
-            await _put(session, [row.id], row.initiative_id, live)
+            await _put(session, [row.id], initiative_id, live)
+        there = (*beside(initiative_id, live), File.id != row.id)
+    else:
+        held = row.parent_id
+        live = await _nearest_live(session, initiative_id, held)
+        there = (*_siblings(initiative_id, live), Folder.id != row.id)
+    (name,) = await numbered_names(session, type(row).name, [row.name], *there)
+    if name == row.name and (live == held or isinstance(row, File)):
         return
-    live = await _nearest_live(session, row.initiative_id, row.parent_id)
-    if live != row.parent_id:
-        # A row in the trash takes no writes but the ones that restore it.
-        await raise_flag(session, gucs.RESTRUCTURING)
+    # A row in the trash takes no writes but the ones that restore it.
+    await raise_flag(session, gucs.RESTRUCTURING)
+    row.name = name
+    if isinstance(row, Folder):
         row.parent_id = live
-        session.add(row)
-        await session.flush()
-        await raise_flag(session, gucs.RESTRUCTURING, False)
+    session.add(row)
+    await session.flush()
+    await raise_flag(session, gucs.RESTRUCTURING, False)

@@ -24,7 +24,14 @@ export const useFolders = (initiativeId: number | null) => {
   return useListFolders(
     communityId,
     { initiative_id: initiativeId ?? 0 },
-    { query: { enabled: initiativeId !== null, select: itemsOf } }
+    {
+      query: {
+        enabled: initiativeId !== null,
+        select: itemsOf,
+        // Another initiative's folders, or ones since hidden, are not these.
+        placeholderData: undefined,
+      },
+    }
   );
 };
 
