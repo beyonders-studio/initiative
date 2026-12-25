@@ -5938,6 +5938,11 @@ export type CommunityPluginSettingReadLabel = { [key: string]: string };
 export type CommunityPluginSettingReadDescription = { [key: string]: string };
 
 /**
+ * Text shown after the box, such as a store address's domain.
+ */
+export type CommunityPluginSettingReadSuffix = { [key: string]: string };
+
+/**
  * One setting the pinned definition declares, and what the install holds
  * for it.
  */
@@ -5946,6 +5951,8 @@ export interface CommunityPluginSettingRead {
   label: CommunityPluginSettingReadLabel;
   /** Its description. */
   description: CommunityPluginSettingReadDescription;
+  /** Text shown after the box, such as a store address's domain. */
+  suffix: CommunityPluginSettingReadSuffix;
   /**
    * No two communities on this server hold the same value, and the values it held
    * before stay this community's.
