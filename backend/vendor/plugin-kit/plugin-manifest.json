@@ -3629,6 +3629,10 @@
           "$ref": "#/$defs/localizedText",
           "description": "A line under the label."
         },
+        "suffix": {
+          "$ref": "#/$defs/localizedText",
+          "description": "Text after the box, such as '.myshopify.com' after a store's name."
+        },
         "unique": {
           "type": "boolean",
           "default": false,
