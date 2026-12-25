@@ -75,6 +75,7 @@ def maximal_manifest() -> dict:
                 "type": "string",
                 "label": {"en": "Prefix"},
                 "description": {"en": "What references start with"},
+                "suffix": {"en": "-1"},
                 "unique": True,
                 "assigned": "community_name",
             }
