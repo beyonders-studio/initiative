@@ -6,46 +6,44 @@
  * Copy link and Export as; Archive and Delete, last and in red. A kind adds
  * only its own actions (`own`).
  */
-import { Capacitor } from "@capacitor/core";
 import { Link, useRouter } from "@tanstack/react-router";
 import {
   Archive,
   ArchiveRestore,
-  ArrowRight,
-  Bell,
-  BellOff,
   Bookmark,
   BookmarkMinus,
   Copy,
-  ExternalLink,
-  History,
-  Link as LinkIcon,
   Pin,
   PinOff,
-  Send,
   Settings,
   Trash2,
 } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
-import { SendToDialog, useSentLink } from "@/components/access/SendTo";
 import { type ExportableItem, useExportAsMenu } from "@/components/exports/ItemExportButton";
 import { useDuplicateTools } from "@/hooks/toolHooks";
 import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
 import { useDeleteMany } from "@/hooks/useBulk";
-import { useCopyLink } from "@/hooks/useCopyLink";
-import { useIsBookmarked, useSubscription, useToggleBookmark } from "@/hooks/usePersonalItems";
+import { useIsBookmarked, useToggleBookmark } from "@/hooks/usePersonalItems";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
 import { toolPluginListRoute, toolPluginSettingsRoute } from "@/lib/toolPlugins";
 import { isBuiltInTool, toolListRoute, toolSettingsRoute } from "@/lib/tools";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { ContextMenuContent } from "@/ui/context-menu";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 
 import { ItemMenu } from "./ItemMenu";
+import {
+  CopyLinkEntry,
+  HistoryEntry,
+  menuGroups,
+  OpenEntries,
+  SubscribeEntry,
+  useSendEntry,
+} from "./ItemMenuEntries";
 import { usePin } from "./PinButton";
 
 /** What the menu reads of an item: a list's row or its page's. */
@@ -68,9 +66,6 @@ export interface ToolItemMenuOptions {
   onDeleted?: () => void;
 }
 
-/** A browser tab, which neither the desktop app nor a phone has. */
-const opensTabs = !Capacitor.isNativePlatform();
-
 /** The menu's entries, and the dialogs they open, drawn outside the menu so
  *  they outlive it closing. */
 export const useToolItemMenu = (
@@ -78,34 +73,29 @@ export const useToolItemMenu = (
   item: ToolMenuItem,
   { to, own, history, onDeleted }: ToolItemMenuOptions = {}
 ): { items: ReactNode; dialogs: ReactNode } => {
-  const { t } = useTranslation(["common", "access", "history"]);
+  const { t } = useTranslation("common");
   const gp = useCommunityPath();
-  const router = useRouter();
   const { id, name, can, initiative_id: initiativeId } = item;
   const builtIn = isBuiltInTool(tool) ? tool : null;
-  const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const pin = usePin(tool, id, initiativeId);
   const bookmarked = useIsBookmarked(tool, id);
   const bookmark = useToggleBookmark();
-  const subscription = useSubscription(tool, id);
-  const copyLink = useCopyLink();
-  const link = useSentLink(tool, id);
+  const send = useSendEntry(tool as ContentKind, id);
   const exportAs = useExportAsMenu(tool, builtIn ? item : undefined);
   const duplicate = useDuplicateTools(tool, {
-    onSuccess: (copies) =>
-      toast.success(t("common:bulkActions.duplicated", { count: copies.length })),
+    onSuccess: (copies) => toast.success(t("bulkActions.duplicated", { count: copies.length })),
   });
   const archive = useArchiveEntity({
-    onSuccess: () => toast.success(t("common:toolSettings.archive.archived", { name })),
+    onSuccess: () => toast.success(t("toolSettings.archive.archived", { name })),
   });
   const unarchive = useUnarchiveEntity({
-    onSuccess: () => toast.success(t("common:toolSettings.archive.unarchived", { name })),
+    onSuccess: () => toast.success(t("toolSettings.archive.unarchived", { name })),
   });
   const remove = useDeleteMany(tool, {
     onSuccess: () => {
-      toast.success(t("common:toolSettings.deleted", { name }));
+      toast.success(t("toolSettings.deleted", { name }));
       setDeleting(false);
       onDeleted?.();
     },
@@ -115,34 +105,15 @@ export const useToolItemMenu = (
   const settings = builtIn
     ? toolSettingsRoute(builtIn, initiativeId, id)
     : initiativeId !== null && toolPluginSettingsRoute(initiativeId, tool, id);
-  const opened = to ? gp(to) : null;
-
-  const groups: ReactNode[][] = [
-    opened
-      ? [
-          <DropdownMenuItem key="open" asChild>
-            <Link to={opened}>
-              <ArrowRight />
-              {t("common:itemMenu.open")}
-            </Link>
-          </DropdownMenuItem>,
-          opensTabs ? (
-            <DropdownMenuItem key="tab" asChild>
-              <a href={router.buildLocation({ to: opened }).href} target="_blank" rel="noopener">
-                <ExternalLink />
-                {t("common:itemMenu.openInNewTab")}
-              </a>
-            </DropdownMenuItem>
-          ) : null,
-        ]
-      : [],
+  const items = menuGroups([
+    [to ? <OpenEntries key="open" to={to} /> : null],
     [
       own,
       can.edit && settings ? (
         <DropdownMenuItem key="settings" asChild>
           <Link to={gp(settings)}>
             <Settings />
-            {t("common:toolSettings.title")}
+            {t("toolSettings.title")}
           </Link>
         </DropdownMenuItem>
       ) : null,
@@ -154,26 +125,17 @@ export const useToolItemMenu = (
           onSelect={() => duplicate.mutate([id])}
         >
           <Copy />
-          {t("common:bulkActions.duplicate")}
+          {t("bulkActions.duplicate")}
         </DropdownMenuItem>
       ) : null,
-      opened && can.edit ? (
-        <DropdownMenuItem
-          key="history"
-          onSelect={() => void router.navigate({ to: opened, state: { openHistory: true } })}
-        >
-          <History />
-          {t("history:open")}
-        </DropdownMenuItem>
-      ) : (
-        history
-      ),
+      to && can.edit ? <HistoryEntry key="history" to={to} /> : history,
     ],
     [
-      pin.canPin ? (
+      // A template is never pinned (the lists offer no pin on one).
+      pin.canPin && !item.is_template ? (
         <DropdownMenuItem key="pin" disabled={pin.busy} onSelect={pin.toggle}>
           {pin.pinned ? <PinOff /> : <Pin />}
-          {t(pin.pinned ? "common:pin.remove" : "common:pin.add")}
+          {t(pin.pinned ? "pin.remove" : "pin.add")}
         </DropdownMenuItem>
       ) : null,
       <DropdownMenuItem
@@ -184,26 +146,11 @@ export const useToolItemMenu = (
         }
       >
         {bookmarked ? <BookmarkMinus /> : <Bookmark />}
-        {t(bookmarked ? "common:bookmark.remove" : "common:bookmark.add")}
+        {t(bookmarked ? "bookmark.remove" : "bookmark.add")}
       </DropdownMenuItem>,
-      <DropdownMenuItem
-        key="subscribe"
-        disabled={!subscription.ready}
-        onSelect={subscription.toggle}
-      >
-        {subscription.subscribed ? <BellOff /> : <Bell />}
-        {t(subscription.subscribed ? "common:subscribe.remove" : "common:subscribe.add")}
-      </DropdownMenuItem>,
-      builtIn ? (
-        <DropdownMenuItem key="send" onSelect={() => setSending(true)}>
-          <Send />
-          {t("access:send.button")}
-        </DropdownMenuItem>
-      ) : null,
-      <DropdownMenuItem key="link" onSelect={() => void copyLink(link)}>
-        <LinkIcon />
-        {t("access:send.copyLink")}
-      </DropdownMenuItem>,
+      <SubscribeEntry key="subscribe" kind={tool} id={id} />,
+      builtIn ? send.item : null,
+      <CopyLinkEntry key="link" kind={tool} id={id} />,
       exportAs,
     ],
     [
@@ -214,7 +161,7 @@ export const useToolItemMenu = (
           onSelect={() => unarchive.mutate({ entityType: tool, entityId: id })}
         >
           <ArchiveRestore />
-          {t("common:toolSettings.archive.unarchive")}
+          {t("toolSettings.archive.unarchive")}
         </DropdownMenuItem>
       ) : !archived && can.edit ? (
         <DropdownMenuItem
@@ -224,7 +171,7 @@ export const useToolItemMenu = (
           onSelect={() => archive.mutate({ entityType: tool, entityId: id })}
         >
           <Archive />
-          {t("common:toolSettings.archive.archive")}
+          {t("toolSettings.archive.archive")}
         </DropdownMenuItem>
       ) : null,
       can.delete ? (
@@ -234,39 +181,21 @@ export const useToolItemMenu = (
           onSelect={() => setDeleting(true)}
         >
           <Trash2 />
-          {t("common:delete")}
+          {t("delete")}
         </DropdownMenuItem>
       ) : null,
     ],
-  ];
-
-  const items = groups
-    .map((group) => group.filter(Boolean))
-    .filter((group) => group.length > 0)
-    .map((group, index) => (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the groups are fixed and in order.
-      <Fragment key={index}>
-        {index > 0 ? <DropdownMenuSeparator /> : null}
-        {group}
-      </Fragment>
-    ));
+  ]);
 
   const dialogs = (
     <>
-      {sending && builtIn ? (
-        <SendToDialog
-          open={sending}
-          onOpenChange={setSending}
-          kind={builtIn as ContentKind}
-          entityId={id}
-        />
-      ) : null}
+      {builtIn ? send.dialog : null}
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={t("common:toolSettings.deleteConfirmTitle", { name })}
-        description={t("common:toolSettings.deleteConfirmDescription")}
-        confirmLabel={t("common:delete")}
+        title={t("toolSettings.deleteConfirmTitle", { name })}
+        description={t("toolSettings.deleteConfirmDescription")}
+        confirmLabel={t("delete")}
         onConfirm={() => remove.mutate([id])}
         isLoading={remove.isPending}
         destructive

@@ -289,6 +289,7 @@ export function DraggableEntryButton({
       ref={setNodeRef}
       type="button"
       title={title}
+      data-menu-item={entry.id}
       className={cn(className, canDrag && "touch-none", isDragging && "opacity-30")}
       style={style}
       {...(canDrag ? attributes : {})}

@@ -218,6 +218,10 @@
     "emptyTemplatesTitle": "Noch keine Vorlagen",
     "emptyTemplatesBody": "Markiere einen Eintrag in seinen Einstellungen als Vorlage, um ihn später wiederzuverwenden."
   },
+  "itemMenu": {
+    "open": "Öffnen",
+    "openInNewTab": "In neuem Tab öffnen"
+  },
   "toolbar": {
     "filters": "Filter",
     "filtersActive_one": "Filter ({{count}} aktiv)",

@@ -117,6 +117,7 @@ export function ListView({
             <button
               key={`${entry.id}-${dateKey(displayDate)}`}
               type="button"
+              data-menu-item={entry.id}
               disabled={selectionActive && !selectable}
               aria-pressed={selectable ? selected : undefined}
               className={cn(

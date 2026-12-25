@@ -255,7 +255,7 @@ export const WikiSidebarContent = ({
                 expansion={expansion}
                 onMove={canWrite ? movePageTo : undefined}
                 renderRowMenu={
-                  canWrite && wikiQuery.data
+                  wikiQuery.data
                     ? (page) => (
                         <WikiPageActions
                           wiki={wikiQuery.data}

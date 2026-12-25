@@ -24,7 +24,7 @@ import {
   Grid3X3,
   List,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -34,6 +34,7 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
+import { ContextMenuArea } from "@/ui/context-menu";
 import { colorCss } from "@/ui/lib/colors";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { parseLocalCalendarDate, resolveLocalDateTime } from "@/ui/lib/localDateTime";
@@ -125,6 +126,9 @@ type CalendarViewProps = {
   onFocusDateChange: (date: Date) => void;
   /** Called when user clicks an entry */
   onEntryClick?: (entry: CalendarEntry) => void;
+  /** The menu a right click or a long press on an entry opens: its
+   *  `ContextMenuContent`, and any dialog its entries open. */
+  entryMenu?: (entry: CalendarEntry) => ReactNode;
   /** Called when user clicks an empty day/time slot to create */
   onSlotClick?: (date: Date) => void;
   /** Called when the user drags an entry to a new day (month/week) or hour
@@ -353,6 +357,7 @@ export const CalendarView = ({
   focusDate,
   onFocusDateChange,
   onEntryClick,
+  entryMenu,
   onSlotClick,
   onEntryReschedule,
   weekStartsOn = 0,
@@ -468,6 +473,18 @@ export const CalendarView = ({
       ) : null}
     </>
   );
+  const body = entryMenu ? (
+    <ContextMenuArea
+      menu={(key) => {
+        const entry = entries.find((each) => String(each.id) === key);
+        return entry ? entryMenu(entry) : null;
+      }}
+    >
+      <div>{views}</div>
+    </ContextMenuArea>
+  ) : (
+    views
+  );
 
   return (
     <div className={cn("space-y-4", framed && "rounded-xl border bg-card p-4 shadow-sm")}>
@@ -489,7 +506,7 @@ export const CalendarView = ({
           onDragEnd={handleDragEnd}
           onDragCancel={() => setActiveEntry(null)}
         >
-          {views}
+          {body}
           <DragOverlay>
             {activeEntry ? (
               <div
@@ -502,7 +519,7 @@ export const CalendarView = ({
           </DragOverlay>
         </DndContext>
       ) : (
-        views
+        body
       )}
     </div>
   );

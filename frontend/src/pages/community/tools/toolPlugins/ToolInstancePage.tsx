@@ -6,13 +6,14 @@
  * and the comments every tool's page has.
  */
 
-import { ArrowDownUp, MoreHorizontal, Plus } from "lucide-react";
+import { ArrowDownUp, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { useReadOnOpen } from "@/hooks/useNotifications";
@@ -114,23 +115,7 @@ export const ToolInstancePage = ({
         modeSwitch={
           row.can.edit ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
         }
-        titleExtras={
-          history.item ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label={t("common:toolbar.moreActions")}
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">{history.item}</DropdownMenuContent>
-            </DropdownMenu>
-          ) : null
-        }
+        titleExtras={<ToolItemPageMenu tool={table.kind} item={row} history={history.item} />}
         chest={
           <ToolChest
             tool={table.kind}
