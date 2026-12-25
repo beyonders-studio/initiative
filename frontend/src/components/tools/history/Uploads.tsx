@@ -14,6 +14,7 @@ import { useDeleteFileVersion, useFileVersions, useUploadFileVersion } from "@/h
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -129,6 +130,28 @@ export const UploadedVersions = ({
     }
   };
 
+  /** A version's ⋯, and its right click. */
+  const versionMenu = (version: FileVersionRead) => (
+    <>
+      {version.is_current ? null : (
+        <DropdownMenuItem onSelect={() => setRestoring(version)}>
+          <RotateCcw />
+          {t("restore.action")}
+        </DropdownMenuItem>
+      )}
+      {canDelete ? (
+        <DropdownMenuItem
+          disabled={versions.length < 2}
+          className="text-destructive focus:text-destructive"
+          onSelect={() => setDeleting(version)}
+        >
+          <Trash2 />
+          {t("upload.delete", { number: version.version_number })}
+        </DropdownMenuItem>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-2 border-b px-5 py-3">
       <UploadNewVersion
@@ -139,64 +162,62 @@ export const UploadedVersions = ({
         }}
       />
       {versions.length ? (
-        <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto" aria-label={t("upload.list")}>
-          {versions.map((version) => {
-            const shown = viewing === null ? version.is_current : viewing === version.id;
-            return (
-              <li key={version.id} className="flex items-start gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-pressed={shown}
-                  onClick={() => onView(version.is_current || shown ? null : version.id)}
-                  className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 whitespace-normal px-2 py-1.5 text-left font-normal aria-pressed:bg-accent"
+        <ContextMenuArea
+          menu={(id) => {
+            const version = versions.find((each) => String(each.id) === id);
+            return version ? <ContextMenuContent>{versionMenu(version)}</ContextMenuContent> : null;
+          }}
+        >
+          <ul
+            className="flex max-h-48 flex-col gap-1 overflow-y-auto"
+            aria-label={t("upload.list")}
+          >
+            {versions.map((version) => {
+              const shown = viewing === null ? version.is_current : viewing === version.id;
+              const menu = version.is_current && !canDelete ? null : versionMenu(version);
+              return (
+                <li
+                  key={version.id}
+                  data-menu-item={menu ? version.id : undefined}
+                  className="flex items-start gap-1"
                 >
-                  <span className="font-medium text-sm">
-                    {t("value.fileVersion", { number: version.version_number })}
-                  </span>
-                  <span className="text-muted-foreground text-xs">
-                    {version.is_current ? `${t("current")} · ` : null}
-                    {formatDateTime(version.created_at)}
-                    {version.original_filename ? ` · ${version.original_filename}` : null}
-                  </span>
-                </Button>
-                {version.is_current && !canDelete ? null : (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="shrink-0"
-                        aria-label={t("upload.menu", { number: version.version_number })}
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {version.is_current ? null : (
-                        <DropdownMenuItem onSelect={() => setRestoring(version)}>
-                          <RotateCcw className="size-4" />
-                          {t("restore.action")}
-                        </DropdownMenuItem>
-                      )}
-                      {canDelete ? (
-                        <DropdownMenuItem
-                          disabled={versions.length < 2}
-                          className="text-destructive focus:text-destructive"
-                          onSelect={() => setDeleting(version)}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-pressed={shown}
+                    onClick={() => onView(version.is_current || shown ? null : version.id)}
+                    className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 whitespace-normal px-2 py-1.5 text-left font-normal aria-pressed:bg-accent"
+                  >
+                    <span className="font-medium text-sm">
+                      {t("value.fileVersion", { number: version.version_number })}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {version.is_current ? `${t("current")} · ` : null}
+                      {formatDateTime(version.created_at)}
+                      {version.original_filename ? ` · ${version.original_filename}` : null}
+                    </span>
+                  </Button>
+                  {menu && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0"
+                          aria-label={t("upload.menu", { number: version.version_number })}
                         >
-                          <Trash2 className="size-4" />
-                          {t("upload.delete", { number: version.version_number })}
-                        </DropdownMenuItem>
-                      ) : null}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                          <MoreHorizontal className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </ContextMenuArea>
       ) : null}
       <ConfirmDialog
         open={restoring !== null}

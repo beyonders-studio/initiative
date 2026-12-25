@@ -18,7 +18,7 @@
  * shown (`CommentSection`).
  */
 import { Shield } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ModerationAct } from "@/api/generated/initiativeAPI.schemas";
@@ -36,6 +36,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 
@@ -56,7 +59,12 @@ export interface ModerationMenuProps {
   className?: string;
 }
 
-export const ModerationMenu = ({
+/**
+ * The shield button, the same entries as one submenu for a right-click menu,
+ * and the dialogs they open, drawn outside either menu so they outlive it
+ * closing. Null for anybody who doesn't moderate.
+ */
+export const useModerationMenu = ({
   targetType,
   targetId,
   canModerate,
@@ -64,7 +72,7 @@ export const ModerationMenu = ({
   communityId,
   onGone,
   className,
-}: ModerationMenuProps) => {
+}: ModerationMenuProps): { button: ReactNode; submenu: ReactNode; dialogs: ReactNode } | null => {
   const { t } = useTranslation(["moderation", "common"]);
   const activeCommunityId = useActiveCommunityId();
   const community = communityId ?? activeCommunityId ?? 0;
@@ -77,38 +85,55 @@ export const ModerationMenu = ({
   if (!canModerate || !community) return null;
 
   const target = { target_type: targetType, target_id: targetId };
-
-  return (
+  const items = (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={className}
-            aria-label={t("menu.label")}
-          >
-            <Shield className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuLabel>{t("menu.label")}</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setRemoving(true)}>{t("menu.remove")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setWarning(true)}>{t("menu.warn")}</DropdownMenuItem>
-          {reactable && (
-            <DropdownMenuItem onSelect={() => setClearing(true)}>
-              {t("menu.clearReactions")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive" onSelect={() => setHolding(true)}>
-            {t("menu.hold")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <DropdownMenuItem onSelect={() => setRemoving(true)}>{t("menu.remove")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => setWarning(true)}>{t("menu.warn")}</DropdownMenuItem>
+      {reactable && (
+        <DropdownMenuItem onSelect={() => setClearing(true)}>
+          {t("menu.clearReactions")}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem className="text-destructive" onSelect={() => setHolding(true)}>
+        {t("menu.hold")}
+      </DropdownMenuItem>
+    </>
+  );
 
+  const button = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={className}
+          aria-label={t("menu.label")}
+        >
+          <Shield className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>{t("menu.label")}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {items}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const submenu = (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Shield />
+        {t("menu.label")}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+
+  const dialogs = (
+    <>
       <RemovalDialog
         open={removing}
         onOpenChange={setRemoving}
@@ -173,4 +198,16 @@ export const ModerationMenu = ({
       />
     </>
   );
+
+  return { button, submenu, dialogs };
+};
+
+export const ModerationMenu = (props: ModerationMenuProps) => {
+  const menu = useModerationMenu(props);
+  return menu ? (
+    <>
+      {menu.button}
+      {menu.dialogs}
+    </>
+  ) : null;
 };

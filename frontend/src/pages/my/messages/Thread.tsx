@@ -1,5 +1,16 @@
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { Check, CheckCheck, Pencil, Reply, Send, ShieldCheck, Trash2, X } from "lucide-react";
+import {
+  Check,
+  CheckCheck,
+  Copy,
+  Pencil,
+  Reply,
+  Send,
+  ShieldCheck,
+  SmilePlus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -10,6 +21,7 @@ import { UserHandle } from "@/components/user/UserHandle";
 import { RecipientHasNoDeviceError } from "@/crypto/messaging";
 import type { ReceiptState, StoredMessage } from "@/crypto/store";
 import { useAuth } from "@/hooks/useAuth";
+import { useCopyText } from "@/hooks/useCopyText";
 import {
   useMarkThreadRead,
   useMessageActions,
@@ -17,10 +29,20 @@ import {
   useSendMessage,
   useThread,
 } from "@/hooks/useMyMessages";
+import { useSuggestedReactions } from "@/hooks/useReactions";
 import { getUserHandle } from "@/lib/userDisplay";
 import type { TranslateFn } from "@/types/i18n";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/ui/dropdown-menu";
 import { formatDateTime, formatDayHeading, localDayKey } from "@/ui/lib/formatDate";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { hour12Option } from "@/ui/lib/timeFormat";
@@ -130,6 +152,78 @@ const Speaking = ({
       className={cn("shrink-0", small ? "size-4" : SPEAKER_SIZE)}
     />
   );
+
+/**
+ * A message's right-click menu: what its toolbar offers, with the picker's
+ * suggested row as React, and Copy text. No Report, as for every private
+ * message.
+ */
+const MessageMenu = ({
+  message,
+  reacting,
+  onReact,
+  onReply,
+  onEdit,
+  onRemove,
+}: {
+  message: StoredMessage;
+  reacting: boolean;
+  onReact: (emoji: string) => void;
+  onReply: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+}) => {
+  const { t } = useTranslation(["messages", "common"]);
+  const copyText = useCopyText();
+  const { data: suggested = [] } = useSuggestedReactions();
+  return (
+    <ContextMenuContent>
+      {suggested.length > 0 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger disabled={reacting}>
+            <SmilePlus />
+            {t("common:reactions.add")}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {suggested.map((emoji) => (
+              <DropdownMenuCheckboxItem
+                key={emoji}
+                checked={message.reactions?.[emoji]?.mine ?? false}
+                aria-label={t("common:reactions.quick", { emoji })}
+                onSelect={() => onReact(emoji)}
+              >
+                {emoji}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+      <DropdownMenuItem onSelect={onReply}>
+        <Reply />
+        {t("reply.action")}
+      </DropdownMenuItem>
+      {message.mine && (
+        <DropdownMenuItem onSelect={onEdit}>
+          <Pencil />
+          {t("edit.action")}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem onSelect={() => void copyText(message.body)}>
+        <Copy />
+        {t("common:itemMenu.copyText")}
+      </DropdownMenuItem>
+      {message.mine && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="text-destructive" onSelect={onRemove}>
+            <Trash2 />
+            {t("remove.action")}
+          </DropdownMenuItem>
+        </>
+      )}
+    </ContextMenuContent>
+  );
+};
 
 export function Thread({
   conversationId,
@@ -478,369 +572,394 @@ export function Thread({
             {changesBetween(Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY)}
           </div>
         ) : (
-          <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
-            {virtualizer.getVirtualItems().map(({ index, key, start }) => {
-              const message = messages[index];
-              // One picture per run rather than per message: a picture beside
-              // every line of somebody talking is the same fact six times, and
-              // the run is what the eye reads as one person speaking.
-              const startsRun = index === 0 || !continuesRun(messages[index - 1], message);
-              // The time goes under the last of a run, for the same reason: it
-              // is when they finished saying it.
-              const endsRun =
-                index === messages.length - 1 || !continuesRun(message, messages[index + 1]);
-              const answeredAt = message.replyTo ? indexOf.get(message.replyTo) : undefined;
-              const answered = answeredAt === undefined ? null : messages[answeredAt];
-              const reactions = Object.entries(message.reactions ?? {});
-              // A new day, or the first thing this device holds.
-              const opensDay =
-                index === 0 || localDayKey(messages[index - 1].at) !== localDayKey(message.at);
-              return (
-                // biome-ignore lint/a11y/noStaticElementInteractions: it only notes which message holds the focus; the controls inside take the input
-                <div
-                  key={key}
-                  data-index={index}
-                  ref={virtualizer.measureElement}
-                  className="absolute inset-x-0 top-0"
-                  style={{ transform: `translateY(${start}px)` }}
-                  onFocus={() => {
-                    focusedId.current = message.id;
-                  }}
-                  onBlur={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget)) {
-                      focusedId.current = null;
-                    }
-                  }}
-                >
-                  {changesBetween(
-                    index === 0 ? Number.NEGATIVE_INFINITY : Date.parse(messages[index - 1].at),
-                    Date.parse(message.at)
-                  )}
-                  {opensDay ? (
-                    <div className="flex items-center gap-3 py-2">
-                      <span className="h-px flex-1 bg-border" />
-                      <span className="shrink-0 font-medium text-muted-foreground text-xs">
-                        {formatDayHeading(message.at, t as TranslateFn)}
-                      </span>
-                      <span className="h-px flex-1 bg-border" />
-                    </div>
-                  ) : null}
+          <ContextMenuArea
+            menu={(id) => {
+              const message = messages[indexOf.get(id) ?? -1];
+              return message ? (
+                <MessageMenu
+                  message={message}
+                  reacting={actions.react.isPending}
+                  onReact={(emoji) => toggleReaction(message, emoji)}
+                  onReply={() => startReply(message.id)}
+                  onEdit={() => startEdit(message)}
+                  onRemove={() => setRemoving(message.id)}
+                />
+              ) : null;
+            }}
+          >
+            <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+              {virtualizer.getVirtualItems().map(({ index, key, start }) => {
+                const message = messages[index];
+                // One picture per run rather than per message: a picture beside
+                // every line of somebody talking is the same fact six times, and
+                // the run is what the eye reads as one person speaking.
+                const startsRun = index === 0 || !continuesRun(messages[index - 1], message);
+                // The time goes under the last of a run, for the same reason: it
+                // is when they finished saying it.
+                const endsRun =
+                  index === messages.length - 1 || !continuesRun(message, messages[index + 1]);
+                const answeredAt = message.replyTo ? indexOf.get(message.replyTo) : undefined;
+                const answered = answeredAt === undefined ? null : messages[answeredAt];
+                const reactions = Object.entries(message.reactions ?? {});
+                // A new day, or the first thing this device holds.
+                const opensDay =
+                  index === 0 || localDayKey(messages[index - 1].at) !== localDayKey(message.at);
+                return (
+                  // biome-ignore lint/a11y/noStaticElementInteractions: it only notes which message holds the focus; the controls inside take the input
                   <div
-                    ref={(node) => {
-                      if (node) rows.current.set(message.id, node);
-                      else rows.current.delete(message.id);
+                    key={key}
+                    data-index={index}
+                    ref={virtualizer.measureElement}
+                    className="absolute inset-x-0 top-0"
+                    style={{ transform: `translateY(${start}px)` }}
+                    onFocus={() => {
+                      focusedId.current = message.id;
                     }}
-                    className={cn(
-                      // Aligned to the top of the bubble: a picture beside the last
-                      // line of a long message reads as belonging to whatever comes
-                      // after it rather than to what it is under.
-                      "group/message flex items-start gap-2",
-                      message.mine && "flex-row-reverse",
-                      startsRun && index > 0 && "pt-2"
-                    )}
+                    onBlur={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) {
+                        focusedId.current = null;
+                      }
+                    }}
                   >
-                    {/* The picture, with the time hung under it.
-                      The time is positioned rather than stacked: in the flow it
-                      makes every row as tall as a picture plus a line of text,
-                      including the rows that show neither -- which opens a gap
-                      between every message of a run. Out of the flow the column
-                      is the size it always was, and the time sits under the
-                      face it belongs to.
-
-                      Its width is fixed and wider than the picture, because
-                      what has to fit there is the time: centred on the picture
-                      alone it overflows both ways -- off the side of the thread
-                      on one and across the message on the other -- and how far
-                      depends on a clock format this cannot know. */}
-                    <div className="relative flex w-12 shrink-0 justify-center">
-                      <Speaking who={speakerOf(message)} hidden={!startsRun} />
-                      {startsRun ? (
-                        <span
-                          className="absolute inset-x-0 top-full mt-1.5 truncate text-center text-3xs text-muted-foreground tabular-nums"
-                          title={formatDateTime(message.at)}
-                        >
-                          {clockTime(message.at)}
+                    {changesBetween(
+                      index === 0 ? Number.NEGATIVE_INFINITY : Date.parse(messages[index - 1].at),
+                      Date.parse(message.at)
+                    )}
+                    {opensDay ? (
+                      <div className="flex items-center gap-3 py-2">
+                        <span className="h-px flex-1 bg-border" />
+                        <span className="shrink-0 font-medium text-muted-foreground text-xs">
+                          {formatDayHeading(message.at, t as TranslateFn)}
                         </span>
-                      ) : null}
-                    </div>
+                        <span className="h-px flex-1 bg-border" />
+                      </div>
+                    ) : null}
                     <div
+                      ref={(node) => {
+                        if (node) rows.current.set(message.id, node);
+                        else rows.current.delete(message.id);
+                      }}
+                      // A removed message has no toolbar, and so no menu.
+                      data-menu-item={message.removedAt ? undefined : message.id}
                       className={cn(
-                        // What the floating actions below are positioned against:
-                        // this box is the message, quote and reactions included.
-                        "relative flex min-w-0 max-w-[75%] flex-col gap-0.5",
-                        message.mine && "items-end"
+                        // Aligned to the top of the bubble: a picture beside the last
+                        // line of a long message reads as belonging to whatever comes
+                        // after it rather than to what it is under.
+                        "group/message flex items-start gap-2",
+                        message.mine && "flex-row-reverse",
+                        startsRun && index > 0 && "pt-2"
                       )}
                     >
-                      {/* What this answers, quoted above it. A device that never
-                      held the message being answered still shows the answer --
-                      it just has nothing to quote and nowhere to go back to. */}
-                      {message.replyTo ? (
-                        answered ? (
-                          <button
-                            type="button"
-                            onClick={() => goToMessage(answered.id)}
-                            className="flex w-full min-w-0 flex-col gap-0.5 rounded-md border-primary/60 border-s-2 bg-muted/40 px-2 py-1 text-start hover:bg-muted"
+                      {/* The picture, with the time hung under it.
+                        The time is positioned rather than stacked: in the flow it
+                        makes every row as tall as a picture plus a line of text,
+                        including the rows that show neither -- which opens a gap
+                        between every message of a run. Out of the flow the column
+                        is the size it always was, and the time sits under the
+                        face it belongs to.
+
+                        Its width is fixed and wider than the picture, because
+                        what has to fit there is the time: centred on the picture
+                        alone it overflows both ways -- off the side of the thread
+                        on one and across the message on the other -- and how far
+                        depends on a clock format this cannot know. */}
+                      <div className="relative flex w-12 shrink-0 justify-center">
+                        <Speaking who={speakerOf(message)} hidden={!startsRun} />
+                        {startsRun ? (
+                          <span
+                            className="absolute inset-x-0 top-full mt-1.5 truncate text-center text-3xs text-muted-foreground tabular-nums"
+                            title={formatDateTime(message.at)}
                           >
-                            <span className="flex min-w-0 items-center gap-1">
-                              <Speaking who={speakerOf(answered)} hidden={false} small />
-                              <span className="min-w-0 truncate font-medium text-primary text-xs">
-                                {getUserHandle(speakerOf(answered))}
-                              </span>
-                            </span>
-                            {/* Two lines of it at most: a quote is there to say
-                            which message, not to say it again. */}
-                            <span className="wrap-anywhere line-clamp-2 min-w-0 text-muted-foreground text-xs">
-                              {answered.removedAt ? t("removed") : answered.body}
-                            </span>
-                          </button>
-                        ) : (
-                          <span className="flex max-w-full items-center gap-1 px-1 text-muted-foreground text-xs">
-                            <Reply className="size-3 shrink-0" aria-hidden />
-                            <span className="min-w-0 truncate">{t("reply.missing")}</span>
+                            {clockTime(message.at)}
                           </span>
-                        )
-                      ) : null}
+                        ) : null}
+                      </div>
                       <div
                         className={cn(
-                          "flex w-full items-start gap-1",
-                          message.mine && "flex-row-reverse"
+                          // What the floating actions below are positioned against:
+                          // this box is the message, quote and reactions included.
+                          "relative flex min-w-0 max-w-[75%] flex-col gap-0.5",
+                          message.mine && "items-end"
                         )}
                       >
-                        {/* The bubble summons the actions for anything that
-                          cannot hover. Not gated on a breakpoint: a wide
-                          touch screen has no hover either, and a viewport
-                          width is a poor guess at what a device can do -- so
-                          the tap is simply always there, and on a pointer it
-                          only ever agrees with what hovering already showed.
-                          A click that ends a selection is not a tap, and a
-                          link inside is doing something else.
-
-                          It carries no role and takes no focus on purpose: a
-                          button role would wrap the links inside it in a
-                          button. A keyboard reaches the same bar by tabbing
-                          into it instead -- the buttons stay in the document
-                          and in the focus order at every width, and focusing
-                          one opens the bar through `focus-within`. So the two
-                          rules below are about a path that exists by another
-                          route, not one that is missing. */}
-                        {/* biome-ignore lint/a11y/noStaticElementInteractions: the actions are keyboard-reachable through focus-within */}
-                        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the actions are keyboard-reachable through focus-within */}
-                        <div
-                          className={cn(
-                            "rounded-lg px-3 py-2 text-sm",
-                            // `wrap-anywhere` rather than `break-words`: only this
-                            // one counts towards how narrow the bubble may be, so a
-                            // single unbroken run of characters wraps instead of
-                            // sizing the bubble to itself and running off the side.
-                            "wrap-anywhere w-fit max-w-full",
-                            message.mine ? "bg-primary text-primary-foreground" : "bg-muted",
-                            // Where a quote just landed, for as long as it takes to
-                            // see it.
-                            landedOn === message.id && "ring-2 ring-primary ring-offset-1"
-                          )}
-                          onClick={
-                            message.removedAt
-                              ? undefined
-                              : (event) => {
-                                  // A link inside is doing something else, and a
-                                  // tap that ends a selection is not a tap.
-                                  if ((event.target as HTMLElement).closest("a")) return;
-                                  if (window.getSelection()?.isCollapsed === false) return;
-                                  setTapped((open) => (open === message.id ? null : message.id));
-                                }
-                          }
-                        >
-                          {message.removedAt ? (
-                            <span className="italic opacity-70">{t("removed")}</span>
+                        {/* What this answers, quoted above it. A device that never
+                        held the message being answered still shows the answer --
+                        it just has nothing to quote and nowhere to go back to. */}
+                        {message.replyTo ? (
+                          answered ? (
+                            <button
+                              type="button"
+                              onClick={() => goToMessage(answered.id)}
+                              className="flex w-full min-w-0 flex-col gap-0.5 rounded-md border-primary/60 border-s-2 bg-muted/40 px-2 py-1 text-start hover:bg-muted"
+                            >
+                              <span className="flex min-w-0 items-center gap-1">
+                                <Speaking who={speakerOf(answered)} hidden={false} small />
+                                <span className="min-w-0 truncate font-medium text-primary text-xs">
+                                  {getUserHandle(speakerOf(answered))}
+                                </span>
+                              </span>
+                              {/* Two lines of it at most: a quote is there to say
+                              which message, not to say it again. */}
+                              <span className="wrap-anywhere line-clamp-2 min-w-0 text-muted-foreground text-xs">
+                                {answered.removedAt ? t("removed") : answered.body}
+                              </span>
+                            </button>
                           ) : (
-                            <MessageContent body={message.body} />
-                          )}
-                        </div>
-                      </div>
-                      {/* Over the message rather than beside it: a toolbar in the
-                      flow moves the words to make room for itself every time a
-                      cursor passes, and a thread that shifts under the pointer
-                      is harder to read than one with something floating on it.
-                      It sits on the inner corner -- the side the picture is
-                      not -- and overlaps the top edge, so it is plainly about
-                      the message under it. */}
-                      {message.removedAt ? null : (
+                            <span className="flex max-w-full items-center gap-1 px-1 text-muted-foreground text-xs">
+                              <Reply className="size-3 shrink-0" aria-hidden />
+                              <span className="min-w-0 truncate">{t("reply.missing")}</span>
+                            </span>
+                          )
+                        ) : null}
                         <div
                           className={cn(
-                            // The gap between the bar and the message is padding on
-                            // this box rather than a margin outside it, so the two
-                            // of them are one unbroken thing to hover. A margin
-                            // leaves a few dead pixels on the way up: the pointer
-                            // crosses them, this message stops being hovered, the
-                            // bar goes, and the message above lights up instead --
-                            // which walks the bar up the thread and never lets you
-                            // reach it.
-                            "absolute bottom-full z-10 pb-1",
-                            // Anchored to the message's own edge and growing
-                            // inward, into the room the other quarter of the row
-                            // always leaves -- anchored the other way it runs off
-                            // the side of anything short.
-                            message.mine ? "end-0" : "start-0",
-                            // Out of sight, never out of the document: `hidden`
-                            // takes the buttons out of the focus order too, and
-                            // then a keyboard has no way to any of this. Faded
-                            // and inert instead, and brought back by a hover, by
-                            // focusing one of them, or by tapping the message.
-                            tapped === message.id
-                              ? "block"
-                              : cn(
-                                  "pointer-events-none block opacity-0",
-                                  "group-hover/message:pointer-events-auto group-hover/message:opacity-100",
-                                  "group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100"
-                                ),
-                            "transition-opacity"
+                            "flex w-full items-start gap-1",
+                            message.mine && "flex-row-reverse"
                           )}
                         >
-                          <div className="flex items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-md">
-                            <TooltipProvider delayDuration={200}>
-                              <ReactionPicker
-                                className="size-7"
-                                mine={
-                                  new Set(
-                                    reactions
-                                      .filter(([, sides]) => sides.mine)
-                                      .map(([emoji]) => emoji)
-                                  )
-                                }
-                                disabled={actions.react.isPending}
-                                onSelect={(emoji) => toggleReaction(message, emoji)}
-                              />
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="size-7"
-                                    onClick={() => startReply(message.id)}
-                                  >
-                                    <Reply className="size-3.5" aria-hidden />
-                                    <span className="sr-only">{t("reply.action")}</span>
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent side="top">{t("reply.action")}</TooltipContent>
-                              </Tooltip>
-                              {/* Only your own: an edit or a removal is somebody acting
-                          on what they themselves said, and the log refuses
-                          anything else even if this offered it. */}
-                              {message.mine ? (
-                                <>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="size-7"
-                                        onClick={() => startEdit(message)}
-                                      >
-                                        <Pencil className="size-3.5" aria-hidden />
-                                        <span className="sr-only">{t("edit.action")}</span>
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">{t("edit.action")}</TooltipContent>
-                                  </Tooltip>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="size-7 text-destructive"
-                                        onClick={() => setRemoving(message.id)}
-                                      >
-                                        <Trash2 className="size-3.5" aria-hidden />
-                                        <span className="sr-only">{t("remove.action")}</span>
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">{t("remove.action")}</TooltipContent>
-                                  </Tooltip>
-                                </>
-                              ) : null}
-                            </TooltipProvider>
+                          {/* The bubble summons the actions for anything that
+                            cannot hover. Not gated on a breakpoint: a wide
+                            touch screen has no hover either, and a viewport
+                            width is a poor guess at what a device can do -- so
+                            the tap is simply always there, and on a pointer it
+                            only ever agrees with what hovering already showed.
+                            A click that ends a selection is not a tap, and a
+                            link inside is doing something else.
+
+                            It carries no role and takes no focus on purpose: a
+                            button role would wrap the links inside it in a
+                            button. A keyboard reaches the same bar by tabbing
+                            into it instead -- the buttons stay in the document
+                            and in the focus order at every width, and focusing
+                            one opens the bar through `focus-within`. So the two
+                            rules below are about a path that exists by another
+                            route, not one that is missing. */}
+                          {/* biome-ignore lint/a11y/noStaticElementInteractions: the actions are keyboard-reachable through focus-within */}
+                          {/* biome-ignore lint/a11y/useKeyWithClickEvents: the actions are keyboard-reachable through focus-within */}
+                          <div
+                            className={cn(
+                              "rounded-lg px-3 py-2 text-sm",
+                              // `wrap-anywhere` rather than `break-words`: only this
+                              // one counts towards how narrow the bubble may be, so a
+                              // single unbroken run of characters wraps instead of
+                              // sizing the bubble to itself and running off the side.
+                              "wrap-anywhere w-fit max-w-full",
+                              message.mine ? "bg-primary text-primary-foreground" : "bg-muted",
+                              // Where a quote just landed, for as long as it takes to
+                              // see it.
+                              landedOn === message.id && "ring-2 ring-primary ring-offset-1"
+                            )}
+                            onClick={
+                              message.removedAt
+                                ? undefined
+                                : (event) => {
+                                    // A link inside is doing something else, and a
+                                    // tap that ends a selection is not a tap.
+                                    if ((event.target as HTMLElement).closest("a")) return;
+                                    if (window.getSelection()?.isCollapsed === false) return;
+                                    setTapped((open) => (open === message.id ? null : message.id));
+                                  }
+                            }
+                          >
+                            {message.removedAt ? (
+                              <span className="italic opacity-70">{t("removed")}</span>
+                            ) : (
+                              <MessageContent body={message.body} />
+                            )}
                           </div>
                         </div>
-                      )}
-                      {reactions.length > 0 ? (
-                        <div
-                          className={cn("flex flex-wrap gap-1 px-1", message.mine && "justify-end")}
-                        >
-                          {reactions.map(([emoji, sides]) => {
-                            const count = Number(sides.mine) + Number(sides.theirs);
-                            return (
-                              <button
-                                key={emoji}
-                                type="button"
-                                aria-pressed={sides.mine}
-                                aria-label={t("reactions.chip", { emoji, count })}
-                                disabled={actions.react.isPending}
-                                onClick={() => toggleReaction(message, emoji)}
-                                className={cn(
-                                  "flex h-6 items-center gap-1 rounded-full border px-1.5 text-xs transition-colors",
-                                  sides.mine
-                                    ? "border-primary/40 bg-primary/10"
-                                    : "border-border bg-muted/40 text-muted-foreground hover:bg-muted"
-                                )}
-                              >
-                                <span className="text-sm leading-none">{emoji}</span>
-                                {/* Both of you, or one of you: only the first is
-                                worth a number, and the label says it either
-                                way. */}
-                                {count > 1 ? <span className="tabular-nums">{count}</span> : null}
-                              </button>
-                            );
-                          })}
-                          {/* A second way in, where the reader's eye already is:
-                            adding to a row of reactions is a different gesture
-                            from acting on the message, and sending them up to
-                            the bar for it makes it the same one. */}
-                          <ReactionPicker
+                        {/* Over the message rather than beside it: a toolbar in the
+                        flow moves the words to make room for itself every time a
+                        cursor passes, and a thread that shifts under the pointer
+                        is harder to read than one with something floating on it.
+                        It sits on the inner corner -- the side the picture is
+                        not -- and overlaps the top edge, so it is plainly about
+                        the message under it. */}
+                        {message.removedAt ? null : (
+                          <div
                             className={cn(
-                              "size-6",
+                              // The gap between the bar and the message is padding on
+                              // this box rather than a margin outside it, so the two
+                              // of them are one unbroken thing to hover. A margin
+                              // leaves a few dead pixels on the way up: the pointer
+                              // crosses them, this message stops being hovered, the
+                              // bar goes, and the message above lights up instead --
+                              // which walks the bar up the thread and never lets you
+                              // reach it.
+                              "absolute bottom-full z-10 pb-1",
+                              // Anchored to the message's own edge and growing
+                              // inward, into the room the other quarter of the row
+                              // always leaves -- anchored the other way it runs off
+                              // the side of anything short.
+                              message.mine ? "end-0" : "start-0",
+                              // Out of sight, never out of the document: `hidden`
+                              // takes the buttons out of the focus order too, and
+                              // then a keyboard has no way to any of this. Faded
+                              // and inert instead, and brought back by a hover, by
+                              // focusing one of them, or by tapping the message.
                               tapped === message.id
-                                ? ""
+                                ? "block"
                                 : cn(
-                                    // Inert as well as faded, the way the bar is:
-                                    // an invisible button that still takes a tap
-                                    // is a tap on the space beside the reactions
-                                    // opening an emoji picker out of nowhere.
-                                    "pointer-events-none opacity-0 transition-opacity",
+                                    "pointer-events-none block opacity-0",
                                     "group-hover/message:pointer-events-auto group-hover/message:opacity-100",
                                     "group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100"
-                                  )
+                                  ),
+                              "transition-opacity"
                             )}
-                            mine={
-                              new Set(
-                                reactions.filter(([, sides]) => sides.mine).map(([emoji]) => emoji)
-                              )
-                            }
-                            disabled={actions.react.isPending}
-                            onSelect={(emoji) => toggleReaction(message, emoji)}
-                          />
-                        </div>
-                      ) : null}
-                      {/* The clock is under the picture now, so what is left here
-                      is only what this one message has to say for itself. */}
-                      {message.editedAt || (endsRun && message.mine) ? (
-                        <span className="flex items-center gap-1 px-1 text-muted-foreground text-xs">
-                          {message.editedAt ? <span>{t("edited")}</span> : null}
-                          {endsRun && message.mine ? <Receipt state={message.receipt} /> : null}
-                        </span>
-                      ) : null}
+                          >
+                            <div className="flex items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-md">
+                              <TooltipProvider delayDuration={200}>
+                                <ReactionPicker
+                                  className="size-7"
+                                  mine={
+                                    new Set(
+                                      reactions
+                                        .filter(([, sides]) => sides.mine)
+                                        .map(([emoji]) => emoji)
+                                    )
+                                  }
+                                  disabled={actions.react.isPending}
+                                  onSelect={(emoji) => toggleReaction(message, emoji)}
+                                />
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="size-7"
+                                      onClick={() => startReply(message.id)}
+                                    >
+                                      <Reply className="size-3.5" aria-hidden />
+                                      <span className="sr-only">{t("reply.action")}</span>
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top">{t("reply.action")}</TooltipContent>
+                                </Tooltip>
+                                {/* Only your own: an edit or a removal is somebody acting
+                            on what they themselves said, and the log refuses
+                            anything else even if this offered it. */}
+                                {message.mine ? (
+                                  <>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon"
+                                          className="size-7"
+                                          onClick={() => startEdit(message)}
+                                        >
+                                          <Pencil className="size-3.5" aria-hidden />
+                                          <span className="sr-only">{t("edit.action")}</span>
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent side="top">{t("edit.action")}</TooltipContent>
+                                    </Tooltip>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon"
+                                          className="size-7 text-destructive"
+                                          onClick={() => setRemoving(message.id)}
+                                        >
+                                          <Trash2 className="size-3.5" aria-hidden />
+                                          <span className="sr-only">{t("remove.action")}</span>
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent side="top">
+                                        {t("remove.action")}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </>
+                                ) : null}
+                              </TooltipProvider>
+                            </div>
+                          </div>
+                        )}
+                        {reactions.length > 0 ? (
+                          <div
+                            className={cn(
+                              "flex flex-wrap gap-1 px-1",
+                              message.mine && "justify-end"
+                            )}
+                          >
+                            {reactions.map(([emoji, sides]) => {
+                              const count = Number(sides.mine) + Number(sides.theirs);
+                              return (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  aria-pressed={sides.mine}
+                                  aria-label={t("reactions.chip", { emoji, count })}
+                                  disabled={actions.react.isPending}
+                                  onClick={() => toggleReaction(message, emoji)}
+                                  className={cn(
+                                    "flex h-6 items-center gap-1 rounded-full border px-1.5 text-xs transition-colors",
+                                    sides.mine
+                                      ? "border-primary/40 bg-primary/10"
+                                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted"
+                                  )}
+                                >
+                                  <span className="text-sm leading-none">{emoji}</span>
+                                  {/* Both of you, or one of you: only the first is
+                                  worth a number, and the label says it either
+                                  way. */}
+                                  {count > 1 ? <span className="tabular-nums">{count}</span> : null}
+                                </button>
+                              );
+                            })}
+                            {/* A second way in, where the reader's eye already is:
+                              adding to a row of reactions is a different gesture
+                              from acting on the message, and sending them up to
+                              the bar for it makes it the same one. */}
+                            <ReactionPicker
+                              className={cn(
+                                "size-6",
+                                tapped === message.id
+                                  ? ""
+                                  : cn(
+                                      // Inert as well as faded, the way the bar is:
+                                      // an invisible button that still takes a tap
+                                      // is a tap on the space beside the reactions
+                                      // opening an emoji picker out of nowhere.
+                                      "pointer-events-none opacity-0 transition-opacity",
+                                      "group-hover/message:pointer-events-auto group-hover/message:opacity-100",
+                                      "group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100"
+                                    )
+                              )}
+                              mine={
+                                new Set(
+                                  reactions
+                                    .filter(([, sides]) => sides.mine)
+                                    .map(([emoji]) => emoji)
+                                )
+                              }
+                              disabled={actions.react.isPending}
+                              onSelect={(emoji) => toggleReaction(message, emoji)}
+                            />
+                          </div>
+                        ) : null}
+                        {/* The clock is under the picture now, so what is left here
+                        is only what this one message has to say for itself. */}
+                        {message.editedAt || (endsRun && message.mine) ? (
+                          <span className="flex items-center gap-1 px-1 text-muted-foreground text-xs">
+                            {message.editedAt ? <span>{t("edited")}</span> : null}
+                            {endsRun && message.mine ? <Receipt state={message.receipt} /> : null}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
+                    {index === messages.length - 1
+                      ? changesBetween(Date.parse(message.at), Number.POSITIVE_INFINITY)
+                      : null}
                   </div>
-                  {index === messages.length - 1
-                    ? changesBetween(Date.parse(message.at), Number.POSITIVE_INFINITY)
-                    : null}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </ContextMenuArea>
         )}
       </div>
       {/* What the composer is about, when it is about something. Above the

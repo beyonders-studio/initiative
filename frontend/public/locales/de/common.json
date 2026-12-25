@@ -220,7 +220,10 @@
   },
   "itemMenu": {
     "open": "Öffnen",
-    "openInNewTab": "In neuem Tab öffnen"
+    "openInNewTab": "In neuem Tab öffnen",
+    "copyText": "Text kopieren",
+    "textCopied": "Text kopiert",
+    "textCopyFailed": "Der Text konnte nicht kopiert werden"
   },
   "toolbar": {
     "filters": "Filter",
