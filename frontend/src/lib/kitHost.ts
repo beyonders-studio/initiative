@@ -1,4 +1,3 @@
-import { Capacitor } from "@capacitor/core";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { type ComponentType, lazy } from "react";
 
@@ -10,6 +9,7 @@ import { kitRecords } from "@/lib/kitRecords";
 import { toast } from "@/lib/mascotToast";
 import { canCapturePhoto, capturePhoto } from "@/lib/nativeCamera";
 import { openExternal } from "@/lib/openExternal";
+import { onPhone } from "@/lib/phoneWidgets";
 import { getItem, setItem } from "@/lib/storage";
 import { entityRefRoute } from "@/lib/tools";
 import { resolveUploadUrl } from "@/lib/uploadUrl";
@@ -75,7 +75,7 @@ export const connectKit = (): void => {
     useBlocker: useRouterBlocker,
     openExternal: (url) => openExternal(url),
     // The phone apps tap; a browser and the desktop app give nothing.
-    haptic: Capacitor.isNativePlatform()
+    haptic: onPhone()
       ? () =>
           void import("@capacitor/haptics").then(({ Haptics, ImpactStyle }) =>
             Haptics.impact({ style: ImpactStyle.Light })
