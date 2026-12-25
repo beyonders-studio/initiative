@@ -59,4 +59,55 @@ const ContextMenuContent = React.forwardRef<
 ));
 ContextMenuContent.displayName = ContextMenuPrimitive.Content.displayName;
 
-export { ContextMenu, ContextMenuContent, ContextMenuTrigger };
+/** A right click in a field keeps the platform's own menu: Cut, Copy, Paste. */
+const FIELD = "input, textarea, select, [contenteditable='true']";
+
+const itemKey = (target: EventTarget) =>
+  (target as Element).closest<HTMLElement>("[data-menu-item]")?.dataset.menuItem ?? null;
+
+/**
+ * One right-click menu for everything in a list, a table or a board. Each
+ * item carries `data-menu-item` with its key, and `menu` draws the menu of
+ * the one opened on: a long list mounts no menu and runs no item's hooks
+ * until somebody opens one. What `menu` drew stays mounted until another
+ * item's menu opens, so a dialog its entry opened outlives the menu closing.
+ * Off an item, and in a field, the platform's own menu shows.
+ */
+const ContextMenuArea = ({
+  menu,
+  children,
+}: {
+  menu: (key: string) => React.ReactNode;
+  children: React.ReactElement;
+}) => {
+  const hit = React.useRef<string | null>(null);
+  const [opened, setOpened] = React.useState<string | null>(null);
+  return (
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (open) setOpened(hit.current);
+      }}
+    >
+      <ContextMenuTrigger
+        asChild
+        // Ahead of the trigger's own handler, which never hears of a click
+        // it should leave alone.
+        onContextMenuCapture={(event) => {
+          hit.current = (event.target as Element).closest(FIELD) ? null : itemKey(event.target);
+          if (hit.current === null) event.stopPropagation();
+        }}
+        // A long press is timed from the touch down; off an item it isn't.
+        onPointerDown={(event) => {
+          if (event.pointerType === "mouse") return;
+          hit.current = itemKey(event.target);
+          if (hit.current === null) event.preventDefault();
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
+      {opened === null ? null : <React.Fragment key={opened}>{menu(opened)}</React.Fragment>}
+    </ContextMenu>
+  );
+};
+
+export { ContextMenu, ContextMenuArea, ContextMenuContent, ContextMenuTrigger };

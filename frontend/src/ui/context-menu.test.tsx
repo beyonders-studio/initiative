@@ -2,7 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
+import {
+  ContextMenu,
+  ContextMenuArea,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -89,5 +94,38 @@ describe("one menu's content in both menus", () => {
     fireEvent.contextMenu(screen.getByText("Row"));
     await screen.findByRole("menuitem", { name: "Rename" });
     expect(haptic).toHaveBeenCalledOnce();
+  });
+});
+
+describe("one menu for a whole list", () => {
+  const List = () => (
+    <ContextMenuArea
+      menu={(key) => (
+        <ContextMenuContent>
+          <DropdownMenuItem>Open {key}</DropdownMenuItem>
+        </ContextMenuContent>
+      )}
+    >
+      <ul>
+        <li data-menu-item="1">First</li>
+        <li data-menu-item="2">
+          Second <input aria-label="Note" />
+        </li>
+        <li>Gap</li>
+      </ul>
+    </ContextMenuArea>
+  );
+
+  it("opens the menu of the item under the pointer", async () => {
+    render(<List />);
+    fireEvent.contextMenu(screen.getByText("Second"));
+    expect(await screen.findByRole("menuitem", { name: "Open 2" })).toBeInTheDocument();
+  });
+
+  it("leaves a gap and a field to the platform's own menu", () => {
+    render(<List />);
+    expect(fireEvent.contextMenu(screen.getByText("Gap"))).toBe(true);
+    expect(fireEvent.contextMenu(screen.getByRole("textbox", { name: "Note" }))).toBe(true);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 });

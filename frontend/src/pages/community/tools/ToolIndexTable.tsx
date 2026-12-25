@@ -7,7 +7,7 @@
 
 import { Link } from "@tanstack/react-router";
 import type { ColumnVisibilityState, SortingState } from "@tanstack/react-table";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
@@ -67,6 +67,8 @@ type ToolIndexTableProps = {
   /** Whether a row carries its pin: not on a list of templates, which are
    *  never pinned. */
   pinnable?: boolean;
+  /** What a right click or a long press on a row opens. */
+  rowMenu?: (row: ToolIndexRow) => ReactNode;
   /** Whether its rows are dragged into order, each by a handle at its start:
    *  for a table drawn in a `SortableList`. */
   reorderable?: boolean;
@@ -94,6 +96,7 @@ export const ToolIndexTable = ({
   onOpen,
   virtualize,
   pinnable = true,
+  rowMenu,
   reorderable = false,
   selection,
   sorting,
@@ -286,6 +289,7 @@ export const ToolIndexTable = ({
       getRowId={(row) => String(row.id)}
       enableVirtualization={virtualize}
       rowWrapper={reorderable ? sortableRow : undefined}
+      rowMenu={rowMenu}
     />
   );
 };

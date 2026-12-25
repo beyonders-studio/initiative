@@ -19,9 +19,37 @@ interface PinButtonProps {
 }
 
 /**
- * The pin on any tool: on its page, its card and its row. A pin lists the tool
- * in its initiative's sidebar for everyone in it, so only whoever can edit the
- * initiative sees the button; everyone else sees the pin in the sidebar.
+ * Pinning a tool to its initiative's sidebar, for everyone in it: so only
+ * whoever can edit the initiative may (`canPin`). For the pin button and the
+ * tool's menu.
+ */
+export const usePin = (tool: string, entityId: number, initiativeId: number | null | undefined) => {
+  const initiative = useInitiative(initiativeId ?? null).data;
+  const canPin = Boolean(initiative?.can.manage && initiativeId);
+  const pins = useInitiativePins(initiativeId ?? null, { enabled: canPin });
+  const pinned = (pins.data ?? []).some(
+    (pin) => pin.entity_type === tool && pin.entity_id === entityId
+  );
+  const pin = usePinTool();
+  const unpin = useUnpinTool();
+  return {
+    canPin,
+    pinned,
+    // One write at a time, so the last click is the one that holds.
+    busy: pin.isPending || unpin.isPending || pins.isLoading,
+    toggle: () => {
+      if (!initiativeId) return;
+      const target = { initiativeId, kind: tool, entityId };
+      if (pinned) unpin.mutate(target);
+      else pin.mutate(target);
+    },
+  };
+};
+
+/**
+ * The pin on any tool: on its page, its card and its row. Only whoever can
+ * edit the initiative sees the button; everyone else sees the pin in the
+ * sidebar.
  */
 export const PinButton = ({
   tool,
@@ -32,25 +60,16 @@ export const PinButton = ({
   iconSize = "md",
 }: PinButtonProps) => {
   const { t } = useTranslation("common");
-  const initiative = useInitiative(initiativeId ?? null).data;
-  const canPin = Boolean(initiative?.can.manage);
-  const pins = useInitiativePins(initiativeId ?? null, { enabled: canPin });
-  const pinned = (pins.data ?? []).some(
-    (pin) => pin.entity_type === tool && pin.entity_id === entityId
-  );
-  const pin = usePinTool();
-  const unpin = useUnpinTool();
+  const { canPin, pinned, busy, toggle } = usePin(tool, entityId, initiativeId);
 
-  if (!canPin || !initiativeId) return null;
+  if (!canPin) return null;
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (suppressNavigation) {
       event.preventDefault();
       event.stopPropagation();
     }
-    const target = { initiativeId, kind: tool, entityId };
-    if (pinned) unpin.mutate(target);
-    else pin.mutate(target);
+    toggle();
   };
 
   const label = pinned ? t("pin.remove") : t("pin.add");
@@ -65,8 +84,7 @@ export const PinButton = ({
       aria-pressed={pinned}
       aria-label={label}
       title={label}
-      // One write at a time, so the last click is the one that holds.
-      disabled={pin.isPending || unpin.isPending || pins.isLoading}
+      disabled={busy}
       onClick={handleClick}
     >
       <Pin

@@ -66,6 +66,7 @@ import {
   toolListParams,
 } from "@/components/tools/ToolFilterFields";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
+import { ToolItemContextMenu } from "@/components/tools/ToolItemMenu";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolViewFilter } from "@/components/tools/ToolViewFilter";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
@@ -128,6 +129,7 @@ import type { DialogProps } from "@/types/dialog";
 import type { TranslateFn } from "@/types/i18n";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
+import { ContextMenuArea } from "@/ui/context-menu";
 import { DropdownMenuCheckboxItem, DropdownMenuItem } from "@/ui/dropdown-menu";
 import { DropOverlay } from "@/ui/file-drop";
 import type { AppColumnDef } from "@/ui/lib/table";
@@ -885,8 +887,21 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   // a project card draws its own: the pin, the bookmark and the drag handle
   // (unless the card draws them itself), and the unread dot in the corner.
   const cornerSize = entry.tiles ? "sm" : "md";
+  const rowRoute = (row: ToolIndexRow) =>
+    plugin
+      ? toolPluginRowRoute(row.initiative_id ?? 0, tool, row.id)
+      : toolDetailRoute(builtIn, row.initiative_id, row.id);
+  // A right click or a long press on a row: its tool's menu. A tool plug-in's
+  // rows draw their own.
+  const rowMenu = (row: ToolIndexRow) => (
+    <ToolItemContextMenu tool={tool} item={row} to={rowRoute(row)} />
+  );
+  const menuOf = (key: string) => {
+    const row = orderedRows.find((each) => String(each.id) === key);
+    return row ? rowMenu(row) : null;
+  };
   const cardOf = (row: ToolIndexRow) => (
-    <div className="relative">
+    <div className="relative" data-menu-item={row.id}>
       {row.card}
       {entry.cardHasBookmark ? null : (
         <div className="absolute top-3 right-7 z-10 flex items-center gap-1 rounded-md bg-card/80 backdrop-blur-sm">
@@ -916,7 +931,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     </div>
   );
   // The cards, beside the tag tree or not.
-  const cards = draggable ? (
+  const cardList = draggable ? (
     <SortableCards
       items={orderedRows.map((row) => ({ id: row.id, card: cardOf(row) }))}
       onReorder={reorderRows}
@@ -936,6 +951,13 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         </SelectableGridItem>
       ))}
     </div>
+  );
+  const cards = plugin ? (
+    cardList
+  ) : (
+    <ContextMenuArea menu={menuOf}>
+      <div>{cardList}</div>
+    </ContextMenuArea>
   );
 
   // The rows as the picked layout draws them.
@@ -964,6 +986,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         rows={list.rows}
         useColumns={entry.table.useColumns}
         pinnable={view !== "templates"}
+        rowMenu={plugin ? undefined : rowMenu}
         selection={selection}
         sorting={tableState.sorting}
         onSortingChange={(next) => {
@@ -974,48 +997,46 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         onColumnVisibilityChange={listView.setColumns}
       />
     ) : layout === "list" ? (
-      <ul className="divide-y rounded-lg border">
-        {list.rows.map((row) => (
-          <li key={row.id}>
-            <SelectableGridItem
-              active={selection.active}
-              selected={selection.selectedIds.has(row.id)}
-              onToggle={(options) => selection.toggle(row, options)}
-              label={row.name}
-            >
-              <div className="flex items-center hover:bg-accent/50">
-                <Link
-                  to={gp(
-                    plugin
-                      ? toolPluginRowRoute(row.initiative_id ?? 0, tool, row.id)
-                      : toolDetailRoute(builtIn, row.initiative_id, row.id)
-                  )}
-                  className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
-                >
-                  {row.mark ?? (
-                    <ToolIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  )}
-                  <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
-                  {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
-                  <span className="flex-1" />
-                  {row.tags?.length ? (
-                    <TagBadgeList tags={row.tags} limit={3} nested className="shrink-0" />
-                  ) : null}
-                </Link>
-                {/* Beside the row's link rather than in it. */}
-                <BookmarkButton
-                  tool={builtIn}
-                  entityId={row.id}
-                  name={row.name}
-                  initiativeId={row.initiative_id}
-                  iconSize="sm"
-                  className="mx-1.5"
-                />
-              </div>
-            </SelectableGridItem>
-          </li>
-        ))}
-      </ul>
+      <ContextMenuArea menu={menuOf}>
+        <ul className="divide-y rounded-lg border">
+          {list.rows.map((row) => (
+            <li key={row.id} data-menu-item={plugin ? undefined : row.id}>
+              <SelectableGridItem
+                active={selection.active}
+                selected={selection.selectedIds.has(row.id)}
+                onToggle={(options) => selection.toggle(row, options)}
+                label={row.name}
+              >
+                <div className="flex items-center hover:bg-accent/50">
+                  <Link
+                    to={gp(rowRoute(row))}
+                    className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
+                  >
+                    {row.mark ?? (
+                      <ToolIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    )}
+                    <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
+                    {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
+                    <span className="flex-1" />
+                    {row.tags?.length ? (
+                      <TagBadgeList tags={row.tags} limit={3} nested className="shrink-0" />
+                    ) : null}
+                  </Link>
+                  {/* Beside the row's link rather than in it. */}
+                  <BookmarkButton
+                    tool={builtIn}
+                    entityId={row.id}
+                    name={row.name}
+                    initiativeId={row.initiative_id}
+                    iconSize="sm"
+                    className="mx-1.5"
+                  />
+                </div>
+              </SelectableGridItem>
+            </li>
+          ))}
+        </ul>
+      </ContextMenuArea>
     ) : (
       cards
     );
