@@ -189,6 +189,8 @@ _SHAPES: dict[str, dict[str, Any]] = {
     "search_entries": {"chunk_ix": 99},
     # One binding per stream.
     "intake_bindings": {"stream": _DISTINCT},
+    # A folder at the top.
+    "folders": {"parent_id": None},
     # An address names exactly one project, calendar or install.
     "email_addresses": {"project_id": _Parent("projects")},
 }
@@ -1853,6 +1855,8 @@ async def _exports_and_counts(
         "views": {"active": 1, "archived": 0},
         "tag_counts": {},
         "untagged_count": 1,
+        "folder_counts": None,
+        "unfiled_count": None,
     }, response.text
     response = await client.get(
         "/api/v1/me/tools/counts", headers=a.moderator_a.headers
