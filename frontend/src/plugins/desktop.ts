@@ -9,6 +9,8 @@ export interface DesktopTrayMenu {
 /** The words of the menu a right click on a field, text, a link or a picture
  *  opens, in the person's language. */
 export interface DesktopContextMenu {
+  /** The server's address, which a link to one of the app's own pages is on. */
+  server: string | null;
   undo: string;
   redo: string;
   cut: string;

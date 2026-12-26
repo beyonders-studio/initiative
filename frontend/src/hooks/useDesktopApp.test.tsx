@@ -158,6 +158,7 @@ describe("useDesktopTray", () => {
     await waitFor(() =>
       expect(desktop.setContextMenu).toHaveBeenCalledWith(
         expect.objectContaining({
+          server: "http://localhost",
           copy: "Copy",
           selectAll: "Select all",
           saveImageAs: "Save image as…",

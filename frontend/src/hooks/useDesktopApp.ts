@@ -11,6 +11,7 @@ import {
 import { notificationText, openNotification } from "@/components/notifications/notificationLine";
 import { useNotificationStreamConnected } from "@/hooks/useNotificationStream";
 import { useMarkNotificationRead, useNotifications } from "@/hooks/useNotifications";
+import { useServer } from "@/hooks/useServer";
 import { drawBadge, setAlertHandler } from "@/lib/desktopAlerts";
 import Desktop from "@/plugins/desktop";
 import type { TranslateFn } from "@/types/i18n";
@@ -128,10 +129,12 @@ export const useDesktopApp = () => {
  * The tray's menu, named as soon as the app loads, signed in or not: an app
  * opened at sign-in waits in the tray, and the tray is its only way back. The
  * right-click menu a browser gives fields, text, links and pictures is named
- * with it, in the words the kit's own menus use.
+ * with it, in the words the kit's own menus use, with the server whose address
+ * a link to the app's own pages copies.
  */
 export const useDesktopTray = () => {
   const { t } = useTranslation(["communities", "ui"]);
+  const { getServerOrigin } = useServer();
 
   useEffect(() => {
     if (Capacitor.getPlatform() !== "electron") {
@@ -142,6 +145,7 @@ export const useDesktopTray = () => {
       quit: t("notifications.desktop.quit"),
     }).catch(() => {});
     void Desktop.setContextMenu({
+      server: getServerOrigin(),
       undo: t("ui:contextMenu.undo"),
       redo: t("ui:contextMenu.redo"),
       cut: t("ui:contextMenu.cut"),
@@ -155,5 +159,5 @@ export const useDesktopTray = () => {
       copyImage: t("ui:contextMenu.copyImage"),
       saveImageAs: t("ui:contextMenu.saveImageAs"),
     }).catch(() => {});
-  }, [t]);
+  }, [t, getServerOrigin]);
 };

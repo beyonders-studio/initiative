@@ -75,6 +75,9 @@ interface TrayMenu {
 
 /** The right-click menu's words, in the person's language; the page sends them. */
 interface ContextMenuWords {
+  /** The server's address, which a link to one of the app's own pages is on
+   *  in a browser; here the window loads those pages from the app. */
+  server: string | null;
   undo: string;
   redo: string;
   cut: string;
@@ -506,7 +509,8 @@ const contextMenuItems = (
   params: Electron.ContextMenuParams,
   words: ContextMenuWords
 ): Electron.MenuItemConstructorOptions[] => {
-  const { isEditable, editFlags, misspelledWord, linkURL, srcURL } = params;
+  const { isEditable, editFlags, misspelledWord, srcURL } = params;
+  const linkURL = webLink(params.linkURL, contents.getURL(), words.server);
   const groups: Electron.MenuItemConstructorOptions[][] = [
     misspelledWord
       ? [
@@ -566,6 +570,20 @@ const contextMenuItems = (
   return groups
     .filter((group) => group.length > 0)
     .flatMap((group, index) => (index === 0 ? group : [{ type: "separator" as const }, ...group]));
+};
+
+/** A link as a browser has it: one to the app's own pages, on the address
+ *  the window loads them from, is on the server's. */
+const webLink = (link: string, page: string, server: string | null) => {
+  try {
+    const url = new URL(link);
+    const { protocol, host } = new URL(page);
+    return server && url.protocol === protocol && url.host === host
+      ? new URL(`${url.pathname}${url.search}${url.hash}`, server).toString()
+      : link;
+  } catch {
+    return link;
+  }
 };
 
 const isWebAddress = (address: string) => {

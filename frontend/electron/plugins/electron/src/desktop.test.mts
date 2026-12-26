@@ -552,6 +552,7 @@ describe("the page's process ending", () => {
 
 describe("the right-click menu", () => {
   const WORDS = {
+    server: "https://bakery.test",
     undo: "Undo",
     redo: "Redo",
     cut: "Cut",
@@ -676,5 +677,20 @@ describe("the right-click menu", () => {
 
     // A link to anything but a web page gets no items, and the page nothing.
     expect(rightClick(window, { linkURL: "file:///etc/passwd" })).toBeNull();
+  });
+
+  it("opens and copies a link to one of the app's own pages at the server's address", async () => {
+    const { desktop, window } = started();
+    await desktop.setContextMenu(WORDS);
+
+    const menu = rightClick(window, {
+      linkURL: "capacitor://studio.beyonders.initiative/c/1/tags/2?view=list#top",
+    });
+    expect(labels(menu)).toEqual(["Open in browser", "Copy link"]);
+    for (const item of menu ?? []) {
+      item.click?.();
+    }
+    expect(electron.openedExternally).toEqual(["https://bakery.test/c/1/tags/2?view=list#top"]);
+    expect(electron.copied).toEqual(["https://bakery.test/c/1/tags/2?view=list#top"]);
   });
 });
