@@ -611,8 +611,8 @@ const ANSWER_BADGE = {
 /** Who the task asks to approve it, and what each answered. Whoever can change
  *  the task asks; whoever asked, or whoever may share the project, takes one
  *  off, and anyone else who can change it is told who can. The reader asked
- *  answers, with a comment if they like, until the task is done. One being
- *  added is created asking whoever is picked. */
+ *  answers, with a comment if they like while its conversation is open, until
+ *  the task is done. One being added is created asking whoever is picked. */
 const ApprovalsEditor = ({ item: task, label }: EditorProps) => {
   const { t } = useTranslation(["projects", "common", "tasks"]);
   const { readOnly, currentUserId, sharesProject, askScope, preview } = useTaskLayout();
@@ -627,6 +627,14 @@ const ApprovalsEditor = ({ item: task, label }: EditorProps) => {
     sameIds
   );
   const scope = { type: "canOpen", tool: Tool.project, id: task.project_id } as const;
+  const mine = task.approvals.find((approval) => approval.approver?.id === currentUserId);
+  const answering = mine !== undefined && task.completed_at === null && !preview;
+  // A locked conversation takes no comment, so the answer goes without one.
+  const locked =
+    useCommentThreadState(
+      { subject_type: ContentKind.task, subject_id: task.id },
+      { enabled: answering && !adding }
+    ).data?.locked ?? false;
   if (adding) {
     return (
       <FieldFrame label={label} save={save}>
@@ -643,13 +651,12 @@ const ApprovalsEditor = ({ item: task, label }: EditorProps) => {
       </FieldFrame>
     );
   }
-  const mine = task.approvals.find((approval) => approval.approver?.id === currentUserId);
   const takesOff = (approval: TaskApprovalRead) =>
     sharesProject ||
     (approval.created_by_kind === ActorKind.member && approval.created_by === currentUserId);
   const send = (given: ApprovalAnswer) =>
     answer.mutate(
-      { answer: given, comment: comment.trim() || null },
+      { answer: given, comment: locked ? null : comment.trim() || null },
       { onSuccess: () => setComment("") }
     );
   return (
@@ -711,15 +718,17 @@ const ApprovalsEditor = ({ item: task, label }: EditorProps) => {
             emptyMessage={t("tasks:taskForm.assigneesEmptyMessage")}
           />
         )}
-        {mine && task.completed_at === null && !preview ? (
+        {mine && answering ? (
           <>
-            <Textarea
-              value={comment}
-              onChange={(event) => setComment(event.target.value)}
-              placeholder={t("approvals.comment")}
-              aria-label={t("approvals.comment")}
-              rows={2}
-            />
+            {locked ? null : (
+              <Textarea
+                value={comment}
+                onChange={(event) => setComment(event.target.value)}
+                placeholder={t("approvals.comment")}
+                aria-label={t("approvals.comment")}
+                rows={2}
+              />
+            )}
             <div className="flex flex-wrap gap-2">
               {[ApprovalAnswer.approved, ApprovalAnswer.changes_requested].map((given) => (
                 <Button
