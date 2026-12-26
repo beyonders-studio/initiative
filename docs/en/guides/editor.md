@@ -255,7 +255,9 @@ A document has no page to start with: its text runs the width of the window. Set
 1. Open the **Layout** tab.
 2. Pick the **Paper size**, **Orientation** and **Margins**.
 
-PDF and Word copies of a document come out the same way. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
+You see each page as its own sheet, and a new one starts when the text reaches the bottom. A heading stays with the text under it, and a table carries on from one page to the next between its rows.
+
+PDF and Word copies use the same paper, orientation and margins. A PDF sets its text smaller and closer together, so its pages end in different places and there can be fewer of them. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
 
 - **Breaks** › **Page break** starts a new page, and **Column break** moves to the next column.
 - **Hyphenation** › **Automatic** splits long words at the end of a line.
@@ -267,7 +269,7 @@ Everything in **View** is for your eyes only. Nobody else's copy changes.
 
 | Choose | To see |
 |---|---|
-| **Layout** | The page as paper, text across the whole window (**Web layout**), a narrow column for reading (**Read mode**), or its [Markdown source](#see-a-page-as-markdown) |
+| **Layout** | The document on its pages, text across the whole window (**Web layout**), a narrow column for reading (**Read mode**), or its [Markdown source](#see-a-page-as-markdown) |
 | **Ruler** | A ruler above the page |
 | **Table gridlines** | Where the cells are in a table without borders |
 | **Zoom** and **Page width** | Everything bigger or smaller |

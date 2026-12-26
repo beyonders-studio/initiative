@@ -125,6 +125,28 @@
 .EditorTheme__pageBreak[data-selected="true"] {
   outline: 2px solid var(--primary);
 }
+/* On pages it takes no room of its own: the page ends at it. */
+[data-pages] .EditorTheme__pageBreak {
+  height: 0;
+  margin: 0;
+}
+/* A document laid out on pages (`page-flow.ts`). What starts a page is pushed
+   down to it: from the end of the block above it, or, for a table's row, by a
+   clear line above its cells, as a row has no margin. */
+[data-page-push]:not(tr) {
+  margin-top: var(--page-push) !important;
+}
+tr[data-page-push] > :is(td, th) {
+  border-top: var(--page-push) solid transparent !important;
+}
+/* A paragraph's lines go around the space between pages. */
+[data-page-cut]::before {
+  content: "";
+  float: left;
+  width: 100%;
+  height: var(--page-cut-end);
+  shape-outside: var(--page-cut);
+}
 /* A table whose columns have been resized is as wide as they say. */
 .EditorTheme__table:has(> colgroup) {
   width: fit-content;

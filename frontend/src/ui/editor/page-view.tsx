@@ -11,6 +11,7 @@ import {
   type PageSetup,
   type PageSize,
 } from "@/ui/editor/extensions/page-setup-extension";
+import type { PageArea } from "@/ui/editor/page-flow";
 import { $isMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { host, useMetric } from "@/ui/host";
 import { PX_PER_TWIP, useLengthUnit } from "@/ui/lib/length";
@@ -159,15 +160,24 @@ export function usePageView(
   };
 }
 
-/** What the text sits on: its page, with its margins, or the column it runs
- *  in. Around the text rather than on it, so the editor measures its own
- *  column as it does anywhere. */
+/** How much of a page its text has, and how far the next page's starts below
+ *  it: past both margins and the desk between the sheets. */
+export const pageRoom = ({ size, margins }: Pick<PageView, "size" | "margins">) => ({
+  height: (size.h - margins.top - margins.bottom) * PX_PER_TWIP,
+  between: (margins.top + margins.bottom) * PX_PER_TWIP + DESK,
+});
+
+/** What the text sits on: its pages, each a sheet with its margins, or the
+ *  column it runs in. Around the text rather than on it, so the editor
+ *  measures its own column as it does anywhere. */
 export function PageSheet({
   view,
+  pages,
   onSheet,
   children,
 }: {
   view: PageView;
+  pages: readonly PageArea[];
   onSheet: (sheet: HTMLDivElement | null) => void;
   children: ReactNode;
 }) {
@@ -175,17 +185,23 @@ export function PageSheet({
   const { layout, size, margins, scale, setup, gridlines, column } = view;
   const px = (twips: number) => `${twips * PX_PER_TWIP}px`;
   const { top, right, bottom, left } = margins;
+  const { height } = pageRoom(view);
+  // Laid out in the first effect, a page is there to write on before it.
+  const sheets = pages.length ? pages : [{ top: 0, height }];
+  const last = sheets[sheets.length - 1];
+  const ends = (top + bottom) * PX_PER_TWIP;
   return (
     <div
       ref={onSheet}
       data-gridlines={gridlines || undefined}
+      data-pages={layout === "page" || undefined}
       // The words are the reader's: a browser splits them by the language
       // the page says they are in.
       lang={setup.hyphenate ? i18n.resolvedLanguage : undefined}
       className={cn(
         "relative grid grid-cols-1",
         (layout === "page" || column > 0) && "mx-auto",
-        layout === "page" && "bg-background text-foreground shadow-md"
+        layout === "page" && "text-foreground"
       )}
       style={{
         zoom: scale === 1 ? undefined : scale,
@@ -194,12 +210,57 @@ export function PageSheet({
         ...(layout === "page"
           ? {
               width: px(size.w),
-              minHeight: px(size.h),
+              minHeight: last.top + last.height + ends,
               padding: [top, right, bottom, left].map(px).join(" "),
             }
           : { maxWidth: column || undefined }),
       }}
     >
+      {layout === "page"
+        ? sheets.map((sheet) => (
+            <div
+              key={sheet.top}
+              data-page-sheet
+              className="absolute inset-x-0 bg-background shadow-md"
+              style={{ top: sheet.top, height: sheet.height + ends }}
+            />
+          ))
+        : null}
+      {layout === "page"
+        ? sheets.map(({ top: start, table }, index) =>
+            table ? (
+              // Over a table's lines between its pages: the end of one sheet
+              // and the start of the next, closed and opened by its own line.
+              <div
+                key={start}
+                aria-hidden
+                className="pointer-events-none absolute z-1 overflow-hidden bg-muted"
+                style={{
+                  top: table.top + top * PX_PER_TWIP,
+                  left: table.left + left * PX_PER_TWIP,
+                  width: table.width,
+                  height: start - table.top,
+                  borderBlock: table.line,
+                }}
+              >
+                <div
+                  className="absolute -inset-x-2 top-0 bg-background shadow-md"
+                  style={{
+                    height:
+                      sheets[index - 1].top +
+                      sheets[index - 1].height +
+                      bottom * PX_PER_TWIP -
+                      table.top,
+                  }}
+                />
+                <div
+                  className="absolute -inset-x-2 bottom-0 bg-background"
+                  style={{ height: top * PX_PER_TWIP }}
+                />
+              </div>
+            ) : null
+          )
+        : null}
       <div className="relative grid min-w-0 grid-cols-1">{children}</div>
     </div>
   );
