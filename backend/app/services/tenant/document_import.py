@@ -1,8 +1,10 @@
-"""Read a Word (``.docx``) or OpenDocument text (``.odt``) file into the XHTML
-the wiki importer's walker reads (:func:`confluence_storage.storage_to_lexical`).
+"""Read a Word (``.docx``), OpenDocument text (``.odt``) or Pages (``.pages``)
+file into the XHTML the wiki importer's walker reads
+(:func:`confluence_storage.storage_to_lexical`).
 
-Both formats are a zip holding the body as XML: ``word/document.xml``, or
-``content.xml``. Each is read here into plain XHTML, its headings, paragraphs
+A Pages file is read in a worker process (:mod:`app.services.pages_worker`), and
+only its blocks are written as XHTML here. The other two formats are a zip
+holding the body as XML: ``word/document.xml``, or ``content.xml``. Each is read here into plain XHTML, its headings, paragraphs
 and their formatting, alignment, indents and page breaks, lists, tables and
 their cells' fill, borders and vertical alignment (as inline CSS), links and
 pictures, and the walker makes that the editor's own document, so a converted
@@ -19,13 +21,17 @@ nothing is opened before the zip's declared sizes are checked.
 
 from __future__ import annotations
 
+import atexit
 import io
 import posixpath
 import re
+import tempfile
+import threading
 import zipfile
 import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import IO, Any
 from xml.etree.ElementTree import Element, SubElement, tostring
 
@@ -37,8 +43,10 @@ from app.core.body_limit import DOCUMENT_MAX_REQUEST_BYTES
 from app.core.file_types import FileType
 from app.core.messages import FileMessages
 from app.services.export.lexical import _PX_TO_PT, page_setup
+from app.services.export.markdown import list_start
 from app.services.tenant.attachments import MAX_IMAGE_BYTES
 from app.services.tenant.files import FileContentError
+from app.services.worker_pool import Pool, PoolError
 
 #: The most a document's parts may add up to once decompressed, read from the
 #: sizes its zip directory declares before anything is opened.
@@ -76,7 +84,7 @@ class ReadDocument:
 
 
 def read_document(file_type: FileType, data: bytes) -> ReadDocument:
-    """The body of a ``.docx`` or ``.odt`` file as XHTML, and its pictures.
+    """The body of a ``.docx``, ``.odt`` or ``.pages`` file as XHTML, and its pictures.
 
     Raises :class:`FileContentError`: ``FILE_TOO_LARGE_TO_CONVERT`` for a
     package past :data:`MAX_DOCUMENT_PACKAGE_BYTES`, ``FILE_INVALID_FILE``
@@ -91,7 +99,13 @@ def read_document(file_type: FileType, data: bytes) -> ReadDocument:
             MAX_DOCUMENT_PACKAGE_BYTES
         ):
             raise _too_large()
-        reader = _Docx(package) if file_type == FileType.docx else _Odt(package)
+        reader = (
+            _Docx(package)
+            if file_type == FileType.docx
+            else _Odt(package)
+            if file_type == FileType.odt
+            else _Pages(package, data)
+        )
         try:
             root = reader.read()
             pictures = {
@@ -192,17 +206,20 @@ class _Container:
         self.lists.clear()
         return SubElement(self.element, tag)
 
-    def item(self, level: int, ordered: bool, key: object) -> Element:
+    def item(
+        self, level: int, number: int | None, key: object, *, again: bool = False
+    ) -> Element:
         """A new list item at ``level`` (0 outermost) of the source list
-        ``key`` names, in a list of the kind ``ordered`` says, nested under
-        the last item of a shallower list. A different list at the same level
-        starts a list of its own, so its numbering starts again."""
-        tag = "ol" if ordered else "ul"
+        ``key`` names, bulleted or counted ``number``, nested under the last
+        item of a shallower list. A different list at the same level starts a
+        list of its own, as does one other blocks came between, from the
+        number it has reached, and one whose count starts ``again``."""
+        tag = "ul" if number is None else "ol"
         while self.lists and (
             self.lists[-1][0] > level
             or (
                 self.lists[-1][0] == level
-                and (self.lists[-1][2].tag != tag or self.lists[-1][1] != key)
+                and (again or self.lists[-1][2].tag != tag or self.lists[-1][1] != key)
             )
         ):
             self.lists.pop()
@@ -211,11 +228,35 @@ class _Container:
             if self.lists and under is None:
                 under = SubElement(self.lists[-1][2], "li")
             listed = SubElement(under if under is not None else self.element, tag)
+            if number not in (None, 1):
+                listed.set("start", str(number))
             self.lists.append((level, key, listed, None))
         current_level, _, listed, _ = self.lists[-1]
         entry = SubElement(listed, "li")
         self.lists[-1] = (current_level, key, listed, entry)
         return entry
+
+
+class _Counts:
+    """The number each source list has reached at each level, across the
+    whole document."""
+
+    def __init__(self) -> None:
+        self.reached: dict[object, dict[int, int]] = {}
+
+    def next(
+        self, key: object, level: int, start: int | None, *, again: bool = False
+    ) -> int | None:
+        """The next item's number at ``level`` of list ``key``, whose count
+        starts at ``start``, or starts ``again`` there; ``None`` for a bullet.
+        Levels below it start again."""
+        reached = self.reached.setdefault(key, {})
+        for deeper in [below for below in reached if below > level]:
+            del reached[deeper]
+        if start is None:
+            return None
+        reached[level] = reached[level] + 1 if level in reached and not again else start
+        return reached[level]
 
 
 def _rows_text_table(container: _Container, rows: list[list[str]]) -> None:
@@ -342,9 +383,10 @@ class _Docx:
         self.styles: dict[str, _WordStyle] = {}
         #: The style of a table that names none.
         self.default_table = ""
-        #: ``numId`` → ``ilvl`` → whether that level is numbered, and its left
-        #: indent.
-        self.numbering: dict[str, dict[int, tuple[bool, int]]] = {}
+        #: ``numId`` → ``ilvl`` → the number that level starts at (``None`` for
+        #: bullets), and its left indent.
+        self.numbering: dict[str, dict[int, tuple[int | None, int]]] = {}
+        self.counts = _Counts()
         self.page: dict[str, Any] = {}
         self.body = _Container(Element("div"))
         #: Whether a page break in the paragraph being read is one: the page
@@ -419,26 +461,40 @@ class _Docx:
         handle = _part(self.package, "word/numbering.xml")
         if handle is None:
             return
-        abstract: dict[str, dict[int, tuple[bool, int]]] = {}
-        nums: dict[str, str] = {}
+        abstract: dict[str, dict[int, tuple[int | None, int]]] = {}
+        nums: dict[str, tuple[str, dict[str, int]]] = {}
         with handle:
             for element in _elements(handle):
                 if element.tag == f"{_W}abstractNum":
-                    levels: dict[int, tuple[bool, int]] = {}
+                    levels: dict[int, tuple[int | None, int]] = {}
                     for lvl in element.findall(f"{_W}lvl"):
                         ilvl = lvl.get(f"{_W}ilvl") or ""
                         if ilvl.isdigit():
                             fmt = _val(lvl.find(f"{_W}numFmt"))
                             levels[int(ilvl)] = (
-                                fmt not in ("", "bullet", "none"),
+                                None
+                                if fmt in ("", "bullet", "none")
+                                else list_start(_val(lvl.find(f"{_W}start"))),
                                 _docx_indents(lvl.find(f"{_W}pPr")).get("left", 0),
                             )
                     abstract[element.get(f"{_W}abstractNumId") or ""] = levels
                 elif element.tag == f"{_W}num":
-                    nums[element.get(f"{_W}numId") or ""] = _val(
-                        element.find(f"{_W}abstractNumId")
+                    nums[element.get(f"{_W}numId") or ""] = (
+                        _val(element.find(f"{_W}abstractNumId")),
+                        {
+                            override.get(f"{_W}ilvl") or "": list_start(_val(start))
+                            for override in element.findall(f"{_W}lvlOverride")
+                            if (start := override.find(f"{_W}startOverride"))
+                            is not None
+                        },
                     )
-        self.numbering = {num: abstract.get(ref, {}) for num, ref in nums.items()}
+        self.numbering = {
+            num: {
+                ilvl: (start if start is None else starts.get(str(ilvl), start), left)
+                for ilvl, (start, left) in abstract.get(ref, {}).items()
+            }
+            for num, (ref, starts) in nums.items()
+        }
 
     def read_settings(self) -> None:
         handle = _part(self.package, "word/settings.xml")
@@ -514,8 +570,10 @@ class _Docx:
             if numbered is None:
                 target = styled = container.block("p")
             else:
-                level, ordered, num_id, list_left = numbered
-                styled = container.item(level, ordered, num_id)
+                level, start, num_id, list_left = numbered
+                styled = container.item(
+                    level, self.counts.next(num_id, level, start), num_id
+                )
                 target = SubElement(styled, "p")
                 # The list indents its items; what an item adds is its own.
                 indents["left"] = own.get("left", 0) - list_left
@@ -560,9 +618,10 @@ class _Docx:
 
     def list_level(
         self, properties: Element | None, style_id: str
-    ) -> tuple[int, bool, str, int] | None:
-        """The level a list paragraph sits at, whether it is numbered, the
-        list it belongs to, and the left indent that gives it."""
+    ) -> tuple[int, int | None, str, int] | None:
+        """The level a list paragraph sits at, the number that level starts
+        at (``None`` for bullets), the list it belongs to, and the left indent
+        that gives it."""
         num_id, ilvl = "", 0
         numbered = properties.find(f"{_W}numPr") if properties is not None else None
         if numbered is not None:
@@ -580,8 +639,8 @@ class _Docx:
             return None
         levels = self.numbering.get(num_id, {})
         # A list style of Word's own has the one level, however deep it sits.
-        ordered, left = levels.get(ilvl) or levels.get(0) or (False, 0)
-        return ilvl, ordered, num_id, left
+        start, left = levels.get(ilvl) or levels.get(0) or (None, 0)
+        return ilvl, start, num_id, left
 
     def table(self, container: _Container, table: Element, depth: int) -> None:
         rows = [row for row in _children(table) if row.tag == f"{_W}tr"]
@@ -942,8 +1001,9 @@ class _OdtStyle:
     parent: str = ""
     #: Formats it sets: ``tag`` → on or off.
     formats: dict[str, bool] = field(default_factory=dict)
-    #: ``text:level`` → numbered, for a list style.
-    levels: dict[int, bool] = field(default_factory=dict)
+    #: ``text:level`` → the number it starts at, or ``None`` for bullets, for
+    #: a list style.
+    levels: dict[int, int | None] = field(default_factory=dict)
     #: The ``text-align`` its paragraphs take.
     align: str = ""
     #: The indents and the page break it sets, as OpenDocument writes them.
@@ -963,6 +1023,7 @@ class _Odt:
         self.body = _Container(Element("div"))
         #: How many separate lists the body has started.
         self.lists = 0
+        self.counts = _Counts()
         #: How much more the tables may add, counted as rows and cells are
         #: written, so a repeat is refused before its copies are made.
         self.table_room = MAX_TABLE_BYTES
@@ -1038,13 +1099,18 @@ class _Odt:
                     style.cell = _odt_cell_css(cell)
                 self.styles[name] = style
             elif element.tag == f"{_TEXT}list-style":
-                levels: dict[int, bool] = {}
+                levels: dict[int, int | None] = {}
                 for level_style in element:
                     level = level_style.get(f"{_TEXT}level") or ""
                     if level.isdigit():
-                        levels[int(level)] = (
+                        numbered = (
                             level_style.tag == f"{_TEXT}list-level-style-number"
-                            and bool(level_style.get(f"{_STYLE}num-format"))
+                            and level_style.get(f"{_STYLE}num-format")
+                        )
+                        levels[int(level)] = (
+                            list_start(level_style.get(f"{_TEXT}start-value"))
+                            if numbered
+                            else None
                         )
                 self.styles[name] = _OdtStyle(levels=levels)
 
@@ -1131,17 +1197,22 @@ class _Odt:
         item, which the walker lays on its line."""
         style_name = listed.get(f"{_TEXT}style-name") or inherited
         style = self.styles.get(style_name or "")
-        ordered = bool(style and style.levels.get(level + 1))
+        start = style.levels.get(level + 1) if style else None
         for item in listed:
             if item.tag not in (f"{_TEXT}list-item", f"{_TEXT}list-header"):
                 continue
+            # An item can start the count again at a number of its own.
+            own = item.get(f"{_TEXT}start-value")
+            again = own is not None and start is not None
+            first = list_start(own) if again else start
             entry: _Container | None = None
             for child in item:
                 if child.tag == f"{_TEXT}list":
                     self.read_list(container, child, level + 1, style_name, key, depth)
                     continue
                 if entry is None:
-                    entry = _Container(container.item(level, ordered, key))
+                    number = self.counts.next(key, level, first, again=again)
+                    entry = _Container(container.item(level, number, key, again=again))
                 self.block(entry, child, depth)
 
     def table(self, container: _Container, table: Element, depth: int) -> None:
@@ -1358,3 +1429,133 @@ def _pixels(raw: str | None) -> int:
 
 def _twips(raw: str | None) -> float:
     return _length(raw) * 15
+
+
+# ── Pages ────────────────────────────────────────────────────────────────────
+
+_PAGES_HANDLER = Path(__file__).parent.parent / "pages_worker.py"
+#: How long one Pages file may take to read.
+_PAGES_TIME_MS = 60_000
+_PAGES_IDLE_SECONDS = 300
+_PAGES_ADDRESS_SPACE_BYTES = 1536 * 1024 * 1024
+_PAGES_FORMATS = {
+    "bold": _BOLD,
+    "italic": _ITALIC,
+    "underline": _UNDERLINE,
+    "strikethrough": _STRIKE,
+    "sub": _SUB,
+    "super": _SUP,
+}
+#: Where Pages breaks a line inside a paragraph.
+_PAGES_LINE = re.compile("[\n\v\u2028]")
+#: Its marks for page and section breaks, which XML can't hold.
+_PAGES_MARKS = re.compile("[\x00-\x08\x0c-\x1f]")
+
+_pages_pool: Pool | None = None
+_pages_lock = threading.Lock()
+
+
+def _the_pages_pool() -> Pool:
+    global _pages_pool
+    with _pages_lock:
+        if _pages_pool is None:
+            # The app's lifespan stops it; a process that has none stops it
+            # on its way out.
+            atexit.register(shutdown)
+            _pages_pool = Pool(
+                handler=_PAGES_HANDLER,
+                arguments=[
+                    str(MAX_DOCUMENT_PACKAGE_BYTES),
+                    str(MAX_TABLE_BYTES // _CELL_BYTES),
+                    str(_PAGES_ADDRESS_SPACE_BYTES),
+                ],
+                size=1,
+                time_ms=_PAGES_TIME_MS,
+                idle_seconds=_PAGES_IDLE_SECONDS,
+            )
+        return _pages_pool
+
+
+def shutdown() -> None:
+    """Stop the pool's worker; the next Pages file starts a new pool."""
+    global _pages_pool
+    with _pages_lock:
+        pool, _pages_pool = _pages_pool, None
+    if pool is not None:
+        pool.shutdown()
+
+
+class _Pages:
+    def __init__(self, package: zipfile.ZipFile, data: bytes) -> None:
+        self.package = package
+        self.data = data
+        self.pictures: list[str] = []
+        self.page: dict[str, Any] = {}
+        self.body = _Container(Element("div"))
+
+    def read(self) -> Element:
+        with tempfile.NamedTemporaryFile(suffix=".pages") as copy:
+            copy.write(self.data)
+            copy.flush()
+            try:
+                read = _the_pages_pool().ask({"path": copy.name})
+            except PoolError as exc:
+                raise _too_large() from exc
+        if read.get("too_large"):
+            raise _too_large()
+        if "blocks" not in read:
+            raise FileContentError(FileMessages.INVALID_FILE)
+        for block in read["blocks"]:
+            if "rows" in block:
+                self.table(block["rows"])
+            elif "picture" in block:
+                self.picture(block["picture"])
+            else:
+                self.paragraph(block)
+        return self.body.element
+
+    def paragraph(self, block: dict[str, Any]) -> None:
+        if block["list"]:
+            depth, ordered = block["list"]
+            target = SubElement(
+                self.body.item(depth, 1 if ordered else None, None), "p"
+            )
+        else:
+            heading = block["heading"]
+            target = self.body.block(_heading_tag(heading) if heading else "p")
+        for text, formats, link in block["runs"]:
+            on = {_PAGES_FORMATS[name] for name in formats}
+            self.text(
+                SubElement(target, "a", href=link) if link else target,
+                text,
+                tuple(tag for tag in _FORMATS if tag in on),
+            )
+
+    def text(self, target: Element, text: str, formats: tuple[str, ...] = ()) -> None:
+        for index, line in enumerate(_PAGES_LINE.split(text)):
+            if index:
+                SubElement(target, "br")
+            if line := _PAGES_MARKS.sub("", line):
+                _add_text(_formatted(target, formats), line)
+
+    def table(self, rows: list[list[list[Any]]]) -> None:
+        out = self.body.block("table")
+        for row in rows:
+            tr = SubElement(out, "tr")
+            for text, header, down, across in row:
+                cell = SubElement(tr, "th" if header else "td")
+                if down > 1:
+                    cell.set("rowspan", str(down))
+                if across > 1:
+                    cell.set("colspan", str(across))
+                self.text(SubElement(cell, "p"), text)
+
+    def picture(self, name: str) -> None:
+        # Pages writes UTF-8 names without the flag that says so, which
+        # zipfile then reads as code page 437.
+        for member in (name, name.encode().decode("cp437")):
+            if member in self.package.NameToInfo:
+                if member not in self.pictures:
+                    self.pictures.append(member)
+                _picture(self.body.block("p"), member, "", 0, 0)
+                return

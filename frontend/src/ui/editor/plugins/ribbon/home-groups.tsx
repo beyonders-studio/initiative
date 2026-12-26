@@ -2,12 +2,14 @@ import { EraserIcon, ListChevronsUpDownIcon } from "lucide-react";
 import type { CSSProperties, JSX } from "react";
 import { useTranslation } from "react-i18next";
 
+import { DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { CodeLanguageToolbarPlugin } from "@/ui/editor/plugins/toolbar/code-language-toolbar-plugin";
 import { useCurrentAlignment } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
 import { FontColorToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-color-toolbar-plugin";
 import { FontFamilyToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-family-toolbar-plugin";
 import { FontSizeToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-size-toolbar-plugin";
+import { ListStartItem } from "@/ui/editor/plugins/toolbar/list-start-item";
 import { SpacingItems } from "@/ui/editor/plugins/toolbar/spacing-toolbar-plugin";
 import {
   BLOCK_FORMAT_ORDER,
@@ -89,6 +91,8 @@ const ParagraphGroup = () => {
           className="-ml-1 min-w-5 px-0.5 has-[>svg]:px-0.5"
         >
           <RibbonChoices choices={numberFormats} />
+          <DropdownMenuSeparator />
+          <ListStartItem />
         </RibbonMenu>
         <Icons actions={[...lists.slice(2), outdent, indent]} />
       </RibbonRow>

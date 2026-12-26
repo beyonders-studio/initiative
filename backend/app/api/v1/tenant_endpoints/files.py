@@ -169,7 +169,10 @@ def _file_download_response(
     if inline:
         return build_upload_response(blob, media_type=content_type, headers=headers)
     return build_upload_response(
-        blob, filename=original_filename or filename, headers=headers
+        blob,
+        media_type=content_type,
+        filename=original_filename or filename,
+        headers=headers,
     )
 
 

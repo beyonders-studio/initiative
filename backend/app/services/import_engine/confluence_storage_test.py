@@ -157,6 +157,10 @@ def test_lists_and_task_lists_nest_the_way_the_editor_stores_them():
     assert inner["type"] == "list" and inner["listType"] == "bullet"
     assert texts(inner) == "inner"
     assert texts(second) == "two"
+    assert [first["value"], second["value"]] == [1, 2]
+
+    (listed,) = blocks('<ol start="4"><li>four</li><li>five</li></ol>')
+    assert (listed["start"], [i["value"] for i in listed["children"]]) == (4, [4, 5])
 
     # A paragraph inside a list item is its line.
     (listed,) = blocks("<ul><li><p>a</p><p>b</p></li></ul>")

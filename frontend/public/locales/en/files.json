@@ -305,13 +305,15 @@
     "toSheet": {
       "xlsx": "It becomes a spreadsheet you can edit here. Its sheets, values, formulas, fills, borders and number formats come over; charts, pictures and macros don't.",
       "ods": "It becomes a spreadsheet you can edit here. Its sheets, values and formulas come over; formatting stays behind.",
+      "numbers": "It becomes a spreadsheet you can edit here. Each table becomes a sheet, with its values, formulas, fills and number formats. Charts, pictures and text boxes don't come over, and a file from an old version of Numbers brings its values only.",
       "values": "It becomes a spreadsheet you can edit here. Its sheets and values come over. Formulas come over as the values they show, and formatting stays behind.",
       "table": "It becomes a spreadsheet you can edit here, its rows and columns as one sheet."
     },
     "toDocument": {
       "markdown": "It becomes a document you can edit here. Headings, lists, tables, links and text formatting come over.",
       "text": "It becomes a document you can edit here, its text as paragraphs.",
-      "word": "It becomes a document you can edit here. Headings, text formatting, lists, tables, links and pictures come over. Page layout, headers and footers, footnotes, comments and text boxes don't, and tracked changes come over accepted."
+      "word": "It becomes a document you can edit here. Headings, text formatting, lists, tables, links and pictures come over. Page layout, headers and footers, footnotes, comments and text boxes don't, and tracked changes come over accepted.",
+      "pages": "It becomes a document you can edit here. Text formatting, lists, tables, links and pictures come over, and so do headings that use Pages' English style names. Page layout, colors, headers and footers, footnotes, comments and charts don't."
     },
     "replaces": "The uploaded file and its earlier versions are replaced. Export gets a file back out whenever you need one.",
     "confirm": "Convert",
