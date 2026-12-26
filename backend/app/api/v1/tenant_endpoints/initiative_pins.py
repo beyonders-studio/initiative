@@ -14,8 +14,15 @@ from sqlmodel import select
 
 from app.api import resource_access
 from app.api.deps import CurrentUser, GuildContextDep, RLSSessionDep
+from app.api.refusals import refuses
 from app.api.v1.tenant_endpoints import tool_lists
-from app.core.messages import InitiativeMessages
+from app.core.messages import (
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    QueryMessages,
+)
 from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
 from app.models.tenant.initiative import Initiative
@@ -102,7 +109,17 @@ async def _listed(
     return [serialize_pin(p, community_id=context.guild_id) for p in pinned]
 
 
-@router.get("/pins", response_model=ItemList[InitiativePinRead])
+@router.get(
+    "/pins",
+    response_model=ItemList[InitiativePinRead],
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def list_initiative_pins(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -116,7 +133,30 @@ async def list_initiative_pins(
     )
 
 
-@router.put("/{initiative_id}/pins", response_model=ItemList[InitiativePinRead])
+@router.put(
+    "/{initiative_id}/pins",
+    response_model=ItemList[InitiativePinRead],
+    responses=refuses(
+        {
+            400: [
+                InitiativeMessages.PIN_OTHER_INITIATIVE,
+                InitiativeMessages.PIN_TEMPLATE,
+                QueryMessages.INVALID_CONDITIONS,
+            ],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def set_initiative_pins(
     initiative_id: int,
     pins_in: InitiativePinsWrite,
@@ -151,6 +191,26 @@ async def set_initiative_pins(
 @router.put(
     "/{initiative_id}/pins/{kind}/{entity_id}",
     response_model=ItemList[InitiativePinRead],
+    responses=refuses(
+        {
+            400: [
+                InitiativeMessages.PIN_OTHER_INITIATIVE,
+                InitiativeMessages.PIN_TEMPLATE,
+                QueryMessages.INVALID_CONDITIONS,
+            ],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
 )
 async def pin_tool(
     initiative_id: int,
@@ -178,6 +238,26 @@ async def pin_tool(
 @router.delete(
     "/{initiative_id}/pins/{kind}/{entity_id}",
     response_model=ItemList[InitiativePinRead],
+    responses=refuses(
+        {
+            400: [
+                InitiativeMessages.PIN_OTHER_INITIATIVE,
+                InitiativeMessages.PIN_TEMPLATE,
+                QueryMessages.INVALID_CONDITIONS,
+            ],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
 )
 async def unpin_tool(
     initiative_id: int,

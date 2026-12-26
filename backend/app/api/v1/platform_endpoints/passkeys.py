@@ -30,6 +30,7 @@ from app.api.deps import (
     SystemSessionDep,
     require_first_party_session,
 )
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.change_assessment import is_risky
 from app.api.v1.platform_endpoints.held_changes import (
     HELD_OUTCOME,
@@ -46,7 +47,7 @@ from app.api.v1.platform_endpoints.session_opening import (
 )
 from app.core.audit_events import AuditEventType
 from app.core.login_methods import LoginMethod
-from app.core.messages import AuthMessages
+from app.core.messages import AuthMessages, CommonMessages, SettingsMessages
 from app.core.rate_limit import limiter
 from app.core.user_display import handle_of
 from app.db.session import get_session
@@ -133,7 +134,21 @@ async def list_passkeys(
     )
 
 
-@router.post("/passkeys/register/begin", response_model=PasskeyRegistrationOptions)
+@router.post(
+    "/passkeys/register/begin",
+    response_model=PasskeyRegistrationOptions,
+    responses=refuses(
+        {
+            400: [AuthMessages.PASSKEY_SITE_UNSUPPORTED],
+            403: [
+                AuthMessages.RECENT_PROOF_REQUIRED,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
+            409: [AuthMessages.PASSKEY_LIMIT_REACHED],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def begin_passkey_registration(
     request: Request,
@@ -190,6 +205,17 @@ async def begin_passkey_registration(
     "/passkeys/register/finish",
     response_model=PasskeyRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.PASSKEY_REGISTRATION_INVALID,
+                AuthMessages.PASSKEY_SITE_UNSUPPORTED,
+            ],
+            403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
+            409: [AuthMessages.PASSKEY_LIMIT_REACHED],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
 )
 @limiter.limit("10/15minutes")
 async def finish_passkey_registration(
@@ -253,7 +279,16 @@ async def finish_passkey_registration(
     return read
 
 
-@router.patch("/passkeys/{passkey_id}", response_model=PasskeyRead)
+@router.patch(
+    "/passkeys/{passkey_id}",
+    response_model=PasskeyRead,
+    responses=refuses(
+        {
+            404: [AuthMessages.PASSKEY_NOT_FOUND],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
+)
 @limiter.limit("30/15minutes")
 async def rename_passkey(
     request: Request,
@@ -283,7 +318,19 @@ async def rename_passkey(
 @router.post(
     "/passkeys/{passkey_id}/remove",
     response_model=HeldChangeOutcome,
-    responses=HELD_OUTCOME,
+    responses={
+        **HELD_OUTCOME,
+        **refuses(
+            {
+                403: [AuthMessages.RECENT_PROOF_REQUIRED],
+                404: [AuthMessages.PASSKEY_NOT_FOUND],
+                409: [
+                    AuthMessages.ACCOUNT_CHANGE_PENDING,
+                    AuthMessages.PASSKEY_IS_LAST_METHOD,
+                ],
+            }
+        ),
+    },
 )
 @limiter.limit("10/15minutes")
 async def remove_passkey(
@@ -348,7 +395,14 @@ async def remove_passkey(
 
 
 @router.post(
-    "/passkeys/authenticate/begin", response_model=PasskeyAuthenticationOptions
+    "/passkeys/authenticate/begin",
+    response_model=PasskeyAuthenticationOptions,
+    responses=refuses(
+        {
+            400: [AuthMessages.PASSKEY_SITE_UNSUPPORTED],
+            403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
+        }
+    ),
 )
 # Asked on every load of a sign-in page on a browser that offers a passkey in
 # its autofill, as well as by the button. It has no limit of its own: the
@@ -382,7 +436,24 @@ async def begin_passkey_sign_in(
     return PasskeyAuthenticationOptions(options=ceremony.options)
 
 
-@router.post("/passkeys/authenticate/finish", response_model=Token)
+@router.post(
+    "/passkeys/authenticate/finish",
+    response_model=Token,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.INACTIVE_USER,
+                AuthMessages.PASSKEY_SIGN_IN_INVALID,
+                AuthMessages.PASSKEY_SITE_UNSUPPORTED,
+            ],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
+    ),
+)
 async def finish_passkey_sign_in(
     request: Request,
     response: Response,
@@ -463,7 +534,19 @@ async def finish_passkey_sign_in(
     )
 
 
-@router.post("/step-up/passkey/begin", response_model=PasskeyAuthenticationOptions)
+@router.post(
+    "/step-up/passkey/begin",
+    response_model=PasskeyAuthenticationOptions,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.PASSKEY_NOT_FOUND,
+                AuthMessages.PASSKEY_SITE_UNSUPPORTED,
+            ],
+            403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def begin_passkey_step_up(
     request: Request,
@@ -510,7 +593,23 @@ async def begin_passkey_step_up(
     return PasskeyAuthenticationOptions(options=ceremony.options)
 
 
-@router.post("/step-up/passkey/finish", response_model=Token)
+@router.post(
+    "/step-up/passkey/finish",
+    response_model=Token,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.PASSKEY_SIGN_IN_INVALID,
+                AuthMessages.PASSKEY_SITE_UNSUPPORTED,
+            ],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def finish_passkey_step_up(
     request: Request,

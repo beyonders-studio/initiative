@@ -58,6 +58,7 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import refuses
 from app.api.v1.tenant_endpoints import calendars as calendars_endpoints
 from app.api.v1.tenant_endpoints import contacts as contacts_endpoints
 from app.api.v1.tenant_endpoints import dashboards as dashboards_endpoints
@@ -67,7 +68,12 @@ from app.api.v1.tenant_endpoints import posts as posts_endpoints
 from app.api.v1.tenant_endpoints import projects as projects_endpoints
 from app.api.v1.tenant_endpoints import wikis as wikis_endpoints
 from app.core.file_types import FileKind, FileType
-from app.core.messages import QueryMessages
+from app.core.messages import (
+    FolderMessages,
+    KindMessages,
+    PluginMessages,
+    QueryMessages,
+)
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tool_set import ToolRecord, ToolSet
 from app.core.tools import FOLDER_TOOLS, Tool
@@ -1291,6 +1297,16 @@ def _mount_list(spec: ToolListSpec) -> None:
         methods=["GET"],
         response_model=spec.response_model,
         name=f"list_{spec.tool.plural}",
+        responses=refuses(
+            {
+                400: [
+                    QueryMessages.INVALID_CONDITIONS,
+                    QueryMessages.INVALID_SORT_FIELDS,
+                ],
+                404: [FolderMessages.NOT_FOUND],
+                422: [PluginMessages.REFERENCE_UNKNOWN],
+            }
+        ),
         description=(
             f"List the {spec.tool.plural} the caller can see. An administrator "
             f"of the community sees every one. {spec.list_note}"
@@ -1350,7 +1366,18 @@ async def get_tool_counts_by_initiative(
     return ToolCountsByInitiativeResponse(counts=counts)
 
 
-@router.get("/tools/{tool}/counts", response_model=ToolCountsResponse, tags=["tools"])
+@router.get(
+    "/tools/{tool}/counts",
+    response_model=ToolCountsResponse,
+    tags=["tools"],
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [KindMessages.NOT_FOUND],
+            422: [QueryMessages.UNKNOWN_VIEW],
+        }
+    ),
+)
 async def get_tool_counts(
     tool: str,
     session: RLSSessionDep,
@@ -1577,6 +1604,13 @@ router.add_api_route(
     methods=["GET"],
     response_model=CollectionFileListResponse,
     name="list_collection_files",
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS, QueryMessages.INVALID_SORT_FIELDS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
     tags=_tags(TOOL_LISTS[Tool.file]),
 )
 
@@ -1634,5 +1668,12 @@ router.add_api_route(
     methods=["GET"],
     response_model=TimelineResponse,
     name="get_collection_files_timeline",
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
     tags=_tags(TOOL_LISTS[Tool.file]),
 )

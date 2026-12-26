@@ -20,6 +20,8 @@ from app.api.deps import (
     SettingsRLSSessionDep,
     require_surface,
 )
+from app.api.refusals import refuses
+from app.core.messages import EmailMessages, KindMessages
 from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
 from app.models.platform.guild import AdminSurface
@@ -50,7 +52,18 @@ async def read_community_email(
     return await email_addresses.read(session, guild_context.guild_id)
 
 
-@router.put("", response_model=CommunityEmailRead)
+@router.put(
+    "",
+    response_model=CommunityEmailRead,
+    responses=refuses(
+        {
+            403: [EmailMessages.EMAIL_NOT_ENTITLED],
+            404: [EmailMessages.EMAIL_NOT_RECEIVED],
+            409: [EmailMessages.MAIL_NAME_TAKEN],
+            422: [EmailMessages.MAIL_LABEL_INVALID],
+        }
+    ),
+)
 async def set_community_mail_name(
     body: MailNameWrite, session: SettingsRLSSessionDep, guild_context: ProfileWrite
 ) -> CommunityEmailRead:
@@ -69,7 +82,26 @@ async def list_email_addresses(
     return ItemList(items=await email_addresses.addresses(session))
 
 
-@router.put("/addresses", status_code=status.HTTP_204_NO_CONTENT)
+@router.put(
+    "/addresses",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                EmailMessages.EMAIL_NOT_ENTITLED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [EmailMessages.EMAIL_NOT_RECEIVED, KindMessages.NOT_FOUND],
+            409: [EmailMessages.EMAIL_ADDRESS_TAKEN, EmailMessages.MAIL_NAME_REQUIRED],
+            422: [
+                EmailMessages.EMAIL_ADDRESS_ONE_TARGET,
+                EmailMessages.MAIL_LABEL_INVALID,
+            ],
+        }
+    ),
+)
 async def set_email_address(
     body: EmailAddressWrite,
     session: RLSSessionDep,

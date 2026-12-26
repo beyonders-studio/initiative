@@ -64,9 +64,22 @@ from app.api.deps import (
     require_seat,
     require_surface,
 )
+from app.api.refusals import (
+    PLUGIN_DATA_CODES,
+    refuses,
+)
 from app.core.audit_events import AuditEventType
 from app.core.errors import CodedError
-from app.core.messages import GuildPluginMessages, PluginDataMessages
+from app.core.messages import (
+    CommonMessages,
+    GuildMessages,
+    GuildPluginMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginChannelMessages,
+    PluginDataMessages,
+    PluginServiceMessages,
+)
 from app.core.rate_limit import PLUGIN_ACTIONS_PER_MEMBER, take_allowance
 from app.models.platform.guild import AdminSurface
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -220,7 +233,40 @@ async def read_plugin_widget_catalog(
     return PluginWidgetCatalogResponse(items=items)
 
 
-@router.get("/{plugin_id}/endpoints/{endpoint_id}", response_model=PluginDataResponse)
+@router.get(
+    "/{plugin_id}/endpoints/{endpoint_id}",
+    response_model=PluginDataResponse,
+    responses=refuses(
+        {
+            400: [PluginDataMessages.INVALID_PARAMS],
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.CONNECTION_BLOCKED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PluginDataMessages.PERMISSION_REQUIRED,
+            ],
+            404: [
+                PluginChannelMessages.INSTALL_NOT_FOUND,
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.SERVICE_NOT_REGISTERED,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            409: [*PLUGIN_DATA_CODES, CommonMessages.CONTENT_IS_FROZEN],
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginDataMessages.SERVICE_UNAVAILABLE,
+            ],
+            503: [
+                PluginDataMessages.BUSY,
+                PluginServiceMessages.SIGNING_NOT_CONFIGURED,
+            ],
+        }
+    ),
+)
 async def read_plugin_data(
     plugin_id: int,
     endpoint_id: str,
@@ -304,7 +350,30 @@ async def list_plugin_summaries(
     return await plugin_data_service.community_summaries(session)
 
 
-@router.get("/{plugin_id}/summary", response_model=PluginDataResponse)
+@router.get(
+    "/{plugin_id}/summary",
+    response_model=PluginDataResponse,
+    responses=refuses(
+        {
+            400: [PluginDataMessages.INVALID_PARAMS],
+            403: [GuildPluginMessages.CONNECTION_BLOCKED],
+            404: [
+                PluginChannelMessages.INSTALL_NOT_FOUND,
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.SERVICE_NOT_REGISTERED,
+            ],
+            409: PLUGIN_DATA_CODES,
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginDataMessages.SERVICE_UNAVAILABLE,
+            ],
+            503: [
+                PluginDataMessages.BUSY,
+                PluginServiceMessages.SIGNING_NOT_CONFIGURED,
+            ],
+        }
+    ),
+)
 async def read_plugin_summary(
     plugin_id: int,
     session: SettingsRLSSessionDep,
@@ -328,6 +397,30 @@ async def read_plugin_summary(
 @router.get(
     "/{plugin_id}/connections/{connection_id}/summary",
     response_model=PluginDataResponse,
+    responses=refuses(
+        {
+            400: [PluginDataMessages.INVALID_PARAMS],
+            403: [
+                GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED,
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.CONNECTION_BLOCKED,
+            ],
+            404: [
+                PluginChannelMessages.INSTALL_NOT_FOUND,
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.SERVICE_NOT_REGISTERED,
+            ],
+            409: PLUGIN_DATA_CODES,
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginDataMessages.SERVICE_UNAVAILABLE,
+            ],
+            503: [
+                PluginDataMessages.BUSY,
+                PluginServiceMessages.SIGNING_NOT_CONFIGURED,
+            ],
+        }
+    ),
 )
 async def read_plugin_connection_summary(
     plugin_id: int,
@@ -368,6 +461,19 @@ async def read_plugin_connection_summary(
 @router.get(
     "/{plugin_id}/endpoints/{endpoint_id}/options",
     response_model=PluginParamOptionsResponse,
+    responses=refuses(
+        {
+            400: [PluginDataMessages.INVALID_PARAMS],
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                PluginDataMessages.PERMISSION_REQUIRED,
+            ],
+            404: [
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.PARAM_NOT_FOUND,
+            ],
+        }
+    ),
 )
 async def read_plugin_param_options(
     plugin_id: int,
@@ -455,7 +561,40 @@ _ACTION_LIMIT_NAMESPACE = "plugin-action"
 _ACTION_OK = "ok"
 
 
-@router.post("/{plugin_id}/actions/{action_id}", response_model=PluginActionResult)
+@router.post(
+    "/{plugin_id}/actions/{action_id}",
+    response_model=PluginActionResult,
+    responses=refuses(
+        {
+            400: [PluginDataMessages.INVALID_PARAMS],
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.CONNECTION_BLOCKED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginDataMessages.ACTION_NOT_OFFERED,
+            ],
+            404: [
+                PluginChannelMessages.INSTALL_NOT_FOUND,
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.SERVICE_NOT_REGISTERED,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PluginDataMessages.ACTION_NOT_FOUND,
+            ],
+            409: PLUGIN_DATA_CODES,
+            429: [PluginDataMessages.RATE_LIMITED],
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginDataMessages.SERVICE_UNAVAILABLE,
+            ],
+            503: [
+                PluginDataMessages.BUSY,
+                PluginServiceMessages.SIGNING_NOT_CONFIGURED,
+            ],
+        }
+    ),
+)
 async def run_plugin_action(
     plugin_id: int,
     action_id: str,

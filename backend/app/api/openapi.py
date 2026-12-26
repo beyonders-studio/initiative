@@ -5,13 +5,24 @@ leave out and a route would otherwise have to repeat: a title in plain words,
 the refusals it can answer with, and whether an API key opens it.
 """
 
+import json
+import re
 from collections.abc import Iterable, Iterator
 from typing import Any
 
+from fastapi.dependencies.utils import get_flat_params
 from fastapi.routing import APIRoute, iter_route_contexts
 
 from app.api.deps import require_first_party_session, route_dependencies
-from app.core.errors import PROBLEM_JSON, Problem
+from app.api.refusals import REFUSES_ATTRIBUTE, declared, refuses
+from app.core.body_limit import body_code
+from app.core.csrf import CSRF_ERROR_CODE, SAFE_METHODS
+from app.core.errors import Problem, english, problem
+from app.core.messages import (
+    AuthMessages,
+    CommonMessages,
+    GuildMessages,
+)
 
 #: Words an operation's name spells in lower case.
 _SPELLED = {
@@ -30,13 +41,13 @@ _SPELLED = {
     "rsvp": "RSVP",
 }
 
-#: What the refusals many operations share mean, by status.
-_REFUSALS = {
-    "401": "No credential, or one that isn't valid.",
-    "403": "The credential doesn't allow this.",
-    "404": "No such thing, or not one the caller can see.",
-    "422": "The request doesn't fit. `errors` lists each field.",
-    "429": "Too many requests. `Retry-After` says how many seconds to wait.",
+#: What an example fills the names in its wording in with.
+_EXAMPLE_PARAMS = {
+    "field": "Amount",
+    "fields": "due_date",
+    "kind": "project",
+    "max": 25,
+    "names": "Ada Lovelace",
 }
 
 #: What a field is wherever one of its name appears, for a schema that says
@@ -127,9 +138,55 @@ def _parameter(parameter: dict[str, Any]) -> str | None:
     return _PATH_PARTS.get(name)
 
 
+def refusals_of(route: Any, method: str) -> dict[int | str, dict[str, Any]]:
+    """What a route can refuse with: what it declares, and what its
+    dependencies, the middleware and the database's handler (``app.main``)
+    answer for it."""
+    groups = [declared(route.original_route.responses)]
+    for dependency in route_dependencies(route):
+        groups += getattr(dependency, REFUSES_ATTRIBUTE, ())
+    groups.append({429: [AuthMessages.RATE_LIMITED]})
+    if get_flat_params(route.dependant) or route.body_field:
+        groups.append({422: [CommonMessages.REQUEST_INVALID]})
+    if method not in SAFE_METHODS:
+        groups.append(
+            {403: [CSRF_ERROR_CODE], 413: [body_code(route.original_route.endpoint)]}
+        )
+        if "{community_id}" in route.path_format:
+            groups.append(
+                {
+                    403: [GuildMessages.COMMUNITY_ACCESS_DENIED],
+                    409: [
+                        CommonMessages.CONTENT_IS_FROZEN,
+                        CommonMessages.PARENT_IS_FROZEN,
+                    ],
+                }
+            )
+    return refuses(*groups)
+
+
+def _never_null(schema: dict[str, Any]) -> None:
+    """A problem leaves out what it has nothing for, so no member is null."""
+    for name, member in schema["properties"].items():
+        if options := member.pop("anyOf", None):
+            del member["default"]
+            schema["properties"][name] = {**options[0], **member}
+
+
 def _describe(node: dict[str, Any], description: str | None) -> None:
     if description is not None:
         node.setdefault("description", description)
+
+
+def _example(status: int, code: str) -> dict[str, Any]:
+    words = english("errors").get(code, "")
+    names = {
+        # Three spellings of the one param (``app.core.errors.wording``).
+        "kind" if name in ("thisKind", "kinds") else name
+        for name in re.findall(r"{{(\w+)}}", words)
+    }
+    params = {name: _EXAMPLE_PARAMS[name] for name in sorted(names)}
+    return {"value": json.loads(problem(status, code, params=params).body)}
 
 
 def describe_operations(openapi_schema: dict[str, Any], routes: Iterable[Any]) -> None:
@@ -139,28 +196,31 @@ def describe_operations(openapi_schema: dict[str, Any], routes: Iterable[Any]) -
     for name in ("HTTPValidationError", "ValidationError"):
         schemas.pop(name, None)
     body = Problem.model_json_schema(ref_template="#/components/schemas/{model}")
-    schemas |= {**body.pop("$defs"), Problem.__name__: body}
-    content = {PROBLEM_JSON: {"schema": {"$ref": "#/components/schemas/Problem"}}}
+    problems = {**body.pop("$defs"), Problem.__name__: body}
+    for schema in problems.values():
+        _never_null(schema)
+    schemas |= problems
+    examples = openapi_schema["components"].setdefault("examples", {})
 
     for schema in schemas.values():
         for name, field in schema.get("properties", {}).items():
             _describe(field, _FIELDS.get(name))
 
-    for route, path, _, operation in operations(openapi_schema, routes):
+    for route, path, method, operation in operations(openapi_schema, routes):
         for parameter in operation.get("parameters", ()):
             _describe(parameter, _parameter(parameter))
         operation["summary"] = _title(route.original_route.name)
         responses = operation["responses"]
-        refused = {"429"}
-        # What FastAPI wrote for a request that doesn't fit, in its own shape.
-        if responses.pop("422", None):
-            refused.add("422")
-        if security := operation.get("security"):
-            refused |= {"401", "403"}
-            if require_first_party_session not in route_dependencies(route):
-                security.append({"ApiKeyAuth": []})
-        if "{" in path.replace("{community_id}", ""):
-            refused.add("404")
-        for status in sorted(refused):
-            refusal = {"description": _REFUSALS[status], "content": content}
-            responses.setdefault(status, refusal)
+        security = operation.get("security")
+        if security and require_first_party_session not in route_dependencies(route):
+            security.append({"ApiKeyAuth": []})
+        # What FastAPI wrote for a request that doesn't fit is in its own shape.
+        if "HTTPValidationError" in json.dumps(responses.get("422", {})):
+            del responses["422"]
+        own = declared(route.original_route.responses)
+        for status, refusal in refusals_of(route, method.upper()).items():
+            if str(status) in responses and status not in own:
+                continue  # Answered in another shape, as the OAuth endpoints do.
+            responses[str(status)] = refusal
+            for code in declared({status: refusal})[status]:
+                examples.setdefault(f"{status}-{code}", _example(status, code))

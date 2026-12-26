@@ -144,6 +144,7 @@
   "DESCRIPTION_CHANGED": "Quelqu'un a modifié cette description pendant que vous la modifiiez.",
   "CHECKLIST_ITEM_NOT_FOUND": "Élément de la checklist introuvable",
   "CHECKLIST_DUPLICATE_ITEM_ID": "Deux éléments de la checklist ont le même identifiant",
+  "INVALID_CHECKLIST_ITEM_ID": "L'identifiant d'un élément de la checklist n'est pas valide",
   "CHECKLIST_TEXT_EMPTY": "Le texte d'un élément ne peut pas être vide",
   "CHECKLIST_TOO_LONG": "Cette checklist a atteint sa longueur maximale.",
   "TASK_STATUS_NOT_FOUND": "Statut de tâche introuvable",

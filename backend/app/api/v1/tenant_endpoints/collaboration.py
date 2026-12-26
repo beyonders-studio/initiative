@@ -33,9 +33,10 @@ from app.api.deps import (
     establish_guild_access,
     raise_for_guild_access,
 )
+from app.api.refusals import refuses
 from app.core.body_limit import max_document_body
 from app.core.errors import CodedError
-from app.core.messages import FileMessages
+from app.core.messages import FileMessages, GuildMessages, KindMessages
 from app.core.request_audit import record_privileged_edit
 from app.core.user_display import display_name, handle_of
 from app.db.session import require_guild_context
@@ -409,6 +410,29 @@ def _mount(spec: CollaborativeResource) -> None:
         methods=["POST"],
         status_code=status.HTTP_204_NO_CONTENT,
         name=f"hand_over_{spec.resource_type}_edits",
+        responses=refuses(
+            {
+                400: [
+                    FileMessages.COLLABORATION_UPDATE_INVALID,
+                    FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                ],
+                401: [
+                    GuildMessages.COMMUNITY_AUTH_FACTOR_REQUIRED,
+                    GuildMessages.COMMUNITY_AUTH_PASSKEY_REQUIRED,
+                    GuildMessages.COMMUNITY_AUTH_STEP_UP_REQUIRED,
+                ],
+                403: [
+                    GuildMessages.COMMUNITY_ACCESS_DENIED,
+                    GuildMessages.AGE_BELOW_MINIMUM,
+                    GuildMessages.AGE_CONFIRMATION_REQUIRED,
+                    GuildMessages.COMMUNITY_AI_REFUSED,
+                    GuildMessages.COMMUNITY_API_KEYS_REFUSED,
+                    KindMessages.TOOL_NOT_ENABLED,
+                    KindMessages.WRITE_ACCESS_REQUIRED,
+                ],
+                404: [KindMessages.NOT_FOUND],
+            }
+        ),
         description=(
             f"Merge edits a tab made while its socket was closed into the {name}."
         ),

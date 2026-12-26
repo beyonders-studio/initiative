@@ -22,7 +22,16 @@ from app.api.deps import (
     ActorUserDep,
     plugin_scope_by,
 )
+from app.api.refusals import refuses
 from app.core.errors import CodedError
+from app.core.messages import (
+    CommonMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    ToolLayoutMessages,
+)
 from app.core.plugin_scopes import tool_resource
 from app.core.tools import KINDS, PROPERTY_TARGETS
 from app.db.session import routed_tools
@@ -134,7 +143,32 @@ async def _write(
 
 # Before the single form, whose last segment would otherwise take ``bulk`` as
 # an id.
-@router.put("/{target}/bulk", response_model=BulkResponse)
+@router.put(
+    "/{target}/bulk",
+    response_model=BulkResponse,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [CommonMessages.PERSON_CANNOT_READ, PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def set_properties_in_bulk(
     target: str,
     payload: PropertyValuesBulkSetRequest,
@@ -151,7 +185,32 @@ async def set_properties_in_bulk(
     return BulkResponse(updated_count=len(set(payload.entity_ids)))
 
 
-@router.put("/{target}/{entity_id}", response_model=ItemList[PropertySummary])
+@router.put(
+    "/{target}/{entity_id}",
+    response_model=ItemList[PropertySummary],
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [CommonMessages.PERSON_CANNOT_READ, PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def set_properties(
     target: str,
     entity_id: int,

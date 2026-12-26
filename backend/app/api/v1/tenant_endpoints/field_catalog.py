@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 from app.api.actor_route import ActorRoute
 from app.api.deps import ActorContext, GuildContextDep, plugin_scope_by
+from app.api.refusals import refuses
 from app.core.messages import QueryMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import CONTENT_KINDS, KINDS
@@ -53,7 +54,11 @@ FieldsRead = Annotated[
 ]
 
 
-@router.get("/fields/{dataset}", response_model=FieldCatalogResponse)
+@router.get(
+    "/fields/{dataset}",
+    response_model=FieldCatalogResponse,
+    responses=refuses({404: [QueryMessages.UNKNOWN_RELATION]}),
+)
 def read_field_catalog(
     dataset: Annotated[
         str,

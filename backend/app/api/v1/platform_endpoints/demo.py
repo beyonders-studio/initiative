@@ -34,12 +34,29 @@ from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import GuildContextDep, SystemSessionDep, get_current_active_user
+from app.api.refusals import (
+    EXPORT_CODES,
+    JOIN_CODES,
+    refuses,
+    refusing,
+)
 from app.api.v1.platform_endpoints.plugin_installation import InstallationDep
 from app.api.v1.platform_endpoints.session_opening import open_session
 from app.core import audit_context, webhook_events
 from app.core.body_limit import MULTIPART_SLACK_BYTES, max_body
 from app.core.config import settings
-from app.core.messages import DemoMessages, ImportEngineMessages, PluginMessages
+from app.core.messages import (
+    AuthMessages,
+    DemoMessages,
+    ExportMessages,
+    FolderMessages,
+    GuildMessages,
+    ImportEngineMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    QueryMessages,
+)
 from app.db.holds import HoldsInForce
 from app.db.request_context import Unattributed
 from app.db.session import set_rls_context
@@ -91,6 +108,7 @@ def _not_found(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
 
 
+@refusing({404: [DemoMessages.DEMO_LINK_NOT_FOUND]})
 def _demo_only() -> None:
     if not settings.DEMO_MODE:
         raise _not_found(DemoMessages.DEMO_LINK_NOT_FOUND)
@@ -100,7 +118,29 @@ DemoOnly = Annotated[None, Depends(_demo_only)]
 CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
 
 
-@router.post("/redeem", response_model=DemoRedemption)
+@router.post(
+    "/redeem",
+    response_model=DemoRedemption,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.CAPTCHA_INVALID,
+                AuthMessages.CAPTCHA_REQUIRED,
+                ImportEngineMessages.IMPORT_ARCHIVE_TOO_OLD,
+                ImportEngineMessages.IMPORT_SCHEMA_VERSION_UNSUPPORTED,
+                ImportEngineMessages.IMPORT_TOO_LARGE,
+                ImportEngineMessages.IMPORT_ZIP_INVALID,
+            ],
+            403: [
+                *JOIN_CODES,
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
+            ],
+            429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE, DemoMessages.DEMO_BUSY],
+        }
+    ),
+)
 async def redeem_demo_link(
     request: Request,
     response: Response,
@@ -149,7 +189,11 @@ async def _own_copy(user: User) -> copies.AccountCopy:
     return copy
 
 
-@router.get("/copy", response_model=DemoCopyRead)
+@router.get(
+    "/copy",
+    response_model=DemoCopyRead,
+    responses=refuses({404: [DemoMessages.DEMO_COPY_NOT_FOUND]}),
+)
 async def read_demo_copy(current_user: CurrentUserDep, _demo: DemoOnly) -> DemoCopyRead:
     """The signed-in visitor's copy, and whether the import filling it has
     finished, or failed. 404 for an account not made for a copy."""
@@ -163,7 +207,11 @@ async def read_demo_copy(current_user: CurrentUserDep, _demo: DemoOnly) -> DemoC
     )
 
 
-@router.post("/lead", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/lead",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [DemoMessages.DEMO_COPY_NOT_FOUND]}),
+)
 async def leave_demo_lead(
     payload: DemoLeadCreate,
     current_user: CurrentUserDep,
@@ -205,7 +253,35 @@ async def read_demo_pitch(
     )
 
 
-@community_router.post("/publish", status_code=status.HTTP_202_ACCEPTED)
+@community_router.post(
+    "/publish",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=refuses(
+        {
+            400: [
+                *EXPORT_CODES,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                DemoMessages.DEMO_PITCH_ADMIN_REQUIRED,
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                DemoMessages.DEMO_PITCH_NOT_FOUND,
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
+    ),
+)
 async def publish_demo_pitch(
     guild_context: GuildContextDep, session: SystemSessionDep
 ) -> Response:

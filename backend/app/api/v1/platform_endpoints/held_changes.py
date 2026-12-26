@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import CurrentUser, SystemSessionDep, require_first_party_session
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.session_opening import current_session_row
 from app.core.messages import AuthMessages
 from app.core.rate_limit import limiter
@@ -116,7 +117,11 @@ async def read_held_change(
     return await _read(system_session, hold) if hold else None
 
 
-@me_router.post("/held-change/{hold_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)
+@me_router.post(
+    "/held-change/{hold_id}/cancel",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [AuthMessages.HELD_CHANGE_NOT_FOUND]}),
+)
 @limiter.limit("10/15minutes")
 async def cancel_held_change(
     request: Request,
@@ -134,7 +139,16 @@ async def cancel_held_change(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@me_router.post("/held-change/{hold_id}/apply", status_code=status.HTTP_204_NO_CONTENT)
+@me_router.post(
+    "/held-change/{hold_id}/apply",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [AuthMessages.HELD_CHANGE_NEEDS_PASSKEY],
+            404: [AuthMessages.HELD_CHANGE_NOT_FOUND],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def apply_held_change(
     request: Request,

@@ -99,6 +99,16 @@ def test_a_row_keeps_its_priority_assignee_notes_and_checklist():
     mapped = _build(_csv("task,T,,4,1,,Sam Reed (99),,,,,,,,"))
     assert mapped.envelope["tasks"][0]["assignee_handles"] == ["Sam Reed"]
 
+    # The labels ending a name are tags; any other @ is part of the name.
+    for content, title, tags in (
+        ("Buy milk @errands @Home @home", "Buy milk", ["errands", "Home"]),
+        ("Mail sam@example.com", "Mail sam@example.com", []),
+        ("Meet @ noon", "Meet @ noon", []),
+        ("@errands", "@errands", []),
+    ):
+        (task,) = _build(_csv(f"task,{content},,4,1,,,,,,,,,,")).envelope["tasks"]
+        assert (task["title"], [t["name"] for t in task["tags"]]) == (title, tags)
+
     # A note row becomes a comment on the row above.
     mapped = _build(
         _csv(

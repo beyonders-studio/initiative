@@ -20,8 +20,19 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    refuses,
+)
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, view_conditions
-from app.core.messages import PluginMessages, TagMessages
+from app.core.messages import (
+    CommonMessages,
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    QueryMessages,
+    TagMessages,
+)
 from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import ToolSet
 from app.core.tools import KINDS, TAG_TARGETS, Tool
@@ -109,7 +120,17 @@ async def list_tags(
     )
 
 
-@router.post("", response_model=TagRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TagRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            409: [TagMessages.NAME_ALREADY_EXISTS],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
+)
 async def create_tag(
     tag_in: TagCreate,
     session: ActorSessionDep,
@@ -132,7 +153,22 @@ async def create_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.post("/bulk", response_model=TagBulkEditResponse)
+@router.post(
+    "/bulk",
+    response_model=TagBulkEditResponse,
+    responses=refuses(
+        {
+            400: [TagMessages.INVALID_TAG_IDS],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def bulk_edit_tags(
     payload: TagBulkEditRequest,
     session: ActorSessionDep,
@@ -224,7 +260,11 @@ async def bulk_edit_tags(
     return TagBulkEditResponse(updated_count=len(target_ids))
 
 
-@router.get("/{tag_id}", response_model=TagRead)
+@router.get(
+    "/{tag_id}",
+    response_model=TagRead,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def get_tag(
     tag_id: int,
     session: RLSSessionDep,
@@ -237,7 +277,17 @@ async def get_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.patch("/{tag_id}", response_model=TagRead)
+@router.patch(
+    "/{tag_id}",
+    response_model=TagRead,
+    responses=refuses(
+        {
+            404: [KindMessages.NOT_FOUND],
+            409: [TagMessages.NAME_ALREADY_EXISTS],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
+)
 async def update_tag(
     tag_id: int,
     tag_in: TagUpdate,
@@ -256,7 +306,11 @@ async def update_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.delete("/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{tag_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def delete_tag(
     tag_id: int,
     session: RLSSessionDep,
@@ -353,7 +407,17 @@ async def _tagged_conditions(
     return conditions
 
 
-@router.get("/{tag_id}/counts", response_model=TagEntityCountsResponse)
+@router.get(
+    "/{tag_id}/counts",
+    response_model=TagEntityCountsResponse,
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def get_tag_counts(
     tag_id: int,
     session: RLSSessionDep,
@@ -386,7 +450,17 @@ async def get_tag_counts(
     )
 
 
-@router.get("/{tag_id}/entities", response_model=TaggedEntitiesResponse)
+@router.get(
+    "/{tag_id}/entities",
+    response_model=TaggedEntitiesResponse,
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def get_tag_entities(
     tag_id: int,
     session: RLSSessionDep,
