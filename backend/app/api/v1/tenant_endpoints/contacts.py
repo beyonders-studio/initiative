@@ -202,6 +202,8 @@ async def move_contact(
     await metadata_service.drop_values(
         session, Tool.contact.value, [contact.id], moved=True
     )
+    # The community's contacts are in no folder.
+    await folders_service.purge_for_entities(session, Tool.contact.value, [contact.id])
     contact.initiative = None
     contact.initiative_id = None
     contact.updated_at = datetime.now(UTC)

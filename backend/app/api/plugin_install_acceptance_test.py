@@ -28,6 +28,7 @@ from app.core.identity_boundary import BoundaryPhase
 from app.core.image_headers import validate_image
 from app.core.messages import PluginMessages
 from app.core.plugin_scopes import ALL_SCOPES
+from app.core.tools import Tool
 from app.db.search_index import COMMENT_PREVIEW_CHARS
 from app.main import app
 from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
@@ -46,6 +47,7 @@ from app.services.platform.user_avatars_test import png
 from app.testing import (
     create_comment,
     create_file,
+    create_folder,
     create_guild_calendar,
     create_post,
     create_project,
@@ -953,6 +955,33 @@ async def _suggest(client: Any, installed: Any, headers: dict[str, str], **param
     return await client.get(
         guild_url(installed.guild.id, "/search/suggest"), headers=headers, params=params
     )
+
+
+async def test_suggests_the_folders_of_the_tools_it_reads(
+    client, session, acting_user, role_session
+):
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=["files:read", "tags:read"]
+    )
+    seat = installed.seat.user
+    files, _projects = [
+        await create_folder(
+            session, installed.placed, seat, name=f"harbor {tool.value}", tool=tool
+        )
+        for tool in (Tool.file, Tool.project)
+    ]
+    asked = {"search": "harbor", "types": ["folder"]}
+
+    found = await _suggest(
+        client, installed, install_headers(installed, ["files:read"]), **asked
+    )
+    assert found.status_code == 200, found.text
+    assert [r["entity_id"] for r in found.json()["items"]] == [files.id]
+
+    refused = await _suggest(
+        client, installed, install_headers(installed, ["tags:read"]), **asked
+    )
+    assert refused.status_code == 403
 
 
 async def test_suggests_only_what_it_could_read(

@@ -288,6 +288,7 @@ async def duplicate(
     payload: Any,
     values: Mapping[str, Any] | None = None,
     grants: list[ResourceGrantSchema] | None = None,
+    in_its_folder: bool = True,
 ) -> Any:
     """Copy ``source`` into ``initiative_id`` (its own when ``None``), held to
     what a create there is held to. A row of the whole community copied
@@ -299,7 +300,8 @@ async def duplicate(
     ``source`` is a tool's model instance, or a tool plug-in's tool's row.
 
     ``values`` overrides carried columns (a project made from a template takes
-    its own dates), and ``grants`` replaces the source's sharing. Raises
+    its own dates), ``grants`` replaces the source's sharing, and a copy beside
+    its source goes in its folder unless ``in_its_folder`` is false. Raises
     ``StorageQuotaExceededError`` when its files do not fit. The caller
     commits.
     """
@@ -327,7 +329,7 @@ async def duplicate(
     # A copy goes in the folder its source is in, and nowhere else's.
     folder_id = (
         await folders_service.folder_of(session, tool, source.id)
-        if tool in FOLDER_TOOLS and beside
+        if in_its_folder and beside and tool in FOLDER_TOOLS
         else None
     )
     if copier.name_taken is not None:

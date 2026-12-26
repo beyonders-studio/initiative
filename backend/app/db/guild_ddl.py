@@ -34,6 +34,7 @@ from sqlalchemy.schema import CheckConstraint, CreateTable
 
 from app.core.plugin_scopes import PluginScopeResource, tool_resource
 from app.core.rules import SURFACE_CUSTOM_ROLES, SetBy
+from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.core.tools import (
     INSTALL_METADATA_KIND,
@@ -1645,7 +1646,8 @@ def _plugin_search_read(tools: ToolSet) -> str:
 
     The read scope of the entry's kind (``SEARCH_ENTRY_READ_SCOPE``), and of
     the tool governing it where it names one, which is what the table the
-    entry describes asks. A token narrowed to one initiative reads no entry of
+    entry describes asks. A folder's entry is read as the folder is, whose own
+    policies ask the scope of its tool. A token narrowed to one initiative reads no entry of
     a tool's content that belongs to no initiative; the guild's tags stay
     readable to it, as the tags table is. The table's own policies still ask
     placement, the tool's switch, the role and sharing, as they do of a person.
@@ -1658,8 +1660,11 @@ def _plugin_search_read(tools: ToolSet) -> str:
         )
     )
     scopes = " ".join(f"WHEN '{tool.kind}' THEN '{tool.scope}'" for tool in tools)
+    folder = SearchEntityType.folder.value
     return (
-        f"(COALESCE((CASE search_entries.entity_type {kinds} END) = ANY ({held}), false)"
+        f"((COALESCE((CASE search_entries.entity_type {kinds} END) = ANY ({held}), false)"
+        f" OR (search_entries.entity_type = '{folder}' AND EXISTS (SELECT 1"
+        " FROM folders f WHERE f.id = search_entries.entity_id)))"
         " AND (search_entries.dac_tool IS NULL"
         f" OR COALESCE((CASE search_entries.dac_tool {scopes} END) = ANY ({held}), false))"
         f" AND ({IN_POLICY.scope} IS NULL OR search_entries.dac_tool IS NULL"

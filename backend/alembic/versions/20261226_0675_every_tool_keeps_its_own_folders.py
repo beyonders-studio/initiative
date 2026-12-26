@@ -8,7 +8,7 @@ In ``guild_template`` and every ``guild_<id>``:
   row, so a row is in one folder at most. It takes the place of
   ``folder_files``, whose rows move here.
 
-A file's history that says which folder it was in names the new table.
+What a file's history said of the folder it was in goes with the old table.
 
 The downgrade keeps the folders of files, and drops every other tool's.
 
@@ -88,13 +88,7 @@ def _apply_upgrade() -> None:
         ["id", "tool", "initiative_id"],
         ondelete="CASCADE",
     )
-    _unforced(
-        "revisions",
-        "UPDATE revisions SET source = 'folder_items', source_row ="
-        " (source_row - 'file_id') || jsonb_build_object("
-        "'tool', 'file', 'item_id', source_row -> 'file_id')"
-        " WHERE source = 'folder_files'",
-    )
+    _unforced("revisions", "DELETE FROM revisions WHERE source = 'folder_files'")
 
 
 def downgrade() -> None:
@@ -102,15 +96,7 @@ def downgrade() -> None:
 
 
 def _apply_downgrade() -> None:
-    _unforced(
-        "revisions",
-        "DELETE FROM revisions"
-        " WHERE source = 'folder_items' AND source_row ->> 'tool' <> 'file'",
-        "UPDATE revisions SET source = 'folder_files', source_row ="
-        " (source_row - 'item_id' - 'tool') || jsonb_build_object("
-        "'file_id', source_row -> 'item_id')"
-        " WHERE source = 'folder_items'",
-    )
+    _unforced("revisions", "DELETE FROM revisions WHERE source = 'folder_items'")
     op.create_unique_constraint(
         "uq_folders_id_initiative", "folders", ["id", "initiative_id"]
     )

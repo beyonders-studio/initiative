@@ -12,7 +12,13 @@ from app.core.tools import FOLDER_TOOLS, Tool
 from app.models.platform.guild import CommunityRole
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
-from app.testing import create_file, create_resource_grant, create_tag, get_auth_headers
+from app.testing import (
+    create_file,
+    create_folder,
+    create_resource_grant,
+    create_tag,
+    get_auth_headers,
+)
 from app.testing.factories import create_guest, grant_role_permission
 
 
@@ -253,6 +259,32 @@ async def test_every_tool_that_has_folders_keeps_its_own(
     assert (await rows(), await shown(mine)) == ({}, set())
     await ok("POST", f"/trash/folder/{top}/restore")
     assert (await rows(), await shown(mine)) == ({thing: sub}, {"Top", "Sub"})
+
+
+async def test_a_project_made_from_a_template_is_in_the_folder_it_names(
+    client: AsyncClient, session, acting_user
+):
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    mine = _Files(client, session, owner)
+    folder = await create_folder(
+        session, owner.initiative, owner.user, tool=Tool.project
+    )
+    scope = {"initiative_id": owner.initiative.id, "grants": []}
+
+    async def made(**body) -> dict:
+        response = await mine.send("POST", "/projects", json={**scope, **body})
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    template = await made(name="Plan", is_template=True, folder_id=folder.id)
+    asked = {"template_id": template["id"]}
+    assert (await made(name="Loose", **asked))["folder_id"] is None
+    assert (await made(name="Kept", **asked, folder_id=folder.id))[
+        "folder_id"
+    ] == folder.id
+    # A duplicate stays beside what it copies.
+    copied = await mine.send("POST", f"/projects/{template['id']}/duplicate")
+    assert copied.json()["folder_id"] == folder.id
 
 
 async def test_a_tool_with_no_folders_takes_none(

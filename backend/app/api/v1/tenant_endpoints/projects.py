@@ -314,6 +314,7 @@ async def create_project(
                 ),
             },
             grants=project_in.grants,
+            in_its_folder=False,
         )
     else:
         if project_in.initiative_id is None:
