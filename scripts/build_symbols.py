@@ -88,7 +88,9 @@ def write(name: str, data: object) -> None:
 
 def main() -> None:
     drawn = {
-        code for font in FONTS.glob("*.ttf") for code in TTFont(font).getBestCmap()
+        code
+        for font in FONTS.glob("*.ttf")
+        for code in (TTFont(font).getBestCmap() or ())
     }
     ranges = {
         name: range(int(start, 16), int(end, 16) + 1)
