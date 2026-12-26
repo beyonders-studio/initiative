@@ -255,7 +255,7 @@ A document has no page to start with: its text runs the width of the window. Set
 1. Open the **Layout** tab.
 2. Pick the **Paper size**, **Orientation** and **Margins**.
 
-You see each page as its own sheet, and a new one starts when the text reaches the bottom. A heading stays with the text under it, and a table carries on from one page to the next between its rows.
+You see each page as its own sheet, and a new one starts when the text reaches the bottom. A heading stays with the text under it, and a table carries on from one page to the next between its rows, with its header row again at the top of each.
 
 A PDF of the document comes out as you see it here, with its text the same size and its pages ending in the same places. A Word copy has the same paper, orientation and margins, but Word lays out the text itself, so its pages can end elsewhere. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
 
