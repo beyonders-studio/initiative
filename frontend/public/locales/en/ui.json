@@ -17,6 +17,18 @@
     "copied": "Copied!",
     "unavailable": "Could not copy — copy it by hand"
   },
+  "contextMenu": {
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "paste": "Paste",
+    "pasteAsPlainText": "Paste as plain text",
+    "addToDictionary": "Add to dictionary",
+    "openInBrowser": "Open in browser",
+    "copyLink": "Copy link",
+    "copyImage": "Copy image",
+    "saveImageAs": "Save image as…"
+  },
   "secret": {
     "saved": "Saved",
     "replace": "Replace",

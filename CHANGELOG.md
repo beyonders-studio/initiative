@@ -7,12 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
-- 
 ### Added
 
+- **Right-click menus everywhere.** Right-click a task, a file and more, or press and hold it on a phone, for what its **⋯** offers, or for everything you've picked. The desktop app adds a browser's menu for text, links and pictures.
 - **Keep things in folders.** Drag projects, files, dashboards, wikis, contacts and forms into folders, or select them and pick **Move to folder**. You see a folder when you can open something in it.
 
   ![An initiative's files with the Folders and Tags panel beside them, open on Maps and the Castle Ravenloft folder inside it](docs/images/releases/file-folders.webp)
@@ -21,10 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Write a widget's number in.** A **Chart**, **Stat** or **Progress** widget's number can be written in by hand rather than queried: pick **Written in** under **Data** in **Configure**. Each number keeps the day it was written, so a **Chart** draws them over time and says whether you're on track for its target.
 - **Text after a plug-in setting's box.** A plug-in can show text after one of its settings, such as `.myshopify.com` after the Shopify plug-in's **Store**, so you type only the store's name.
 
+### Changed
+
+- **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
+
 ### Fixed
 
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
-- **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, no longer closes as the table finishes loading.
+- **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, stays open while the table finishes loading.
 
 ## [0.85.0] - 2026-12-23
 
