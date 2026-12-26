@@ -171,11 +171,14 @@ const AroundSpace = React.createContext<React.ReactNode>(null);
 const ContextMenuArea = ({
   menu,
   emptySpace: own,
+  onOpenChange,
   children,
 }: {
   menu: (key: string) => React.ReactNode;
   /** The list's own menu, for the space between its items. */
   emptySpace?: React.ReactNode;
+  /** Told as the menu opens and closes, for a press it opens on. */
+  onOpenChange?: (open: boolean) => void;
   children: React.ReactElement;
 }) => {
   const around = React.useContext(AroundSpace);
@@ -198,6 +201,7 @@ const ContextMenuArea = ({
         refuse={() => hit.current === null}
         onOpenChange={(open) => {
           if (open) setOpened(hit.current);
+          onOpenChange?.(open);
         }}
       >
         <ContextMenuTrigger

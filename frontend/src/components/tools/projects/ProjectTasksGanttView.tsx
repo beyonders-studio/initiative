@@ -123,6 +123,10 @@ type Dates = Pick<TaskUpdate, "start_date" | "due_date">;
 
 /** A drag in progress: what it holds, where it began, and how many days it
  *  has gone. A task with no dates is being given some from `from`. */
+/** Presses a bar's end took, which aren't the bar's too. They still reach
+ *  the menu around, which a long one opens. */
+const TAKEN = new WeakSet<Event>();
+
 type Drag = {
   key: string;
   task: TaskListRead;
@@ -510,7 +514,8 @@ export const ProjectTasksGanttView = ({
     from?: number
   ) => {
     if (event.button !== 0 || (!canMove(task) && from !== undefined)) return;
-    event.stopPropagation();
+    if (TAKEN.has(event.nativeEvent)) return;
+    TAKEN.add(event.nativeEvent);
     // Arrow-key moves not yet saved are saved before another change starts.
     if (settle.current !== undefined) release();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -911,6 +916,10 @@ export const ProjectTasksGanttView = ({
             menu={(key) => {
               const task = tasks.find((each) => String(each.id) === key);
               return task ? taskMenu?.(task) : null;
+            }}
+            // A bar held for its menu isn't a click that opens its task.
+            onOpenChange={(open) => {
+              if (open && dragRef.current?.moved === false) moveDrag(null);
             }}
           >
             <div

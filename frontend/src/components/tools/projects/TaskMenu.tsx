@@ -233,11 +233,8 @@ export const useTaskMenu = (
         );
       }
       setMoving(false);
-      toast.success(
-        t("edit.moveSuccess", {
-          projectName: moveContext?.targetProjectName ?? "the selected project",
-        })
-      );
+      const projectName = moveContext?.targetProjectName;
+      toast.success(projectName ? t("edit.moveSuccess", { projectName }) : t("edit.moved"));
       setMoveContext(null);
     },
   });

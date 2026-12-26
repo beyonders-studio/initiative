@@ -97,7 +97,7 @@ import { withZone } from "@/ui/recurrence/recurrence";
 import { StatusMessage } from "@/ui/status-message";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 
-import { ExportTasksButton } from "./ExportTasksButton";
+import { type ExportParams, ExportTasksButton, useExportSelectedEntry } from "./ExportTasksButton";
 import { TaskBulkEditDialog } from "./TaskBulkEditDialog";
 import {
   TaskBulkEditPanel,
@@ -643,6 +643,20 @@ export const ProjectTasksSection = ({
   // What the selection bar does, which a right click on a selected row offers
   // too. One on a row not selected opens that task's menu and leaves the
   // selection be.
+  const selectedExport = useMemo<ExportParams | undefined>(
+    () =>
+      keepsContentIn
+        ? undefined
+        : {
+            conditions: [{ field: "id", op: "in_", value: selectedTasks.map((task) => task.id) }],
+            // Selection came from the visible list, which may include
+            // archived rows when the toggle is on.
+            include_archived: appliedSpec.include_archived,
+            ...exportView,
+          },
+    [keepsContentIn, selectedTasks, appliedSpec.include_archived, exportView]
+  );
+  const exportSelected = useExportSelectedEntry(selectedExport);
   const { mutate: archiveSelected, isPending: isArchivingSelected } = bulkArchiveTasks;
   const selection = useMemo<TaskSelectionActions>(
     () => ({
@@ -658,11 +672,11 @@ export const ProjectTasksSection = ({
   const rowMenu = useCallback(
     (task: ProjectTask) =>
       canEditTaskDetails && selection.selectedTasks.some((each) => each.id === task.id) ? (
-        <TaskSelectionMenu {...selection} />
+        <TaskSelectionMenu {...selection} exporting={exportSelected} />
       ) : (
         taskMenu(task)
       ),
-    [canEditTaskDetails, selection, taskMenu]
+    [canEditTaskDetails, selection, exportSelected, taskMenu]
   );
 
   // Due-date windows are applied server-side now (see buildTaskConditions), so
@@ -1131,22 +1145,7 @@ export const ProjectTasksSection = ({
         {kind === "table" ? (
           <div className="space-y-4">
             {selectedTasks.length > 0 && canEditTaskDetails && (
-              <TaskBulkEditPanel
-                {...selection}
-                exportParams={
-                  keepsContentIn
-                    ? undefined
-                    : {
-                        conditions: [
-                          { field: "id", op: "in_", value: selectedTasks.map((t) => t.id) },
-                        ],
-                        // Selection came from the visible list, which may include
-                        // archived rows when the toggle is on.
-                        include_archived: appliedSpec.include_archived,
-                        ...exportView,
-                      }
-                }
-              />
+              <TaskBulkEditPanel {...selection} exportParams={selectedExport} />
             )}
             {/* The table seeds its grouping and sorting once, at mount, so it
               waits for this person's view; and each layout keeps its own, so
