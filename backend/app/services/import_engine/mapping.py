@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core import recurrence
+from app.core.relationships import RelationshipType
 from app.models.tenant.task import RecurrenceStrategy, TaskStatusCategory
 
 #: What an imported tag is coloured. A foreign label rarely carries a colour,
@@ -128,6 +129,14 @@ def repeat_fields(
         "recurrence_strategy": (
             RecurrenceStrategy.rolling if rolling else RecurrenceStrategy.fixed
         ),
+    }
+
+
+def subtask_of(parent_ref: str) -> dict[str, Any]:
+    """The link that makes a task a subtask of the one ``parent_ref`` names."""
+    return {
+        "type": RelationshipType.part_of.value,
+        "target_external_ref": parent_ref,
     }
 
 
