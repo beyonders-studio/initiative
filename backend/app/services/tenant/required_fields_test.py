@@ -178,7 +178,8 @@ async def test_a_task_is_held_to_what_its_type_requires(
     """A filled required field cannot be emptied. A task made before keeps what
     it lacks: it is edited as before, and its repeat makes the next one without
     it. A person adding a task gives each required field, and a required
-    checklist takes one item. A required tag in the trash requires nothing."""
+    checklist takes one item, one at a time or in bulk. A required tag in the
+    trash requires nothing."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     size = await create_tag(
         session, a.guild, initiative=a.initiative, name="Size", type=MetadataType.text
@@ -213,6 +214,17 @@ async def test_a_task_is_held_to_what_its_type_requires(
         a.g(f"/tags/values/task/{filled.id}"), json={"tags": []}, headers=a.headers
     )
     _refused(taken_off, "Size")
+    in_bulk = await client.post(
+        a.g("/tags/bulk"),
+        json={
+            "target_type": "task",
+            "target_ids": [filled.id],
+            "add_tags": [],
+            "remove_tag_ids": [size.id],
+        },
+        headers=a.headers,
+    )
+    _refused(in_bulk, "Size")
     changed = await client.patch(
         a.g(f"/tasks/{filled.id}"),
         json={"description": "Still here"},

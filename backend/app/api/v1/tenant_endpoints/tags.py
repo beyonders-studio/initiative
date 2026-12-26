@@ -26,7 +26,7 @@ from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import ToolSet
 from app.core.tools import KINDS, TAG_TARGETS, Tool
 from app.db import post_commit
-from app.db.guild_standing import GuildContext, InstallContext
+from app.db.guild_standing import GuildContext, InstallContext, by_a_person
 from app.db.initiative_rls import governing_path
 from app.db.query import build_paginated_response, ids_in, paginated_query
 from app.db.session import routed_tools
@@ -54,7 +54,7 @@ from app.schemas.tenant.tag import (
     serialize_tag,
 )
 from app.services.content_sockets import sockets
-from app.services.tenant import required_fields
+from app.services.tenant import calendar_event_changes, required_fields
 from app.services.tenant import tags as tags_service
 from app.services.tenant.archive import archive_filter_clause
 from app.services.tenant.initiative_tools import tool_on_sql
@@ -252,22 +252,35 @@ async def bulk_edit_tags(
     """Put tags on and take tags off many things of one kind.
 
     Each needs write access to the tool it is or sits in. Nothing changes unless every
-    one of them allows it.
+    one of them allows it, and a person may not empty a tag one's page requires.
     """
     tools = routed_tools(session)
     target = require_kind(tools, payload.target_type, TAG_TARGETS)
     _require_install_tagging_scopes(guild_context, target)
     target_ids = list(dict.fromkeys(payload.target_ids))
     await _authorize(session, target, target_ids, current_user, guild_context)
+    spec = tags_service.tag_links(tools)[target]
+    required = [
+        await required_fields.required_of(
+            session,
+            guild_context,
+            await tags_service.tagged_row(session, spec, entity_id),
+        )
+        for entity_id in (target_ids if by_a_person(guild_context) else ())
+    ]
     await tags_service.bulk_edit_tags(
         session,
-        tags_service.tag_links(tools)[target],
+        spec,
         entity_ids=target_ids,
         add=payload.add_tags,
         remove_tag_ids=list(dict.fromkeys(payload.remove_tag_ids)),
         options=payload.options,
         steps=payload.steps,
     )
+    if target == "calendar_event":
+        await calendar_event_changes.written(session, target_ids, "tags")
+    for before in required:
+        await required_fields.refuse_emptied(session, before)
     await session.commit()
 
     return TagBulkEditResponse(updated_count=len(target_ids))
@@ -300,6 +313,8 @@ async def set_tags(
         tags=tags_in.tags,
         row=row,
     )
+    if target == "calendar_event":
+        await calendar_event_changes.written(session, [entity_id], "tags")
     if "updated_at" in spec.table.c:
         await set_columns(
             session, spec.table, [entity_id], {"updated_at": datetime.now(UTC)}

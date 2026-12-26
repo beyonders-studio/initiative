@@ -583,7 +583,7 @@ async def test_a_tag_merges_into_another_with_its_values_options_and_filters(
                         "name": "Staged",
                         "filters": {
                             "tag_ids": [stage.id],
-                            "tag_values": [
+                            "properties": [
                                 {"tag_id": stage.id, "op": "eq", "value": "review"}
                             ],
                         },
@@ -644,7 +644,7 @@ async def test_a_tag_merges_into_another_with_its_values_options_and_filters(
     assert definition["columns"] == ["title", f"tag:{ids['into']}"]
     filters = definition["presets"][0]["filters"]
     assert filters["tag_ids"] == [ids["into"]]
-    assert filters["tag_values"] == [
+    assert filters["properties"] == [
         {"tag_id": ids["into"], "op": "eq", "value": "review"}
     ]
 

@@ -6,6 +6,7 @@ single routes take it. Nothing here commits, so a caller can write many events
 in one transaction.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -21,6 +22,7 @@ from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, RSVPStatus
+from app.models.tenant.metadata import MetadataValue
 from app.schemas.recurrence import OccurrenceScope
 from app.schemas.tenant.calendar_event import CalendarEventUpdate
 from app.services import notifications as notifications_service
@@ -133,6 +135,16 @@ async def followed(session: AsyncSession, event: CalendarEvent, field: str) -> N
     await occurrences_service.followed(session, event, field)
 
 
+async def written(session: AsyncSession, event_ids: Sequence[int], field: str) -> None:
+    """After a list was written on these events by a route of its own, as the
+    tags' and the properties': what :func:`followed` does for each."""
+    await session.flush()
+    for event_id in event_ids:
+        event = await session.get(CalendarEvent, event_id)
+        if event is not None:
+            await followed(session, event, field)
+
+
 async def update_event(
     session: AsyncSession,
     event: CalendarEvent,
@@ -239,6 +251,9 @@ async def _apply_update(
     updated = False
     # The events leaving their initiative, the series' overrides with it.
     leaving: list[int] = []
+    # Their values of the destination calendar's properties, put back once
+    # they are in it.
+    carried: list[MetadataValue] = []
 
     if "calendar_id" in update_data and update_data["calendar_id"] != event.calendar_id:
         # Moving between calendars needs write on the destination too.
@@ -256,20 +271,21 @@ async def _apply_update(
                 detail=CalendarEventMessages.CANNOT_CROSS_SCOPE,
             )
         await resource_access.require_may_move(session, event, destination)
-        # Into another initiative, drop property values — their definitions
-        # belong to the old initiative and can't resolve in the new one. The
-        # series' overrides move with it, so theirs go too. Done before the
-        # move, while the values still resolve.
+        # Its calendar's properties go onto the destination's of the same
+        # name and type, and the rest is dropped, as a task's do. The series'
+        # overrides move with it, so theirs too. Taken off before the move,
+        # while the values still resolve.
+        overrides = await occurrences_service.overrides(session, event)
+        moving = [int(e.id or 0) for e in (event, *overrides)]
+        carried = await metadata_service.lift_values(
+            session, "calendar_event", moving, Tool.calendar.value, destination.id
+        )
         if destination.initiative_id != event.calendar.initiative_id:
-            overrides = await occurrences_service.overrides(session, event)
-            leaving = [int(e.id or 0) for e in (event, *overrides)]
-            await metadata_service.drop_values(
-                session, "calendar_event", leaving, moved=True
-            )
-            # With their own values gone, the overrides follow the series',
-            # and its tags, whose initiative's ones go too.
+            leaving = moving
+            # The overrides follow the series' tags, whose initiative's ones
+            # go.
             for override in overrides:
-                occurrences_service.unmark(override, ["properties", "tags"])
+                occurrences_service.unmark(override, ["tags"])
                 session.add(override)
         event.calendar_id = update_data["calendar_id"]
         # Tags given with the move are held to where it now sits.
@@ -374,6 +390,8 @@ async def _apply_update(
                 changed.add("attendees")
             await occurrences_service.follow(session, event, changed)
         # Once the overrides have followed it there too.
+        session.add_all(carried)
+        await session.flush()
         await tags_service.moved(session, "calendar_event", leaving)
 
         # Attendees hear of the change from the change log, as everyone

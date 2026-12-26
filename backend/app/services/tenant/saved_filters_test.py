@@ -57,8 +57,7 @@ def test_a_deleted_or_merged_propertys_conditions_leave_a_filter():
     merged = property_remap({SERVICE: 9})
     due = {key: value for key, value in DUE.items() if key != "property_id"}
     assert remapped_property_filters({"properties": [LASER, DUE]}, merged) == {
-        "properties": [LASER],
-        "tag_values": [{"tag_id": 9, **due}],
+        "properties": [LASER, {"tag_id": 9, **due}],
     }
 
 
@@ -136,14 +135,12 @@ def test_a_merged_tags_filters_name_what_it_was_merged_into():
     assert remapped_property_filters(
         {
             "tag_ids": [3, 4],
-            "tag_values": [{"tag_id": 3, "op": "eq", "value": "draft"}],
-            "properties": [LASER],
+            "properties": [LASER, {"tag_id": 3, "op": "eq", "value": "draft"}],
         },
         merged,
     ) == {
         "tag_ids": [9, 4],
-        "tag_values": [{"tag_id": 9, "op": "eq", "value": "draft"}],
-        "properties": [LASER],
+        "properties": [LASER, {"tag_id": 9, "op": "eq", "value": "draft"}],
     }
 
 
@@ -151,8 +148,8 @@ async def test_a_column_names_a_tag(session: AsyncSession):
     cases: list[tuple[Any, list[int], bool, bool]] = [
         ({"tag_ids": [3, 7]}, [7], False, True),
         ({"tag_ids": [37]}, [7], False, False),
-        ({"tag_values": [{"tag_id": 7, "op": "eq"}]}, [7], False, True),
-        ({"tag_values": [{"tag_id": 8, "op": "eq"}]}, [7], False, False),
+        ({"properties": [{"tag_id": 7, "op": "eq"}]}, [7], False, True),
+        ({"properties": [{"tag_id": 8, "op": "eq"}]}, [7], False, False),
         ({"grouping": {"field": "tag_ids", "hidden": ["7"]}}, [7], False, True),
         # A list keeps its filters as text inside the JSON.
         (json.dumps({"tag_ids": [7]}), [7], False, True),

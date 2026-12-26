@@ -1217,18 +1217,17 @@ async def promote(
 
 
 #: Any project's properties.
-_PROJECTS_OWN = col(MetadataDefinition.owner) == Tool.project.value
-
-
-async def lift_project_values(
-    session: AsyncSession, task: Task, project_id: int
+async def lift_values(
+    session: AsyncSession, target: str, entity_ids: list[int], tool: str, tool_id: int
 ) -> list[MetadataValue]:
-    """Take ``task``'s project metadata off before it moves to ``project_id``,
-    answering what to put back once it has moved: each value on the metadata
-    there with its definition's name and type. The rest is dropped.
+    """Take the properties of ``tool`` off these items before they move to the
+    one ``tool_id`` names, answering what to put back once they have moved:
+    each value on the property there with its name and type. The rest is
+    dropped.
 
-    Taken off first and put back after, because a project's metadata is
-    written only on a task in that project."""
+    Taken off first and put back after, because a tool's property is written
+    only on an item inside that tool."""
+    owned = col(MetadataDefinition.owner) == tool
     held = (
         await session.exec(
             select(MetadataValue, MetadataDefinition)
@@ -1236,7 +1235,7 @@ async def lift_project_values(
                 MetadataDefinition,
                 MetadataDefinition.id == MetadataValue.property_id,
             )
-            .where(_of("task", [task.id]), _PROJECTS_OWN)
+            .where(_of(target, entity_ids), owned)
         )
     ).all()
     if not held:
@@ -1244,19 +1243,16 @@ async def lift_project_values(
     there = {
         (defn.name.lower(), defn.type): defn.id
         for defn in await session.exec(
-            select(MetadataDefinition).where(owned_by(Tool.project.value, project_id))
+            select(MetadataDefinition).where(owned_by(tool, tool_id))
         )
     }
     await session.exec(
-        delete(MetadataValue).where(
-            _of("task", [task.id]),
-            _values_of(_PROJECTS_OWN),
-        )
+        delete(MetadataValue).where(_of(target, entity_ids), _values_of(owned))
     )
     return [
         MetadataValue(
-            entity_type="task",
-            entity_id=task.id,
+            entity_type=target,
+            entity_id=value.entity_id,
             property_id=there[key],
             **{c: getattr(value, c) for c in VALUE_COLUMNS},
         )

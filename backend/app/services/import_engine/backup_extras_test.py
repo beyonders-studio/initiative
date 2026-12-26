@@ -252,7 +252,7 @@ async def kitchen(client, acting_user, session, tmp_path):
                         "name": "Ovens",
                         "slug": "ovens",
                         "filters": {
-                            "tag_values": [
+                            "properties": [
                                 {"tag_id": station.id, "op": "eq", "value": "oven"}
                             ]
                         },
@@ -873,7 +873,7 @@ async def test_a_restore_elsewhere_names_what_is_here_and_never_widens_sharing(
         ToolLayout.tool == "calendar",
         col(ToolLayout.tool_id).is_(None),
     )
-    assert shared.definition["presets"][0]["filters"]["tag_values"] == [
+    assert shared.definition["presets"][0]["filters"]["properties"] == [
         {"tag_id": station.id, "op": "eq", "value": "oven"}
     ]
 

@@ -152,12 +152,10 @@ class TaskFilterSpec(_Strict):
     assignees: list[str] = Field(default_factory=list, max_length=MAX_ASSIGNEES)
     tag_ids: list[int] = Field(default_factory=list, max_length=MAX_TAG_IDS)
     """Only the ones carrying any of these tags."""
-    properties: list[PresetPropertyFilter] = Field(
+    properties: list[PresetPropertyFilter | PresetTagFilter] = Field(
         default_factory=list, max_length=MAX_PROPERTY_FILTERS
     )
-    tag_values: list[PresetTagFilter] = Field(
-        default_factory=list, max_length=MAX_PROPERTY_FILTERS
-    )
+    """Conditions on the values of properties and tags."""
     plugins: list[PresetPluginFilter] = Field(
         default_factory=list, max_length=MAX_PROPERTY_FILTERS
     )
@@ -181,10 +179,7 @@ class TaskFilterSpec(_Strict):
     def _field_filters_within_limit(self) -> TaskFilterSpec:
         # Property, tag and plug-in filters share one limit, as a task list
         # does.
-        if (
-            len(self.properties) + len(self.tag_values) + len(self.plugins)
-            > MAX_PROPERTY_FILTERS
-        ):
+        if len(self.properties) + len(self.plugins) > MAX_PROPERTY_FILTERS:
             raise ValueError(
                 f"at most {MAX_PROPERTY_FILTERS} property, tag and plug-in filters"
             )
@@ -197,12 +192,10 @@ class CalendarFilterSpec(_Strict):
 
     status_categories: list[TaskStatusCategory] = Field(default_factory=list)
     priorities: list[TaskPriority] = Field(default_factory=list)
-    properties: list[PresetPropertyFilter] = Field(
+    properties: list[PresetPropertyFilter | PresetTagFilter] = Field(
         default_factory=list, max_length=MAX_PROPERTY_FILTERS
     )
-    tag_values: list[PresetTagFilter] = Field(
-        default_factory=list, max_length=MAX_PROPERTY_FILTERS
-    )
+    """Conditions on the values of properties and tags."""
 
     @field_validator("status_categories", "priorities")
     @classmethod

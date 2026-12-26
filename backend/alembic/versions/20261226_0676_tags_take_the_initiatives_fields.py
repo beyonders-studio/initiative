@@ -16,7 +16,8 @@ In ``guild_template`` and every ``guild_<id>`` (see ``app.models.tenant.tag``):
   anywhere comes to name another tag. Its values come with it, and so does its
   history. What names it by id is rewritten: a layout's or a view's
   ``property:<id>`` becomes ``tag:<id>``, and a filter's condition on it a
-  condition on the tag (``_moved_spec``).
+  condition on the tag in its place (``_conditions``). An event's occurrence that kept its
+  own values of them keeps its own tags (``overridden_fields``).
 - Each ``tagged_with`` link becomes a value row (``value_boolean`` true), its
   history with it, and the links go.
 - Every ``metadata_definitions`` row then has an owner, and must. A project's
@@ -77,11 +78,11 @@ _TYPES = (
     " 'finishes_after_start'"
 )
 
-#: How a field and a tag are named: a key's prefix, a filter's conditions on
-#: them, and a condition's key. A field's names become its tag's on the way
-#: up, and the other way on the way down.
-_FIELD_NAMES = ("property:", "properties", "property_id")
-_TAG_NAMES = ("tag:", "tag_values", "tag_id")
+#: How a field and a tag are named: a key's prefix, and a filter's condition
+#: on its value's key. A field's names become its tag's on the way up, and
+#: the other way on the way down.
+_FIELD_NAMES = ("property:", "property_id")
+_TAG_NAMES = ("tag:", "tag_id")
 _UP = (_FIELD_NAMES, _TAG_NAMES)
 _DOWN = (_TAG_NAMES, _FIELD_NAMES)
 
@@ -144,6 +145,7 @@ def _upgrade() -> None:
     _links_to_values(bind)
     if moved:
         _repoint(bind, moved)
+    _overrides(_UP)
     # Counted once the values are all in; the triggers keep it from boot.
     op.execute(
         "INSERT INTO tag_uses (tag_id, uses)"
@@ -430,7 +432,7 @@ def _field(value: Any, moved: dict[int, int], way: Any = _UP) -> Any:
     """``property:<id>`` of a moved field, also as a list grouping names it
     (``property:<id> group``), as ``tag:<new id>``, or the other ``way``;
     anything else as it is."""
-    (prefix, _, _), (to, _, _) = way
+    (prefix, _), (to, _) = way
     if not isinstance(value, str) or not value.startswith(prefix):
         return value
     head, sep, tail = value[len(prefix) :].partition(" ")
@@ -442,32 +444,24 @@ def _field(value: Any, moved: dict[int, int], way: Any = _UP) -> Any:
 def _conditions(
     spec: dict[str, Any], moved: dict[int, int], way: Any = _UP
 ) -> dict[str, Any]:
-    """A filter's conditions on moved fields (``properties``) as conditions
-    on their tags (``tag_values``), the rest as they are; or the other
-    ``way``, where a condition on a tag that stays one goes, since the old
-    filters hold none."""
-    (_, source, key), (_, target, to_key) = way
-    conditions = spec.get(source)
+    """A filter's conditions (``properties``) on moved fields as conditions
+    on their tags, the rest as they are; or the other ``way``, where a
+    condition on a tag that stays one goes, since the old filters hold none."""
+    (_, key), (_, to_key) = way
+    conditions = spec.get("properties")
     if not isinstance(conditions, list):
         return spec
-    kept: list[Any] = []
-    carried: list[Any] = []
+    out: list[Any] = []
     for condition in conditions:
         named = condition.get(key) if isinstance(condition, dict) else None
-        if isinstance(named, int) and not isinstance(named, bool) and named in moved:
+        if not isinstance(named, int) or isinstance(named, bool):
+            out.append(condition)
+        elif named in moved:
             rest = {k: v for k, v in condition.items() if k != key}
-            carried.append({to_key: moved[named], **rest})
-        else:
-            kept.append(condition)
-    if way is _UP:
-        if not carried:
-            return spec
-        out = {**spec, source: kept}
-    else:
-        out = {k: v for k, v in spec.items() if k != source}
-    if carried:
-        out[target] = [*(spec.get(target) or []), *carried]
-    return out
+            out.append({to_key: moved[named], **rest})
+        elif way is _UP:
+            out.append(condition)
+    return spec if out == conditions else {**spec, "properties": out}
 
 
 def _moved(value: Any, moved: dict[int, int], way: Any = _UP) -> Any:
@@ -501,13 +495,13 @@ def _repoint(bind: sa.engine.Connection, moved: dict[int, int], way: Any = _UP) 
     other ``way``. A document whose body changes drops its Yjs state, which
     the room makes again from the body when it next opens, as it does for one
     the editor refuses (``collaboration.written_into``)."""
-    (prefix, source, _), _ = way
+    (prefix, key), _ = way
     patterns = []
     if moved:
         named = "|".join(str(field) for field in sorted(moved))
         patterns.append(rf"{prefix[:-1]}(_id\\?\"\s*:\s*|:)({named})\M")
     if way is _DOWN:
-        patterns.append(f'"{source}"')
+        patterns.append(rf'{key}\\?"')
     if not patterns:
         return
     pattern = "|".join(patterns)
@@ -533,6 +527,26 @@ def _repoint(bind: sa.engine.Connection, moved: dict[int, int], way: Any = _UP) 
                     ),
                     {"body": json.dumps(rewritten), "id": row_id},
                 )
+
+
+def _overrides(way: Any) -> None:
+    """An occurrence that kept its own values of the initiative's fields keeps
+    them as its own tags, or the other ``way`` its own tags as its own fields.
+    Going up, ``properties`` named those fields alone: no calendar had
+    properties of its own."""
+    if way is _UP:
+        kept, where = (
+            "array_replace(overridden_fields, 'properties', 'tags')",
+            "properties",
+        )
+    else:
+        kept, where = "overridden_fields || '{properties}'::text[]", "tags"
+    with _unforced("calendar_events"):
+        op.execute(
+            f"UPDATE calendar_events SET overridden_fields ="
+            f" ARRAY(SELECT DISTINCT f FROM unnest({kept}) f ORDER BY f)"
+            f" WHERE '{where}' = ANY (overridden_fields)"
+        )
 
 
 def downgrade() -> None:
@@ -577,6 +591,7 @@ def _downgrade() -> None:
     fields = _tags_to_fields(bind)
     _values_to_links(bind)
     _repoint(bind, fields, _DOWN)
+    _overrides(_DOWN)
     op.execute("DROP TABLE tag_uses, tag_values")
     op.execute(
         "DROP FUNCTION IF EXISTS tag_reaches(integer, integer), tag_sets_up(integer)"

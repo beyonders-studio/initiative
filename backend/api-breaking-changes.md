@@ -248,15 +248,16 @@ client that knows only `query` and `item` can leave it out.
 ### Tags hold the initiative's fields
 
 An initiative's own fields are tags now, and a tag can hold a value. A thing's
-tags are set with `tags` on its create and update, or with
-`PUT /tags/values/{target}/{entity_id}`, which take the place of a tool's own
-tags route and of the `tagged_with` link that carried a tag before. A property
-is a tool's or a collection's own, named by `owner` and `owner_id` in place of
-`project_id` and `collection_id`, and a new one names them; an initiative's
-settings list only the properties the reader may change. Promoting properties
-makes a tag, which may hold no value or be the community's. A task type from
-the gallery names the tags it brought, and a contacts import puts a column in
-a tag.
+tags are set with `tags` on its create and update, or with `PUT
+/tags/values/{target}/{entity_id}`, which take the place of a tool's own tags
+route and of the `tagged_with` link that carried a tag before. A layout preset's
+`properties` hold conditions on tags' values beside those on properties. A
+property is a tool's or a collection's own, named by `owner` and `owner_id` in
+place of `project_id` and `collection_id`, and a new one names them; an
+initiative's settings list only the properties the reader may change. Promoting
+properties makes a tag, which may hold no value or be the community's. A task
+type from the gallery names the tags it brought, and a contacts import puts a
+column in a tag.
 
 - GET /api/v1/c/{community_id}/calendar-entries removed the required property `events/items/properties/items/collection_id` from the response with the `200` status
 - GET /api/v1/c/{community_id}/calendar-entries removed the required property `events/items/properties/items/project_id` from the response with the `200` status
@@ -570,6 +571,36 @@ a tag.
 - GET /api/v1/me/tasks removed the required property `items/items/properties/items/project_id` from the response with the `200` status
 - GET /api/v1/me/wikis removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
 - GET /api/v1/me/wikis removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/layouts added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- GET /api/v1/c/{community_id}/layouts added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- GET /api/v1/c/{community_id}/layouts the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- GET /api/v1/c/{community_id}/layouts the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- GET /api/v1/c/{community_id}/layouts removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/property_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/layouts removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/property_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/layouts added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- PUT /api/v1/c/{community_id}/layouts added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- PUT /api/v1/c/{community_id}/layouts the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- PUT /api/v1/c/{community_id}/layouts the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- PUT /api/v1/c/{community_id}/layouts removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/property_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/layouts removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/property_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/layouts/default added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- PUT /api/v1/c/{community_id}/layouts/default added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- PUT /api/v1/c/{community_id}/layouts/default the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- PUT /api/v1/c/{community_id}/layouts/default the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- PUT /api/v1/c/{community_id}/layouts/default removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/property_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/layouts/default removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/property_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/layouts/initiative added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `items/items/layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- GET /api/v1/c/{community_id}/layouts/initiative added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `items/items/layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- GET /api/v1/c/{community_id}/layouts/initiative the `items/items/layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- GET /api/v1/c/{community_id}/layouts/initiative the `items/items/layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- GET /api/v1/c/{community_id}/layouts/initiative removed the required property `items/items/layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/property_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/layouts/initiative removed the required property `items/items/layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/property_id` from the response with the `200` status
+- DELETE /api/v1/c/{community_id}/layouts/{kind} added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- DELETE /api/v1/c/{community_id}/layouts/{kind} added `#/components/schemas/PresetPropertyFilter, #/components/schemas/PresetTagFilter` to the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response property `anyOf` list for the response status `200`
+- DELETE /api/v1/c/{community_id}/layouts/{kind} the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- DELETE /api/v1/c/{community_id}/layouts/{kind} the `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/` response's property `type` changed from `object` to `any` for status `200`
+- DELETE /api/v1/c/{community_id}/layouts/{kind} removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/property_id` from the response with the `200` status
+- DELETE /api/v1/c/{community_id}/layouts/{kind} removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/property_id` from the response with the `200` status
 
 ## After 0.84.1
 

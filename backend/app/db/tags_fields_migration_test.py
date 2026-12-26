@@ -13,6 +13,7 @@ from sqlalchemy import text
 from app.models.tenant.metadata import MetadataType
 from app.testing import (
     create_calendar,
+    create_calendar_event,
     create_guild,
     create_initiative,
     create_project,
@@ -43,7 +44,6 @@ def test_a_layout_and_a_view_name_the_tag_where_they_named_the_field():
                         {"property_id": 5, "op": "eq", "value": "a"},
                         {"property_id": 6, "op": "eq", "value": "b"},
                     ],
-                    "tag_values": [{"tag_id": 3, "op": "eq", "value": "c"}],
                 },
             }
         ],
@@ -57,10 +57,9 @@ def test_a_layout_and_a_view_name_the_tag_where_they_named_the_field():
             {
                 "slug": "due",
                 "filters": {
-                    "properties": [{"property_id": 6, "op": "eq", "value": "b"}],
-                    "tag_values": [
-                        {"tag_id": 3, "op": "eq", "value": "c"},
+                    "properties": [
                         {"tag_id": 105, "op": "eq", "value": "a"},
+                        {"property_id": 6, "op": "eq", "value": "b"},
                     ],
                 },
             }
@@ -70,16 +69,10 @@ def test_a_layout_and_a_view_name_the_tag_where_they_named_the_field():
     assert _REVISION._moved({"property:5": "asc"}, _MOVED) == {"tag:105": "asc"}
     # Down, the tag is the field again, and a condition on a community tag's
     # value goes, as the old filters hold none.
-    down = _REVISION._moved(up, {105: 5}, _REVISION._DOWN)
-    assert down["columns"] == layout["columns"]
-    assert down["grouping"] == layout["grouping"]
-    assert down["main"] == layout["main"]
-    assert down["presets"][0]["filters"] == {
-        "properties": [
-            {"property_id": 6, "op": "eq", "value": "b"},
-            {"property_id": 5, "op": "eq", "value": "a"},
-        ]
-    }
+    up["presets"][0]["filters"]["properties"].append(
+        {"tag_id": 3, "op": "eq", "value": "c"}
+    )
+    assert _REVISION._moved(up, {105: 5}, _REVISION._DOWN) == layout
 
 
 def test_only_a_documents_embedded_task_lists_change():
@@ -106,8 +99,7 @@ def test_only_a_documents_embedded_task_lists_change():
                     "type": "reference-embed",
                     "query": {
                         "filters": {
-                            "properties": [],
-                            "tag_values": [{"tag_id": 105, "op": "eq", "value": 1}],
+                            "properties": [{"tag_id": 105, "op": "eq", "value": 1}]
                         }
                     },
                 },
@@ -133,7 +125,8 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
     """Down, an initiative's live tags are its fields again with their values,
     one holding no value a checkbox; a community tag on a thing is a link, its
     value gone; a project's property names its project; a calendar's property
-    and a trashed tag of the initiative go. Up again, they are tags."""
+    and a trashed tag of the initiative go; an occurrence's own tags are its own
+    fields too. Up again, they are tags."""
     user = await create_user(session)
     guild = await create_guild(session, creator=user)
     schema = f"guild_{guild.id}"
@@ -148,6 +141,9 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
         session, initiative, tool=("calendar", calendar.id), name="Room"
     )
     await create_property_value(session, task, sprint, value_text="3")
+    occurrence = await create_calendar_event(
+        session, calendar, user, overridden_fields=["tags", "title"]
+    )
     urgent = await create_tag(session, guild, name="Urgent")
     budget = await create_tag(session, guild, name="Budget", type=MetadataType.number)
     stage = await create_tag(
@@ -191,6 +187,11 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
         f" AND r.source_id = {task.id}"
     ) == [("Budget",), ("Urgent",)]
     assert await rows(f"SELECT name FROM {schema}.tags") == [("Budget",), ("Urgent",)]
+    overridden = (
+        f"SELECT overridden_fields FROM {schema}.calendar_events"
+        f" WHERE id = {occurrence.id}"
+    )
+    assert await rows(overridden) == [(["properties", "tags", "title"],)]
 
     await session.run_sync(_in(schema, _REVISION._upgrade))
     await session.commit()
@@ -209,3 +210,4 @@ async def test_down_tags_are_fields_and_links_again_and_up_tags_once_more(sessio
     assert await rows(
         f"SELECT name, owner, owner_id FROM {schema}.metadata_definitions"
     ) == [("Sprint", "project", project.id)]
+    assert await rows(overridden) == [(["tags", "title"],)]

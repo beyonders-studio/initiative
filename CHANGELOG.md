@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Metadata is tags.** An initiative's metadata becomes its own tags, values and all, under **Tags** in its settings. Renaming, recoloring or deleting a tag takes a community admin, or one of the initiative's managers for its own tags.
+- **Metadata is tags.** An initiative's metadata becomes its own tags, values and all, under **Tags** in its settings. Renaming, recoloring or deleting a tag takes a community admin, or one of the initiative's managers for its own tags. A dashboard widget that added up that metadata reads **Tag values** now: switch its data to them.
 - **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
 - **Status and tags on calendars and wikis.** A calendar, while it's the one in view, and a wiki's page tree show its status and tags at the top, as other tools do.
 

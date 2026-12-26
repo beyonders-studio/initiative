@@ -962,17 +962,19 @@ def _person_filter(entry: dict[str, Any], remap: Remap) -> dict[str, Any] | None
     return None if mapped is None else {**entry, "value": mapped}
 
 
-def _remapped_conditions(
-    entries: list[Any], remap: Remap
-) -> tuple[list[Any], list[Any]]:
+def _remapped_conditions(entries: list[Any], remap: Remap) -> list[Any]:
     """Conditions on properties (``{"property_id", "op", "value"}``), each on
-    its property's counterpart, and one with none left out; and apart, those
-    on a property that became a tag, as conditions on the tag (``{"tag_id",
-    "op", "value"}``). What is not a condition on a property id is not this
-    remap's to change, and stays."""
+    its property's counterpart or the tag it became (``{"tag_id", "op",
+    "value"}``), and conditions on tags, each on its tag's counterpart; one
+    with none left out. What is neither is not this remap's to change, and
+    stays."""
     kept: list[Any] = []
-    tagged: list[Any] = []
     for entry in entries:
+        tag_id = entry.get("tag_id") if isinstance(entry, dict) else None
+        if isinstance(tag_id, int) and not isinstance(tag_id, bool):
+            if mapped_tag := remap.community_ids([tag_id], remap.tags):
+                kept.append({**entry, "tag_id": mapped_tag[0]})
+            continue
         property_id = entry.get("property_id") if isinstance(entry, dict) else None
         if not isinstance(property_id, int) or isinstance(property_id, bool):
             kept.append(entry)
@@ -988,44 +990,26 @@ def _remapped_conditions(
         if valued is None or mapped is None:
             continue
         rest = {key: value for key, value in valued.items() if key != "property_id"}
-        if mapped.startswith(TAG_FIELD_PREFIX):
-            tagged.append(
-                {"tag_id": int(mapped.removeprefix(TAG_FIELD_PREFIX)), **rest}
-            )
-        else:
-            kept.append(
-                {"property_id": int(mapped.removeprefix(PROPERTY_FIELD_PREFIX)), **rest}
-            )
-    return kept, tagged
+        key, prefix = (
+            ("tag_id", TAG_FIELD_PREFIX)
+            if mapped.startswith(TAG_FIELD_PREFIX)
+            else ("property_id", PROPERTY_FIELD_PREFIX)
+        )
+        kept.append({key: int(mapped.removeprefix(prefix)), **rest})
+    return kept
 
 
 def remapped_property_filters(spec: dict[str, Any], remap: Remap) -> dict[str, Any]:
-    """``spec``'s conditions on properties, its ``properties``, as ``remap`` has
-    them, and its tags, ``tag_ids`` and the conditions on their values in
-    ``tag_values``, as it has the community's tags, and the rest of it as it
-    is: a preset's filters, a person's view's, or a task list embedded in a
-    document. A condition on a property that became a tag joins
-    ``tag_values``. They are all-of, so a condition left out leaves the
-    others as they were, and a list with none left asks nothing of a
-    property or a tag."""
-    tagged: list[Any] = []
+    """``spec``'s conditions on the values of properties and tags, its
+    ``properties``, as ``remap`` has them, and its tags, ``tag_ids``, as it
+    has the community's tags, and the rest of it as it is: a preset's
+    filters, a person's view's, or a task list embedded in a document. They
+    are all-of, so a condition left out leaves the others as they were, and a
+    list with none left asks nothing of a property or a tag."""
     if "tag_ids" in spec:
         spec = {**spec, "tag_ids": remap.community_ids(spec["tag_ids"], remap.tags)}
     if isinstance(spec.get("properties"), list):
-        kept, tagged = _remapped_conditions(spec["properties"], remap)
-        spec = {**spec, "properties": kept}
-    if isinstance(spec.get("tag_values"), list):
-        spec = {
-            **spec,
-            "tag_values": [
-                {**entry, "tag_id": mapped[0]}
-                for entry in spec["tag_values"]
-                if isinstance(entry, dict)
-                and (mapped := remap.community_ids([entry.get("tag_id")], remap.tags))
-            ],
-        }
-    if tagged:
-        spec = {**spec, "tag_values": [*(spec.get("tag_values") or []), *tagged]}
+        spec = {**spec, "properties": _remapped_conditions(spec["properties"], remap)}
     return spec
 
 

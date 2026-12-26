@@ -1995,6 +1995,39 @@ async def test_a_task_changes_alone_or_with_its_series(
     assert {task["title"] for task in (await live(project)).values()} == {
         "Water everything"
     }
+    # Tags edited on all reach the series, but a task's signature is its own:
+    # one that lacks it is given it unsigned, and one not named stays.
+    approved = await create_tag(
+        session, a.guild, name="Approved", type=MetadataType.signature
+    )
+    signed = await client.put(
+        a.g(f"/tags/values/task/{second_id}"),
+        headers=a.headers,
+        json={"tags": [{"tag_id": tag.id}, {"tag_id": approved.id, "value": "Grace"}]},
+    )
+    assert signed.status_code == 200, signed.text
+    for tags in ([tag.id, approved.id], [tag.id]):
+        await patch(
+            third_id,
+            tags=[
+                {"tag_id": tag_id, "value": "Ada"}
+                if tag_id == approved.id
+                else {"tag_id": tag_id}
+                for tag_id in tags
+            ],
+            scope="all",
+        )
+    series = await live(project)
+    held = [
+        {on["id"]: on["value"] for on in series[i]["tags"]}
+        for i in (first.id, second_id, third_id)
+    ]
+    assert [set(values) for values in held] == [{tag.id, approved.id}] * 3
+    assert [values[approved.id] and values[approved.id]["name"] for values in held] == [
+        None,
+        "Grace",
+        "Ada",
+    ]
     skipped = await client.post(a.g(f"/tasks/{third_id}/skip"), headers=a.headers)
     assert skipped.json()["due_date"].startswith("2026-05-07T12:00")
     refused = await client.post(a.g(f"/tasks/{first.id}/skip"), headers=a.headers)

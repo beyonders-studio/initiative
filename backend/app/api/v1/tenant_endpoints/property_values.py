@@ -34,8 +34,8 @@ from app.schemas.tenant.property import (
     PropertyValuesBulkSetRequest,
     PropertyValuesSetRequest,
 )
+from app.services.tenant import calendar_event_changes, required_fields
 from app.services.tenant import metadata as metadata_service
-from app.services.tenant import required_fields
 
 router = APIRouter(route_class=ActorRoute)
 
@@ -125,6 +125,8 @@ async def _write(
                 options=payload.options,
                 steps=payload.steps,
             )
+            if target == "calendar_event":
+                await calendar_event_changes.written(session, [entity_id], "properties")
             await required_fields.refuse_emptied(session, required)
     except HTTPException, CodedError:
         await session.rollback()

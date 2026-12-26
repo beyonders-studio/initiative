@@ -501,6 +501,10 @@ def tag_value(spec: TagLinkSpec, entity_id: int, tag_id: int) -> TagValue:
     )
 
 
+#: The signature tags, whose values are their signer's alone to write.
+_SIGNATURES = select(Tag.id).where(Tag.type == MetadataType.signature)
+
+
 def _drop(spec: TagLinkSpec, entity_ids: Sequence[int], tag_ids: Sequence[int] | None):
     """DELETE for the tags on these entities, optionally narrowed to some."""
     statement = delete(TagValue).where(
@@ -531,10 +535,9 @@ async def replace_entity_tags(
     doesn't name. Does not commit."""
     rows, _ = await _values(session, spec, entity_id, tags, row=row)
     named = [entry.tag_id for entry in tags]
-    signatures = select(Tag.id).where(Tag.type == MetadataType.signature)
     await session.exec(
         _drop(spec, [entity_id], None).where(
-            col(TagValue.tag_id).not_in(signatures) | ids_in(TagValue.tag_id, named)
+            col(TagValue.tag_id).not_in(_SIGNATURES) | ids_in(TagValue.tag_id, named)
         )
     )
     session.add_all(rows)
@@ -601,7 +604,8 @@ async def carry_tags(
 ) -> None:
     """Give each of ``target_ids`` exactly the tags of ``tag_ids`` the reader
     still sees that reach it: what a series of tasks shares. A value a target
-    has stays; one it lacks comes from ``source_id``, or goes on empty. Does
+    has stays; one it lacks comes from ``source_id``, or goes on empty, as a
+    signature always does: a target's signatures are its own, and stay. Does
     not commit."""
     live = {
         tag.id: tag
@@ -609,7 +613,10 @@ async def carry_tags(
     }
     targets = list(dict.fromkeys(target_ids))
     await session.exec(
-        _drop(spec, targets, None).where(col(TagValue.tag_id).not_in(list(live)))
+        _drop(spec, targets, None).where(
+            col(TagValue.tag_id).not_in(list(live)),
+            col(TagValue.tag_id).not_in(_SIGNATURES),
+        )
     )
     have = set(
         (
@@ -648,7 +655,7 @@ async def carry_tags(
             ):
                 continue
             found = source.get(tag_id)
-            if found is not None:
+            if found is not None and tag.type != MetadataType.signature:
                 columns = found.model_dump(
                     exclude={"entity_id", "initiative_id", "created_at", "updated_at"}
                 )

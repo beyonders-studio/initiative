@@ -33,7 +33,7 @@ from app.models.tenant.calendar_event import (
     CalendarEventAttendee,
     RSVPStatus,
 )
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.metadata import MetadataType, MetadataValue
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.models.tenant.tag import TagValue
 from app.testing import (
@@ -42,6 +42,8 @@ from app.testing import (
     create_calendar_event,
     create_guild_calendar,
     create_initiative,
+    create_property_definition,
+    create_property_value,
     create_resource_grant,
     create_tag,
     drain_notices,
@@ -485,7 +487,7 @@ async def test_one_occurrence_changes_alone(
     (
         organizer,
         attendee,
-        _guild,
+        guild,
         _initiative,
         calendar,
     ) = await _setup_organizer_and_attendee(session, acting_user)
@@ -572,6 +574,35 @@ async def test_one_occurrence_changes_alone(
         ("Standup", third, "Room 2"),
         ("Standup", fourth, "Room 2"),
     ]
+
+    # Tags put on the series reach the occurrence; put on the occurrence,
+    # they are its own.
+    async def tagged(event: int, tag_id: int) -> tuple[list[int], list[str]]:
+        put = await client.put(
+            organizer.g(f"/tags/values/calendar_event/{event}"),
+            headers=organizer.headers,
+            json={"tags": [{"tag_id": tag_id}]},
+        )
+        assert put.status_code == 200, put.text
+        read = await client.get(
+            organizer.g(f"/calendar-events/{override}"), headers=organizer.headers
+        )
+        return [on["id"] for on in read.json()["tags"]], read.json()[
+            "overridden_fields"
+        ]
+
+    weekly = await create_tag(session, guild, name="Weekly")
+    moved_tag = await create_tag(session, guild, name="Moved")
+    times = ["all_day", "end_at", "start_at"]
+    assert await tagged(series, weekly.id) == ([weekly.id], [*times, "title"])
+    assert await tagged(override, moved_tag.id) == (
+        [moved_tag.id],
+        [*times, "tags", "title"],
+    )
+    assert await tagged(series, weekly.id) == (
+        [moved_tag.id],
+        [*times, "tags", "title"],
+    )
 
     # Deleting the moved one skips it, and tells its attendees; bringing it
     # back brings back what it changed.
@@ -855,7 +886,9 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
 
     An initiative's tags stay behind, so their values go with a move into
     another initiative, the series' overrides' too. A move inside the
-    initiative keeps them. Values sent with the move reach every override, one
+    initiative keeps them. A calendar's properties go onto the destination's
+    of the same name and type, the overrides' too, and the rest are dropped.
+    Values sent with the move reach every override, one
     that had its own included, since its own are gone."""
     a, guild, initiative, source, event = await _setup_event(session, acting_user)
 
@@ -937,6 +970,19 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
         )
         return sorted(rows.all())
 
+    room, notes = [
+        await create_property_definition(
+            session, initiative, name=name, tool=(Tool.calendar.value, source.id)
+        )
+        for name in ("Room", "Notes")
+    ]
+    there = await create_property_definition(
+        session, initiative, name="room", tool=(Tool.calendar.value, nearby.id)
+    )
+    for occurrence in (series, override):
+        await create_property_value(session, occurrence, room, value_text="Hall")
+        await create_property_value(session, occurrence, notes, value_text="Chairs")
+
     kept = await client.patch(
         a.g(f"/calendar-events/{series.id}"),
         headers=a.headers,
@@ -944,6 +990,21 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
     )
     assert kept.status_code == 200
     assert await holding_values(table.id) == sorted([series.id, override.id])
+    await route_session_to_guild(session, guild.id)
+    values = await session.exec(
+        select(
+            MetadataValue.entity_id, MetadataValue.property_id, MetadataValue.value_text
+        )
+        .where(
+            MetadataValue.entity_type == "calendar_event",
+            col(MetadataValue.entity_id).in_([series.id, override.id]),
+        )
+        .order_by(col(MetadataValue.entity_id))
+    )
+    assert values.all() == [
+        (series.id, there.id, "Hall"),
+        (override.id, there.id, "Hall"),
+    ]
 
     # An initiative that keeps its content in keeps its events.
     initiative.keep_content_in = True

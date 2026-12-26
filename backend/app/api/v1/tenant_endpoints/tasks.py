@@ -675,8 +675,8 @@ async def move_task(
     source_project = task.project
     # Its project's metadata goes onto the destination's of the same name and
     # type, and the rest is dropped.
-    carried = await metadata_service.lift_project_values(
-        session, task, target_project.id
+    carried = await metadata_service.lift_values(
+        session, "task", [task.id], Tool.project.value, target_project.id
     )
     task.project_id = target_project.id
     task.task_type_id = await task_types_service.type_for_move(
