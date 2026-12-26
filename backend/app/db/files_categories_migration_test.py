@@ -96,6 +96,51 @@ async def test_files_of_a_category_s_formats_take_them(session) -> None:
     }
 
 
+async def test_mac_files_kept_as_zips_take_their_formats(session) -> None:
+    """A zip named as a Pages, Numbers or Keynote file becomes one, any other
+    zip stays one, and the downgrade puts them back."""
+    user = await create_user(session)
+    guild = await create_guild(session, creator=user)
+    schema = f"guild_{guild.id}"
+    initiative = await create_initiative(session, guild, user)
+    zipped = ("zip", "application/zip")
+    expected = {}
+    for name, now in {
+        "Minutes.pages": ("pages", "application/vnd.apple.pages"),
+        "Budget.NUMBERS": ("numbers", "application/vnd.apple.numbers"),
+        "Pitch.key": ("key", "application/vnd.apple.keynote"),
+        "bundle.zip": zipped,
+    }.items():
+        file = await create_file(
+            session,
+            initiative,
+            user,
+            file_url=f"/uploads/{guild.id}/{name}",
+            file_content_type="application/zip",
+            original_filename=name,
+        )
+        expected[file.id] = now
+    await session.commit()
+    mac = load_revision("20261226_0676_mac_files_take_their_formats.py")
+
+    async def types() -> dict[int, tuple[str, str]]:
+        result = await (await session.connection()).execute(
+            text(
+                f"SELECT f.id, f.file_type, v.file_content_type FROM {schema}.files f "
+                f"JOIN {schema}.file_versions v ON v.id = f.current_version_id"
+            )
+        )
+        return {row[0]: (row[1], row[2]) for row in result.all()}
+
+    await session.run_sync(_in(schema, lambda _bind: mac._upgrade_schema()))
+    await session.commit()
+    assert await types() == expected
+
+    await session.run_sync(_in(schema, lambda _bind: mac._downgrade_schema()))
+    await session.commit()
+    assert await types() == dict.fromkeys(expected, zipped)
+
+
 async def test_a_saved_files_view_filters_by_compressed(session) -> None:
     """A saved files view's ``archive`` kind filter is ``compressed``; any other
     kind, and a view of another tool, is left as it was."""

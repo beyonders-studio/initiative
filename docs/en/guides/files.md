@@ -16,7 +16,7 @@ Files live inside an [initiative](initiatives.md), the shared space a group work
 | **Spreadsheet** | Rows, columns and formulas, for numbers and lists. |
 | **Whiteboard** | A blank canvas for boxes, arrows and doodles. |
 | **Smart link** | A page that shows something kept somewhere else, like a video or a shared design. |
-| Upload | Anything from your computer that isn't a program: PDFs, Word and Excel files, photos, fonts, 3D models, zips. |
+| Upload | Anything from your computer that isn't a program: PDFs, Word and Excel files, Pages and Numbers files, photos, fonts, 3D models, zips. |
 
 Making files takes a role in the initiative that can create them. If you don't see **New file**, your role can't, and an initiative manager can change that (see [Initiative roles](../sharing/initiative-roles.md)).
 
@@ -141,6 +141,8 @@ The budget arrived as an Excel file and the minutes as a Word file, and three pe
 | Word (`.docx`), OpenDocument (`.odt`) | Text document | Headings, formatting, lists, tables, links and pictures. Page layout, headers and footers, footnotes, comments and text boxes stay behind. Tracked changes arrive accepted. |
 | Markdown (`.md`) | Text document | Headings, lists, tables, links and formatting. |
 | Plain text (`.txt`) | Text document | The text, as paragraphs. |
+
+Pages, Numbers and Keynote files upload and download as they are, but don't convert. To edit one here, open it on your Mac and choose **File** › **Export To** › **Word** (or **Excel** in Numbers), then upload that copy.
 
 Converting replaces the upload and all its earlier versions, and the dialog says so before anything happens. **Edit** shows only to people who can edit the file, and only on the newest version. When you need a Word or Excel file again, [export it](#download-a-copy-in-another-format).
 
