@@ -124,6 +124,10 @@
       if (open) links[shown].scrollIntoView({ block: "center" });
     };
     openMenu.addEventListener("click", () => toggleMenu(!menu.classList.contains("open")));
+    // The route already shown changes no address, so the click closes the menu.
+    menu.addEventListener("click", ({ target }) => {
+      if (target.closest("a")) toggleMenu(false);
+    });
 
     // Scalar prepares all it is given before it draws any of it, which takes
     // seconds for the whole spec. It is given what the address names: one
@@ -188,7 +192,13 @@
     };
     window.addEventListener("hashchange", follow);
     // Scalar's own links change the address without a hashchange.
-    window.navigation?.addEventListener("currententrychange", follow);
+    for (const name of ["pushState", "replaceState"]) {
+      const change = history[name].bind(history);
+      history[name] = (...entry) => {
+        change(...entry);
+        follow();
+      };
+    }
     const setMode = () => {
       document.body.classList.toggle("dark-mode", isDark());
       document.body.classList.toggle("light-mode", !isDark());
