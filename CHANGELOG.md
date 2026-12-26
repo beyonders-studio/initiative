@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
+- **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example.
 
 ### Fixed
 

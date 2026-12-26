@@ -14,7 +14,6 @@ import annotationlib
 import ast
 import builtins
 import functools
-import gc
 import inspect
 import itertools
 import json
@@ -38,8 +37,6 @@ os.environ.setdefault(
 )
 # Importing the app builds the MCP server where it is on, which takes seconds.
 os.environ["ENABLE_MCP"] = "false"
-# Building the app and its spec keeps nearly all it makes: collecting only slows it.
-gc.disable()
 
 from fastapi import HTTPException
 from fastapi.routing import APIRoute, iter_route_contexts

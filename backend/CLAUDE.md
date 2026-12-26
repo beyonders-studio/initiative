@@ -23,7 +23,8 @@ Every refusal is answered with the standard body (RFC 9457), which `app/core/err
 
 1. Raise `HTTPException(status_code=…, detail=AuthMessages.INCORRECT_CREDENTIALS)`, or a `CodedError` from a service. The code is a constant in `backend/app/core/messages.py`; a class there holds one area's.
 2. Word each code in `errors.json`, in every locale.
-3. Tests read the code: `assert response.json()["code"] == "EMAIL_ALREADY_REGISTERED"`.
+3. Run `scripts/ci/check codegen` after adding a refusal: `scripts/build_refusals.py` reads the code for what each route can refuse with and writes `app/api/refusals.json`, which the API's document lists per route. A test fails when a route answers a code its list doesn't have.
+4. Tests read the code: `assert response.json()["code"] == "EMAIL_ALREADY_REGISTERED"`.
 
 ## API conventions
 
@@ -151,6 +152,7 @@ The full set, with the auth helpers (`get_auth_headers`, …), is exported from 
 ```python
 from app.models.platform.guild import CommunityRole
 
+
 async def test_something(client, acting_user):
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     # a.user / a.headers / a.guild / a.membership / a.initiative / a.project
@@ -158,8 +160,12 @@ async def test_something(client, acting_user):
     assert response.status_code == 200
 
     # Second actor joining the same workspace at lower privilege:
-    b = await acting_user(guild_role=CommunityRole.member, guild=a.guild,
-                          initiative=a.initiative, initiative_role="member")
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
 ```
 
 Platform role defaults: `owner` for public-path actors (`await acting_user()`), but `member` when `guild_role` is given — guild access depends on the guild role alone, and defaulting low keeps the suite proving that. Pass a platform tier explicitly (`await acting_user("support")`) to test platform ceilings. The superuser-backed `session` fixture is for setup/assertions only; `role_session` exercises the raw `app_user`/`app_admin` privilege boundary.

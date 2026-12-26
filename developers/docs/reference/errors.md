@@ -27,7 +27,7 @@ A refused request answers `application/problem+json`, the body [RFC 9457](https:
 | `params` | The values `detail` was filled in with |
 | `errors` | On `422`, each field at fault |
 
-An error may add fields of its own.
+An error may add fields of its own. Each route in the API reference lists the codes it can answer, by status.
 
 ## Invalid requests
 

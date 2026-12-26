@@ -7,7 +7,6 @@ reports, and the error codes.
 """
 
 import asyncio
-import gc
 import json
 import os
 import re
@@ -26,8 +25,6 @@ os.environ.setdefault(
 )
 # Importing the app builds the MCP server where it is on, which takes seconds.
 os.environ["ENABLE_MCP"] = "false"
-# Building the app and its spec keeps nearly all it makes: collecting only slows it.
-gc.disable()
 
 from app.core import webhook_events
 from app.core.errors import english

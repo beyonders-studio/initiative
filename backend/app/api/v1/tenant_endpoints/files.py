@@ -153,7 +153,7 @@ def _file_download_response(
         filename, byte_range=requested_range(request.headers.get("range"))
     )
     if blob is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        raise Tool.file.not_found()
 
     headers: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
     if not _shown_as_is(content_type):
