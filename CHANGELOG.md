@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Ask somebody to approve a task.** Under **Approval**, ask whoever has to sign off, and the task can't be finished or moved to another project until each of them selects **Approve**. **Request changes** takes a comment that goes on the task, and cards and tables show how many have approved.
 - **Write a widget's number in.** A **Chart**, **Stat** or **Progress** widget's number can be written in by hand rather than queried: pick **Written in** under **Data** in **Configure**. Each number keeps the day it was written, so a **Chart** draws them over time and says whether you're on track for its target.
+- **Edit Pages and Numbers files.** **Edit** on one turns it into a document or a spreadsheet, a sheet for each of its tables, formulas included. They and Keynote files you upload from now on show with documents, spreadsheets and presentations; upload an older one again as a new version.
 - **Text after a plug-in setting's box.** A plug-in can show text after one of its settings, such as `.myshopify.com` after the Shopify plug-in's **Store**, so you type only the store's name.
 
 ### Changed
@@ -25,7 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
-- **Pages, Numbers and Keynote files.** They show with documents, spreadsheets and presentations, the ones you've already uploaded included, and download as what they are.
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Taken initiative names on rename.** Renaming an initiative to the name of a private one you aren't in says the name is taken.
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, stays open while the table finishes loading.

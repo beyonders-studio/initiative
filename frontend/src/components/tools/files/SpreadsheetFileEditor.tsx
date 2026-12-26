@@ -1602,7 +1602,7 @@ export const SpreadsheetFileEditor = ({
         <input
           ref={importInputRef}
           type="file"
-          accept=".csv,.tsv,.xlsx,.xlsm"
+          accept=".csv,.tsv,.xlsx,.xlsm,.numbers"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

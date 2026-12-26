@@ -643,3 +643,49 @@ def test_a_file_this_cannot_read_or_hold_is_refused(monkeypatch) -> None:
         read_document(FileType.docx, _docx("<w:p/>"))
     assert refused.value.code == FileMessages.TOO_LARGE_TO_CONVERT
     assert refused.value.status_code == 413
+
+
+def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:
+    """A Pages file is read by a library; what is ours is how its blocks
+    become a document."""
+    number = '<sf:{0}><sf:number sfa:number="1" sfa:type="i"/></sf:{0}>'.format
+    label = (
+        '<sf:list-label-typeinfo sf:type="text"><sf:text-label sf:type="{}" sf:format="•"/>'
+        "</sf:list-label-typeinfo>"
+    ).format
+    body = f"""<sl:document xmlns:sl="http://developer.apple.com/namespaces/sl"
+      xmlns:sf="http://developer.apple.com/namespaces/sf"
+      xmlns:sfa="http://developer.apple.com/namespaces/sfa"><sf:styles>
+      <sf:paragraphstyle sf:ident="h" sf:name="Heading 2"/>
+      <sf:characterstyle sf:ident="b">{number("bold")}{number("italic")}</sf:characterstyle>
+      <sf:liststyle sf:ident="n"><sf:list-label-typeinfo sf:type="none"/>
+        {label("decimal")}</sf:liststyle>
+      <sf:liststyle sf:ident="u"><sf:list-label-typeinfo sf:type="none"/>
+        {label("bullet")}</sf:liststyle></sf:styles>
+      <sf:text-body><sf:p sf:style="h">Minutes</sf:p>
+      <sf:p>Tea was <sf:span sf:style="b">late</sf:span>, see <sf:link href="https://example.com">the plan</sf:link></sf:p>
+      <sf:p sf:list-style="n" sf:list-level="1">one</sf:p>
+      <sf:p sf:list-style="n" sf:list-level="1">two</sf:p>
+      <sf:p sf:list-style="u" sf:list-level="1">dot</sf:p>
+      <sf:media><sf:data sf:path="shot.png"/></sf:media>
+      <sf:tabular-model sf:num-header-rows="1"><sf:grid sf:numcols="2" sf:numrows="1">
+        <sf:datasource><sf:t><sf:ct sfa:s="Item"/></sf:t><sf:t><sf:ct sfa:s="Cost"/></sf:t>
+        </sf:datasource></sf:grid></sf:tabular-model>
+      </sf:text-body></sl:document>"""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as package:
+        package.writestr("index.xml", body)
+        package.writestr("shot.png", b"picture")
+
+    read = read_document(FileType.pages, out.getvalue())
+
+    assert _body(read) == (
+        "<h2>Minutes</h2>"
+        "<p>Tea was <strong><em>late</em></strong>, see "
+        '<a href="https://example.com">the plan</a></p>'
+        "<ol><li><p>one</p></li><li><p>two</p></li></ol>"
+        "<ul><li><p>dot</p></li></ul>"
+        '<p><ac:image><ri:attachment ri:filename="shot.png" /></ac:image></p>'
+        "<table><tr><th><p>Item</p></th><th><p>Cost</p></th></tr></table>"
+    )
+    assert read.pictures == {"shot.png": b"picture"}

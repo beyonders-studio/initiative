@@ -136,13 +136,15 @@ The budget arrived as an Excel file and the minutes as a Word file, and three pe
 |---|---|---|
 | Excel (`.xlsx`) | Spreadsheet | Sheets, values, formulas, fills, borders and number formats. Charts, pictures and macros stay behind. |
 | OpenDocument (`.ods`) | Spreadsheet | Sheets, values and formulas. Formatting stays behind. |
+| Numbers (`.numbers`) | Spreadsheet | Each table as a sheet, with its values, formulas, fills and number formats. Charts, pictures and text boxes stay behind. A file from an old version of Numbers brings its values only. |
 | Older Excel (`.xls`) | Spreadsheet | Sheets and values. A formula arrives as the number it showed. |
 | CSV, TSV | Spreadsheet | The rows and columns, as one sheet. |
 | Word (`.docx`), OpenDocument (`.odt`) | Text document | Headings, formatting, lists, tables, links and pictures. Page layout, headers and footers, footnotes, comments and text boxes stay behind. Tracked changes arrive accepted. |
+| Pages (`.pages`) | Text document | Text formatting, lists, tables, links and pictures, and headings that use Pages' English style names. Page layout, colors, headers and footers, footnotes, comments and charts stay behind. |
 | Markdown (`.md`) | Text document | Headings, lists, tables, links and formatting. |
 | Plain text (`.txt`) | Text document | The text, as paragraphs. |
 
-Pages, Numbers and Keynote files upload and download as they are, but don't convert. To edit one here, open it on your Mac and choose **File** › **Export To** › **Word** (or **Excel** in Numbers), then upload that copy.
+A Pages or Numbers file locked with a password converts once you remove the password in its own app and upload it again.
 
 Converting replaces the upload and all its earlier versions, and the dialog says so before anything happens. **Edit** shows only to people who can edit the file, and only on the newest version. When you need a Word or Excel file again, [export it](#download-a-copy-in-another-format).
 

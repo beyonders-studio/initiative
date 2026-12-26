@@ -225,6 +225,7 @@ SPECS: dict[FileType, FileTypeSpec] = {
         ("application/vnd.apple.pages",),
         ".pages",
         containers=_ZIP,
+        converts_to=FileType.lexical,
     ),
     FileType.md: _stored(
         FileKind.document,
@@ -256,6 +257,7 @@ SPECS: dict[FileType, FileTypeSpec] = {
         ("application/vnd.apple.numbers",),
         ".numbers",
         containers=_ZIP,
+        converts_to=FileType.sheet,
     ),
     FileType.csv: _stored(
         FileKind.spreadsheet, ("text/csv",), ".csv", converts_to=FileType.sheet

@@ -1,8 +1,10 @@
-"""Read a Word (``.docx``) or OpenDocument text (``.odt``) file into the XHTML
-the wiki importer's walker reads (:func:`confluence_storage.storage_to_lexical`).
+"""Read a Word (``.docx``), OpenDocument text (``.odt``) or Pages (``.pages``)
+file into the XHTML the wiki importer's walker reads
+(:func:`confluence_storage.storage_to_lexical`).
 
-Both formats are a zip holding the body as XML: ``word/document.xml``, or
-``content.xml``. Each is read here into plain XHTML, its headings, paragraphs
+A Pages file is read in a worker process (:mod:`app.services.pages_worker`), and
+only its blocks are written as XHTML here. The other two formats are a zip
+holding the body as XML: ``word/document.xml``, or ``content.xml``. Each is read here into plain XHTML, its headings, paragraphs
 and their formatting, alignment, indents and page breaks, lists, tables and
 their cells' fill, borders and vertical alignment (as inline CSS), links and
 pictures, and the walker makes that the editor's own document, so a converted
@@ -19,13 +21,17 @@ nothing is opened before the zip's declared sizes are checked.
 
 from __future__ import annotations
 
+import atexit
 import io
 import posixpath
 import re
+import tempfile
+import threading
 import zipfile
 import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import IO, Any
 from xml.etree.ElementTree import Element, SubElement, tostring
 
@@ -39,6 +45,7 @@ from app.core.messages import FileMessages
 from app.services.export.lexical import _PX_TO_PT, page_setup
 from app.services.tenant.attachments import MAX_IMAGE_BYTES
 from app.services.tenant.files import FileContentError
+from app.services.worker_pool import Pool, PoolError
 
 #: The most a document's parts may add up to once decompressed, read from the
 #: sizes its zip directory declares before anything is opened.
@@ -76,7 +83,7 @@ class ReadDocument:
 
 
 def read_document(file_type: FileType, data: bytes) -> ReadDocument:
-    """The body of a ``.docx`` or ``.odt`` file as XHTML, and its pictures.
+    """The body of a ``.docx``, ``.odt`` or ``.pages`` file as XHTML, and its pictures.
 
     Raises :class:`FileContentError`: ``FILE_TOO_LARGE_TO_CONVERT`` for a
     package past :data:`MAX_DOCUMENT_PACKAGE_BYTES`, ``FILE_INVALID_FILE``
@@ -91,7 +98,13 @@ def read_document(file_type: FileType, data: bytes) -> ReadDocument:
             MAX_DOCUMENT_PACKAGE_BYTES
         ):
             raise _too_large()
-        reader = _Docx(package) if file_type == FileType.docx else _Odt(package)
+        reader = (
+            _Docx(package)
+            if file_type == FileType.docx
+            else _Odt(package)
+            if file_type == FileType.odt
+            else _Pages(package, data)
+        )
         try:
             root = reader.read()
             pictures = {
@@ -1358,3 +1371,133 @@ def _pixels(raw: str | None) -> int:
 
 def _twips(raw: str | None) -> float:
     return _length(raw) * 15
+
+
+# ── Pages ────────────────────────────────────────────────────────────────────
+
+_PAGES_HANDLER = Path(__file__).parent.parent / "pages_worker.py"
+#: How long one Pages file may take to read.
+_PAGES_TIME_MS = 60_000
+_PAGES_IDLE_SECONDS = 300
+_PAGES_ADDRESS_SPACE_BYTES = 1536 * 1024 * 1024
+_PAGES_FORMATS = {
+    "bold": _BOLD,
+    "italic": _ITALIC,
+    "underline": _UNDERLINE,
+    "strikethrough": _STRIKE,
+    "sub": _SUB,
+    "super": _SUP,
+}
+#: Where Pages breaks a line inside a paragraph.
+_PAGES_LINE = re.compile("[\n\v\u2028]")
+#: Its marks for page and section breaks, which XML can't hold.
+_PAGES_MARKS = re.compile("[\x00-\x08\x0c-\x1f]")
+
+_pages_pool: Pool | None = None
+_pages_lock = threading.Lock()
+
+
+def _the_pages_pool() -> Pool:
+    global _pages_pool
+    with _pages_lock:
+        if _pages_pool is None:
+            # The app's lifespan stops it; a process that has none stops it
+            # on its way out.
+            atexit.register(shutdown)
+            _pages_pool = Pool(
+                handler=_PAGES_HANDLER,
+                arguments=[
+                    str(MAX_DOCUMENT_PACKAGE_BYTES),
+                    str(MAX_TABLE_BYTES // _CELL_BYTES),
+                    str(_PAGES_ADDRESS_SPACE_BYTES),
+                ],
+                size=1,
+                time_ms=_PAGES_TIME_MS,
+                idle_seconds=_PAGES_IDLE_SECONDS,
+            )
+        return _pages_pool
+
+
+def shutdown() -> None:
+    """Stop the pool's worker; the next Pages file starts a new pool."""
+    global _pages_pool
+    with _pages_lock:
+        pool, _pages_pool = _pages_pool, None
+    if pool is not None:
+        pool.shutdown()
+
+
+class _Pages:
+    def __init__(self, package: zipfile.ZipFile, data: bytes) -> None:
+        self.package = package
+        self.data = data
+        self.pictures: list[str] = []
+        self.page: dict[str, Any] = {}
+        self.body = _Container(Element("div"))
+
+    def read(self) -> Element:
+        with tempfile.NamedTemporaryFile(suffix=".pages") as copy:
+            copy.write(self.data)
+            copy.flush()
+            try:
+                read = _the_pages_pool().ask({"path": copy.name})
+            except PoolError as exc:
+                raise _too_large() from exc
+        if read.get("too_large"):
+            raise _too_large()
+        if "blocks" not in read:
+            raise FileContentError(FileMessages.INVALID_FILE)
+        for block in read["blocks"]:
+            if "rows" in block:
+                self.table(block["rows"])
+            elif "picture" in block:
+                self.picture(block["picture"])
+            else:
+                self.paragraph(block)
+        return self.body.element
+
+    def paragraph(self, block: dict[str, Any]) -> None:
+        if block["list"]:
+            depth, ordered = block["list"]
+            target = SubElement(
+                self.body.item(depth, 1 if ordered else None, None), "p"
+            )
+        else:
+            heading = block["heading"]
+            target = self.body.block(_heading_tag(heading) if heading else "p")
+        for text, formats, link in block["runs"]:
+            on = {_PAGES_FORMATS[name] for name in formats}
+            self.text(
+                SubElement(target, "a", href=link) if link else target,
+                text,
+                tuple(tag for tag in _FORMATS if tag in on),
+            )
+
+    def text(self, target: Element, text: str, formats: tuple[str, ...] = ()) -> None:
+        for index, line in enumerate(_PAGES_LINE.split(text)):
+            if index:
+                SubElement(target, "br")
+            if line := _PAGES_MARKS.sub("", line):
+                _add_text(_formatted(target, formats), line)
+
+    def table(self, rows: list[list[list[Any]]]) -> None:
+        out = self.body.block("table")
+        for row in rows:
+            tr = SubElement(out, "tr")
+            for text, header, down, across in row:
+                cell = SubElement(tr, "th" if header else "td")
+                if down > 1:
+                    cell.set("rowspan", str(down))
+                if across > 1:
+                    cell.set("colspan", str(across))
+                self.text(SubElement(cell, "p"), text)
+
+    def picture(self, name: str) -> None:
+        # Pages writes UTF-8 names without the flag that says so, which
+        # zipfile then reads as code page 437.
+        for member in (name, name.encode().decode("cp437")):
+            if member in self.package.NameToInfo:
+                if member not in self.pictures:
+                    self.pictures.append(member)
+                _picture(self.body.block("p"), member, "", 0, 0)
+                return
