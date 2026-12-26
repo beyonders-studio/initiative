@@ -30,14 +30,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, GuildContext, RLSSessionDep, get_guild_membership
 from app.api.refusals import (
+    PLUGIN_DATA_CODES,
     QUERY_CODES,
     refuses,
 )
 from app.core.messages import (
     DashboardMessages,
+    GuildPluginMessages,
     InitiativeMessages,
     KindMessages,
     PluginDataMessages,
+    PluginServiceMessages,
     QueryMessages,
 )
 from app.db.session import routed_context, routed_tools
@@ -78,6 +81,7 @@ router = APIRouter()
     response_model=QueryShapeResponse,
     responses=refuses(
         {
+            404: [PluginDataMessages.ENDPOINT_NOT_FOUND],
             422: QUERY_CODES,
             503: [QueryMessages.INTERRUPTED],
             504: [QueryMessages.TIMED_OUT],
@@ -152,21 +156,38 @@ def _described(
     response_model=QueryResponse,
     responses=refuses(
         {
+            400: [PluginDataMessages.INVALID_PARAMS],
             403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.CONNECTION_BLOCKED,
                 KindMessages.CREATE_PERMISSION_REQUIRED,
                 KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PluginDataMessages.PERMISSION_REQUIRED,
             ],
-            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.SERVICE_NOT_REGISTERED,
+            ],
+            409: PLUGIN_DATA_CODES,
             422: [
                 *QUERY_CODES,
                 QueryMessages.CONTROL_PICK_INVALID,
                 QueryMessages.TOO_EXPENSIVE,
             ],
             429: [QueryMessages.BUSY],
-            503: [QueryMessages.INTERRUPTED],
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginDataMessages.SERVICE_UNAVAILABLE,
+            ],
+            503: [
+                PluginDataMessages.BUSY,
+                PluginServiceMessages.SIGNING_NOT_CONFIGURED,
+                QueryMessages.INTERRUPTED,
+            ],
             504: [QueryMessages.TIMED_OUT],
         }
     ),
@@ -282,6 +303,7 @@ async def load_widget_summary(
     response_model=QueryBuildResponse,
     responses=refuses(
         {
+            404: [PluginDataMessages.ENDPOINT_NOT_FOUND],
             422: QUERY_CODES,
             503: [QueryMessages.INTERRUPTED],
             504: [QueryMessages.TIMED_OUT],
