@@ -9,6 +9,78 @@ matter and can be deleted.
 
 ## After 0.85.0
 
+### Pages, Numbers and Keynote files have types
+
+A file's `file_type` can be `pages`, `numbers` or `key`. These were `zip`, and a
+client that doesn't know them can go on treating them as one.
+
+- GET /api/v1/c/{community_id}/collections added the new `key` enum value to the `items/items/cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections added the new `numbers` enum value to the `items/items/cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections added the new `pages` enum value to the `items/items/cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} added the new `key` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} added the new `numbers` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id} added the new `pages` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files added the new `key` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files added the new `numbers` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files added the new `pages` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files added the new `key` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files added the new `numbers` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files added the new `pages` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `key` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `key` enum value to the `file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `numbers` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `numbers` enum value to the `file_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `pages` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- GET /api/v1/c/{community_id}/files/{file_id} added the new `pages` enum value to the `file_type` response property for the response status `200`
+- GET /api/v1/me/files added the new `key` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/me/files added the new `numbers` enum value to the `items/items/file_type` response property for the response status `200`
+- GET /api/v1/me/files added the new `pages` enum value to the `items/items/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} added the new `key` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} added the new `numbers` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} added the new `pages` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `key` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `key` enum value to the `file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `numbers` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `numbers` enum value to the `file_type` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `pages` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PATCH /api/v1/c/{community_id}/files/{file_id} added the new `pages` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/collections added the new `key` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/collections added the new `numbers` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/collections added the new `pages` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files added the new `key` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files added the new `numbers` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files added the new `pages` enum value to the `cover/anyOf[subschema #1: CollectionCover]/file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files added the new `key` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `key` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `numbers` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `numbers` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `pages` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files added the new `pages` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `key` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `key` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `numbers` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `numbers` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `pages` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/upload added the new `pages` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `key` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `key` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `numbers` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `numbers` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `pages` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/convert added the new `pages` enum value to the `file_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `key` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `key` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `numbers` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `numbers` enum value to the `file_type` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `pages` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `201`
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate added the new `pages` enum value to the `file_type` response property for the response status `201`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `key` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `key` enum value to the `file_type` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `numbers` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `numbers` enum value to the `file_type` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `pages` enum value to the `converts_to/anyOf[subschema #1: FileType]/` response property for the response status `200`
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants added the new `pages` enum value to the `file_type` response property for the response status `200`
+
 ### Files are kept in folders
 
 Search and the trash name a folder as a `folder`, so the list of kinds these
