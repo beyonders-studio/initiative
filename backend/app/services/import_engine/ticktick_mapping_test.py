@@ -232,6 +232,22 @@ def test_a_subtask_is_a_task_that_is_part_of_its_parent():
     assert loop["status_name"] == tm.NO_COLUMN
     assert mapped.skipped_rows == 0
 
+    # One still open under a parent in a done column stays open, at any depth.
+    mapped = _build(
+        _csv(
+            _row(taskId="3", Title="Open below", parentId="2"),
+            _row(taskId="2", Title="Open", parentId="1"),
+            _row(taskId="1", Title="Over", Status="2", **{"Column Name": "Done"}),
+            _row(taskId="4", Title="Finished", parentId="1", Status="2"),
+        )
+    )
+    assert [task["status_name"] for task in mapped.envelope["tasks"]] == [
+        tm.NO_COLUMN,
+        tm.NO_COLUMN,
+        "Done",
+        "Done",
+    ]
+
 
 def test_a_checklist_is_read_out_of_the_content():
     for flag, content, description, checklist in (

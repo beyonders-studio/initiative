@@ -25,13 +25,14 @@ import io
 import re
 from typing import Any
 
-from app.models.tenant.task import TaskPriority
+from app.models.tenant.task import TaskPriority, TaskStatusCategory
 from app.services.import_engine.mapping import (
     DEFAULT_TAG_COLOR,
     POSITION_STEP,
     MappedProject,
     SourceOption,
     build_envelope,
+    category_for_name,
     dedupe_names,
     iso_from_timestamp,
     place_tasks,
@@ -104,20 +105,26 @@ def _content(row: dict[str, str]) -> tuple[str, list[dict[str, Any]]]:
     return re.split("[▫▪]", content, maxsplit=1)[0].strip(), items
 
 
-def _column(row: dict[str, str], by_id: dict[str, dict[str, str]]) -> str:
-    """The board column a task is in: a subtask with none is in its parent's."""
+def _column(
+    row: dict[str, str], by_id: dict[str, dict[str, str]], found: dict[str, str]
+) -> str:
+    """The board column a task is in: a subtask with none is in its parent's.
+
+    ``found`` keeps the answer for each row passed on the way up, by id, so a
+    long chain is walked once.
+    """
     above: set[str] = set()
     here = row
-    while not (column := _cell(here, "Column Name")):
+    while not (
+        column := _cell(here, "Column Name") or found.get(_cell(here, "taskId"), "")
+    ):
         parent = _cell(here, "parentId")
         if parent in above or parent not in by_id:
             column = NO_COLUMN
             break
         above.add(parent)
         here = by_id[parent]
-    # Kept on each row passed, so a long chain is walked once.
-    for task_id in above:
-        by_id[task_id]["Column Name"] = column
+    found.update(dict.fromkeys(above, column))
     return column
 
 
@@ -161,6 +168,7 @@ def build_project_envelope(
         for row in rows
         if (task_id := _cell(row, "taskId")) and _cell(row, "Title")
     }
+    columns: dict[str, str] = {}
     finished: list[dict[str, Any]] = []
     skipped = 0
 
@@ -173,7 +181,14 @@ def build_project_envelope(
         status_value = _int(_cell(row, "Status"), 0)
         done = status_value in COMPLETED_STATUSES
         parent = _cell(row, "parentId")
-        column = _column(row, by_id)
+        column = _column(row, by_id, columns)
+        if (
+            not done
+            and not _cell(row, "Column Name")
+            and category_for_name(column) is TaskStatusCategory.done
+        ):
+            # Still open under a parent in a done column.
+            column = NO_COLUMN
         if column not in column_names:
             column_names.append(column)
 
