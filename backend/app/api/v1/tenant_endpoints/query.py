@@ -282,7 +282,7 @@ async def load_widget_summary(
     response_model=QueryBuildResponse,
     responses=refuses(
         {
-            422: [*QUERY_CODES, QueryMessages.UNKNOWN_FIELD],
+            422: QUERY_CODES,
             503: [QueryMessages.INTERRUPTED],
             504: [QueryMessages.TIMED_OUT],
         }
