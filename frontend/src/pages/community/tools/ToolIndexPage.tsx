@@ -547,6 +547,10 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyBody: "noWikisDescription",
     },
     reorder: { useReorder: () => useReorderTool(Tool.wiki) },
+    // A wiki opens on its first page, whose history is that page's.
+    ItemMenu: ({ item, to }) => (
+      <ToolItemContextMenu tool={Tool.wiki} item={item} to={to} history={null} />
+    ),
   },
 };
 

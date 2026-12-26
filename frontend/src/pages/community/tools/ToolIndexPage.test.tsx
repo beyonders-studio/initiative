@@ -422,6 +422,10 @@ describe("the tool index page's bulk actions", () => {
     expect(
       await screen.findByRole("menuitem", { name: shared("itemMenu.open") })
     ).toBeInTheDocument();
+    // A wiki opens on its first page, which shows that page's history.
+    expect(
+      screen.queryByRole("menuitem", { name: translate("history:open") })
+    ).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "Standup", pressed: true })).toBeInTheDocument();
 

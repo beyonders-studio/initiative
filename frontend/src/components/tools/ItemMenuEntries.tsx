@@ -72,13 +72,13 @@ export const OpenEntries = ({ to, search }: { to: string; search?: Record<string
 };
 
 /** Version history from a list: the item's page, with its history showing. */
-export const HistoryEntry = ({ to }: { to: string }) => {
+export const HistoryEntry = ({ to, search }: { to: string; search?: Record<string, string> }) => {
   const { t } = useTranslation("history");
   const gp = useCommunityPath();
   const router = useRouter();
   return (
     <DropdownMenuItem
-      onSelect={() => void router.navigate({ to: gp(to), state: { openHistory: true } })}
+      onSelect={() => void router.navigate({ to: gp(to), search, state: { openHistory: true } })}
     >
       <History />
       {t("open")}
