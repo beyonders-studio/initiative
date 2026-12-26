@@ -20225,17 +20225,17 @@ export interface InvalidField {
   /** What is wrong with it, in English. */
   detail: string;
   /** Where it is in the body, as a JSON pointer: `#/title`. */
-  pointer?: string | null;
+  pointer?: string;
   /** The query parameter, path parameter, header or cookie, for one outside the body. */
-  parameter?: string | null;
+  parameter?: string;
   /** A code for what is wrong with it, where there is one. */
-  code?: string | null;
+  code?: string;
 }
 
 /**
  * The values `detail` was filled in with.
  */
-export type ProblemParams = { [key: string]: string | number } | null;
+export type ProblemParams = { [key: string]: string | number };
 
 /**
  * A refusal, as RFC 9457's problem details. A refusal may add members of
@@ -20243,19 +20243,19 @@ export type ProblemParams = { [key: string]: string | number } | null;
  */
 export interface Problem {
   /** A link to the code's entry on the developer site. */
-  type?: string | null;
+  type?: string;
   /** The status in words. */
   title: string;
   /** The HTTP status. */
   status: number;
   /** What happened, in English. The wording may change. */
-  detail?: string | null;
+  detail?: string;
   /** What happened, for a program to read. It doesn't change. */
-  code?: string | null;
+  code?: string;
   /** The values `detail` was filled in with. */
   params?: ProblemParams;
   /** Each field at fault, when the request doesn't fit. */
-  errors?: InvalidField[] | null;
+  errors?: InvalidField[];
   [key: string]: unknown;
 }
 
