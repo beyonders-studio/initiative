@@ -500,16 +500,14 @@ def test_an_ods_is_read_in_a_worker_as_its_values_and_formulas(monkeypatch) -> N
     assert refused.value.code == FileMessages.SPREADSHEET_FILE_TOO_LARGE
 
 
-def _with_formulas(model: Any, formulas: dict[Any, str]) -> None:
+def _with_formulas(model: Any, *formulas: tuple[Any, str]) -> None:
     """Give each cell its formula, written as the syntax tree Numbers keeps:
     numbers-parser writes values alone."""
     from google.protobuf import text_format
-    from numbers_parser.generated import TSTArchives_pb2 as TST
 
-    for key, (cell, tree) in enumerate(formulas.items(), start=1):
+    for key, (cell, tree) in enumerate(formulas, start=1):
         store = model.objects[cell._table_id].base_data_store.formula_table
         entry = model.objects[store.identifier].entries.add(key=key, refcount=1)
-        assert isinstance(entry, TST.TableDataList.ListEntry)
         text_format.Parse(tree, entry.formula.AST_node_array)
         cell._formula_id = key
 
@@ -546,9 +544,10 @@ def test_a_numbers_file_is_read_as_a_sheet_for_each_table(tmp_path) -> None:
     document.sheets[1].tables[0].write(1, 1, datetime(2026, 5, 1))
     _with_formulas(
         document._model,
-        {
+        (
             # Column B, whose header isn't part of it.
-            costs.cell(3, 1): """
+            costs.cell(3, 1),
+            """
                 AST_node {
                   AST_node_type: COLON_TRACT_NODE
                   AST_sticky_bits {
@@ -566,15 +565,23 @@ def test_a_numbers_file_is_read_as_a_sheet_for_each_table(tmp_path) -> None:
                   AST_function_node_index: 168
                   AST_function_node_numArgs: 1
                 }""",
-            costs.cell(3, 2): """
+        ),
+        (
+            costs.cell(3, 2),
+            """
                 AST_node {
                   AST_node_type: CELL_REFERENCE_NODE
                   AST_column { column: 1 absolute: true }
                   AST_row { row: -2 absolute: false }
                 }
-                AST_node { AST_node_type: NUMBER_NODE AST_number_node_number: 2 }
+                AST_node {
+                  AST_node_type: NUMBER_NODE
+                  AST_number_node_number: 2
+                  AST_number_node_decimal_low: 2
+                  AST_number_node_decimal_high: 3476778912330022912
+                }
                 AST_node { AST_node_type: MULTIPLICATION_NODE }""",
-        },
+        ),
     )
     path = tmp_path / "budget.numbers"
     document.save(path)
@@ -627,6 +634,7 @@ def test_a_numbers_file_from_before_2013_is_read_as_its_values() -> None:
               <ls:workspace-array><ls:workspace ls:workspace-name="Budget">
               <sf:tabular-info><sf:tabular-model sf:name="Costs"
                 sf:num-header-rows="1"><sf:grid sf:numcols="2" sf:numrows="2">
+              <sf:rows><sf:grid-row sf:nc="2"/><sf:grid-row sf:nc="2"/></sf:rows>
               <sf:datasource>
                 <sf:t><sf:ct sfa:s="Item"/></sf:t><sf:t><sf:ct sfa:s="Cost"/></sf:t>
                 <sf:t><sf:ct sfa:s="Tea"/></sf:t><sf:n sf:v="3.5"/>
