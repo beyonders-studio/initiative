@@ -761,6 +761,8 @@ def _entity_readable(
     entity_id: str,
     tables: Iterable[tuple[str, str]],
     otherwise: str = "false",
+    *,
+    asked: Iterable[str] = (),
 ) -> str:
     """A row on a ``(kind, entity_id)`` pair is read by whoever can see the
     thing it is on: one ``EXISTS`` into that thing's own table, whose SELECT
@@ -771,10 +773,22 @@ def _entity_readable(
     written inline so the planner sees it: a statement reading many such rows
     reads the standing once and builds the readable set once, where a call
     runs again for every row.
+
+    The kinds in ``asked`` keep the call. A tool plug-in's do
+    (:func:`plugin_kinds`): its tables are not every reader's to name (a
+    guest's role holds the built-in tables alone), and a statement naming a
+    table its role cannot read is refused whole.
     """
     arms = " ".join(
-        f"WHEN '{each}' THEN EXISTS (SELECT 1 FROM {table} e WHERE e.id = {entity_id})"
-        for each, table in tables
+        [
+            f"WHEN '{each}' THEN EXISTS"
+            f" (SELECT 1 FROM {table} e WHERE e.id = {entity_id})"
+            for each, table in tables
+        ]
+        + [
+            f"WHEN '{each}' THEN {_entity_call(kind, entity_id, False, False)}"
+            for each in asked
+        ]
     )
     return f"(CASE {kind} {arms} ELSE {otherwise} END)"
 
@@ -1361,7 +1375,7 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
     definition's owner adds, read off the definition in one ``EXISTS``.
 
     Polymorphic over ``(entity_type, entity_id)``. Reading asks that the thing
-    can be read: one ``EXISTS`` per kind (:func:`_entity_readable`). Writing
+    can be read (:func:`_entity_readable`). Writing
     asks one :data:`ENTITY_ACCESS_FN` call, since a write touches a row at a
     time. Then, by the definition's owner:
 
@@ -1385,8 +1399,9 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
     The system engine reaches every value.
     """
     # A kind that is no tool or nothing inside one reads as nothing.
-    tables = entity_tables(tools)
-    content = [(kind, tables[kind]) for kind in tools.content_kinds]
+    tables = entity_tables(BUILTIN_TOOLS)
+    content = [(kind, tables[kind]) for kind in BUILTIN_TOOLS.content_kinds]
+    asked = plugin_kinds(tools)
 
     def build(t: str, w: bool) -> str:
         own = f"(md.install_id = {_P.install_id} AND {_P.this_guild} AND {_P.auth_ok})"
@@ -1402,8 +1417,11 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
                 f"WHERE md.id = {t}.property_id AND (CASE WHEN {on_install}"
                 f" THEN md.install_id IS NOT NULL AND {t}.entity_id = md.install_id"
                 f" ELSE (md.install_id IS NULL OR {t}.entity_type IN ({items}))"
-                f" AND {_entity_readable(f'{t}.entity_type', f'{t}.entity_id', content)}"
-                " END)"
+                " AND "
+                + _entity_readable(
+                    f"{t}.entity_type", f"{t}.entity_id", content, asked=asked
+                )
+                + " END)"
                 f" AND (md.install_id IS NULL OR {own} OR (NOT {on_install}"
                 f" AND ({_P.admin} OR {t}.entity_type = ANY (md.shown_on))))))"
             )
@@ -1601,11 +1619,7 @@ def relationships_path(tools: ToolSet) -> InitiativePath:
     answer.
     """
 
-    installed = ", ".join(
-        f"'{kind}'"
-        for tool in tools.installed
-        for kind in (tool.kind, *(child.value for child in tool.children))
-    )
+    installed = ", ".join(f"'{kind}'" for kind in plugin_kinds(tools))
     # The kinds that start and finish, which the views read the most links
     # between. Read, such an end is looked up in its own table.
     timed = [
@@ -1769,23 +1783,21 @@ def _named_tool_gate(t: str, write: bool, tools: ToolSet) -> str:
     )
 
 
-def plugin_row_tables(tools: ToolSet) -> dict[str, str]:
-    """Each kind the community's tool plug-ins bring, with its table."""
-    return {
-        kind: table
+def plugin_kinds(tools: ToolSet) -> tuple[str, ...]:
+    """Each kind the community's tool plug-ins bring."""
+    return tuple(
+        kind
         for tool in tools.installed
-        for kind, table in (
-            (tool.kind, tool.table.name),
-            *((child.value, child.table) for child in tool.children),
-        )
-    }
+        for kind in (tool.kind, *(child.value for child in tool.children))
+    )
 
 
 def plugin_entry_written(t: str, tools: ToolSet) -> str:
     """The community admin writes a search entry about a tool plug-in's row
     only while that row reads as there."""
-    tables = plugin_row_tables(tools).items()
-    return _entity_readable(f"{t}.entity_type", f"{t}.entity_id", tables, "true")
+    return _entity_readable(
+        f"{t}.entity_type", f"{t}.entity_id", (), "true", asked=plugin_kinds(tools)
+    )
 
 
 def _unstamped_leg(t: str, kind_column: str, id_column: str, tools: ToolSet) -> str:
@@ -1796,10 +1808,11 @@ def _unstamped_leg(t: str, kind_column: str, id_column: str, tools: ToolSet) -> 
     rather than every kind a comment is said on into each search."""
     tables = {k.value: k.table for k in tools.child_kinds if k.standalone}
     tables["folder"] = "folders"
-    tables |= plugin_row_tables(tools)
     kind, entity = f"{t}.{kind_column}", f"{t}.{id_column}"
     otherwise = f"({kind} <> 'comment' OR {_entity_call(kind, entity, False, False)})"
-    reached = _entity_readable(kind, entity, tables.items(), otherwise)
+    reached = _entity_readable(
+        kind, entity, tables.items(), otherwise, asked=plugin_kinds(tools)
+    )
     return f"({t}.dac_tool IS NOT NULL OR {reached})"
 
 

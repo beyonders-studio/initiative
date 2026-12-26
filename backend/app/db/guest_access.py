@@ -93,6 +93,9 @@ _NAMED: dict[str, GuestAccess] = {
     # The folders of the initiatives they are in.
     "folders": GuestAccess.write,
     "folder_items": GuestAccess.write,
+    # How the pages they open are laid out, and the fields each requires of
+    # what they add there.
+    "tool_layouts": GuestAccess.read,
     # What they are in, and the vocabulary items are labelled with.
     "initiatives": GuestAccess.read,
     "initiative_members": GuestAccess.read,
@@ -215,6 +218,16 @@ def guest_rows(tools: ToolSet) -> dict[str, str]:
         # that thing, and not where it is kept.
         "folders": f"folders.initiative_id = ANY ({_MEMBER_OF})",
         "folder_items": f"folder_items.initiative_id = ANY ({_MEMBER_OF})",
+        # The layouts of the initiatives they are in, and those of an item shared
+        # with them: its own, and its tool's shared page in that initiative.
+        "tool_layouts": (
+            f"(tool_layouts.initiative_id = ANY ({_MEMBER_OF})"
+            f" OR EXISTS (SELECT 1 FROM resource_grants g WHERE g.user_id = {_UID}"
+            " AND g.initiative_id = tool_layouts.initiative_id"
+            " AND g.resource_type = tool_layouts.tool"
+            " AND (tool_layouts.tool_id IS NULL"
+            " OR tool_layouts.tool_id = g.resource_id)))"
+        ),
         # Operations intake is the community's staff's: a task's case reads as
         # none.
         "intake_cases": "false",

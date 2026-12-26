@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.tools import Tool
+from app.db.guest_access import GUEST_TABLE_ACCESS, GuestAccess
 from app.db.guild_standing import compute_guild_standing
 from app.db.request_context import Member
 from app.db.session import set_rls_context
@@ -19,6 +20,7 @@ from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.initiative import InitiativeRule
 from app.models.tenant.project import Project
 from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.models.tenant.tool_layout import ToolLayout
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
 from app.services.tenant.initiatives import get_member_role
@@ -34,6 +36,7 @@ from app.testing import (
     create_upload,
     get_auth_headers,
     grant_role_permission,
+    install_tool_plugin,
 )
 from app.testing.routing import route_as
 from app.testing.schema_harness import route_session_to_guild
@@ -401,8 +404,13 @@ async def test_a_guests_standing_reads_their_own_custom_role_and_holds_nothing(
     assert context.held_surfaces == ()
 
 
-async def test_a_guest_searches_what_it_reaches_only(client, session, acting_user):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+@pytest.mark.parametrize("tool_plugin", [False, True])
+async def test_a_guest_searches_what_it_reaches_only(
+    client, session, acting_user, tool_plugin
+):
+    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    if tool_plugin:
+        await install_tool_plugin(client, session, a)
     shared = await create_project(session, a.initiative, a.user, name="Harbour plan")
     await create_project(session, a.initiative, a.user, name="Harbour budget")
     guest = await create_guest(session, a.guild)
@@ -420,3 +428,99 @@ async def test_a_guest_searches_what_it_reaches_only(client, session, acting_use
         assert answer.status_code == 200, (path, answer.text)
         titles = [i.get("title") or i.get("name") for i in answer.json()["items"]]
         assert titles == ["Harbour plan"], path
+
+
+async def test_a_tool_plugin_refuses_a_guest_no_table_or_write(
+    client, session, acting_user, role_session
+):
+    """Postgres checks a statement's grants on every table its policies name,
+    so none of them names a tool plug-in's, which the guest role doesn't hold."""
+    a = await acting_user(
+        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    )
+    await install_tool_plugin(client, session, a)
+    task = await create_task(session, a.project)
+    guest = await create_guest(session, a.guild)
+    await create_resource_grant(
+        session, a.project, user=guest, level=ResourceAccessLevel.write
+    )
+
+    s, _ = await _routed(role_session, guest.id, a.guild.id)
+    refused = {}
+    for table, access in GUEST_TABLE_ACCESS.items():
+        statements = [f"SELECT count(*) FROM {table}"]
+        if access is GuestAccess.write:
+            # Planned with the update and delete policies; changes nothing.
+            statements.append(f"DELETE FROM {table} WHERE false")
+        if access is GuestAccess.insert:
+            continue
+        for statement in statements:
+            try:
+                async with s.begin_nested():
+                    await s.exec(text(statement))
+            except DBAPIError as exc:
+                # Not a table only the operations community has.
+                if "permission denied" in str(exc.orig):
+                    refused[statement] = str(exc.orig)
+    assert refused == {}
+
+    edited = await client.patch(
+        a.g(f"/tasks/{task.id}"),
+        json={"title": "Moor the boat"},
+        headers=get_auth_headers(guest),
+    )
+    assert edited.status_code == 200, edited.text
+    found = await client.get(
+        a.g("/search"), params={"search": "moor"}, headers=get_auth_headers(guest)
+    )
+    assert [hit["title"] for hit in found.json()["items"]] == ["Moor the boat"]
+
+
+async def test_a_guest_adds_a_task_and_reads_only_its_projects_layouts(
+    client, session, acting_user, role_session
+):
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    other = await create_project(session, a.initiative, a.user)
+    task = await create_task(session, a.project)
+    layouts = {
+        name: ToolLayout(
+            initiative_id=a.initiative.id,
+            tool=tool.value,
+            tool_id=tool_id,
+            kind=kind,
+            task_type_id=type_id,
+            definition=definition,
+            created_by=a.user.id,
+            created_by_kind=ActorKind.member,
+        )
+        for name, tool, tool_id, kind, type_id, definition in (
+            (
+                "page",
+                Tool.project,
+                a.project.id,
+                "task",
+                task.task_type_id,
+                {"main": [{"type": "description", "props": {"required": True}}]},
+            ),
+            ("elsewhere", Tool.project, other.id, "board", None, {}),
+            ("posts", Tool.post, None, "post", None, {}),
+        )
+    }
+    session.add_all(layouts.values())
+    guest = await create_guest(session, a.guild)
+    await create_resource_grant(
+        session, a.project, user=guest, level=ResourceAccessLevel.write
+    )
+    page_id = layouts["page"].id
+
+    s, _ = await _routed(role_session, guest.id, a.guild.id)
+    assert await _ids(s, "SELECT id FROM tool_layouts") == {page_id}
+
+    new = {"title": "Moor the boat", "project_id": a.project.id}
+    headers = get_auth_headers(guest)
+    bare = await client.post(a.g("/tasks"), json=new, headers=headers)
+    assert bare.json()["code"] == "REQUIRED_FIELDS_MISSING", bare.text
+    made = await client.post(
+        a.g("/tasks"), json={**new, "description": "At dusk"}, headers=headers
+    )
+    assert made.status_code == 201, made.text
