@@ -177,7 +177,7 @@ def _derive_own_kind_parents() -> dict[str, tuple[str, ...]]:
     found: dict[str, list[str]] = {}
     for table in sorted(FROZEN_TABLES):
         for fk in SQLModel.metadata.tables[table].foreign_keys:
-            if fk.column.table.name != table:
+            if fk.column.table.name != table or fk.column.name != "id":
                 continue
             if (fk.ondelete or "").upper() == "SET NULL":
                 continue
@@ -1051,16 +1051,17 @@ def _freeze_branches(
     """The freeze walk from ``table``, one call per way up."""
     flag = "true" if trashed_ok else "false"
     walked = _parent_legs(table, alias, trashed_ok=flag, tools=tools)
-    if walked:
+    if _tool_hop(table, alias, trashed_ok=flag, tools=tools) is not None:
         return walked
 
     # No governing tool, but the row names its initiative: guild-wide
-    # integration config and the initiative's own property definitions. They
-    # freeze with the initiative and with nothing else.
+    # integration config, the initiative's own property definitions and its
+    # folders. They freeze with the initiative, and a folder with the one it
+    # is in.
     columns = SQLModel.metadata.tables[table].c
     if "initiative_id" in columns:
-        return [f"resource_frozen('initiatives', {alias}.initiative_id, {flag})"]
-    return []
+        walked.append(f"resource_frozen('initiatives', {alias}.initiative_id, {flag})")
+    return walked
 
 
 def _trashed_ancestor_leg(table: str, alias: str, tools: ToolSet) -> str | None:

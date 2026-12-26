@@ -317,6 +317,11 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "the caller can open in each. Takes the same filters as "
         "`list_collection_files`."
     ),
+    "list_folders": (
+        "The folders in an initiative's Files that the caller can see, each "
+        "with the one it is in (`parent_id`). `list_files` takes a "
+        "`folder_id`, and `create_file` puts a file in one."
+    ),
     # --- Wikis --------------------------------------------------------------
     "update_wiki": (
         "Change a wiki: its name and description, its home page, page order "

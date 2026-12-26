@@ -60,7 +60,9 @@ export interface ToolItemMenuOptions {
   to?: string;
   /** The kind's own actions, first in their group. */
   own?: ReactNode;
-  /** The page's own Version history (`useVersionHistoryMenu`'s `item`). */
+  /** The item's Version history: the page's own (`useVersionHistoryMenu`'s
+   *  `item`), or null where no page shows it. Left out, a list's opens the
+   *  page at `to` with it showing. */
   history?: ReactNode;
   /** Once deleted: a page leaves for its list. */
   onDeleted?: () => void;
@@ -128,7 +130,7 @@ export const useToolItemMenu = (
           {t("bulkActions.duplicate")}
         </DropdownMenuItem>
       ) : null,
-      to && can.edit ? <HistoryEntry key="history" to={to} /> : history,
+      history === undefined && to && can.edit ? <HistoryEntry key="history" to={to} /> : history,
     ],
     [
       // A template is never pinned (the lists offer no pin on one).
@@ -211,12 +213,14 @@ export const ToolItemContextMenu = ({
   tool,
   item,
   to,
+  history,
 }: {
   tool: string;
   item: ToolMenuItem;
   to: string;
+  history?: null;
 }) => {
-  const { items, dialogs } = useToolItemMenu(tool, item, { to });
+  const { items, dialogs } = useToolItemMenu(tool, item, { to, history });
   return (
     <>
       <ContextMenuContent>{items}</ContextMenuContent>

@@ -129,8 +129,10 @@ export const useEventMenu = (
     }
   };
 
+  // Opened at one date of a repeating event, its page opens at that date.
+  const search = occurrence ? { occurrence } : undefined;
   const items = menuGroups([
-    to ? [<OpenEntries key="open" to={to} search={occurrence ? { occurrence } : undefined} />] : [],
+    to ? [<OpenEntries key="open" to={to} search={search} />] : [],
     [
       canWrite ? (
         <DropdownMenuItem
@@ -152,7 +154,7 @@ export const useEventMenu = (
           {t("occurrence.detach")}
         </DropdownMenuItem>
       ) : null,
-      to && canWrite ? <HistoryEntry key="history" to={to} /> : history,
+      to && canWrite ? <HistoryEntry key="history" to={to} search={search} /> : history,
       ...pluginActions.items,
     ],
     [

@@ -394,6 +394,10 @@ export const CalendarView = ({
 
       const start = parseISO(entry.startAt);
       if (Number.isNaN(start.getTime())) return;
+      // The hour it starts in leaves it where it is: a press held for its
+      // menu, then let go, ends there.
+      if (drop.type === "hour" && drop.dateKey === dateKey(start) && drop.hour === start.getHours())
+        return;
       const parsedEnd = parseISO(entry.endAt);
       const end = Number.isNaN(parsedEnd.getTime()) ? start : parsedEnd;
       const time =

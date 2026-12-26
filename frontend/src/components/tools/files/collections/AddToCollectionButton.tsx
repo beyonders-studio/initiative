@@ -35,6 +35,7 @@ export const useAddToCollection = ({
   return {
     button: (
       <Button
+        key="collection"
         variant="outline"
         size="sm"
         disabled={fileIds.length === 0}
@@ -52,6 +53,7 @@ export const useAddToCollection = ({
     ),
     dialog: (
       <AddToCollectionDialog
+        key="collection"
         initiativeId={initiativeId}
         fileIds={fileIds}
         open={open}

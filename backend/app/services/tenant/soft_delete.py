@@ -38,7 +38,7 @@ from typing import Any
 
 from sqlalchemy import Table
 from sqlalchemy.orm import undefer
-from sqlmodel import col, delete, select
+from sqlmodel import col, delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
@@ -55,6 +55,7 @@ from app.models.tenant._mixins import ActorKind, SoftDeleteMixin
 from app.models.tenant.batched_notice import BatchedNotice
 from app.models.tenant.comment import Comment, said_on
 from app.models.tenant.file import File
+from app.models.tenant.folder import Folder
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.task import Task
 from app.services.tenant.held import refuse_if_held
@@ -267,6 +268,10 @@ async def restore_entity(
     if entity.deleted_at is None:
         return
     await session.flush()
+    if isinstance(entity, (File, Folder)):
+        from app.services.tenant.folders import rehome
+
+        await rehome(session, entity)
 
     matching = entity.deleted_at
     # The mirror of the stamp above: shallowest first, so a child is never
@@ -584,6 +589,18 @@ async def hard_purge_entities(
     # find the files whose links have to be blanked.
     await _purge_references(session, doomed, tools)
     await session.flush()
+
+    # A folder sent to the trash before the one it was in stays there.
+    if folders := _doomed(doomed, Folder):
+        await session.exec(
+            update(Folder)
+            .where(
+                ids_in(col(Folder.parent_id), folders),
+                ~ids_in(col(Folder.id), folders),
+            )
+            .values(parent_id=None)
+            .execution_options(include_deleted=True)
+        )
 
     # Leaves before parents: most of the keys between these tables do not
     # cascade in the database.
