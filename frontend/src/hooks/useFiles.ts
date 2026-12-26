@@ -14,7 +14,7 @@ import {
   getListFilesQueryKey,
   getReadFileQueryKey,
   listFiles,
-  moveFilesToFolder,
+  moveItemsToFolder,
   putVideoThumbnail,
   setFileGrants,
   updateFile,
@@ -165,8 +165,9 @@ export const useCreateFile = (options?: MutationOpts<FileRead, CreateFileInput>)
           });
           // A copy is made beside its template, wherever that is kept.
           if (newFile.folder_id !== (folder_id ?? null)) {
-            await moveFilesToFolder(communityId, {
-              file_ids: [newFile.id],
+            await moveItemsToFolder(communityId, {
+              tool: Tool.file,
+              item_ids: [newFile.id],
               folder_id: folder_id ?? null,
             });
           }

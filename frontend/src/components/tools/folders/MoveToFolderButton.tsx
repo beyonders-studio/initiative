@@ -2,45 +2,43 @@ import { FolderInput } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useToolCreateAccess } from "@/hooks/useInitiativeAccess";
 import { Button } from "@/ui/button";
 
 import { MoveToFolderDialog } from "./MoveToFolderDialog";
 
 /**
- * "Move to folder", for files the reader may edit and whose role creates files
- * in the initiative, as the server says. Nothing for anyone else.
+ * "Move to folder", for a tool's rows the reader may edit and whose role
+ * creates in the tool, as the server says. Nothing for anyone else.
  */
 export const MoveToFolderButton = ({
+  tool,
   initiativeId,
-  fileIds,
+  ids,
   onDone,
 }: {
+  tool: Tool;
   initiativeId: number;
-  fileIds: number[];
-  /** Called once the files are moved. */
+  ids: number[];
+  /** Called once they are moved. */
   onDone?: () => void;
 }) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("common");
   const [open, setOpen] = useState(false);
-  const { canCreate } = useToolCreateAccess(Tool.file, { initiativeId });
+  const { canCreate } = useToolCreateAccess(tool, { initiativeId });
   if (!canCreate) return null;
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={fileIds.length === 0}
-        onClick={() => setOpen(true)}
-      >
+      <Button variant="outline" size="sm" disabled={ids.length === 0} onClick={() => setOpen(true)}>
         <FolderInput className="h-4 w-4" />
-        {t("folders.moveFiles")}
+        {t("folders.moveItems")}
       </Button>
       <MoveToFolderDialog
+        tool={tool}
         initiativeId={initiativeId}
-        fileIds={fileIds}
+        ids={ids}
         open={open}
         onOpenChange={setOpen}
         onDone={onDone}

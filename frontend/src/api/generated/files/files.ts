@@ -42,7 +42,7 @@ import type {
   FileUpdate,
   FileVersionRead,
   FolderCreate,
-  FolderFilesMove,
+  FolderItemsMove,
   FolderRead,
   FolderUpdate,
   GetCollectionFilesTimelineParams,
@@ -3163,9 +3163,10 @@ export const useSetCollectionMetadataInBulk = <TError = ErrorType<Problem>, TCon
   return useMutation(getSetCollectionMetadataInBulkMutationOptions(options), queryClient);
 };
 /**
- * The initiative's folders the caller is shown, by name: those with a
- * file they can open in them or in a folder under them, and the empty ones.
- * One flat list, each naming the folder it is in.
+ * The initiative's folders the caller is shown, by name: those with
+ * something they can open in them or in a folder under them, and the empty
+ * ones. One flat list, each naming the folder it is in. An installed plug-in
+ * needs the read scope of the tool, or of every one when none is named.
  * @summary List folders
  */
 export const listFolders = (
@@ -3293,8 +3294,8 @@ export function useListFolders<
 }
 
 /**
- * Make an empty folder. Takes the initiative role's right to create
- * files.
+ * Make an empty folder. Takes the initiative role's right to create in
+ * the tool.
  * @summary Create folder
  */
 export const createFolder = (
@@ -3381,49 +3382,49 @@ export const useCreateFolder = <TError = ErrorType<Problem>, TContext = unknown>
   return useMutation(getCreateFolderMutationOptions(options), queryClient);
 };
 /**
- * Put files in a folder of their initiative, or in none. A file is in one
- * folder at most, so it leaves the one it was in. One moved beside a file of
- * the same name is numbered: ``Notes (1)``.
- * @summary Move files to folder
+ * Put what a tool lists in a folder of its initiative, or in none. A thing
+ * is in one folder at most, so it leaves the one it was in. A file moved
+ * beside one of the same name is numbered: ``Notes (1)``.
+ * @summary Move items to folder
  */
-export const moveFilesToFolder = (
+export const moveItemsToFolder = (
   communityId: number,
-  folderFilesMove: BodyType<FolderFilesMove>,
+  folderItemsMove: BodyType<FolderItemsMove>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<BulkResponse>(
     {
-      url: `/api/v1/c/${communityId}/folders/files`,
+      url: `/api/v1/c/${communityId}/folders/items`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      data: folderFilesMove,
+      data: folderItemsMove,
       signal,
     },
     options
   );
 };
 
-export const getMoveFilesToFolderMutationKey = () => ["moveFilesToFolder"] as const;
+export const getMoveItemsToFolderMutationKey = () => ["moveItemsToFolder"] as const;
 
-export const getMoveFilesToFolderMutationOptions = <
+export const getMoveItemsToFolderMutationOptions = <
   TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof moveFilesToFolder>>,
+    Awaited<ReturnType<typeof moveItemsToFolder>>,
     TError,
-    MoveFilesToFolderMutationVariables,
+    MoveItemsToFolderMutationVariables,
     TContext
   >;
   request?: SecondParameter<typeof apiMutator>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof moveFilesToFolder>>,
+  Awaited<ReturnType<typeof moveItemsToFolder>>,
   TError,
-  MoveFilesToFolderMutationVariables,
+  MoveItemsToFolderMutationVariables,
   TContext
 > => {
-  const mutationKey = getMoveFilesToFolderMutationKey();
+  const mutationKey = getMoveItemsToFolderMutationKey();
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
       ? options
@@ -3431,48 +3432,48 @@ export const getMoveFilesToFolderMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof moveFilesToFolder>>,
-    MoveFilesToFolderMutationVariables
+    Awaited<ReturnType<typeof moveItemsToFolder>>,
+    MoveItemsToFolderMutationVariables
   > = (props) => {
     const { communityId, data } = props ?? {};
 
-    return moveFilesToFolder(communityId, data, requestOptions);
+    return moveItemsToFolder(communityId, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type MoveFilesToFolderMutationResult = NonNullable<
-  Awaited<ReturnType<typeof moveFilesToFolder>>
+export type MoveItemsToFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof moveItemsToFolder>>
 >;
-export type MoveFilesToFolderMutationBody = BodyType<FolderFilesMove>;
-export type MoveFilesToFolderMutationError = ErrorType<Problem>;
-export type MoveFilesToFolderMutationVariables = {
+export type MoveItemsToFolderMutationBody = BodyType<FolderItemsMove>;
+export type MoveItemsToFolderMutationError = ErrorType<Problem>;
+export type MoveItemsToFolderMutationVariables = {
   communityId: number;
-  data: BodyType<FolderFilesMove>;
+  data: BodyType<FolderItemsMove>;
 };
 
 /**
- * @summary Move files to folder
+ * @summary Move items to folder
  */
-export const useMoveFilesToFolder = <TError = ErrorType<Problem>, TContext = unknown>(
+export const useMoveItemsToFolder = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof moveFilesToFolder>>,
+      Awaited<ReturnType<typeof moveItemsToFolder>>,
       TError,
-      MoveFilesToFolderMutationVariables,
+      MoveItemsToFolderMutationVariables,
       TContext
     >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseMutationResult<
-  Awaited<ReturnType<typeof moveFilesToFolder>>,
+  Awaited<ReturnType<typeof moveItemsToFolder>>,
   TError,
-  MoveFilesToFolderMutationVariables,
+  MoveItemsToFolderMutationVariables,
   TContext
 > => {
-  return useMutation(getMoveFilesToFolderMutationOptions(options), queryClient);
+  return useMutation(getMoveItemsToFolderMutationOptions(options), queryClient);
 };
 /**
  * Rename a folder, or move it with everything in it. A folder goes
@@ -3568,10 +3569,10 @@ export const useUpdateFolder = <TError = ErrorType<Problem>, TContext = unknown>
   return useMutation(getUpdateFolderMutationOptions(options), queryClient);
 };
 /**
- * Send a folder to the trash with the folders and files in it. A file the
- * caller may not delete stays in Files, in the folder this one was in.
- * Restoring the folder brings back what went with it. A person's to do, not
- * an installed plug-in's.
+ * Send a folder to the trash with everything in it. What the caller may
+ * not delete stays in its tool, in the folder this one was in. Restoring the
+ * folder brings back what went with it. A person's to do, not an installed
+ * plug-in's.
  * @summary Delete folder
  */
 export const deleteFolder = (

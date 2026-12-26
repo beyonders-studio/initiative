@@ -1,30 +1,39 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import type { FileRead } from "@/api/generated/initiativeAPI.schemas";
-import { MoveToFolderButton } from "@/components/tools/files/folders/MoveToFolderButton";
+import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useFolders } from "@/hooks/useFolders";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { folderPath } from "@/lib/folders";
 import { folderRoute } from "@/lib/tools";
 
-/** The folder a file is in, a way to it, and the way to move the file to
+import { MoveToFolderButton } from "./MoveToFolderButton";
+
+/** The folder a tool's row is in, a way to it, and the way to move the row to
  *  another for whoever may. */
-export const FileFolder = ({
-  file,
+export const ItemFolder = ({
+  tool,
+  id,
+  initiativeId,
+  folderId,
+  canEdit,
 }: {
-  file: Pick<FileRead, "id" | "initiative_id" | "folder_id" | "can">;
+  tool: Tool;
+  id: number;
+  initiativeId: number;
+  folderId: number | null;
+  canEdit: boolean;
 }) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("common");
   const gp = useCommunityPath();
-  const { data: folders } = useFolders(file.folder_id === null ? null : file.initiative_id);
-  const path = folderPath(folders ?? [], file.folder_id);
+  const { data: folders } = useFolders(tool, folderId === null ? null : initiativeId);
+  const path = folderPath(folders ?? [], folderId);
 
   return (
     <>
       {path.length > 0 ? (
         <Link
-          to={gp(folderRoute(file.initiative_id, path[path.length - 1].id))}
+          to={gp(folderRoute(initiativeId, path[path.length - 1].id))}
           className="min-w-0 truncate hover:underline"
         >
           {path.map(({ name }) => name).join(" / ")}
@@ -32,9 +41,7 @@ export const FileFolder = ({
       ) : (
         <span className="text-muted-foreground">{t("folders.unfiled")}</span>
       )}
-      {file.can.edit ? (
-        <MoveToFolderButton initiativeId={file.initiative_id} fileIds={[file.id]} />
-      ) : null}
+      {canEdit ? <MoveToFolderButton tool={tool} initiativeId={initiativeId} ids={[id]} /> : null}
     </>
   );
 };

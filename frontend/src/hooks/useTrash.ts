@@ -72,7 +72,7 @@ const RESTORED: Partial<Record<string, () => Spec>> = {
   calendar_event: q.allCalendarEvents,
   post: q.allPosts,
   collection: q.allCollections,
-  folder: q.allFiles,
+  folder: q.folderContents,
   dashboard: q.allDashboards,
   contact: q.allContacts,
   form: q.allForms,
