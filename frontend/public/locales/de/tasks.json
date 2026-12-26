@@ -73,6 +73,7 @@
     "taskArchived": "Aufgabe archiviert",
     "taskUnarchived": "Archivierung der Aufgabe aufgehoben",
     "moveSuccess": "Aufgabe nach {{projectName}} verschoben.",
+    "moved": "Aufgabe verschoben.",
     "moveError": "Aufgabe konnte nicht verschoben werden",
     "descriptionGenerated": "Beschreibung generiert",
     "generateDescriptionError": "Beschreibung konnte nicht generiert werden",

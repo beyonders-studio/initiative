@@ -1,14 +1,15 @@
 import type { ColumnVisibilityState } from "@tanstack/react-table";
 import { Inbox, SquareCheckBig } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type TaskListRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { HomeWidgetCard, HomeWidgetNotice } from "@/components/home/HomeWidgetCard";
 import { globalTaskColumns } from "@/components/tasks/globalTaskColumns";
 import { TaskFilters } from "@/components/tasks/TaskFilters";
+import { TaskContextMenu } from "@/components/tools/projects/TaskMenu";
 import { ToolFilterButton, ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
-import { useCommunities } from "@/hooks/useCommunities";
+import { CommunityContext, useCommunities } from "@/hooks/useCommunities";
 import { useFocusPreferences } from "@/hooks/useFocusSummary";
 import { MY_TASKS_VIEW, useGlobalTasksTable } from "@/hooks/useGlobalTasksTable";
 import { LAYOUT_NAMESPACES } from "@/hooks/useLayoutEnv";
@@ -282,10 +283,38 @@ export const TasksWidget = ({ options, onOptionsChange, onConfigure }: HomeWidge
             enableResetSorting
             enableColumnVisibilityDropdown
             fill
+            // A row says nothing of who may change its task, so its menu
+            // offers what reading it allows.
+            rowMenu={(task) => (
+              <InCommunity communityId={task.community_id}>
+                <TaskContextMenu task={task} canEdit={false} />
+              </InCommunity>
+            )}
           />
         )}
       </div>
     </HomeWidgetCard>
+  );
+};
+
+/** What is drawn inside acts in `communityId`, as that community's pages do:
+ *  a row's menu, whose task may be any community's. */
+const InCommunity = ({
+  communityId,
+  children,
+}: {
+  communityId: number | null;
+  children: ReactNode;
+}) => {
+  const context = useContext(CommunityContext);
+  if (!context || communityId === null) return children;
+  const activeCommunity = context.communities.find((each) => each.id === communityId) ?? null;
+  return (
+    <CommunityContext.Provider
+      value={{ ...context, activeCommunityId: communityId, activeCommunity }}
+    >
+      {children}
+    </CommunityContext.Provider>
   );
 };
 

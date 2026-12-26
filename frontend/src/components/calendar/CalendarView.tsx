@@ -24,7 +24,7 @@ import {
   Grid3X3,
   List,
 } from "lucide-react";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -374,12 +374,16 @@ export const CalendarView = ({
   const periodLabel = usePeriodLabel(viewMode, focusDate, weekStartsOn);
   const dndEnabled = !!onEntryReschedule;
   const [activeEntry, setActiveEntry] = useState<CalendarEntry | null>(null);
+  // A press held still opens the entry's menu as it starts the entry's drag:
+  // letting go of that press leaves the entry where it was.
+  const heldForMenu = useRef(false);
 
   // A small move or a long press starts a drag; a plain click still selects
   // the entry, so navigation keeps working.
   const sensors = useDragSensors();
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
+    heldForMenu.current = false;
     setActiveEntry((event.active.data.current?.entry as CalendarEntry | undefined) ?? null);
   }, []);
 
@@ -387,17 +391,13 @@ export const CalendarView = ({
     (event: DragEndEvent) => {
       setActiveEntry(null);
       const { active, over } = event;
-      if (!over) return;
+      if (!over || heldForMenu.current) return;
       const entry = active.data.current?.entry as CalendarEntry | undefined;
       const drop = over.data.current as DropData | undefined;
       if (!entry || !drop) return;
 
       const start = parseISO(entry.startAt);
       if (Number.isNaN(start.getTime())) return;
-      // The hour it starts in leaves it where it is: a press held for its
-      // menu, then let go, ends there.
-      if (drop.type === "hour" && drop.dateKey === dateKey(start) && drop.hour === start.getHours())
-        return;
       const parsedEnd = parseISO(entry.endAt);
       const end = Number.isNaN(parsedEnd.getTime()) ? start : parsedEnd;
       const time =
@@ -479,6 +479,11 @@ export const CalendarView = ({
   );
   const body = entryMenu ? (
     <ContextMenuArea
+      onOpenChange={(open) => {
+        if (!open) return;
+        heldForMenu.current = true;
+        setActiveEntry(null);
+      }}
       menu={(key) => {
         const entry = entries.find((each) => String(each.id) === key);
         return entry ? entryMenu(entry) : null;
