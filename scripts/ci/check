@@ -14,8 +14,8 @@
 #   migrations  no released migration edited; one Alembic head
 #   biome       frontend lint
 #   tsc         frontend type check
-#   codegen     env-contract.json, the generated API client and the tool records
-#               match the backend
+#   codegen     env-contract.json, each route's refusals, the generated API
+#               client and the tool records match the backend
 #
 # BASE_REF is what "changed" and "released migration edited" compare against:
 # origin/dev by default, the pull request's base in CI.
@@ -97,7 +97,8 @@ print('One Alembic head:', ScriptDirectory.from_config(Config('alembic.ini')).ge
 }
 
 check_codegen() {
-  local spec spec_dir generated=(env-contract.json frontend/src/api/generated)
+  local spec spec_dir
+  local generated=(env-contract.json frontend/src/api/generated backend/app/api/refusals.json)
   # Regenerating writes over these files, so they must hold nothing that is
   # not committed yet. (CI always starts from a clean checkout.)
   if [[ -n "$(git status --porcelain -- "${generated[@]}")" ]]; then
@@ -107,6 +108,8 @@ check_codegen() {
     return 1
   fi
   (cd backend && uv run --no-sync python ../scripts/build_env_contract.py)
+  # Before the spec, which lists them.
+  backend python scripts/build_refusals.py
   # A directory, not `mktemp --suffix`: macOS's mktemp has no suffix option.
   spec_dir=$(mktemp -d)
   spec="$spec_dir/openapi.json"
@@ -125,7 +128,7 @@ check_codegen() {
     echo "Run scripts/ci/check codegen locally: it regenerates them. Review and commit the result."
     return 1
   fi
-  echo "env-contract.json, the generated API client and the tool records are up to date."
+  echo "env-contract.json, the refusals, the generated API client and the tool records are up to date."
 }
 
 # What this branch changed against BASE_REF, committed or not.

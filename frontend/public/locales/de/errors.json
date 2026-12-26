@@ -144,6 +144,7 @@
   "DESCRIPTION_CHANGED": "Jemand hat diese Beschreibung geändert, während du sie bearbeitet hast.",
   "CHECKLIST_ITEM_NOT_FOUND": "Checklisten-Element nicht gefunden",
   "CHECKLIST_DUPLICATE_ITEM_ID": "Zwei Checklisten-Elemente haben dieselbe Kennung",
+  "INVALID_CHECKLIST_ITEM_ID": "Die Kennung eines Checklisten-Elements ist ungültig",
   "CHECKLIST_TEXT_EMPTY": "Der Text eines Checklisten-Elements darf nicht leer sein",
   "CHECKLIST_TOO_LONG": "Diese Checkliste hat die maximale Länge erreicht.",
   "TASK_STATUS_NOT_FOUND": "Aufgabenstatus nicht gefunden",

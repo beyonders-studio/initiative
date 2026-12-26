@@ -141,6 +141,7 @@
   "DESCRIPTION_CHANGED": "Someone changed this description while you were editing it.",
   "CHECKLIST_ITEM_NOT_FOUND": "Checklist item not found",
   "CHECKLIST_DUPLICATE_ITEM_ID": "Two checklist items share the same id",
+  "INVALID_CHECKLIST_ITEM_ID": "A checklist item's id isn't valid",
   "CHECKLIST_TEXT_EMPTY": "Checklist item text cannot be empty",
   "CHECKLIST_TOO_LONG": "This checklist is at its maximum length.",
   "TASK_STATUS_NOT_FOUND": "Task status not found",
