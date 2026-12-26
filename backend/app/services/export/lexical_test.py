@@ -1199,6 +1199,11 @@ def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
     )
     blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
     assert blocks[2]["number_format"] == "lower-alpha"
+    # Two in a row are numbered apart, or Markdown reads them as one.
+    row = _state([{**_numbered("x"), "start": 3}, {**_numbered("y"), "start": 7}])
+    apart, _ = blocks_from_editor_state(row, guild_id=GUILD)
+    markdown, _, _ = render_markdown({"title": "", "blocks": apart}, lambda key: b"")
+    assert markdown.decode() == "3. x\n\n7) y\n"
     markdown, _, _ = render_markdown({"title": "", "blocks": blocks}, lambda key: b"")
     assert "3. c" in markdown.decode().splitlines()
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")

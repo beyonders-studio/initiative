@@ -448,7 +448,9 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                 '<text:list text:style-name="L1"><text:list-item><text:p>One</text:p>'
                 "<text:list><text:list-item><text:p>One a</text:p></text:list-item>"
                 "</text:list></text:list-item>"
-                "<text:list-item><text:p>Two</text:p></text:list-item></text:list>"
+                "<text:list-item><text:p>Two</text:p></text:list-item>"
+                '<text:list-item text:start-value="7"><text:p>Seven</text:p>'
+                "</text:list-item></text:list>"
                 "<table:table><table:table-header-rows><table:table-row>"
                 "<table:table-cell><text:p>H1</text:p></table:table-cell>"
                 "<table:table-cell><text:p>H2</text:p></table:table-cell>"
@@ -476,7 +478,7 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                 "<p>Bring <em>jam</em> x<sup>2</sup> and "
                 '<a href="https://example.org/">a link</a></p>'
                 '<ol start="2"><li><p>One</p><ul><li><p>One a</p></li></ul></li>'
-                "<li><p>Two</p></li></ol>"
+                '<li><p>Two</p></li></ol><ol start="7"><li><p>Seven</p></li></ol>'
                 "<table><tr><th><p>H1</p></th><th><p>H2</p></th></tr>"
                 '<tr><td colspan="2"><p>wide</p></td></tr></table>'
             ),

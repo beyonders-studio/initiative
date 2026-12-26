@@ -415,7 +415,13 @@ class _Parser:
                 }
             )
         elif ntype == "list":
-            self.blocks.append(self.list_block(node))
+            block = self.list_block(node)
+            last = self.blocks[-1] if self.blocks else {}
+            if block["ordered"] and last.get("ordered"):
+                # Markdown reads two numbered lists in a row as one, unless
+                # their numbers are written differently: 1. and 1).
+                block["paren"] = not last.get("paren")
+            self.blocks.append(block)
         elif ntype == "horizontalrule":
             self.blocks.append({"type": "hr"})
         elif ntype == "pagebreak":
@@ -1459,7 +1465,8 @@ def _md_fenced(info: str, text: str) -> list[str]:
 def _md_list(block: dict, indent: str = "", *, escape: bool) -> list[str]:
     lines: list[str] = []
     for index, item in enumerate(block.get("items") or [], start=block.get("start", 1)):
-        marker = f"{index}." if block.get("ordered") else "-"
+        mark = ")" if block.get("paren") else "."
+        marker = f"{index}{mark}" if block.get("ordered") else "-"
         box = ""
         if block.get("checklist"):
             box = "[x] " if item.get("checked") else "[ ] "

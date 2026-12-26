@@ -3,6 +3,7 @@ import {
   CHECK_LIST,
   ELEMENT_TRANSFORMERS,
   MULTILINE_ELEMENT_TRANSFORMERS,
+  ORDERED_LIST,
   registerMarkdownShortcuts,
   TEXT_FORMAT_TRANSFORMERS,
   TEXT_MATCH_TRANSFORMERS,
@@ -25,6 +26,10 @@ import { createTableTransformer } from "@/ui/editor/transformers/markdown-table-
 import { TITLE } from "@/ui/editor/transformers/markdown-title-transformer";
 import { TWEET } from "@/ui/editor/transformers/markdown-tweet-transformer";
 
+/** CommonMark's other way to number a list, `1)`: exports write it for a list
+ *  right after another. */
+const PAREN_LIST: Transformer = { ...ORDERED_LIST, regExp: /^(\s*)(\d{1,})\)\s/ };
+
 /** The transformers a document's Markdown is read and written with: the
  *  host's, then the core's. */
 export function markdownTransformers(host: readonly Transformer[]): Transformer[] {
@@ -43,6 +48,7 @@ export function markdownTransformers(host: readonly Transformer[]): Transformer[
     EMOJI,
     TWEET,
     CHECK_LIST,
+    PAREN_LIST,
     STATUS,
     TITLE,
     ...ELEMENT_TRANSFORMERS,

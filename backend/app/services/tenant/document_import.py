@@ -193,18 +193,20 @@ class _Container:
         self.lists.clear()
         return SubElement(self.element, tag)
 
-    def item(self, level: int, number: int | None, key: object) -> Element:
+    def item(
+        self, level: int, number: int | None, key: object, *, again: bool = False
+    ) -> Element:
         """A new list item at ``level`` (0 outermost) of the source list
         ``key`` names, bulleted or counted ``number``, nested under the last
         item of a shallower list. A different list at the same level starts a
         list of its own, as does one other blocks came between, from the
-        number it has reached."""
+        number it has reached, and one whose count starts ``again``."""
         tag = "ul" if number is None else "ol"
         while self.lists and (
             self.lists[-1][0] > level
             or (
                 self.lists[-1][0] == level
-                and (self.lists[-1][2].tag != tag or self.lists[-1][1] != key)
+                and (again or self.lists[-1][2].tag != tag or self.lists[-1][1] != key)
             )
         ):
             self.lists.pop()
@@ -1187,18 +1189,17 @@ class _Odt:
             if item.tag not in (f"{_TEXT}list-item", f"{_TEXT}list-header"):
                 continue
             # An item can start the count again at a number of its own.
-            again = item.get(f"{_TEXT}start-value")
-            first = start if start is None or again is None else list_start(again)
+            own = item.get(f"{_TEXT}start-value")
+            again = own is not None and start is not None
+            first = list_start(own) if again else start
             entry: _Container | None = None
             for child in item:
                 if child.tag == f"{_TEXT}list":
                     self.read_list(container, child, level + 1, style_name, key, depth)
                     continue
                 if entry is None:
-                    number = self.counts.next(
-                        key, level, first, again=again is not None
-                    )
-                    entry = _Container(container.item(level, number, key))
+                    number = self.counts.next(key, level, first, again=again)
+                    entry = _Container(container.item(level, number, key, again=again))
                 self.block(entry, child, depth)
 
     def table(self, container: _Container, table: Element, depth: int) -> None:
