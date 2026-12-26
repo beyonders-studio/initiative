@@ -40,6 +40,7 @@ def list_loader_options() -> list:
         selectinload(Contact.grants),
         selectinload(Contact.initiative),
         undefer(Contact.actions),
+        undefer(Contact.folder_id),
     ]
 
 

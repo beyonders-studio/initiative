@@ -13,15 +13,14 @@ from app.models.tenant.form import FormAnswersPer
 from app.schemas.base import MentionStr, SanitizedBaseModel, TitleStr, reject_null
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
+from app.schemas.tenant.folder import FolderOnCreate, FolderSummaryBase
 from app.schemas.tenant.property import (
-    PropertiesOnCreate,
     PropertyDefinitionBase,
     PropertySummary,
     PropertyValueInput,
 )
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
 from app.schemas.tenant.tag import TagSummary
-from app.schemas.tenant.tool import ToolSummaryBase
 
 #: The most sections one version holds, and questions across them.
 MAX_SECTIONS = 50
@@ -193,7 +192,7 @@ class FormSettings(SanitizedBaseModel):
     each person."""
 
 
-class FormCreate(FormSettings, PropertiesOnCreate):
+class FormCreate(FormSettings, FolderOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     description: MentionStr = Field(default="", max_length=DESCRIPTION_LENGTH)
     initiative_id: int | None = None
@@ -241,7 +240,7 @@ class FormResponseBrief(SanitizedBaseModel):
     """What it is about."""
 
 
-class FormSummary(FormSettings, ToolSummaryBase[ToolCan]):
+class FormSummary(FormSettings, FolderSummaryBase[ToolCan]):
     initiative_id: int | None = None
     """``null`` for one of the community's forms."""
     name: str

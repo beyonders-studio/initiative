@@ -62,6 +62,7 @@ from app.services.marketplace.installs import (
 )
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import dashboards as dashboards_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
@@ -246,6 +247,7 @@ async def create_dashboard(
 
     await attachments_service.claim_uploads(session, dashboard)
     await metadata_service.write_on_create(session, dashboard, dashboard_in.properties)
+    await folders_service.write_on_create(session, dashboard, dashboard_in.folder_id)
     await session.commit()
     if listing_id is not None:
         await count_install(guild_context.guild_id, listing_id)

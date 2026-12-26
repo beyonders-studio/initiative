@@ -2098,10 +2098,12 @@ async def create_folder(
     commit: bool = True,
     **overrides: Any,
 ) -> Folder:
-    """Create a test folder in the initiative's Files."""
+    """Create a test folder in the initiative, one of its Files' unless
+    ``tool`` says another."""
     await route_session_to_guild(session, guild_of(initiative))
     defaults = {
         "initiative_id": initiative.id,
+        "tool": Tool.file,
         "created_by": creator.id,
         "created_by_kind": ActorKind.member,
         "name": name or f"Folder {datetime.now(UTC).timestamp()}",

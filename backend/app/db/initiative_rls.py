@@ -43,6 +43,7 @@ from app.core.relationships import (
 from app.core.rules import SURFACE_PLUGINS
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolRecord, ToolSet
 from app.core.tools import (
+    FOLDER_TOOLS,
     INSTALL_METADATA_KIND,
     ITEM_KINDS,
     KIND_BY_TABLE,
@@ -2129,20 +2130,27 @@ def collection_files_path() -> InitiativePath:
 
 
 def folders_path() -> InitiativePath:
-    """A folder, and which folder a file is in: read by every member of the
-    initiative who has Files, and changed by its file makers
-    (:func:`_collection_writer`). Neither write asks after the files: deleting
-    a folder moves out of it what its deleter can't open.
+    """A folder, and which folder a tool's row is in, by the tool the row here
+    names: read by every member of the initiative who has the tool, and changed
+    by whoever makes things in it. Neither write asks after what is in the
+    folder: deleting one moves out of it what its deleter can't open.
 
-    Which folders a person is shown depends on the files anywhere under them,
+    Which folders a person is shown depends on what is anywhere under them,
     which a policy on the table that holds the tree cannot ask of itself:
     ``app.services.tenant.folders.visible_ids`` answers it for every read.
     """
+    creates = " ".join(
+        f"WHEN '{tool.value}' THEN '{tool.create_permission}'" for tool in FOLDER_TOOLS
+    )
 
     def sharing(t: str, c: str, w: bool) -> str:
-        if c != "SELECT":
-            return _collection_writer(f"{t}.initiative_id")
-        return tool_switched_on(f"':{_FILES.kind}'", f"{t}.initiative_id", _P)
+        on = tool_switched_on(f"':' || {t}.tool", f"{t}.initiative_id", _P)
+        if c == "SELECT":
+            return on
+        return (
+            f"({on} AND initiative_role_permits({t}.initiative_id, {gucs.USER_ID}, "
+            f"(CASE {t}.tool {creates} END), false, {STANDING}))"
+        )
 
     return replace(direct(), dac=DacPath(predicate=sharing))
 
@@ -2243,7 +2251,7 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         "collections": collections_path(),
         "collection_files": collection_files_path(),
         "folders": folders_path(),
-        "folder_files": folders_path(),
+        "folder_items": folders_path(),
         # The operations community's own tables, kept out of the Projects record:
         # they point at a project or a task for the work they route, not as part of
         # it. Where a stream of operations work lands is reached by whoever can
@@ -2558,6 +2566,12 @@ def reports_as(parent: str, fk: str, facet: str) -> ReportsAs:
         id_expr=lambda r: f'{r}."{fk}"',
         facet=facet,
     )
+
+
+#: The table of the row a folder's item names, as the arms of a CASE.
+_FOLDER_TABLES = " ".join(
+    f"WHEN '{tool.value}' THEN '{tool.plural}'" for tool in FOLDER_TOOLS
+)
 
 
 def grants_report_on_their_resource(tools: ToolSet) -> ReportsAs:
@@ -2970,12 +2984,13 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
         reports_as=reports_as("initiatives", "initiative_id", "folders"),
         history=False,
     ),
-    # Where a file is kept is news about the file, and part of its history.
-    "folder_files": Emit(
+    # Where a thing is kept is news about it, and part of its history.
+    "folder_items": Emit(
         reports_as=ReportsAs(
-            resource_types=frozenset({"files"}),
-            id_expr=lambda r: f"{r}.file_id",
+            resource_types=frozenset(tool.plural for tool in FOLDER_TOOLS),
+            id_expr=lambda r: f"{r}.item_id",
             facet="folder",
+            type_expr=lambda r: f"(CASE {r}.tool {_FOLDER_TABLES} END)",
         )
     ),
     # A draft page is read only by the wiki's writers, so like an unpublished

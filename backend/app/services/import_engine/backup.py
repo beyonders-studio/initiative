@@ -66,6 +66,7 @@ from app.schemas.tenant.backup_export import (
     ManifestEntry,
     ManifestInitiative,
 )
+from app.schemas.tenant.folder import FolderTool
 from app.schemas.tenant.import_envelopes import EnvelopePropertyValue
 from app.schemas.tenant.import_job import (
     BackupImportPlan,
@@ -112,6 +113,7 @@ from app.services.import_engine.zip_bounds import (
     read_member,
 )
 from app.services.marketplace.publish_profile import shift_dates
+from app.services.tenant import folders as folders_service
 from app.services.tenant import pins as pins_service
 from app.services.tenant.attachments import claim_shown
 
@@ -129,7 +131,7 @@ _BUILTIN_COUNTER_GROUP = "initiative-counter-group"
 # inside it. They carry no Tool and no registry importer — like ``file``
 # entries, they are applied here — and they go FIRST, because the content
 # behind them refers to what they establish: a value binds to a property
-# definition, a member holds a role, and a file is made in its folder. Its
+# definition, a member holds a role, and an item is put in its folder. Its
 # collections go LAST: each is put together from files the entries before it
 # made.
 _STRUCTURAL_TOOL = "initiative"
@@ -1386,16 +1388,10 @@ async def _apply_entry(
         "type": entry.type,
         "title": entry.title,
     }
-    # Folders are part of Files, and come with them or not at all.
-    tool = Tool.file.value if entry.type == _FOLDERS_TYPE else entry.tool
-    if include is not None and not include.get(tool, True):
+    if include is not None and not include.get(entry.tool, True):
         return EntryResult(**base, status="skipped")
     if context is not None:
-        context.folder_id = (
-            context.folders.get(entry.entity_id)
-            if entry.tool == Tool.file.value
-            else None
-        )
+        context.folder_id = context.folders.get((entry.tool, entry.entity_id))
     if entry.type == "file":
         outcome = await _apply_file_entry(
             session,
@@ -1421,6 +1417,7 @@ async def _apply_entry(
             context=context,
             created=created,
             shift_days=shift_days,
+            include=include,
         )
     importer = importers.get(entry.type)
     if importer is None:
@@ -1448,6 +1445,18 @@ async def _apply_entry(
                 importer=user,
                 context=context,
             )
+            if (
+                context is not None
+                and context.folder_id is not None
+                and detail.entity_id is not None
+            ):
+                await folders_service.place_new(
+                    session,
+                    Tool(entry.tool),
+                    detail.entity_id,
+                    initiative.id,
+                    context.folder_id,
+                )
             await raise_flag(session, gucs.IMPORTING, False)
     except ImportEngineError as exc:
         logger.warning(
@@ -1522,6 +1531,7 @@ async def _apply_structural_entry(
     context: ImportContext | None = None,
     created: bool = True,
     shift_days: int = 0,
+    include: dict[str, bool] | None = None,
 ) -> EntryResult:
     """An initiative's own shape: its property definitions, its roles and
     members, or its collections; and what is written about its content — its
@@ -1569,7 +1579,7 @@ async def _apply_structural_entry(
                 )
             elif entry.type == _FOLDERS_TYPE:
                 made = await _apply_folders(
-                    session, initiative, user, payload, context=context
+                    session, initiative, user, payload, include, context=context
                 )
             elif entry.type == backup_extras.SHARING_TYPE and context is not None:
                 made = {
@@ -1818,15 +1828,16 @@ async def _apply_collections(
 
 
 class _FolderRecord(SanitizedBaseModel):
-    """One folder as a backup carries it, after the one it is in, with its
-    files by the ids they had where it was exported."""
+    """One folder as a backup carries it, after the one it is in, with what is
+    in it by the ids that had where it was exported."""
 
     model_config = ConfigDict(extra="ignore")
 
     id: int
     parent_id: int | None = None
+    tool: FolderTool
     name: str = Field(min_length=1, max_length=255)
-    file_ids: list[int] = []
+    item_ids: list[int] = []
 
 
 async def _apply_folders(
@@ -1834,24 +1845,27 @@ async def _apply_folders(
     initiative,
     user: User,
     payload: dict,
+    include: dict[str, bool] | None,
     *,
     context: ImportContext | None,
 ) -> dict:
-    """Make each folder, and note which one each of its files is to be made
-    in. Folders already here keep their names: one restored beside a folder
+    """Make each folder of a tool being imported, and note what is to be put
+    in it. Folders already here keep their names: one restored beside a folder
     of its name is numbered, as a moved one is."""
     from app.models.tenant.folder import Folder
-    from app.services.tenant import folders as folders_service
 
     if context is None:
         return {}
     made: dict[int, int] = {}
     for raw in payload.get("folders") or []:
         record = _FolderRecord.model_validate(raw)
+        if include is not None and not include.get(record.tool.value, True):
+            continue
         folder = await folders_service.restore_folder(
             session,
             Folder(
                 initiative_id=initiative.id,
+                tool=record.tool,
                 parent_id=made.get(record.parent_id or 0),
                 name=record.name,
                 created_by=user.id,
@@ -1859,7 +1873,9 @@ async def _apply_folders(
             ),
         )
         made[record.id] = folder.id  # ty: ignore[invalid-assignment] — flushed
-        context.folders |= dict.fromkeys(record.file_ids, folder.id)
+        context.folders |= dict.fromkeys(
+            ((record.tool.value, i) for i in record.item_ids), folder.id
+        )
     return {"folders": len(made)}
 
 
@@ -2085,7 +2101,6 @@ async def _apply_file_entry(
         grant_ownership,
     )
     from app.services.tenant import file_versions
-    from app.services.tenant import folders as folders_service
     from app.services.tenant.attachments import MAX_FILE_SIZE
     from app.services.tenant.files_spreadsheet import FileContentError
     from app.services.tenant.spreadsheet_import import (
@@ -2156,7 +2171,9 @@ async def _apply_file_entry(
                 importer=user,
             )
             if context is not None:
-                await folders_service.place_new(session, file, context.folder_id)
+                await folders_service.place_new(
+                    session, Tool.file, file.id, initiative.id, context.folder_id
+                )
             if stored:
                 await file_versions.add_version(
                     session,

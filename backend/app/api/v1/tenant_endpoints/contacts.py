@@ -42,6 +42,7 @@ from app.schemas.tenant.resource_grant import initiative_readable
 from app.schemas.tenant.tool import serialize_tool
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import contacts as contacts_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
@@ -136,6 +137,7 @@ async def create_contact(
             tag_ids=contact_in.tag_ids,
         )
     await metadata_service.write_on_create(session, contact, contact_in.properties)
+    await folders_service.write_on_create(session, contact, contact_in.folder_id)
     await session.commit()
     return await read_after_write(session, contact.id, current_user, guild_context)
 

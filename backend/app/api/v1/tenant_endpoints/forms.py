@@ -53,6 +53,7 @@ from app.schemas.tenant.form import (
     FormVersionRead,
 )
 from app.schemas.tenant.tool import serialize_tool
+from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
@@ -151,6 +152,7 @@ async def create_form(
             tag_ids=form_in.tag_ids,
         )
     await metadata_service.write_on_create(session, form, form_in.properties)
+    await folders_service.write_on_create(session, form, form_in.folder_id)
     await forms_service.start_draft(session, form, None)
     await session.commit()
     return await read_after_write(session, form.id, current_user, guild_context)

@@ -268,10 +268,9 @@ async def restore_entity(
     if entity.deleted_at is None:
         return
     await session.flush()
-    if isinstance(entity, (File, Folder)):
-        from app.services.tenant.folders import rehome
+    from app.services.tenant import folders
 
-        await rehome(session, entity)
+    await folders.rehome(session, entity)
 
     matching = entity.deleted_at
     # The mirror of the stamp above: shallowest first, so a child is never
@@ -311,6 +310,7 @@ async def _purge_references(
     from app.db.initiative_rls import comment_parents
     from app.services.tenant import (
         engagement_levels,
+        folders,
         metadata,
         personal_items,
         pins,
@@ -347,6 +347,7 @@ async def _purge_references(
             await personal_items.purge_for_entities(session, content, ids)
             await engagement_levels.purge_for_entities(session, content, ids)
             await pins.purge_for_entities(session, content, ids)
+            await folders.purge_for_entities(session, content, ids)
             # A queued line about it would point at nothing.
             await session.exec(
                 delete(BatchedNotice).where(

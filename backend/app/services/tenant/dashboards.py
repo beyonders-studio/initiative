@@ -37,6 +37,7 @@ def dashboard_loader_options() -> list:
         selectinload(Dashboard.grants),
         selectinload(Dashboard.initiative),
         undefer(Dashboard.actions),
+        undefer(Dashboard.folder_id),
     ]
 
 

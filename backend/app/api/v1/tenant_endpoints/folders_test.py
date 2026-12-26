@@ -1,12 +1,14 @@
-"""Folders: shown to whoever can open a file in one, changed by the
-initiative's file makers, and gone to the trash with what is in them."""
+"""Folders: shown to whoever can open something in one, changed by whoever makes
+things in the tool, and gone to the trash with what is in them."""
 
 import json
 from dataclasses import replace
 
+import pytest
 from httpx2 import AsyncClient
 
 from app.core.messages import CommonMessages, FileMessages, FolderMessages
+from app.core.tools import FOLDER_TOOLS, Tool
 from app.models.platform.guild import CommunityRole
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
@@ -44,6 +46,7 @@ class _Files:
             "/folders",
             json={
                 "initiative_id": self.actor.initiative.id,
+                "tool": "file",
                 "name": name,
                 "parent_id": parent,
             },
@@ -64,7 +67,9 @@ class _Files:
 
     async def move(self, files: list[int], folder: int | None):
         return await self.send(
-            "PUT", "/folders/files", json={"file_ids": files, "folder_id": folder}
+            "PUT",
+            "/folders/items",
+            json={"tool": "file", "item_ids": files, "folder_id": folder},
         )
 
     async def folders(self) -> dict[str, int | None]:
@@ -119,6 +124,7 @@ async def test_a_folder_is_shown_by_what_its_reader_can_open_in_it(
             "/folders",
             json={
                 "initiative_id": owner.initiative.id,
+                "tool": "file",
                 "name": "In it",
                 "parent_id": layoffs,
             },
@@ -158,6 +164,112 @@ async def test_a_folder_is_shown_by_what_its_reader_can_open_in_it(
     # The file still there, but in the trash, does not make it an empty one.
     await mine.send("DELETE", f"/files/{opened}")
     assert "Layoffs" not in await theirs.folders()
+
+
+@pytest.mark.parametrize("tool", FOLDER_TOOLS, ids=lambda tool: tool.value)
+async def test_every_tool_that_has_folders_keeps_its_own(
+    client: AsyncClient, session, acting_user, tool: Tool
+):
+    """The same routes, list filters, counts and trash for each tool, and one
+    folder at most for each thing in it."""
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    other = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=owner.guild,
+        initiative=owner.initiative,
+        initiative_role="member",
+    )
+    mine, theirs = _Files(client, session, owner), _Files(client, session, other)
+    scope = {"initiative_id": owner.initiative.id}
+    path = f"/{tool.plural.replace('_', '-')}"
+
+    async def ok(method: str, path: str, **kwargs):
+        response = await mine.send(method, path, **kwargs)
+        assert response.status_code < 300, response.text
+        return response.json() if response.content else None
+
+    async def folder(name: str, of: Tool = tool, parent: int | None = None) -> int:
+        body = {**scope, "tool": of.value, "name": name, "parent_id": parent}
+        return (await ok("POST", "/folders", json=body))["id"]
+
+    async def shown(actor: _Files) -> set[str]:
+        listed = await actor.send(
+            "GET", "/folders", params={**scope, "tool": tool.value}
+        )
+        return {f["name"] for f in listed.json()["items"]}
+
+    async def rows(**params) -> dict[int, int | None]:
+        listed = await ok("GET", path, params={**scope, **params})
+        return {row["id"]: row["folder_id"] for row in listed["items"]}
+
+    top = await folder("Top")
+    sub = await folder("Sub", parent=top)
+    made = {**scope, "name": "Thing", "grants": [], "folder_id": sub}
+    created = await ok("POST", path, json=made)
+    thing = created["id"]
+    assert created["folder_id"] == sub
+
+    # Only its owner can open it, so nobody else is shown where it is.
+    assert await shown(mine) == {"Top", "Sub"}
+    assert await shown(theirs) == set()
+
+    # A folder of another tool is not found from here, in either direction.
+    elsewhere = await folder(
+        "Elsewhere", next(each for each in FOLDER_TOOLS if each is not tool)
+    )
+    assert "Elsewhere" not in await shown(mine)
+    move = {"tool": tool.value, "item_ids": [thing]}
+    for method, where, kwargs in (
+        ("PUT", "/folders/items", {"json": {**move, "folder_id": elsewhere}}),
+        ("PATCH", f"/folders/{elsewhere}", {"json": {"parent_id": top}}),
+        ("GET", path, {"params": {"folder_id": elsewhere}}),
+        ("POST", path, {"json": {**made, "name": "No", "folder_id": elsewhere}}),
+    ):
+        refused = await mine.send(method, where, **kwargs)
+        assert (refused.status_code, refused.json()["code"]) == (
+            404,
+            FolderMessages.NOT_FOUND,
+        ), (method, where)
+
+    assert await rows(folder_id=top) == {thing: sub}
+    assert await rows(unfiled=True) == {}
+    counted = await ok(
+        "GET",
+        f"/tools/{tool.value}/counts",
+        params={**scope, "include_folders": True},
+    )
+    assert counted["folder_counts"] == {str(sub): 1}
+    assert counted["unfiled_count"] == 0
+
+    # Moving takes it out of the one it was in.
+    await ok("PUT", "/folders/items", json={**move, "folder_id": top})
+    assert await rows(folder_id=sub) == {}
+    assert await rows() == {thing: top}
+    await ok("PUT", "/folders/items", json={**move, "folder_id": None})
+    assert await rows(unfiled=True) == {thing: None}
+
+    await ok("PUT", "/folders/items", json={**move, "folder_id": sub})
+    await ok("DELETE", f"/folders/{top}")
+    assert (await rows(), await shown(mine)) == ({}, set())
+    await ok("POST", f"/trash/folder/{top}/restore")
+    assert (await rows(), await shown(mine)) == ({thing: sub}, {"Top", "Sub"})
+
+
+async def test_a_tool_with_no_folders_takes_none(
+    client: AsyncClient, session, acting_user
+):
+    owner = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    for tool in set(Tool) - set(FOLDER_TOOLS):
+        refused = await _Files(client, session, owner).send(
+            "POST",
+            "/folders",
+            json={
+                "initiative_id": owner.initiative.id,
+                "tool": tool.value,
+                "name": "Folder",
+            },
+        )
+        assert refused.status_code == 422, refused.text
 
 
 async def test_a_role_that_makes_no_files_changes_no_folder(

@@ -14,7 +14,6 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     case,
-    select,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -33,7 +32,7 @@ from app.models.tenant._mixins import (
     SoftDeleteMixin,
     attach_actions,
 )
-from app.models.tenant.folder import FolderFile
+from app.models.tenant.folder import attach_folder
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.models.tenant.initiative import Initiative
@@ -231,6 +230,7 @@ class FileVersion(CreatedByMixin, table=True):
 
 
 attach_actions(File, Tool.file)
+attach_folder(File, Tool.file)
 
 # The address a link file points at, read out of its body in the row's own
 # SELECT so a card can draw the provider's mark without loading the body.
@@ -244,19 +244,6 @@ File.__mapper__.add_property(  # type: ignore[attr-defined]
                 _CONTENT["url"].astext,
             )
         ),
-        deferred=True,
-        raiseload=True,
-    ),
-)
-
-# The folder it is in, which a row of its own says. Deferred the same way.
-File.__mapper__.add_property(  # type: ignore[attr-defined]
-    "folder_id",
-    column_property(
-        select(FolderFile.folder_id)
-        .where(FolderFile.file_id == File.__table__.c.id)
-        .correlate(File.__table__)
-        .scalar_subquery(),
         deferred=True,
         raiseload=True,
     ),

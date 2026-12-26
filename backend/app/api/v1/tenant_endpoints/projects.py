@@ -47,6 +47,7 @@ from app.services import notifications as notifications_service
 from app.services import reachability
 from app.services.tenant import archive as archive_service
 from app.services.tenant import attachments as attachments_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people, project_grants, tool_listing
 from app.services.tenant import ownership as ownership_service
@@ -136,11 +137,13 @@ def project_load_options(*, slim: bool = False) -> list:
             selectinload(Project.grants),
             selectinload(Project.initiative),
             undefer(Project.actions),
+            undefer(Project.folder_id),
         ]
     return [
         selectinload(Project.grants).selectinload(ResourceGrant.user),
         selectinload(Project.initiative),
         undefer(Project.actions),
+        undefer(Project.folder_id),
     ]
 
 
@@ -355,6 +358,7 @@ async def create_project(
         )
         await attachments_service.claim_uploads(session, project)
     await metadata_service.write_on_create(session, project, project_in.properties)
+    await folders_service.write_on_create(session, project, project_in.folder_id)
     settled = named_people.Governing.of(Tool.project, project)
     await session.commit()
     if project_in.template_id is not None:

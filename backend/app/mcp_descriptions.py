@@ -318,9 +318,9 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "`list_collection_files`."
     ),
     "list_folders": (
-        "The folders in an initiative's Files that the caller can see, each "
-        "with the one it is in (`parent_id`). `list_files` takes a "
-        "`folder_id`, and `create_file` puts a file in one."
+        "The folders of an initiative's tools that the caller can see, each "
+        "with its `tool` and the one it is in (`parent_id`). That tool's list "
+        "and its create take a `folder_id`."
     ),
     # --- Wikis --------------------------------------------------------------
     "update_wiki": (

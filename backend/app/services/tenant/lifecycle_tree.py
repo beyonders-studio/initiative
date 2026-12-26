@@ -6,8 +6,8 @@ the foreign keys between the soft-deletable tables, so a table that joins the
 trash can with a key to its parent joins the cascade in the same change, and the
 four lifecycles cannot disagree about it. A comment names what it is said on as
 a pair rather than a key, so it is filed under every kind that takes comments
-(``COMMENT_TARGETS``). A file is in a folder by a row of its own
-(``folder_files``), and goes with the folder it is in.
+(``COMMENT_TARGETS``). A tool's row is in a folder by a row of its own
+(``folder_items``), and goes with the folder it is in.
 
 A key that lets go on delete (``SET NULL``) is a pointer rather than ownership —
 a collection's cover file, a wiki's home page — so it is not an edge: the thing
@@ -35,18 +35,17 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core import audit_context
 from app.core.audit_events import AuditEventType
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
-from app.core.tools import TRASHABLE_EXTRAS, plural_of
+from app.core.tools import FOLDER_TOOLS, TRASHABLE_EXTRAS, Tool, plural_of
 from app.db.base import MODELS_BY_TABLE
 from app.db.query import ids_in
 from app.db.session import routed_guild_id, routed_tools
 from app.db.soft_delete_filter import SOFT_DELETE_TABLES
 from app.db.tool_rows import table_of
-from app.models.tenant.file import File
-from app.models.tenant.folder import Folder, FolderFile
+from app.models.tenant.folder import Folder, FolderItem
 from app.services import audit as audit_service
 
 _FOLDERS: Table = Folder.__table__  # type: ignore[attr-defined]
-_FOLDER_FILES: Table = FolderFile.__table__  # type: ignore[attr-defined]
+_FOLDER_ITEMS: Table = FolderItem.__table__  # type: ignore[attr-defined]
 
 
 @dataclass(frozen=True)
@@ -60,10 +59,10 @@ class Edge:
     table: Table
     column: str
     kind: str | None = None
-    #: Whether the child is a file in a folder, which a row of its own says.
-    #: A file is filed under its folder only while the two are in the same
-    #: state: both live, or both sent to the trash at once.
-    placed: bool = False
+    #: The tool whose row the child is, for one in a folder, which a row of its
+    #: own says. It is filed under its folder only while the two are in the
+    #: same state: both live, or both sent to the trash at once.
+    placed: Tool | None = None
     #: Whether the child is a folder in a folder, which holds to the same: one
     #: sent to the trash earlier is an entry of its own there.
     nested: bool = False
@@ -98,14 +97,16 @@ class Edge:
             tie if self.kind is None else and_(child.c.subject_type == self.kind, tie)
         )
 
-    @staticmethod
-    def _keeps(file: FromClause, folder: FromClause) -> Any:
+    def _keeps(self, item: FromClause, folder: FromClause) -> Any:
         return and_(
-            folder.c.deleted_at.is_not_distinct_from(file.c.deleted_at),
+            folder.c.deleted_at.is_not_distinct_from(item.c.deleted_at),
             folder.c.id
-            == select(_FOLDER_FILES.c.folder_id)
-            .where(_FOLDER_FILES.c.file_id == file.c.id)
-            .correlate(file)
+            == select(_FOLDER_ITEMS.c.folder_id)
+            .where(
+                _FOLDER_ITEMS.c.tool == self.placed,
+                _FOLDER_ITEMS.c.item_id == item.c.id,
+            )
+            .correlate(item)
             .scalar_subquery(),
         )
 
@@ -186,7 +187,10 @@ def cascade_children(tools: ToolSet) -> dict[Table, list[Edge]]:
                 tree.setdefault(parent, []).append(
                     Edge(child, column.name, nested=nested)
                 )
-    tree.setdefault(_FOLDERS, []).append(Edge(File.__table__, "id", placed=True))
+    for tool in FOLDER_TOOLS:
+        tree.setdefault(_FOLDERS, []).append(
+            Edge(tools.tables[tool.plural], "id", placed=tool)
+        )
     # A comment names what it is said on by kind, not by a key, so it is filed
     # under every kind that takes comments.
     comments = tools.tables["comments"]

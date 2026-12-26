@@ -1667,9 +1667,9 @@ def _plugin_search_read(tools: ToolSet) -> str:
     )
 
 
-def _entity_tool_scope(table: str, tools: ToolSet) -> str:
+def _entity_tool_scope(table: str, tools: ToolSet, column: str = "entity_type") -> str:
     """The scope resource of the tool that governs the thing a ``table`` row
-    names by ``(entity_type, entity_id)`` — a task's is ``projects`` — read
+    names by its kind in ``column`` — a task's is ``projects`` — read
     from one constant map, which parses far smaller than a branch per kind;
     a kind that is no tool or nothing inside one reads as ``NULL``."""
     inside = {kind.value: tool for tool in tools for kind in tool.children}
@@ -1680,7 +1680,7 @@ def _entity_tool_scope(table: str, tools: ToolSet) -> str:
         },
         separators=(",", ":"),
     )
-    return f"(CAST('{resources}' AS jsonb) ->> {table}.entity_type::text)"
+    return f"(CAST('{resources}' AS jsonb) ->> {table}.{column}::text)"
 
 
 def _metadata_values_scope(write: bool, tools: ToolSet) -> str:
@@ -1731,6 +1731,14 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
             "UPDATE": write,
             "DELETE": write,
         }
+    if table in ("folders", "folder_items"):
+        scope = _entity_tool_scope(table, tools, column="tool")
+        read, write = (
+            f"({_IID} IS NULL OR COALESCE({scope}"
+            f" = ANY ({IN_POLICY.field(held)}), false))"
+            for held in ("install_read", "install_write")
+        )
+        return {"SELECT": read, "INSERT": write, "UPDATE": write, "DELETE": write}
     access = plugin_table_access(tools)[table]
     if access.kind is PluginTableKind.subscriptions:
         own = f"({_IID} IS NULL OR plugin_install_id = {_IID})"
