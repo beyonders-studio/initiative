@@ -15,15 +15,16 @@ const CloseMenu = React.createContext<() => void>(() => {});
 const Refused = React.createContext<React.MutableRefObject<boolean>>({ current: false });
 
 /** What keeps the platform's own menu: a field, with its Cut, Copy and
- *  Paste, and a link in text somebody wrote (`data-written`), whose menu
- *  copies its address. */
-const PLATFORM = "input, textarea, select, [contenteditable='true'], [data-written] a[href]";
+ *  Paste, and a link or a picture in text somebody wrote (`data-written`),
+ *  whose menu copies its address or the picture. */
+const PLATFORM =
+  "input, textarea, select, [contenteditable='true'], [data-written] a[href], [data-written] img";
 
 /** Another menu's trigger, which takes what lands on it. */
 const TRIGGER = "[data-menu-trigger]:not([data-disabled])";
 
 /** Whether a right click or a touch on `target` keeps the platform's own
- *  menu rather than `trigger`'s: in a field or on a written link, on
+ *  menu rather than `trigger`'s: in a field, on a written link or picture, on
  *  selected text, whose Copy is the selection's, and on what a portal drew
  *  that opens no menu of its own, such as a comment's reaction picker, whose
  *  events React hands to the comment around it. */

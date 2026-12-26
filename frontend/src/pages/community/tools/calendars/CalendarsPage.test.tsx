@@ -449,9 +449,8 @@ describe("CalendarsView on one calendar's page", () => {
     keepViewPreferences(1);
   });
 
-  it("draws the calendar's menu beside its name only while it is the one in view", async () => {
-    stubEntries({}, [calendarOf(1, "Plans"), calendarOf(2, "Shifts")]);
-    const user = userEvent.setup();
+  /** Plans' own page, with its menu as the title's extras. */
+  const renderFocused = () =>
     renderPage(
       () => (
         <CalendarsView
@@ -466,6 +465,11 @@ describe("CalendarsView on one calendar's page", () => {
       }
     );
 
+  it("draws the calendar's menu beside its name only while it is the one in view", async () => {
+    stubEntries({}, [calendarOf(1, "Plans"), calendarOf(2, "Shifts")]);
+    const user = userEvent.setup();
+    renderFocused();
+
     await user.click(await screen.findByRole("button", { name: "All calendars" }));
     await user.click(await screen.findByRole("checkbox", { name: "Shifts" }));
     expect(await screen.findByRole("button", { name: "Plans' menu" })).toBeInTheDocument();
@@ -473,6 +477,14 @@ describe("CalendarsView on one calendar's page", () => {
     await user.click(screen.getByRole("checkbox", { name: "Shifts" }));
     await user.click(screen.getByRole("checkbox", { name: "Plans" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Plans' menu" })).toBeNull());
+  });
+
+  it("keeps an archived calendar's menu, which the list leaves it out of", async () => {
+    stubEntries({}, [calendarOf(2, "Shifts")]);
+    renderFocused();
+
+    expect(await screen.findByRole("button", { name: "All calendars" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Plans' menu" })).toBeInTheDocument();
   });
 });
 

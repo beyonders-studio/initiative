@@ -770,8 +770,14 @@ export const CalendarsView = ({
           // The solo deep link is one calendar's surface: nothing to pick.
           title={solo ? soloCalendar.name : calendarPicker}
           // The focused calendar's menu, while it is the one in view, as
-          // its star and settings are.
-          titleExtras={onlyCalendar?.id === focusCalendarId ? titleExtras : null}
+          // its star and settings are, and on an archived one, which the
+          // loaded list of calendars leaves out, so it can come back.
+          titleExtras={
+            onlyCalendar?.id === focusCalendarId ||
+            (calendarsQuery.data && !calendars.some((calendar) => calendar.id === focusCalendarId))
+              ? titleExtras
+              : null
+          }
         />
       )}
 
