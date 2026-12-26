@@ -154,4 +154,12 @@ def _apply_downgrade() -> None:
     for kind in ("initiative_member", "plugin_scope"):
         for command in ("select", "insert", "update", "delete"):
             op.execute(f"DROP POLICY IF EXISTS {kind}_{command} ON folders")
+    # The search index's read the table, which the revision before drops.
+    for name in (
+        "initiative_member_select",
+        "initiative_member_update",
+        "initiative_member_delete",
+        "plugin_scope_select",
+    ):
+        op.execute(f"DROP POLICY IF EXISTS {name} ON search_entries")
     op.drop_column("folders", "tool")
