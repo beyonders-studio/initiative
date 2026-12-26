@@ -124,7 +124,9 @@ export const SymbolGallery = ({ onPick }: { onPick: (symbol: string) => void }) 
   const rowOf = (symbol: string) => rows.findIndex(({ symbols }) => symbols?.includes(symbol));
   const active =
     picked && (rowOf(picked) >= 0 || recent.includes(picked)) ? picked : rows[1]?.symbols?.[0];
-  const showing = rows[virtualizer.range?.startIndex ?? 0]?.block;
+  // A search that shortens the list leaves the old range past its end until
+  // the grid is measured again.
+  const showing = (rows[virtualizer.range?.startIndex ?? 0] ?? rows[0])?.block;
 
   const pick = (symbol: string) => {
     remember(RECENT_KEY, symbol);
