@@ -1970,7 +1970,7 @@ export function useReadFormResponse<
  * response changes only on a form that lets people edit after submitting,
  * or once a writer sends it back. What it is about never changes.
  *
- * ``tag_ids`` alone is the form's writers' to send, on anyone's response.
+ * ``tags`` alone is the form's writers' to send, on anyone's response.
  * @summary Update form response
  */
 export const updateFormResponse = (
