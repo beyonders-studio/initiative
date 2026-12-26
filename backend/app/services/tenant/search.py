@@ -269,6 +269,15 @@ def _people_named(term: str) -> ColumnElement:
     )
 
 
+def _may_name_people(context: ActorContext) -> bool:
+    """Whether this request's words are looked up among the members' names: not
+    a guest's, whose role reads no roster, nor an installed plug-in's without
+    ``members:read``."""
+    if isinstance(context, InstallContext):
+        return context.holds("members:read")
+    return not context.routes_as_guest
+
+
 def _with_people(parsed, targets: Iterable[tuple[ColumnElement, str]]):
     """``parsed`` with each target also matching a mention of anybody its term
     names.
@@ -291,7 +300,7 @@ def _with_people(parsed, targets: Iterable[tuple[ColumnElement, str]]):
     return parsed
 
 
-def _tsquery(query: str):
+def _tsquery(query: str, context: ActorContext):
     """The parsed query. ``websearch_to_tsquery`` takes what a person types —
     bare words, "quoted phrases", ``or``, ``-excluded`` — and never raises on
     input it cannot make sense of.
@@ -301,7 +310,8 @@ def _tsquery(query: str):
     prefix and ANDed onto the rest, which keeps every bit of the syntax above
     and answers as the reader types.
 
-    A word naming a member also finds what mentions them (:func:`_with_people`).
+    A word naming a member also finds what mentions them (:func:`_with_people`),
+    where the request may name people.
     """
     head, prefix = _trailing_prefix(query)
     if prefix is None:
@@ -312,6 +322,8 @@ def _tsquery(query: str):
         parsed = func.to_tsquery("simple", f"{prefix}:*")
         if head.strip():
             parsed = func.websearch_to_tsquery("simple", head).op("&&")(parsed)
+    if not _may_name_people(context):
+        return parsed
     # Each term parsed alone by the function that parsed the whole gives the
     # subtree it became there.
     targets = [
@@ -468,6 +480,7 @@ async def search(
     session: AsyncSession,
     *,
     query: str,
+    context: ActorContext,
     filters: Filters = Filters(),
     page: int = 1,
     page_size: int = 20,
@@ -486,7 +499,8 @@ async def search(
     # Parsed once, by itself: the people its words name are looked up there,
     # not again by each clause below that matches, ranks or quotes with it.
     parsed = cast(
-        literal(await session.scalar(select(cast(_tsquery(query), Text)))), TSQUERY
+        literal(await session.scalar(select(cast(_tsquery(query, context), Text)))),
+        TSQUERY,
     )
     chunks = _best_chunk(search_match_clause(parsed) & filters.clause(), parsed)
     total = await session.scalar(select(func.count()).select_from(chunks)) or 0
@@ -799,9 +813,9 @@ def tool_search_clause(
 
     The same index the search page reads, so a tool's filter box and the search
     page agree about what matches — and it reaches a description, not just a
-    name, and what mentions a member the words name. An installed plug-in finds a
-    mention by a name only when it may read names (``members:read``). ``None``
-    when there is nothing to search for, so a caller appends it conditionally.
+    name, and what mentions a member the words name. A mention is found by
+    a name only where the request may name people (:func:`_may_name_people`).
+    ``None`` when there is nothing to search for, so a caller appends it conditionally.
 
     The subquery reads ``search_entries``, which is gated by its own policies;
     the caller's own access clause still applies to the rows it returns.
@@ -814,7 +828,7 @@ def tool_search_clause(
         # Nothing matches it, which is a truer answer than the unfiltered list
         # a caller would read as "the filter was ignored".
         return false()
-    if not isinstance(context, InstallContext) or context.holds("members:read"):
+    if _may_name_people(context):
         # The same words, typed: ``brave-otter`` is matched as ``braveotter``
         # but names somebody as itself.
         typed = (part for part in search.split() if any(map(str.isalnum, part)))
