@@ -573,8 +573,10 @@ const contextMenuItems = (
 };
 
 /** A link as a browser has it: one to the app's own pages, on the address
- *  the window loads them from, is on the server's. */
+ *  the window loads them from, is on the server's. A web address, such as a
+ *  vendor page's own link, already is. */
 const webLink = (link: string, page: string, server: string | null) => {
+  if (isWebAddress(link)) return link;
   try {
     const url = new URL(link);
     const { protocol, host } = new URL(page);

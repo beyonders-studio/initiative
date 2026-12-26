@@ -692,5 +692,12 @@ describe("the right-click menu", () => {
     }
     expect(electron.openedExternally).toEqual(["https://bakery.test/c/1/tags/2?view=list#top"]);
     expect(electron.copied).toEqual(["https://bakery.test/c/1/tags/2?view=list#top"]);
+
+    // A vendor's sign-in page links to its own site, which stays its own.
+    window.url = "https://shop.test/sign-in";
+    for (const item of rightClick(window, { linkURL: "https://shop.test/help" }) ?? []) {
+      item.click?.();
+    }
+    expect(electron.copied.at(-1)).toBe("https://shop.test/help");
   });
 });
