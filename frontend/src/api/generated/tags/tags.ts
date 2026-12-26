@@ -285,7 +285,7 @@ export const useCreateTag = <TError = ErrorType<Problem>, TContext = unknown>(
  * Put tags on and take tags off many things of one kind.
  *
  * Each needs write access to the tool it is or sits in. Nothing changes unless every
- * one of them allows it.
+ * one of them allows it, and a person may not empty a tag one's page requires.
  * @summary Bulk edit tags
  */
 export const bulkEditTags = (

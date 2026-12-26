@@ -3196,12 +3196,10 @@ export interface CalendarFilterSpec {
   status_categories?: TaskStatusCategory[];
   priorities?: TaskPriority[];
   /**
-   * Its custom property values.
+   * Conditions on the values of properties and tags.
    * @maxItems 5
    */
-  properties?: PresetPropertyFilter[];
-  /** @maxItems 5 */
-  tag_values?: PresetTagFilter[];
+  properties?: (PresetPropertyFilter | PresetTagFilter)[];
 }
 
 export interface CalendarSummary {
@@ -11821,12 +11819,10 @@ export interface TaskFilterSpec {
    */
   tag_ids?: number[];
   /**
-   * Its custom property values.
+   * Conditions on the values of properties and tags.
    * @maxItems 5
    */
-  properties?: PresetPropertyFilter[];
-  /** @maxItems 5 */
-  tag_values?: PresetTagFilter[];
+  properties?: (PresetPropertyFilter | PresetTagFilter)[];
   /** @maxItems 5 */
   plugins?: PresetPluginFilter[];
   due?: TaskFilterSpecDue;
