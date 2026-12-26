@@ -7,7 +7,7 @@
  * writes it to the URL, so it is linkable), a person's own filters and sort,
  * and a layout's columns.
  */
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -765,6 +765,11 @@ describe("ProjectTasksSection table", () => {
         .getByRole("button", { name: "Export Selected" })
         .compareDocumentPosition(screen.getByRole("button", { name: /edit tags/i }))
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // So does a right click on the row.
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Chore 1" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem")[0]).toHaveTextContent("Export Selected");
+    await user.keyboard("{Escape}");
 
     await pickLayout(user, "Board");
 

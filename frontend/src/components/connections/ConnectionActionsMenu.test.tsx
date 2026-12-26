@@ -22,9 +22,11 @@ const mocks = vi.hoisted(() => ({
   removeConnection: vi.fn(),
   ignore: vi.fn(),
   stopIgnoring: vi.fn(),
+  messagesOn: vi.fn(),
 }));
 
 vi.mock("@/hooks/useDirectMessages", () => ({
+  useDirectMessagesEnabled: () => mocks.messagesOn(),
   useDmPermission: () => mocks.permission(),
   useConnections: () => mocks.connections(),
   useIgnoredAccounts: () => mocks.ignored(),
@@ -55,6 +57,7 @@ beforeEach(() => {
   mocks.permission.mockReturnValue({ data: { permission: "denied", may_connect: true } });
   mocks.connections.mockReturnValue({ data: { accepted: [], incoming: [], outgoing: [] } });
   mocks.ignored.mockReturnValue({ data: { items: [], total: 0 } });
+  mocks.messagesOn.mockReturnValue(true);
 });
 
 describe("ConnectionActionsMenu", () => {
@@ -63,6 +66,14 @@ describe("ConnectionActionsMenu", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Ignore" }));
 
     expect(mocks.ignore).toHaveBeenCalledWith({ userId: 7 });
+  });
+
+  it("offers no ignoring where direct messages are off, which keep the list", async () => {
+    mocks.messagesOn.mockReturnValue(false);
+    await open();
+
+    expect(await screen.findByRole("menuitem", { name: "Copy handle" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Ignore" })).toBeNull();
   });
 
   it("offers to stop, once they are on the list", async () => {

@@ -73,6 +73,7 @@
     "taskArchived": "Tarea archivada",
     "taskUnarchived": "Tarea desarchivada",
     "moveSuccess": "Tarea movida a {{projectName}}.",
+    "moved": "Tarea movida.",
     "moveError": "No se pudo mover la tarea",
     "descriptionGenerated": "Descripción generada",
     "generateDescriptionError": "No se pudo generar la descripción",
