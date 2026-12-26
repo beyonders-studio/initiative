@@ -70,6 +70,9 @@ For the characters your keyboard doesn't have: a bullet, a Greek letter, ©, ½,
 
 It goes in as ordinary text where your cursor is, so it takes the font, size and color around it. Point at a symbol to see its Unicode name and character code. If you already know the code, search for that (`00A9` finds ©). The last few you picked wait under **Recently used symbols**.
 
+![The Symbol panel open over a document on Geometric Shapes, showing the name and code of a white diamond](../../images/releases/symbols.webp#only-light)
+![The Symbol panel open over a document on Geometric Shapes, showing the name and code of a white diamond](../../images/releases/symbols.dark.webp#only-dark)
+
 ## Add a callout
 
 A callout is a colored panel for the thing nobody should miss. Unlike a quote, it can hold anything: lists, a table, code.
