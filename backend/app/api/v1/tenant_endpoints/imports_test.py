@@ -4540,15 +4540,19 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
     """The preview says what a Todoist export holds and refuses an unknown
     source or an unreadable file. Importing needs the create permission and
     an initiative in reach. The export lands as a project with its statuses,
-    priority, checklist, comment and deadline, through the same apply path
+    priority, subtask, comment and deadline, through the same apply path
     an exported project takes; an export past the plain-text field ceiling
     arrives whole, its task titles cleaned by the task title rule."""
     from sqlmodel import select
 
+    from app.core.relationships import RelationshipType
+    from app.core.search import SearchEntityType
     from app.models.tenant.comment import Comment
     from app.models.tenant.project import Project
     from app.models.tenant.task import Task, TaskPriority, TaskStatus
     from app.schemas.base import MAX_PLAIN_TEXT_LENGTH
+    from app.services.tenant import relationships as relationships_service
+    from app.services.tenant.relationships import Endpoint
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -4560,7 +4564,7 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
     # A Todoist CSV names one project and does not say which, so the step that
     # follows collects a name rather than offering a choice.
     assert body["picks_one"] is False
-    assert body["options"][0]["task_count"] == 1
+    assert body["options"][0]["task_count"] == 2
 
     unknown = await _preview_foreign(client, a, "trello", "anything")
     assert unknown.status_code == 400
@@ -4604,20 +4608,29 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
         },
     )
     assert resp.status_code == 201, resp.text
-    assert resp.json()["result"]["created"]["tasks"] == 1
+    assert resp.json()["result"]["created"]["tasks"] == 2
 
     project = (
         await session.exec(select(Project).where(Project.name == "From Todoist"))
     ).first()
     assert project is not None
-    task = (await session.exec(select(Task).where(Task.project_id == project.id))).one()
-    assert task.title == "Ship it"
+    task, step = (
+        await session.exec(
+            select(Task).where(Task.project_id == project.id).order_by(Task.position)
+        )
+    ).all()
+    assert (task.title, step.title) == ("Ship it", "A step")
+    assert await relationships_service.related_ids(
+        session,
+        Endpoint(kind=SearchEntityType.task, id=step.id),
+        relationship_type=RelationshipType.part_of,
+        other_kind=SearchEntityType.task,
+    ) == [task.id]
     assert task.priority == TaskPriority.urgent
     assert (await session.get(TaskStatus, task.task_status_id)).name == "Doing"
-    assert [item["text"] for item in task.checklist] == ["A step"]
     assert task.due_date is not None
     (comment,) = (
-        await session.exec(select(Comment).where(said_on("task", task.id)))
+        await session.exec(select(Comment).where(said_on("task", step.id)))
     ).all()
     assert comment.content == "Said something"
 

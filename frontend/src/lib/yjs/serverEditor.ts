@@ -11,7 +11,6 @@
  * state is written as.
  */
 import { buildEditorFromExtensions, getExtensionDependencyFromEditor } from "@lexical/extension";
-import { $convertFromMarkdownString } from "@lexical/markdown";
 import {
   type Binding,
   createBinding,
@@ -60,6 +59,7 @@ import {
   settled,
   suggestionIn,
 } from "@/ui/editor/suggestions/settled";
+import { $importMarkdown } from "@/ui/editor/transformers/markdown-list-transformer";
 import { setHost } from "@/ui/host";
 import { getContrastingTextColor } from "@/ui/lib/contrast";
 import {
@@ -441,7 +441,7 @@ function fromMarkdown(text: string, plain: boolean): string {
             root.append(paragraph);
           }
         } else {
-          $convertFromMarkdownString(text, transformers);
+          $importMarkdown(text, transformers);
         }
         if (root.getChildrenSize() === 0) root.append($createParagraphNode());
       },

@@ -305,13 +305,15 @@
     "toSheet": {
       "xlsx": "Se convierte en una hoja de cálculo que puedes editar aquí. Se conservan sus hojas, valores, fórmulas, rellenos, bordes y formatos de número; los gráficos, imágenes y macros no.",
       "ods": "Se convierte en una hoja de cálculo que puedes editar aquí. Se conservan sus hojas, valores y fórmulas; el formato no.",
+      "numbers": "Se convierte en una hoja de cálculo que puedes editar aquí. Cada tabla pasa a ser una hoja, con sus valores, fórmulas, rellenos y formatos de número. Los gráficos, las imágenes y los cuadros de texto no se conservan, y de un archivo de una versión antigua de Numbers solo llegan los valores.",
       "values": "Se convierte en una hoja de cálculo que puedes editar aquí. Se conservan sus hojas y valores. Las fórmulas pasan como los valores que muestran y el formato no se conserva.",
       "table": "Se convierte en una hoja de cálculo que puedes editar aquí, con sus filas y columnas en una sola hoja."
     },
     "toDocument": {
       "markdown": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, listas, tablas, enlaces y el formato del texto.",
       "text": "Se convierte en un documento que puedes editar aquí, con su texto en párrafos.",
-      "word": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, el formato del texto, las listas, las tablas, los enlaces y las imágenes. El diseño de página, los encabezados y pies de página, las notas al pie, los comentarios y los cuadros de texto no, y los cambios con seguimiento llegan aceptados."
+      "word": "Se convierte en un documento que puedes editar aquí. Se conservan los títulos, el formato del texto, las listas, las tablas, los enlaces y las imágenes. El diseño de página, los encabezados y pies de página, las notas al pie, los comentarios y los cuadros de texto no, y los cambios con seguimiento llegan aceptados.",
+      "pages": "Se convierte en un documento que puedes editar aquí. Se conservan el formato del texto, las listas, las tablas, los enlaces y las imágenes, y también los títulos que usan los nombres de estilo en inglés de Pages. El diseño de página, los colores, los encabezados y pies de página, las notas al pie, los comentarios y los gráficos no."
     },
     "replaces": "El archivo subido y sus versiones anteriores se reemplazan. La exportación te devuelve un archivo cuando lo necesites.",
     "confirm": "Convertir",

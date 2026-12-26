@@ -1,9 +1,5 @@
 import { $isLinkNode } from "@lexical/link";
-import {
-  $convertFromMarkdownString,
-  type TextMatchTransformer,
-  type Transformer,
-} from "@lexical/markdown";
+import type { TextMatchTransformer, Transformer } from "@lexical/markdown";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { $findMatchingParent } from "@lexical/utils";
@@ -49,6 +45,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import type { HostAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { $importMarkdown } from "@/ui/editor/transformers/markdown-list-transformer";
 import { displayNames } from "@/ui/lib/intl";
 import { RibbonIcon, type RibbonIconName } from "@/ui/ribbon-icons";
 
@@ -158,7 +155,7 @@ const $selectionMarkdown = (
 /** The blocks ``markdown`` reads as, ready to place. */
 const $markdownBlocks = (markdown: string, transformers: Transformer[]): LexicalNode[] => {
   const holder = $createParagraphNode();
-  $convertFromMarkdownString(markdown, transformers, holder, false);
+  $importMarkdown(markdown, transformers, holder);
   return holder.getChildren();
 };
 

@@ -99,6 +99,16 @@ def test_a_row_keeps_its_priority_assignee_notes_and_checklist():
     mapped = _build(_csv("task,T,,4,1,,Sam Reed (99),,,,,,,,"))
     assert mapped.envelope["tasks"][0]["assignee_handles"] == ["Sam Reed"]
 
+    # The labels ending a name are tags; any other @ is part of the name.
+    for content, title, tags in (
+        ("Buy milk @errands @Home @home", "Buy milk", ["errands", "Home"]),
+        ("Mail sam@example.com", "Mail sam@example.com", []),
+        ("Meet @ noon", "Meet @ noon", []),
+        ("@errands", "@errands", []),
+    ):
+        (task,) = _build(_csv(f"task,{content},,4,1,,,,,,,,,,")).envelope["tasks"]
+        assert (task["title"], [t["name"] for t in task["tags"]]) == (title, tags)
+
     # A note row becomes a comment on the row above.
     mapped = _build(
         _csv(
@@ -114,16 +124,41 @@ def test_a_row_keeps_its_priority_assignee_notes_and_checklist():
     assert mapped.envelope["tasks"] == []
     assert mapped.skipped_rows == 1
 
-    # An indented row is the checklist of the task above.
+
+def test_an_indented_row_is_a_subtask_of_its_own():
     mapped = _build(
         _csv(
+            "section,Doing,,,,,,,,,,,,,",
             "task,Parent,,4,1,,,,,,,,,,",
-            "task,Step one,,4,2,,,,,,,,,,",
-            "task,Step two,,4,3,,,,,,,,,,",
+            "task,Child @home,,1,2,,,2026-03-01,,,,,,,",
+            "note,About the child,,,,Dana (42),,,,,,,,,",
+            "task,Grandchild,,4,3,,,,,,,,,,",
+            "task,Second child,,4,2,,,,,,,,,,",
+            "task,Other,,4,1,,,,,,,,,,",
+            "section,Later,,,,,,,,,,,,,",
+            "task,Nothing above it here,,4,2,,,,,,,,,,",
         )
     )
-    (task,) = mapped.envelope["tasks"]
-    assert [item["text"] for item in task["checklist"]] == ["Step one", "Step two"]
+    tasks = ProjectExportEnvelope.model_validate(mapped.envelope).tasks
+    titles = {task.external_ref: task.title for task in tasks}
+    parents = {
+        task.title: [titles[link.target_external_ref] for link in task.links]
+        for task in tasks
+    }
+    assert parents == {
+        "Parent": [],
+        "Child": ["Parent"],
+        "Grandchild": ["Child"],
+        "Second child": ["Parent"],
+        "Other": [],
+        "Nothing above it here": [],
+    }
+    child = tasks[1]
+    assert child.status_name == "Doing"
+    assert child.priority == TaskPriority.urgent
+    assert child.due_date is not None
+    assert [tag.name for tag in child.tags] == ["home"]
+    assert [comment.body for comment in child.comments] == ["About the child"]
 
 
 def test_dates_deadlines_and_repeats_come_across():
@@ -234,7 +269,7 @@ def test_dates_deadlines_and_repeats_come_across():
 # --- preview ---------------------------------------------------------------
 
 
-def test_preview_counts_only_top_level_tasks_and_the_project_is_named_and_warned():
+def test_preview_counts_every_task_and_the_project_is_named_and_warned():
     options = tm.preview(
         _csv(
             "task,Parent,,4,1,,,,,,,,,,",
@@ -243,7 +278,7 @@ def test_preview_counts_only_top_level_tasks_and_the_project_is_named_and_warned
         )
     )
     assert len(options) == 1
-    assert options[0].task_count == 2
+    assert options[0].task_count == 3
 
     # Preview of an empty file says nothing is there.
     assert tm.preview("")[0].task_count == 0

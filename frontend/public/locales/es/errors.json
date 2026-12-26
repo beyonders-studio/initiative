@@ -203,6 +203,7 @@
   "FILE_NOT_CONVERTIBLE": "Este archivo no se puede convertir para editarlo aquí.",
   "FILE_TOO_LARGE_TO_CONVERT": "Este archivo es demasiado grande para convertirlo. Descárgalo y edítalo en su propia aplicación.",
   "FILE_UNREADABLE_TEXT": "El texto de este archivo no está en una codificación que la aplicación lea, así que se queda como está.",
+  "FILE_PASSWORD_PROTECTED": "Este archivo está protegido con una contraseña. Quita la contraseña en la aplicación en la que se creó y vuelve a subirlo.",
   "COMMENT_NOT_FOUND": "Comentario no encontrado",
   "COMMENT_PERMISSION_DENIED": "No autorizado para comentar",
   "COMMENT_PARENT_NOT_FOUND": "Comentario padre no encontrado",
