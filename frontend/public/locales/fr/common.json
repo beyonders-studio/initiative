@@ -218,6 +218,10 @@
     "emptyTemplatesTitle": "Aucun modèle pour l'instant",
     "emptyTemplatesBody": "Marquez un élément comme modèle dans ses paramètres pour le réutiliser plus tard."
   },
+  "itemMenu": {
+    "open": "Ouvrir",
+    "openInNewTab": "Ouvrir dans un nouvel onglet"
+  },
   "toolbar": {
     "filters": "Filtres",
     "filtersActive_one": "Filtres ({{count}} actif)",

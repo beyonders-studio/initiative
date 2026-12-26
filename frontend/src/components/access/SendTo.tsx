@@ -101,10 +101,10 @@ export const SendButton = ({ kind, entityId, className }: SendTarget & { classNa
  * kind with no address of its own is sent from its own page, so
  * that page is the link.
  */
-const useSentLink = ({ kind, entityId }: SendTarget): string => {
+export const useSentLink = (kind: string, entityId: number): string => {
   const communityId = useActiveCommunityId();
   const href = useLocation({ select: (location) => location.href });
-  const refType = entityRefTypeFor(kind as SearchEntityType);
+  const refType = entityRefTypeFor(kind);
   return refType ? communityPath(communityId, entityRefRoute(refType, entityId)) : href;
 };
 
@@ -119,7 +119,7 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
   const standing = useShareStanding(kind as SearchEntityType, entityId);
   const initiativeId = standing.data?.initiative_id;
   const mayLetIn = standing.data?.level === "owner";
-  const url = useServerUrl()(useSentLink({ kind, entityId }));
+  const url = useServerUrl()(useSentLink(kind, entityId));
 
   const [chosen, setChosen] = useState<MemberLike[]>([]);
   const [query, setQuery] = useState("");

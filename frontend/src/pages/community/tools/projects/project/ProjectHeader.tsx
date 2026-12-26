@@ -6,8 +6,8 @@ import { ContentKind, type ProjectRead, Tool } from "@/api/generated/initiativeA
 import { CatchUpButton } from "@/components/activity/CatchUpButton";
 import { Markdown } from "@/components/markdown/Markdown";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
-import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
@@ -75,8 +75,7 @@ export const ProjectHeader = ({ project, projectIsArchived }: ProjectHeaderProps
             since={lastVisit}
             scope={{ tool: Tool.project, toolId: project.id }}
           />
-          {/* A project's page has no menu of its own beside its name. */}
-          <ItemMenu>{history.item}</ItemMenu>
+          <ToolItemPageMenu tool={Tool.project} item={project} history={history.item} />
           {history.sheet}
         </>
       }

@@ -218,6 +218,10 @@
     "emptyTemplatesTitle": "No templates yet",
     "emptyTemplatesBody": "Mark one as a template in its settings to reuse it later."
   },
+  "itemMenu": {
+    "open": "Open",
+    "openInNewTab": "Open in new tab"
+  },
   "toolbar": {
     "filters": "Filters",
     "filtersActive_one": "Filters ({{count}} active)",

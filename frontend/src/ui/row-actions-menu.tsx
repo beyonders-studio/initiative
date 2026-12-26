@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
+import { ContextMenuContent } from "@/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
 import { cn } from "@/ui/lib/utils";
 
@@ -19,6 +20,12 @@ type RowActionsMenuProps = {
   /** Told when the menu opens or closes, for one that changes what it shows. */
   onOpenChange?: (open: boolean) => void;
 };
+
+// `Children.count` would count a `{false && …}` guard as an item; an array of
+// all-falsy children is the normal shape here, so test the rendered result
+// instead.
+const hasItems = (children: ReactNode) =>
+  Array.isArray(children) ? children.some(Boolean) : Boolean(children);
 
 /**
  * The one control at the end of a table row.
@@ -40,11 +47,7 @@ export const RowActionsMenu = ({
 }: RowActionsMenuProps) => {
   const { t } = useTranslation("ui");
 
-  // `Children.count` would count a `{false && …}` guard as an item; an array
-  // of all-falsy children is the normal shape here, so test the rendered
-  // result instead.
-  const hasItems = Array.isArray(children) ? children.some(Boolean) : Boolean(children);
-  if (!hasItems) return null;
+  if (!hasItems(children)) return null;
 
   return (
     <div className={cn("flex justify-end", className)}>
@@ -66,3 +69,8 @@ export const RowActionsMenu = ({
     </div>
   );
 };
+
+/** The same actions as the row's right-click menu, for a `DataTable`'s
+ *  `rowMenu`. */
+export const RowActionsContextMenu = ({ children }: { children?: ReactNode }) =>
+  hasItems(children) ? <ContextMenuContent className="w-56">{children}</ContextMenuContent> : null;

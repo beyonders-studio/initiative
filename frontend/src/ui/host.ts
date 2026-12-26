@@ -119,6 +119,8 @@ export interface Host {
   useBlocker: (when: () => boolean) => Blocker;
   /** Opens another site, away from the app. */
   openExternal: (url: string) => void;
+  /** The light tap a phone gives when a long press opens a menu; none when unset. */
+  haptic?: () => void;
   /** Where a preference is kept between visits. */
   storage: {
     getItem: (key: string) => string | null;

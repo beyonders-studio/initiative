@@ -245,7 +245,7 @@ describe("ToolPluginRowPage", () => {
     );
   });
 
-  it("offers each item's menu: full screen, editing, duplicating and removing it", async () => {
+  it("offers each item's menu: full screen, editing, duplicating and deleting it", async () => {
     const sent: string[] = [];
     show(shelf, { can: ownerCan() });
     server.use(
@@ -274,10 +274,16 @@ describe("ToolPluginRowPage", () => {
     await screen.findByRole("link", { name: "Middlemarch" });
     await menu();
     expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Open",
+      "Open in new tab",
       "Open full screen",
       "Edit Book",
       "Duplicate",
-      "Remove Book",
+      "Version history",
+      "Subscribe",
+      "Copy link",
+      "Archive",
+      "Delete",
     ]);
     // Edited in a dialog, drawn as its page is.
     await user.click(screen.getByRole("menuitem", { name: "Edit Book" }));
@@ -293,15 +299,15 @@ describe("ToolPluginRowPage", () => {
     await waitFor(() => expect(sent).toEqual(["duplicate"]));
 
     await menu();
-    await user.click(await screen.findByRole("menuitem", { name: "Remove Book" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
     // Nothing goes until it is confirmed.
     const confirm = await screen.findByRole("alertdialog");
     expect(sent).toEqual(["duplicate"]);
-    await user.click(within(confirm).getByRole("button", { name: "Remove Book" }));
+    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(sent).toEqual(["duplicate", "delete"]));
   });
 
-  it("leaves copying, removing and ordering another shelf's item to that shelf", async () => {
+  it("leaves copying, putting away, deleting and ordering another shelf's item to that shelf", async () => {
     show(shelf, { can: ownerCan() });
     server.use(
       communityHttp.get(`/plugin-tools/${book}`, () =>
@@ -314,8 +320,13 @@ describe("ToolPluginRowPage", () => {
     expect(screen.getByRole("button", { name: "Drag to reorder" })).toBeDisabled();
     await user.click(screen.getAllByRole("button", { name: "More actions" }).at(-1) as HTMLElement);
     expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Open",
+      "Open in new tab",
       "Open full screen",
       "Edit Book",
+      "Version history",
+      "Subscribe",
+      "Copy link",
     ]);
   });
 });
@@ -413,7 +424,7 @@ describe("a tool plug-in's row and its items", () => {
       book,
       ownerCan(),
       null,
-      ["Version history", "Archive", "Delete"],
+      ["Duplicate", "Version history", "Subscribe", "Copy link", "Archive", "Delete"],
       "Archive",
       `POST archive/${book}/8`,
     ],
@@ -422,7 +433,7 @@ describe("a tool plug-in's row and its items", () => {
       book,
       ownerCan({ delete: false, edit: false }),
       null,
-      ["Delete"],
+      ["Duplicate", "Subscribe", "Copy link", "Delete"],
       "Delete",
       `DELETE plugin-tools/${book}/8`,
     ],
@@ -479,7 +490,11 @@ describe("a tool plug-in's row and its items", () => {
     expect(screen.getByText("Read", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("#336699")).toBeInTheDocument();
     expect(screen.getByText("You can read this, but not change it.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Actions" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Actions" }));
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Subscribe",
+      "Copy link",
+    ]);
   });
 
   it("gives a writer each declared field's editor, holding the row's value", async () => {

@@ -15,8 +15,9 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/ui/carousel";
+import { ContextMenuArea } from "@/ui/context-menu";
 
-import { CollectionCard } from "./CollectionCard";
+import { CollectionCard, CollectionContextMenu } from "./CollectionCard";
 
 const NO_FILES: ReadonlySet<number> = new Set();
 
@@ -99,17 +100,28 @@ const CollectionsStrip = ({
         // A shelf rather than a grid that wraps: the files are what the page
         // is for, and one row of cards keeps them close. The space under the
         // cards is for their shadows, which the shelf's edge would cut off.
-        <Carousel>
-          <CarouselContent className="pb-2">
-            {collections.map((collection) => (
-              <CarouselItem key={collection.id} className="basis-60">
-                <CollectionCard collection={collection} />
-              </CarouselItem>
-            ))}
-          </CarouselContent>
-          <CarouselPrevious />
-          <CarouselNext />
-        </Carousel>
+        <ContextMenuArea
+          menu={(key) => {
+            const collection = collections.find((each) => String(each.id) === key);
+            return collection ? <CollectionContextMenu collection={collection} /> : null;
+          }}
+        >
+          <Carousel>
+            <CarouselContent className="pb-2">
+              {collections.map((collection) => (
+                <CarouselItem
+                  key={collection.id}
+                  className="basis-60"
+                  data-menu-item={collection.id}
+                >
+                  <CollectionCard collection={collection} />
+                </CarouselItem>
+              ))}
+            </CarouselContent>
+            <CarouselPrevious />
+            <CarouselNext />
+          </Carousel>
+        </ContextMenuArea>
       )}
     </section>
   );

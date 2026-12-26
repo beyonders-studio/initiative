@@ -23,7 +23,7 @@ import {
   type TimelineBucket,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
-import { BulkAccessSection } from "@/components/access/BulkAccessSection";
+import { useBulkAccess } from "@/components/access/BulkAccessSection";
 import { HiddenFilesRequest } from "@/components/access/RequestAccess";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
@@ -35,6 +35,7 @@ import {
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
 import { COLLECTION_SORT_FIELDS } from "@/components/tools/files/fileColumns";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
+import { CopyLinkEntry, menuGroups } from "@/components/tools/ItemMenuEntries";
 import { detailLayoutLooks } from "@/components/tools/projects/projectTasksConfig";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest } from "@/components/tools/ToolChest";
@@ -45,6 +46,7 @@ import {
   toolListParams,
 } from "@/components/tools/ToolFilterFields";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
+import { useToolItemMenu } from "@/components/tools/ToolItemMenu";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -80,7 +82,12 @@ import type { ToolIndexRow } from "@/pages/community/tools/ToolIndexPage";
 import { TABLE_SORT_FIELDS, ToolIndexTable } from "@/pages/community/tools/ToolIndexTable";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { DropdownMenuCheckboxItem, DropdownMenuItem } from "@/ui/dropdown-menu";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/ui/dropdown-menu";
 import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DropOverlay } from "@/ui/file-drop";
 import { Label } from "@/ui/label";
@@ -167,6 +174,32 @@ CollectionDropzone.displayName = "CollectionDropzone";
 
 /** A file as the wall and the table both list it. */
 type FileRow = CollectionFileSummary & { card: null };
+
+/** A file's right-click menu in a collection: the file's own menu, and last,
+ *  for whoever may change the collection, taking it out of it. */
+const CollectionFileMenu = ({ file, onRemove }: { file: FileSummary; onRemove?: () => void }) => {
+  const { t } = useTranslation("files");
+  const { items, dialogs } = useToolItemMenu(Tool.file, file, {
+    to: toolDetailRoute(Tool.file, file.initiative_id, file.id),
+  });
+  return (
+    <>
+      <ContextMenuContent>
+        {items}
+        {onRemove ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive" onSelect={onRemove}>
+              <Trash2 />
+              {t("collections.removeFrom")}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </ContextMenuContent>
+      {dialogs}
+    </>
+  );
+};
 
 /** What the Files list is narrowed by, which a collection's files are too. */
 type FileFilters = ToolListFilters<typeof Tool.file>;
@@ -407,6 +440,43 @@ export function CollectionPage() {
       toast.success(t("collections.removed", { count: fileIds.length }));
     },
   });
+  const removePicked = () => remove.mutate(selection.selectedItems.map((row) => row.id));
+  const bulk = useBulkAccess({
+    selection,
+    tool: Tool.file,
+    invalidate: () => void feed.refetch(),
+    actions: [
+      canEdit
+        ? {
+            button: (
+              <Button
+                key="remove"
+                variant="outline"
+                size="sm"
+                disabled={selection.selectedItems.length === 0}
+                pending={remove.isPending}
+                onClick={removePicked}
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("collections.removeFrom")}
+              </Button>
+            ),
+            item: (
+              <DropdownMenuItem
+                key="remove"
+                className="text-destructive"
+                disabled={remove.isPending}
+                onSelect={removePicked}
+              >
+                <Trash2 />
+                {t("collections.removeFrom")}
+              </DropdownMenuItem>
+            ),
+            destructive: true,
+          }
+        : null,
+    ],
+  });
 
   // Pictures open in the lightbox over the wall, by id rather than by index,
   // so a page arriving underneath does not swap the one somebody is looking
@@ -525,6 +595,56 @@ export function CollectionPage() {
     );
   }
 
+  // A right click or a long press on a file, on a wall or in the table. On a
+  // picked file, the selection's; on another, that file's own.
+  const fileMenu = (file: FileSummary) =>
+    selecting && selectedIds.has(file.id) && bulk.menu ? (
+      bulk.menu
+    ) : (
+      <CollectionFileMenu
+        file={file}
+        onRemove={canEdit ? () => remove.mutate([file.id]) : undefined}
+      />
+    );
+  const listView = list ? (
+    <CollectionListView
+      kind={list}
+      definition={definition}
+      fields={fields}
+      files={rows}
+      groupByTags={groupByTags}
+      buckets={timelineQuery.data?.buckets}
+      onJump={onJump}
+      onActivate={onActivate}
+      selecting={selecting}
+      isSelected={isSelected}
+      onMove={
+        movable
+          ? (file, beside, after) => order.move({ fileId: file.id, beside: beside.id, after })
+          : undefined
+      }
+      onDragging={order.onDragging}
+      stepCounter={stepCounter}
+      table={(columns) => (
+        <ToolIndexTable
+          tool={Tool.file}
+          initiativeId={initiativeId ?? 0}
+          rows={rows}
+          laidOut={columns}
+          onOpen={hasMetadata ? openRow : undefined}
+          rowMenu={(row) => fileMenu(row as FileRow)}
+          virtualize
+          reorderable={movable}
+          selection={selection}
+          sorting={view.sorting}
+          onSortingChange={setSorting}
+          columnVisibility={view.columns}
+          onColumnVisibilityChange={view.setColumns}
+        />
+      )}
+    />
+  ) : null;
+
   const listOptions = shown.map((layout) => ({
     value: layout.kind as CollectionList,
     label: t(listLayoutLooks[layout.kind].labelKey as never),
@@ -592,31 +712,36 @@ export function CollectionPage() {
             </Button>
           ) : null
         }
-        menuItems={
-          canEdit || layoutsQuery.data?.can_configure ? (
-            <>
-              {canEdit ? (
-                <DropdownMenuItem onSelect={() => dropzoneRef.current?.open()}>
-                  <Upload className="h-4 w-4" />
-                  {t("collections.uploadFiles")}
-                </DropdownMenuItem>
-              ) : null}
-              {layoutsQuery.data?.can_configure && collection ? (
-                <DropdownMenuItem onSelect={() => setLayoutsOpen(true)}>
-                  <LayoutsIcon className="h-4 w-4" />
-                  {t("layouts:tab")}
-                </DropdownMenuItem>
-              ) : null}
-              {history.item}
-              {canEdit ? (
-                <DropdownMenuItem onSelect={() => setTrashing(true)}>
-                  <Trash2 className="h-4 w-4" />
-                  {t("collections.trash")}
-                </DropdownMenuItem>
-              ) : null}
-            </>
-          ) : null
-        }
+        menuItems={menuGroups([
+          [
+            canEdit ? (
+              <DropdownMenuItem key="upload" onSelect={() => dropzoneRef.current?.open()}>
+                <Upload />
+                {t("collections.uploadFiles")}
+              </DropdownMenuItem>
+            ) : null,
+            layoutsQuery.data?.can_configure && collection ? (
+              <DropdownMenuItem key="layouts" onSelect={() => setLayoutsOpen(true)}>
+                <LayoutsIcon />
+                {t("layouts:tab")}
+              </DropdownMenuItem>
+            ) : null,
+            history.item,
+          ],
+          [<CopyLinkEntry key="link" kind={ContentKind.collection} id={collectionId} />],
+          [
+            canEdit ? (
+              <DropdownMenuItem
+                key="trash"
+                className="text-destructive"
+                onSelect={() => setTrashing(true)}
+              >
+                <Trash2 />
+                {t("collections.trash")}
+              </DropdownMenuItem>
+            ) : null,
+          ],
+        ])}
       />
 
       <ToolFilterPanel
@@ -669,25 +794,8 @@ export function CollectionPage() {
         </ToolFilterFields>
       </ToolFilterPanel>
 
-      <BulkAccessSection
-        selection={selection}
-        tool={Tool.file}
-        invalidate={() => void feed.refetch()}
-        actions={
-          canEdit ? (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={selection.selectedItems.length === 0}
-              pending={remove.isPending}
-              onClick={() => remove.mutate(selection.selectedItems.map((row) => row.id))}
-            >
-              <Trash2 className="h-4 w-4" />
-              {t("collections.removeFrom")}
-            </Button>
-          ) : null
-        }
-      />
+      {bulk.bar}
+      {bulk.dialogs}
 
       <UploadProgress
         jobs={uploader.jobs}
@@ -743,42 +851,17 @@ export function CollectionPage() {
               </>
             ) : null}
           </div>
+        ) : list === "table" ? (
+          listView
         ) : list ? (
-          <CollectionListView
-            kind={list}
-            definition={definition}
-            fields={fields}
-            files={rows}
-            groupByTags={groupByTags}
-            buckets={timelineQuery.data?.buckets}
-            onJump={onJump}
-            onActivate={onActivate}
-            selecting={selecting}
-            isSelected={isSelected}
-            onMove={
-              movable
-                ? (file, beside, after) => order.move({ fileId: file.id, beside: beside.id, after })
-                : undefined
-            }
-            onDragging={order.onDragging}
-            stepCounter={stepCounter}
-            table={(columns) => (
-              <ToolIndexTable
-                tool={Tool.file}
-                initiativeId={initiativeId ?? 0}
-                rows={rows}
-                laidOut={columns}
-                onOpen={hasMetadata ? openRow : undefined}
-                virtualize
-                reorderable={movable}
-                selection={selection}
-                sorting={view.sorting}
-                onSortingChange={setSorting}
-                columnVisibility={view.columns}
-                onColumnVisibilityChange={view.setColumns}
-              />
-            )}
-          />
+          <ContextMenuArea
+            menu={(key) => {
+              const file = rows.find((row) => String(row.id) === key);
+              return file ? fileMenu(file) : null;
+            }}
+          >
+            <div>{listView}</div>
+          </ContextMenuArea>
         ) : null}
         {/* The bottom of the list asks for the next page as it comes into view. */}
         <LoadMore

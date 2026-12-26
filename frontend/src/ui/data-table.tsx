@@ -30,6 +30,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
+import { ContextMenuArea } from "@/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -68,6 +69,9 @@ interface DataTableProps<TData extends RowData> {
   columns: AppColumnDef<TData>[];
   data: TData[];
   rowWrapper?: (props: DataTableRowWrapperProps<TData>) => ReactNode;
+  /** The menu a right click or a long press on a row opens: its
+   *  `ContextMenuContent`, and any dialog its entries open. */
+  rowMenu?: (row: TData) => ReactNode;
   /** Wraps a group's header row, as ``rowWrapper`` does a row: it renders the
    *  row element around ``children``. */
   groupRowWrapper?: (props: DataTableRowWrapperProps<TData>) => ReactNode;
@@ -176,6 +180,7 @@ export function DataTable<TData extends RowData>({
   columns,
   data,
   rowWrapper,
+  rowMenu,
   groupRowWrapper,
   enableFilterInput = false,
   filterInputPlaceholder,
@@ -724,7 +729,7 @@ export function DataTable<TData extends RowData>({
       ))}
     </TableHeader>
   );
-  const body = (
+  const rowsBody = (
     <TableBody ref={bodyRef}>
       {rows.length ? (
         enableVirtualization ? (
@@ -750,6 +755,7 @@ export function DataTable<TData extends RowData>({
                   rowWrapper={rowWrapper}
                   groupRowWrapper={groupRowWrapper}
                   visibleColumnKey={visibleColumnKey}
+                  menu={Boolean(rowMenu)}
                 />
               );
             })}
@@ -775,7 +781,7 @@ export function DataTable<TData extends RowData>({
               );
             }
             const cells = row.getVisibleCells().map((cell) => (
-              <TableCell key={cell.id}>
+              <TableCell key={cell.id} data-menu-item={rowMenu ? row.id : undefined}>
                 <ColumnSlot render={cell.column.columnDef.cell} props={cell.getContext()} />
               </TableCell>
             ));
@@ -804,6 +810,18 @@ export function DataTable<TData extends RowData>({
         </TableRow>
       )}
     </TableBody>
+  );
+  const body = rowMenu ? (
+    <ContextMenuArea
+      menu={(id) => {
+        const row = table.getCoreRowModel().rowsById[id];
+        return row ? rowMenu(row.original) : null;
+      }}
+    >
+      {rowsBody}
+    </ContextMenuArea>
+  ) : (
+    rowsBody
   );
 
   return (
@@ -1183,10 +1201,13 @@ const MemoizedVirtualCells = memo(
     row,
     visibleColumnKey,
     isSelected,
+    menu,
   }: {
     row: AppRow<Record<string, unknown>>;
     visibleColumnKey: string;
     isSelected: boolean;
+    /** The table has a row menu, which each cell names its row for. */
+    menu: boolean;
     /** Read only by the comparison: a row's fold control draws whether it is open. */
     isExpanded: boolean;
     /** Read only by the comparison: the cells draw what the columns say, and
@@ -1197,7 +1218,7 @@ const MemoizedVirtualCells = memo(
     return (
       <>
         {row.getVisibleCells().map((cell) => (
-          <TableCell key={cell.id}>
+          <TableCell key={cell.id} data-menu-item={menu ? row.id : undefined}>
             <ColumnSlot render={cell.column.columnDef.cell} props={cell.getContext()} />
           </TableCell>
         ))}
@@ -1209,7 +1230,8 @@ const MemoizedVirtualCells = memo(
     prev.isSelected === next.isSelected &&
     prev.isExpanded === next.isExpanded &&
     prev.columns === next.columns &&
-    prev.visibleColumnKey === next.visibleColumnKey
+    prev.visibleColumnKey === next.visibleColumnKey &&
+    prev.menu === next.menu
 );
 
 function VirtualRow<TData extends RowData>({
@@ -1221,6 +1243,7 @@ function VirtualRow<TData extends RowData>({
   rowWrapper,
   groupRowWrapper,
   visibleColumnKey,
+  menu,
 }: {
   row: AppRow<TData>;
   virtualRow: { index: number; start: number; size: number };
@@ -1230,6 +1253,7 @@ function VirtualRow<TData extends RowData>({
   rowWrapper?: (props: DataTableRowWrapperProps<TData>) => ReactNode;
   groupRowWrapper?: (props: DataTableRowWrapperProps<TData>) => ReactNode;
   visibleColumnKey: string;
+  menu: boolean;
 }) {
   if (groupingEnabled && row.getIsGrouped()) {
     return (
@@ -1248,6 +1272,7 @@ function VirtualRow<TData extends RowData>({
       row={row as unknown as AppRow<Record<string, unknown>>}
       visibleColumnKey={visibleColumnKey}
       isSelected={row.getIsSelected()}
+      menu={menu}
       isExpanded={row.getIsExpanded()}
       columns={row.table.options.columns}
     />

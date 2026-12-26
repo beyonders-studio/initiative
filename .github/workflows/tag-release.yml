@@ -16,7 +16,7 @@ permissions: {}
 jobs:
   tag:
     if: github.repository == 'beyonders-studio/initiative'
-    uses: beyonders-studio/.github/.github/workflows/release-tag.yml@38de1c784104cbe48467c6eaa3515b252f861ff9
+    uses: beyonders-studio/.github/.github/workflows/release-tag.yml@e515a8ad9dc75d4dd82d30acd83bf64850621254
     with:
       same-branch: false
     permissions:

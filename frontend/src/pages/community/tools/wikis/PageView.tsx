@@ -22,8 +22,8 @@ import { ReportButton } from "@/components/moderation/ReportButton";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { CollaborationStatusBadge } from "@/components/tools/CollaborationStatusBadge";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
-import { ItemMenu } from "@/components/tools/ItemMenu";
 import { useThemeMenu } from "@/components/tools/ThemeMenu";
+import { WikiPageMenu } from "@/components/tools/wikis/WikiPageActions";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useCollaboration } from "@/hooks/useCollaboration";
@@ -544,12 +544,15 @@ export const PageView = () => {
                     authorId={page.created_by}
                     className="size-8"
                   />
-                  {/* A page's chrome has no menu of its own beside its name. */}
-                  {isEditing || !(exportAs || history.item) ? null : (
-                    <ItemMenu variant="ghost" className="size-8">
-                      {exportAs}
-                      {history.item}
-                    </ItemMenu>
+                  {isEditing ? null : (
+                    <WikiPageMenu
+                      wiki={wiki}
+                      page={page}
+                      canWrite={canWrite}
+                      initiativeId={initiativeId}
+                      history={history.item}
+                      exportAs={exportAs}
+                    />
                   )}
                   {/* Taken down or held, the page is gone, so the reader is
                       put back at the wiki's front page. */}

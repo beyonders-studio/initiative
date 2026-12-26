@@ -15,7 +15,9 @@ import {
 } from "@/lib/folders";
 import { getItem, setItem } from "@/lib/storage";
 import { Button } from "@/ui/button";
+import { ContextMenuArea } from "@/ui/context-menu";
 import { cn } from "@/ui/lib/utils";
+import { RowActionsContextMenu, RowActionsMenu } from "@/ui/row-actions-menu";
 
 import { useFolderRowDrag } from "./FolderDragArea";
 
@@ -59,8 +61,17 @@ export type FolderBrowseProps = {
   unfiledCount: number;
   place: FolderPlace;
   onOpen: (place: FolderPlace) => void;
-  /** The menu of a folder, for whoever may change it. */
-  menu: ((folder: FolderRead, className?: string) => ReactNode) | null;
+  /** A folder's menu entries, for whoever may change it. */
+  items: ((folder: FolderRead) => ReactNode) | null;
+};
+
+/** A folder's right-click menu, and a long press's, by its `data-menu-item`. */
+const useFolderMenu = (folders: FolderRead[], items: FolderBrowseProps["items"]) => {
+  const byId = new Map(folders.map((folder) => [String(folder.id), folder]));
+  return (key: string) => {
+    const folder = items ? byId.get(key) : undefined;
+    return folder && items ? <RowActionsContextMenu>{items(folder)}</RowActionsContextMenu> : null;
+  };
 };
 
 /** The folders as a tree: all the tool's rows, each folder with how many are in
@@ -71,9 +82,10 @@ export const FolderTreeView = ({
   unfiledCount,
   place,
   onOpen,
-  menu,
+  items,
 }: FolderBrowseProps) => {
   const { t } = useTranslation("common");
+  const folderMenu = useFolderMenu(folders, items);
   const { expanded, toggle } = useExpanded(
     folderPath(folders, typeof place === "number" ? place : null)
   );
@@ -93,7 +105,7 @@ export const FolderTreeView = ({
             count={totals.get(folder.id) ?? 0}
             current={place === folder.id}
             onOpen={onOpen}
-            canChange={menu !== null}
+            canChange={items !== null}
             toggle={
               children.length > 0 ? (
                 <Button
@@ -112,10 +124,16 @@ export const FolderTreeView = ({
                 </Button>
               ) : null
             }
-            menu={menu?.(
-              folder,
-              "opacity-0 focus-within:opacity-100 group-hover/folder:opacity-100 has-data-[state=open]:opacity-100 [&_button]:h-7 [&_button]:w-7"
-            )}
+            menu={
+              items ? (
+                <RowActionsMenu
+                  subject={folder.name}
+                  className="opacity-0 focus-within:opacity-100 group-hover/folder:opacity-100 has-data-[state=open]:opacity-100 [&_button]:h-7 [&_button]:w-7"
+                >
+                  {items(folder)}
+                </RowActionsMenu>
+              ) : undefined
+            }
           />
           {open && children.length > 0 ? (
             <ul className={cn("space-y-0.5", depth < MAX_INDENT && "pl-3")}>
@@ -127,31 +145,33 @@ export const FolderTreeView = ({
     });
 
   return (
-    <ul className="space-y-0.5 p-2">
-      <li>
-        <FolderRow
-          place={null}
-          name={t("folders.all")}
-          icon={<Layers className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
-          count={all}
-          current={place === null}
-          onOpen={onOpen}
-          canChange={menu !== null}
-        />
-      </li>
-      {draw(tree, 1)}
-      <li>
-        <FolderRow
-          place={UNFILED}
-          name={t("folders.unfiled")}
-          icon={<CircleOff className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
-          count={unfiledCount}
-          current={place === UNFILED}
-          onOpen={onOpen}
-          canChange={menu !== null}
-        />
-      </li>
-    </ul>
+    <ContextMenuArea menu={folderMenu}>
+      <ul className="space-y-0.5 p-2">
+        <li>
+          <FolderRow
+            place={null}
+            name={t("folders.all")}
+            icon={<Layers className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+            count={all}
+            current={place === null}
+            onOpen={onOpen}
+            canChange={items !== null}
+          />
+        </li>
+        {draw(tree, 1)}
+        <li>
+          <FolderRow
+            place={UNFILED}
+            name={t("folders.unfiled")}
+            icon={<CircleOff className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+            count={unfiledCount}
+            current={place === UNFILED}
+            onOpen={onOpen}
+            canChange={items !== null}
+          />
+        </li>
+      </ul>
+    </ContextMenuArea>
   );
 };
 
@@ -181,6 +201,7 @@ const FolderRow = ({
     // biome-ignore lint/a11y/noStaticElementInteractions: a mouse's shortcut for "Move"
     <div
       ref={row.ref}
+      data-menu-item={typeof place === "number" ? place : undefined}
       onMouseDown={row.onMouseDown}
       className={cn(
         "group/folder flex items-center rounded-md transition-colors hover:bg-accent",
@@ -213,9 +234,10 @@ export const FolderTrail = ({
   unfiledCount,
   place,
   onOpen,
-  menu,
+  items,
 }: FolderBrowseProps) => {
   const { t } = useTranslation("common");
+  const folderMenu = useFolderMenu(folders, items);
   const path = folderPath(folders, typeof place === "number" ? place : null);
   const here = path.at(-1) ?? null;
   const totals = folderTotals(folderTree(folders), counts);
@@ -264,23 +286,26 @@ export const FolderTrail = ({
             })}
           </ol>
         </nav>
-        {here ? menu?.(here) : null}
+        {here && items ? <RowActionsMenu subject={here.name}>{items(here)}</RowActionsMenu> : null}
       </div>
       {inside.length > 0 ? (
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {inside.map(([to, name, count]) => (
-            <button
-              key={to}
-              type="button"
-              onClick={() => onOpen(to)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium text-xs hover:bg-accent"
-            >
-              {to === UNFILED ? null : <FOLDER_ICON className="h-3 w-3" aria-hidden />}
-              {name}
-              <span className="tabular-nums opacity-70">{count}</span>
-            </button>
-          ))}
-        </div>
+        <ContextMenuArea menu={folderMenu}>
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {inside.map(([to, name, count]) => (
+              <button
+                key={to}
+                type="button"
+                data-menu-item={typeof to === "number" ? to : undefined}
+                onClick={() => onOpen(to)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium text-xs hover:bg-accent"
+              >
+                {to === UNFILED ? null : <FOLDER_ICON className="h-3 w-3" aria-hidden />}
+                {name}
+                <span className="tabular-nums opacity-70">{count}</span>
+              </button>
+            ))}
+          </div>
+        </ContextMenuArea>
       ) : null}
     </div>
   );
