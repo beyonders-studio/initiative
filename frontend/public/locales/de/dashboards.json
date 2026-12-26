@@ -159,8 +159,8 @@
     "description": "Beschreibung",
     "updated_at": "Aktualisiert",
     "created_by": "Erstellt von",
-    "property": "Metadaten oder Eigenschaft",
-    "property_id": "Metadaten oder Eigenschaft",
+    "property": "Eigenschaft",
+    "property_id": "Eigenschaft",
     "value_text": "Text",
     "value_number": "Zahl",
     "value_boolean": "Kontrollkästchen",
@@ -169,7 +169,8 @@
     "value_user_id": "Person",
     "value_json": "Auswahl",
     "entity_type": "Elementtyp",
-    "entity_id": "Element"
+    "entity_id": "Element",
+    "tag_id": "Tag"
   },
   "filterOp": {
     "eq": "ist",
@@ -303,8 +304,10 @@
     "projects": "Projekte",
     "calendar_events": "Kalendertermine",
     "task_statuses": "Aufgabenstatus",
-    "metadata_values": "Werte von Metadaten und Eigenschaften",
-    "metadata_definitions": "Metadaten und Eigenschaften",
+    "metadata_values": "Werte von Eigenschaften",
+    "metadata_definitions": "Eigenschaften",
+    "tags": "Tags",
+    "tag_values": "Werte von Tags",
     "relationships": "Verknüpfungen",
     "task_types": "Aufgabentypen",
     "task_assignees": "Aufgabenzuweisungen",
@@ -404,6 +407,7 @@
       "previous-year": "Vorjahr",
       "previous-year-weekday": "Vorjahr, gleiche Wochentage"
     },
-    "notCompared": "Kein Vergleich: Dieser Zeitraum reicht über heute hinaus"
+    "notCompared": "Kein Vergleich: Dieser Zeitraum reicht über heute hinaus",
+    "all_property": "Keine Eigenschaft"
   }
 }

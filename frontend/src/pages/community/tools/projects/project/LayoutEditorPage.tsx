@@ -82,7 +82,6 @@ export const LayoutEditorPage = () => {
       initialKind={layout}
       properties={(placement) => (
         <InitiativeSettingsPropertiesTab
-          initiativeId={project.initiative_id}
           owner={{ kind: "project", id: project.id }}
           canManage={project.can.edit}
           placement={placement}

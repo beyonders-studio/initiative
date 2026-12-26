@@ -7,10 +7,8 @@
  * what to call it, what to draw beside it, and what to POST; it never decides
  * that `depends_on` outbound is the blocked end.
  *
- * Two of the primitives are absent on purpose. `tagged_with` keeps its own
- * tag picker — a label is not something you pick a relationship type for. And
- * `references` is derived: it is read out of a body when that body is saved, so
- * it is shown and never asserted. The kinds of `depends_on`, which say which
+ * One of the primitives is absent on purpose: `references` is derived, read
+ * out of a body when that body is saved, so it is shown and never asserted. The kinds of `depends_on`, which say which
  * end waits for which, share its two groups.
  */
 
@@ -24,7 +22,6 @@ import {
   Quote,
   Link2 as Related,
   Shapes,
-  Tag,
 } from "lucide-react";
 
 import {
@@ -75,8 +72,7 @@ export type RelationGroupKey =
   | "partOf"
   | "parts"
   | "referencedBy"
-  | "references"
-  | "tagged";
+  | "references";
 
 export interface RelationGroup {
   key: RelationGroupKey;
@@ -154,19 +150,6 @@ export const RELATION_GROUPS: Record<RelationGroupKey, RelationGroup> = {
     direction: "outbound",
     assertable: false,
     icon: ArrowUpRight,
-  },
-  /**
-   * Labels. Deliberately absent from {@link RELATION_GROUP_ORDER}, so no list
-   * of links grows a Tags heading — a thing's tags are shown and picked where
-   * tags belong. It exists for the one surface that may want them anyway: a
-   * graph, where a shared label is a real path between two things.
-   */
-  tagged: {
-    key: "tagged",
-    relationshipType: RelationshipType.tagged_with,
-    direction: "outbound",
-    assertable: false,
-    icon: Tag,
   },
 };
 

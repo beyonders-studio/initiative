@@ -10,7 +10,12 @@ import type { LayoutNode } from "@/ui/layouts/tree";
 
 import { cardLines, collectionFileFields } from "./files";
 
-const caption = buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 });
+const caption = buildPropertyDefinition({
+  id: 21,
+  name: "Caption",
+  owner: "collection",
+  owner_id: 5,
+});
 const price = buildPropertyDefinition({ id: 22, name: "Price", type: MetadataType.currency });
 const stock = buildPropertyDefinition({
   id: 23,

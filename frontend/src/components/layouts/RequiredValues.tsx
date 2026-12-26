@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import type {
   DetailLayoutRead,
   GetLayoutsParams,
-  PropertyDefinitionRead,
   PropertyValueInput,
   TagSummary,
+  TagValueInput,
 } from "@/api/generated/initiativeAPI.schemas";
 import { TagPicker } from "@/components/tags";
 import { useFileFieldFiles } from "@/components/tools/files/useFileFieldFiles";
@@ -15,6 +15,7 @@ import { useAppendPropertyOption } from "@/hooks/useProperties";
 import { useToolLayouts } from "@/hooks/useToolLayouts";
 import { useSearchMembers } from "@/hooks/useUsers";
 import { type FormDraft, formDraftDone } from "@/lib/forms";
+import { tagsIn } from "@/lib/tags";
 import { Label } from "@/ui/label";
 import {
   formOfKey,
@@ -22,10 +23,10 @@ import {
   requiredKeys,
   type StoredRegions,
 } from "@/ui/layouts/detailLayout";
-import { PROPERTY_FIELD_PREFIX } from "@/ui/layouts/fields";
+import { fieldIdOf, PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX } from "@/ui/layouts/fields";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
 import { PropertyInput } from "@/ui/properties/PropertyInput";
-import { isEmptyPropertyValue } from "@/ui/properties/propertyHelpers";
+import { isEmptyPropertyValue, type PropertyDefinition } from "@/ui/properties/propertyHelpers";
 
 /** What a target's page of `kind` requires, in the order it places them:
  *  nothing while it is drawn as shipped. */
@@ -41,24 +42,29 @@ export const useRequiredKeys = (
   return { keys, isLoading };
 };
 
-/** The values asked for, by property id, the tags, and the answers to each
- *  form required, by form id. */
+/** The values asked for, by their field's key (a property's or a tag's), the
+ *  tags, and the answers to each form required, by form id. */
 export interface RequiredDraft {
-  values: ReadonlyMap<number, unknown>;
+  values: ReadonlyMap<string, unknown>;
   tags: TagSummary[];
   forms: ReadonlyMap<number, FormDraft>;
 }
 
 export const EMPTY_REQUIRED: RequiredDraft = { values: new Map(), tags: [], forms: new Map() };
 
-const propertyId = (key: string) => Number(key.slice(PROPERTY_FIELD_PREFIX.length));
+/** The ids of the values a draft gives under `prefix`, with each value. */
+const givenUnder = (draft: RequiredDraft, prefix: string) =>
+  [...draft.values].flatMap(([key, value]) =>
+    key.startsWith(prefix) ? [{ id: Number(key.slice(prefix.length)), value }] : []
+  );
 
-/** What of `keys` a draft leaves empty: a property while `definitions` still
- *  has it, and a form until its required questions are answered. */
+/** What of `keys` a draft leaves empty: a property or tag while
+ *  `definitions` still has it, and a form until its required questions are
+ *  answered. */
 export const missingIn = (
   keys: readonly string[],
   draft: RequiredDraft,
-  definitions: readonly PropertyDefinitionRead[] | undefined
+  definitions: readonly PropertyDefinition[] | undefined
 ): string[] =>
   missingRequired(
     keys,
@@ -67,14 +73,25 @@ export const missingIn = (
       const formId = formOfKey(key);
       return formId !== null
         ? formDraftDone(draft.forms.get(formId))
-        : !isEmptyPropertyValue(draft.values.get(propertyId(key)));
+        : !isEmptyPropertyValue(draft.values.get(key));
     },
     definitions
   );
 
-/** The values a draft gives, as a create sends them. */
+/** The property values a draft gives, as a create sends them. */
 export const valuesOf = (draft: RequiredDraft): PropertyValueInput[] =>
-  [...draft.values].map(([property_id, value]) => ({ property_id, value }));
+  givenUnder(draft, PROPERTY_FIELD_PREFIX).map(({ id, value }) => ({ property_id: id, value }));
+
+/** The tags a draft gives, as a create sends them: those picked, and each
+ *  asked for with its value. */
+export const tagsOf = (draft: RequiredDraft): TagValueInput[] => {
+  const valued = givenUnder(draft, TAG_FIELD_PREFIX).map(({ id, value }) => ({
+    tag_id: id,
+    value,
+  }));
+  const asked = new Set(valued.map((each) => each.tag_id));
+  return [...tagsIn(draft.tags.filter((tag) => !asked.has(tag.id))), ...valued];
+};
 
 const Asked = ({
   id,
@@ -119,7 +136,7 @@ export const RequiredValues = ({
   locked,
 }: {
   keys: readonly string[];
-  definitions: readonly PropertyDefinitionRead[];
+  definitions: readonly PropertyDefinition[];
   draft: RequiredDraft;
   onChange: (next: RequiredDraft) => void;
   initiativeId: number;
@@ -132,7 +149,7 @@ export const RequiredValues = ({
   const appendOption = useAppendPropertyOption();
   const searchMembers = useSearchMembers();
   const files = useFileFieldFiles(initiativeId);
-  const byId = new Map(definitions.map((definition) => [definition.id, definition]));
+  const byKey = new Map(definitions.map((definition) => [fieldIdOf(definition), definition]));
   return keys.map((key) => {
     const id = `${idPrefix}-${key.replace(":", "-")}`;
     if (key === "tags") {
@@ -140,6 +157,7 @@ export const RequiredValues = ({
         <Asked key={key} id={id} label={t("toolSettings.tags")} locked={locked}>
           <TagPicker
             id={id}
+            initiativeId={initiativeId}
             selectedTags={draft.tags}
             onChange={(tags) => onChange({ ...draft, tags })}
           />
@@ -159,15 +177,15 @@ export const RequiredValues = ({
         />
       );
     }
-    const definition = key.startsWith(PROPERTY_FIELD_PREFIX) ? byId.get(propertyId(key)) : null;
+    const definition = byKey.get(key);
     if (!definition) return null;
     return (
       <Asked key={key} id={id} label={definition.name} locked={locked}>
         <PropertyInput
           definition={definition}
-          value={draft.values.get(definition.id) ?? null}
+          value={draft.values.get(key) ?? null}
           onChange={(value) =>
-            onChange({ ...draft, values: new Map(draft.values).set(definition.id, value) })
+            onChange({ ...draft, values: new Map(draft.values).set(key, value) })
           }
           initiativeId={initiativeId}
           appendOption={appendOption}

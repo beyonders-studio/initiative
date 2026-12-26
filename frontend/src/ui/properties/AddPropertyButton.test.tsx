@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -24,7 +24,7 @@ describe("AddPropertyButton", () => {
         onAdd={onAdd}
       />
     );
-    await userEvent.click(screen.getByRole("button", { name: /Add metadata/i }));
+    await userEvent.click(screen.getByRole("button", { name: /Add property/i }));
     await waitFor(() => expect(screen.getByText("Alpha")).toBeInTheDocument());
     expect(screen.queryByText("Gamma")).not.toBeInTheDocument();
 
@@ -34,29 +34,6 @@ describe("AddPropertyButton", () => {
     await userEvent.click(screen.getByText("Beta"));
     expect(onAdd).toHaveBeenCalledTimes(1);
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 2, name: "Beta" }));
-  });
-
-  it("offers a task's project properties beside the metadata, each under its own heading", async () => {
-    renderWithProviders(
-      <AddPropertyButton
-        definitions={[
-          buildPropertyDefinition({ id: 2, name: "Sprint", project_id: 4 }),
-          buildPropertyDefinition({ id: 1, name: "Budget" }),
-        ]}
-        initiativeId={7}
-        create={vi.fn()}
-        owner={{ kind: "project", id: 4 }}
-        currentPropertyIds={[]}
-        onAdd={vi.fn()}
-      />
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Add property or metadata" }));
-
-    const metadata = await screen.findByRole("group", { name: "This project's properties" });
-    expect(within(metadata).getByText("Sprint")).toBeInTheDocument();
-    const properties = screen.getByRole("group", { name: "The initiative's metadata" });
-    expect(within(properties).getByText("Budget")).toBeInTheDocument();
-    expect(within(properties).queryByText("Sprint")).not.toBeInTheDocument();
   });
 
   it("creates a new property through create and calls onAdd with the returned definition", async () => {
@@ -75,9 +52,9 @@ describe("AddPropertyButton", () => {
       />
     );
 
-    await userEvent.click(screen.getByRole("button", { name: /Add metadata/i }));
-    // "New metadata" entry in the command list.
-    const createEntry = await screen.findByText(/New metadata/i);
+    await userEvent.click(screen.getByRole("button", { name: /Add property/i }));
+    // "New property" entry in the command list.
+    const createEntry = await screen.findByText(/New property/i);
     await userEvent.click(createEntry);
 
     // Fill in the name.
@@ -113,6 +90,6 @@ describe("AddPropertyButton", () => {
         disabled
       />
     );
-    expect(screen.getByRole("button", { name: /Add metadata/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Add property/i })).toBeDisabled();
   });
 });

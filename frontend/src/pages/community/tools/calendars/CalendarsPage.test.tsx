@@ -425,6 +425,8 @@ describe("CalendarsView on a community calendar", () => {
       await screen.findByRole("heading", { level: 1, name: "Community calendar" })
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    // Under its name, its status and tags, as every tool's are.
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Active");
 
     // Exactly this calendar, no task leg, and no initiative to narrow to.
     expect(entries[0].getAll("calendar_ids")).toEqual([String(communityCalendar.id)]);

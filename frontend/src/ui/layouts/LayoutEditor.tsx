@@ -6,7 +6,6 @@ import type {
   DetailLayoutDefinitionInput,
   LayoutGrouping,
   ListLayoutReadKind,
-  PropertyDefinitionRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
@@ -160,7 +159,7 @@ export type ListPreview = {
  *  an initiative's unless a plug-in's own are named; `fields` is a method,
  *  whose parameter TypeScript checks both ways, so the editor reads lists of
  *  any definitions alike. */
-export type EditableLists<D extends PropertyDefinition = PropertyDefinitionRead> = {
+export type EditableLists<D extends PropertyDefinition = PropertyDefinition> = {
   /** Its fields, by id: the built-ins, the properties of `definitions`, and
    *  the plug-ins'. */
   fields(definitions: D[], plugins: FieldDef[]): Map<string, FieldDef>;
@@ -185,7 +184,7 @@ export type EditableLists<D extends PropertyDefinition = PropertyDefinitionRead>
 /** A kind of detail, as the editor lays it out, its definitions (`D`) an
  *  initiative's unless a plug-in's own are named; `fields` is a method, as
  *  {@link EditableLists}' is. */
-export type EditableDetail<D extends PropertyDefinition = PropertyDefinitionRead> = {
+export type EditableDetail<D extends PropertyDefinition = PropertyDefinition> = {
   spec: DetailLayoutSpec;
   /** For a page laid out per type of item, which type's, and its name, which
    *  `words.name` takes as `{{name}}`. */
@@ -210,6 +209,8 @@ export type EditableDetail<D extends PropertyDefinition = PropertyDefinitionRead
   /** The forms its page can ask people to fill in about the item: those the
    *  person laying it out can open. A detail without takes no form. */
   forms?: PickerForm[];
+  /** Its item holds its tool's properties, as an event its calendar's. */
+  properties?: boolean;
 };
 
 /** The plug-ins that draw on what is laid out: their fields, what an item's
@@ -371,8 +372,8 @@ export const LayoutEditor = <D extends PropertyDefinition>({
   /** The target's own properties (a project's, a collection's), listed beside
    *  its layouts, each said where it is placed by `placement`. */
   properties?: (placement: (definition: PropertyDefinition) => string) => ReactNode;
-  /** Where the initiative's metadata is edited: what a field showing it
-   *  links to. */
+  /** Where the initiative's tags are set up: what a field showing one links
+   *  to. */
   metadataHref: string;
   onClose: () => void;
 }) => {
@@ -590,9 +591,10 @@ export const LayoutEditor = <D extends PropertyDefinition>({
 
   // What Add offers, in the outline and at a point on the canvas, and what a
   // pick does there.
-  // Where the target has properties of its own, the part showing every
-  // property shows the initiative's metadata as well.
-  const propertiesPart = owner ? "layouts:allPropertiesAndMetadata" : "layouts:allMetadata";
+  // The part showing every value shows the tags holding one, and the
+  // target's own properties where it has them.
+  const propertiesPart =
+    owner || openDetail?.properties ? "layouts:allPropertiesAndTagValues" : "layouts:allTagValues";
   const labels = partLabels(
     t,
     fields,
@@ -608,8 +610,8 @@ export const LayoutEditor = <D extends PropertyDefinition>({
       ? detailChoices(detail, openDetail, fields, plugins, t, propertiesPart)
       : { fields: [], plugins: [], parts: [] };
   // Wherever a field can be placed, a new one can be made, placed where Add
-  // was opened: the owner's metadata, or a property of the initiative's. What
-  // holds no properties (a tool plug-in's rows) makes none.
+  // was opened: the owner's metadata, or a tag of the initiative's holding a
+  // value. What holds no properties (a tool plug-in's rows) makes none.
   const create = propertyEnv.createProperty;
   const choices =
     !create || current?.kind === "calendar" || current?.kind === "gantt" || (!current && !detail)

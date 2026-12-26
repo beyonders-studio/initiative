@@ -15,8 +15,8 @@ import {
   EMPTY_REQUIRED,
   missingIn,
   RequiredValues,
+  tagsOf,
   useRequiredKeys,
-  valuesOf,
 } from "@/components/layouts/RequiredValues";
 import {
   emptyPollDraft,
@@ -27,7 +27,7 @@ import {
 } from "@/components/tools/posts/PollEditor";
 import { useAddWithForms } from "@/hooks/useForms";
 import { useCreatePost } from "@/hooks/usePosts";
-import { useProperties } from "@/hooks/useProperties";
+import { useOwnedDefinitions } from "@/hooks/useProperties";
 import { sharedTarget } from "@/hooks/useToolLayouts";
 import { MAX_POST_TEXT_CHARS } from "@/lib/posts";
 import type { DialogProps } from "@/types/dialog";
@@ -107,7 +107,7 @@ const Writing = ({
   // What the initiative's posts page requires of a notice, asked for here
   // because nothing else in this form sets it.
   const required = useRequiredKeys(sharedTarget(Tool.post, initiativeId), "post");
-  const definitions = useProperties({ initiativeId }).data;
+  const definitions = useOwnedDefinitions({ initiativeId }).data;
   const [values, setValues] = useState(EMPTY_REQUIRED);
   const missing = missingIn(required.keys, values, definitions);
 
@@ -133,8 +133,7 @@ const Writing = ({
               grants,
               scheduled_for: fromLocalDateTimeInput(scheduledFor),
               poll: poll ? pollDraftToWrite(poll) : null,
-              tag_ids: values.tags.map((tag) => tag.id),
-              properties: valuesOf(values),
+              tags: tagsOf(values),
             }),
           values.forms,
           (made) => ({ kind: ContentKind.post, id: made.id })

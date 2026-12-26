@@ -18,7 +18,7 @@ import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
 import { useAuth } from "@/hooks/useAuth";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
-import { itemSaves, useItemFieldSave, useShownWithPending } from "@/hooks/useFieldSave";
+import { itemSaves, useShownWithPending } from "@/hooks/useFieldSave";
 import {
   formResponseSaves,
   useForm,
@@ -26,15 +26,12 @@ import {
   useFormVersion,
   useReopenFormResponse,
 } from "@/hooks/useForms";
-import { propertySaves } from "@/hooks/useProperties";
-import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
 import { toolDetailRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
-import { PropertiesField } from "@/ui/layouts/fieldEditors";
+import { Card, CardContent } from "@/ui/card";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { DetailHeaderSkeleton } from "@/ui/page-skeletons";
 import { Skeleton } from "@/ui/skeleton";
@@ -43,27 +40,31 @@ import { Skeleton } from "@/ui/skeleton";
  *  reader sees those it has. */
 const ResponseTags = ({
   formId,
+  initiativeId,
   response,
   canWrite,
 }: {
   formId: number;
+  initiativeId: number | null;
   response: FormResponseRead;
   canWrite: boolean;
 }) => {
   const { t } = useTranslation(["forms", "tags"]);
-  const label = t("response.tags");
-  const save = useItemFieldSave(formResponseSaves(formId), response.id, label);
   const tags = response.tags ?? [];
   if (!canWrite && tags.length === 0) return null;
   return (
     <Card>
       <CardContent className="py-6">
         <TagsField
-          label={label}
+          id={response.id}
+          label={t("response.tags")}
           tags={tags}
-          save={save}
+          saves={itemSaves(formResponseSaves(formId), response.id)}
           readOnly={!canWrite}
           placeholder={t("tags:picker.defaultPlaceholder")}
+          initiativeId={initiativeId}
+          canOpen={{ tool: Tool.form, id: formId }}
+          updatedAt={response.updated_at}
         />
       </CardContent>
     </Card>
@@ -74,11 +75,11 @@ const ResponseTags = ({
  * One response: its answers under the wording of the version it answered,
  * who gave them, and the work linked to it. Its respondent edits it while
  * the form allows; the form's writers send a submitted one back to be
- * corrected, seal one by archiving it, tag it, and keep the initiative's
- * properties on it.
+ * corrected, seal one by archiving it, and tag it, a tag holding a value
+ * with its value.
  */
 export function FormResponsePage() {
-  const { t, i18n } = useTranslation(["forms", "common", "properties"]);
+  const { t, i18n } = useTranslation(["forms", "common"]);
   const formId = useRouteId("formId");
   const responseId = useRouteId("responseId");
   const gp = useCommunityPath();
@@ -95,10 +96,6 @@ export function FormResponsePage() {
   const initiativeId = useCanonicalInitiativeId(form?.initiative_id);
   const [editing, setEditing] = useState(false);
   const canWrite = Boolean(form?.can.edit);
-  const propertyEnv = usePropertyEnv({
-    initiativeId: form?.initiative_id ?? null,
-    enabled: canWrite && form?.initiative_id != null,
-  });
   const reopen = useReopenFormResponse(formId ?? 0, {
     onSuccess: () => toast.success(t("response.reopened")),
   });
@@ -225,30 +222,12 @@ export function FormResponsePage() {
       </Card>
 
       {form && response ? (
-        <ResponseTags formId={form.id} response={response} canWrite={canWrite && !archived} />
-      ) : null}
-
-      {form &&
-      response &&
-      form.initiative_id !== null &&
-      (canWrite || response.properties?.length) ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{t("properties:title")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <PropertiesField
-              saves={itemSaves(propertySaves[ContentKind.form_response], response.id)}
-              env={propertyEnv}
-              id={response.id}
-              properties={response.properties ?? []}
-              readOnly={!canWrite || archived}
-              initiativeId={form.initiative_id}
-              updatedAt={response.updated_at}
-              hideLabel
-            />
-          </CardContent>
-        </Card>
+        <ResponseTags
+          formId={form.id}
+          initiativeId={form.initiative_id}
+          response={response}
+          canWrite={canWrite && !archived}
+        />
       ) : null}
 
       <ToolRelationsPanel

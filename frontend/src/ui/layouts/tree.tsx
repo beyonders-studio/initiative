@@ -1,10 +1,18 @@
 import { Fragment, memo, type ReactNode, useMemo } from "react";
 
-import type { ItemsProps, PropertySummary } from "@/api/generated/initiativeAPI.schemas";
+import type {
+  ItemsProps,
+  PropertySummary,
+  TagSummary,
+} from "@/api/generated/initiativeAPI.schemas";
 import { getContrastingTextColor } from "@/ui/lib/contrast";
 import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { cn } from "@/ui/lib/utils";
-import { nonEmptyPropertySummaries } from "@/ui/properties/propertyHelpers";
+import {
+  drawnWithValue,
+  nonEmptyPropertySummaries,
+  tagAsProperty,
+} from "@/ui/properties/propertyHelpers";
 
 import {
   type FieldDef,
@@ -14,6 +22,7 @@ import {
   type LayoutVariant,
   plainValue,
   propertyFieldId,
+  TAG_FIELD_PREFIX,
 } from "./fields";
 import { Section } from "./section";
 
@@ -25,9 +34,9 @@ export type LayoutNode = {
   children?: LayoutNode[];
 };
 
-/** What a tree draws: an item, whose own properties its `properties` part
- *  shows. */
-export type LayoutItem = { properties: PropertySummary[] };
+/** What a tree draws: an item, whose own properties and the tags it holds a
+ *  value on its `properties` part shows. */
+export type LayoutItem = { properties: PropertySummary[]; tags?: TagSummary[] | null };
 
 /** What every item in one view shares. Made once per view, not per item, so
  *  the memoized items skip re-rendering until it changes. */
@@ -95,7 +104,7 @@ export const renderField = <I,>(
   value: unknown,
   item: I,
   view: LayoutContext<I>,
-  key?: number
+  key?: string
 ): ReactNode => {
   if (isEmptyValue(value)) return null;
   const Renderer = fieldRenderer(field);
@@ -355,18 +364,25 @@ const PARTS = {
     const field = view.fields.get(String(node.props?.field));
     return field ? renderField(field, field.value(item), item, view) : null;
   },
-  // Every property the item carries, in its own order: a shipped tree cannot
-  // name them.
-  properties: <I extends LayoutItem>(_node: LayoutNode, item: I, view: LayoutContext<I>) =>
-    nonEmptyPropertySummaries(item.properties).map((summary) =>
-      renderField<I>(
-        view.fields.get(propertyFieldId(summary.property_id)) ?? UNLOADED_PROPERTY,
-        summary,
+  // Every property the item carries, in its own order, then each tag it
+  // holds a value on that its chip does not show: a shipped tree cannot name
+  // them.
+  properties: <I extends LayoutItem>(_node: LayoutNode, item: I, view: LayoutContext<I>) => [
+    ...nonEmptyPropertySummaries(item.properties).map((summary) => {
+      const id = propertyFieldId(summary.property_id);
+      return renderField<I>(view.fields.get(id) ?? UNLOADED_PROPERTY, summary, item, view, id);
+    }),
+    ...(item.tags ?? []).filter(drawnWithValue).map((tag) => {
+      const id = `${TAG_FIELD_PREFIX}${tag.id}`;
+      return renderField<I>(
+        view.fields.get(id) ?? UNLOADED_PROPERTY,
+        tagAsProperty(tag),
         item,
         view,
-        summary.property_id
-      )
-    ),
+        id
+      );
+    }),
+  ],
 };
 
 /** Whether a tree draws a field. */

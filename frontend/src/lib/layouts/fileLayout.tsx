@@ -22,7 +22,12 @@ import {
   PROPERTY_FIELD_PREFIX,
 } from "@/ui/layouts/fields";
 import type { LayoutContext } from "@/ui/layouts/tree";
-import { nonEmptyPropertySummaries } from "@/ui/properties/propertyHelpers";
+import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
+import {
+  drawnWithValue,
+  nonEmptyPropertySummaries,
+  tagAsProperty,
+} from "@/ui/properties/propertyHelpers";
 
 import { collectionFileFields, FILE_LAYOUT } from "./files";
 import { type InitiativeDetail, useInitiativeExtension } from "./initiativeExtension";
@@ -42,8 +47,8 @@ export interface FileLayoutContext {
 const useFileLayout = useItemContext<FileLayoutContext>;
 
 /** One of the collection's metadata, saved as the collection's by whoever may
- *  change it; or one of the initiative's properties, which the file holds and
- *  its own page changes. */
+ *  change it; or another property the file holds, which its own page
+ *  changes. */
 const FileProperty = ({
   file,
   propertyId,
@@ -115,8 +120,8 @@ const FileField = ({
 };
 
 /** The collection's metadata, then the properties the file holds, but for
- *  those the layout places on their own. A reader sees only those that hold a
- *  value. */
+ *  those the layout places on their own, then its tags holding a value, which
+ *  its own page changes. A reader sees only those that hold a value. */
 const FileProperties = ({ file, env }: { file: CollectionFileSummary; env: LayoutEnv }) => {
   const { collection } = useFileLayout();
   const placed = useContext(PlacedProperties);
@@ -124,14 +129,22 @@ const FileProperties = ({ file, env }: { file: CollectionFileSummary; env: Layou
     ...collection.metadata.map((each) => each.id),
     ...nonEmptyPropertySummaries(file.properties).map((each) => each.property_id),
   ].filter((id) => !placed.has(id));
-  return ids.map((id) => (
-    // Keyed by the file too: moving to the next file starts afresh.
-    <FileProperty key={`${file.id}:${id}`} file={file} propertyId={id} env={env} />
-  ));
+  const tags = nonEmptyPropertySummaries(file.tags.filter(drawnWithValue).map(tagAsProperty));
+  return [
+    ...ids.map((id) => (
+      // Keyed by the file too: moving to the next file starts afresh.
+      <FileProperty key={`${file.id}:${id}`} file={file} propertyId={id} env={env} />
+    )),
+    ...tags.map((tag) => (
+      <ReadField key={`${file.id}:tag:${tag.property_id}`} label={tag.name}>
+        <PropertyValueCell summary={tag} variant="cell" />
+      </ReadField>
+    )),
+  ];
 };
 
 /** A file opened from a collection: its own fields, the collection's metadata
- *  and the initiative's properties. */
+ *  and its tags. */
 export const FILE_DETAIL: InitiativeDetail<CollectionFileSummary, FileLayoutContext, never> = {
   spec: FILE_LAYOUT,
   fields: (definitions) => collectionFileFields([], definitions),
@@ -154,5 +167,8 @@ export const FILE_DETAIL: InitiativeDetail<CollectionFileSummary, FileLayoutCont
   }),
   useExtension: useInitiativeExtension,
   // A collection requires its own metadata, which the file holds there.
-  filled: filledBy<CollectionFileSummary, never>({}, (file) => file.metadata),
+  filled: filledBy<CollectionFileSummary, never>({}, (file) => ({
+    properties: file.metadata,
+    tags: file.tags,
+  })),
 };

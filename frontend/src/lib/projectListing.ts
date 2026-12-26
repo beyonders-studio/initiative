@@ -223,8 +223,9 @@ export const projectListingBoard = (
       options: definition.options ?? null,
       currency: definition.currency ?? null,
       counter: definition.counter ?? null,
-      project_id: null,
-      collection_id: null,
+      // The previewed project's own.
+      owner: "project",
+      owner_id: 0,
       created_at: "",
       updated_at: "",
     })
@@ -238,8 +239,8 @@ export const projectListingBoard = (
         property_id: definition.id,
         name: definition.name,
         type: definition.type,
-        project_id: null,
-        collection_id: null,
+        owner: null,
+        owner_id: null,
         install_id: null,
         key: null,
         options: definition.options,

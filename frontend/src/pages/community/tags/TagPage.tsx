@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { TagMenuItems } from "@/components/tags/TagMenu";
+import { useCanManageTag } from "@/hooks/useCanManageTag";
+import { useInitiatives } from "@/hooks/useInitiatives";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useDeleteTag, useTag, useTagCounts, useUpdateTag } from "@/hooks/useTags";
 import {
@@ -32,10 +34,19 @@ export const TagPage = () => {
 
   const router = useRouter();
   const navigate = useNavigate();
-  const { tool: toolSegment } = useSearch({ strict: false }) as { tool?: string };
+  const { tool: toolSegment, choice } = useSearch({ strict: false }) as {
+    tool?: string;
+    choice?: string;
+  };
 
   const { data: tag, isLoading: tagLoading, error: tagError } = useTag(tagId);
-  const { data: tagCounts, isError: countsFailed, refetch: refetchCounts } = useTagCounts(tagId);
+  const {
+    data: tagCounts,
+    isError: countsFailed,
+    refetch: refetchCounts,
+  } = useTagCounts(tagId, choice);
+  const { data: initiatives = [] } = useInitiatives();
+  const canManage = useCanManageTag(initiatives);
   const deleteTagMutation = useDeleteTag();
   const updateTagMutation = useUpdateTag();
 
@@ -119,6 +130,10 @@ export const TagPage = () => {
     ({ count }) => count > 0
   );
   const requested = toolSegment ? toolForRouteSegment(toolSegment) : null;
+  // Narrowed to one choice of a choice tag, it is named as its row is.
+  const choiceLabel = choice
+    ? (tag.options?.find((option) => option.value === choice)?.label ?? choice)
+    : null;
   const selected = groups.find(({ tool }) => tool === requested)?.tool ?? groups[0]?.tool ?? null;
 
   return (
@@ -153,7 +168,9 @@ export const TagPage = () => {
                   </div>
                 ) : (
                   <>
-                    <h1 className="font-semibold text-3xl tracking-tight">{tag.name}</h1>
+                    <h1 className="font-semibold text-3xl tracking-tight">
+                      {choiceLabel ? `${tag.name}: ${choiceLabel}` : tag.name}
+                    </h1>
                     <p className="text-muted-foreground text-sm">
                       {t("detail.taggedItems", { count: totalCount })}
                     </p>
@@ -172,7 +189,7 @@ export const TagPage = () => {
           </ContextMenuContent>
         </ContextMenu>
 
-        {!isEditing && (
+        {!isEditing && canManage(tag) && (
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={handleStartEdit}>
               <Settings className="h-4 w-4" />
@@ -207,7 +224,7 @@ export const TagPage = () => {
           onValueChange={(value) =>
             void navigate({
               to: ".",
-              search: { tool: toolRouteSegment(value as Tool) },
+              search: { tool: toolRouteSegment(value as Tool), choice },
               replace: true,
             })
           }
@@ -229,7 +246,7 @@ export const TagPage = () => {
           </TabsBar>
           {groups.map(({ tool }) => (
             <TabsContent key={tool} value={tool}>
-              <TagToolTab tool={tool} tagId={tag.id} counts={counts} />
+              <TagToolTab tool={tool} tagId={tag.id} choice={choice} counts={counts} />
             </TabsContent>
           ))}
         </Tabs>

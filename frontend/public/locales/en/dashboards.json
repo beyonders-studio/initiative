@@ -159,8 +159,8 @@
     "description": "Description",
     "updated_at": "Updated",
     "created_by": "Created by",
-    "property": "Metadata or property",
-    "property_id": "Metadata or property",
+    "property": "Property",
+    "property_id": "Property",
     "value_text": "Text",
     "value_number": "Number",
     "value_boolean": "Checkbox",
@@ -169,7 +169,8 @@
     "value_user_id": "Person",
     "value_json": "Choices",
     "entity_type": "Item type",
-    "entity_id": "Item"
+    "entity_id": "Item",
+    "tag_id": "Tag"
   },
   "filterBuilder": {
     "add": "Add filter",
@@ -303,8 +304,10 @@
     "projects": "Projects",
     "calendar_events": "Calendar events",
     "task_statuses": "Task statuses",
-    "metadata_values": "Metadata and property values",
-    "metadata_definitions": "Metadata and properties",
+    "metadata_values": "Property values",
+    "metadata_definitions": "Properties",
+    "tags": "Tags",
+    "tag_values": "Tag values",
     "relationships": "Links",
     "task_types": "Task types",
     "task_assignees": "Task assignees",
@@ -404,6 +407,7 @@
       "previous-year": "Previous year",
       "previous-year-weekday": "Previous year, same weekdays"
     },
-    "notCompared": "Not compared: these dates reach past today"
+    "notCompared": "Not compared: these dates reach past today",
+    "all_property": "No property"
   }
 }

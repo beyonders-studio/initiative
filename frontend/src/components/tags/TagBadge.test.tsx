@@ -13,7 +13,7 @@ import { buildTagSummary } from "@/__tests__/factories";
 import { renderPage, renderWithProviders } from "@/__tests__/helpers/render";
 import { TagBadge, TagBadgeList } from "@/components/tags/TagBadge";
 
-const tag = (name: string) => ({ id: 1, name, color: "#3b82f6" });
+const tag = (name: string) => buildTagSummary({ id: 1, name, color: "#3b82f6" });
 
 const badgeFor = (name: string) => {
   const { container } = renderWithProviders(<TagBadge tag={tag(name)} />);
@@ -59,12 +59,12 @@ describe("TagBadge", () => {
 
   it("draws a preset by its theme's color, and no color as a muted badge", () => {
     const { container, rerender } = renderWithProviders(
-      <TagBadge tag={{ id: 1, name: "a", color: "blue" }} />
+      <TagBadge tag={buildTagSummary({ id: 1, name: "a", color: "blue" })} />
     );
     const badge = container.firstElementChild as HTMLElement;
     expect(badge.style.backgroundColor).toBe("var(--preset-blue)");
 
-    rerender(<TagBadge tag={{ id: 1, name: "a", color: "" }} />);
+    rerender(<TagBadge tag={buildTagSummary({ id: 1, name: "a", color: "" })} />);
     expect(badge.style.backgroundColor).toBe("");
     expect(badge.className).toContain("bg-muted");
   });

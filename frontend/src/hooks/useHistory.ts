@@ -20,7 +20,7 @@ import {
   readVersionBody,
   useNameVersion as useNameVersionMutation,
 } from "@/api/generated/history/history";
-import { ContentKind, type Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, type TagSummary, type Tool } from "@/api/generated/initiativeAPI.schemas";
 import { type Held, isTag, PEOPLE_ON, setAt } from "@/components/tools/history/versions";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { type FieldSaveKind, useItemFieldSave } from "@/hooks/useFieldSave";
@@ -28,6 +28,7 @@ import { propertySaves } from "@/hooks/useProperties";
 import { useSetToolTags } from "@/hooks/useToolTags";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
+import { tagsIn } from "@/lib/tags";
 import { isBuiltInTool } from "@/lib/tools";
 import { listFormat } from "@/ui/lib/intl";
 
@@ -293,14 +294,23 @@ export const useVersionRestore = ({
     const tags = idsOf(item, "tags");
     const tagIds = tags && setAt(tags, held.filed, isTag);
     if (tagIds) {
+      // A tag it still carries keeps its value; one put back holds none.
+      const held = itemField(item, "tags");
+      const carried = new Map(
+        (Array.isArray(held) ? (held as TagSummary[]) : []).map((tag) => [tag.id, tag])
+      );
+      const given = tagIds.map((id) => {
+        const tag = carried.get(id);
+        return tag ? tagsIn([tag])[0] : { tag_id: id };
+      });
       // A tool's tags are set on the tags route; anything inside one sets
       // them with its own update.
       parts.push([
         "tags",
         () =>
           isBuiltInTool(kind)
-            ? setTags.mutateAsync({ id: item.id, tagIds })
-            : save({ tag_ids: tagIds }),
+            ? setTags.mutateAsync({ id: item.id, tags: given })
+            : save({ tags: given }),
       ]);
     }
 

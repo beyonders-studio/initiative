@@ -40,11 +40,7 @@ export const groupingName = (field: string, t: TranslateFn): string =>
   });
 
 /** What a drop from one group into another writes. */
-export type GroupMove =
-  | { status: number }
-  | { patch: TaskUpdate }
-  | { tags: { add: number[]; remove: number[] } }
-  | PropertyMove;
+export type GroupMove = { status: number } | { patch: TaskUpdate } | PropertyMove;
 
 /** One way to split a project's tasks, as a list offers it. */
 export type TaskGrouping = ItemGrouping<TaskListRead, GroupMove>;
@@ -78,7 +74,12 @@ const move = (id: string): ((from: string, to: string) => GroupMove) | undefined
     case "tag_ids":
       return (from, to) => {
         const { add, remove } = swap(from, to);
-        return { tags: { add: add.map(Number), remove: remove.map(Number) } };
+        return {
+          tags: {
+            add_tags: add.map((tag) => ({ tag_id: Number(tag) })),
+            remove_tag_ids: remove.map(Number),
+          },
+        };
       };
     default:
       return undefined;

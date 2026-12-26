@@ -34,7 +34,7 @@ import {
 } from "@/ui/page-skeletons";
 
 export const SettingsLayout = () => {
-  const { t } = useTranslation(["initiatives", "properties"]);
+  const { t } = useTranslation(["initiatives", "tags"]);
   const gp = useCommunityPath();
 
   const {
@@ -69,7 +69,7 @@ export const SettingsLayout = () => {
       },
       {
         value: "properties",
-        label: t("properties:manager.title"),
+        label: t("tags:settings.title"),
         path: gp(`${settingsRoute}/properties`),
         visible: configures,
       },

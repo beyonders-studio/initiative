@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { buildTagSummary } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import i18n from "@/__tests__/helpers/i18n-test";
 import { server } from "@/__tests__/helpers/msw-server";
@@ -20,8 +21,8 @@ const LABELS = {
   apply: i18n.t("bulkTags.apply", { ns: "common" }),
 };
 
-const alpha = { id: 1, name: "alpha", color: "#6366F1" };
-const beta = { id: 2, name: "beta", color: "#22C55E" };
+const alpha = buildTagSummary({ id: 1, name: "alpha", color: "#6366F1" });
+const beta = buildTagSummary({ id: 2, name: "beta", color: "#22C55E" });
 
 describe("BulkEditTagsDialog", () => {
   beforeEach(() => {
@@ -75,8 +76,8 @@ describe("BulkEditTagsDialog", () => {
       {
         target_type: "task",
         target_ids: [11, 12],
-        add_tag_ids: [alpha.id],
-        remove_tag_ids: [],
+        add_tags: [{ tag_id: alpha.id }],
+        options: [],
       },
     ]);
     expect(onInvalidate).toHaveBeenCalledTimes(1);
@@ -116,7 +117,6 @@ describe("BulkEditTagsDialog", () => {
         {
           target_type: "file",
           target_ids: [11, 12],
-          add_tag_ids: [],
           remove_tag_ids: [beta.id],
         },
       ])

@@ -23,7 +23,12 @@ import { formatBytes } from "@/ui/lib/fileUtils";
 
 import { FILE_DETAIL } from "./fileLayout";
 
-const caption = buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 });
+const caption = buildPropertyDefinition({
+  id: 21,
+  name: "Caption",
+  owner: "collection",
+  owner_id: 5,
+});
 
 const draw = (
   collection: CollectionRead,
@@ -73,7 +78,10 @@ describe("a file's detail in a collection", () => {
     draw(
       buildCollection({
         id: 5,
-        metadata: [caption, buildPropertyDefinition({ id: 22, name: "Credit", collection_id: 5 })],
+        metadata: [
+          caption,
+          buildPropertyDefinition({ id: 22, name: "Credit", owner: "collection", owner_id: 5 }),
+        ],
         can: { edit: false, unarchive: false },
       }),
       buildCollectionFile({

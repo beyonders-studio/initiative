@@ -67,10 +67,11 @@ import { useCounterSteps } from "@/hooks/useLayoutEnv";
 import { type ListViewSpec, NO_PART_VIEW, useListView, viewKey } from "@/hooks/useListView";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
-import { propertySaves, useProperties } from "@/hooks/useProperties";
+import { useProperties } from "@/hooks/useProperties";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useKnownTagIds } from "@/hooks/useTags";
 import { instanceTarget, useInstanceLayouts, useSaveLayouts } from "@/hooks/useToolLayouts";
+import { tagSaves } from "@/hooks/useToolTags";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { sortParam } from "@/lib/filters/listParams";
 import { FILE_DETAIL } from "@/lib/layouts/fileLayout";
@@ -255,7 +256,7 @@ export function CollectionPage() {
   const stepCounter = useCounterSteps<CollectionFileSummary>(
     ContentKind.file,
     useCallback(
-      (item, summary) => (summary.collection_id !== null ? canEdit : item.can.edit),
+      (item, summary) => (summary.owner === "collection" ? canEdit : item.can.edit),
       [canEdit]
     )
   );
@@ -663,8 +664,7 @@ export function CollectionPage() {
               entity={collection}
               kind={{
                 archivable: "collection",
-                properties: propertySaves[ContentKind.collection],
-                saveTags: (ids) => update.mutateAsync({ tag_ids: ids }),
+                saves: tagSaves[ContentKind.collection],
               }}
             />
           }

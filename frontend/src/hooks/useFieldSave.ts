@@ -20,8 +20,10 @@ import { useTranslation } from "react-i18next";
 import type {
   PropertySummary,
   PropertyValuesSetRequest,
+  TagSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { setProperties } from "@/api/generated/properties/properties";
+import { bulkEditTags } from "@/api/generated/tags/tags";
 import { itemsOf } from "@/api/items";
 import { describes, holdForFrame, type Spec } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -49,6 +51,9 @@ export interface FieldSaveKind<I, P> {
   /** Where its properties are set, by kind, a tool plug-in's included; none
    *  for a kind whose rows hold none, which nothing then sets them on. */
   properties?: string;
+  /** Where its tags are set, by kind; none for a kind whose page sets them
+   *  whole, with the rest of a patch. */
+  tags?: string;
   /** Sets its properties where they are not set as a target's: a file's
    *  values of a collection's metadata, which are the collection's. */
   setProperties?: (
@@ -166,22 +171,27 @@ export const useHeldItem = <I extends object, P>(
   const communityId = useActiveCommunityId();
   const queryClient = useQueryClient();
   const key = heldKey(kind.name, communityId, id);
+  // Answers to a kind with a read of its own land in that read, which the
+  // page passes again; holding a copy too would only race another holder.
+  const holds = kind.readKey(communityId, id)[0] === key[0];
   const fresh = (): Held<I> => ({ ...item, [OVER]: item });
   const { data } = useQuery({
     queryKey: key,
     queryFn: () => queryClient.getQueryData<Held<I>>(key) ?? fresh(),
+    enabled: holds,
     staleTime: Number.POSITIVE_INFINITY,
     // Sharing rebuilds the item from its keys, which would drop the mark of
     // the copy it was answered over.
     structuralSharing: false,
   });
-  const held = data?.[OVER] === item ? data : item;
+  const held = holds && data?.[OVER] === item ? data : item;
   useEffect(() => {
+    if (!holds) return;
     const key = heldKey(kind.name, communityId, id);
     if (queryClient.getQueryData<Held<I>>(key)?.[OVER] !== item) {
       queryClient.setQueryData<Held<I>>(key, { ...item, [OVER]: item });
     }
-  }, [queryClient, kind.name, communityId, id, item]);
+  }, [queryClient, holds, kind.name, communityId, id, item]);
   return usePendingShown(kind, id, held) ?? item;
 };
 
@@ -265,6 +275,20 @@ export const useItemFieldSave = <I, P>(
       // it was queued.
       await cancelReads(save);
       if ("patch" in edit) return kind.patch(save.communityId, save.id, edit.patch);
+      if ("tags" in edit) {
+        if (!kind.tags) throw new Error(`A ${kind.name}'s tags are set whole`);
+        // Answers only how many it changed, so the tags as the edit shows
+        // them stand for what it holds until the item is read again. Without
+        // them the copy kept would be the one before it, which the next pick
+        // of a tag, sending them all, would send back.
+        await bulkEditTags(save.communityId, {
+          target_type: kind.tags,
+          target_ids: [save.id],
+          ...edit.tags,
+        });
+        const { tags } = edit.shows as { tags?: TagSummary[] };
+        return (tags ? { tags } : {}) as Partial<I>;
+      }
       const set = kind.setProperties
         ? kind.setProperties(save.communityId, save.id, { ...edit.properties, merge: true })
         : kind.properties
@@ -347,9 +371,10 @@ export const useItemFieldSave = <I, P>(
     return saved;
   };
 
-  const save = async (edit: ItemEdit<I, P>, undo?: ItemEdit<I, P>): Promise<boolean> => {
+  const save = async (given: ItemEdit<I, P>, undo?: ItemEdit<I, P>): Promise<boolean> => {
+    const edit = whole(kind, given);
     const prepared = options.prepare ? await options.prepare(edit) : edit;
-    return prepared === null ? false : send(prepared, undo);
+    return prepared === null ? false : send(prepared, undo && whole(kind, undo));
   };
 
   // An item being added holds what is changed until Add.
@@ -380,6 +405,22 @@ export const useItemFieldSave = <I, P>(
       setError(null);
       setState("idle");
     },
+  };
+};
+
+/** A change to tags as a kind without a tags target takes it: its tags whole,
+ *  as they then read, with the rest of a patch, which its page asks about as
+ *  it asks about any (which of a series it is for). */
+const whole = <I, P>(kind: FieldSaveKind<I, P>, edit: ItemEdit<I, P>): ItemEdit<I, P> => {
+  if (!("tags" in edit) || kind.tags) return edit;
+  const tags = (edit.shows as { tags?: TagSummary[] }).tags ?? [];
+  return {
+    patch: {
+      tags: tags.map((tag) =>
+        tag.type ? { tag_id: tag.id, value: tag.value } : { tag_id: tag.id }
+      ),
+    } as P,
+    shows: edit.shows,
   };
 };
 

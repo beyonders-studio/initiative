@@ -253,7 +253,11 @@ export const ToolIndexTable = ({
               size: 150,
               enableSorting: false,
             },
-            ...buildPropertyColumns<ToolIndexRow>(definitions, (row) => row.properties),
+            ...buildPropertyColumns<ToolIndexRow>(
+              definitions,
+              (row) => row.properties,
+              (row) => row.tags
+            ),
             ...columns,
           ] satisfies AppColumnDef<ToolIndexRow>[])),
     ];

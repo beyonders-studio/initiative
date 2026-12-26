@@ -1,9 +1,9 @@
-import type { PropertyDefinitionRead } from "@/api/generated/initiativeAPI.schemas";
 import { type CalendarFilters, calendarFiltersFromStored } from "@/lib/filters/calendarFilters";
 import { at, detailLayoutSpec, type Region } from "@/ui/layouts/detailLayout";
 import { type FieldDef, type FieldKind, propertyFields } from "@/ui/layouts/fields";
 import type { PresetKind } from "@/ui/layouts/presets";
 import type { LayoutNode } from "@/ui/layouts/tree";
+import type { PropertyDefinition } from "@/ui/properties/propertyHelpers";
 
 /** An event's fields, each with its label's key and, where it is one, the
  *  kind of value it is. */
@@ -30,7 +30,7 @@ const EVENT_REQUIREABLE: ReadonlySet<string> = new Set([
  *  properties. An event is drawn in its detail alone so far, so none has a
  *  value to draw elsewhere. */
 export const eventFields = (
-  definitions: PropertyDefinitionRead[] = [],
+  definitions: PropertyDefinition[] = [],
   plugins: FieldDef[] = []
 ): Map<string, FieldDef> =>
   new Map(

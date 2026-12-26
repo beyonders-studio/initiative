@@ -18,6 +18,7 @@ import {
   buildPropertyDefinition,
   buildPropertyOption,
   buildSavedLayoutSet,
+  buildTag,
   buildTask,
   buildTaskListResponse,
   buildToolLayoutSet,
@@ -25,6 +26,7 @@ import {
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { definitionsHandler } from "@/__tests__/helpers/handlers/property.handlers";
+import { tagsHandler } from "@/__tests__/helpers/handlers/tag.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import {
@@ -145,7 +147,6 @@ const EditorPage = ({
           ? undefined
           : (placement) => (
               <InitiativeSettingsPropertiesTab
-                initiativeId={1}
                 owner={{ kind: "project", id: 1 }}
                 canManage={canManage}
                 placement={placement}
@@ -224,7 +225,9 @@ beforeEach(() => {
         ])
       )
     ),
-    definitionsHandler([buildPropertyDefinition({ id: 12, name: "Effort" })]),
+    tagsHandler([
+      buildTag({ id: 12, name: "Effort", type: MetadataType.number, initiative_id: 1 }),
+    ]),
     communityHttp.put("/layouts", async ({ request }) => {
       const body = (await request.json()) as Write;
       sent.push({ save: body });
@@ -283,7 +286,7 @@ describe("LayoutEditor", () => {
     );
   });
 
-  it("adds a property to a table as a column, named by its id", async () => {
+  it("adds a tag to a table as a column, named by its id", async () => {
     const { user } = editor("table");
 
     await user.click(await within(await outline()).findByRole("button", { name: /^add$/i }));
@@ -300,14 +303,16 @@ describe("LayoutEditor", () => {
       "tags",
       "comments",
       "approvals",
-      "property:12",
+      "tag:12",
     ]);
   });
 
-  it("offers the project's properties and the initiative's metadata under whose they are", async () => {
+  it("offers the project's properties and the tags under whose they are", async () => {
     server.use(
-      definitionsHandler([buildPropertyDefinition({ id: 12, name: "Effort" })], {
-        project: [buildPropertyDefinition({ id: 14, name: "Sprint", project_id: 1 })],
+      definitionsHandler([], {
+        project: [
+          buildPropertyDefinition({ id: 14, name: "Sprint", owner: "project", owner_id: 1 }),
+        ],
       })
     );
     const { user } = editor("table");
@@ -315,9 +320,9 @@ describe("LayoutEditor", () => {
     await user.click(await within(await outline()).findByRole("button", { name: /^add$/i }));
     const picker = await screen.findByRole("dialog", { name: "Add" });
     const sprint = await within(picker).findByRole("button", { name: "Sprint" });
-    expect(sprint.parentElement).toHaveTextContent("This project's properties");
+    expect(sprint.parentElement).toHaveTextContent("Properties");
     const effort = within(picker).getByRole("button", { name: "Effort" });
-    expect(effort.parentElement).toHaveTextContent("Initiative metadata");
+    expect(effort.parentElement).toHaveTextContent("Tags");
     expect(effort.parentElement).not.toHaveTextContent("Sprint");
     await user.click(sprint);
     await user.click(screen.getByRole("button", { name: /^save$/i }));
@@ -330,8 +335,10 @@ describe("LayoutEditor", () => {
     "lists the project's properties, managing them only where the server says (%s)",
     async (canManage) => {
       server.use(
-        definitionsHandler([buildPropertyDefinition({ id: 12, name: "Effort" })], {
-          project: [buildPropertyDefinition({ id: 14, name: "Sprint", project_id: 1 })],
+        definitionsHandler([], {
+          project: [
+            buildPropertyDefinition({ id: 14, name: "Sprint", owner: "project", owner_id: 1 }),
+          ],
         }),
         communityHttp.get("/layouts", () => HttpResponse.json(buildToolLayoutSet()))
       );
@@ -347,7 +354,7 @@ describe("LayoutEditor", () => {
       }
       if (!canManage) return;
 
-      // The initiative's metadata is placed here and edited in its settings.
+      // A tag is placed here and set up in its settings.
       const user = userEvent.setup();
       await user.click(await within(await outline()).findByRole("button", { name: /^add$/i }));
       await user.click(await screen.findByRole("button", { name: "Effort" }));
@@ -357,7 +364,7 @@ describe("LayoutEditor", () => {
     }
   );
 
-  it("makes a new field the project's property, or the initiative's metadata if asked", async () => {
+  it("makes a new field the project's property", async () => {
     const made: Record<string, unknown>[] = [];
     server.use(
       communityHttp.post("/property-definitions", async ({ request }) => {
@@ -370,27 +377,15 @@ describe("LayoutEditor", () => {
     );
     const { user } = editor("table");
 
-    const add = async (name: string, initiatives: boolean) => {
-      await user.click(await within(await outline()).findByRole("button", { name: /^add$/i }));
-      const picker = await screen.findByRole("dialog", { name: "Add" });
-      await user.type(within(picker).getByRole("textbox", { name: /search/i }), name);
-      await user.click(within(picker).getByRole("button", { name: /^text$/i }));
-      expect(within(picker).getByRole("combobox", { name: "Belongs to" })).toHaveTextContent(
-        "This project's properties"
-      );
-      if (initiatives) {
-        await user.click(within(picker).getByRole("combobox", { name: "Belongs to" }));
-        await user.click(await screen.findByRole("option", { name: "The initiative's metadata" }));
-      }
-      await user.click(within(picker).getByRole("button", { name: /^create$/i }));
-    };
-    await add("Sprint", false);
-    await add("Budget", true);
+    await user.click(await within(await outline()).findByRole("button", { name: /^add$/i }));
+    const picker = await screen.findByRole("dialog", { name: "Add" });
+    await user.type(within(picker).getByRole("textbox", { name: /search/i }), "Sprint");
+    await user.click(within(picker).getByRole("button", { name: /^text$/i }));
+    await user.click(within(picker).getByRole("button", { name: /^create$/i }));
 
-    await waitFor(() => expect(made).toHaveLength(2));
-    expect(made[0]).toMatchObject({ name: "Sprint", initiative_id: 1, project_id: 1 });
-    expect(made[1]).toMatchObject({ name: "Budget", initiative_id: 1 });
-    expect(made[1]).not.toHaveProperty("project_id");
+    await waitFor(() => expect(made).toHaveLength(1));
+    expect(made[0]).toMatchObject({ name: "Sprint", owner: "project", owner_id: 1 });
+    expect(made[0]).not.toHaveProperty("initiative_id");
   });
 
   it("names the part showing every value for the project's properties too", async () => {
@@ -398,15 +393,15 @@ describe("LayoutEditor", () => {
 
     // The shipped card holds it.
     expect(
-      await within(await outline()).findByRole("button", { name: "All properties and metadata" })
+      await within(await outline()).findByRole("button", {
+        name: "All properties and tags with a value",
+      })
     ).toBeInTheDocument();
   });
 
   it("draws a scale column as the layout picks", async () => {
     server.use(
-      definitionsHandler([
-        buildPropertyDefinition({ id: 13, name: "Score", type: MetadataType.scale }),
-      ])
+      tagsHandler([buildTag({ id: 13, name: "Score", type: MetadataType.scale, initiative_id: 1 })])
     );
     const { user } = editor("table");
 
@@ -418,7 +413,7 @@ describe("LayoutEditor", () => {
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(saved("table")?.displays).toEqual({ "property:13": "stars" });
+    expect(saved("table")?.displays).toEqual({ "tag:13": "stars" });
   });
 
   it("changes nothing while a save is under way, and still asks before leaving", async () => {
@@ -555,13 +550,14 @@ describe("LayoutEditor", () => {
     expect(presets?.map((preset) => preset.slug)).toEqual(["mine", "unassigned"]);
   });
 
-  it("offers a property's grouping once it is ticked, and starts the table on it", async () => {
+  it("offers a tag's grouping once it is ticked, and starts the table on it", async () => {
     server.use(
-      definitionsHandler([
-        buildPropertyDefinition({
+      tagsHandler([
+        buildTag({
           id: 12,
           name: "Sprint",
           type: MetadataType.select,
+          initiative_id: 1,
           options: [buildPropertyOption({ value: "s1", label: "Sprint 1" })],
         }),
       ])
@@ -577,9 +573,9 @@ describe("LayoutEditor", () => {
     await waitFor(() => expect(saved("table")).toBeDefined());
     expect(saved("table")?.groupings).toEqual([
       ...TASK_GROUPINGS.filter((entry) => !entry.bucket).map((entry) => ({ field: entry.name })),
-      { field: "property:12" },
+      { field: "tag:12" },
     ]);
-    expect(saved("table")?.group_by).toBe("property:12");
+    expect(saved("table")?.group_by).toBe("tag:12");
   });
 
   it("leaves out a group clicked above the grouped preview", async () => {
@@ -714,7 +710,7 @@ describe("LayoutEditor", () => {
         "startDate",
         "dueDate",
         "priority",
-        "property:12",
+        "tag:12",
         "tags",
         "comments",
         "approvals",
@@ -880,7 +876,7 @@ describe("LayoutEditor", () => {
       });
     });
 
-    it("places a property on its own", async () => {
+    it("places a tag on its own", async () => {
       const { user } = editor("task:1");
 
       await user.click(
@@ -897,7 +893,7 @@ describe("LayoutEditor", () => {
       await waitFor(() => expect(sent).toHaveLength(1));
       expect((saved("task")?.side as LayoutNode[] | undefined)?.at(-1)).toEqual({
         type: "field",
-        props: { field: "property:12" },
+        props: { field: "tag:12" },
       });
     });
 
@@ -1089,7 +1085,8 @@ describe("LayoutEditor", () => {
         id: 31,
         name: "Stars given",
         type: MetadataType.scale,
-        collection_id: 5,
+        owner: "collection",
+        owner_id: 5,
       });
       server.use(definitionsHandler([], { collection: [rating] }));
       const user = collectionEditor(buildCollection({ id: 5, metadata: [rating] }));
@@ -1124,7 +1121,12 @@ describe("LayoutEditor", () => {
           const body = (await request.json()) as Record<string, unknown>;
           made.push(body);
           return HttpResponse.json(
-            buildPropertyDefinition({ id: 32, name: String(body.name), collection_id: 5 }),
+            buildPropertyDefinition({
+              id: 32,
+              name: String(body.name),
+              owner: "collection",
+              owner_id: 5,
+            }),
             { status: 201 }
           );
         })
@@ -1146,7 +1148,7 @@ describe("LayoutEditor", () => {
 
       await waitFor(() => expect(saved("file")).toBeDefined());
       expect(made).toEqual([
-        expect.objectContaining({ name: "Credit", initiative_id: 1, collection_id: 5 }),
+        expect.objectContaining({ name: "Credit", owner: "collection", owner_id: 5 }),
       ]);
       expect((saved("file")?.main as LayoutNode[] | undefined)?.at(-1)).toEqual({
         type: "field",

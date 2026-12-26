@@ -85,7 +85,10 @@ const InCollection = ({
   });
   // One copy per read of the file, which a save's answer is held over.
   const values = useMemo(
-    () => file.properties.filter((each) => each.collection_id === collection.id),
+    () =>
+      file.properties.filter(
+        (each) => each.owner === "collection" && each.owner_id === collection.id
+      ),
     [file.properties, collection.id]
   );
   // With what was saved since that read, which would be deleted too.

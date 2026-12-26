@@ -81,7 +81,7 @@ export const ListLayoutSettings = ({
   edits: LayoutEdits;
   /** A save is under way, and nothing changes until it answers. */
   locked: boolean;
-  /** Where the initiative's metadata is edited. */
+  /** Where the initiative's tags are set up. */
   metadataHref: string;
 }) => {
   // The field selected, as a column or a part of the card.
@@ -169,9 +169,9 @@ export const ListLayoutSettings = ({
   );
 };
 
-/** Where the initiative's metadata a selected field shows is edited: the
- *  initiative's settings, which this links to. The target's own properties
- *  are managed in its properties panel. */
+/** Where the tag a selected field shows is set up: the initiative's
+ *  settings, which this links to, or the community's. The target's own
+ *  properties are managed in its properties panel. */
 const MetadataFieldNote = ({
   field,
   fields,
@@ -183,12 +183,12 @@ const MetadataFieldNote = ({
 }) => {
   const { t } = useTranslation(["layouts"]);
   const definition = fields.get(field)?.property;
-  if (!definition || definition.project_id != null || definition.collection_id != null) {
+  if (!definition || definition.owner != null) {
     return null;
   }
   return (
-    <Panel heading={t("layouts:fieldProperty.metadata")}>
-      <p className="text-muted-foreground text-sm">{t("layouts:fieldProperty.metadataHelp")}</p>
+    <Panel heading={t("layouts:fieldProperty.tag")}>
+      <p className="text-muted-foreground text-sm">{t("layouts:fieldProperty.tagHelp")}</p>
       <Button type="button" variant="outline" size="sm" asChild>
         <host.Link to={href}>{t("layouts:fieldProperty.openSettings")}</host.Link>
       </Button>
@@ -284,7 +284,7 @@ export const DetailLayoutSettings = ({
   selection: Selection;
   edits: LayoutEdits;
   locked: boolean;
-  /** Where the initiative's metadata is edited. */
+  /** Where the initiative's tags are set up. */
   metadataHref: string;
 }) => {
   const node = selection.kind === "part" ? nodeAt(detail, selection.path) : undefined;

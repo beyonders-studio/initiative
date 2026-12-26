@@ -287,7 +287,8 @@ describe("a collection's page", () => {
       name: "Price",
       type: MetadataType.currency,
       currency: "EUR",
-      collection_id: 5,
+      owner: "collection",
+      owner_id: 5,
     });
     serve(
       buildCollection({ id: 5, metadata: [price] }),
@@ -356,7 +357,12 @@ describe("a collection's page", () => {
 
   it("opens a file that is not a picture beside its table, with its values there", async () => {
     let propertiesServed = false;
-    const caption = buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 });
+    const caption = buildPropertyDefinition({
+      id: 21,
+      name: "Caption",
+      owner: "collection",
+      owner_id: 5,
+    });
     serve(
       buildCollection({ id: 5, metadata: [caption] }),
       [

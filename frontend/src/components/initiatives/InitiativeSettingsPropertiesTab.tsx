@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { ArrowDown, ArrowUp, ArrowUpToLine, Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,8 +9,12 @@ import {
   type PropertyDefinitionGroup,
   type PropertyDefinitionRead,
   type PropertyDefinitionUpdate,
+  type TagRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsSection } from "@/components/settings/SettingsSection";
+import { TagSettingsTree } from "@/components/tags/TagSettingsTree";
+import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
+import { useInitiatives } from "@/hooks/useInitiatives";
 import {
   useCreateProperty,
   useDeletePreview,
@@ -20,7 +25,10 @@ import {
   usePropertyGroups,
   useUpdateProperty,
 } from "@/hooks/useProperties";
+import { useTags } from "@/hooks/useTags";
 import { toast } from "@/lib/mascotToast";
+import { selectInstalledTools, toolOfKind, toolText } from "@/lib/toolPlugins";
+import { kindNames, PROPERTY_ITEMS } from "@/lib/tools";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -47,7 +55,6 @@ import {
 import {
   type MetadataOwner,
   normalizeOptionList,
-  ownerColumns,
   typeRequiresOptions,
 } from "@/ui/properties/propertyHelpers";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
@@ -75,60 +82,43 @@ const definitionToFormState = (definition: PropertyDefinitionRead): FormState =>
   counter: definition.counter ?? null,
 });
 
-/** What a definition is called by its owner: the initiative's metadata, or a
- *  project's or a collection's property. */
-const WORDS = {
-  initiative: {
-    description: "properties:manager.description",
-    create: "properties:manager.newDefinition",
-    edit: "properties:manager.editDefinition",
-    delete: "properties:manager.delete",
-    deleteTitle: "properties:manager.deleteConfirmTitle",
-    deleteBody: "properties:manager.deleteConfirmBody",
-    none: "properties:noMetadata",
-  },
-  project: {
-    description: "projects:properties.description",
-    create: "projects:properties.create",
-    edit: "projects:properties.edit",
-    delete: "projects:properties.delete",
-    deleteTitle: "projects:properties.deleteTitle",
-    deleteBody: "projects:properties.deleteBody",
-    none: "projects:properties.none",
-  },
-  collection: {
-    description: "files:collections.properties.description",
-    create: "files:collections.properties.create",
-    edit: "files:collections.properties.edit",
-    delete: "files:collections.properties.delete",
-    deleteTitle: "files:collections.properties.deleteTitle",
-    deleteBody: "files:collections.properties.deleteBody",
-    none: "files:collections.properties.none",
-  },
-} as const;
+const PROPERTY_NAMESPACES = ["properties", "common", "files", "tags"] as const;
 
-/** The words for `definition`, by whose it is; none is new metadata. */
-const propertyWords = (definition?: PropertyDefinitionRead | null) =>
-  WORDS[
-    definition?.project_id != null
-      ? "project"
-      : definition?.collection_id != null
-        ? "collection"
-        : "initiative"
-  ];
-
-const PROPERTY_NAMESPACES = ["properties", "common", "files", "projects"] as const;
+/** What an owner's properties are said to be, and what deleting one takes: a
+ *  collection's are its files' values there; a built-in tool's are named by
+ *  its kind and its items' (`common:kinds`); a tool plug-in's, which has no
+ *  such forms, are said without either. */
+const ownerWords = (owner: string, t: TFunction<typeof PROPERTY_NAMESPACES>) => {
+  if (owner === "collection") {
+    return {
+      description: t("files:collections.properties.description"),
+      deleteBody: t("files:collections.properties.deleteBody"),
+    };
+  }
+  const item = PROPERTY_ITEMS[owner];
+  if (!item) {
+    return {
+      description: t("properties:manager.ofPlugin.description"),
+      deleteBody: t("properties:manager.ofPlugin.deleteBody"),
+    };
+  }
+  const name = (kind: string) => kindNames(kind, t as (key: string) => string);
+  const names = { thisKind: name(owner).thisKind, kinds: name(item).kinds };
+  return {
+    description: t("properties:manager.ofTool.description", names),
+    deleteBody: t("properties:manager.ofTool.deleteBody", names),
+  };
+};
 
 /**
  * A definition's name, options and their colors, color and currency, saved
- * as one change; or, given no `definition`, a new one, the `owner`'s property
- * or the initiative's metadata, whose type is chosen then and kept. Where one
- * is edited: the initiative's settings, and the layout editor's properties.
+ * as one change; or, given no `definition`, a new property of the `owner`,
+ * whose type is chosen then and kept. Where one is edited: the initiative's
+ * settings, and the layout editor's properties.
  */
 const PropertyDialog = ({
   open,
   definition,
-  initiativeId,
   owner,
   position = 0,
   onClose,
@@ -136,15 +126,13 @@ const PropertyDialog = ({
   open: boolean;
   /** The one to edit; left out, a new one. */
   definition?: PropertyDefinitionRead;
-  initiativeId: number;
-  /** Whose a new one is; left out, the initiative's metadata. */
-  owner?: MetadataOwner;
+  /** Whose it is. */
+  owner: MetadataOwner;
   /** Where a new one goes among its owner's. */
   position?: number;
   onClose: () => void;
 }) => {
   const { t } = useTranslation(PROPERTY_NAMESPACES);
-  const words = definition ? propertyWords(definition) : WORDS[owner?.kind ?? "initiative"];
   const createMutation = useCreateProperty();
   const updateMutation = useUpdateProperty();
   const [formState, setFormState] = useState<FormState>(EMPTY_FORM);
@@ -156,7 +144,7 @@ const PropertyDialog = ({
     setFormState(definition ? definitionToFormState(definition) : EMPTY_FORM);
   }, [open, definition]);
 
-  const title = definition ? words.edit : words.create;
+  const title = definition ? "properties:manager.edit" : "properties:manager.create";
   const submitting = createMutation.isPending || updateMutation.isPending;
   const canSubmit = formState.name.trim() !== "" && definitionProblem(formState) === null;
 
@@ -172,8 +160,8 @@ const PropertyDialog = ({
       const payload: PropertyDefinitionCreate = {
         name: trimmedName,
         type: formState.type,
-        initiative_id: initiativeId,
-        ...ownerColumns(owner),
+        owner: owner.kind,
+        owner_id: owner.id,
         color: formState.color || null,
         options,
         ...(formState.type === MetadataType.currency ? { currency: formState.currency } : {}),
@@ -229,7 +217,7 @@ const PropertyDialog = ({
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t(title)}</DialogTitle>
-          <DialogDescription>{t(words.description)}</DialogDescription>
+          <DialogDescription>{ownerWords(owner.kind, t).description}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -331,14 +319,13 @@ const PropertyDeleteDialog = ({
   onClose: () => void;
 }) => {
   const { t } = useTranslation(PROPERTY_NAMESPACES);
-  const words = propertyWords(definition);
   const deleteMutation = useDeleteProperty();
   const preview = useDeletePreview(definition?.initiative_id, definition ? [definition.id] : []);
   const handleConfirm = async () => {
     if (!definition) return;
     try {
       await deleteMutation.mutateAsync(definition.id);
-      toast.success(t(words.delete));
+      toast.success(t("properties:manager.delete"));
       onClose();
     } catch {
       // Error toast handled by the mutation hook.
@@ -350,9 +337,14 @@ const PropertyDeleteDialog = ({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={t(words.deleteTitle)}
-      description={<DeleteBody body={t(words.deleteBody)} preview={preview} />}
-      confirmLabel={t(words.delete)}
+      title={t("properties:manager.deleteTitle")}
+      description={
+        <DeleteBody
+          body={definition ? ownerWords(definition.owner, t).deleteBody : ""}
+          preview={preview}
+        />
+      }
+      confirmLabel={t("properties:manager.delete")}
       onConfirm={() => void handleConfirm()}
       isLoading={deleteMutation.isPending}
       // Said before it is confirmed: held until the count has come back.
@@ -363,23 +355,22 @@ const PropertyDeleteDialog = ({
 };
 
 /**
- * Merging the properties selected into one of the initiative's metadata,
- * under a name: the metadata of that name and type if there is one, otherwise
- * a new one.
+ * Merging the properties selected into one of the initiative's tags, under a
+ * name: its tag of that name and type if there is one, otherwise a new one.
  */
 const PromoteDialog = ({
   open,
   initiativeId,
   sources,
-  metadata,
+  tags,
   onClose,
   onPromoted,
 }: {
   open: boolean;
   initiativeId: number;
   sources: PropertyDefinitionRead[];
-  /** The initiative's metadata, one of which a name may already be. */
-  metadata: PropertyDefinitionRead[];
+  /** The initiative's own tags, one of which a name may already be. */
+  tags: TagRead[];
   onClose: () => void;
   onPromoted: () => void;
 }) => {
@@ -393,9 +384,7 @@ const PromoteDialog = ({
     if (open) setName(first?.name ?? "");
   }
   const trimmed = name.trim();
-  const same = metadata.find(
-    (definition) => definition.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase()
-  );
+  const same = tags.find((tag) => tag.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
   const fits =
     same === undefined || (same.type === first?.type && same.currency === first?.currency);
 
@@ -406,7 +395,7 @@ const PromoteDialog = ({
         ids: sources.map((source) => source.id),
         name: trimmed,
       });
-      toast.success(t("properties:manager.promoted", { name: trimmed }));
+      toast.success(t("tags:settings.promoted", { name: trimmed }));
       onPromoted();
     } catch {
       // Error toast handled by the mutation hook.
@@ -422,17 +411,15 @@ const PromoteDialog = ({
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("properties:manager.promote")}</DialogTitle>
+          <DialogTitle>{t("tags:settings.promote")}</DialogTitle>
           <DialogDescription>
-            {t("properties:manager.promoteBody", { count: sources.length })}
+            {t("tags:settings.promoteBody", { count: sources.length })}
           </DialogDescription>
         </DialogHeader>
         <Field
           label={t("properties:manager.nameLabel")}
-          hint={
-            same !== undefined && fits && t("properties:manager.promoteInto", { name: same.name })
-          }
-          error={same !== undefined && !fits && t("properties:manager.promoteTaken")}
+          hint={same !== undefined && fits && t("tags:settings.promoteInto", { name: same.name })}
+          error={same !== undefined && !fits && t("tags:settings.promoteTaken")}
         >
           <Input
             value={name}
@@ -442,7 +429,7 @@ const PromoteDialog = ({
           />
         </Field>
         <DialogFooter
-          submitLabel={t("properties:manager.promote")}
+          submitLabel={t("tags:settings.promote")}
           pendingLabel={t("common:submitting")}
           onSubmit={() => void handleSubmit()}
           pending={promote.isPending}
@@ -498,7 +485,6 @@ const RowActions = ({
 }) => {
   const { t } = useTranslation(PROPERTY_NAMESPACES);
   const definition = definitions[index];
-  const words = propertyWords(definition);
   return (
     <div className="inline-flex shrink-0 items-center gap-1">
       <Button
@@ -526,7 +512,7 @@ const RowActions = ({
         variant="ghost"
         size="icon-sm"
         onClick={onEdit}
-        aria-label={t(words.edit)}
+        aria-label={t("properties:manager.edit")}
       >
         <Pencil className="h-4 w-4" />
       </Button>
@@ -535,7 +521,7 @@ const RowActions = ({
         variant="ghost"
         size="icon-sm"
         onClick={onDelete}
-        aria-label={t(words.delete)}
+        aria-label={t("properties:manager.delete")}
       >
         <Trash2 className="h-4 w-4" />
       </Button>
@@ -642,24 +628,22 @@ const DefinitionTable = ({
 };
 
 /**
- * A project's or a collection's properties, to reorder, edit and delete, and
- * New property: as a table in a project's Settings › Properties, or, given a
+ * A tool's or a collection's properties, to reorder, edit and delete, and
+ * New property: as a table in a tool's Settings › Properties, or, given a
  * `placement`, as its layout editor's narrow list, each with where it shows.
  * Without `canManage` it lists them and changes nothing.
  */
 const OwnerProperties = ({
-  initiativeId,
   owner,
   canManage,
   placement,
 }: {
-  initiativeId: number;
   owner: MetadataOwner;
   canManage: boolean;
   placement?: (definition: PropertyDefinitionRead) => string;
 }) => {
   const { t, i18n } = useTranslation(PROPERTY_NAMESPACES);
-  const words = WORDS[owner.kind];
+  const { description } = ownerWords(owner.kind, t);
   const propertiesQuery = useProperties({ owner });
   const { move, moving } = useMoveDefinition();
   const [editing, setEditing] = useState<{ definition?: PropertyDefinitionRead } | null>(null);
@@ -680,7 +664,7 @@ const OwnerProperties = ({
       </SkeletonRegion>
     );
   } else if (definitions.length === 0) {
-    list = <p className="text-muted-foreground text-sm">{t(words.none)}</p>;
+    list = <p className="text-muted-foreground text-sm">{t("properties:manager.none")}</p>;
   } else if (!placement) {
     list = (
       <DefinitionTable
@@ -730,7 +714,6 @@ const OwnerProperties = ({
       <PropertyDialog
         open={editing !== null}
         definition={editing?.definition}
-        initiativeId={initiativeId}
         owner={owner}
         position={definitions.length}
         onClose={() => setEditing(null)}
@@ -741,12 +724,12 @@ const OwnerProperties = ({
   if (!placement) {
     return (
       <SettingsSection
-        description={t(words.description)}
+        description={description}
         action={
           canManage ? (
             <Button onClick={() => setEditing({})}>
               <Plus className="h-4 w-4" />
-              {t(words.create)}
+              {t("properties:manager.create")}
             </Button>
           ) : null
         }
@@ -758,12 +741,12 @@ const OwnerProperties = ({
   }
   return (
     <div className="space-y-4">
-      <p className="text-muted-foreground text-sm">{t(words.description)}</p>
+      <p className="text-muted-foreground text-sm">{description}</p>
       {list}
       {canManage ? (
         <Button type="button" variant="outline" size="sm" onClick={() => setEditing({})}>
           <Plus className="h-4 w-4" />
-          {t(words.create)}
+          {t("properties:manager.create")}
         </Button>
       ) : null}
       {dialogs}
@@ -771,34 +754,38 @@ const OwnerProperties = ({
   );
 };
 
-/** Whether `definition` is a project's or a collection's property. */
-const isToolProperty = (definition: PropertyDefinitionRead) =>
-  definition.project_id !== null || definition.collection_id !== null;
-
 /**
- * Initiative settings › Metadata: the initiative's metadata, then each of its
- * projects' and collections' properties under the owner's name. It lists what
+ * Initiative settings › Tags: the initiative's own tags, then each of its
+ * tools' and collections' properties under the owner's name. It lists what
  * the server lists, which is only the properties of the tools the reader may
- * edit, and offers what each group's `can_edit` allows: editing one,
- * reordering, deleting several at once, and promoting properties of one type
- * into one of the initiative's metadata. A project's or a collection's
- * properties are made in its layout editor; the initiative's metadata here.
+ * edit: editing one, reordering, deleting several at once, and making
+ * properties of one type one of the initiative's tags. A tool's properties are
+ * made in its settings, a collection's in its layout editor.
  */
 const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
-  const { t } = useTranslation(PROPERTY_NAMESPACES);
+  const { t, i18n } = useTranslation(PROPERTY_NAMESPACES);
   const groupsQuery = usePropertyGroups(initiativeId);
+  const installs = useCommunityPlugins({ select: selectInstalledTools });
+  const tagsQuery = useTags({ initiativeId });
+  const { data: initiatives = [] } = useInitiatives();
   const { move, moving } = useMoveDefinition();
   const deleteMany = useDeleteProperties();
 
-  const [editing, setEditing] = useState<{ definition?: PropertyDefinitionRead } | null>(null);
+  const [editing, setEditing] = useState<{
+    definition: PropertyDefinitionRead;
+    owner: MetadataOwner;
+  } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PropertyDefinitionRead | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
   const [askingDelete, setAskingDelete] = useState(false);
   const [promoting, setPromoting] = useState(false);
 
   const groups = groupsQuery.data?.groups ?? [];
-  const metadataGroup = groups.find((group) => group.owner === "initiative");
-  const toolGroups = groups.filter((group) => group.owner !== "initiative");
+  // Its own, not the community's it also reaches.
+  const tags = useMemo(
+    () => (tagsQuery.data ?? []).filter((tag) => tag.initiative_id === initiativeId),
+    [tagsQuery.data, initiativeId]
+  );
   // What is selected, of what is still listed.
   const chosen = groups.flatMap((group) =>
     group.definitions.filter((definition) => selected.has(definition.id))
@@ -811,9 +798,7 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
     chosen.length > 0 &&
     chosen.every(
       (definition) =>
-        isToolProperty(definition) &&
-        definition.type === chosen[0].type &&
-        definition.currency === chosen[0].currency
+        definition.type === chosen[0].type && definition.currency === chosen[0].currency
     );
 
   const toggle = (id: number, on: boolean) =>
@@ -838,19 +823,27 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
     }
   };
 
-  const table = ({ definitions, can_edit: canEdit }: PropertyDefinitionGroup) => (
+  // What kind of thing a group's owner is: a built-in's kind, a plug-in's tool.
+  const ownerName = (owner: string) => {
+    const plugin = installs.data && toolOfKind(installs.data, owner);
+    return plugin
+      ? toolText(plugin.tool.name, i18n.language)
+      : kindNames(owner, t as (key: string) => string).kind;
+  };
+
+  const table = ({ definitions, owner, owner_id: id }: PropertyDefinitionGroup) => (
     <DefinitionTable
       definitions={definitions}
-      canEdit={canEdit}
+      canEdit
       selection={{ selected, toggle }}
       moving={moving}
       onMove={(index, by) => void move(definitions, index, by)}
-      onEdit={(definition) => setEditing({ definition })}
+      onEdit={(definition) => setEditing({ definition, owner: { kind: owner, id } })}
       onDelete={setDeleteTarget}
     />
   );
 
-  if (groupsQuery.isLoading) {
+  if (groupsQuery.isLoading || tagsQuery.isLoading) {
     return (
       <SkeletonRegion>
         <ListSkeleton rows={3} avatar={false} />
@@ -877,7 +870,7 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
             onClick={() => setPromoting(true)}
           >
             <ArrowUpToLine className="h-4 w-4" />
-            {t("properties:manager.promote")}
+            {t("tags:settings.promote")}
           </Button>
           <Button
             type="button"
@@ -893,51 +886,40 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
           </Button>
           {!promotable ? (
             <p className="basis-full px-1 text-muted-foreground text-xs">
-              {t("properties:manager.promoteHint")}
+              {t("tags:settings.promoteHint")}
             </p>
           ) : null}
         </div>
       ) : null}
 
-      {metadataGroup ? (
-        <SettingsSection
-          description={t("properties:manager.description")}
-          action={
-            metadataGroup.can_edit ? (
-              <Button onClick={() => setEditing({})}>
-                <Plus className="h-4 w-4" />
-                {t("properties:manager.newDefinition")}
-              </Button>
-            ) : null
-          }
-        >
-          {metadataGroup.definitions.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("properties:noMetadata")}</p>
-          ) : (
-            table(metadataGroup)
-          )}
-        </SettingsSection>
-      ) : null}
+      <SettingsSection
+        title={t("tags:settings.title")}
+        description={t("tags:settings.initiativeDescription")}
+      >
+        <TagSettingsTree
+          tags={tags}
+          initiatives={initiatives}
+          empty={t("tags:settings.initiativeNone")}
+        />
+      </SettingsSection>
 
       <SettingsSection
         title={t("properties:manager.toolsTitle")}
         description={t("properties:manager.toolsDescription")}
         contentClassName="space-y-6"
       >
-        {toolGroups.length === 0 ? (
+        {groups.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("properties:manager.noTools")}</p>
         ) : (
-          toolGroups.map((group) => (
+          groups.map((group) => (
             <section
               key={`${group.owner}:${group.owner_id}`}
-              aria-label={group.name ?? undefined}
+              aria-label={group.name}
               className="space-y-2"
             >
               <h3 className="flex flex-wrap items-center gap-2 font-medium text-sm">
                 {group.name}
-                <Badge variant="secondary">
-                  {t(`properties:manager.owner.${group.owner as "project" | "collection"}`)}
-                </Badge>
+                <Badge variant="secondary">{ownerName(group.owner)}</Badge>
               </h3>
               {table(group)}
             </section>
@@ -945,13 +927,14 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
         )}
       </SettingsSection>
 
-      <PropertyDialog
-        open={editing !== null}
-        definition={editing?.definition}
-        initiativeId={initiativeId}
-        position={metadataGroup?.definitions.length ?? 0}
-        onClose={() => setEditing(null)}
-      />
+      {editing ? (
+        <PropertyDialog
+          open
+          definition={editing.definition}
+          owner={editing.owner}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
       <PropertyDeleteDialog definition={deleteTarget} onClose={() => setDeleteTarget(null)} />
       <ConfirmDialog
         open={askingDelete}
@@ -974,7 +957,7 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
         open={promoting}
         initiativeId={initiativeId}
         sources={promotable ? chosen : []}
-        metadata={metadataGroup?.definitions ?? []}
+        tags={tags}
         onClose={() => setPromoting(false)}
         onPromoted={() => {
           setPromoting(false);
@@ -986,33 +969,29 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
 };
 
 /**
- * The property manager. Given no `owner`, Initiative settings › Metadata
- * (``/settings/properties``): the initiative's metadata and every project's
- * and collection's properties the reader may edit. Given an `owner`, that
- * project's or collection's properties: a project's Settings › Properties,
- * or with a `placement`, the layout editor's panel, each with where it
- * shows.
+ * The property manager. Given an `initiativeId`, Initiative settings › Tags
+ * (``/settings/properties``): the initiative's own tags and every tool's and
+ * collection's properties the reader may edit. Given an `owner`, that tool's
+ * or collection's properties: a tool's Settings › Properties, or with a
+ * `placement`, the layout editor's panel, each with where it shows.
  */
-export const InitiativeSettingsPropertiesTab = ({
-  initiativeId,
-  owner,
-  canManage = true,
-  placement,
-}: {
-  initiativeId: number;
-  owner?: MetadataOwner;
-  /** With an `owner`: whether the request may change its properties. */
-  canManage?: boolean;
-  /** With an `owner`: where a property shows, said under its name. */
-  placement?: (definition: PropertyDefinitionRead) => string;
-}) =>
-  owner ? (
+export const InitiativeSettingsPropertiesTab = (
+  props:
+    | { initiativeId: number; owner?: undefined }
+    | {
+        owner: MetadataOwner;
+        /** Whether the request may change its properties. */
+        canManage?: boolean;
+        /** Where a property shows, said under its name. */
+        placement?: (definition: PropertyDefinitionRead) => string;
+      }
+) =>
+  props.owner ? (
     <OwnerProperties
-      initiativeId={initiativeId}
-      owner={owner}
-      canManage={canManage}
-      placement={placement}
+      owner={props.owner}
+      canManage={props.canManage ?? true}
+      placement={props.placement}
     />
   ) : (
-    <InitiativeMetadata initiativeId={initiativeId} />
+    <InitiativeMetadata initiativeId={props.initiativeId} />
   );

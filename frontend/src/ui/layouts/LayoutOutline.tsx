@@ -41,7 +41,7 @@ import {
   type Selection,
   sameSelection,
 } from "@/ui/layouts/draft";
-import { type FieldDef, groupFields, type LayoutEnv, propertyFieldId } from "@/ui/layouts/fields";
+import { type FieldDef, fieldIdOf, groupFields, type LayoutEnv } from "@/ui/layouts/fields";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { cn } from "@/ui/lib/utils";
@@ -117,8 +117,9 @@ export type AddChoices = {
   fields: FieldDef[];
   plugins: PickerPlugin[];
   parts: PickerPart[];
-  /** Where a new field is made, where one can be placed: among the
-   *  initiative's metadata, or the project's or collection's properties. */
+  /** Where a new field is made, where one can be placed: a tag of the
+   *  initiative's holding a value, or the project's or collection's
+   *  property. */
   newField?: { initiativeId?: number; owner?: MetadataOwner; create: CreateProperty };
 };
 
@@ -888,7 +889,7 @@ export const AddPicker = ({
             create={newField.create}
             type={making}
             name={search.trim()}
-            onCreated={(created) => pick(() => onField(propertyFieldId(created.id)))}
+            onCreated={(created) => pick(() => onField(fieldIdOf(created)))}
             onCancel={() => setMaking(null)}
             onPendingChange={setCreating}
           />
@@ -935,9 +936,7 @@ export const AddPicker = ({
               </PickerGroup>
             ) : null}
             {newTypes.length > 0 ? (
-              <PickerGroup
-                heading={t(newField?.owner ? "layouts:newProperty" : "layouts:newMetadata")}
-              >
+              <PickerGroup heading={t(newField?.owner ? "layouts:newProperty" : "layouts:newTag")}>
                 {newTypes.map((type) => {
                   const Icon = iconForPropertyType(type);
                   return (

@@ -2,20 +2,17 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
-  TagRead,
-  TagSummary,
   TaskPriority,
   TaskStatusCategory,
   TaskStatusRead,
   TaskTypeRead,
 } from "@/api/generated/initiativeAPI.schemas";
-import { TagPicker } from "@/components/tags/TagPicker";
+import { TagFilterPicker } from "@/components/tags/TagFilterPicker";
 import {
   NO_DEFINITIONS,
   useAppendPropertyOption,
   useOwnedDefinitions,
 } from "@/hooks/useProperties";
-import { useTags } from "@/hooks/useTags";
 import { useSearchMembers } from "@/hooks/useUsers";
 import {
   ASSIGNEE_ME,
@@ -86,7 +83,6 @@ export const TaskFilters = ({ scope, value, onChange, stacked = false }: TaskFil
   const project = scope.kind === "project" ? scope : null;
   const taskStatuses = project?.statuses ?? [];
   const field = stacked ? "w-full space-y-2" : "w-full space-y-2 sm:w-48";
-  const { data: tags = [] } = useTags({ enabled: project !== null });
   const appendOption = useAppendPropertyOption();
   const searchMembers = useSearchMembers();
   const { data: definitions = NO_DEFINITIONS } = useOwnedDefinitions({
@@ -102,18 +98,6 @@ export const TaskFilters = ({ scope, value, onChange, stacked = false }: TaskFil
     () => pluginFilterFields(plugins, i18n.language),
     [plugins, i18n.language]
   );
-
-  // Convert tag IDs to Tag objects for TagPicker
-  const selectedTags = useMemo(() => {
-    const tagMap = new Map(tags.map((tag) => [tag.id, tag]));
-    return value.tag_ids
-      .map((id) => tagMap.get(id))
-      .filter((tag): tag is TagRead => tag !== undefined);
-  }, [tags, value.tag_ids]);
-
-  const handleTagsChange = (newTags: TagSummary[]) => {
-    patch({ tag_ids: newTags.map((tag) => tag.id) });
-  };
 
   // `me` and `none` are resolved by the server per request, which is what
   // keeps a preset — and a link to it — meaning the same thing for everyone.
@@ -317,12 +301,11 @@ export const TaskFilters = ({ scope, value, onChange, stacked = false }: TaskFil
               >
                 {t("filters.filterByTag")}
               </Label>
-              <TagPicker
+              <TagFilterPicker
                 id="tag-filter"
-                selectedTags={selectedTags}
-                onChange={handleTagsChange}
+                tagIds={value.tag_ids}
+                onChange={(tag_ids) => patch({ tag_ids })}
                 placeholder={t("filters.allTags")}
-                variant="filter"
               />
             </div>
             <div className={stacked ? "w-full space-y-2" : "w-full space-y-2 sm:w-60"}>

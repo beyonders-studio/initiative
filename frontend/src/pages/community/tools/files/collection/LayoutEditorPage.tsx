@@ -126,7 +126,6 @@ export const LayoutEditorPage = () => {
       save={save.mutateAsync}
       properties={(placement) => (
         <InitiativeSettingsPropertiesTab
-          initiativeId={collection.initiative_id}
           owner={{ kind: "collection", id: collection.id }}
           canManage={collection.can.edit}
           placement={placement}

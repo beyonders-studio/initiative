@@ -6,11 +6,7 @@
 
 import { memo } from "react";
 
-import type {
-  CollectionFileSummary,
-  FileSummary,
-  PropertyDefinitionRead,
-} from "@/api/generated/initiativeAPI.schemas";
+import type { CollectionFileSummary, FileSummary } from "@/api/generated/initiativeAPI.schemas";
 import { FileTypeBadge } from "@/components/tools/files/fileColumns";
 import { at, detailLayoutSpec, type Region } from "@/ui/layouts/detailLayout";
 import type { ListShape } from "@/ui/layouts/draft";
@@ -23,7 +19,11 @@ import {
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { formatBytes } from "@/ui/lib/fileUtils";
 import { cn } from "@/ui/lib/utils";
-import { listedValue, nonEmptyPropertySummaries } from "@/ui/properties/propertyHelpers";
+import {
+  listedValue,
+  nonEmptyPropertySummaries,
+  type PropertyDefinition,
+} from "@/ui/properties/propertyHelpers";
 
 // A file's own fields hold the file, or its size, as their value.
 const NameField = memo(function NameField({ value, variant }: FieldRendererProps) {
@@ -127,8 +127,8 @@ export const FILE_LAYOUT = detailLayoutSpec({
  * apart in their labels, as properties are.
  */
 export const collectionFileFields = (
-  metadata: PropertyDefinitionRead[],
-  properties: PropertyDefinitionRead[]
+  metadata: PropertyDefinition[],
+  properties: PropertyDefinition[]
 ): Map<string, FieldDef<CollectionFileSummary>> => {
   const own = new Set(metadata.map((definition) => definition.id));
   const fields: FieldDef<CollectionFileSummary>[] = [
@@ -144,7 +144,10 @@ export const collectionFileFields = (
       })
     ),
     ...propertyFields<CollectionFileSummary>([...metadata, ...properties], (file, definition) =>
-      listedValue(own.has(definition.id) ? file.metadata : file.properties, definition)
+      listedValue(
+        !definition.tag && own.has(definition.id) ? { properties: file.metadata } : file,
+        definition
+      )
     ).map((field) => ({
       ...field,
       plain: true,

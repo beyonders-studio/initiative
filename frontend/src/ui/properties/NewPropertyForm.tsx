@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -12,7 +12,6 @@ import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
-import { Label } from "@/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 
 import { CounterSettingsFields, counterSettingsValid } from "./CounterSettingsFields";
@@ -45,8 +44,8 @@ export const PROPERTY_TYPES: MetadataType[] = [
   MetadataType.signature,
 ];
 
-/** A property as it is made: an initiative's names the initiative, and
- *  metadata its project or collection. A plug-in's names neither. */
+/** A property as it is made: a tag of an initiative names the initiative,
+ *  and a property its tool or collection (`owner`, `owner_id`). */
 export interface NewProperty {
   name: string;
   type: MetadataType;
@@ -54,8 +53,8 @@ export interface NewProperty {
   currency?: CurrencyCode | null;
   counter?: CounterSettingsInput | null;
   initiative_id?: number;
-  project_id?: number | null;
-  collection_id?: number | null;
+  owner?: string;
+  owner_id?: number;
 }
 
 /** Makes a property, answering with it as made (`D`). A failure is told by
@@ -69,13 +68,17 @@ export type CreateProperty<D extends PropertyDefinition = PropertyDefinition> = 
  *  type asks for. */
 export type DefinitionSettings = Pick<NewProperty, "type" | "options" | "currency" | "counter">;
 
+/** What a tag is defined as: a definition's settings, or no value (`null`). */
+export type TagSettings = Omit<DefinitionSettings, "type"> & { type: MetadataType | null };
+
 /** Why a definition can't be made as it stands, or null: a select that
  *  offers no option with a label, or a counter whose settings don't hold. */
 export const definitionProblem = ({
   type,
   options,
   counter,
-}: DefinitionSettings): "noOptions" | "counter" | null => {
+}: TagSettings): "noOptions" | "counter" | null => {
+  if (type === null) return null;
   if (typeRequiresOptions(type) && !(options ?? []).some((option) => option.label.trim())) {
     return "noOptions";
   }
@@ -86,6 +89,9 @@ export const definitionProblem = ({
 /** The colour an option without one of its own is shown in. */
 const OPTION_COLOR = "#64748B";
 
+/** A tag's type when it holds no value, as the type picker names it. */
+const NO_VALUE = "none";
+
 /**
  * A property's type, picked from `types` beside its `name` field, and what
  * the type asks for under them: a select's options, money's currency, a
@@ -94,9 +100,10 @@ const OPTION_COLOR = "#64748B";
  * offered alone (an existing property's, which can't change) can't be
  * changed here. A new option's value is `optionValue`'s, or none, for its
  * label to name it as it is made; with `optionColors`, each option has a
- * colour too, where there is room for a picker beside it.
+ * colour too, where there is room for a picker beside it. A tag's types
+ * offer `null` too, for one that holds no value.
  */
-export const DefinitionFields = <D extends DefinitionSettings>({
+export const DefinitionFields = <D extends TagSettings>({
   name,
   value,
   onChange,
@@ -107,24 +114,32 @@ export const DefinitionFields = <D extends DefinitionSettings>({
   name: ReactNode;
   value: D;
   onChange: (next: D) => void;
-  types?: readonly MetadataType[];
+  types?: readonly (MetadataType | null)[];
   optionValue?: () => string;
   optionColors?: boolean;
 }) => {
   const { t } = useTranslation("properties");
   const defaultCurrency = useDefaultCurrency();
-  const TypeIcon = iconForPropertyType(value.type);
+  const TypeIcon = value.type === null ? TagIcon : iconForPropertyType(value.type);
   const options = value.options ?? [];
   const newOption = (): PropertyOption => ({ value: optionValue(), label: "" });
   const setOptions = (next: PropertyOption[]) => onChange({ ...value, options: next });
-  const setType = (type: MetadataType) =>
+  const setType = (type: MetadataType | null) =>
     onChange({
       ...value,
       type,
-      options: typeRequiresOptions(type) ? (options.length > 0 ? options : [newOption()]) : null,
+      options:
+        type !== null && typeRequiresOptions(type)
+          ? options.length > 0
+            ? options
+            : [newOption()]
+          : null,
       currency: type === MetadataType.currency ? (value.currency ?? defaultCurrency) : null,
       counter: type === MetadataType.counter ? (value.counter ?? {}) : null,
-    });
+      // Only among `types`, which a property's leave `null` out of.
+    } as D);
+  const typeLabel = (type: MetadataType | null) =>
+    t(type === null ? "types.none" : `types.${type}`);
 
   return (
     <div className="space-y-3">
@@ -132,22 +147,22 @@ export const DefinitionFields = <D extends DefinitionSettings>({
         {name}
         <Field label={t("picker.typeLabel")}>
           <Select
-            value={value.type}
-            onValueChange={(next) => setType(next as MetadataType)}
+            value={value.type ?? NO_VALUE}
+            onValueChange={(next) => setType(next === NO_VALUE ? null : (next as MetadataType))}
             disabled={types.length < 2}
           >
             <SelectTrigger>
               <div className="flex min-w-0 items-center gap-2">
                 <TypeIcon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{t(`types.${value.type}`)}</span>
+                <span className="truncate">{typeLabel(value.type)}</span>
               </div>
             </SelectTrigger>
             <SelectContent>
               {types.map((type) => {
-                const Icon = iconForPropertyType(type);
-                const label = t(`types.${type}`);
+                const Icon = type === null ? TagIcon : iconForPropertyType(type);
+                const label = typeLabel(type);
                 return (
-                  <SelectItem key={type} value={type} textValue={label}>
+                  <SelectItem key={type ?? NO_VALUE} value={type ?? NO_VALUE} textValue={label}>
                     <span className="flex items-center gap-2">
                       <Icon className="h-4 w-4 shrink-0" />
                       {label}
@@ -176,7 +191,7 @@ export const DefinitionFields = <D extends DefinitionSettings>({
         />
       ) : null}
 
-      {typeRequiresOptions(value.type) ? (
+      {value.type !== null && typeRequiresOptions(value.type) ? (
         <fieldset className="space-y-2">
           <legend className="font-medium text-sm">{t("manager.optionsLabel")}</legend>
           {options.length === 0 ? (
@@ -241,14 +256,10 @@ export const DefinitionFields = <D extends DefinitionSettings>({
 };
 
 /**
- * A new property for an initiative, or metadata of one of its projects or
- * collections: its name, its type and, for a select, its options, for money
- * its currency, for a counter its step and bounds. Where an item's properties
- * are added to, and where a layout adds a field, it is the one way either is
- * made there.
- *
- * Given an `owner` that may also hold it, it asks whose it is: the owner's
- * metadata, or the initiative's property.
+ * A new property of a project or a collection, or of a plug-in's own: its
+ * name, its type and, for a select, its options, for money its currency, for
+ * a counter its step and bounds. Where an item's properties are added to, and
+ * where a layout adds a field, it is the one way one is made there.
  */
 export const NewPropertyForm = ({
   initiativeId,
@@ -262,8 +273,8 @@ export const NewPropertyForm = ({
 }: {
   /** The initiative it is made in; none for a plug-in's own. */
   initiativeId?: number;
-  /** The project or collection it may be metadata of; left out, it is the
-   *  initiative's property. */
+  /** The tool or collection it is a property of; none for a tag of the
+   *  initiative's, or a plug-in's own. */
   owner?: MetadataOwner;
   create: CreateProperty;
   /** What the name starts as: what was searched for, say. */
@@ -277,8 +288,6 @@ export const NewPropertyForm = ({
 }) => {
   const { t } = useTranslation(["properties", "ui"]);
   const [newName, setNewName] = useState(startName);
-  // An owner's metadata, until the initiative's property is asked for.
-  const [owned, setOwned] = useState(owner !== undefined);
   const defaultCurrency = useDefaultCurrency();
   const [definition, setDefinition] = useState<DefinitionSettings>(() => ({
     type: startType,
@@ -297,7 +306,7 @@ export const NewPropertyForm = ({
       name,
       type,
       ...(initiativeId === undefined ? {} : { initiative_id: initiativeId }),
-      ...ownerColumns(owned ? owner : undefined),
+      ...ownerColumns(owner),
       options: typeRequiresOptions(type) ? normalizeOptionList(options ?? []) : undefined,
       ...(type === MetadataType.currency ? { currency } : {}),
       ...(type === MetadataType.counter ? { counter } : {}),
@@ -316,32 +325,14 @@ export const NewPropertyForm = ({
 
   return (
     <div className="space-y-3 p-3">
+      {/* In an initiative with no owner, what it makes is the initiative's tag. */}
       <div className="font-medium text-sm">
-        {t(owned ? "properties:picker.createPropertyHeading" : "properties:picker.createHeading")}
+        {t(
+          owner || initiativeId === undefined
+            ? "properties:picker.createPropertyHeading"
+            : "properties:picker.createTagHeading"
+        )}
       </div>
-      {owner !== undefined ? (
-        <div className="space-y-2">
-          <Label htmlFor="property-new-owner" className="font-normal text-xs">
-            {t("properties:picker.ownerLabel")}
-          </Label>
-          <Select
-            value={owned ? owner.kind : "initiative"}
-            onValueChange={(value) => setOwned(value !== "initiative")}
-          >
-            <SelectTrigger id="property-new-owner">
-              <span className="truncate">
-                {t(`properties:picker.owner.${owned ? owner.kind : "initiative"}`)}
-              </span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={owner.kind}>
-                {t(`properties:picker.owner.${owner.kind}`)}
-              </SelectItem>
-              <SelectItem value="initiative">{t("properties:picker.owner.initiative")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      ) : null}
       <DefinitionFields
         name={
           <Field label={t("properties:picker.namePlaceholder")}>

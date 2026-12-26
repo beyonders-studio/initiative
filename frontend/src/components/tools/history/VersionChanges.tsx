@@ -405,12 +405,14 @@ const PropertyRows = ({
   const summaries = useMemo(() => {
     const known = new Map<number, PropertySummary>();
     for (const definition of definitions.data ?? []) {
+      // A tag's id is not a property's: its changes are its tags'.
+      if (definition.tag) continue;
       known.set(definition.id, {
         property_id: definition.id,
         name: definition.name,
         type: definition.type,
-        project_id: definition.project_id,
-        collection_id: definition.collection_id,
+        owner: definition.owner ?? null,
+        owner_id: definition.owner_id ?? null,
         install_id: null,
         key: null,
         options: definition.options,
