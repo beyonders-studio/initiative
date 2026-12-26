@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Edit Pages and Numbers files.** **Edit** on one turns it into a document or a spreadsheet, a sheet for each of its tables, formulas included. They and Keynote files you upload from now on show with documents, spreadsheets and presentations; upload an older one again as a new version.
 - **Text after a plug-in setting's box.** A plug-in can show text after one of its settings, such as `.myshopify.com` after the Shopify plug-in's **Store**, so you type only the store's name.
 
+- **Insert symbols by name.** **Insert › Symbol** in a document, or `/symbol` anywhere you write, finds bullets, Greek letters, math signs, arrows and more by name or Unicode code. The one you pick goes in as ordinary text.
+
+  ![A document's Insert tab with Symbol open on Geometric Shapes, White Diamond and its character code below](docs/images/releases/symbols.webp)
+
 - **Start a numbered list at any number.** In a document's **Home** tab, open the arrow beside **Numbered list** and pick **Start at…**. PDF, Word and Markdown exports keep the number, and so does converting a Word or OpenDocument file.
 
   ![A document's Number style menu open on Start at…, its second list carrying on from 4 after a paragraph](docs/images/releases/list-start.webp)

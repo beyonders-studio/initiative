@@ -1,0 +1,63 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import i18n from "i18next";
+import { describe, expect, it, vi } from "vitest";
+
+import { layOutVirtualList } from "@/__tests__/helpers/layOutVirtualList";
+import { SymbolGallery } from "@/ui/symbol-gallery";
+
+import deUi from "../../public/locales/de/ui.json";
+
+describe("the symbol gallery", () => {
+  layOutVirtualList((element) => element.getAttribute("role") === "listbox", {
+    height: 256,
+    rowHeight: 32,
+  });
+
+  it.each([
+    ["its Unicode name", "greek small omega", "Greek Small Letter Omega"],
+    ["the symbol itself", "≠", "Not Equal To"],
+    ["its code", "U+25A1", "White Square"],
+    ["another word for it", "tick", "Heavy Check Mark"],
+  ])("finds a symbol by %s", async (_, query, name) => {
+    const user = userEvent.setup();
+    render(<SymbolGallery onPick={vi.fn()} />);
+    await user.type(screen.getByRole("textbox"), query);
+
+    expect(await screen.findByRole("option", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Cent Sign" })).toBeNull();
+  });
+
+  it("names and finds a symbol in the reader's language", async () => {
+    const user = userEvent.setup();
+    i18n.addResourceBundle("de", "ui", deUi);
+    await act(() => i18n.changeLanguage("de"));
+    try {
+      render(<SymbolGallery onPick={vi.fn()} />);
+      await user.type(screen.getByRole("textbox"), "pfeil rechts");
+      expect(
+        await screen.findByRole("option", { name: "Nach rechts weisender Pfeil" })
+      ).toBeInTheDocument();
+    } finally {
+      await act(() => i18n.changeLanguage("en"));
+    }
+  });
+
+  it("moves by the arrow keys, showing the name and code, and keeps what was picked", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    const first = render(<SymbolGallery onPick={onPick} />);
+    screen.getByRole("textbox").focus();
+    await user.keyboard("{ArrowDown}{ArrowRight}{ArrowDown}");
+    // One along from ¡, and a row of nine down.
+    expect(screen.getByText("Character code: 00AB")).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledWith("«");
+    first.unmount();
+
+    render(<SymbolGallery onPick={onPick} />);
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Recently used symbols" })).toHaveTextContent("«")
+    );
+  });
+});

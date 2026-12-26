@@ -79,3 +79,19 @@ describe("putting a shape in", () => {
     await waitFor(() => expect(shapes()).toEqual(["rightArrow"]));
   });
 });
+
+describe("putting a symbol in", () => {
+  it("types the symbol found into the text at the caret", async () => {
+    const user = userEvent.setup();
+    await open();
+
+    await user.click(screen.getByRole("tab", { name: "Insert" }));
+    await user.click(screen.getByRole("button", { name: "Symbol" }));
+    (await screen.findByRole("textbox", { name: "Find a symbol by name or code" })).focus();
+    await user.keyboard("greek small omega{Enter}");
+
+    await waitFor(() =>
+      expect(document.querySelector("[contenteditable]")?.textContent).toBe("Hiω")
+    );
+  });
+});
