@@ -26,6 +26,8 @@ from app.api.deps import (
     require_guild_roles,
     require_surface_open,
 )
+from app.api.refusals import refuses
+from app.core.messages import AIMessages
 from app.core.rules import SURFACE_AI_CONNECTIONS
 from app.models.platform.guild import CommunityRole
 from app.schemas.ai_settings import (
@@ -78,6 +80,7 @@ async def list_community_connections(
     response_model=AIConnectionResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses({400: [AIMessages.INVALID_BASE_URL]}),
 )
 async def create_community_connection(
     payload: AIConnectionCreate,
@@ -95,6 +98,13 @@ async def create_community_connection(
     "/ai/connections/{connection_id}",
     response_model=AIConnectionResponse,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            400: [AIMessages.INVALID_BASE_URL],
+            404: [AIMessages.CONNECTION_NOT_FOUND],
+            409: [AIMessages.NOT_ENABLED],
+        }
+    ),
 )
 async def update_community_connection(
     connection_id: int,
@@ -114,6 +124,7 @@ async def update_community_connection(
     "/ai/connections/{connection_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses({404: [AIMessages.CONNECTION_NOT_FOUND]}),
 )
 async def delete_community_connection(
     connection_id: int,
@@ -131,6 +142,7 @@ async def delete_community_connection(
     "/ai/connections/{connection_id}/test",
     response_model=AIConnectionTestResponse,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses({404: [AIMessages.CONNECTION_NOT_FOUND]}),
 )
 async def test_community_connection(
     connection_id: int,
@@ -146,6 +158,7 @@ async def test_community_connection(
     "/ai/connections/{connection_id}/models",
     response_model=AIModelsResponse,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses({404: [AIMessages.CONNECTION_NOT_FOUND]}),
 )
 async def fetch_community_connection_models(
     connection_id: int,

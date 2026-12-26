@@ -15,7 +15,8 @@ from fastapi import APIRouter, HTTPException, Path, Query, Response, status
 from sqlalchemy import text
 
 from app.api.deps import CurrentUser, UserSessionDep
-from app.core.messages import DirectMessageMessages
+from app.api.refusals import refuses
+from app.core.messages import ContactGrantMessages, DirectMessageMessages
 from app.models.platform.contact_grant import ContactGrantKind
 from app.schemas.platform.dm import (
     ConnectionRequestCreate,
@@ -115,7 +116,18 @@ async def read_dm_settings(
     return await dm_settings_service.read_settings(session, user=current_user)
 
 
-@me_router.patch("/dm-settings", response_model=DirectMessageSettingsRead)
+@me_router.patch(
+    "/dm-settings",
+    response_model=DirectMessageSettingsRead,
+    responses=refuses(
+        {
+            422: [
+                DirectMessageMessages.AGE_CONFIRMATION_REQUIRED,
+                DirectMessageMessages.NOT_A_MEMBER,
+            ]
+        }
+    ),
+)
 async def update_dm_settings(
     payload: DirectMessageSettingsUpdate,
     session: UserSessionDep,
@@ -162,7 +174,16 @@ async def _ignore(session, current_user, user_id: int) -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@me_router.put("/ignored/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@me_router.put(
+    "/ignored/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            404: [DirectMessageMessages.USER_NOT_FOUND],
+            422: [DirectMessageMessages.CANNOT_IGNORE_SELF],
+        }
+    ),
+)
 async def ignore_account(
     user_id: TargetUserId,
     session: UserSessionDep,
@@ -172,7 +193,16 @@ async def ignore_account(
     return await _ignore(session, current_user, user_id)
 
 
-@me_router.post("/ignored", status_code=status.HTTP_204_NO_CONTENT)
+@me_router.post(
+    "/ignored",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            404: [DirectMessageMessages.USER_NOT_FOUND],
+            422: [DirectMessageMessages.CANNOT_IGNORE_SELF],
+        }
+    ),
+)
 async def ignore_account_by_handle(
     payload: IgnoreAccountCreate,
     session: UserSessionDep,
@@ -223,6 +253,16 @@ async def list_connections(
     "/connections",
     response_model=ContactGrantRead,
     status_code=status.HTTP_202_ACCEPTED,
+    responses=refuses(
+        {
+            404: [DirectMessageMessages.USER_NOT_FOUND],
+            409: [
+                ContactGrantMessages.CANNOT_GRANT_SELF,
+                ContactGrantMessages.CANNOT_REACH,
+                ContactGrantMessages.NO_REQUEST,
+            ],
+        }
+    ),
 )
 async def request_connection(
     payload: ConnectionRequestCreate,
@@ -249,7 +289,16 @@ async def request_connection(
     return await _single_read(session, current_user.id, grant)
 
 
-@me_router.post("/connections/{user_id}/accept", response_model=ContactGrantRead)
+@me_router.post(
+    "/connections/{user_id}/accept",
+    response_model=ContactGrantRead,
+    responses=refuses(
+        {
+            404: [DirectMessageMessages.USER_NOT_FOUND],
+            409: [ContactGrantMessages.NO_REQUEST],
+        }
+    ),
+)
 async def accept_connection(
     user_id: TargetUserId,
     session: UserSessionDep,
@@ -303,6 +352,16 @@ async def list_message_requests(
     "/message-requests",
     response_model=ContactGrantRead,
     status_code=status.HTTP_202_ACCEPTED,
+    responses=refuses(
+        {
+            404: [DirectMessageMessages.USER_NOT_FOUND],
+            409: [
+                ContactGrantMessages.CANNOT_GRANT_SELF,
+                ContactGrantMessages.CANNOT_REACH,
+                ContactGrantMessages.NO_REQUEST,
+            ],
+        }
+    ),
 )
 async def request_message(
     payload: MessageRequestCreate,
@@ -324,7 +383,16 @@ async def request_message(
     return await _single_read(session, current_user.id, grant)
 
 
-@me_router.post("/message-requests/{user_id}/accept", response_model=ContactGrantRead)
+@me_router.post(
+    "/message-requests/{user_id}/accept",
+    response_model=ContactGrantRead,
+    responses=refuses(
+        {
+            404: [DirectMessageMessages.USER_NOT_FOUND],
+            409: [ContactGrantMessages.NO_REQUEST],
+        }
+    ),
+)
 async def accept_message_request(
     user_id: TargetUserId,
     session: UserSessionDep,

@@ -9,6 +9,7 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import SCANNED, STORES_FILES, Codes, refuses
 from app.core.image_headers import MAX_IMAGE_PIXELS, read_image_header
 from app.core.messages import AttachmentMessages, ImageMessages
 from app.models.platform.user import User
@@ -30,6 +31,15 @@ from app.services.tenant.attachments import (
 )
 
 router = APIRouter()
+
+_PICTURE: Codes = {
+    400: [
+        AttachmentMessages.IMAGE_ONLY,
+        AttachmentMessages.INVALID_IMAGE,
+        ImageMessages.IMAGE_EMPTY,
+    ],
+    413: [AttachmentMessages.TOO_LARGE, ImageMessages.IMAGE_TOO_LARGE],
+}
 
 ImageUploadUser = Annotated[User, Depends(get_current_active_user)]
 
@@ -115,7 +125,10 @@ async def _store_image(
 
 
 @router.post(
-    "", response_model=AttachmentUploadResponse, status_code=status.HTTP_201_CREATED
+    "",
+    response_model=AttachmentUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(STORES_FILES, SCANNED, _PICTURE),
 )
 async def upload_attachment(
     current_user: ImageUploadUser,
@@ -136,6 +149,7 @@ async def upload_attachment(
     "/pasted",
     response_model=AttachmentUploadResponse,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(STORES_FILES, SCANNED, _PICTURE),
 )
 async def upload_pasted_image(
     current_user: ImageUploadUser,

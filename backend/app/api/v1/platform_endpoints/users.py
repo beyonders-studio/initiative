@@ -40,6 +40,15 @@ from app.api.deps import (
     require_first_party_session,
     require_surface,
 )
+from app.api.refusals import (
+    BIRTHDATE,
+    NAMED,
+    PASSWORD,
+    PEOPLE,
+    READ_TOOL,
+    USERNAME,
+    refuses,
+)
 from app.api.v1.platform_endpoints.change_assessment import is_risky
 from app.api.v1.platform_endpoints.held_changes import (
     HELD,
@@ -59,8 +68,10 @@ from app.core.identity_boundary import PersonId
 from app.core.image_headers import image_response
 from app.core.intake import IntakeStream
 from app.core.messages import (
+    AddressMessages,
     AuthMessages,
     BillingMessages,
+    CommonMessages,
     GuildMessages,
     ImageMessages,
     InitiativeMessages,
@@ -284,7 +295,17 @@ async def read_me(
     return payload
 
 
-@me_router.post("/billing-handoff", response_model=BillingPortalHandoffResponse)
+@me_router.post(
+    "/billing-handoff",
+    response_model=BillingPortalHandoffResponse,
+    responses=refuses(
+        {
+            403: [AuthMessages.INSUFFICIENT_PRIVILEGES],
+            404: [BillingMessages.PORTAL_NOT_CONFIGURED],
+            503: [BillingMessages.PORTAL_SIGNING_NOT_CONFIGURED],
+        }
+    ),
+)
 async def create_billing_handoff(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -354,7 +375,11 @@ async def get_user_stats(
     return stats
 
 
-@guild_router.get("", response_model=UserCommunityMemberListResponse)
+@guild_router.get(
+    "",
+    response_model=UserCommunityMemberListResponse,
+    responses=refuses({403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED]}),
+)
 async def list_users(
     session: SettingsRLSSessionDep,
     _current_user: Annotated[User, Depends(get_current_active_user)],
@@ -518,7 +543,11 @@ def _membership_standing(role: CommunityRole | None) -> dict[str, object]:
     return {"community_role": role.value if role is not None else None}
 
 
-@guild_router.get("/search", response_model=UserSummaryListResponse)
+@guild_router.get(
+    "/search",
+    response_model=UserSummaryListResponse,
+    responses=refuses(READ_TOOL, PEOPLE, {403: [InitiativeMessages.NOT_A_MEMBER]}),
+)
 async def search_users(
     session: ActorSessionDep,
     guild_context: MembersRead,
@@ -844,7 +873,16 @@ async def list_decoration_packs(
     )
 
 
-@me_router.post("/decoration-packs/{uid}", response_model=DecorationPack)
+@me_router.post(
+    "/decoration-packs/{uid}",
+    response_model=DecorationPack,
+    responses=refuses(
+        {
+            404: [UserMessages.DECORATION_PACK_NOT_FOUND],
+            409: [UserMessages.DECORATION_ALREADY_GRANTED],
+        }
+    ),
+)
 async def install_decoration_pack(
     uid: str,
     session: UserSessionDep,
@@ -875,7 +913,11 @@ async def install_decoration_pack(
     return _pack_entry(pack, installed=True)
 
 
-@me_router.delete("/decoration-packs/{uid}", response_model=DecorationPack)
+@me_router.delete(
+    "/decoration-packs/{uid}",
+    response_model=DecorationPack,
+    responses=refuses({404: [UserMessages.DECORATION_PACK_NOT_FOUND]}),
+)
 async def remove_decoration_pack(
     uid: str,
     session: UserSessionDep,
@@ -1139,7 +1181,11 @@ async def export_users_csv(
     )
 
 
-@me_router.patch("/username", response_model=UserRead)
+@me_router.patch(
+    "/username",
+    response_model=UserRead,
+    responses=refuses(USERNAME, {409: [UserMessages.USERNAME_ALREADY_CHOSEN]}),
+)
 async def claim_my_username(
     payload: UsernameClaim,
     session: UserSessionDep,
@@ -1172,7 +1218,14 @@ async def claim_my_username(
     return await users_service.to_self_read(session, current_user)
 
 
-@me_router.post("/age-confirmation", response_model=UserRead)
+@me_router.post(
+    "/age-confirmation",
+    response_model=UserRead,
+    responses=refuses(
+        BIRTHDATE,
+        {409: [UserMessages.AGE_ANSWER_STANDS], 422: [UserMessages.AGE_BELOW_MINIMUM]},
+    ),
+)
 async def confirm_my_age(
     request: Request,
     payload: AgeConfirmation,
@@ -1329,7 +1382,11 @@ async def set_cookie_consent(
     return CookieConsentRead.model_validate(row)
 
 
-@me_router.post("/legal-acceptance", response_model=UserRead)
+@me_router.post(
+    "/legal-acceptance",
+    response_model=UserRead,
+    responses=refuses({404: [LegalMessages.NOT_CONFIGURED]}),
+)
 async def accept_legal_documents(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -1392,6 +1449,12 @@ async def list_my_addresses(
     "/emails",
     response_model=VerificationSendResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    responses=refuses(
+        {
+            400: [AuthMessages.SMTP_NOT_CONFIGURED, AddressMessages.TOO_MANY_ADDRESSES],
+            403: [AuthMessages.RECENT_PROOF_REQUIRED],
+        }
+    ),
 )
 @limiter.limit("5/15minutes")
 async def add_my_address(
@@ -1458,7 +1521,20 @@ async def add_my_address(
 @me_router.post(
     "/emails/{address_id}/remove",
     response_model=HeldChangeOutcome,
-    responses=HELD_OUTCOME,
+    responses={
+        **HELD_OUTCOME,
+        **refuses(
+            {
+                400: [
+                    AddressMessages.LAST_VERIFIED_ADDRESS,
+                    AddressMessages.PRIMARY_ADDRESS,
+                ],
+                403: [AuthMessages.RECENT_PROOF_REQUIRED],
+                404: [AddressMessages.ADDRESS_NOT_FOUND],
+                409: [AuthMessages.ACCOUNT_CHANGE_PENDING],
+            }
+        ),
+    },
 )
 @limiter.limit("10/15minutes")
 async def remove_my_address(
@@ -1493,7 +1569,19 @@ async def remove_my_address(
 
 
 @me_router.put(
-    "/emails/{address_id}/primary", response_model=UserEmailRead, responses=HELD
+    "/emails/{address_id}/primary",
+    response_model=UserEmailRead,
+    responses={
+        **HELD,
+        **refuses(
+            {
+                400: [AddressMessages.ADDRESS_NOT_VERIFIED],
+                403: [AuthMessages.RECENT_PROOF_REQUIRED],
+                404: [AddressMessages.ADDRESS_NOT_FOUND],
+                409: [AuthMessages.ACCOUNT_CHANGE_PENDING],
+            }
+        ),
+    },
 )
 @limiter.limit("10/15minutes")
 async def make_my_address_primary(
@@ -1527,7 +1615,33 @@ async def make_my_address_primary(
     return _address_read(row)
 
 
-@me_router.patch("", response_model=UserRead)
+@me_router.patch(
+    "",
+    response_model=UserRead,
+    responses=refuses(
+        NAMED,
+        PASSWORD,
+        {
+            400: [
+                CommonMessages.UNKNOWN_TIMEZONE,
+                UserMessages.INVALID_REMINDER_MINUTES,
+                UserMessages.INVALID_TIME_FORMAT,
+                UserMessages.INVALID_WEEK_START,
+            ],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                AuthMessages.RECENT_PROOF_REQUIRED,
+                AuthMessages.SESSION_REQUIRED,
+            ],
+            422: [
+                UserMessages.DECORATION_NOT_OWNED,
+                UserMessages.INVALID_TASK_COMPLETION_VISUAL_FEEDBACK,
+                UserMessages.PASSWORD_CHANGED_ALONE,
+            ],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        },
+    ),
+)
 async def update_me(
     request: Request,
     user_in: UserSelfUpdate,
@@ -1708,7 +1822,20 @@ async def check_deletion_eligibility(
     )
 
 
-@me_router.post("/delete-account", response_model=AccountDeletionResponse)
+@me_router.post(
+    "/delete-account",
+    response_model=AccountDeletionResponse,
+    responses=refuses(
+        {
+            400: [
+                GuildMessages.CANNOT_VACATE_LAST_SUPERADMIN,
+                UserMessages.CANNOT_REMOVE_LAST_OWNER,
+                UserMessages.CONFIRMATION_MISMATCH,
+            ],
+            403: [AuthMessages.RECENT_PROOF_REQUIRED, AuthMessages.SESSION_REQUIRED],
+        }
+    ),
+)
 async def delete_own_account(
     http_request: Request,
     request: AccountDeletionRequest,
@@ -1794,6 +1921,17 @@ async def list_my_api_keys(
     "/api-keys",
     response_model=ApiKeyCreateResponse,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [UserMessages.API_KEY_DEVICE_ONLY],
+            403: [
+                GuildMessages.COMMUNITY_API_KEYS_REFUSED,
+                UserMessages.API_KEY_GUILD_FORBIDDEN,
+                UserMessages.PHONE_WIDGETS_OFF,
+            ],
+            422: [UserMessages.API_KEY_RESOURCE_INVALID],
+        }
+    ),
 )
 async def create_my_api_key(
     request: Request,
@@ -1861,7 +1999,11 @@ async def create_my_api_key(
     return ApiKeyCreateResponse(api_key=api_key, secret=secret)
 
 
-@me_router.delete("/api-keys/{api_key_id}", status_code=status.HTTP_204_NO_CONTENT)
+@me_router.delete(
+    "/api-keys/{api_key_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [UserMessages.API_KEY_NOT_FOUND]}),
+)
 async def delete_my_api_key(
     api_key_id: int,
     session: SystemSessionDep,
@@ -1973,7 +2115,16 @@ async def list_unowned_content(
     )
 
 
-@guild_router.post("/unowned-content/claim", response_model=OwnershipTransferResponse)
+@guild_router.post(
+    "/unowned-content/claim",
+    response_model=OwnershipTransferResponse,
+    responses=refuses(
+        {
+            400: [UserMessages.OWNER_MUST_BE_COMMUNITY_ADMIN],
+            422: [UserMessages.OWNER_PLUGIN_NOT_ELIGIBLE],
+        }
+    ),
+)
 async def claim_unowned_content(
     payload: OwnershipTransferRequest,
     session: SessionDep,
@@ -2015,7 +2166,17 @@ async def list_owned_content(
 
 
 @guild_router.post(
-    "/{user_id}/transfer-ownership", response_model=OwnershipTransferResponse
+    "/{user_id}/transfer-ownership",
+    response_model=OwnershipTransferResponse,
+    responses=refuses(
+        {
+            400: [
+                UserMessages.OWNER_ALREADY_HOLDS_CONTENT,
+                UserMessages.OWNER_MUST_BE_COMMUNITY_ADMIN,
+            ],
+            422: [UserMessages.OWNER_PLUGIN_NOT_ELIGIBLE],
+        }
+    ),
 )
 async def transfer_ownership(
     user_id: int,
@@ -2048,7 +2209,20 @@ async def transfer_ownership(
     return _transfer_payload(counts)
 
 
-@guild_router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@guild_router.delete(
+    "/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [
+                GuildMessages.CANNOT_VACATE_LAST_SUPERADMIN,
+                UserMessages.CANNOT_DELETE_SELF,
+            ],
+            403: [GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE],
+            404: [UserMessages.NOT_IN_GUILD],
+        }
+    ),
+)
 async def remove_member(
     user_id: int,
     session: SessionDep,
@@ -2192,7 +2366,17 @@ async def _timeout_changed(session: AsyncSession, guild_id: int, user_id: int) -
     await content_sockets.revoke_user(guild_id, user_id)
 
 
-@guild_router.put("/{user_id}/timeout", status_code=status.HTTP_204_NO_CONTENT)
+@guild_router.put(
+    "/{user_id}/timeout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [GuildMessages.TIMEOUT_MUST_END_LATER],
+            403: [GuildMessages.TIMEOUT_NOT_FOR_ADMINS],
+            404: [UserMessages.NOT_IN_GUILD],
+        }
+    ),
+)
 async def time_out_member(
     user_id: int,
     payload: CommunityTimeoutWrite,
@@ -2282,7 +2466,8 @@ async def read_user_avatar(user_id: int, digest: str, session: SessionDep) -> Re
         200: {
             "description": "The picture.",
             "content": {media: {} for media in sorted(AVATAR_SPEC.content_types)},
-        }
+        },
+        **refuses(PEOPLE, {404: [ImageMessages.IMAGE_NOT_FOUND]}),
     },
 )
 async def read_member_avatar(
@@ -2315,7 +2500,22 @@ async def read_member_avatar(
         return await _avatar_response(reader, person, digest)
 
 
-@me_router.put("/avatar", response_model=UserRead)
+@me_router.put(
+    "/avatar",
+    response_model=UserRead,
+    responses=refuses(
+        {
+            400: [
+                ImageMessages.IMAGE_EMPTY,
+                ImageMessages.IMAGE_TOO_LARGE,
+                UserMessages.AVATAR_INVALID_IMAGE,
+                UserMessages.AVATAR_NOT_SQUARE,
+                UserMessages.AVATAR_TOO_LARGE_DIMENSIONS,
+            ],
+            413: [ImageMessages.IMAGE_TOO_LARGE],
+        }
+    ),
+)
 async def upload_my_avatar(
     file: Annotated[UploadFile, File()],
     session: UserSessionDep,

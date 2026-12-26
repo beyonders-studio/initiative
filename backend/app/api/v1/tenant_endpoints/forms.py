@@ -31,7 +31,24 @@ from app.api.deps import (
     ActorUserDep,
     plugin_scope,
 )
-from app.core.messages import FormMessages
+from app.api.refusals import (
+    ASSIGNED,
+    CHANGED,
+    CREATE,
+    FOR_PLUGIN,
+    IN_FOLDER,
+    NAMED,
+    PEOPLE,
+    PROPERTIES,
+    READ,
+    READ_TOOL,
+    SHARED,
+    TAGGED,
+    WRITE,
+    WRITE_TOOL,
+    refuses,
+)
+from app.core.messages import CommonMessages, FormMessages, PropertyMessages
 from app.core.tools import Tool
 from app.db.query import build_paginated_response
 from app.models.platform.user import User
@@ -68,7 +85,7 @@ FormsRead = Annotated[ActorContext, Depends(plugin_scope("forms:read"))]
 FormsWrite = Annotated[ActorContext, Depends(plugin_scope("forms:write"))]
 
 
-@router.get("/{form_id}", response_model=FormRead)
+@router.get("/{form_id}", response_model=FormRead, responses=refuses(READ_TOOL))
 async def read_form(
     form_id: int,
     session: ActorSessionDep,
@@ -82,7 +99,23 @@ async def read_form(
     return await _serialize(session, form, guild_context)
 
 
-@router.post("", response_model=FormRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=FormRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ,
+        CREATE,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        SHARED,
+        FOR_PLUGIN,
+        IN_FOLDER,
+        {403: [FormMessages.PLUGIN_INITIATIVE_REQUIRED]},
+    ),
+)
 async def create_form(
     form_in: FormCreate,
     session: ActorSessionDep,
@@ -158,7 +191,11 @@ async def create_form(
     return await read_after_write(session, form.id, current_user, guild_context)
 
 
-@router.patch("/{form_id}", response_model=FormRead)
+@router.patch(
+    "/{form_id}",
+    response_model=FormRead,
+    responses=refuses(WRITE_TOOL, PEOPLE, NAMED, CHANGED),
+)
 async def update_form(
     form_id: int,
     form_in: FormUpdate,
@@ -182,7 +219,9 @@ async def update_form(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{form_id}/versions", response_model=FormVersionList)
+@router.get(
+    "/{form_id}/versions", response_model=FormVersionList, responses=refuses(READ_TOOL)
+)
 async def list_form_versions(
     form_id: int,
     session: ActorSessionDep,
@@ -197,7 +236,11 @@ async def list_form_versions(
     return FormVersionList(items=await forms_service.versions_of(session, form_id))
 
 
-@router.get("/{form_id}/versions/{version_id}", response_model=FormVersionRead)
+@router.get(
+    "/{form_id}/versions/{version_id}",
+    response_model=FormVersionRead,
+    responses=refuses(READ_TOOL, {404: [FormMessages.VERSION_NOT_FOUND]}),
+)
 async def read_form_version(
     form_id: int,
     version_id: int,
@@ -213,7 +256,17 @@ async def read_form_version(
     return await forms_service.read_version(session, version)
 
 
-@router.post("/{form_id}/draft", response_model=FormVersionRead)
+@router.post(
+    "/{form_id}/draft",
+    response_model=FormVersionRead,
+    responses=refuses(
+        WRITE_TOOL,
+        {
+            404: [FormMessages.VERSION_NOT_FOUND],
+            422: [FormMessages.VERSION_NOT_PUBLISHED],
+        },
+    ),
+)
 async def start_form_draft(
     form_id: int,
     start: FormDraftStart,
@@ -235,7 +288,27 @@ async def start_form_draft(
     return await _read_version(session, form_id, draft_id)
 
 
-@router.put("/{form_id}/draft", response_model=FormVersionRead)
+@router.put(
+    "/{form_id}/draft",
+    response_model=FormVersionRead,
+    responses=refuses(
+        WRITE_TOOL,
+        PEOPLE,
+        {
+            404: [FormMessages.VERSION_NOT_FOUND],
+            422: [
+                FormMessages.DUPLICATE_KEY,
+                FormMessages.QUESTION_TYPE_INVALID,
+                FormMessages.SHOW_WHEN_INVALID,
+                FormMessages.TOO_MANY_QUESTIONS,
+                PropertyMessages.COUNTER_MIN_GREATER_THAN_MAX,
+                PropertyMessages.CURRENCY_REQUIRED,
+                PropertyMessages.DUPLICATE_OPTION_VALUE,
+                PropertyMessages.OPTIONS_REQUIRED,
+            ],
+        },
+    ),
+)
 async def save_form_draft(
     form_id: int,
     draft_in: FormDraftUpdate,
@@ -254,7 +327,11 @@ async def save_form_draft(
     return await _read_version(session, form_id, draft_id)
 
 
-@router.delete("/{form_id}/draft", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{form_id}/draft",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE_TOOL),
+)
 async def discard_form_draft(
     form_id: int,
     session: ActorSessionDep,
@@ -270,7 +347,18 @@ async def discard_form_draft(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/{form_id}/publish", response_model=FormVersionRead)
+@router.post(
+    "/{form_id}/publish",
+    response_model=FormVersionRead,
+    responses=refuses(
+        WRITE_TOOL,
+        {
+            404: [FormMessages.VERSION_NOT_FOUND],
+            409: [FormMessages.NO_DRAFT],
+            422: [FormMessages.EMPTY_DRAFT],
+        },
+    ),
+)
 async def publish_form(
     form_id: int,
     publish: FormPublish,
@@ -307,7 +395,11 @@ async def _read_version(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{form_id}/responses", response_model=FormResponseList)
+@router.get(
+    "/{form_id}/responses",
+    response_model=FormResponseList,
+    responses=refuses(READ_TOOL),
+)
 async def list_form_responses(
     form_id: int,
     session: ActorSessionDep,
@@ -368,6 +460,19 @@ async def list_form_responses(
     "/{form_id}/responses",
     response_model=FormResponseRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ_TOOL,
+        PROPERTIES,
+        {
+            403: [FormMessages.RESPONDENT_ONLY],
+            409: [FormMessages.ALREADY_ANSWERED, FormMessages.NOT_PUBLISHED],
+            422: [
+                FormMessages.REQUIRED_UNANSWERED,
+                FormMessages.SUBJECT_INVALID,
+                CommonMessages.PERSON_CANNOT_READ,
+            ],
+        },
+    ),
 )
 async def create_form_response(
     form_id: int,
@@ -412,7 +517,11 @@ async def create_form_response(
     return await _read_response(session, response_id)
 
 
-@responses_router.get("/form-responses/{response_id}", response_model=FormResponseRead)
+@responses_router.get(
+    "/form-responses/{response_id}",
+    response_model=FormResponseRead,
+    responses=refuses(READ),
+)
 async def read_form_response(
     response_id: int,
     session: ActorSessionDep,
@@ -425,7 +534,19 @@ async def read_form_response(
 
 
 @responses_router.patch(
-    "/form-responses/{response_id}", response_model=FormResponseRead
+    "/form-responses/{response_id}",
+    response_model=FormResponseRead,
+    responses=refuses(
+        WRITE,
+        TAGGED,
+        PROPERTIES,
+        {
+            403: [FormMessages.RESPONDENT_ONLY],
+            404: [FormMessages.VERSION_NOT_FOUND],
+            409: [FormMessages.SUBMITTED],
+            422: [FormMessages.REQUIRED_UNANSWERED, CommonMessages.PERSON_CANNOT_READ],
+        },
+    ),
 )
 async def update_form_response(
     response_id: int,
@@ -450,7 +571,9 @@ async def update_form_response(
 
 
 @responses_router.post(
-    "/form-responses/{response_id}/reopen", response_model=FormResponseRead
+    "/form-responses/{response_id}/reopen",
+    response_model=FormResponseRead,
+    responses=refuses(WRITE, {409: [FormMessages.NOT_SUBMITTED]}),
 )
 async def reopen_form_response(
     response_id: int,
@@ -474,7 +597,17 @@ async def reopen_form_response(
     return await _read_response(session, response_id)
 
 
-@router.get("/{form_id}/summary", response_model=FormAnswerSummary)
+@router.get(
+    "/{form_id}/summary",
+    response_model=FormAnswerSummary,
+    responses=refuses(
+        WRITE_TOOL,
+        {
+            404: [FormMessages.VERSION_NOT_FOUND],
+            409: [CommonMessages.CONTENT_IS_FROZEN, FormMessages.NOT_PUBLISHED],
+        },
+    ),
+)
 async def summarize_form(
     form_id: int,
     session: ActorSessionDep,

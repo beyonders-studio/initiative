@@ -36,8 +36,9 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import refuses
 from app.core.audit_events import AuditEventType
-from app.core.messages import GuildMessages, TrashMessages
+from app.core.messages import GuildMessages, TaskMessages, TrashMessages
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.core.user_display import display_name
 from app.db.base import MODELS_BY_TABLE
@@ -238,7 +239,11 @@ async def trash_page(
     return items, count.one()
 
 
-@router.get("", response_model=TrashListResponse)
+@router.get(
+    "",
+    response_model=TrashListResponse,
+    responses=refuses({403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED]}),
+)
 async def list_community_trash(
     session: RLSSessionDep,
     guild_context: GuildContextDep,
@@ -315,6 +320,13 @@ async def _load_trash_entity(
     "/{entity_type}/{entity_id}/restore",
     status_code=status.HTTP_200_OK,
     response_model=RestoreResponse,
+    responses=refuses(
+        {
+            403: [TrashMessages.PURGE_REQUIRES_ADMIN],
+            404: [TrashMessages.NOT_FOUND],
+            409: [TaskMessages.STATUS_AT_LIMIT],
+        }
+    ),
 )
 async def restore_trash_entity(
     entity_type: str,
@@ -368,6 +380,9 @@ async def restore_trash_entity(
     "/{entity_type}/{entity_id}/purge",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(
+        {403: [TrashMessages.PURGE_REQUIRES_ADMIN], 404: [TrashMessages.NOT_FOUND]}
+    ),
 )
 async def purge_trash_entity(
     entity_type: str,

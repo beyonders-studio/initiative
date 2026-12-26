@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import AgeViewerDep, CurrentUser, UserSessionDep
+from app.api.refusals import Codes, refuses
 from app.core.messages import PluginSignInMessages
 from app.schemas.platform.plugin_sign_in import (
     PluginSignInClientRead,
@@ -29,6 +30,15 @@ from app.schemas.platform.plugin_sign_in import (
 from app.services.marketplace import plugin_sign_in
 
 router = APIRouter()
+
+#: The plug-in asking.
+_CLIENT: Codes = {
+    400: [
+        PluginSignInMessages.NOT_OFFERED,
+        PluginSignInMessages.REDIRECT_MISMATCH,
+        PluginSignInMessages.UNKNOWN_CLIENT,
+    ]
+}
 
 
 async def _client(
@@ -59,7 +69,11 @@ async def _checked(
     return checked
 
 
-@router.get("/oauth/authorize/client", response_model=PluginSignInClientRead)
+@router.get(
+    "/oauth/authorize/client",
+    response_model=PluginSignInClientRead,
+    responses=refuses(_CLIENT),
+)
 async def read_sign_in_client(
     request: Annotated[PluginSignInRequest, Depends()],
 ) -> PluginSignInClientRead:
@@ -79,7 +93,11 @@ async def read_sign_in_client(
     )
 
 
-@router.get("/oauth/authorize/places", response_model=PluginSignInPlacesRead)
+@router.get(
+    "/oauth/authorize/places",
+    response_model=PluginSignInPlacesRead,
+    responses=refuses(_CLIENT, {400: [PluginSignInMessages.INVALID_REQUEST]}),
+)
 async def read_sign_in_places(
     request: Annotated[PluginSignInRequest, Depends()],
     session: UserSessionDep,
@@ -110,7 +128,17 @@ async def read_sign_in_places(
     )
 
 
-@router.post("/oauth/authorize", response_model=PluginSignInRedirect)
+@router.post(
+    "/oauth/authorize",
+    response_model=PluginSignInRedirect,
+    responses=refuses(
+        _CLIENT,
+        {
+            400: [PluginSignInMessages.INVALID_REQUEST],
+            403: [PluginSignInMessages.SESSION_REQUIRED],
+        },
+    ),
+)
 async def authorize_sign_in(
     payload: PluginSignInRequest,
     current_user: CurrentUser,

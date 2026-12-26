@@ -33,6 +33,22 @@ from app.api.deps import (
     raise_for_guild_access,
     unchanged,
 )
+from app.api.refusals import (
+    ASSIGNED,
+    CHANGED,
+    CREATE,
+    FOR_PLUGIN,
+    NAMED,
+    PEOPLE,
+    PROPERTIES,
+    READ,
+    READ_TOOL,
+    SHARED,
+    STORES_FILES,
+    TAGGED,
+    WRITE_TOOL,
+    refuses,
+)
 from app.core.messages import CalendarMessages
 from app.core.rate_limit import limiter
 from app.core.tools import Tool
@@ -68,7 +84,7 @@ CalendarsWrite = Annotated[ActorContext, Depends(plugin_scope("calendars:write")
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{calendar_id}", response_model=CalendarRead)
+@router.get("/{calendar_id}", response_model=CalendarRead, responses=refuses(READ_TOOL))
 async def read_calendar(
     calendar_id: int,
     session: ActorSessionDep,
@@ -150,7 +166,23 @@ async def calendar_feed(
     return Response(body, media_type="text/calendar; charset=utf-8", headers=headers)
 
 
-@router.post("", response_model=CalendarRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CalendarRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ,
+        CREATE,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        STORES_FILES,
+        SHARED,
+        FOR_PLUGIN,
+        {403: [CalendarMessages.PLUGIN_INITIATIVE_REQUIRED]},
+    ),
+)
 async def create_calendar(
     calendar_in: CalendarCreate,
     session: ActorSessionDep,
@@ -232,7 +264,11 @@ async def create_calendar(
     return await read_after_write(session, calendar.id, current_user, guild_context)
 
 
-@router.patch("/{calendar_id}", response_model=CalendarRead)
+@router.patch(
+    "/{calendar_id}",
+    response_model=CalendarRead,
+    responses=refuses(WRITE_TOOL, PEOPLE, NAMED, CHANGED, STORES_FILES),
+)
 async def update_calendar(
     calendar_id: int,
     calendar_in: CalendarUpdate,

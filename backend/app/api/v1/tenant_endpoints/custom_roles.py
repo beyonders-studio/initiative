@@ -29,7 +29,7 @@ from app.api.deps import (
     SettingsRLSSessionDep,
     require_surface,
 )
-from app.api.refusals import refusing
+from app.api.refusals import Codes, refuses, refusing
 from app.core.audit_events import AuditEventType
 from app.core.messages import CustomRoleMessages, GuildMessages, GuildPluginMessages
 from app.core.rules import SURFACE_CUSTOM_ROLES, SetBy
@@ -56,6 +56,17 @@ from app.services.tenant import custom_roles as custom_roles_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 
 router = APIRouter()
+
+#: What a role is written with.
+_WRITTEN: Codes = {
+    400: [CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS],
+    403: [CustomRoleMessages.CUSTOM_ROLE_BEYOND_YOURS],
+    409: [
+        CustomRoleMessages.CUSTOM_ROLE_NAME_RESERVED,
+        CustomRoleMessages.CUSTOM_ROLE_NAME_TAKEN,
+    ],
+    422: [GuildPluginMessages.PERMISSION_UNKNOWN, "RESERVED_SIGIL_IN_NAME"],
+}
 
 
 def _writes(surface: AdminSurface) -> Callable[..., Awaitable[GuildContext]]:
@@ -308,7 +319,12 @@ async def read_held_surfaces(
     )
 
 
-@router.post("", response_model=CustomRoleRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CustomRoleRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(_WRITTEN),
+)
 async def create_custom_role(
     payload: CustomRoleCreate,
     session: SettingsRLSSessionDep,
@@ -334,7 +350,17 @@ async def create_custom_role(
     return _read(role, kept)
 
 
-@router.patch("/{role_id}", response_model=CustomRoleRead)
+@router.patch(
+    "/{role_id}",
+    response_model=CustomRoleRead,
+    responses=refuses(
+        _WRITTEN,
+        {
+            404: [CustomRoleMessages.CUSTOM_ROLE_NOT_FOUND],
+            409: [CustomRoleMessages.CUSTOM_ROLE_SET_BY_DEPLOYMENT],
+        },
+    ),
+)
 async def update_custom_role(
     role_id: int,
     payload: CustomRoleUpdate,
@@ -365,7 +391,21 @@ async def update_custom_role(
     return _read(role, kept)
 
 
-@router.delete("/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{role_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS],
+            403: [
+                CustomRoleMessages.CUSTOM_ROLE_BEYOND_YOURS,
+                CustomRoleMessages.CUSTOM_ROLE_WIDENS_AN_ADMIN,
+            ],
+            404: [CustomRoleMessages.CUSTOM_ROLE_NOT_FOUND],
+            409: [CustomRoleMessages.CUSTOM_ROLE_SET_BY_DEPLOYMENT],
+        }
+    ),
+)
 async def delete_custom_role(
     role_id: int,
     session: SettingsRLSSessionDep,
@@ -396,7 +436,23 @@ async def list_custom_role_holders(
     )
 
 
-@router.put("/holders/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.put(
+    "/holders/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS],
+            403: [
+                CustomRoleMessages.CUSTOM_ROLE_BEYOND_YOURS,
+                CustomRoleMessages.CUSTOM_ROLE_WIDENS_AN_ADMIN,
+            ],
+            404: [
+                CustomRoleMessages.CUSTOM_ROLE_HOLDER_NOT_MEMBER,
+                CustomRoleMessages.CUSTOM_ROLE_NOT_FOUND,
+            ],
+        }
+    ),
+)
 async def assign_custom_role(
     user_id: int,
     payload: CustomRoleAssignment,

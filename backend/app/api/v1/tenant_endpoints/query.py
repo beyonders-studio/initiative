@@ -29,7 +29,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, GuildContext, RLSSessionDep, get_guild_membership
-from app.core.messages import PluginDataMessages
+from app.api.refusals import (
+    CREATE,
+    IN_INITIATIVE,
+    QUERIED,
+    READ_TOOL,
+    WRITE_TOOL,
+    refuses,
+)
+from app.core.messages import DashboardMessages, PluginDataMessages, QueryMessages
 from app.db.session import routed_context, routed_tools
 from app.schemas.field_catalog import FieldDescription
 from app.schemas.sql_query import (
@@ -63,7 +71,9 @@ from app.services.tenant.dashboard_definition import normalize_item_binding
 router = APIRouter()
 
 
-@router.post("/query/describe", response_model=QueryShapeResponse)
+@router.post(
+    "/query/describe", response_model=QueryShapeResponse, responses=refuses(QUERIED)
+)
 async def describe_query(
     payload: QueryRequest,
     session: RLSSessionDep,
@@ -127,7 +137,20 @@ def _described(
     ]
 
 
-@router.post("/query", response_model=QueryResponse)
+@router.post(
+    "/query",
+    response_model=QueryResponse,
+    responses=refuses(
+        WRITE_TOOL,
+        CREATE,
+        QUERIED,
+        {
+            400: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.TOO_EXPENSIVE],
+            403: [PluginDataMessages.PERMISSION_REQUIRED],
+            429: [QueryMessages.BUSY],
+        },
+    ),
+)
 async def run_query(
     payload: QueryRequest,
     session: RLSSessionDep,
@@ -169,7 +192,18 @@ async def run_query(
     )
 
 
-@router.get("/widget-data/{reference}", response_model=DashboardDataResponse)
+@router.get(
+    "/widget-data/{reference}",
+    response_model=DashboardDataResponse,
+    responses=refuses(
+        READ_TOOL,
+        IN_INITIATIVE,
+        {
+            400: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.MISSING_RELATION],
+            429: [QueryMessages.BUSY],
+        },
+    ),
+)
 async def load_widget_data(
     reference: str,
     session: RLSSessionDep,
@@ -192,7 +226,11 @@ async def load_widget_data(
     return await widget_canvas.canvas_widget_data(session, canvas, picks)
 
 
-@router.get("/widget-summary/{reference}", response_model=DashboardWidgetData)
+@router.get(
+    "/widget-summary/{reference}",
+    response_model=DashboardWidgetData,
+    responses=refuses({422: [DashboardMessages.BINDING_INVALID]}),
+)
 async def load_widget_summary(
     reference: str,
     session: RLSSessionDep,
@@ -219,7 +257,11 @@ async def load_widget_summary(
     )
 
 
-@router.post("/query/build", response_model=QueryBuildResponse)
+@router.post(
+    "/query/build",
+    response_model=QueryBuildResponse,
+    responses=refuses(QUERIED, {400: [QueryMessages.UNKNOWN_FIELD]}),
+)
 async def build_query(
     payload: QueryBuildRequest,
     session: RLSSessionDep,

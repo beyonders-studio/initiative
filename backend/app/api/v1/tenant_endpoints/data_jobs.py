@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import col, select
 
 from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
+from app.api.refusals import refuses
 from app.core.messages import DataJobMessages
 from app.models.platform.user import User
 from app.models.tenant.data_job import DataJob
@@ -39,7 +40,11 @@ async def list_data_jobs(
     )
 
 
-@router.get("/{job_id}", response_model=DataJobRead)
+@router.get(
+    "/{job_id}",
+    response_model=DataJobRead,
+    responses=refuses({404: [DataJobMessages.DATA_JOB_NOT_FOUND]}),
+)
 async def get_data_job(
     job_id: int,
     session: RLSSessionDep,

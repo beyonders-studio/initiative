@@ -23,6 +23,7 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import PEOPLE, READ_TOOL, WRITE_TOOL, refuses
 from app.core.errors import CodedError
 from app.core.messages import TaskTypeMessages
 from app.core.task_type_gallery import GALLERY_BY_KEY
@@ -104,7 +105,7 @@ async def _require_free_name(
         )
 
 
-@router.get("", response_model=ItemList[TaskTypeRead])
+@router.get("", response_model=ItemList[TaskTypeRead], responses=refuses(READ_TOOL))
 async def list_task_types(
     project_id: int,
     session: ActorSessionDep,
@@ -122,7 +123,11 @@ async def list_task_types(
     return ItemList(items=await task_types_service.list_types(session, project_id))
 
 
-@router.get("/gallery", response_model=ItemList[TaskTypeGalleryGroup])
+@router.get(
+    "/gallery",
+    response_model=ItemList[TaskTypeGalleryGroup],
+    responses=refuses(READ_TOOL),
+)
 async def list_task_type_gallery(
     project_id: int,
     session: ActorSessionDep,
@@ -143,7 +148,20 @@ async def list_task_type_gallery(
     )
 
 
-@router.post("", response_model=TaskTypeCreated, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TaskTypeCreated,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        WRITE_TOOL,
+        PEOPLE,
+        {
+            400: [TaskTypeMessages.LIMIT_REACHED],
+            404: [TaskTypeMessages.NOT_FOUND],
+            409: [TaskTypeMessages.NAME_TAKEN],
+        },
+    ),
+)
 async def create_task_type(
     project_id: int,
     type_in: TaskTypeCreate,
@@ -234,7 +252,11 @@ async def create_task_type(
     )
 
 
-@router.post("/copy", response_model=ItemList[TaskTypeRead])
+@router.post(
+    "/copy",
+    response_model=ItemList[TaskTypeRead],
+    responses=refuses(WRITE_TOOL, {404: [TaskTypeMessages.NOT_FOUND]}),
+)
 async def copy_task_types(
     project_id: int,
     copy_in: TaskTypeCopyRequest,
@@ -298,7 +320,15 @@ async def copy_task_types(
     return ItemList(items=list(copies.values()))
 
 
-@router.patch("/{type_id}", response_model=TaskTypeRead)
+@router.patch(
+    "/{type_id}",
+    response_model=TaskTypeRead,
+    responses=refuses(
+        WRITE_TOOL,
+        PEOPLE,
+        {404: [TaskTypeMessages.NOT_FOUND], 409: [TaskTypeMessages.NAME_TAKEN]},
+    ),
+)
 async def update_task_type(
     project_id: int,
     type_id: int,
@@ -339,7 +369,14 @@ async def update_task_type(
     return target
 
 
-@router.post("/reorder", response_model=ItemList[TaskTypeRead])
+@router.post(
+    "/reorder",
+    response_model=ItemList[TaskTypeRead],
+    responses=refuses(
+        WRITE_TOOL,
+        {400: [TaskTypeMessages.DUPLICATE_ID], 404: [TaskTypeMessages.NOT_FOUND]},
+    ),
+)
 async def reorder_task_types(
     project_id: int,
     reorder_in: TaskTypeReorderRequest,
@@ -372,7 +409,20 @@ async def reorder_task_types(
     return ItemList(items=await task_types_service.list_types(session, project_id))
 
 
-@router.delete("/{type_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{type_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        WRITE_TOOL,
+        {
+            400: [
+                TaskTypeMessages.CANNOT_REMOVE_LAST,
+                TaskTypeMessages.FALLBACK_MUST_DIFFER,
+            ],
+            404: [TaskTypeMessages.NOT_FOUND],
+        },
+    ),
+)
 async def delete_task_type(
     project_id: int,
     type_id: int,

@@ -39,8 +39,15 @@ from app.api.deps import (
     get_current_active_user,
     require_seat,
 )
+from app.api.refusals import CREATE, FOR_PLUGIN, IMPORTED, SCANNED, Codes, refuses
 from app.core.body_limit import MULTIPART_SLACK_BYTES, max_body
-from app.core.messages import ImportEngineMessages, ResumableMessages
+from app.core.messages import (
+    ContactMessages,
+    ImportEngineMessages,
+    KindMessages,
+    PluginDataMessages,
+    ResumableMessages,
+)
 from app.core.version import get_version
 from app.models.platform.marketplace import UID_LENGTH
 from app.models.platform.user import User
@@ -81,6 +88,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+_JOB: Codes = {
+    400: [ImportEngineMessages.IMPORT_TOO_LARGE],
+    429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
+}
+
 
 #: The most property names one confirm may untick.
 _MAX_EXCLUDED_PROPERTIES = 500
@@ -120,7 +132,14 @@ def _started(outcome: InlineImport | DataJob, guild_context: GuildContext) -> Re
     )
 
 
-@router.post("/envelope", response_model=None, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/envelope",
+    response_model=None,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        IMPORTED, _JOB, {400: [ImportEngineMessages.IMPORT_UNKNOWN_TYPE]}
+    ),
+)
 @max_body(_envelope_bytes, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def import_envelope(
     payload: EnvelopeImportRequest,
@@ -154,7 +173,23 @@ async def import_envelope(
 
 
 @router.post(
-    "/envelope/archive", response_model=None, status_code=status.HTTP_201_CREATED
+    "/envelope/archive",
+    response_model=None,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        SCANNED,
+        IMPORTED,
+        _JOB,
+        {
+            400: [
+                ImportEngineMessages.IMPORT_ARCHIVE_NO_ENVELOPE,
+                ImportEngineMessages.IMPORT_QUOTA_EXCEEDED,
+                ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
+                ImportEngineMessages.IMPORT_WRONG_TOOL,
+                ImportEngineMessages.IMPORT_ZIP_INVALID,
+            ]
+        },
+    ),
 )
 @max_body(_upload_bytes, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def import_envelope_archive(
@@ -195,7 +230,19 @@ async def import_envelope_archive(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/foreign/{source}/preview", response_model=ForeignPreview)
+@router.post(
+    "/foreign/{source}/preview",
+    response_model=ForeignPreview,
+    responses=refuses(
+        {
+            400: [
+                ImportEngineMessages.IMPORT_FILE_UNREADABLE,
+                ImportEngineMessages.IMPORT_UNKNOWN_SOURCE,
+            ],
+            403: [ImportEngineMessages.IMPORT_WRITE_REQUIRED],
+        }
+    ),
+)
 @max_body(_envelope_bytes, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def preview_foreign_import(
     source: str,
@@ -230,7 +277,20 @@ async def preview_foreign_import(
 
 
 @router.post(
-    "/foreign/{source}", response_model=None, status_code=status.HTTP_201_CREATED
+    "/foreign/{source}",
+    response_model=None,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        IMPORTED,
+        _JOB,
+        {
+            400: [
+                ImportEngineMessages.IMPORT_FILE_UNREADABLE,
+                ImportEngineMessages.IMPORT_UNKNOWN_SOURCE,
+                ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
+            ]
+        },
+    ),
 )
 @max_body(_envelope_bytes, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def import_foreign(
@@ -274,7 +334,19 @@ async def import_foreign(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/contacts/preview", response_model=ContactCsvPreview)
+@router.post(
+    "/contacts/preview",
+    response_model=ContactCsvPreview,
+    responses=refuses(
+        {
+            400: [
+                ImportEngineMessages.IMPORT_FILE_UNREADABLE,
+                ImportEngineMessages.IMPORT_TOO_LARGE,
+            ],
+            403: [ImportEngineMessages.IMPORT_WRITE_REQUIRED],
+        }
+    ),
+)
 @max_body(_envelope_bytes, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def preview_contacts_import(
     content: Annotated[str, Body(media_type="text/plain")],
@@ -295,7 +367,27 @@ async def preview_contacts_import(
     return await contacts_csv.preview(session, content, initiative_id=initiative_id)
 
 
-@router.post("/contacts", response_model=None, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/contacts",
+    response_model=None,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        CREATE,
+        FOR_PLUGIN,
+        _JOB,
+        {
+            400: [
+                ImportEngineMessages.IMPORT_FILE_UNREADABLE,
+                ImportEngineMessages.IMPORT_INVALID_PARAMS,
+            ],
+            403: [
+                ContactMessages.PLUGIN_INITIATIVE_REQUIRED,
+                ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+            ],
+            422: [KindMessages.GRANTEE_LACKS_ACCESS],
+        },
+    ),
+)
 @max_body(_envelope_bytes, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def import_contacts(
     payload: ContactCsvImportRequest,
@@ -322,6 +414,16 @@ async def import_contacts(
     "/atlassian/connect",
     response_model=AtlassianConnectResponse,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                ImportEngineMessages.IMPORT_SOURCE_AUTH,
+                ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE,
+            ],
+            403: [ImportEngineMessages.IMPORT_WRITE_REQUIRED],
+            502: [PluginDataMessages.RESPONSE_TOO_LARGE],
+        }
+    ),
 )
 @max_body(lambda: ATLASSIAN_MAX_REQUEST_BYTES, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def connect_atlassian(
@@ -373,6 +475,23 @@ async def connect_atlassian(
     "/atlassian/import",
     response_model=DataJobRead,
     status_code=status.HTTP_202_ACCEPTED,
+    responses=refuses(
+        {
+            400: [
+                ImportEngineMessages.IMPORT_INVALID_PARAMS,
+                ImportEngineMessages.IMPORT_SOURCE_NOTHING_SELECTED,
+                ImportEngineMessages.IMPORT_SOURCE_UNREACHABLE,
+                ImportEngineMessages.IMPORT_TOOL_DISABLED,
+                ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
+            ],
+            403: [
+                ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
+                ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+            ],
+            404: [ImportEngineMessages.IMPORT_INVALID_PARAMS],
+            429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
+        }
+    ),
 )
 @max_body(lambda: ATLASSIAN_MAX_REQUEST_BYTES, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def start_atlassian_import(
@@ -425,6 +544,26 @@ async def start_atlassian_import(
     "/atlassian/export",
     response_model=DataJobRead,
     status_code=status.HTTP_202_ACCEPTED,
+    responses=refuses(
+        _JOB,
+        {
+            400: [
+                ImportEngineMessages.IMPORT_INVALID_PARAMS,
+                ImportEngineMessages.IMPORT_TOOL_DISABLED,
+                ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
+                ImportEngineMessages.IMPORT_ZIP_INVALID,
+            ],
+            403: [
+                ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
+                ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+            ],
+            404: [
+                ImportEngineMessages.IMPORT_INVALID_PARAMS,
+                ResumableMessages.NOT_FOUND,
+            ],
+            410: [ResumableMessages.EXPIRED],
+        },
+    ),
 )
 @max_body(_upload_bytes, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def start_confluence_export_import(
@@ -466,7 +605,16 @@ async def start_confluence_export_import(
     return serialize_data_job(job, guild_id=guild_context.guild_id)
 
 
-@router.delete("/jobs/{job_id}", response_model=DataJobRead)
+@router.delete(
+    "/jobs/{job_id}",
+    response_model=DataJobRead,
+    responses=refuses(
+        {
+            404: [ImportEngineMessages.IMPORT_JOB_NOT_FOUND],
+            409: [ImportEngineMessages.IMPORT_NOT_CANCELLABLE],
+        }
+    ),
+)
 async def cancel_import_job(
     job_id: int,
     session: RLSSessionDep,
@@ -567,7 +715,28 @@ async def _payload(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/backup", response_model=DataJobRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/backup",
+    response_model=DataJobRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        _JOB,
+        {
+            400: [
+                ImportEngineMessages.IMPORT_ARCHIVE_TOO_OLD,
+                ImportEngineMessages.IMPORT_INVALID_PARAMS,
+                ImportEngineMessages.IMPORT_SCHEMA_VERSION_UNSUPPORTED,
+                ImportEngineMessages.IMPORT_ZIP_INVALID,
+            ],
+            403: [
+                ImportEngineMessages.IMPORT_SUPERADMIN_REQUIRED,
+                ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+            ],
+            404: [ResumableMessages.NOT_FOUND],
+            410: [ResumableMessages.EXPIRED],
+        },
+    ),
+)
 @max_body(_upload_bytes, ImportEngineMessages.IMPORT_TOO_LARGE)
 async def upload_backup(
     session: RLSSessionDep,
@@ -602,7 +771,22 @@ async def upload_backup(
     return serialize_data_job(job, guild_id=guild_context.guild_id)
 
 
-@router.post("/jobs/{job_id}/confirm", response_model=DataJobRead)
+@router.post(
+    "/jobs/{job_id}/confirm",
+    response_model=DataJobRead,
+    responses=refuses(
+        {
+            400: [ImportEngineMessages.IMPORT_INVALID_PARAMS],
+            403: [
+                ImportEngineMessages.IMPORT_NOT_CONFIRMABLE,
+                ImportEngineMessages.IMPORT_SUPERADMIN_REQUIRED,
+                ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+            ],
+            404: [ImportEngineMessages.IMPORT_JOB_NOT_FOUND],
+            409: [ImportEngineMessages.IMPORT_NOT_CONFIRMABLE],
+        }
+    ),
+)
 async def confirm_import(
     job_id: int,
     session: RLSSessionDep,

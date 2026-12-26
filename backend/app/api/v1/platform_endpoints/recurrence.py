@@ -9,6 +9,7 @@ the request, and reads nothing from the database.
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import get_current_active_user
+from app.api.refusals import REPEATS, refuses
 from app.core import recurrence
 from app.core.messages import CalendarEventMessages
 from app.schemas.recurrence import RecurrencePreview, RecurrencePreviewRequest
@@ -20,6 +21,7 @@ router = APIRouter()
     "/preview",
     response_model=RecurrencePreview,
     dependencies=[Depends(get_current_active_user)],
+    responses=refuses(REPEATS),
 )
 def preview_recurrence(body: RecurrencePreviewRequest) -> RecurrencePreview:
     """The rule as it would be stored, its shift, and its next starts."""

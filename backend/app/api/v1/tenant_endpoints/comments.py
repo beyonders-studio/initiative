@@ -13,6 +13,8 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import COMMENTS, PEOPLE, READ, refuses
+from app.core.messages import CommentMessages
 from app.models.platform.user import User
 from app.models.tenant.comment import CommentAudience
 from app.schemas.query import ItemList
@@ -33,7 +35,25 @@ CommentsRead = Annotated[ActorContext, Depends(plugin_scope("comments:read"))]
 CommentsWrite = Annotated[ActorContext, Depends(plugin_scope("comments:write"))]
 
 
-@router.post("", response_model=CommentRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CommentRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ,
+        PEOPLE,
+        COMMENTS,
+        {
+            400: [
+                CommentMessages.AUDIENCE_MISMATCH,
+                CommentMessages.NOT_ON_A_SUGGESTION,
+                CommentMessages.NOT_SAID_TO_A_FILER,
+                CommentMessages.PARENT_MISMATCH,
+            ],
+            404: [CommentMessages.PARENT_NOT_FOUND],
+        },
+    ),
+)
 async def create_comment(
     comment_in: CommentCreate,
     session: ActorSessionDep,
@@ -83,7 +103,17 @@ async def recent_comments(
     )
 
 
-@router.get("", response_model=CommentListResponse)
+@router.get(
+    "",
+    response_model=CommentListResponse,
+    responses=refuses(
+        READ,
+        {
+            400: [CommentMessages.NOT_ON_A_SUGGESTION],
+            403: [CommentMessages.COMMENTS_DISABLED, CommentMessages.PERMISSION_DENIED],
+        },
+    ),
+)
 async def list_comments(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -123,7 +153,17 @@ async def list_comments(
     )
 
 
-@router.get("/{comment_id}", response_model=CommentRead)
+@router.get(
+    "/{comment_id}",
+    response_model=CommentRead,
+    responses=refuses(
+        READ,
+        {
+            403: [CommentMessages.COMMENTS_DISABLED, CommentMessages.PERMISSION_DENIED],
+            404: [CommentMessages.NOT_FOUND],
+        },
+    ),
+)
 async def read_comment(
     comment_id: int,
     session: ActorSessionDep,
@@ -141,7 +181,20 @@ async def read_comment(
     return comments_service.serialize_comment(comment, viewer_id=guild_context.user_id)
 
 
-@router.patch("/{comment_id}", response_model=CommentRead)
+@router.patch(
+    "/{comment_id}",
+    response_model=CommentRead,
+    responses=refuses(
+        READ,
+        PEOPLE,
+        COMMENTS,
+        {
+            400: [CommentMessages.REMOVED],
+            403: [CommentMessages.AUTHOR_ONLY_EDIT],
+            404: [CommentMessages.NOT_FOUND],
+        },
+    ),
+)
 async def update_comment(
     comment_id: int,
     comment_in: CommentUpdate,
@@ -172,7 +225,22 @@ async def update_comment(
     return response
 
 
-@router.delete("/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{comment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        READ,
+        {
+            400: [CommentMessages.REMOVED],
+            403: [
+                CommentMessages.COMMENTS_DISABLED,
+                CommentMessages.AUTHOR_ONLY_DELETE,
+                CommentMessages.PERMISSION_DENIED,
+            ],
+            404: [CommentMessages.NOT_FOUND],
+        },
+    ),
+)
 async def delete_comment(
     comment_id: int,
     session: RLSSessionDep,

@@ -36,19 +36,18 @@ def in_request_tasks(app: Any) -> Any:
 
 @cache
 def _declared(app: Any) -> dict[tuple[str, str | None], Codes]:
-    """What each route that declares its refusals can refuse with."""
+    """What each documented route can refuse with."""
     return {
         (method, route.path_format): declared(refusals_of(route, method))
         for route in iter_route_contexts(list(app.routes))
-        if isinstance(route.original_route, APIRoute)
-        and declared(route.original_route.responses)
+        if isinstance(route.original_route, APIRoute) and route.include_in_schema
         for method in route.methods or ()
     }
 
 
 def refusals_declared(app: Any) -> Any:
-    """The app, failing the test when a route that declares its refusals
-    (``app/api/refusals.py``) answers a code it doesn't declare."""
+    """The app, failing the test when a route answers a code it doesn't declare
+    (``app/api/refusals.py``)."""
 
     async def serve(scope: dict, receive: Any, send: Any) -> None:
         status, media, body = 0, "", b""

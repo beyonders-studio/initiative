@@ -21,7 +21,9 @@ because both spend the deployment's egress.
 from fastapi import APIRouter, Request, status
 
 from app.api.deps import SystemSessionDep
+from app.api.refusals import CHANGED, refuses
 from app.api.v1.platform_endpoints.operator import ConfigManageDep
+from app.core.messages import AuthProviderMessages
 from app.core.rate_limit import limiter
 from app.schemas.platform.settings import (
     AuthProviderCreate,
@@ -49,7 +51,12 @@ async def list_auth_providers(
 
 
 @router.post(
-    "", response_model=AuthProviderOwnerRead, status_code=status.HTTP_201_CREATED
+    "",
+    response_model=AuthProviderOwnerRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {409: [AuthProviderMessages.DOMAIN_TAKEN, AuthProviderMessages.SLUG_TAKEN]}
+    ),
 )
 async def create_auth_provider(
     provider_in: AuthProviderCreate,
@@ -62,7 +69,17 @@ async def create_auth_provider(
     )
 
 
-@router.patch("/{provider_id}", response_model=AuthProviderOwnerRead)
+@router.patch(
+    "/{provider_id}",
+    response_model=AuthProviderOwnerRead,
+    responses=refuses(
+        CHANGED,
+        {
+            404: [AuthProviderMessages.NOT_FOUND],
+            409: [AuthProviderMessages.DOMAIN_TAKEN],
+        },
+    ),
+)
 async def update_auth_provider(
     provider_id: int,
     provider_in: AuthProviderUpdate,
@@ -76,7 +93,16 @@ async def update_auth_provider(
     )
 
 
-@router.delete("/{provider_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{provider_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            404: [AuthProviderMessages.NOT_FOUND],
+            409: [AuthProviderMessages.IN_USE, AuthProviderMessages.SOLE_CREDENTIAL],
+        }
+    ),
+)
 async def delete_auth_provider(
     provider_id: int,
     session: SystemSessionDep,
@@ -108,7 +134,11 @@ async def discover_auth_provider(
     return AuthProviderProbeResult.model_validate(result, from_attributes=True)
 
 
-@router.post("/{provider_id}/test", response_model=AuthProviderProbeResult)
+@router.post(
+    "/{provider_id}/test",
+    response_model=AuthProviderProbeResult,
+    responses=refuses({404: [AuthProviderMessages.NOT_FOUND]}),
+)
 @limiter.limit("10/minute")
 async def test_auth_provider(
     request: Request,
@@ -121,7 +151,11 @@ async def test_auth_provider(
     return AuthProviderProbeResult.model_validate(result, from_attributes=True)
 
 
-@router.get("/{provider_id}/default", response_model=PlatformProviderDefaultRead | None)
+@router.get(
+    "/{provider_id}/default",
+    response_model=PlatformProviderDefaultRead | None,
+    responses=refuses({404: [AuthProviderMessages.NOT_FOUND]}),
+)
 async def get_provider_default(
     provider_id: int,
     session: SystemSessionDep,
@@ -132,7 +166,16 @@ async def get_provider_default(
     return await provider_defaults.get_default(session, provider_id)
 
 
-@router.put("/{provider_id}/default", response_model=PlatformProviderDefaultRead)
+@router.put(
+    "/{provider_id}/default",
+    response_model=PlatformProviderDefaultRead,
+    responses=refuses(
+        {
+            404: [AuthProviderMessages.NOT_FOUND],
+            422: [AuthProviderMessages.CONNECTION_HALF_NARROWED],
+        }
+    ),
+)
 async def set_provider_default(
     provider_id: int,
     payload: PlatformProviderDefaultUpdate,
@@ -150,7 +193,11 @@ async def set_provider_default(
     )
 
 
-@router.delete("/{provider_id}/default", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{provider_id}/default",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [AuthProviderMessages.NOT_FOUND]}),
+)
 async def clear_provider_default(
     provider_id: int,
     session: SystemSessionDep,

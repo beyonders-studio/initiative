@@ -26,6 +26,7 @@ from app.api.deps import (
     RLSSessionDep,
     plugin_scope_checked,
 )
+from app.api.refusals import CREATE, IN_FOLDER, NAMED, WRITE, refuses
 from app.core.messages import FolderMessages, PluginMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import FOLDER_TOOLS, Tool
@@ -91,7 +92,17 @@ async def list_folders(
     return ItemList(items=[FolderRead.model_validate(row) for row in rows])
 
 
-@router.post("", response_model=FolderRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=FolderRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        CREATE,
+        NAMED,
+        IN_FOLDER,
+        {409: [FolderMessages.NAME_ALREADY_EXISTS], 422: [FolderMessages.TOO_DEEP]},
+    ),
+)
 async def create_folder(
     payload: FolderCreate,
     session: ActorSessionDep,
@@ -112,7 +123,11 @@ async def create_folder(
 
 
 # Before the folder's own routes, so ``items`` is never read as a folder's id.
-@router.put("/items", response_model=BulkResponse)
+@router.put(
+    "/items",
+    response_model=BulkResponse,
+    responses=refuses(WRITE, CREATE, IN_FOLDER, {422: [FolderMessages.ONE_INITIATIVE]}),
+)
 async def move_items_to_folder(
     payload: FolderItemsMove,
     session: ActorSessionDep,
@@ -155,7 +170,19 @@ async def move_items_to_folder(
     return BulkResponse(updated_count=len(rows))
 
 
-@router.patch("/{folder_id}", response_model=FolderRead)
+@router.patch(
+    "/{folder_id}",
+    response_model=FolderRead,
+    responses=refuses(
+        CREATE,
+        NAMED,
+        IN_FOLDER,
+        {
+            409: [FolderMessages.NAME_ALREADY_EXISTS],
+            422: [FolderMessages.INSIDE_ITSELF, FolderMessages.TOO_DEEP],
+        },
+    ),
+)
 async def update_folder(
     folder_id: int,
     payload: FolderUpdate,
@@ -179,7 +206,11 @@ async def update_folder(
     return FolderRead.model_validate(folder)
 
 
-@router.delete("/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{folder_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(CREATE, IN_FOLDER),
+)
 async def delete_folder(
     folder_id: int,
     session: RLSSessionDep,

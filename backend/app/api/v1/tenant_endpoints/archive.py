@@ -30,8 +30,14 @@ from app.api.deps import (
     ActorUserDep,
     plugin_scope_by,
 )
+from app.api.refusals import CREATE, WRITE, refuses
 from app.core.errors import CodedError
-from app.core.messages import GuildMessages, InitiativeMessages, KindMessages
+from app.core.messages import (
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    TaskMessages,
+)
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import ARCHIVE_TARGETS, KINDS, Tool, kind_refusal, plural_of
 from app.db.base import MODELS_BY_TABLE
@@ -238,7 +244,11 @@ async def _authorize(
 
 # The bulk routes come first: their last segment would otherwise be read as
 # an id.
-@router.post("/archive/{entity_type}/bulk", response_model=BulkResponse)
+@router.post(
+    "/archive/{entity_type}/bulk",
+    response_model=BulkResponse,
+    responses=refuses(WRITE, CREATE, {403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED]}),
+)
 async def archive_entities(
     entity_type: str,
     payload: ArchiveBulkRequest,
@@ -257,7 +267,18 @@ async def archive_entities(
     return BulkResponse(updated_count=len(rows))
 
 
-@router.post("/unarchive/{entity_type}/bulk", response_model=BulkResponse)
+@router.post(
+    "/unarchive/{entity_type}/bulk",
+    response_model=BulkResponse,
+    responses=refuses(
+        WRITE,
+        CREATE,
+        {
+            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            409: [TaskMessages.STATUS_AT_LIMIT],
+        },
+    ),
+)
 async def unarchive_entities(
     entity_type: str,
     payload: ArchiveBulkRequest,
@@ -292,7 +313,11 @@ async def _unarchive(
         )
 
 
-@router.post("/archive/{entity_type}/{entity_id}", response_model=ArchiveResponse)
+@router.post(
+    "/archive/{entity_type}/{entity_id}",
+    response_model=ArchiveResponse,
+    responses=refuses(WRITE, CREATE, {403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED]}),
+)
 async def archive_entity(
     entity_type: str,
     entity_id: int,
@@ -315,7 +340,18 @@ async def archive_entity(
     )
 
 
-@router.post("/unarchive/{entity_type}/{entity_id}", response_model=ArchiveResponse)
+@router.post(
+    "/unarchive/{entity_type}/{entity_id}",
+    response_model=ArchiveResponse,
+    responses=refuses(
+        WRITE,
+        CREATE,
+        {
+            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            409: [TaskMessages.STATUS_AT_LIMIT],
+        },
+    ),
+)
 async def unarchive_entity(
     entity_type: str,
     entity_id: int,

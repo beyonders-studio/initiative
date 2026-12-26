@@ -18,7 +18,27 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import ProjectMessages
+from app.api.refusals import (
+    ASSIGNED,
+    CHANGED,
+    CREATE,
+    FOR_PLUGIN,
+    IN_FOLDER,
+    NAMED,
+    PEOPLE,
+    PROPERTIES,
+    READ_TOOL,
+    SHARED,
+    STORES_FILES,
+    WRITE_TOOL,
+    refuses,
+)
+from app.core.messages import (
+    InitiativeMessages,
+    KindMessages,
+    ProjectMessages,
+    ToolPluginMessages,
+)
 from app.core.tools import Tool
 from app.db.query import ids_in
 from app.db.session import require_actor_context
@@ -272,7 +292,30 @@ async def _project_read_for_user(
     return (await _project_reads(session, user_id, [project]))[0]
 
 
-@router.post("", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ProjectRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ_TOOL,
+        CREATE,
+        ASSIGNED,
+        NAMED,
+        PROPERTIES,
+        STORES_FILES,
+        SHARED,
+        FOR_PLUGIN,
+        IN_FOLDER,
+        {
+            400: [
+                ProjectMessages.INITIATIVE_REQUIRED,
+                ProjectMessages.INVALID_TEMPLATE,
+            ],
+            403: [InitiativeMessages.CONTENT_KEPT_IN, KindMessages.NO_ACCESS],
+            422: [ToolPluginMessages.FIELD_INVALID],
+        },
+    ),
+)
 async def create_project(
     project_in: ProjectCreate,
     session: ActorSessionDep,
@@ -379,7 +422,7 @@ async def create_project(
     return await _project_read_for_user(session, guild_context.user_id, project)
 
 
-@router.get("/{project_id}", response_model=ProjectRead)
+@router.get("/{project_id}", response_model=ProjectRead, responses=refuses(READ_TOOL))
 async def read_project(
     project_id: int,
     session: ActorSessionDep,
@@ -394,7 +437,18 @@ async def read_project(
     return await _project_read_for_user(session, guild_context.user_id, project)
 
 
-@router.patch("/{project_id}", response_model=ProjectRead)
+@router.patch(
+    "/{project_id}",
+    response_model=ProjectRead,
+    responses=refuses(
+        WRITE_TOOL,
+        PEOPLE,
+        NAMED,
+        CHANGED,
+        STORES_FILES,
+        {403: [InitiativeMessages.MANAGER_REQUIRED, KindMessages.NO_ACCESS]},
+    ),
+)
 async def update_project(
     project_id: int,
     project_in: ProjectUpdate,

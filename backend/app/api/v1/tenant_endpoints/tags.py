@@ -20,8 +20,17 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    CREATE,
+    IN_FOLDER,
+    NAMED,
+    PEOPLE,
+    TAGGED,
+    WRITE_TOOL,
+    refuses,
+)
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, view_conditions
-from app.core.messages import PluginMessages, TagMessages
+from app.core.messages import KindMessages, PluginMessages, QueryMessages, TagMessages
 from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import ToolSet
 from app.core.tools import KINDS, TAG_TARGETS, Tool
@@ -109,7 +118,12 @@ async def list_tags(
     )
 
 
-@router.post("", response_model=TagRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TagRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(NAMED, {409: [TagMessages.NAME_ALREADY_EXISTS]}),
+)
 async def create_tag(
     tag_in: TagCreate,
     session: ActorSessionDep,
@@ -132,7 +146,11 @@ async def create_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.post("/bulk", response_model=TagBulkEditResponse)
+@router.post(
+    "/bulk",
+    response_model=TagBulkEditResponse,
+    responses=refuses(WRITE_TOOL, CREATE, TAGGED),
+)
 async def bulk_edit_tags(
     payload: TagBulkEditRequest,
     session: ActorSessionDep,
@@ -224,7 +242,11 @@ async def bulk_edit_tags(
     return TagBulkEditResponse(updated_count=len(target_ids))
 
 
-@router.get("/{tag_id}", response_model=TagRead)
+@router.get(
+    "/{tag_id}",
+    response_model=TagRead,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def get_tag(
     tag_id: int,
     session: RLSSessionDep,
@@ -237,7 +259,13 @@ async def get_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.patch("/{tag_id}", response_model=TagRead)
+@router.patch(
+    "/{tag_id}",
+    response_model=TagRead,
+    responses=refuses(
+        NAMED, {404: [KindMessages.NOT_FOUND], 409: [TagMessages.NAME_ALREADY_EXISTS]}
+    ),
+)
 async def update_tag(
     tag_id: int,
     tag_in: TagUpdate,
@@ -256,7 +284,11 @@ async def update_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.delete("/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{tag_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def delete_tag(
     tag_id: int,
     session: RLSSessionDep,
@@ -353,7 +385,15 @@ async def _tagged_conditions(
     return conditions
 
 
-@router.get("/{tag_id}/counts", response_model=TagEntityCountsResponse)
+@router.get(
+    "/{tag_id}/counts",
+    response_model=TagEntityCountsResponse,
+    responses=refuses(
+        PEOPLE,
+        IN_FOLDER,
+        {400: [QueryMessages.INVALID_CONDITIONS], 404: [KindMessages.NOT_FOUND]},
+    ),
+)
 async def get_tag_counts(
     tag_id: int,
     session: RLSSessionDep,
@@ -386,7 +426,15 @@ async def get_tag_counts(
     )
 
 
-@router.get("/{tag_id}/entities", response_model=TaggedEntitiesResponse)
+@router.get(
+    "/{tag_id}/entities",
+    response_model=TaggedEntitiesResponse,
+    responses=refuses(
+        PEOPLE,
+        IN_FOLDER,
+        {400: [QueryMessages.INVALID_CONDITIONS], 404: [KindMessages.NOT_FOUND]},
+    ),
+)
 async def get_tag_entities(
     tag_id: int,
     session: RLSSessionDep,

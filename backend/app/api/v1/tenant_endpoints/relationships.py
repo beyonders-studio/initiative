@@ -39,7 +39,8 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import PluginMessages, RelationshipMessages
+from app.api.refusals import LINKED, refuses
+from app.core.messages import KindMessages, PluginMessages, RelationshipMessages
 from app.core.plugin_scopes import tool_resource
 from app.core.relationships import (
     ENDPOINT_CODES,
@@ -232,7 +233,16 @@ async def _titles_for(
     return found
 
 
-@router.get("", response_model=ItemList[RelationshipRead])
+@router.get(
+    "",
+    response_model=ItemList[RelationshipRead],
+    responses=refuses(
+        {
+            400: [RelationshipMessages.BAD_ENDPOINT],
+            404: [KindMessages.NOT_FOUND, RelationshipMessages.ENDPOINT_NOT_FOUND],
+        }
+    ),
+)
 async def list_relationships(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -271,7 +281,16 @@ async def list_relationships(
     )
 
 
-@router.get("/neighbourhood", response_model=NeighbourhoodRead)
+@router.get(
+    "/neighbourhood",
+    response_model=NeighbourhoodRead,
+    responses=refuses(
+        {
+            400: [RelationshipMessages.BAD_ENDPOINT],
+            404: [KindMessages.NOT_FOUND, RelationshipMessages.ENDPOINT_NOT_FOUND],
+        }
+    ),
+)
 async def get_relations_neighbourhood(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -326,7 +345,19 @@ async def get_relations_neighbourhood(
     )
 
 
-@router.post("", response_model=RelationshipRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=RelationshipRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        LINKED,
+        {
+            400: [RelationshipMessages.BAD_ENDPOINT],
+            404: [KindMessages.NOT_FOUND],
+            409: [RelationshipMessages.EXISTS],
+        },
+    ),
+)
 async def create_relationship(
     body: RelationshipCreate,
     session: ActorSessionDep,
@@ -368,7 +399,18 @@ async def create_relationship(
     return made
 
 
-@router.put("", response_model=ItemList[RelationshipRead])
+@router.put(
+    "",
+    response_model=ItemList[RelationshipRead],
+    responses=refuses(
+        LINKED,
+        {
+            400: [RelationshipMessages.BAD_ENDPOINT],
+            403: [RelationshipMessages.REMOVE_DENIED],
+            404: [KindMessages.NOT_FOUND],
+        },
+    ),
+)
 async def replace_relationship_slice(
     ids: list[int],
     session: RLSSessionDep,
@@ -430,7 +472,17 @@ async def replace_relationship_slice(
     )
 
 
-@router.delete("/{relationship_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{relationship_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [RelationshipMessages.DERIVED],
+            403: [RelationshipMessages.REMOVE_DENIED],
+            404: [RelationshipMessages.NOT_FOUND],
+        }
+    ),
+)
 async def remove_relationship(
     relationship_id: int,
     session: RLSSessionDep,

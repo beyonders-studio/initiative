@@ -14,7 +14,7 @@ from app.api.deps import (
     get_current_active_user,
     require_capability,
 )
-from app.api.refusals import refusing
+from app.api.refusals import USERNAME, Codes, refuses, refusing
 from app.api.v1.platform_endpoints.session_opening import require_login_method
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import (
@@ -32,6 +32,7 @@ from app.core.messages import (
     AuthMessages,
     GuildMessages,
     OperatorMessages,
+    QueryMessages,
     SettingsMessages,
     UserMessages,
 )
@@ -89,6 +90,14 @@ from app.services.platform import users as users_service
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+#: Acting on somebody else's account.
+_ON_ACCOUNT: Codes = {
+    403: [
+        OperatorMessages.CANNOT_ACT_ON_SELF,
+        OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+    ]
+}
 
 # Per-capability guards. Each operator endpoint is gated on the specific
 # capability it needs rather than a platform role name, so the privilege
@@ -354,7 +363,11 @@ _USER_SORT_FIELDS = {
 }
 
 
-@router.get("/users", response_model=OperatorUserListResponse)
+@router.get(
+    "/users",
+    response_model=OperatorUserListResponse,
+    responses=refuses({400: [QueryMessages.INVALID_SORT_FIELDS]}),
+)
 async def list_all_users(
     session: UserSessionDep,
     current_user: UsersReadDep,
@@ -502,7 +515,11 @@ async def export_platform_users_csv(
     )
 
 
-@router.delete("/users/{user_id}/second-factor", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/users/{user_id}/second-factor",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(_ON_ACCOUNT, {400: [AuthMessages.TOTP_NOT_ENROLLED]}),
+)
 async def clear_second_factor(
     user_id: int,
     session: SystemSessionDep,
@@ -543,7 +560,11 @@ async def clear_second_factor(
     await email_service.announce_second_factor_change(session, user, enabled=False)
 
 
-@router.delete("/users/{user_id}/sessions", response_model=OperatorUserRead)
+@router.delete(
+    "/users/{user_id}/sessions",
+    response_model=OperatorUserRead,
+    responses=refuses(_ON_ACCOUNT),
+)
 async def sign_user_out_everywhere(
     user_id: int,
     session: SystemSessionDep,
@@ -576,7 +597,11 @@ async def sign_user_out_everywhere(
     return await _row(user, current_user)
 
 
-@router.delete("/users/{user_id}/profile/{field}", response_model=OperatorUserRead)
+@router.delete(
+    "/users/{user_id}/profile/{field}",
+    response_model=OperatorUserRead,
+    responses=refuses(_ON_ACCOUNT),
+)
 async def clear_profile_field(
     user_id: int,
     field: ProfileField,
@@ -658,7 +683,22 @@ async def list_account_cases(
     )
 
 
-@router.post("/users/{user_id}/reset-password", response_model=VerificationSendResponse)
+@router.post(
+    "/users/{user_id}/reset-password",
+    response_model=VerificationSendResponse,
+    responses=refuses(
+        _ON_ACCOUNT,
+        {
+            400: [
+                AddressMessages.ADDRESS_NOT_VERIFIED,
+                OperatorMessages.CANNOT_RESET_INACTIVE,
+                SettingsMessages.SMTP_INCOMPLETE,
+            ],
+            403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
+            502: [SettingsMessages.EMAIL_SEND_FAILED],
+        },
+    ),
+)
 async def trigger_password_reset(
     user_id: int,
     session: SystemSessionDep,
@@ -705,7 +745,16 @@ async def trigger_password_reset(
 
 
 @router.post(
-    "/users/{user_id}/verification-email", response_model=VerificationSendResponse
+    "/users/{user_id}/verification-email",
+    response_model=VerificationSendResponse,
+    responses=refuses(
+        _ON_ACCOUNT,
+        {
+            400: [SettingsMessages.SMTP_INCOMPLETE],
+            409: [OperatorMessages.NOTHING_TO_VERIFY],
+            502: [SettingsMessages.EMAIL_SEND_FAILED],
+        },
+    ),
 )
 async def resend_verification_email(
     user_id: int,
@@ -774,7 +823,21 @@ async def resend_verification_email(
     return VerificationSendResponse(status="sent")
 
 
-@router.post("/users/{user_id}/reactivate", response_model=OperatorUserRead)
+@router.post(
+    "/users/{user_id}/reactivate",
+    response_model=OperatorUserRead,
+    responses=refuses(
+        _ON_ACCOUNT,
+        {
+            400: [
+                AuthMessages.CANNOT_REACTIVATE_ANONYMIZED,
+                OperatorMessages.USER_ALREADY_ACTIVE,
+            ],
+            403: [AuthMessages.ACCOUNT_LIMIT_REACHED],
+            409: [OperatorMessages.USER_NOT_DEACTIVATED],
+        },
+    ),
+)
 async def reactivate_user(
     user_id: int,
     session: SystemSessionDep,
@@ -825,7 +888,17 @@ async def reactivate_user(
     return await _row(user, current_user)
 
 
-@router.post("/users/{user_id}/restore", response_model=OperatorUserRead)
+@router.post(
+    "/users/{user_id}/restore",
+    response_model=OperatorUserRead,
+    responses=refuses(
+        _ON_ACCOUNT,
+        {
+            403: [AuthMessages.ACCOUNT_LIMIT_REACHED],
+            409: [OperatorMessages.USER_NOT_DELETED],
+        },
+    ),
+)
 async def restore_deleted_user(
     user_id: int,
     session: SystemSessionDep,
@@ -861,7 +934,11 @@ async def restore_deleted_user(
     return await _row(user, current_user)
 
 
-@router.delete("/users/{user_id}/avatar", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/users/{user_id}/avatar",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(_ON_ACCOUNT),
+)
 async def remove_user_avatar(
     user_id: int,
     session: SystemSessionDep,
@@ -913,7 +990,11 @@ async def remove_user_avatar(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.patch("/users/{user_id}/username", response_model=OperatorUserRead)
+@router.patch(
+    "/users/{user_id}/username",
+    response_model=OperatorUserRead,
+    responses=refuses(USERNAME, _ON_ACCOUNT),
+)
 async def set_user_username(
     user_id: int,
     payload: OperatorUsernameUpdate,
@@ -960,7 +1041,22 @@ async def set_user_username(
     return await _row(user, current_user)
 
 
-@router.post("/users/{user_id}/suspension", response_model=OperatorUserRead)
+@router.post(
+    "/users/{user_id}/suspension",
+    response_model=OperatorUserRead,
+    responses=refuses(
+        {
+            400: [
+                OperatorMessages.CANNOT_SUSPEND_INACTIVE,
+                OperatorMessages.CANNOT_SUSPEND_SELF,
+            ],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                OperatorMessages.CANNOT_SUSPEND_HIGHER_ROLE,
+            ],
+        }
+    ),
+)
 async def set_user_suspension(
     user_id: int,
     payload: OperatorSuspensionUpdate,
@@ -1061,7 +1157,11 @@ async def set_user_suspension(
     return await _row(user, current_user)
 
 
-@router.delete("/users/{user_id}/sign-in-lock", response_model=OperatorUserRead)
+@router.delete(
+    "/users/{user_id}/sign-in-lock",
+    response_model=OperatorUserRead,
+    responses=refuses(_ON_ACCOUNT, {400: [UserMessages.SIGN_IN_NOT_LOCKED]}),
+)
 async def lift_sign_in_lock(
     user_id: int,
     session: SystemSessionDep,
@@ -1095,7 +1195,11 @@ async def lift_sign_in_lock(
     return await _row(user, current_user)
 
 
-@router.delete("/users/{user_id}/api-keys", response_model=OperatorUserRead)
+@router.delete(
+    "/users/{user_id}/api-keys",
+    response_model=OperatorUserRead,
+    responses=refuses(_ON_ACCOUNT, {400: [UserMessages.NO_LIVE_API_KEYS]}),
+)
 async def revoke_user_api_keys(
     user_id: int,
     session: SystemSessionDep,
@@ -1121,7 +1225,11 @@ async def revoke_user_api_keys(
     return await _row(user, current_user)
 
 
-@router.delete("/users/{user_id}/age-block", response_model=OperatorUserRead)
+@router.delete(
+    "/users/{user_id}/age-block",
+    response_model=OperatorUserRead,
+    responses=refuses(_ON_ACCOUNT, {400: [UserMessages.AGE_NOT_BLOCKED]}),
+)
 async def clear_age_block(
     user_id: int,
     session: SystemSessionDep,
@@ -1181,7 +1289,20 @@ async def clear_age_block(
     return await _row(user, current_user)
 
 
-@router.patch("/users/{user_id}/platform-role", response_model=OperatorUserRead)
+@router.patch(
+    "/users/{user_id}/platform-role",
+    response_model=OperatorUserRead,
+    responses=refuses(
+        {
+            400: [
+                OperatorMessages.CANNOT_CHANGE_OWN_ROLE,
+                OperatorMessages.CANNOT_CHANGE_ROLE_INACTIVE,
+                UserMessages.CANNOT_REMOVE_LAST_OWNER,
+            ],
+            403: [OperatorMessages.CANNOT_ASSIGN_HIGHER_ROLE],
+        }
+    ),
+)
 async def update_platform_role(
     user_id: int,
     payload: PlatformRoleUpdate,
@@ -1266,6 +1387,7 @@ async def update_platform_role(
 @router.get(
     "/users/{user_id}/deletion-eligibility",
     response_model=OperatorDeletionEligibilityResponse,
+    responses=refuses(_ON_ACCOUNT, {400: [OperatorMessages.USE_SELF_DELETION]}),
 )
 async def check_user_deletion_eligibility(
     user_id: int,
@@ -1303,7 +1425,21 @@ async def check_user_deletion_eligibility(
     )
 
 
-@router.delete("/users/{user_id}", response_model=AccountDeletionResponse)
+@router.delete(
+    "/users/{user_id}",
+    response_model=AccountDeletionResponse,
+    responses=refuses(
+        _ON_ACCOUNT,
+        {
+            400: [
+                GuildMessages.CANNOT_VACATE_LAST_SUPERADMIN,
+                OperatorMessages.ALREADY_ANONYMIZED,
+                OperatorMessages.CANNOT_DELETE_SELF,
+                UserMessages.CANNOT_REMOVE_LAST_OWNER,
+            ]
+        },
+    ),
+)
 async def delete_user(
     user_id: int,
     payload: OperatorUserDeleteRequest,

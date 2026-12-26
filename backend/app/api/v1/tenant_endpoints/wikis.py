@@ -39,7 +39,25 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    AI,
+    ASSIGNED,
+    CREATE,
+    IN_FOLDER,
+    NAMED,
+    PEOPLE,
+    PROPERTIES,
+    READ,
+    READ_TOOL,
+    SHARED,
+    STORES_FILES,
+    TAGGED,
+    WRITE,
+    WRITE_TOOL,
+    refuses,
+)
 from app.core.body_limit import max_document_body
+from app.core.messages import AIMessages, CommonMessages, WikiMessages
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.core.tools import KINDS, Tool
@@ -112,7 +130,7 @@ async def _serialized_page(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{wiki_id}", response_model=WikiRead)
+@router.get("/{wiki_id}", response_model=WikiRead, responses=refuses(READ_TOOL))
 async def read_wiki(
     wiki_id: int,
     session: ActorSessionDep,
@@ -137,7 +155,22 @@ async def read_wiki(
     return read
 
 
-@router.post("", response_model=WikiRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=WikiRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ,
+        CREATE,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        STORES_FILES,
+        SHARED,
+        IN_FOLDER,
+    ),
+)
 async def create_wiki(
     wiki_in: WikiCreate,
     session: ActorSessionDep,
@@ -187,7 +220,17 @@ async def create_wiki(
     return await read_after_write(session, wiki.id, current_user, guild_context)
 
 
-@router.patch("/{wiki_id}", response_model=WikiRead)
+@router.patch(
+    "/{wiki_id}",
+    response_model=WikiRead,
+    responses=refuses(
+        WRITE_TOOL,
+        PEOPLE,
+        NAMED,
+        STORES_FILES,
+        {400: [WikiMessages.HOME_NOT_IN_WIKI, WikiMessages.TEMPLATE_NOT_IN_WIKI]},
+    ),
+)
 async def update_wiki(
     wiki_id: int,
     wiki_in: WikiUpdate,
@@ -232,7 +275,9 @@ async def read_after_write(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{wiki_id}/pages", response_model=WikiPageTree)
+@router.get(
+    "/{wiki_id}/pages", response_model=WikiPageTree, responses=refuses(READ_TOOL)
+)
 async def list_wiki_pages(
     wiki_id: int,
     session: ActorSessionDep,
@@ -279,7 +324,11 @@ async def list_wiki_pages(
     return WikiPageTree(items=items)
 
 
-@router.put("/{wiki_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.put(
+    "/{wiki_id}/files/{file_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE_TOOL),
+)
 async def add_file_to_wiki(
     wiki_id: int,
     file_id: int,
@@ -313,7 +362,11 @@ async def add_file_to_wiki(
     await session.commit()
 
 
-@router.post("/{wiki_id}/files/{file_id}/move", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{wiki_id}/files/{file_id}/move",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE_TOOL),
+)
 async def move_wiki_file(
     wiki_id: int,
     file_id: int,
@@ -352,7 +405,11 @@ async def move_wiki_file(
     await session.commit()
 
 
-@router.delete("/{wiki_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{wiki_id}/files/{file_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE_TOOL),
+)
 async def remove_file_from_wiki(
     wiki_id: int,
     file_id: int,
@@ -385,6 +442,7 @@ async def remove_file_from_wiki(
     "/{wiki_id}/pages",
     response_model=WikiPageRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(WRITE_TOOL, ASSIGNED, NAMED, TAGGED, PROPERTIES, STORES_FILES),
 )
 @max_document_body
 async def create_wiki_page(
@@ -462,7 +520,9 @@ async def create_wiki_page(
     return await _serialized_page(session, hydrated, guild_context)
 
 
-@pages_router.get("/wiki-pages/{page_id}", response_model=WikiPageRead)
+@pages_router.get(
+    "/wiki-pages/{page_id}", response_model=WikiPageRead, responses=refuses(READ)
+)
 async def read_wiki_page(
     page_id: int,
     session: ActorSessionDep,
@@ -479,7 +539,10 @@ async def read_wiki_page(
     "/wiki-pages/{page_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
     dependencies=[AIRequestDep],
-    responses={200: {"model": AIStreamEvent}},
+    responses={
+        200: {"model": AIStreamEvent},
+        **refuses(READ, AI, {400: [AIMessages.DOCUMENT_EMPTY]}),
+    },
 )
 async def summarize_wiki_page(
     page_id: int,
@@ -513,6 +576,7 @@ async def summarize_wiki_page(
     "/wiki-pages/{page_id}/duplicate",
     response_model=WikiPageRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(WRITE, STORES_FILES),
 )
 async def duplicate_wiki_page(
     page_id: int,
@@ -538,7 +602,24 @@ async def duplicate_wiki_page(
     return await _serialized_page(session, hydrated, guild_context)
 
 
-@pages_router.patch("/wiki-pages/{page_id}", response_model=WikiPageRead)
+@pages_router.patch(
+    "/wiki-pages/{page_id}",
+    response_model=WikiPageRead,
+    responses=refuses(
+        WRITE,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        STORES_FILES,
+        {
+            409: [
+                CommonMessages.CONTENT_CHANGED,
+                CommonMessages.LIVE_SESSION_OWNS_CONTENT,
+            ]
+        },
+    ),
+)
 @max_document_body
 async def update_wiki_page(
     page_id: int,
@@ -559,7 +640,14 @@ async def update_wiki_page(
     return await _serialized_page(session, hydrated, guild_context)
 
 
-@pages_router.post("/wiki-pages/{page_id}/move", response_model=WikiPageRead)
+@pages_router.post(
+    "/wiki-pages/{page_id}/move",
+    response_model=WikiPageRead,
+    responses=refuses(
+        WRITE_TOOL,
+        {400: [WikiMessages.PAGE_PARENT_DESCENDANT, WikiMessages.PAGE_PARENT_ITSELF]},
+    ),
+)
 async def move_wiki_page(
     page_id: int,
     move: WikiPageMove,
@@ -593,7 +681,11 @@ async def move_wiki_page(
     return await _serialized_page(session, hydrated, guild_context)
 
 
-@pages_router.delete("/wiki-pages/{page_id}", status_code=status.HTTP_204_NO_CONTENT)
+@pages_router.delete(
+    "/wiki-pages/{page_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE),
+)
 async def delete_wiki_page(
     page_id: int,
     session: RLSSessionDep,

@@ -28,10 +28,32 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.api.refusals import refusing
+from app.api.refusals import (
+    ASSIGNED,
+    CHANGED,
+    NAMED,
+    PEOPLE,
+    PROPERTIES,
+    READ,
+    REPEATS,
+    STORES_FILES,
+    TAGGED,
+    WRITE,
+    WRITE_TOOL,
+    Codes,
+    refuses,
+    refusing,
+)
 from app.core import recurrence
 from app.core.identity_boundary import PersonId
-from app.core.messages import CalendarEventMessages
+from app.core.messages import (
+    CalendarEventMessages,
+    CommonMessages,
+    FormMessages,
+    InitiativeMessages,
+    QueryMessages,
+    ToolLayoutMessages,
+)
 from app.core.tools import Tool
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
@@ -77,6 +99,14 @@ from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
 
 router = APIRouter(route_class=ActorRoute)
+
+#: One day of an event that repeats.
+_OCCURRENCE: Codes = {
+    422: [
+        CalendarEventMessages.NOT_AN_OCCURRENCE,
+        CalendarEventMessages.OCCURRENCE_REQUIRED,
+    ]
+}
 logger = logging.getLogger(__name__)
 
 #: The routes an installed plug-in may call. An event answers to its calendar, so
@@ -158,7 +188,18 @@ async def _notify_invited(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/import/parse", response_model=ICalParseResult)
+@router.post(
+    "/import/parse",
+    response_model=ICalParseResult,
+    responses=refuses(
+        {
+            400: [
+                CalendarEventMessages.ICAL_NO_EVENTS,
+                CalendarEventMessages.ICAL_PARSE_FAILED,
+            ]
+        }
+    ),
+)
 async def parse_ical_file(
     current_user: Annotated[User, Depends(get_current_active_user)],
     body: ICalParseRequest,
@@ -180,7 +221,11 @@ async def parse_ical_file(
     return result
 
 
-@router.post("/import", response_model=ICalImportResult)
+@router.post(
+    "/import",
+    response_model=ICalImportResult,
+    responses=refuses(WRITE_TOOL, {400: [CalendarEventMessages.ICAL_PARSE_FAILED]}),
+)
 async def import_ical_events(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -284,7 +329,7 @@ async def _event_committed(
     )
 
 
-@router.get("/{event_id}", response_model=CalendarEventRead)
+@router.get("/{event_id}", response_model=CalendarEventRead, responses=refuses(READ))
 async def read_calendar_event(
     event_id: int,
     session: ActorSessionDep,
@@ -306,7 +351,17 @@ async def read_calendar_event(
     )
 
 
-@router.get("", response_model=ItemList[CalendarEventSummary])
+@router.get(
+    "",
+    response_model=ItemList[CalendarEventSummary],
+    responses=refuses(
+        PEOPLE,
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            422: [CalendarEventMessages.WINDOW_TOO_FULL],
+        },
+    ),
+)
 async def list_calendar_events(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -356,7 +411,21 @@ async def list_calendar_events(
     )
 
 
-@router.post("", response_model=CalendarEventRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CalendarEventRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        WRITE_TOOL,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        REPEATS,
+        STORES_FILES,
+        {400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING]},
+    ),
+)
 async def create_calendar_event(
     event_in: CalendarEventCreate,
     session: ActorSessionDep,
@@ -425,6 +494,7 @@ async def create_calendar_event(
     "/{event_id}/duplicate",
     response_model=CalendarEventRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(WRITE, STORES_FILES, _OCCURRENCE),
 )
 async def duplicate_calendar_event(
     event_id: int,
@@ -456,7 +526,31 @@ async def duplicate_calendar_event(
     return await _event_committed(session, copy.id, context=guild_context)
 
 
-@router.patch("/{event_id}", response_model=CalendarEventRead)
+@router.patch(
+    "/{event_id}",
+    response_model=CalendarEventRead,
+    responses=refuses(
+        WRITE_TOOL,
+        ASSIGNED,
+        NAMED,
+        CHANGED,
+        TAGGED,
+        PROPERTIES,
+        REPEATS,
+        STORES_FILES,
+        _OCCURRENCE,
+        {
+            400: [
+                CalendarEventMessages.CANNOT_CROSS_SCOPE,
+                CalendarEventMessages.ENDS_BEFORE_START,
+                CalendarEventMessages.OCCURRENCE_FOLLOWS_SERIES,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [InitiativeMessages.CONTENT_KEPT_IN],
+            409: [CommonMessages.DESCRIPTION_CHANGED],
+        },
+    ),
+)
 async def update_calendar_event(
     event_id: int,
     event_in: CalendarEventUpdate,
@@ -482,7 +576,11 @@ async def update_calendar_event(
     return await _event_committed(session, written.id, context=guild_context)
 
 
-@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{event_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE, _OCCURRENCE),
+)
 async def delete_calendar_event(
     event_id: int,
     session: RLSSessionDep,
@@ -560,7 +658,11 @@ async def _repeating_or_404(session: AsyncSession, event_id: int) -> CalendarEve
     return event
 
 
-@router.post("/{event_id}/occurrences", response_model=CalendarEventRead)
+@router.post(
+    "/{event_id}/occurrences",
+    response_model=CalendarEventRead,
+    responses=refuses(WRITE, _OCCURRENCE),
+)
 async def open_occurrence(
     event_id: int,
     body: OccurrenceRequest,
@@ -576,7 +678,11 @@ async def open_occurrence(
     return await _event_committed(session, override.id, context=guild_context)
 
 
-@router.post("/{event_id}/occurrences/detach", response_model=CalendarEventRead)
+@router.post(
+    "/{event_id}/occurrences/detach",
+    response_model=CalendarEventRead,
+    responses=refuses(WRITE, _OCCURRENCE),
+)
 async def detach_occurrence(
     event_id: int,
     body: OccurrenceRequest,
@@ -591,7 +697,11 @@ async def detach_occurrence(
     return await _event_committed(session, event.id, context=guild_context)
 
 
-@router.post("/{event_id}/occurrences/skip", response_model=CalendarEventRead)
+@router.post(
+    "/{event_id}/occurrences/skip",
+    response_model=CalendarEventRead,
+    responses=refuses(WRITE, _OCCURRENCE),
+)
 async def skip_occurrence(
     event_id: int,
     body: OccurrenceRequest,
@@ -630,7 +740,11 @@ async def skip_occurrence(
     return await _event_committed(session, series.id, context=guild_context)
 
 
-@router.post("/{event_id}/occurrences/restore", response_model=CalendarEventRead)
+@router.post(
+    "/{event_id}/occurrences/restore",
+    response_model=CalendarEventRead,
+    responses=refuses(WRITE, {422: [CalendarEventMessages.NOT_AN_OCCURRENCE]}),
+)
 async def restore_occurrence(
     event_id: int,
     body: OccurrenceRequest,
@@ -646,7 +760,11 @@ async def restore_occurrence(
     return await _event_committed(session, series.id, context=guild_context)
 
 
-@router.post("/{event_id}/occurrences/add", response_model=CalendarEventRead)
+@router.post(
+    "/{event_id}/occurrences/add",
+    response_model=CalendarEventRead,
+    responses=refuses(WRITE, {422: [CalendarEventMessages.NOT_AN_OCCURRENCE]}),
+)
 async def add_occurrence(
     event_id: int,
     body: OccurrenceRequest,
@@ -669,7 +787,16 @@ async def add_occurrence(
 # ---------------------------------------------------------------------------
 
 
-@router.put("/{event_id}/attendees", response_model=CalendarEventRead)
+@router.put(
+    "/{event_id}/attendees",
+    response_model=CalendarEventRead,
+    responses=refuses(
+        WRITE,
+        ASSIGNED,
+        _OCCURRENCE,
+        {400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING]},
+    ),
+)
 async def set_attendees(
     event_id: int,
     attendee_ids: list[PersonId],
@@ -708,7 +835,18 @@ async def set_attendees(
     return await _event_committed(session, event.id, context=guild_context)
 
 
-@router.patch("/{event_id}/rsvp", response_model=CalendarEventRead)
+@router.patch(
+    "/{event_id}/rsvp",
+    response_model=CalendarEventRead,
+    responses=refuses(
+        READ,
+        _OCCURRENCE,
+        {
+            403: [CalendarEventMessages.RSVP_CLOSED],
+            409: [FormMessages.REQUIRED_TO_RSVP],
+        },
+    ),
+)
 async def update_rsvp(
     event_id: int,
     rsvp_in: CalendarEventRSVPUpdate,

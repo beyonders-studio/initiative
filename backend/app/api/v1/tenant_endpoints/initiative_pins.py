@@ -14,8 +14,9 @@ from sqlmodel import select
 
 from app.api import resource_access
 from app.api.deps import CurrentUser, GuildContextDep, RLSSessionDep
+from app.api.refusals import IN_FOLDER, IN_INITIATIVE, PEOPLE, READ_TOOL, Codes, refuses
 from app.api.v1.tenant_endpoints import tool_lists
-from app.core.messages import InitiativeMessages
+from app.core.messages import InitiativeMessages, QueryMessages
 from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
 from app.models.tenant.initiative import Initiative
@@ -29,6 +30,15 @@ from app.schemas.tenant.initiative_pin import (
 from app.services.tenant import pins as service
 
 router = APIRouter()
+
+_PINNED: Codes = {
+    400: [
+        InitiativeMessages.PIN_OTHER_INITIATIVE,
+        InitiativeMessages.PIN_TEMPLATE,
+        QueryMessages.INVALID_CONDITIONS,
+    ],
+    403: [InitiativeMessages.MANAGER_REQUIRED],
+}
 
 
 async def _managed(session, context: GuildContext, initiative_id: int) -> None:
@@ -102,7 +112,11 @@ async def _listed(
     return [serialize_pin(p, community_id=context.guild_id) for p in pinned]
 
 
-@router.get("/pins", response_model=ItemList[InitiativePinRead])
+@router.get(
+    "/pins",
+    response_model=ItemList[InitiativePinRead],
+    responses=refuses(PEOPLE, IN_FOLDER, {400: [QueryMessages.INVALID_CONDITIONS]}),
+)
 async def list_initiative_pins(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -116,7 +130,11 @@ async def list_initiative_pins(
     )
 
 
-@router.put("/{initiative_id}/pins", response_model=ItemList[InitiativePinRead])
+@router.put(
+    "/{initiative_id}/pins",
+    response_model=ItemList[InitiativePinRead],
+    responses=refuses(READ_TOOL, IN_INITIATIVE, PEOPLE, IN_FOLDER, _PINNED),
+)
 async def set_initiative_pins(
     initiative_id: int,
     pins_in: InitiativePinsWrite,
@@ -151,6 +169,7 @@ async def set_initiative_pins(
 @router.put(
     "/{initiative_id}/pins/{kind}/{entity_id}",
     response_model=ItemList[InitiativePinRead],
+    responses=refuses(READ_TOOL, IN_INITIATIVE, PEOPLE, IN_FOLDER, _PINNED),
 )
 async def pin_tool(
     initiative_id: int,
@@ -178,6 +197,7 @@ async def pin_tool(
 @router.delete(
     "/{initiative_id}/pins/{kind}/{entity_id}",
     response_model=ItemList[InitiativePinRead],
+    responses=refuses(READ_TOOL, IN_INITIATIVE, PEOPLE, IN_FOLDER, _PINNED),
 )
 async def unpin_tool(
     initiative_id: int,

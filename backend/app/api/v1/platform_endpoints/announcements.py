@@ -46,6 +46,7 @@ from app.api.deps import (
     get_current_active_user,
     require_capability,
 )
+from app.api.refusals import refuses
 from app.core.capabilities import Capability
 from app.core.image_headers import image_response
 from app.core.messages import AnnouncementMessages, ImageMessages
@@ -121,7 +122,11 @@ async def _record(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/{key}/seen", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{key}/seen",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [AnnouncementMessages.NOT_FOUND]}),
+)
 async def mark_seen(
     key: AnnouncementKeyPath,
     session: UserSessionDep,
@@ -131,7 +136,11 @@ async def mark_seen(
     return await _record(session, current_user, key, dismissed=False)
 
 
-@router.post("/{key}/dismiss", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{key}/dismiss",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [AnnouncementMessages.NOT_FOUND]}),
+)
 async def dismiss(
     key: AnnouncementKeyPath,
     session: UserSessionDep,
@@ -198,7 +207,11 @@ async def create_announcement(
     return announcements_service.to_operator_read(announcement)
 
 
-@router.patch("/operator/{announcement_id}", response_model=AnnouncementOperatorRead)
+@router.patch(
+    "/operator/{announcement_id}",
+    response_model=AnnouncementOperatorRead,
+    responses=refuses({404: [AnnouncementMessages.NOT_FOUND]}),
+)
 async def update_announcement(
     announcement_id: int,
     payload: AnnouncementUpdate,
@@ -216,7 +229,11 @@ async def update_announcement(
     return announcements_service.to_operator_read(announcement)
 
 
-@router.delete("/operator/{announcement_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/operator/{announcement_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [AnnouncementMessages.NOT_FOUND]}),
+)
 async def delete_announcement(
     announcement_id: int,
     session: UserSessionDep,
@@ -243,6 +260,17 @@ async def delete_announcement(
     "/operator/images",
     response_model=AnnouncementImageRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                ImageMessages.IMAGE_EMPTY,
+                ImageMessages.IMAGE_INVALID,
+                ImageMessages.IMAGE_TOO_LARGE,
+                ImageMessages.IMAGE_WRONG_SIZE,
+            ],
+            413: [AnnouncementMessages.IMAGE_TOO_LARGE],
+        }
+    ),
 )
 async def upload_announcement_image(
     session: UserSessionDep,

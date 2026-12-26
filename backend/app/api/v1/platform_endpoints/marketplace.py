@@ -35,11 +35,16 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import CurrentUser, SessionDep, SystemSessionDep, UserSessionDep
+from app.api.refusals import PLUGIN_SERVICE, refuses
 from app.api.v1.platform_endpoints.operator import ConfigManageDep
 from app.core.audit_events import AuditEventType
 from app.core.errors import problem
 from app.core.image_headers import image_response
-from app.core.messages import MarketplaceMessages
+from app.core.messages import (
+    MarketplaceMessages,
+    MarketplaceRegistryMessages,
+    PluginServiceMessages,
+)
 from app.core.messages import MarketplaceRegistryMessages as RegistryCodes
 from app.models.platform.marketplace_registry import MarketplaceMedia
 from app.schemas.platform.marketplace import (
@@ -78,7 +83,21 @@ _DIGEST_LENGTH = 64
 _HEX_DIGITS = frozenset("0123456789abcdef")
 
 
-@router.post("/operator-catalog/rescan", response_model=OperatorCatalogScanResult)
+@router.post(
+    "/operator-catalog/rescan",
+    response_model=OperatorCatalogScanResult,
+    responses=refuses(
+        PLUGIN_SERVICE,
+        {
+            400: [
+                MarketplaceMessages.OPERATOR_CATALOG_DIR_MISSING,
+                MarketplaceMessages.OPERATOR_CATALOG_NOT_CONFIGURED,
+                PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
+            ],
+            409: [MarketplaceMessages.OPERATOR_CATALOG_SCAN_RUNNING],
+        },
+    ),
+)
 async def rescan_operator_catalog(
     session: SystemSessionDep,
     owner: ConfigManageDep,
@@ -280,7 +299,25 @@ async def update_registry_settings(
     )
 
 
-@router.post("/registry/refresh", response_model=RegistryRefreshRead)
+@router.post(
+    "/registry/refresh",
+    response_model=RegistryRefreshRead,
+    responses=refuses(
+        PLUGIN_SERVICE,
+        {
+            400: [PluginServiceMessages.INVALID_PUBLISHER_PREFIX],
+            409: [
+                MarketplaceRegistryMessages.DISABLED,
+                MarketplaceRegistryMessages.REFRESH_IN_PROGRESS,
+            ],
+            502: [MarketplaceRegistryMessages.METADATA_REJECTED],
+            503: [
+                MarketplaceRegistryMessages.NOT_CONFIGURED,
+                MarketplaceRegistryMessages.ROOT_INVALID,
+            ],
+        },
+    ),
+)
 async def refresh_registry_now(
     session: SystemSessionDep, current_user: ConfigManageDep
 ) -> RegistryRefreshRead:
@@ -298,7 +335,25 @@ async def refresh_registry_now(
     return _refresh_read(result)
 
 
-@router.post("/registry/bundle", response_model=RegistryRefreshRead)
+@router.post(
+    "/registry/bundle",
+    response_model=RegistryRefreshRead,
+    responses=refuses(
+        PLUGIN_SERVICE,
+        {
+            400: [
+                MarketplaceRegistryMessages.BUNDLE_INVALID,
+                PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
+            ],
+            409: [MarketplaceRegistryMessages.REFRESH_IN_PROGRESS],
+            422: [MarketplaceRegistryMessages.METADATA_REJECTED],
+            503: [
+                MarketplaceRegistryMessages.NOT_CONFIGURED,
+                MarketplaceRegistryMessages.ROOT_INVALID,
+            ],
+        },
+    ),
+)
 async def upload_registry_bundle(
     file: Annotated[UploadFile, File()],
     session: SystemSessionDep,
@@ -416,6 +471,7 @@ async def _review(
 @router.post(
     "/local/{uid}/versions/{version}/approve",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [MarketplaceMessages.LISTING_NOT_FOUND]}),
 )
 async def approve_shared_version(
     uid: str, version: str, session: SystemSessionDep, owner: ConfigManageDep
@@ -428,6 +484,7 @@ async def approve_shared_version(
 @router.post(
     "/local/{uid}/versions/{version}/refuse",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [MarketplaceMessages.LISTING_NOT_FOUND]}),
 )
 async def refuse_shared_version(
     uid: str, version: str, session: SystemSessionDep, owner: ConfigManageDep
@@ -442,6 +499,13 @@ async def refuse_shared_version(
     "/local/upload",
     response_model=ListingUploadResult,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        PLUGIN_SERVICE,
+        {
+            400: [PluginServiceMessages.INVALID_PUBLISHER_PREFIX],
+            422: [MarketplaceMessages.LISTING_UPLOAD_INVALID],
+        },
+    ),
 )
 async def upload_listing_file(
     payload: ListingUploadRequest, session: SystemSessionDep, owner: ConfigManageDep
@@ -510,7 +574,11 @@ async def list_my_shares(
     )
 
 
-@router.delete("/local/{uid}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/local/{uid}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [MarketplaceMessages.LISTING_NOT_FOUND]}),
+)
 async def withdraw_my_share(
     uid: str, session: SystemSessionDep, current_user: CurrentUser
 ) -> Response:
@@ -531,6 +599,7 @@ async def withdraw_my_share(
     "/local/media",
     response_model=ListingMediaRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses({422: [MarketplaceMessages.SHARE_IMAGE_INVALID]}),
 )
 async def upload_listing_picture(
     file: Annotated[UploadFile, File()],

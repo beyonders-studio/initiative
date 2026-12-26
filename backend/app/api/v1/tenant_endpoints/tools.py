@@ -21,8 +21,9 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import CREATE, IN_FOLDER, PEOPLE, TAGGED, WRITE_TOOL, refuses
 from app.api.v1.tenant_endpoints import tool_lists
-from app.core.messages import KindMessages
+from app.core.messages import KindMessages, QueryMessages, ToolLayoutMessages
 from app.core.tools import Tool, kind_refusal
 from app.db.query import ids_in
 from app.db.tool_rows import table_of
@@ -42,7 +43,15 @@ from app.services.tenant.lifecycle_tree import set_columns
 router = APIRouter()
 
 
-@router.post("/{tool}/reorder", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{tool}/reorder",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        PEOPLE,
+        IN_FOLDER,
+        {400: [QueryMessages.INVALID_CONDITIONS], 404: [KindMessages.NOT_FOUND]},
+    ),
+)
 async def reorder_tool(
     tool: str,
     reorder_in: ToolReorderRequest,
@@ -68,7 +77,13 @@ async def reorder_tool(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.put("/{tool}/{tool_id}/tags", response_model=ItemList[TagSummary])
+@router.put(
+    "/{tool}/{tool_id}/tags",
+    response_model=ItemList[TagSummary],
+    responses=refuses(
+        WRITE_TOOL, CREATE, TAGGED, {400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING]}
+    ),
+)
 async def set_tool_tags(
     tool: str,
     tool_id: int,
@@ -122,7 +137,11 @@ async def set_tool_tags(
     )
 
 
-@router.put("/{tool}/{tool_id}/comments", response_model=ToolCommentSettings)
+@router.put(
+    "/{tool}/{tool_id}/comments",
+    response_model=ToolCommentSettings,
+    responses=refuses(WRITE_TOOL, CREATE),
+)
 async def set_tool_comment_settings(
     tool: str,
     tool_id: int,

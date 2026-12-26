@@ -37,8 +37,27 @@ from app.api.deps import (
     GuildContextDep,
     RLSSessionDep,
 )
+from app.api.refusals import (
+    EXPORTED,
+    FILTERED,
+    IMPORTED,
+    IN_FOLDER,
+    IN_INITIATIVE,
+    LISTING,
+    PEOPLE,
+    PLUGIN_SERVICE,
+    READ_TOOL,
+    SCANNED,
+    refuses,
+)
 from app.core.audit_events import AuditEventType
-from app.core.messages import ImportEngineMessages, MarketplaceMessages
+from app.core.messages import (
+    ExportMessages,
+    ImportEngineMessages,
+    InitiativeMessages,
+    MarketplaceMessages,
+    PluginServiceMessages,
+)
 from app.core.user_display import handle_of
 from app.db import cohorts
 from app.db.query import build_paginated_response
@@ -271,7 +290,11 @@ async def _detail(
 
 # Declared before ``/listings/{public_id}`` so the literal segment wins: uids and
 # public ids are different identifier spaces and a path has to pick one.
-@router.get("/listings/by-uid/{uid}", response_model=MarketplaceListingDetail)
+@router.get(
+    "/listings/by-uid/{uid}",
+    response_model=MarketplaceListingDetail,
+    responses=refuses({404: [MarketplaceMessages.LISTING_NOT_FOUND]}),
+)
 async def resolve_marketplace_listing(
     uid: str,
     session: RLSSessionDep,
@@ -296,7 +319,11 @@ async def resolve_marketplace_listing(
     return await _detail(session, listing, locale)
 
 
-@router.get("/listings/{public_id}", response_model=MarketplaceListingDetail)
+@router.get(
+    "/listings/{public_id}",
+    response_model=MarketplaceListingDetail,
+    responses=refuses({404: [MarketplaceMessages.LISTING_NOT_FOUND]}),
+)
 async def read_marketplace_listing(
     public_id: str,
     session: RLSSessionDep,
@@ -318,6 +345,15 @@ async def read_marketplace_listing(
     "/listings/by-uid/{uid}/install",
     response_model=MarketplaceInstallResult,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        SCANNED,
+        IMPORTED,
+        LISTING,
+        {
+            400: [ImportEngineMessages.IMPORT_QUOTA_EXCEEDED],
+            409: [MarketplaceMessages.LISTING_HAS_NO_EXAMPLE],
+        },
+    ),
 )
 async def install_marketplace_listing(
     uid: str,
@@ -384,6 +420,35 @@ async def install_marketplace_listing(
     "/share",
     response_model=MarketplaceShareResult,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ_TOOL,
+        IN_INITIATIVE,
+        FILTERED,
+        PEOPLE,
+        IN_FOLDER,
+        EXPORTED,
+        PLUGIN_SERVICE,
+        {
+            400: [PluginServiceMessages.INVALID_PUBLISHER_PREFIX],
+            403: [
+                ExportMessages.EXPORT_OWNER_REQUIRED,
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                InitiativeMessages.MANAGER_REQUIRED,
+                MarketplaceMessages.SHARE_NOT_PERMITTED,
+            ],
+            404: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                MarketplaceMessages.LISTING_NOT_FOUND,
+            ],
+            422: [
+                MarketplaceMessages.SHARE_IMAGE_INVALID,
+                MarketplaceMessages.SHARE_INVALID,
+                MarketplaceMessages.SHARE_KIND_MISMATCH,
+                MarketplaceMessages.SHARE_TOO_LARGE,
+            ],
+        },
+    ),
 )
 async def share_to_marketplace(
     session: RLSSessionDep,

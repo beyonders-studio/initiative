@@ -37,9 +37,37 @@ from app.api.deps import (
     SessionDep,
     plugin_scope_by,
 )
-from app.api.refusals import refusing
+from app.api.refusals import (
+    ASSIGNED,
+    CREATE,
+    LINKED,
+    PROPERTIES,
+    REPEATS,
+    STORES_FILES,
+    TAGGED,
+    WIDGETS,
+    WRITE_TOOL,
+    refuses,
+    refusing,
+)
 from app.api.v1.tenant_endpoints.tool_lifecycle import delete_tool
-from app.core.messages import CommonMessages, KindMessages
+from app.core.messages import (
+    CalendarEventMessages,
+    ChecklistMessages,
+    CollectionMessages,
+    CommonMessages,
+    DashboardMessages,
+    FileMessages,
+    FormMessages,
+    InitiativeMessages,
+    KindMessages,
+    PostMessages,
+    TagMessages,
+    TaskMessages,
+    ToolLayoutMessages,
+    ToolPluginMessages,
+    WikiMessages,
+)
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
@@ -271,7 +299,71 @@ async def _committed(session: AsyncSession, rows: list[Any]) -> BulkResponse:
     return BulkResponse(updated_count=len(rows))
 
 
-@router.post("/edit/{entity_type}/bulk", response_model=BulkResponse)
+@router.post(
+    "/edit/{entity_type}/bulk",
+    response_model=BulkResponse,
+    responses=refuses(
+        CREATE,
+        ASSIGNED,
+        TAGGED,
+        PROPERTIES,
+        LINKED,
+        REPEATS,
+        STORES_FILES,
+        WIDGETS,
+        {
+            400: [
+                CalendarEventMessages.CANNOT_CROSS_SCOPE,
+                CalendarEventMessages.ENDS_BEFORE_START,
+                CalendarEventMessages.OCCURRENCE_FOLLOWS_SERIES,
+                ChecklistMessages.DUPLICATE_ITEM_ID,
+                ChecklistMessages.TEXT_EMPTY,
+                ChecklistMessages.TOO_LONG,
+                FileMessages.NAME_REQUIRED,
+                FileMessages.NOT_AN_UPLOADED_FILE,
+                FileMessages.SMART_LINK_URL_INVALID,
+                FileMessages.SMART_LINK_URL_REQUIRED,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+                TaskMessages.PARENT_IS_PART,
+                TaskMessages.STATUS_NOT_FOUND,
+                TaskMessages.TYPE_NOT_FOUND,
+                WikiMessages.HOME_NOT_IN_WIKI,
+                WikiMessages.TEMPLATE_NOT_IN_WIKI,
+            ],
+            403: [
+                DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED,
+                FormMessages.RESPONDENT_ONLY,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [FormMessages.VERSION_NOT_FOUND, CommonMessages.VERSION_NOT_FOUND],
+            409: [
+                CommonMessages.CONTENT_CHANGED,
+                CommonMessages.DESCRIPTION_CHANGED,
+                FileMessages.NAME_ALREADY_EXISTS,
+                FormMessages.SUBMITTED,
+                CommonMessages.LIVE_SESSION_OWNS_CONTENT,
+                PostMessages.ALREADY_PUBLISHED,
+                TagMessages.NAME_ALREADY_EXISTS,
+                TaskMessages.AWAITING_APPROVAL,
+                TaskMessages.STATUS_AT_LIMIT,
+            ],
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+                CollectionMessages.COVER_NOT_IN_COLLECTION,
+                DashboardMessages.CONFIG_INVALID,
+                FormMessages.REQUIRED_UNANSWERED,
+                TaskMessages.INVALID_RECURRENCE_LIMIT,
+                PostMessages.BODY_TOO_LONG,
+                ToolPluginMessages.FIELD_INVALID,
+            ],
+        },
+    ),
+)
 async def edit_entities(
     entity_type: str,
     payload: BulkEditRequest,
@@ -310,7 +402,21 @@ async def edit_entities(
     return await _committed(session, rows)
 
 
-@router.post("/delete/{entity_type}/bulk", response_model=BulkResponse)
+@router.post(
+    "/delete/{entity_type}/bulk",
+    response_model=BulkResponse,
+    responses=refuses(
+        WRITE_TOOL,
+        CREATE,
+        {
+            403: [KindMessages.OWNER_REQUIRED],
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+            ],
+        },
+    ),
+)
 async def delete_entities(
     entity_type: str,
     payload: BulkDeleteRequest,

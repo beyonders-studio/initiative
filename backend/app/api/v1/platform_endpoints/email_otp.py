@@ -32,6 +32,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import FactorExemptUser, SystemSessionDep, require_first_party_session
+from app.api.refusals import CAPTCHA, SIGNS_IN, SIGNS_UP, refuses
 from app.api.v1.platform_endpoints.session_opening import (
     EMAIL_CODE_LEG,
     count_wrong_answer,
@@ -48,7 +49,7 @@ from app.core.config import is_device
 from app.core.email_i18n import SUPPORTED_EMAIL_LOCALES
 from app.core.encryption import normalize_email
 from app.core.login_methods import LoginMethod
-from app.core.messages import AuthMessages
+from app.core.messages import AuthMessages, SettingsMessages
 from app.core.rate_limit import MAIL_SENDS, limiter
 from app.db import session as db_session
 from app.db.session import get_session
@@ -148,7 +149,11 @@ async def _post_code_letter(
         logger.exception("Could not post a sign-in code")
 
 
-@router.post("/email-otp/send", response_model=EmailOtpSent)
+@router.post(
+    "/email-otp/send",
+    response_model=EmailOtpSent,
+    responses=refuses(CAPTCHA, {403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED]}),
+)
 async def send_sign_in_code(
     request: Request,
     payload: EmailOtpSend,
@@ -208,7 +213,18 @@ async def send_sign_in_code(
     return EmailOtpSent(challenge=issued.handle)
 
 
-@router.post("/email-otp/verify", response_model=Token)
+@router.post(
+    "/email-otp/verify",
+    response_model=Token,
+    responses=refuses(
+        SIGNS_IN,
+        {
+            400: [AuthMessages.EMAIL_OTP_INVALID, AuthMessages.INACTIVE_USER],
+            401: [AuthMessages.TOTP_REQUIRED],
+            429: [AuthMessages.SIGN_IN_LOCKED],
+        },
+    ),
+)
 async def verify_sign_in_code(
     request: Request,
     response: Response,
@@ -326,6 +342,7 @@ async def verify_sign_in_code(
     "/email-otp/register",
     response_model=Token,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(*SIGNS_UP, {400: [AuthMessages.EMAIL_OTP_INVALID]}),
 )
 async def register_with_code(
     request: Request,
@@ -395,7 +412,16 @@ async def register_with_code(
     )
 
 
-@router.post("/step-up/email-otp/send", response_model=EmailOtpSent)
+@router.post(
+    "/step-up/email-otp/send",
+    response_model=EmailOtpSent,
+    responses=refuses(
+        {
+            400: [AuthMessages.EMAIL_OTP_NO_PROVED_ADDRESS],
+            403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
+        }
+    ),
+)
 @limiter.limit("5/15minutes")
 async def send_step_up_code(
     request: Request,
@@ -435,7 +461,14 @@ async def send_step_up_code(
     return EmailOtpSent(challenge=issued.handle)
 
 
-@router.post("/step-up/email-otp/verify", response_model=Token)
+@router.post(
+    "/step-up/email-otp/verify",
+    response_model=Token,
+    responses=refuses(
+        SIGNS_IN,
+        {400: [AuthMessages.EMAIL_OTP_INVALID], 429: [AuthMessages.SIGN_IN_LOCKED]},
+    ),
+)
 @limiter.limit("10/15minutes")
 async def verify_step_up_code(
     request: Request,

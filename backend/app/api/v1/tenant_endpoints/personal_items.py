@@ -29,6 +29,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
 from app.api.deps import CurrentUser, GuildContextDep, RLSSessionDep, UserSessionDep
+from app.api.refusals import IN_INITIATIVE, READ, READ_TOOL, refuses
+from app.core.messages import KindMessages
 from app.core.tools import Tool
 from app.db.session import require_guild_context
 from app.models.platform.user import User
@@ -149,7 +151,11 @@ async def list_personal_items(
     return ItemList(items=await _community_items(session, current_user.id, mark))
 
 
-@guild_router.get("/{kind}/{entity_id}", response_model=PersonalItemState)
+@guild_router.get(
+    "/{kind}/{entity_id}",
+    response_model=PersonalItemState,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def read_personal_item(
     kind: str,
     entity_id: int,
@@ -162,7 +168,11 @@ async def read_personal_item(
     return await _state(session, current_user.id, kind, entity_id)
 
 
-@guild_router.put("/view/{kind}/{entity_id}", response_model=PersonalItemState)
+@guild_router.put(
+    "/view/{kind}/{entity_id}",
+    response_model=PersonalItemState,
+    responses=refuses(READ_TOOL, IN_INITIATIVE),
+)
 async def record_view(
     kind: str,
     entity_id: int,
@@ -190,7 +200,11 @@ async def record_view(
     return state.model_copy(update={"viewed_at": viewed_at, "view_source": source})
 
 
-@guild_router.put("/bookmark/{tool}/{entity_id}", response_model=PersonalItemState)
+@guild_router.put(
+    "/bookmark/{tool}/{entity_id}",
+    response_model=PersonalItemState,
+    responses=refuses(READ_TOOL, IN_INITIATIVE),
+)
 async def bookmark_item(
     tool: str,
     entity_id: int,
@@ -205,7 +219,11 @@ async def bookmark_item(
     )
 
 
-@guild_router.put("/subscribe/{kind}/{entity_id}", response_model=PersonalItemState)
+@guild_router.put(
+    "/subscribe/{kind}/{entity_id}",
+    response_model=PersonalItemState,
+    responses=refuses(READ_TOOL, IN_INITIATIVE),
+)
 async def subscribe_item(
     kind: str,
     entity_id: int,
@@ -221,7 +239,11 @@ async def subscribe_item(
     )
 
 
-@guild_router.put("/reminder/task/{task_id}", response_model=PersonalItemState)
+@guild_router.put(
+    "/reminder/task/{task_id}",
+    response_model=PersonalItemState,
+    responses=refuses(READ, IN_INITIATIVE),
+)
 async def set_task_reminder(
     task_id: int,
     reminder: ReminderSet,
@@ -245,7 +267,11 @@ async def set_task_reminder(
     return await _state(session, current_user.id, "task", row.id)
 
 
-@guild_router.put("/mode/{kind}/{entity_id}", response_model=PersonalItemState)
+@guild_router.put(
+    "/mode/{kind}/{entity_id}",
+    response_model=PersonalItemState,
+    responses=refuses(READ_TOOL, IN_INITIATIVE),
+)
 async def set_item_mode(
     kind: str,
     entity_id: int,
@@ -292,7 +318,11 @@ async def _clear(mark: Mark, kind: str, entity_id: int, session, user_id: int) -
     )
 
 
-@guild_router.delete("/view/{kind}/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
+@guild_router.delete(
+    "/view/{kind}/{entity_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def clear_view(
     kind: str,
     entity_id: int,
@@ -306,7 +336,9 @@ async def clear_view(
 
 
 @guild_router.delete(
-    "/bookmark/{tool}/{entity_id}", status_code=status.HTTP_204_NO_CONTENT
+    "/bookmark/{tool}/{entity_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
 )
 async def unbookmark_item(
     tool: str,
@@ -321,7 +353,9 @@ async def unbookmark_item(
 
 
 @guild_router.delete(
-    "/subscribe/{kind}/{entity_id}", status_code=status.HTTP_204_NO_CONTENT
+    "/subscribe/{kind}/{entity_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(READ_TOOL, IN_INITIATIVE),
 )
 async def unsubscribe_item(
     kind: str,

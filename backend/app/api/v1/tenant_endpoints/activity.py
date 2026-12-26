@@ -13,6 +13,7 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import AI, READ_TOOL, refuses
 from app.models.platform.user import User
 from app.schemas.ai_generation import AIStreamEvent
 from app.schemas.tenant.activity import (
@@ -63,7 +64,7 @@ async def read_activity(
     "/catch-up",
     response_class=ai_generation.AIStreamResponse,
     dependencies=[AIRequestDep],
-    responses={200: {"model": AIStreamEvent}},
+    responses={200: {"model": AIStreamEvent}, **refuses(READ_TOOL, AI)},
 )
 async def catch_up(
     request: CatchUpRequest,

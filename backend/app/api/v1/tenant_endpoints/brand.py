@@ -15,6 +15,7 @@ from app.api.deps import (
     SettingsRLSSessionDep,
     require_surface,
 )
+from app.api.refusals import SCANNED, STORES_FILES, refuses
 from app.core.file_types import FileKind, spec_of, type_of_media
 from app.core.messages import GuildMessages
 from app.db.guild_standing import GuildContext
@@ -64,7 +65,16 @@ async def read_community_brand(
     return brand_service.read(await brand_service.settings_row(session))
 
 
-@router.put("", response_model=Brand)
+@router.put(
+    "",
+    response_model=Brand,
+    responses=refuses(
+        {
+            400: [GuildMessages.BRAND_FONT_INVALID],
+            403: [GuildMessages.BRANDING_NOT_ENTITLED],
+        }
+    ),
+)
 async def set_community_brand(
     brand_in: Brand, session: SettingsRLSSessionDep, guild_context: ProfileWrite
 ) -> Brand:
@@ -84,7 +94,19 @@ async def set_community_brand(
     return brand_service.read(settings)
 
 
-@router.put("/fonts/{role}", response_model=Brand)
+@router.put(
+    "/fonts/{role}",
+    response_model=Brand,
+    responses=refuses(
+        STORES_FILES,
+        SCANNED,
+        {
+            400: [GuildMessages.BRAND_FONT_INVALID],
+            403: [GuildMessages.BRANDING_NOT_ENTITLED],
+            413: [GuildMessages.BRAND_FONT_TOO_LARGE],
+        },
+    ),
+)
 async def set_community_brand_font(
     role: BrandFontRole,
     session: SettingsRLSSessionDep,

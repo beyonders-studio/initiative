@@ -31,9 +31,11 @@ from app.api.deps import (
     UserSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import FILTERED, PEOPLE, refuses
 from app.api.v1.tenant_endpoints import calendar_events as calendar_events_api
 from app.api.v1.tenant_endpoints import posts as posts_api
 from app.api.v1.tenant_endpoints import projects as projects_api
+from app.core.messages import CalendarEventMessages
 from app.core.user_input_validators import resolve_zone
 from app.models.platform.user import User
 from app.models.tenant.post import Post
@@ -55,7 +57,11 @@ router = APIRouter()
 me_router = APIRouter()
 
 
-@router.get("", response_model=CalendarEntriesResponse)
+@router.get(
+    "",
+    response_model=CalendarEntriesResponse,
+    responses=refuses(FILTERED, PEOPLE, {422: [CalendarEventMessages.WINDOW_TOO_FULL]}),
+)
 async def list_calendar_entries(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -213,7 +219,11 @@ async def list_calendar_entries(
     )
 
 
-@me_router.get("/calendar-entries", response_model=CalendarEntriesResponse)
+@me_router.get(
+    "/calendar-entries",
+    response_model=CalendarEntriesResponse,
+    responses=refuses(FILTERED, {422: [CalendarEventMessages.WINDOW_TOO_FULL]}),
+)
 async def list_my_calendar_entries(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],

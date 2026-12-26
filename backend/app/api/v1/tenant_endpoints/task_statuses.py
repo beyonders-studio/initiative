@@ -18,7 +18,8 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import InitiativeMessages, TaskStatusMessages
+from app.api.refusals import IN_INITIATIVE, READ_TOOL, WRITE_TOOL, refuses
+from app.core.messages import InitiativeMessages, TaskMessages, TaskStatusMessages
 from app.db import gucs
 from app.db.guild_standing import InstallContext
 from app.db.session import raise_flag
@@ -146,7 +147,7 @@ async def _pick_fallback_status(
     return task_statuses_service.first_by_category_preference(statuses) or statuses[0]
 
 
-@router.get("", response_model=ItemList[TaskStatusRead])
+@router.get("", response_model=ItemList[TaskStatusRead], responses=refuses(READ_TOOL))
 async def list_task_statuses(
     project_id: int,
     session: ActorSessionDep,
@@ -166,7 +167,12 @@ async def list_task_statuses(
     )
 
 
-@router.post("", response_model=TaskStatusRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TaskStatusRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(WRITE_TOOL),
+)
 async def create_task_status(
     project_id: int,
     status_in: TaskStatusCreate,
@@ -214,7 +220,14 @@ async def create_task_status(
     return new_status
 
 
-@router.patch("/{status_id}", response_model=TaskStatusRead)
+@router.patch(
+    "/{status_id}",
+    response_model=TaskStatusRead,
+    responses=refuses(
+        WRITE_TOOL,
+        {404: [TaskStatusMessages.NOT_FOUND], 409: [TaskMessages.AWAITING_APPROVAL]},
+    ),
+)
 async def update_task_status(
     project_id: int,
     status_id: int,
@@ -280,7 +293,14 @@ async def update_task_status(
     return target
 
 
-@router.post("/reorder", response_model=ItemList[TaskStatusRead])
+@router.post(
+    "/reorder",
+    response_model=ItemList[TaskStatusRead],
+    responses=refuses(
+        WRITE_TOOL,
+        {400: [TaskStatusMessages.DUPLICATE_ID], 404: [TaskStatusMessages.NOT_FOUND]},
+    ),
+)
 async def reorder_task_statuses(
     project_id: int,
     reorder_in: TaskStatusReorderRequest,
@@ -332,7 +352,22 @@ async def reorder_task_statuses(
     )
 
 
-@router.delete("/{status_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{status_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        WRITE_TOOL,
+        {
+            400: [
+                TaskStatusMessages.CANNOT_REMOVE_LAST,
+                TaskStatusMessages.FALLBACK_MUST_DIFFER,
+                TaskStatusMessages.FALLBACK_REQUIRED,
+            ],
+            404: [TaskStatusMessages.NOT_FOUND],
+            409: [TaskMessages.AWAITING_APPROVAL],
+        },
+    ),
+)
 async def delete_task_status(
     project_id: int,
     status_id: int,
@@ -509,7 +544,11 @@ async def _require_initiative_reader(
         )
 
 
-@initiative_router.get("", response_model=ItemList[InitiativeTaskStatusRead])
+@initiative_router.get(
+    "",
+    response_model=ItemList[InitiativeTaskStatusRead],
+    responses=refuses(IN_INITIATIVE, {403: [InitiativeMessages.NOT_A_MEMBER]}),
+)
 async def list_initiative_task_statuses(
     initiative_id: int,
     session: ActorSessionDep,

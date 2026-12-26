@@ -42,6 +42,27 @@ from app.api.deps import (
     get_current_active_user,
     plugin_tool_scope,
 )
+from app.api.refusals import (
+    CHANGED,
+    CREATE,
+    FOR_PLUGIN,
+    IN_INITIATIVE,
+    NAMED,
+    PEOPLE,
+    SHARED,
+    STORES_FILES,
+    TAGGED,
+    WRITE,
+    refuses,
+)
+from app.core.messages import (
+    FileMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginDataMessages,
+    QueryMessages,
+    ToolPluginMessages,
+)
 from app.core.plugin_scopes import PluginScopeAccess
 from app.db.query import build_paginated_response, paginated_query
 from app.db.session import routed_guild_id, routed_tools
@@ -114,7 +135,19 @@ async def read_plugin_tool(
     return rows_service.declaration(located)
 
 
-@router.get("/{kind}", response_model=PluginToolRowList, name="list_plugin_tool_rows")
+@router.get(
+    "/{kind}",
+    response_model=PluginToolRowList,
+    name="list_plugin_tool_rows",
+    responses=refuses(
+        IN_INITIATIVE,
+        {
+            400: [QueryMessages.INVALID_SORT_FIELDS],
+            403: [KindMessages.TOOL_NOT_ENABLED],
+            422: [ToolPluginMessages.PLACEMENT_INVALID],
+        },
+    ),
+)
 async def list_plugin_tool_rows(
     kind: str,
     session: ActorSessionDep,
@@ -200,6 +233,20 @@ async def list_plugin_tool_rows(
     response_model=PluginToolRowRead,
     status_code=status.HTTP_201_CREATED,
     name="create_plugin_tool_row",
+    responses=refuses(
+        CREATE,
+        PEOPLE,
+        NAMED,
+        TAGGED,
+        SHARED,
+        {
+            403: [KindMessages.WRITE_ACCESS_REQUIRED],
+            422: [
+                ToolPluginMessages.FIELD_INVALID,
+                ToolPluginMessages.PLACEMENT_INVALID,
+            ],
+        },
+    ),
 )
 async def create_plugin_tool_row(
     kind: str,
@@ -282,6 +329,7 @@ async def create_plugin_tool_row(
     "/{kind}/{row_id}",
     response_model=PluginToolRowRead,
     name="read_plugin_tool_row",
+    responses=refuses(IN_INITIATIVE, {403: [KindMessages.TOOL_NOT_ENABLED]}),
 )
 async def read_plugin_tool_row(
     kind: str, row_id: int, session: ActorSessionDep, context: ToolRead
@@ -298,6 +346,17 @@ async def read_plugin_tool_row(
     "/{kind}/{row_id}",
     response_model=PluginToolRowRead,
     name="update_plugin_tool_row",
+    responses=refuses(
+        IN_INITIATIVE,
+        PEOPLE,
+        NAMED,
+        CHANGED,
+        TAGGED,
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            422: [ToolPluginMessages.FIELD_INVALID],
+        },
+    ),
 )
 async def update_plugin_tool_row(
     kind: str,
@@ -325,6 +384,7 @@ async def update_plugin_tool_row(
     "/{kind}/{row_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     name="delete_plugin_tool_row",
+    responses=refuses(WRITE, IN_INITIATIVE, {403: [KindMessages.OWNER_REQUIRED]}),
 )
 async def delete_plugin_tool_row(
     kind: str,
@@ -352,6 +412,29 @@ async def delete_plugin_tool_row(
     response_model=PluginToolRowRead,
     status_code=status.HTTP_201_CREATED,
     name="duplicate_plugin_tool_row",
+    responses=refuses(
+        CREATE,
+        NAMED,
+        STORES_FILES,
+        SHARED,
+        FOR_PLUGIN,
+        {
+            400: [
+                FileMessages.SMART_LINK_URL_INVALID,
+                FileMessages.SMART_LINK_URL_REQUIRED,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+            ],
+            403: [
+                InitiativeMessages.CONTENT_KEPT_IN,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            409: [FileMessages.NAME_ALREADY_EXISTS],
+            422: [
+                ToolPluginMessages.FIELD_INVALID,
+                ToolPluginMessages.PLACEMENT_INVALID,
+            ],
+        },
+    ),
 )
 async def duplicate_plugin_tool_row(
     kind: str,
@@ -397,6 +480,13 @@ async def duplicate_plugin_tool_row(
     "/{kind}/{row_id}/step",
     response_model=PluginToolRowRead,
     name="step_plugin_tool_row",
+    responses=refuses(
+        IN_INITIATIVE,
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            422: [ToolPluginMessages.FIELD_INVALID],
+        },
+    ),
 )
 async def step_plugin_tool_row(
     kind: str,
@@ -423,6 +513,16 @@ async def step_plugin_tool_row(
     "/{kind}/{row_id}/actions/{action_id}",
     response_model=PluginToolRowRead,
     name="run_plugin_tool_action",
+    responses=refuses(
+        IN_INITIATIVE,
+        PEOPLE,
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [ToolPluginMessages.ACTION_NOT_FOUND],
+            422: [ToolPluginMessages.FIELD_INVALID],
+            502: [PluginDataMessages.SERVICE_UNAVAILABLE],
+        },
+    ),
 )
 async def run_plugin_tool_action(
     kind: str,

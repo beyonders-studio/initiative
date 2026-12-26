@@ -9,7 +9,9 @@ the system engine, and the logic lives in
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import CommunityIdPath, SystemSessionDep
+from app.api.refusals import CLAIMS, refuses
 from app.api.v1.platform_endpoints.operator import ConfigManageDep, GuildsManageDep
+from app.core.messages import AuthProviderMessages, GuildMessages
 from app.schemas.platform.settings import (
     CommunityNarrowingPending,
     PlacementCommunityRead,
@@ -60,7 +62,11 @@ async def set_provider_placement_everywhere(
     return PlacementEverywhereUpdate(enabled=enabled)
 
 
-@router.get("/communities", response_model=ItemList[PlacementCommunityRead])
+@router.get(
+    "/communities",
+    response_model=ItemList[PlacementCommunityRead],
+    responses=refuses({404: [AuthProviderMessages.NOT_FOUND]}),
+)
 async def list_placement_communities(
     session: SystemSessionDep,
     _operator: GuildsManageDep,
@@ -78,6 +84,15 @@ async def list_placement_communities(
 @router.get(
     "/providers/{provider_id}/communities/{community_id}/initiatives",
     response_model=ItemList[PlacementInitiativeRead],
+    responses=refuses(
+        {
+            404: [
+                AuthProviderMessages.NOT_FOUND,
+                AuthProviderMessages.PLACEMENT_NOT_ACCEPTED,
+                GuildMessages.COMMUNITY_NOT_FOUND,
+            ]
+        }
+    ),
 )
 async def list_placement_targets(
     provider_id: int,
@@ -98,6 +113,17 @@ async def list_placement_targets(
     "/rules",
     response_model=ProviderPlacementRuleRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        CLAIMS,
+        {
+            400: [AuthProviderMessages.PLACEMENT_NOT_ACCEPTED],
+            404: [AuthProviderMessages.NOT_FOUND, GuildMessages.COMMUNITY_NOT_FOUND],
+            422: [
+                AuthProviderMessages.RULE_NEEDS_A_MATCH,
+                AuthProviderMessages.RULE_SCOPE_HALF_SET,
+            ],
+        },
+    ),
 )
 async def create_provider_placement_rule(
     payload: ProviderPlacementRuleCreate,
@@ -111,7 +137,21 @@ async def create_provider_placement_rule(
     )
 
 
-@router.patch("/rules/{rule_id}", response_model=ProviderPlacementRuleRead)
+@router.patch(
+    "/rules/{rule_id}",
+    response_model=ProviderPlacementRuleRead,
+    responses=refuses(
+        CLAIMS,
+        {
+            400: [AuthProviderMessages.PLACEMENT_NOT_ACCEPTED],
+            404: [AuthProviderMessages.RULE_NOT_FOUND],
+            422: [
+                AuthProviderMessages.RULE_NEEDS_A_MATCH,
+                AuthProviderMessages.RULE_SCOPE_HALF_SET,
+            ],
+        },
+    ),
+)
 async def update_provider_placement_rule(
     rule_id: int,
     payload: ProviderPlacementRuleUpdate,
@@ -124,7 +164,11 @@ async def update_provider_placement_rule(
     )
 
 
-@router.delete("/rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/rules/{rule_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [AuthProviderMessages.RULE_NOT_FOUND]}),
+)
 async def delete_provider_placement_rule(
     rule_id: int,
     session: SystemSessionDep,

@@ -23,6 +23,7 @@ from app.api.deps import (
     get_current_active_user,
     require_surface,
 )
+from app.api.refusals import JOINS, refuses
 from app.core.audit_events import AuditEventType
 from app.core.config import settings
 from app.core.messages import GuildMessages
@@ -62,6 +63,26 @@ CurrentUser = Annotated[User, Depends(get_current_active_user)]
     "/directory/{community_id}/join-requests",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(
+        {
+            403: [
+                GuildMessages.BANNED_FROM_COMMUNITY,
+                GuildMessages.AGE_BELOW_MINIMUM,
+                GuildMessages.AGE_CONFIRMATION_REQUIRED,
+                GuildMessages.COMMUNITY_DIRECTORY_DISABLED,
+                GuildMessages.COMMUNITY_USER_LIMIT_REACHED,
+            ],
+            404: [
+                GuildMessages.COMMUNITY_NOT_A_COMMUNITY,
+                GuildMessages.COMMUNITY_NOT_FOUND,
+            ],
+            409: [
+                GuildMessages.COMMUNITY_ALREADY_A_MEMBER,
+                GuildMessages.COMMUNITY_JOIN_NOT_BY_REQUEST,
+                GuildMessages.GUEST_TIME_ENDED,
+            ],
+        }
+    ),
 )
 async def ask_to_join_community(
     guild_id: CommunityIdPath,
@@ -240,6 +261,16 @@ async def _tell_requester(
     "/{community_id}/join-requests/{request_id}/approve",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(
+        JOINS,
+        {
+            400: [GuildMessages.CANNOT_CHANGE_OWN_ROLE],
+            404: [
+                GuildMessages.COMMUNITY_JOIN_REQUEST_NOT_FOUND,
+                GuildMessages.NOT_A_GUEST,
+            ],
+        },
+    ),
 )
 async def approve_community_join_request(
     guild_id: CommunityIdPath,
@@ -285,6 +316,7 @@ async def approve_community_join_request(
     "/{community_id}/join-requests/{request_id}/deny",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses({404: [GuildMessages.COMMUNITY_JOIN_REQUEST_NOT_FOUND]}),
 )
 async def deny_community_join_request(
     guild_id: CommunityIdPath,

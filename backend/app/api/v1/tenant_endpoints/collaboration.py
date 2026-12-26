@@ -33,6 +33,7 @@ from app.api.deps import (
     establish_guild_access,
     raise_for_guild_access,
 )
+from app.api.refusals import IN_COMMUNITY, WRITE, refuses
 from app.core.body_limit import max_document_body
 from app.core.errors import CodedError
 from app.core.messages import FileMessages
@@ -409,6 +410,16 @@ def _mount(spec: CollaborativeResource) -> None:
         methods=["POST"],
         status_code=status.HTTP_204_NO_CONTENT,
         name=f"hand_over_{spec.resource_type}_edits",
+        responses=refuses(
+            IN_COMMUNITY,
+            WRITE,
+            {
+                400: [
+                    FileMessages.COLLABORATION_UPDATE_INVALID,
+                    FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                ]
+            },
+        ),
         description=(
             f"Merge edits a tab made while its socket was closed into the {name}."
         ),

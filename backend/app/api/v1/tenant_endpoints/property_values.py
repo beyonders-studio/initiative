@@ -22,7 +22,9 @@ from app.api.deps import (
     ActorUserDep,
     plugin_scope_by,
 )
+from app.api.refusals import ASSIGNED, CREATE, PROPERTIES, WRITE_TOOL, refuses
 from app.core.errors import CodedError
+from app.core.messages import ToolLayoutMessages
 from app.core.plugin_scopes import tool_resource
 from app.core.tools import KINDS, PROPERTY_TARGETS
 from app.db.session import routed_tools
@@ -134,7 +136,17 @@ async def _write(
 
 # Before the single form, whose last segment would otherwise take ``bulk`` as
 # an id.
-@router.put("/{target}/bulk", response_model=BulkResponse)
+@router.put(
+    "/{target}/bulk",
+    response_model=BulkResponse,
+    responses=refuses(
+        WRITE_TOOL,
+        CREATE,
+        ASSIGNED,
+        PROPERTIES,
+        {400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING]},
+    ),
+)
 async def set_properties_in_bulk(
     target: str,
     payload: PropertyValuesBulkSetRequest,
@@ -151,7 +163,17 @@ async def set_properties_in_bulk(
     return BulkResponse(updated_count=len(set(payload.entity_ids)))
 
 
-@router.put("/{target}/{entity_id}", response_model=ItemList[PropertySummary])
+@router.put(
+    "/{target}/{entity_id}",
+    response_model=ItemList[PropertySummary],
+    responses=refuses(
+        WRITE_TOOL,
+        CREATE,
+        ASSIGNED,
+        PROPERTIES,
+        {400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING]},
+    ),
+)
 async def set_properties(
     target: str,
     entity_id: int,

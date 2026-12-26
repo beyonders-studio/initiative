@@ -64,9 +64,22 @@ from app.api.deps import (
     require_seat,
     require_surface,
 )
+from app.api.refusals import (
+    CREATE,
+    IN_INITIATIVE,
+    PLUGIN_DATA,
+    READ_TOOL,
+    WRITE_TOOL,
+    refuses,
+)
 from app.core.audit_events import AuditEventType
 from app.core.errors import CodedError
-from app.core.messages import GuildPluginMessages, PluginDataMessages
+from app.core.messages import (
+    CommonMessages,
+    GuildMessages,
+    GuildPluginMessages,
+    PluginDataMessages,
+)
 from app.core.rate_limit import PLUGIN_ACTIONS_PER_MEMBER, take_allowance
 from app.models.platform.guild import AdminSurface
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -220,7 +233,23 @@ async def read_plugin_widget_catalog(
     return PluginWidgetCatalogResponse(items=items)
 
 
-@router.get("/{plugin_id}/endpoints/{endpoint_id}", response_model=PluginDataResponse)
+@router.get(
+    "/{plugin_id}/endpoints/{endpoint_id}",
+    response_model=PluginDataResponse,
+    responses=refuses(
+        WRITE_TOOL,
+        CREATE,
+        PLUGIN_DATA,
+        {
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.CONNECTION_BLOCKED,
+                PluginDataMessages.PERMISSION_REQUIRED,
+            ],
+            409: [CommonMessages.CONTENT_IS_FROZEN],
+        },
+    ),
+)
 async def read_plugin_data(
     plugin_id: int,
     endpoint_id: str,
@@ -304,7 +333,11 @@ async def list_plugin_summaries(
     return await plugin_data_service.community_summaries(session)
 
 
-@router.get("/{plugin_id}/summary", response_model=PluginDataResponse)
+@router.get(
+    "/{plugin_id}/summary",
+    response_model=PluginDataResponse,
+    responses=refuses(PLUGIN_DATA, {403: [GuildPluginMessages.CONNECTION_BLOCKED]}),
+)
 async def read_plugin_summary(
     plugin_id: int,
     session: SettingsRLSSessionDep,
@@ -328,6 +361,16 @@ async def read_plugin_summary(
 @router.get(
     "/{plugin_id}/connections/{connection_id}/summary",
     response_model=PluginDataResponse,
+    responses=refuses(
+        PLUGIN_DATA,
+        {
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.CONNECTION_BLOCKED,
+                GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED,
+            ]
+        },
+    ),
 )
 async def read_plugin_connection_summary(
     plugin_id: int,
@@ -368,6 +411,19 @@ async def read_plugin_connection_summary(
 @router.get(
     "/{plugin_id}/endpoints/{endpoint_id}/options",
     response_model=PluginParamOptionsResponse,
+    responses=refuses(
+        {
+            400: [PluginDataMessages.INVALID_PARAMS],
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                PluginDataMessages.PERMISSION_REQUIRED,
+            ],
+            404: [
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.PARAM_NOT_FOUND,
+            ],
+        }
+    ),
 )
 async def read_plugin_param_options(
     plugin_id: int,
@@ -455,7 +511,24 @@ _ACTION_LIMIT_NAMESPACE = "plugin-action"
 _ACTION_OK = "ok"
 
 
-@router.post("/{plugin_id}/actions/{action_id}", response_model=PluginActionResult)
+@router.post(
+    "/{plugin_id}/actions/{action_id}",
+    response_model=PluginActionResult,
+    responses=refuses(
+        READ_TOOL,
+        IN_INITIATIVE,
+        PLUGIN_DATA,
+        {
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.CONNECTION_BLOCKED,
+                PluginDataMessages.ACTION_NOT_OFFERED,
+            ],
+            404: [PluginDataMessages.ACTION_NOT_FOUND],
+            429: [PluginDataMessages.RATE_LIMITED],
+        },
+    ),
+)
 async def run_plugin_action(
     plugin_id: int,
     action_id: str,

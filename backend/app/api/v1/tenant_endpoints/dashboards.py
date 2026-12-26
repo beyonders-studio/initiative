@@ -29,10 +29,30 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import (
+    ASSIGNED,
+    CREATE,
+    FOR_PLUGIN,
+    IN_FOLDER,
+    IN_INITIATIVE,
+    LISTING,
+    NAMED,
+    PROPERTIES,
+    READ,
+    READ_TOOL,
+    SHARED,
+    STORES_FILES,
+    TAGGED,
+    WIDGETS,
+    WRITE_TOOL,
+    refuses,
+)
 from app.core.audit_events import AuditEventType
 from app.core.messages import (
     DashboardMessages,
     MarketplaceMessages,
+    PluginMessages,
+    QueryMessages,
 )
 from app.core.references import format_ref
 from app.core.tools import Tool
@@ -141,7 +161,9 @@ async def read_widget_catalog(
     return build_widget_catalog()
 
 
-@router.get("/{dashboard_id}", response_model=DashboardRead)
+@router.get(
+    "/{dashboard_id}", response_model=DashboardRead, responses=refuses(READ_TOOL)
+)
 async def read_dashboard(
     dashboard_id: int,
     session: RLSSessionDep,
@@ -163,7 +185,26 @@ async def read_dashboard(
     )
 
 
-@router.post("", response_model=DashboardRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=DashboardRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ,
+        CREATE,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        STORES_FILES,
+        SHARED,
+        FOR_PLUGIN,
+        IN_FOLDER,
+        WIDGETS,
+        LISTING,
+        {403: [PluginMessages.SCOPE_REQUIRED], 422: [DashboardMessages.CONFIG_INVALID]},
+    ),
+)
 async def create_dashboard(
     dashboard_in: DashboardCreate,
     session: RLSSessionDep,
@@ -254,7 +295,20 @@ async def create_dashboard(
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
-@router.patch("/{dashboard_id}", response_model=DashboardRead)
+@router.patch(
+    "/{dashboard_id}",
+    response_model=DashboardRead,
+    responses=refuses(
+        WRITE_TOOL,
+        NAMED,
+        STORES_FILES,
+        WIDGETS,
+        {
+            403: [DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED],
+            422: [DashboardMessages.CONFIG_INVALID],
+        },
+    ),
+)
 async def update_dashboard(
     dashboard_id: int,
     dashboard_in: DashboardUpdate,
@@ -280,7 +334,23 @@ async def update_dashboard(
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
-@router.post("/{dashboard_id}/upgrade", response_model=DashboardRead)
+@router.post(
+    "/{dashboard_id}/upgrade",
+    response_model=DashboardRead,
+    responses=refuses(
+        WRITE_TOOL,
+        WIDGETS,
+        LISTING,
+        {
+            403: [DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED],
+            409: [
+                MarketplaceMessages.ALREADY_LATEST_VERSION,
+                MarketplaceMessages.NOT_INSTALLED_FROM_LISTING,
+            ],
+            422: [DashboardMessages.CONFIG_INVALID],
+        },
+    ),
+)
 async def upgrade_dashboard(
     dashboard_id: int,
     session: RLSSessionDep,
@@ -338,7 +408,18 @@ async def upgrade_dashboard(
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
-@router.get("/{dashboard_id}/data", response_model=DashboardDataResponse)
+@router.get(
+    "/{dashboard_id}/data",
+    response_model=DashboardDataResponse,
+    responses=refuses(
+        READ_TOOL,
+        IN_INITIATIVE,
+        {
+            400: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.MISSING_RELATION],
+            429: [QueryMessages.BUSY],
+        },
+    ),
+)
 async def load_dashboard_data(
     dashboard_id: int,
     session: RLSSessionDep,
@@ -362,7 +443,11 @@ async def load_dashboard_data(
     return await widget_canvas.canvas_widget_data(session, canvas, picks)
 
 
-@router.put("/{dashboard_id}/view-mode", response_model=DashboardRead)
+@router.put(
+    "/{dashboard_id}/view-mode",
+    response_model=DashboardRead,
+    responses=refuses(WRITE_TOOL, {403: [DashboardMessages.VIEW_MODE_NOT_ALLOWED]}),
+)
 async def set_view_mode(
     dashboard_id: int,
     payload: DashboardViewModeRequest,

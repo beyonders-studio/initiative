@@ -42,6 +42,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import UserSessionDep, get_current_active_user
+from app.api.refusals import FILTERED, IN_FOLDER, PEOPLE, refuses
 from app.api.v1.tenant_endpoints.tool_lists import (
     TOOL_LISTS,
     ListParam,
@@ -436,6 +437,7 @@ def _mount(tool: Tool, spec: MyToolList) -> None:
         methods=["GET"],
         response_model=response_model,
         name=f"list_my_{tool.plural}",
+        responses=refuses(FILTERED, PEOPLE, IN_FOLDER),
         description=(
             f"List the {tool.plural} the caller can see in every community they are in."
         ),

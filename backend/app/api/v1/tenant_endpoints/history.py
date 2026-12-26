@@ -18,7 +18,8 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.core.messages import FileMessages, HistoryMessages
+from app.api.refusals import AI, NAMED, WRITE_TOOL, refuses
+from app.core.messages import AIMessages, CommonMessages, FileMessages, HistoryMessages
 from app.core.search import SearchEntityType
 from app.models.platform.user import User
 from app.schemas.ai_generation import AIStreamEvent
@@ -48,7 +49,11 @@ PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 
 
-@router.get("/{kind}/{item_id}", response_model=RevisionPage)
+@router.get(
+    "/{kind}/{item_id}",
+    response_model=RevisionPage,
+    responses=refuses(WRITE_TOOL, {409: [CommonMessages.CONTENT_IS_FROZEN]}),
+)
 async def read_history(
     kind: str,
     item_id: int,
@@ -71,7 +76,11 @@ async def read_history(
     return RevisionPage(items=items, next_cursor=next_cursor)
 
 
-@router.get("/{kind}/{item_id}/cell", response_model=ItemList[CellChange])
+@router.get(
+    "/{kind}/{item_id}/cell",
+    response_model=ItemList[CellChange],
+    responses=refuses(WRITE_TOOL, {409: [CommonMessages.CONTENT_IS_FROZEN]}),
+)
 async def read_cell_history(
     kind: str,
     item_id: int,
@@ -108,7 +117,17 @@ async def read_cell_history(
     )
 
 
-@router.get("/{kind}/{item_id}/{revision_id}/body", response_model=RevisionBody)
+@router.get(
+    "/{kind}/{item_id}/{revision_id}/body",
+    response_model=RevisionBody,
+    responses=refuses(
+        WRITE_TOOL,
+        {
+            404: [HistoryMessages.REVISION_NOT_FOUND],
+            409: [CommonMessages.CONTENT_IS_FROZEN],
+        },
+    ),
+)
 async def read_version_body(
     kind: str,
     item_id: int,
@@ -138,7 +157,17 @@ async def read_version_body(
     "/{kind}/{item_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
     dependencies=[AIRequestDep],
-    responses={200: {"model": AIStreamEvent}},
+    responses={
+        200: {"model": AIStreamEvent},
+        **refuses(
+            WRITE_TOOL,
+            AI,
+            {
+                400: [AIMessages.NOTHING_CHANGED, FileMessages.AI_NATIVE_ONLY],
+                404: [HistoryMessages.REVISION_NOT_FOUND],
+            },
+        ),
+    },
 )
 async def summarize_changes(
     kind: str,
@@ -196,7 +225,11 @@ async def summarize_changes(
     )
 
 
-@router.patch("/{kind}/{item_id}/{revision_id}", response_model=RevisionRead)
+@router.patch(
+    "/{kind}/{item_id}/{revision_id}",
+    response_model=RevisionRead,
+    responses=refuses(WRITE_TOOL, NAMED, {404: [HistoryMessages.REVISION_NOT_FOUND]}),
+)
 async def name_version(
     kind: str,
     item_id: int,

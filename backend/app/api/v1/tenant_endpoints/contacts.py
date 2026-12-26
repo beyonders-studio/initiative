@@ -32,7 +32,23 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import ContactMessages
+from app.api.refusals import (
+    ASSIGNED,
+    CHANGED,
+    CREATE,
+    FOR_PLUGIN,
+    IN_FOLDER,
+    NAMED,
+    PROPERTIES,
+    READ,
+    READ_TOOL,
+    SHARED,
+    STORES_FILES,
+    TAGGED,
+    WRITE_TOOL,
+    refuses,
+)
+from app.core.messages import ContactMessages, InitiativeMessages, SharingMessages
 from app.core.tools import Tool
 from app.models.platform.user import User
 from app.models.tenant.comment import Comment, said_on
@@ -55,7 +71,7 @@ ContactsRead = Annotated[ActorContext, Depends(plugin_scope("contacts:read"))]
 ContactsWrite = Annotated[ActorContext, Depends(plugin_scope("contacts:write"))]
 
 
-@router.get("/{contact_id}", response_model=ContactRead)
+@router.get("/{contact_id}", response_model=ContactRead, responses=refuses(READ_TOOL))
 async def read_contact(
     contact_id: int,
     session: ActorSessionDep,
@@ -71,7 +87,26 @@ async def read_contact(
     )
 
 
-@router.post("", response_model=ContactRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ContactRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ,
+        CREATE,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        SHARED,
+        FOR_PLUGIN,
+        IN_FOLDER,
+        {
+            403: [ContactMessages.PLUGIN_INITIATIVE_REQUIRED],
+            422: [ContactMessages.PHONE_INVALID, ContactMessages.WEBSITE_INVALID],
+        },
+    ),
+)
 async def create_contact(
     contact_in: ContactCreate,
     session: ActorSessionDep,
@@ -142,7 +177,16 @@ async def create_contact(
     return await read_after_write(session, contact.id, current_user, guild_context)
 
 
-@router.patch("/{contact_id}", response_model=ContactRead)
+@router.patch(
+    "/{contact_id}",
+    response_model=ContactRead,
+    responses=refuses(
+        WRITE_TOOL,
+        NAMED,
+        CHANGED,
+        {422: [ContactMessages.PHONE_INVALID, ContactMessages.WEBSITE_INVALID]},
+    ),
+)
 async def update_contact(
     contact_id: int,
     contact_in: ContactUpdate,
@@ -166,7 +210,23 @@ async def update_contact(
     return await read_after_write(session, contact_id, current_user, guild_context)
 
 
-@router.post("/{contact_id}/move", response_model=ContactRead)
+@router.post(
+    "/{contact_id}/move",
+    response_model=ContactRead,
+    responses=refuses(
+        WRITE_TOOL,
+        STORES_FILES,
+        FOR_PLUGIN,
+        {
+            400: [ContactMessages.ALREADY_IN_COMMUNITY],
+            403: [
+                ContactMessages.PLUGIN_INITIATIVE_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+            ],
+            422: [SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE],
+        },
+    ),
+)
 async def move_contact(
     contact_id: int,
     session: RLSSessionDep,

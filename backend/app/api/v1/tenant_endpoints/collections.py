@@ -30,9 +30,19 @@ from app.api.deps import (
     RLSSessionDep,
     plugin_scope,
 )
+from app.api.refusals import (
+    ASSIGNED,
+    CREATE,
+    NAMED,
+    PROPERTIES,
+    READ,
+    TAGGED,
+    WRITE,
+    refuses,
+)
 from app.core.collection_shapes import SHAPES_BY_KEY
 from app.core.errors import CodedError
-from app.core.messages import CollectionMessages
+from app.core.messages import CollectionMessages, KindMessages, ToolLayoutMessages
 from app.core.tools import KINDS, Tool
 from app.db.frozen import row_is_frozen
 from app.db.query import ids_in
@@ -191,7 +201,27 @@ async def list_collections(
     return CollectionListResponse(items=await _serialize(session, rows, guild_context))
 
 
-@router.post("", response_model=CollectionRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CollectionRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        READ,
+        CREATE,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        {
+            400: [
+                ToolLayoutMessages.KIND_NOT_ALLOWED,
+                ToolLayoutMessages.TOO_LARGE,
+                ToolLayoutMessages.TOO_MANY_PLUGIN_PARTS,
+            ],
+            422: [CollectionMessages.FILE_NOT_AVAILABLE],
+        },
+    ),
+)
 async def create_collection(
     payload: CollectionCreate,
     session: ActorSessionDep,
@@ -246,7 +276,11 @@ async def create_collection(
     return await _read(session, collection.id, guild_context)
 
 
-@router.get("/{collection_id}", response_model=CollectionRead)
+@router.get(
+    "/{collection_id}",
+    response_model=CollectionRead,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def read_collection(
     collection_id: int,
     session: ActorSessionDep,
@@ -258,7 +292,21 @@ async def read_collection(
     return await _read(session, collection_id, guild_context)
 
 
-@router.patch("/{collection_id}", response_model=CollectionRead)
+@router.patch(
+    "/{collection_id}",
+    response_model=CollectionRead,
+    responses=refuses(
+        WRITE,
+        ASSIGNED,
+        NAMED,
+        TAGGED,
+        PROPERTIES,
+        {
+            403: [KindMessages.CREATE_PERMISSION_REQUIRED],
+            422: [CollectionMessages.COVER_NOT_IN_COLLECTION],
+        },
+    ),
+)
 async def update_collection(
     collection_id: int,
     payload: CollectionUpdate,
@@ -278,7 +326,11 @@ async def update_collection(
     return await _read(session, collection_id, guild_context)
 
 
-@router.delete("/{collection_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{collection_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE, {403: [KindMessages.CREATE_PERMISSION_REQUIRED]}),
+)
 async def delete_collection(
     collection_id: int,
     session: RLSSessionDep,
@@ -293,7 +345,20 @@ async def delete_collection(
     await session.commit()
 
 
-@router.post("/{collection_id}/files", response_model=CollectionRead)
+@router.post(
+    "/{collection_id}/files",
+    response_model=CollectionRead,
+    responses=refuses(
+        WRITE,
+        ASSIGNED,
+        PROPERTIES,
+        {
+            400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING],
+            403: [KindMessages.CREATE_PERMISSION_REQUIRED],
+            422: [CollectionMessages.FILE_NOT_AVAILABLE],
+        },
+    ),
+)
 async def add_collection_files(
     collection_id: int,
     payload: CollectionFilesAdd,
@@ -334,7 +399,15 @@ async def add_collection_files(
 
 
 @router.post(
-    "/{collection_id}/files/{file_id}/move", status_code=status.HTTP_204_NO_CONTENT
+    "/{collection_id}/files/{file_id}/move",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        WRITE,
+        {
+            403: [KindMessages.CREATE_PERMISSION_REQUIRED],
+            422: [CollectionMessages.FILE_NOT_IN_COLLECTION],
+        },
+    ),
 )
 async def move_collection_file(
     collection_id: int,
@@ -361,6 +434,7 @@ async def move_collection_file(
 @router.get(
     "/{collection_id}/files/{file_id}/metadata",
     response_model=ItemList[PropertySummary],
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
 )
 async def get_collection_file_metadata(
     collection_id: int,
@@ -427,7 +501,20 @@ async def _write_metadata(
 
 
 # Before the single form, so ``metadata`` is never read as a file's id.
-@router.put("/{collection_id}/files/metadata", response_model=BulkResponse)
+@router.put(
+    "/{collection_id}/files/metadata",
+    response_model=BulkResponse,
+    responses=refuses(
+        WRITE,
+        ASSIGNED,
+        PROPERTIES,
+        {
+            400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING],
+            403: [KindMessages.CREATE_PERMISSION_REQUIRED],
+            422: [CollectionMessages.FILE_NOT_IN_COLLECTION],
+        },
+    ),
+)
 async def set_collection_metadata_in_bulk(
     collection_id: int,
     payload: CollectionMetadataBulkSetRequest,
@@ -448,6 +535,16 @@ async def set_collection_metadata_in_bulk(
 @router.put(
     "/{collection_id}/files/{file_id}/metadata",
     response_model=ItemList[PropertySummary],
+    responses=refuses(
+        WRITE,
+        ASSIGNED,
+        PROPERTIES,
+        {
+            400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING],
+            403: [KindMessages.CREATE_PERMISSION_REQUIRED],
+            422: [CollectionMessages.FILE_NOT_IN_COLLECTION],
+        },
+    ),
 )
 async def set_collection_file_metadata(
     collection_id: int,
@@ -469,7 +566,17 @@ async def set_collection_file_metadata(
     return ItemList(items=summaries.get(file_id, []))
 
 
-@router.delete("/{collection_id}/files", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{collection_id}/files",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        WRITE,
+        {
+            403: [KindMessages.CREATE_PERMISSION_REQUIRED],
+            409: [CollectionMessages.LAST_FILE_STAYS],
+        },
+    ),
+)
 async def remove_collection_files(
     collection_id: int,
     session: ActorSessionDep,

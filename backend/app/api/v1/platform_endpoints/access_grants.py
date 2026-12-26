@@ -23,11 +23,12 @@ from app.api.deps import (
     get_current_active_user,
     require_capability,
 )
+from app.api.refusals import Codes, refuses
 from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import Capability
 from app.core.clock import utcnow
-from app.core.messages import AccessGrantMessages
+from app.core.messages import AccessGrantMessages, AuthMessages
 from app.db.query import build_paginated_response
 from app.models.platform.access_grant import (
     AccessGrant,
@@ -57,6 +58,19 @@ from app.services.platform import access_grants as service
 from app.services.platform import case_activity, grant_cases
 
 router = APIRouter()
+
+#: Asking for access to a community, on a case.
+_ASKED: Codes = {
+    400: [
+        AccessGrantMessages.ALREADY_MEMBER,
+        AccessGrantMessages.CASE_NOT_LINKABLE,
+        AccessGrantMessages.CASE_OTHER_COMMUNITY,
+        AccessGrantMessages.COMMUNITY_NOTICE_NOT_OFFERED,
+        AccessGrantMessages.DURATION_TOO_LONG,
+    ],
+    404: [AccessGrantMessages.CASE_NOT_FOUND, AccessGrantMessages.COMMUNITY_NOT_FOUND],
+    409: [AccessGrantMessages.CASE_CLOSED, AccessGrantMessages.OVERLAPPING_GRANT],
+}
 
 AccessRequestDep = Annotated[
     User, Depends(require_capability(Capability.ACCESS_REQUEST))
@@ -187,7 +201,21 @@ async def _tell_decided(
         await grant_cases.activate(case)
 
 
-@router.post("", response_model=AccessGrantRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=AccessGrantRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        _ASKED,
+        {
+            400: [AccessGrantMessages.CASE_REQUIRED],
+            403: [
+                AccessGrantMessages.MODERATE_NOT_HELD,
+                AccessGrantMessages.ONLY_MODERATE,
+            ],
+        },
+    ),
+)
 async def create_access_request(
     payload: AccessGrantCreate,
     session: SystemSessionDep,
@@ -290,7 +318,20 @@ async def break_glass_requirements(
 
 
 @router.post(
-    "/break-glass", response_model=AccessGrantRead, status_code=status.HTTP_201_CREATED
+    "/break-glass",
+    response_model=AccessGrantRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        _ASKED,
+        {
+            403: [
+                AccessGrantMessages.SECOND_FACTOR_ENROLMENT_REQUIRED,
+                AuthMessages.PROOF_FACTOR_REQUIRED,
+                AuthMessages.SESSION_REQUIRED,
+            ],
+            409: [AccessGrantMessages.ALREADY_LIVE],
+        },
+    ),
 )
 async def break_glass_access(
     request: Request,
@@ -503,7 +544,21 @@ async def list_grant_cases(
     )
 
 
-@router.post("/{grant_id}/approve", response_model=AccessGrantRead)
+@router.post(
+    "/{grant_id}/approve",
+    response_model=AccessGrantRead,
+    responses=refuses(
+        {
+            400: [
+                AccessGrantMessages.CANNOT_APPROVE_OWN,
+                AccessGrantMessages.DURATION_TOO_LONG,
+                AccessGrantMessages.NOT_PENDING,
+            ],
+            404: [AccessGrantMessages.NOT_FOUND],
+            409: [AccessGrantMessages.GRANTEE_INELIGIBLE],
+        }
+    ),
+)
 async def approve_access_grant(
     grant_id: int,
     payload: AccessGrantApprove,
@@ -556,7 +611,13 @@ async def approve_access_grant(
     return read
 
 
-@router.post("/{grant_id}/deny", response_model=AccessGrantRead)
+@router.post(
+    "/{grant_id}/deny",
+    response_model=AccessGrantRead,
+    responses=refuses(
+        {400: [AccessGrantMessages.NOT_PENDING], 404: [AccessGrantMessages.NOT_FOUND]}
+    ),
+)
 async def deny_access_grant(
     grant_id: int,
     session: SystemSessionDep,
@@ -594,7 +655,13 @@ async def deny_access_grant(
     return read
 
 
-@router.post("/{grant_id}/revoke", response_model=AccessGrantRead)
+@router.post(
+    "/{grant_id}/revoke",
+    response_model=AccessGrantRead,
+    responses=refuses(
+        {400: [AccessGrantMessages.NOT_ACTIVE], 404: [AccessGrantMessages.NOT_FOUND]}
+    ),
+)
 async def revoke_access_grant(
     grant_id: int,
     session: SystemSessionDep,
@@ -636,7 +703,16 @@ async def revoke_access_grant(
 
 
 @router.delete(
-    "/{grant_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response
+    "/{grant_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=refuses(
+        {
+            400: [AccessGrantMessages.NOT_PENDING],
+            403: [AccessGrantMessages.CANNOT_CANCEL_OTHERS],
+            404: [AccessGrantMessages.NOT_FOUND],
+        }
+    ),
 )
 async def cancel_access_request(
     grant_id: int,

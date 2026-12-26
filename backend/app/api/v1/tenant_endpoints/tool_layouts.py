@@ -35,7 +35,14 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.core.messages import InitiativeMessages, KindMessages, ToolLayoutMessages
+from app.api.refusals import IN_INITIATIVE, READ_TOOL, WRITE_TOOL, Codes, refuses
+from app.core.messages import (
+    InitiativeMessages,
+    KindMessages,
+    ProjectMessages,
+    TaskTypeMessages,
+    ToolLayoutMessages,
+)
 from app.core.tools import (
     INSTANCE_LAYOUT_TOOLS,
     KINDS,
@@ -67,6 +74,12 @@ from app.services.tenant import tool_layouts as tool_layouts_service
 from app.services.tenant.tool_layouts import Target
 
 router = APIRouter(prefix="/layouts")
+
+#: Changing how a tool is laid out.
+_LAYOUT: Codes = {
+    400: [ToolLayoutMessages.KIND_NOT_ALLOWED, ToolLayoutMessages.TARGET_INVALID],
+    403: [InitiativeMessages.MANAGER_REQUIRED, ProjectMessages.CONFIGURE_REQUIRED],
+}
 
 CurrentUser = Annotated[User, Depends(get_current_active_user)]
 
@@ -288,7 +301,13 @@ async def _configured(
     return resolved
 
 
-@router.get("", response_model=ToolLayoutSetRead)
+@router.get(
+    "",
+    response_model=ToolLayoutSetRead,
+    responses=refuses(
+        READ_TOOL, IN_INITIATIVE, {400: [ToolLayoutMessages.TARGET_INVALID]}
+    ),
+)
 async def get_layouts(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -305,7 +324,11 @@ async def get_layouts(
     return await _read(session, guild_context, resolved)
 
 
-@router.get("/initiative", response_model=ItemList[InitiativeToolLayoutsRead])
+@router.get(
+    "/initiative",
+    response_model=ItemList[InitiativeToolLayoutsRead],
+    responses=refuses(IN_INITIATIVE),
+)
 async def get_initiative_layouts(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -354,7 +377,23 @@ async def get_initiative_layouts(
     return ItemList(items=found)
 
 
-@router.put("", response_model=ToolLayoutSetRead)
+@router.put(
+    "",
+    response_model=ToolLayoutSetRead,
+    responses=refuses(
+        WRITE_TOOL,
+        IN_INITIATIVE,
+        _LAYOUT,
+        {
+            400: [
+                ToolLayoutMessages.ONE_LIST_SHOWN,
+                ToolLayoutMessages.TOO_LARGE,
+                ToolLayoutMessages.TOO_MANY_PLUGIN_PARTS,
+            ],
+            404: [TaskTypeMessages.NOT_FOUND],
+        },
+    ),
+)
 async def put_layout(
     payload: Annotated[LayoutWrite, Body()],
     session: RLSSessionDep,
@@ -375,7 +414,11 @@ async def put_layout(
     return await _read(session, guild_context, resolved)
 
 
-@router.put("/default", response_model=ToolLayoutSetRead)
+@router.put(
+    "/default",
+    response_model=ToolLayoutSetRead,
+    responses=refuses(WRITE_TOOL, IN_INITIATIVE, _LAYOUT),
+)
 async def put_default_layout(
     payload: ToolLayoutDefaultWrite,
     session: RLSSessionDep,
@@ -394,7 +437,16 @@ async def put_default_layout(
     return await _read(session, guild_context, resolved)
 
 
-@router.delete("/{kind}", response_model=ToolLayoutSetRead)
+@router.delete(
+    "/{kind}",
+    response_model=ToolLayoutSetRead,
+    responses=refuses(
+        WRITE_TOOL,
+        IN_INITIATIVE,
+        _LAYOUT,
+        {400: [ToolLayoutMessages.ONE_LIST_SHOWN], 404: [TaskTypeMessages.NOT_FOUND]},
+    ),
+)
 async def reset_layout(
     kind: str,
     session: RLSSessionDep,

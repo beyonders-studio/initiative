@@ -39,6 +39,7 @@ from app.api.deps import (
     raise_for_guild_access,
     require_surface,
 )
+from app.api.refusals import INVITED, JOINS, NAMED, Codes, refuses
 from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.core import auth_context
 from app.core.audit_events import AuditEventType
@@ -48,7 +49,13 @@ from app.core.guild_auth_options import CommunityAuthOption
 from app.core.image_headers import image_response, validate_image
 from app.core.intake import IntakeStream
 from app.core.login_methods import SecondFactorRequirement
-from app.core.messages import BillingMessages, GuildMessages, ImageMessages
+from app.core.messages import (
+    AuthMessages,
+    BillingMessages,
+    GuildMessages,
+    ImageMessages,
+    InitiativeMessages,
+)
 from app.core.rate_limit import limiter
 from app.core.rules import (
     COMMUNITY_RULES,
@@ -149,6 +156,18 @@ MembersWriteContext = Annotated[
 ]
 
 router = APIRouter()
+
+#: A community's picture.
+_PICTURE: Codes = {
+    400: [
+        ImageMessages.IMAGE_EMPTY,
+        ImageMessages.IMAGE_INVALID,
+        ImageMessages.IMAGE_TOO_LARGE,
+        ImageMessages.IMAGE_WRONG_RATIO,
+        ImageMessages.IMAGE_WRONG_SIZE,
+    ],
+    413: [ImageMessages.IMAGE_TOO_LARGE],
+}
 logger = logging.getLogger(__name__)
 
 
@@ -508,7 +527,11 @@ async def reorder_communities(
 MAX_COMMUNITY_PAGE_SIZE = 60
 
 
-@router.get("/directory", response_model=DirectoryCommunityPage)
+@router.get(
+    "/directory",
+    response_model=DirectoryCommunityPage,
+    responses=refuses({403: [GuildMessages.COMMUNITY_DIRECTORY_DISABLED]}),
+)
 async def list_directory_communities(
     session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -604,7 +627,27 @@ async def list_directory_communities(
     )
 
 
-@router.post("/directory/{community_id}/join", response_model=CommunityRead)
+@router.post(
+    "/directory/{community_id}/join",
+    response_model=CommunityRead,
+    responses=refuses(
+        JOINS,
+        {
+            403: [
+                GuildMessages.AGE_CONFIRMATION_REQUIRED,
+                GuildMessages.COMMUNITY_DIRECTORY_DISABLED,
+            ],
+            404: [
+                GuildMessages.COMMUNITY_NOT_A_COMMUNITY,
+                GuildMessages.COMMUNITY_NOT_FOUND,
+            ],
+            409: [
+                GuildMessages.COMMUNITY_JOIN_BY_REQUEST,
+                GuildMessages.GUEST_TIME_ENDED,
+            ],
+        },
+    ),
+)
 async def join_directory_community(
     guild_id: CommunityIdPath,
     session: SystemSessionDep,
@@ -687,7 +730,24 @@ async def _resolve_guild_owner(
     return owner
 
 
-@router.post("", response_model=CommunityRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CommunityRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        NAMED,
+        JOINS,
+        {
+            403: [
+                GuildMessages.COMMUNITY_CREATION_DEMO_ACCOUNT,
+                GuildMessages.COMMUNITY_CREATION_DISABLED,
+                GuildMessages.COMMUNITY_OWNER_REQUIRES_CAPABILITY,
+            ],
+            404: [GuildMessages.COMMUNITY_OWNER_NOT_FOUND],
+            429: [GuildMessages.COMMUNITY_CREATION_LIMIT_REACHED],
+        },
+    ),
+)
 async def create_community(
     guild_in: CommunityCreate,
     session: SystemSessionDep,
@@ -812,7 +872,25 @@ async def read_community(
     )
 
 
-@router.patch("/{community_id}", response_model=CommunityRead)
+@router.patch(
+    "/{community_id}",
+    response_model=CommunityRead,
+    responses=refuses(
+        NAMED,
+        {
+            400: [
+                GuildMessages.BANNER_COLOR_INVALID,
+                GuildMessages.BANNER_TEXT_COLOR_INVALID,
+                GuildMessages.COMMUNITY_COMMUNITY_ADULT_CONTENT,
+                GuildMessages.COMMUNITY_COMMUNITY_CONTENT_NOT_DECLARED,
+                GuildMessages.COMMUNITY_COMMUNITY_REQUIRES_CAPACITY,
+                GuildMessages.COMMUNITY_COMMUNITY_REQUIRES_CATEGORY,
+                GuildMessages.COMMUNITY_COMMUNITY_UNDER_AGE_MEMBERS,
+            ],
+            403: [GuildMessages.COMMUNITY_DIRECTORY_DISABLED],
+        },
+    ),
+)
 async def update_community(
     guild_id: CommunityIdPath,
     guild_context: ProfileWriteContext,
@@ -995,7 +1073,9 @@ async def _store_guild_images(
     await images_service.set_images(session, guild_id=guild_id, renditions=renditions)
 
 
-@router.put("/{community_id}/icon", response_model=CommunityRead)
+@router.put(
+    "/{community_id}/icon", response_model=CommunityRead, responses=refuses(_PICTURE)
+)
 async def set_community_icon(
     guild_id: CommunityIdPath,
     guild_context: ProfileWriteContext,
@@ -1036,7 +1116,11 @@ async def clear_community_icon(
     )
 
 
-@router.put("/{community_id}/banner", response_model=CommunityRead)
+@router.put(
+    "/{community_id}/banner",
+    response_model=CommunityRead,
+    responses=refuses(_PICTURE, {403: [GuildMessages.BRANDING_NOT_ENTITLED]}),
+)
 async def set_community_banner(
     guild_id: CommunityIdPath,
     guild_context: ProfileWriteContext,
@@ -1094,6 +1178,12 @@ async def clear_community_banner(
 @router.post(
     "/{community_id}/billing/handoff",
     response_model=BillingPortalHandoffResponse,
+    responses=refuses(
+        {
+            404: [BillingMessages.PORTAL_NOT_CONFIGURED],
+            503: [BillingMessages.PORTAL_SIGNING_NOT_CONFIGURED],
+        }
+    ),
 )
 async def create_community_billing_handoff(
     guild_id: CommunityIdPath,
@@ -1166,6 +1256,7 @@ async def read_community_payment_issue(
 @router.get(
     "/{community_id}/billing/summary",
     response_model=CommunityBillingSummaryRead,
+    responses=refuses({404: [BillingMessages.PORTAL_NOT_CONFIGURED]}),
 )
 @limiter.limit("30/minute")
 async def read_community_billing_summary(
@@ -1279,7 +1370,11 @@ async def _auth_settings_response(
     )
 
 
-@router.get("/{community_id}/auth-settings", response_model=CommunityAuthSettingsRead)
+@router.get(
+    "/{community_id}/auth-settings",
+    response_model=CommunityAuthSettingsRead,
+    responses=refuses({404: [GuildMessages.COMMUNITY_NOT_FOUND]}),
+)
 async def get_community_auth_settings(
     guild_id: CommunityIdPath,
     seat_session: SeatSessionDep,
@@ -1310,7 +1405,26 @@ async def _auth_policy_response(
     )
 
 
-@router.patch("/{community_id}/auth-settings", response_model=CommunityAuthSettingsRead)
+@router.patch(
+    "/{community_id}/auth-settings",
+    response_model=CommunityAuthSettingsRead,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.AUTH_RULE_SELF_UNSATISFIED,
+                GuildMessages.COMMUNITY_AUTH_POLICY_INVALID_PROVIDER,
+            ],
+            404: [
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+                GuildMessages.COMMUNITY_NOT_FOUND,
+            ],
+            409: [
+                AuthMessages.AUTH_RULE_NOT_OFFERED,
+                GuildMessages.COMMUNITY_RULE_SET_BY_DEPLOYMENT,
+            ],
+        }
+    ),
+)
 async def update_community_auth_settings(
     guild_id: CommunityIdPath,
     payload: CommunityAuthSettingsUpdate,
@@ -1382,7 +1496,15 @@ async def update_community_auth_settings(
 
 
 @router.delete(
-    "/{community_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response
+    "/{community_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=refuses(
+        {
+            400: [GuildMessages.CONFIRMATION_MISMATCH],
+            403: [AuthMessages.RECENT_PROOF_REQUIRED, AuthMessages.SESSION_REQUIRED],
+        }
+    ),
 )
 async def delete_community(
     guild_id: CommunityIdPath,
@@ -1476,6 +1598,22 @@ async def delete_community(
     "/{community_id}/invites",
     response_model=CommunityInviteCreated,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            403: [
+                GuildMessages.COMMUNITY_GUESTS_DISABLED,
+                GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
+                GuildMessages.COMMUNITY_USER_LIMIT_REACHED,
+                InitiativeMessages.MANAGER_REQUIRED,
+                InitiativeMessages.OVERRIDE_REQUIRES_GUILD_ADMIN,
+            ],
+            404: [
+                GuildMessages.GUEST_GRANT_NOT_FOUND,
+                InitiativeMessages.ROLE_NOT_FOUND,
+            ],
+            422: [GuildMessages.GUEST_GRANT_NOT_FOUND],
+        }
+    ),
 )
 async def create_community_invite(
     guild_id: CommunityIdPath,
@@ -1543,7 +1681,7 @@ async def delete_community_invite(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/invite/accept", response_model=CommunityRead)
+@router.post("/invite/accept", response_model=CommunityRead, responses=refuses(INVITED))
 async def accept_invite(
     payload: CommunityInviteAcceptRequest,
     session: SystemSessionDep,
@@ -1571,6 +1709,17 @@ async def accept_invite(
     "/{community_id}/members/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(
+        {
+            400: [
+                GuildMessages.CANNOT_CHANGE_OWN_ROLE,
+                GuildMessages.CANNOT_VACATE_LAST_SUPERADMIN,
+                GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE,
+            ],
+            403: [GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE],
+            404: [GuildMessages.USER_NOT_FOUND_IN_COMMUNITY],
+        }
+    ),
 )
 async def update_community_membership(
     guild_id: CommunityIdPath,
@@ -1713,6 +1862,16 @@ async def update_community_membership(
     "/{community_id}/guests/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(
+        {
+            400: [GuildMessages.CANNOT_CHANGE_OWN_ROLE],
+            403: [
+                GuildMessages.COMMUNITY_GUESTS_DISABLED,
+                GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
+            ],
+            404: [GuildMessages.NOT_A_GUEST],
+        }
+    ),
 )
 async def extend_community_guest(
     guild_id: CommunityIdPath,
@@ -1739,6 +1898,16 @@ async def extend_community_guest(
     "/{community_id}/guests/{user_id}/member",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(
+        {
+            400: [GuildMessages.CANNOT_CHANGE_OWN_ROLE],
+            403: [
+                GuildMessages.POOL_USER_LIMIT_REACHED,
+                GuildMessages.COMMUNITY_USER_LIMIT_REACHED,
+            ],
+            404: [GuildMessages.NOT_A_GUEST],
+        }
+    ),
 )
 async def make_community_guest_a_member(
     guild_id: CommunityIdPath,
@@ -1763,6 +1932,7 @@ async def make_community_guest_a_member(
     "/{community_id}/members/{user_id}/display-name",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(NAMED, {404: [GuildMessages.USER_NOT_FOUND_IN_COMMUNITY]}),
 )
 async def set_member_display_name(
     guild_id: CommunityIdPath,
@@ -1794,6 +1964,15 @@ async def set_member_display_name(
     "/{community_id}/members/{user_id}/api-access",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(
+        {
+            404: [
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+                GuildMessages.USER_NOT_FOUND_IN_COMMUNITY,
+            ],
+            409: [GuildMessages.COMMUNITY_RULE_SET_BY_DEPLOYMENT],
+        }
+    ),
 )
 async def set_member_api_access(
     guild_id: CommunityIdPath,
@@ -1864,6 +2043,7 @@ async def set_member_api_access(
     "/{community_id}/membership/display-name",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(NAMED, {404: [GuildMessages.NOT_COMMUNITY_MEMBER]}),
 )
 async def set_own_display_name(
     guild_id: CommunityIdPath,
@@ -1894,6 +2074,7 @@ async def set_own_display_name(
 @router.get(
     "/{community_id}/leave/eligibility",
     response_model=LeaveCommunityEligibilityResponse,
+    responses=refuses({404: [GuildMessages.NOT_COMMUNITY_MEMBER]}),
 )
 async def check_leave_eligibility(
     guild_id: CommunityIdPath,
@@ -1934,6 +2115,16 @@ async def check_leave_eligibility(
     "/{community_id}/leave",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    responses=refuses(
+        {
+            400: [GuildMessages.CANNOT_VACATE_LAST_SUPERADMIN],
+            403: [
+                GuildMessages.COMMUNITY_AI_REFUSED,
+                GuildMessages.COMMUNITY_API_KEYS_REFUSED,
+            ],
+            404: [GuildMessages.NOT_COMMUNITY_MEMBER],
+        }
+    ),
 )
 async def leave_community(
     guild_id: CommunityIdPath,

@@ -9,7 +9,7 @@ ask for. A route names its groups and what is its own::
 A dependency says what it refuses with once, for every route that takes it
 (:func:`refusing`). ``app/api/openapi.py`` adds that to each route, and what the
 middleware and the request's shape refuse with. A test fails when a route
-that declares its refusals answers a code it doesn't.
+answers a code it doesn't declare.
 """
 
 from collections import defaultdict

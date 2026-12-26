@@ -31,10 +31,25 @@ from app.api.deps import (
     get_current_active_user,
     require_seat,
 )
+from app.api.refusals import (
+    EXPORTED,
+    FILTERED,
+    IN_FOLDER,
+    IN_INITIATIVE,
+    PEOPLE,
+    READ_TOOL,
+    Codes,
+    refuses,
+)
 from app.core import auth_context
 from app.core.audit_events import AuditEventType
 from app.core.config import settings
-from app.core.messages import ExportMessages, InitiativeMessages
+from app.core.messages import (
+    ExportMessages,
+    InitiativeMessages,
+    KindMessages,
+    QueryMessages,
+)
 from app.core.tools import Tool, tool_export_source
 from app.core.user_display import display_name
 from app.db.query import ids_in
@@ -71,6 +86,14 @@ from app.services.storage import (
 from app.services.tenant.initiatives import keeps_content_in
 
 router = APIRouter()
+
+#: A file made now or in the background.
+_JOB: Codes = {
+    400: [ExportMessages.EXPORT_INVALID_PARAMS, ExportMessages.EXPORT_TOO_LARGE],
+    403: [ExportMessages.EXPORT_WRITE_REQUIRED],
+    429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+    503: [ExportMessages.EXPORT_RENDER_FAILED],
+}
 
 CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
 
@@ -144,7 +167,11 @@ def _export_response(
     )
 
 
-@router.get("/tasks", response_model=None)
+@router.get(
+    "/tasks",
+    response_model=None,
+    responses=refuses(FILTERED, _JOB, {403: [InitiativeMessages.CONTENT_KEPT_IN]}),
+)
 async def export_tasks(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -231,7 +258,18 @@ async def export_tasks(
     return _export_response(result, guild_context)
 
 
-@router.get("/events", response_model=None)
+@router.get(
+    "/events",
+    response_model=None,
+    responses=refuses(
+        PEOPLE,
+        _JOB,
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            403: [InitiativeMessages.CONTENT_KEPT_IN],
+        },
+    ),
+)
 async def export_events(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -366,7 +404,26 @@ async def _require_guild_cooldown_elapsed(session) -> None:
 
 # NOTE: literal paths below must stay declared before the parametric
 # ``/{job_id}`` routes, or "estimate" would be parsed as a job id.
-@router.get("/estimate", response_model=BackupEstimate)
+@router.get(
+    "/estimate",
+    response_model=BackupEstimate,
+    responses=refuses(
+        FILTERED,
+        PEOPLE,
+        IN_FOLDER,
+        {
+            400: [
+                ExportMessages.EXPORT_INVALID_FORMAT,
+                ExportMessages.EXPORT_INVALID_PARAMS,
+            ],
+            403: [
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [ExportMessages.EXPORT_INVALID_PARAMS, KindMessages.NOT_FOUND],
+        },
+    ),
+)
 async def estimate_aggregate_export(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -398,7 +455,23 @@ async def estimate_aggregate_export(
     )
 
 
-@router.get("/initiative", response_model=None)
+@router.get(
+    "/initiative",
+    response_model=None,
+    responses=refuses(
+        READ_TOOL,
+        IN_INITIATIVE,
+        FILTERED,
+        PEOPLE,
+        IN_FOLDER,
+        EXPORTED,
+        _JOB,
+        {
+            403: [InitiativeMessages.MANAGER_REQUIRED],
+            404: [ExportMessages.EXPORT_INVALID_PARAMS],
+        },
+    ),
+)
 async def export_initiative(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -471,7 +544,26 @@ async def export_initiative(
     return _export_response(result, guild_context)
 
 
-@router.get("/community", response_model=None)
+@router.get(
+    "/community",
+    response_model=None,
+    responses=refuses(
+        READ_TOOL,
+        IN_INITIATIVE,
+        FILTERED,
+        PEOPLE,
+        IN_FOLDER,
+        EXPORTED,
+        _JOB,
+        {
+            403: [
+                ExportMessages.EXPORT_OUT_OF_REACH,
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+            ],
+            429: [ExportMessages.EXPORT_COOLDOWN_ACTIVE],
+        },
+    ),
+)
 async def export_community(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -535,7 +627,11 @@ async def export_community(
     return _export_response(result, guild_context)
 
 
-@router.get("/community/status", response_model=CommunityExportStatus)
+@router.get(
+    "/community/status",
+    response_model=CommunityExportStatus,
+    responses=refuses({403: [ExportMessages.EXPORT_SUPERADMIN_REQUIRED]}),
+)
 async def read_community_export_status(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -612,7 +708,22 @@ async def _require_reach(
         )
 
 
-@router.get("/jobs/{job_id}/download")
+@router.get(
+    "/jobs/{job_id}/download",
+    responses=refuses(
+        {
+            403: [
+                ExportMessages.EXPORT_OUT_OF_REACH,
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [ExportMessages.EXPORT_JOB_NOT_FOUND],
+            409: [ExportMessages.EXPORT_DELIVERED, ExportMessages.EXPORT_NOT_READY],
+            410: [ExportMessages.EXPORT_EXPIRED],
+        }
+    ),
+)
 async def download_export_artifact(
     job_id: int,
     session: RLSSessionDep,
@@ -754,7 +865,31 @@ _FORMAT_DESCRIPTION = (
 )
 
 
-@router.get("/{tool}", response_model=None)
+@router.get(
+    "/{tool}",
+    response_model=None,
+    responses=refuses(
+        READ_TOOL,
+        IN_INITIATIVE,
+        FILTERED,
+        PEOPLE,
+        IN_FOLDER,
+        EXPORTED,
+        _JOB,
+        {
+            403: [
+                ExportMessages.EXPORT_OWNER_REQUIRED,
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                ExportMessages.EXPORT_UNKNOWN_SOURCE,
+            ],
+        },
+    ),
+)
 async def export_tool(
     tool: str,
     session: RLSSessionDep,

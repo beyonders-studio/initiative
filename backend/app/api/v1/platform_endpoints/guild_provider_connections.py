@@ -38,9 +38,10 @@ from app.api.deps import (
     require_surface,
     require_surface_open,
 )
+from app.api.refusals import CLAIMS, refuses
 from app.core.audit_events import AuditEventType
 from app.core.guild_auth_options import CommunityAuthOption
-from app.core.messages import AuthProviderMessages, CustomRoleMessages
+from app.core.messages import AuthProviderMessages, CustomRoleMessages, GuildMessages
 from app.core.rules import SURFACE_CUSTOM_ROLES
 from app.models.platform.guild import AdminSurface
 from app.models.platform.user import User
@@ -93,6 +94,7 @@ async def _require_connection_option(
 @router.get(
     "/{community_id}/auth/connections",
     response_model=ItemList[CommunityProviderConnectionRead],
+    responses=refuses({404: [GuildMessages.COMMUNITY_AUTH_NOT_ENABLED]}),
 )
 async def list_community_provider_connections(
     guild_id: CommunityIdPath,
@@ -111,6 +113,7 @@ async def list_community_provider_connections(
 @router.get(
     "/{community_id}/auth/connections/available",
     response_model=ItemList[ConnectableProviderRead],
+    responses=refuses({404: [GuildMessages.COMMUNITY_AUTH_NOT_ENABLED]}),
 )
 async def list_connectable_providers(
     guild_id: CommunityIdPath,
@@ -133,6 +136,19 @@ async def list_connectable_providers(
     "/{community_id}/auth/connections",
     response_model=CommunityProviderConnectionRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            404: [
+                AuthProviderMessages.NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+            ],
+            409: [AuthProviderMessages.CONNECTION_EXISTS],
+            422: [
+                AuthProviderMessages.CONNECTION_HALF_NARROWED,
+                AuthProviderMessages.CONNECTION_NEEDS_NARROWING,
+            ],
+        }
+    ),
 )
 async def create_community_provider_connection(
     guild_id: CommunityIdPath,
@@ -151,6 +167,19 @@ async def create_community_provider_connection(
 @router.patch(
     "/{community_id}/auth/connections/{connection_id}",
     response_model=CommunityProviderConnectionRead,
+    responses=refuses(
+        {
+            404: [
+                AuthProviderMessages.CONNECTION_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+            ],
+            409: [AuthProviderMessages.IN_USE],
+            422: [
+                AuthProviderMessages.CONNECTION_HALF_NARROWED,
+                AuthProviderMessages.CONNECTION_NEEDS_NARROWING,
+            ],
+        }
+    ),
 )
 async def update_community_provider_connection(
     guild_id: CommunityIdPath,
@@ -177,6 +206,15 @@ async def update_community_provider_connection(
 @router.delete(
     "/{community_id}/auth/connections/{connection_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            404: [
+                AuthProviderMessages.CONNECTION_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+            ],
+            409: [AuthProviderMessages.IN_USE],
+        }
+    ),
 )
 async def delete_community_provider_connection(
     guild_id: CommunityIdPath,
@@ -200,7 +238,11 @@ async def delete_community_provider_connection(
     )
 
 
-@router.get("/{community_id}/auth/rules", response_model=CommunityClaimRulesResponse)
+@router.get(
+    "/{community_id}/auth/rules",
+    response_model=CommunityClaimRulesResponse,
+    responses=refuses({404: [GuildMessages.COMMUNITY_AUTH_NOT_ENABLED]}),
+)
 async def list_community_claim_rules(
     guild_id: CommunityIdPath,
     _guild_context: MembersContext,
@@ -217,6 +259,13 @@ async def list_community_claim_rules(
     "/{community_id}/auth/rules",
     response_model=CommunityClaimRuleRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        CLAIMS,
+        {
+            400: [AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED],
+            404: [GuildMessages.COMMUNITY_AUTH_NOT_ENABLED],
+        },
+    ),
 )
 async def create_community_claim_rule(
     guild_id: CommunityIdPath,
@@ -238,7 +287,22 @@ async def create_community_claim_rule(
 
 
 @router.patch(
-    "/{community_id}/auth/rules/{rule_id}", response_model=CommunityClaimRuleRead
+    "/{community_id}/auth/rules/{rule_id}",
+    response_model=CommunityClaimRuleRead,
+    responses=refuses(
+        CLAIMS,
+        {
+            400: [AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED],
+            404: [
+                AuthProviderMessages.RULE_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+            ],
+            422: [
+                AuthProviderMessages.RULE_NEEDS_A_MATCH,
+                AuthProviderMessages.RULE_SCOPE_HALF_SET,
+            ],
+        },
+    ),
 )
 async def update_community_claim_rule(
     guild_id: CommunityIdPath,
@@ -260,7 +324,16 @@ async def update_community_claim_rule(
 
 
 @router.delete(
-    "/{community_id}/auth/rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT
+    "/{community_id}/auth/rules/{rule_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            404: [
+                AuthProviderMessages.RULE_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+            ]
+        }
+    ),
 )
 async def delete_community_claim_rule(
     guild_id: CommunityIdPath,
@@ -295,6 +368,7 @@ def _role_rule_read(rule: CustomRoleClaimRule) -> CustomRoleClaimRuleRead:
 @router.get(
     "/{community_id}/auth/role-rules",
     response_model=ItemList[CustomRoleClaimRuleRead],
+    responses=refuses({404: [GuildMessages.COMMUNITY_AUTH_NOT_ENABLED]}),
 )
 async def list_custom_role_claim_rules(
     guild_id: CommunityIdPath,
@@ -318,6 +392,16 @@ async def list_custom_role_claim_rules(
     response_model=CustomRoleClaimRuleRead,
     status_code=status.HTTP_201_CREATED,
     dependencies=[_ROLE_RULES_OPEN],
+    responses=refuses(
+        {
+            400: [AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED],
+            404: [
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+                CustomRoleMessages.CUSTOM_ROLE_NOT_FOUND,
+            ],
+            409: [AuthProviderMessages.RULE_EXISTS],
+        }
+    ),
 )
 async def create_custom_role_claim_rule(
     guild_id: CommunityIdPath,
@@ -371,6 +455,12 @@ async def create_custom_role_claim_rule(
     "/{community_id}/auth/role-rules/order",
     response_model=ItemList[CustomRoleClaimRuleRead],
     dependencies=[_ROLE_RULES_OPEN],
+    responses=refuses(
+        {
+            400: [AuthProviderMessages.RULE_NOT_FOUND],
+            404: [GuildMessages.COMMUNITY_AUTH_NOT_ENABLED],
+        }
+    ),
 )
 async def order_custom_role_claim_rules(
     guild_id: CommunityIdPath,
@@ -407,6 +497,16 @@ async def order_custom_role_claim_rules(
     "/{community_id}/auth/role-rules/{rule_id}",
     response_model=CustomRoleClaimRuleRead,
     dependencies=[_ROLE_RULES_OPEN],
+    responses=refuses(
+        {
+            404: [
+                AuthProviderMessages.RULE_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+                CustomRoleMessages.CUSTOM_ROLE_NOT_FOUND,
+            ],
+            409: [AuthProviderMessages.RULE_EXISTS],
+        }
+    ),
 )
 async def update_custom_role_claim_rule(
     guild_id: CommunityIdPath,
@@ -469,6 +569,14 @@ async def update_custom_role_claim_rule(
     "/{community_id}/auth/role-rules/{rule_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[_ROLE_RULES_OPEN],
+    responses=refuses(
+        {
+            404: [
+                AuthProviderMessages.RULE_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+            ]
+        }
+    ),
 )
 async def delete_custom_role_claim_rule(
     guild_id: CommunityIdPath,
