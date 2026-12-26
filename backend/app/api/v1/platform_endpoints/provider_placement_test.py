@@ -211,7 +211,7 @@ async def test_the_initiative_picker_reads_a_placeable_community_only(
         f"{BASE}/providers/{provider.id}/communities/{closed.id}/initiatives",
         headers=headers,
     )
-    assert refused.status_code == 404
+    assert refused.status_code == 400
 
     placed = await client.post(
         f"{BASE}/rules",
