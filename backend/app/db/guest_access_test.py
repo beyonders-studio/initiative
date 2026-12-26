@@ -399,3 +399,24 @@ async def test_a_guests_standing_reads_their_own_custom_role_and_holds_nothing(
 
     _s, context = await _routed(role_session, guest.id, a.guild.id)
     assert context.held_surfaces == ()
+
+
+async def test_a_guest_searches_what_it_reaches_only(client, session, acting_user):
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    shared = await create_project(session, a.initiative, a.user, name="Harbour plan")
+    await create_project(session, a.initiative, a.user, name="Harbour budget")
+    guest = await create_guest(session, a.guild)
+    await create_resource_grant(session, shared, user=guest)
+    headers = get_auth_headers(guest)
+
+    for path, params in (
+        ("/search", {"search": "harbour"}),
+        ("/search", {"search": "harbuor"}),
+        ("/search/suggest", {"search": "harb"}),
+        ("/search/recent", {}),
+        ("/projects", {"search": "harbour"}),
+    ):
+        answer = await client.get(a.g(path), params=params, headers=headers)
+        assert answer.status_code == 200, (path, answer.text)
+        titles = [i.get("title") or i.get("name") for i in answer.json()["items"]]
+        assert titles == ["Harbour plan"], path

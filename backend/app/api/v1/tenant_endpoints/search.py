@@ -94,6 +94,7 @@ async def search_community(
     return await search_service.search(
         session,
         query=search,
+        context=guild_context,
         filters=search_service.Filters(
             types=types,
             tools=routed_tools(session),
