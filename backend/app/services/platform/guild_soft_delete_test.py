@@ -413,6 +413,7 @@ async def test_the_status_control_cannot_delete_a_community(
         json={"status": "deleted"},
     )
     assert response.status_code == 422
+    assert response.json()["code"] == GuildMessages.COMMUNITY_DELETE_NOT_A_STATUS
 
 
 # ── The purge ───────────────────────────────────────────────────────────────

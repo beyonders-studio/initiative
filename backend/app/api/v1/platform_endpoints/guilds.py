@@ -1616,6 +1616,10 @@ async def delete_community(
                 GuildMessages.GUEST_GRANT_NOT_FOUND,
                 InitiativeMessages.ROLE_NOT_FOUND,
             ],
+            422: [
+                GuildMessages.INVITE_GRANT_INCOMPLETE,
+                GuildMessages.INVITE_GRANT_WRONG_FOR_INVITE,
+            ],
         }
     ),
 )

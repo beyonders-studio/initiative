@@ -265,8 +265,10 @@ class GuildMessages:
     #: The guild's roster no longer holds the seat that configures it, so the
     #: restore has to name the account that will.
     COMMUNITY_RESTORE_SEAT_REQUIRED = "COMMUNITY_RESTORE_SEAT_REQUIRED"
-    #: ``deleted`` is reached by deleting a guild and left by restoring it,
-    #: never by setting the status control to it.
+    #: ``deleted`` is reached by deleting a guild, never by setting the status
+    #: control to it.
+    COMMUNITY_DELETE_NOT_A_STATUS = "COMMUNITY_DELETE_NOT_A_STATUS"
+    #: ...and left by restoring it, not by a change of status.
     COMMUNITY_STATUS_NOT_SETTABLE = "COMMUNITY_STATUS_NOT_SETTABLE"
     #: Suspending a community, or lifting its suspension, needs a live
     #: ``moderate`` grant on it.
@@ -293,6 +295,10 @@ class GuildMessages:
     NOT_A_GUEST = "NOT_A_GUEST"
     GUEST_TIME_ENDED = "GUEST_TIME_ENDED"
     GUEST_GRANT_NOT_FOUND = "GUEST_GRANT_NOT_FOUND"
+    #: An item an invite gives without its kind, id and level, or with a role.
+    INVITE_GRANT_INCOMPLETE = "INVITE_GRANT_INCOMPLETE"
+    #: Items go on a guest invite, initiative roles on a member one.
+    INVITE_GRANT_WRONG_FOR_INVITE = "INVITE_GRANT_WRONG_FOR_INVITE"
     # The community banned this person; no way in admits them until it is lifted.
     BANNED_FROM_COMMUNITY = "BANNED_FROM_COMMUNITY"
     # A timeout is for members and guests: an administrator keeps the settings

@@ -590,6 +590,22 @@ async def test_a_guest_invite_gives_what_it_names_where_the_community_holds_it(
     assert mismatched.status_code == 404, mismatched.text
     assert mismatched.json()["code"] == GuildMessages.GUEST_GRANT_NOT_FOUND
 
+    item = {
+        "initiative_id": initiative_id,
+        "resource_type": "project",
+        "resource_id": project_id,
+    }
+    for body, code in (
+        ({"guest_days": 7, "grants": [item]}, GuildMessages.INVITE_GRANT_INCOMPLETE),
+        (
+            {"grants": [{**item, "level": "read"}]},
+            GuildMessages.INVITE_GRANT_WRONG_FOR_INVITE,
+        ),
+    ):
+        refused = await client.post(invites_url, json=body, headers=a.headers)
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["code"] == code
+
     made = await client.post(
         invites_url,
         json={

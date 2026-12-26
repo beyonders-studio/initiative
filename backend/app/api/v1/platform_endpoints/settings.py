@@ -1267,6 +1267,7 @@ async def list_platform_community_storage(
                 GuildMessages.COMMUNITY_STATUS_NOT_SETTABLE,
                 GuildMessages.COMMUNITY_STATUS_SET_BY_BILLING,
             ],
+            422: [GuildMessages.COMMUNITY_DELETE_NOT_A_STATUS],
         }
     ),
 )
