@@ -8,7 +8,7 @@ import gzip
 import json
 from typing import Any
 
-from app.api.openapi import refusals_of
+from app.api.openapi import listed_refusals, refusals_of
 from app.core import audit_context
 from app.core.errors import PROBLEM_JSON, is_code
 from app.core.routing import route_endpoint
@@ -53,9 +53,9 @@ def refusals_listed(app: Any) -> Any:
             body = gzip.decompress(body)
         code = json.loads(body).get("code") if path else None
         endpoint = route_endpoint(scope) if is_code(code) else None
-        if not endpoint or not is_code(code):
-            return
         method = scope["method"]
+        if not endpoint or f"{method} {path}" not in listed_refusals():
+            return
         listed = refusals_of(method, path, endpoint, checked=True)
         assert code in listed.get(str(status), ()), (
             f"{method} {path} answered {status} {code}, which its entry in "

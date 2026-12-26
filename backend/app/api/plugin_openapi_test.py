@@ -127,17 +127,14 @@ def test_the_plugin_document_names_no_community_and_no_row_id():
 @pytest.mark.always
 def test_every_reference_in_the_plugin_document_resolves_in_it():
     document = plugin_openapi()
-    schemas = document["components"]["schemas"]
+    held = {
+        f"#/components/{kind}/{name}"
+        for kind in ("schemas", "examples")
+        for name in document["components"][kind]
+    }
     refs = {node["$ref"] for node in _nodes(document) if "$ref" in node}
     assert refs
-    unresolved = {
-        ref
-        for ref in refs
-        if not (
-            ref.startswith(_SCHEMA_REF) and ref.removeprefix(_SCHEMA_REF) in schemas
-        )
-    }
-    assert not unresolved
+    assert refs <= held
 
 
 def test_json_query_parameters_are_published_as_json():
@@ -261,7 +258,7 @@ def _received(document: dict[str, Any]) -> set[str]:
         for item in document["paths"].values()
         for operation in item.values()
         for node in _nodes(operation["responses"])
-        if "$ref" in node
+        if node.get("$ref", "").startswith(_SCHEMA_REF)
     ]
     reached: set[str] = set()
     while pending:

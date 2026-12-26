@@ -157,7 +157,7 @@ def _parameter(parameter: dict[str, Any]) -> str | None:
 
 
 @cache
-def _read_refusals() -> dict[str, dict[str, list[str]]]:
+def listed_refusals() -> dict[str, dict[str, list[str]]]:
     read = json.loads(_READ.read_text(encoding="utf-8"))
     refusals: dict[str, dict[str, list[str]]] = {}
     for where, route in read["routes"].items():
@@ -180,7 +180,7 @@ def refusals_of(
     it. ``checked`` is a route whose request is held to a shape."""
     codes = {
         status: set(names)
-        for status, names in _read_refusals().get(f"{method} {path}", {}).items()
+        for status, names in listed_refusals().get(f"{method} {path}", {}).items()
     }
 
     def add(status: str, *names: str) -> None:

@@ -228,6 +228,15 @@ async def hidden_file_counts(
     return {place_id: (count, requested) for place_id, count, requested in rows.all()}
 
 
+def _refused(code: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND
+        if code == ShareRequestMessages.NOT_FOUND
+        else status.HTTP_409_CONFLICT,
+        detail=code,
+    )
+
+
 async def ask(
     session: AsyncSession,
     *,
@@ -279,12 +288,7 @@ async def ask(
             continue
         made.append(row)
     if not made:
-        code = (
-            status.HTTP_404_NOT_FOUND
-            if refusal == ShareRequestMessages.NOT_FOUND
-            else status.HTTP_409_CONFLICT
-        )
-        raise HTTPException(status_code=code, detail=refusal)
+        raise _refused(refusal)
     return made
 
 

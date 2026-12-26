@@ -39,13 +39,14 @@ os.environ.setdefault(
 from fastapi import HTTPException
 from fastapi.routing import APIRoute, iter_route_contexts
 from pydantic import BaseModel
+from pydantic_core import PydanticCustomError
 from sqlalchemy.engine import Result
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
 
 from app.core.config import settings
-from app.core.errors import CodedError, is_code
+from app.core.errors import CodedError, is_code, problem
 from app.main import app
 from app.schemas.base import sigil_free_fields
 
@@ -83,10 +84,15 @@ class Instance:
 
 @dataclass(frozen=True)
 class Method:
-    """A function taken from an object."""
+    """A function taken from an object, or ``guessed`` from its name alone."""
 
     owner: Instance | Known
     function: Any
+    guessed: bool = False
+
+
+class Answered(BaseException):
+    """A refusal returned as its answer (``problem``) rather than raised."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -145,6 +151,24 @@ def truth(value: Value) -> bool | None:
     return answers.pop() if len(answers) == 1 else None
 
 
+def joined(paths: list[dict[str, Value]]) -> dict[str, Value]:
+    """What the names can be after any one of these ways through."""
+    return {
+        name: union(*(names.get(name, NOTHING) for names in paths))
+        for name in {name for names in paths for name in names}
+    }
+
+
+def settled(value: Any) -> Value:
+    """A value read from where it can change. What is empty or a switch at
+    import can be otherwise by the time a request is served."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, dict | list | set) and not value:
+        return None
+    return known(value)
+
+
 def apart(item: Any) -> bool:
     """Whether a value is worth following on its own."""
     if isinstance(item, Known):
@@ -161,6 +185,8 @@ class Scope:
     module: dict[str, Any]
     caught: frozenset = NOTHING
     returned: list[Value] = field(default_factory=list)
+    #: The names at each ``continue`` and ``break`` of the loop being run.
+    left: list[dict[str, Value]] = field(default_factory=list)
 
     def get(self, name: str) -> Value:
         scope: Scope | None = self
@@ -170,10 +196,7 @@ class Scope:
             scope = scope.outer
         if name in self.module:
             value = self.module[name]
-            # What is empty or a switch at import can be otherwise by the time
-            # a request is served.
-            changes = value is None or isinstance(value, bool)
-            return None if changes and name != "TYPE_CHECKING" else known(value)
+            return known(value) if name == "TYPE_CHECKING" else settled(value)
         return known(getattr(builtins, name)) if hasattr(builtins, name) else None
 
 
@@ -185,6 +208,13 @@ def fixed(owner: Any, name: str) -> bool:
     if isinstance(owner, type | types.ModuleType) or ours(owner):
         return True
     return callable(getattr(owner, name, None))
+
+
+def constant(owner: Any) -> bool:
+    """Whether an object's attributes stay what they are at import."""
+    if is_dataclass(owner) and not isinstance(owner, type):
+        return type(owner).__dataclass_params__.frozen
+    return isinstance(owner, type | Enum)
 
 
 def ours(thing: Any) -> bool:
@@ -347,8 +377,14 @@ class Reader:
 
     def body(self, node: Any, scope: Scope) -> tuple[frozenset, Value]:
         raised: set = set()
+        if not isinstance(node, ast.Lambda) and all(
+            isinstance(each, ast.Expr) and isinstance(each.value, ast.Constant)
+            for each in node.body
+        ):
+            return NOTHING, None  # An interface's: its annotation says the rest.
         if isinstance(node, ast.Lambda):
-            return NOTHING.union(raised), self.value(node.body, scope, raised)
+            value = self.value(node.body, scope, raised)
+            return frozenset(raised), value
         ended = self.block(node.body, scope, raised)
         if not ended:
             scope.returned.append(known(None))
@@ -390,11 +426,16 @@ class Reader:
             scope.names = dict(before)
             if not self.block(body, scope, raised):
                 after.append(scope.names)
-        scope.names = {
-            name: union(*(names.get(name, NOTHING) for names in after))
-            for name in {name for names in after for name in names}
-        } or dict(before)
+        scope.names = joined(after) or dict(before)
         return not after
+
+    def loop(self, body: list[ast.stmt], scope: Scope, raised: set) -> None:
+        """Run a loop's body once, or not at all."""
+        before, outer = dict(scope.names), scope.left
+        scope.left = []
+        if not self.block(body, scope, raised):
+            scope.left.append(scope.names)
+        scope.names, scope.left = joined([before, *scope.left]), outer
 
     def statement(self, node: ast.stmt, scope: Scope, raised: set) -> bool:
         match node:
@@ -407,6 +448,7 @@ class Reader:
                 )
                 return True
             case ast.Continue() | ast.Break():
+                scope.left.append(scope.names)
                 return True
             case ast.If():
                 answer = truth(self.value(node.test, scope, raised))
@@ -422,24 +464,17 @@ class Reader:
                     ends.append(self.block(body, scope, raised))
                     if not ends[-1]:
                         after.append(scope.names)
-                scope.names = (
-                    {
-                        name: union(*(names.get(name, NOTHING) for names in after))
-                        for name in {name for names in after for name in names}
-                    }
-                    if after
-                    else before
-                )
+                scope.names = joined(after) or before
                 return all(ends)
             case ast.For() | ast.AsyncFor():
                 items = self.items(self.value(node.iter, scope, raised))
                 self.assign(node.target, items, scope, raised)
-                self.branches([node.body, []], scope, raised)
+                self.loop(node.body, scope, raised)
                 self.block(node.orelse, scope, raised)
                 return False
             case ast.While():
                 self.value(node.test, scope, raised)
-                self.branches([node.body, []], scope, raised)
+                self.loop(node.body, scope, raised)
                 return False
             case ast.With() | ast.AsyncWith():
                 for item in node.items:
@@ -558,10 +593,7 @@ class Reader:
                     after.append(scope.names)
             scope.caught = outer
         raised |= left
-        scope.names = {
-            name: union(*(names.get(name, NOTHING) for names in after))
-            for name in {name for names in after for name in names}
-        } or before
+        scope.names = joined(after) or before
         return self.block(node.finalbody, scope, raised) or not after
 
     def classes(self, node: ast.expr | None, scope: Scope) -> list[type] | None:
@@ -670,13 +702,15 @@ class Reader:
                 return frozenset({Closure(node, scope)})
             case ast.Dict():
                 # Its string keys, as an exception's detail or a result has.
-                attributes = {
-                    key.value: self.value(each, scope, raised)
-                    for key, each in zip(node.keys, node.values, strict=True)
-                    if isinstance(key, ast.Constant) and isinstance(key.value, str)
-                }
+                attributes = {}
+                for key, each in zip(node.keys, node.values, strict=True):
+                    value = self.value(each, scope, raised)
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                        attributes[key.value] = value
                 return frozenset({instance(dict, attributes)})
             case ast.Tuple(elts=parts) | ast.List(elts=parts):
+                if isinstance(node, ast.List) and not parts:
+                    return None  # To be added to.
                 each = [self.value(part, scope, raised) for part in parts]
                 items = [item for value in each if value for item in value]
                 if len(items) != len(each) or not all(
@@ -794,7 +828,9 @@ class Reader:
                     found.append(value)
                     continue
                 try:
-                    found.append(known(getattr(item.value, name)))
+                    given = getattr(item.value, name)
+                    stays = constant(item.value)
+                    found.append(known(given) if stays else settled(given))
                 except Exception:
                     found.append(None)
             elif isinstance(item, Instance):
@@ -811,7 +847,8 @@ class Reader:
         found: list[Value] = []
         for cls in (item.cls, *subclasses(item.cls)):
             static = inspect.getattr_static(cls, name, None)
-            if cls is not item.cls and name not in vars(cls):
+            protocol = getattr(item.cls, "_is_protocol", False)
+            if cls is not item.cls and name not in vars(cls) and not protocol:
                 continue
             if isinstance(static, property):
                 errors, value = self.call(static.fget, [], {}, frozenset({item}))
@@ -947,7 +984,9 @@ class Reader:
                 named = dict(
                     zip((f.name for f in fields(cls)), arguments, strict=False)
                 )
-                return frozenset({instance(cls, constants(cls) | named | keywords)})
+                # What ``**`` passed may be any of them.
+                given = {} if "*" in keywords else constants(cls)
+                return frozenset({instance(cls, given | named | keywords)})
             if ours(cls) and not issubclass(cls, BaseModel | Enum):
                 made = Instance(cls)
                 initial = vars(cls).get("__init__")
@@ -982,7 +1021,9 @@ class Reader:
                 }
             )
         elif not ours(initial):
-            attributes["args"] = arguments[0] if arguments else known(None)
+            # A custom error's type comes before its message.
+            message = arguments[issubclass(made.cls, PydanticCustomError) :]
+            attributes["args"] = message[0] if message else known(None)
         else:
             node = node_of(initial)
             if node is None:
@@ -1033,10 +1074,26 @@ class Reader:
                 item.function, arguments, keywords, frozenset({item.owner})
             )
             raised |= errors
-            return value
+            certain = not item.guessed or all(
+                isinstance(each, Instance) for each in value or ()
+            )
+            return value if certain else None
         if isinstance(item, Instance):
             return None
         thing = item.value
+        if thing is problem:
+            named = dict(zip(("status_code", "code"), arguments, strict=False))
+            named |= keywords
+            raised.add(
+                Instance(
+                    Answered,
+                    (
+                        ("detail", named.get("code")),
+                        ("status_code", named.get("status_code")),
+                    ),
+                )
+            )
+            return None
         if isinstance(thing, type):
             if thing is str and arguments and arguments[0]:
                 return self.text(arguments[0])
@@ -1094,18 +1151,26 @@ class Reader:
 
 
 @functools.cache
+def our_classes() -> list[type]:
+    named = {
+        f"{each.__module__}.{each.__qualname__}": each
+        for module in list(sys.modules.values())
+        if (getattr(module, "__name__", None) or "").startswith("app.")
+        for each in list(vars(module).values())
+        if isinstance(each, type) and ours(each)
+    }
+    return [named[name] for name in sorted(named)]
+
+
+@functools.cache
 def methods() -> dict[str, frozenset]:
     """What a method's name says of an object nothing else is known of, for a
     name so few of our classes use that it can only be theirs."""
     named: dict[str, set[Method]] = defaultdict(set)
-    for module in list(sys.modules.values()):
-        if (getattr(module, "__name__", None) or "").startswith("app."):
-            for cls in {
-                each for each in vars(module).values() if isinstance(each, type)
-            }:
-                for name, thing in vars(cls).items() if ours(cls) else ():
-                    if isinstance(thing, types.FunctionType):
-                        named[name].add(Method(Instance(cls), thing))
+    for cls in our_classes():
+        for name, thing in vars(cls).items():
+            if isinstance(thing, types.FunctionType):
+                named[name].add(Method(Instance(cls), thing, guessed=True))
     return {
         name: frozenset(found)
         for name, found in named.items()
@@ -1121,6 +1186,17 @@ _COMMON = (dict, list, set, str, bytes, Path, AsyncSession, Result, Request)
 def subclasses(cls: type) -> tuple[type, ...]:
     if not ours(cls) or issubclass(cls, Enum | BaseException):
         return ()
+    if getattr(cls, "_is_protocol", False):
+        asked = [
+            n
+            for n, v in vars(cls).items()
+            if n in cls.__protocol_attrs__ and callable(v)
+        ]
+        return tuple(
+            each
+            for each in our_classes()
+            if each is not cls and asked and all(hasattr(each, n) for n in asked)
+        )
     under = [sub for sub in cls.__subclasses__() if ours(sub)]
     return tuple({*under, *(deep for sub in under for deep in subclasses(sub))})
 
@@ -1132,7 +1208,7 @@ def answered(errors: Iterable[Instance]) -> Iterator[tuple[int, str | None]]:
         given = dict(error.attributes)
         if issubclass(error.cls, CodedError):
             codes = given.get("code")
-        elif issubclass(error.cls, StarletteHTTPException):
+        elif issubclass(error.cls, StarletteHTTPException | Answered):
             codes = given.get("detail")
             for detail in codes or ():
                 if isinstance(detail, Instance) and detail.cls is dict:
@@ -1193,7 +1269,9 @@ def validators(route: Any) -> Iterator[Callable[..., Any]]:
 
 def annotated_validators(parts: Iterable[Any]) -> Iterator[Callable[..., Any]]:
     for part in parts:
-        if callable(function := getattr(part, "func", None)):
+        # Pydantic's own marks have ``func``; ours (``Mentions``), ``_validate``.
+        name = "_validate" if ours(type(part)) else "func"
+        if callable(function := getattr(part, name, None)):
             yield function
         yield from annotated_validators(typing.get_args(part))
 
