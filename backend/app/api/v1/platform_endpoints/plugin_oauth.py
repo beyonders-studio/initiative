@@ -183,6 +183,7 @@ async def _read_form(request: Request) -> dict[str, str | None]:
     responses={
         400: {"model": PluginOAuthErrorResponse},
         401: {"model": PluginOAuthErrorResponse},
+        429: {"model": PluginOAuthErrorResponse},
         **refuses(
             {
                 403: [AuthMessages.ACCOUNT_LIMIT_REACHED],

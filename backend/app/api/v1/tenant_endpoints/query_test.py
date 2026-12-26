@@ -62,6 +62,8 @@ async def test_statements_are_described_built_run_and_refused(
     for route, payload, detail in (
         ("/query", {"sql": "SELECT id FROM users"}, QueryMessages.UNKNOWN_RELATION),
         ("/query", {"sql": "DELETE FROM tasks"}, QueryMessages.READ_ONLY),
+        ("/query", {"sql": "SELECT nope FROM tasks"}, QueryMessages.UNKNOWN_FIELD),
+        ("/query", {"sql": "SELECT * FROM tasks"}, QueryMessages.STAR_NOT_ALLOWED),
         (
             "/query/describe",
             {"sql": "SELECT id FROM users"},
