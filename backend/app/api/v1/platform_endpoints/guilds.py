@@ -39,7 +39,7 @@ from app.api.deps import (
     raise_for_guild_access,
     require_surface,
 )
-from app.api.refusals import INVITED, JOINS, NAMED, Codes, refuses
+from app.api.refusals import INVITE_CODES, JOIN_CODES, refuses
 from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.core import auth_context
 from app.core.audit_events import AuditEventType
@@ -52,6 +52,7 @@ from app.core.login_methods import SecondFactorRequirement
 from app.core.messages import (
     AuthMessages,
     BillingMessages,
+    CommonMessages,
     GuildMessages,
     ImageMessages,
     InitiativeMessages,
@@ -158,16 +159,13 @@ MembersWriteContext = Annotated[
 router = APIRouter()
 
 #: A community's picture.
-_PICTURE: Codes = {
-    400: [
-        ImageMessages.IMAGE_EMPTY,
-        ImageMessages.IMAGE_INVALID,
-        ImageMessages.IMAGE_TOO_LARGE,
-        ImageMessages.IMAGE_WRONG_RATIO,
-        ImageMessages.IMAGE_WRONG_SIZE,
-    ],
-    413: [ImageMessages.IMAGE_TOO_LARGE],
-}
+_PICTURE_CODES = [
+    ImageMessages.IMAGE_EMPTY,
+    ImageMessages.IMAGE_INVALID,
+    ImageMessages.IMAGE_TOO_LARGE,
+    ImageMessages.IMAGE_WRONG_RATIO,
+    ImageMessages.IMAGE_WRONG_SIZE,
+]
 logger = logging.getLogger(__name__)
 
 
@@ -631,9 +629,9 @@ async def list_directory_communities(
     "/directory/{community_id}/join",
     response_model=CommunityRead,
     responses=refuses(
-        JOINS,
         {
             403: [
+                *JOIN_CODES,
                 GuildMessages.AGE_CONFIRMATION_REQUIRED,
                 GuildMessages.COMMUNITY_DIRECTORY_DISABLED,
             ],
@@ -645,7 +643,7 @@ async def list_directory_communities(
                 GuildMessages.COMMUNITY_JOIN_BY_REQUEST,
                 GuildMessages.GUEST_TIME_ENDED,
             ],
-        },
+        }
     ),
 )
 async def join_directory_community(
@@ -735,17 +733,17 @@ async def _resolve_guild_owner(
     response_model=CommunityRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        NAMED,
-        JOINS,
         {
             403: [
+                *JOIN_CODES,
                 GuildMessages.COMMUNITY_CREATION_DEMO_ACCOUNT,
                 GuildMessages.COMMUNITY_CREATION_DISABLED,
                 GuildMessages.COMMUNITY_OWNER_REQUIRES_CAPABILITY,
             ],
             404: [GuildMessages.COMMUNITY_OWNER_NOT_FOUND],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
             429: [GuildMessages.COMMUNITY_CREATION_LIMIT_REACHED],
-        },
+        }
     ),
 )
 async def create_community(
@@ -876,7 +874,6 @@ async def read_community(
     "/{community_id}",
     response_model=CommunityRead,
     responses=refuses(
-        NAMED,
         {
             400: [
                 GuildMessages.BANNER_COLOR_INVALID,
@@ -888,7 +885,8 @@ async def read_community(
                 GuildMessages.COMMUNITY_COMMUNITY_UNDER_AGE_MEMBERS,
             ],
             403: [GuildMessages.COMMUNITY_DIRECTORY_DISABLED],
-        },
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
     ),
 )
 async def update_community(
@@ -1074,7 +1072,9 @@ async def _store_guild_images(
 
 
 @router.put(
-    "/{community_id}/icon", response_model=CommunityRead, responses=refuses(_PICTURE)
+    "/{community_id}/icon",
+    response_model=CommunityRead,
+    responses=refuses({400: _PICTURE_CODES, 413: [ImageMessages.IMAGE_TOO_LARGE]}),
 )
 async def set_community_icon(
     guild_id: CommunityIdPath,
@@ -1119,7 +1119,13 @@ async def clear_community_icon(
 @router.put(
     "/{community_id}/banner",
     response_model=CommunityRead,
-    responses=refuses(_PICTURE, {403: [GuildMessages.BRANDING_NOT_ENTITLED]}),
+    responses=refuses(
+        {
+            400: _PICTURE_CODES,
+            403: [GuildMessages.BRANDING_NOT_ENTITLED],
+            413: [ImageMessages.IMAGE_TOO_LARGE],
+        }
+    ),
 )
 async def set_community_banner(
     guild_id: CommunityIdPath,
@@ -1681,7 +1687,22 @@ async def delete_community_invite(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/invite/accept", response_model=CommunityRead, responses=refuses(INVITED))
+@router.post(
+    "/invite/accept",
+    response_model=CommunityRead,
+    responses=refuses(
+        {
+            400: INVITE_CODES,
+            403: [
+                *JOIN_CODES,
+                GuildMessages.AGE_CONFIRMATION_REQUIRED,
+                GuildMessages.COMMUNITY_GUESTS_DISABLED,
+                GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
+            ],
+            409: [GuildMessages.GUEST_TIME_ENDED],
+        }
+    ),
+)
 async def accept_invite(
     payload: CommunityInviteAcceptRequest,
     session: SystemSessionDep,
@@ -1902,8 +1923,8 @@ async def extend_community_guest(
         {
             400: [GuildMessages.CANNOT_CHANGE_OWN_ROLE],
             403: [
-                GuildMessages.POOL_USER_LIMIT_REACHED,
                 GuildMessages.COMMUNITY_USER_LIMIT_REACHED,
+                GuildMessages.POOL_USER_LIMIT_REACHED,
             ],
             404: [GuildMessages.NOT_A_GUEST],
         }
@@ -1932,7 +1953,12 @@ async def make_community_guest_a_member(
     "/{community_id}/members/{user_id}/display-name",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
-    responses=refuses(NAMED, {404: [GuildMessages.USER_NOT_FOUND_IN_COMMUNITY]}),
+    responses=refuses(
+        {
+            404: [GuildMessages.USER_NOT_FOUND_IN_COMMUNITY],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
 )
 async def set_member_display_name(
     guild_id: CommunityIdPath,
@@ -2043,7 +2069,12 @@ async def set_member_api_access(
     "/{community_id}/membership/display-name",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
-    responses=refuses(NAMED, {404: [GuildMessages.NOT_COMMUNITY_MEMBER]}),
+    responses=refuses(
+        {
+            404: [GuildMessages.NOT_COMMUNITY_MEMBER],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
 )
 async def set_own_display_name(
     guild_id: CommunityIdPath,

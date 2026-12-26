@@ -26,8 +26,14 @@ from app.api.deps import (
     RLSSessionDep,
     plugin_scope_checked,
 )
-from app.api.refusals import CREATE, IN_FOLDER, NAMED, WRITE, refuses
-from app.core.messages import FolderMessages, PluginMessages
+from app.api.refusals import refuses
+from app.core.messages import (
+    CommonMessages,
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+)
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import FOLDER_TOOLS, Tool
 from app.db.guild_standing import InstallContext
@@ -97,10 +103,15 @@ async def list_folders(
     response_model=FolderRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        CREATE,
-        NAMED,
-        IN_FOLDER,
-        {409: [FolderMessages.NAME_ALREADY_EXISTS], 422: [FolderMessages.TOO_DEEP]},
+        {
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [FolderMessages.NOT_FOUND, InitiativeMessages.NOT_FOUND],
+            409: [FolderMessages.NAME_ALREADY_EXISTS],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME, FolderMessages.TOO_DEEP],
+        }
     ),
 )
 async def create_folder(
@@ -126,7 +137,21 @@ async def create_folder(
 @router.put(
     "/items",
     response_model=BulkResponse,
-    responses=refuses(WRITE, CREATE, IN_FOLDER, {422: [FolderMessages.ONE_INITIATIVE]}),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [FolderMessages.ONE_INITIATIVE],
+        }
+    ),
 )
 async def move_items_to_folder(
     payload: FolderItemsMove,
@@ -174,13 +199,19 @@ async def move_items_to_folder(
     "/{folder_id}",
     response_model=FolderRead,
     responses=refuses(
-        CREATE,
-        NAMED,
-        IN_FOLDER,
         {
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [FolderMessages.NOT_FOUND, InitiativeMessages.NOT_FOUND],
             409: [FolderMessages.NAME_ALREADY_EXISTS],
-            422: [FolderMessages.INSIDE_ITSELF, FolderMessages.TOO_DEEP],
-        },
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                FolderMessages.INSIDE_ITSELF,
+                FolderMessages.TOO_DEEP,
+            ],
+        }
     ),
 )
 async def update_folder(
@@ -209,7 +240,15 @@ async def update_folder(
 @router.delete(
     "/{folder_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(CREATE, IN_FOLDER),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [FolderMessages.NOT_FOUND, InitiativeMessages.NOT_FOUND],
+        }
+    ),
 )
 async def delete_folder(
     folder_id: int,

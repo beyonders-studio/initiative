@@ -21,9 +21,9 @@ because both spend the deployment's egress.
 from fastapi import APIRouter, Request, status
 
 from app.api.deps import SystemSessionDep
-from app.api.refusals import CHANGED, refuses
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.operator import ConfigManageDep
-from app.core.messages import AuthProviderMessages
+from app.core.messages import AuthProviderMessages, CommonMessages
 from app.core.rate_limit import limiter
 from app.schemas.platform.settings import (
     AuthProviderCreate,
@@ -73,11 +73,11 @@ async def create_auth_provider(
     "/{provider_id}",
     response_model=AuthProviderOwnerRead,
     responses=refuses(
-        CHANGED,
         {
             404: [AuthProviderMessages.NOT_FOUND],
             409: [AuthProviderMessages.DOMAIN_TAKEN],
-        },
+            422: [CommonMessages.FIELD_CANNOT_BE_NULL],
+        }
     ),
 )
 async def update_auth_provider(

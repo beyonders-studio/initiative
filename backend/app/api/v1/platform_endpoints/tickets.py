@@ -43,7 +43,7 @@ from app.api.deps import (
     UserSessionDep,
     get_current_active_user,
 )
-from app.api.refusals import SCANNED, Codes, refuses
+from app.api.refusals import refuses
 from app.core.audit_events import AuditEventType
 from app.core.intake import APPEAL, EvidencePolicy, IntakeStream, meta
 from app.core.messages import (
@@ -51,6 +51,7 @@ from app.core.messages import (
     AuthMessages,
     EvidenceMessages,
     FeedbackMessages,
+    FileMessages,
     ModerationMessages,
     SecurityMessages,
     SupportMessages,
@@ -88,16 +89,14 @@ from app.services.tenant import support as support_service
 me_router = APIRouter(prefix="/tickets")
 
 #: Files sent with a ticket.
-_EVIDENCE: Codes = {
-    400: [
-        EvidenceMessages.EMPTY,
-        EvidenceMessages.NOT_TAKEN,
-        EvidenceMessages.TOO_LARGE,
-        EvidenceMessages.TOO_MANY,
-        EvidenceMessages.TYPE_NOT_ALLOWED,
-        EvidenceMessages.UNREADABLE,
-    ]
-}
+_EVIDENCE_CODES = [
+    EvidenceMessages.EMPTY,
+    EvidenceMessages.NOT_TAKEN,
+    EvidenceMessages.TOO_LARGE,
+    EvidenceMessages.TOO_MANY,
+    EvidenceMessages.TYPE_NOT_ALLOWED,
+    EvidenceMessages.UNREADABLE,
+]
 
 CurrentUser = Annotated[User, Depends(get_current_active_user)]
 
@@ -199,10 +198,10 @@ def _refuse_suspended() -> HTTPException:
     response_model=TicketAccepted,
     status_code=status.HTTP_202_ACCEPTED,
     responses=refuses(
-        SCANNED,
-        _EVIDENCE,
         {
             400: [
+                *_EVIDENCE_CODES,
+                FileMessages.REFUSED_BY_SCAN,
                 ModerationMessages.DETAIL_REQUIRED,
                 ModerationMessages.LEGAL_BASIS_NOT_TAKEN,
                 ModerationMessages.LEGAL_BASIS_REQUIRED,
@@ -216,11 +215,12 @@ def _refuse_suspended() -> HTTPException:
             503: [
                 AppealMessages.NOWHERE_TO_SEND,
                 FeedbackMessages.NOWHERE_TO_SEND,
+                FileMessages.SCANNER_UNAVAILABLE,
                 ModerationMessages.NOWHERE_TO_SEND,
                 SecurityMessages.NOWHERE_TO_SEND,
                 SupportMessages.NOWHERE_TO_SEND,
             ],
-        },
+        }
     ),
 )
 async def file_ticket(
@@ -489,13 +489,13 @@ async def read_filed_ticket(
     response_model=FiledTicketDetailRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        SCANNED,
-        _EVIDENCE,
         {
+            400: [*_EVIDENCE_CODES, FileMessages.REFUSED_BY_SCAN],
             404: [TicketMessages.NOT_FOUND],
             409: [TicketMessages.REPLY_NOT_TAKEN],
             429: [TicketMessages.FILING_TOO_FAST],
-        },
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+        }
     ),
 )
 async def reply_to_filed_ticket(

@@ -14,7 +14,7 @@ from app.api.deps import (
     get_current_active_user,
     require_capability,
 )
-from app.api.refusals import USERNAME, Codes, refuses, refusing
+from app.api.refusals import USERNAME_CODES, refuses, refusing
 from app.api.v1.platform_endpoints.session_opening import require_login_method
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import (
@@ -91,13 +91,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-#: Acting on somebody else's account.
-_ON_ACCOUNT: Codes = {
-    403: [
-        OperatorMessages.CANNOT_ACT_ON_SELF,
-        OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
-    ]
-}
 
 # Per-capability guards. Each operator endpoint is gated on the specific
 # capability it needs rather than a platform role name, so the privilege
@@ -518,7 +511,15 @@ async def export_platform_users_csv(
 @router.delete(
     "/users/{user_id}/second-factor",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(_ON_ACCOUNT, {400: [AuthMessages.TOTP_NOT_ENROLLED]}),
+    responses=refuses(
+        {
+            400: [AuthMessages.TOTP_NOT_ENROLLED],
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
+        }
+    ),
 )
 async def clear_second_factor(
     user_id: int,
@@ -563,7 +564,14 @@ async def clear_second_factor(
 @router.delete(
     "/users/{user_id}/sessions",
     response_model=OperatorUserRead,
-    responses=refuses(_ON_ACCOUNT),
+    responses=refuses(
+        {
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ]
+        }
+    ),
 )
 async def sign_user_out_everywhere(
     user_id: int,
@@ -600,7 +608,14 @@ async def sign_user_out_everywhere(
 @router.delete(
     "/users/{user_id}/profile/{field}",
     response_model=OperatorUserRead,
-    responses=refuses(_ON_ACCOUNT),
+    responses=refuses(
+        {
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ]
+        }
+    ),
 )
 async def clear_profile_field(
     user_id: int,
@@ -687,16 +702,19 @@ async def list_account_cases(
     "/users/{user_id}/reset-password",
     response_model=VerificationSendResponse,
     responses=refuses(
-        _ON_ACCOUNT,
         {
             400: [
                 AddressMessages.ADDRESS_NOT_VERIFIED,
                 OperatorMessages.CANNOT_RESET_INACTIVE,
                 SettingsMessages.SMTP_INCOMPLETE,
             ],
-            403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
             502: [SettingsMessages.EMAIL_SEND_FAILED],
-        },
+        }
     ),
 )
 async def trigger_password_reset(
@@ -748,12 +766,15 @@ async def trigger_password_reset(
     "/users/{user_id}/verification-email",
     response_model=VerificationSendResponse,
     responses=refuses(
-        _ON_ACCOUNT,
         {
             400: [SettingsMessages.SMTP_INCOMPLETE],
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
             409: [OperatorMessages.NOTHING_TO_VERIFY],
             502: [SettingsMessages.EMAIL_SEND_FAILED],
-        },
+        }
     ),
 )
 async def resend_verification_email(
@@ -827,15 +848,18 @@ async def resend_verification_email(
     "/users/{user_id}/reactivate",
     response_model=OperatorUserRead,
     responses=refuses(
-        _ON_ACCOUNT,
         {
             400: [
                 AuthMessages.CANNOT_REACTIVATE_ANONYMIZED,
                 OperatorMessages.USER_ALREADY_ACTIVE,
             ],
-            403: [AuthMessages.ACCOUNT_LIMIT_REACHED],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
             409: [OperatorMessages.USER_NOT_DEACTIVATED],
-        },
+        }
     ),
 )
 async def reactivate_user(
@@ -892,11 +916,14 @@ async def reactivate_user(
     "/users/{user_id}/restore",
     response_model=OperatorUserRead,
     responses=refuses(
-        _ON_ACCOUNT,
         {
-            403: [AuthMessages.ACCOUNT_LIMIT_REACHED],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
             409: [OperatorMessages.USER_NOT_DELETED],
-        },
+        }
     ),
 )
 async def restore_deleted_user(
@@ -937,7 +964,14 @@ async def restore_deleted_user(
 @router.delete(
     "/users/{user_id}/avatar",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(_ON_ACCOUNT),
+    responses=refuses(
+        {
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ]
+        }
+    ),
 )
 async def remove_user_avatar(
     user_id: int,
@@ -993,7 +1027,15 @@ async def remove_user_avatar(
 @router.patch(
     "/users/{user_id}/username",
     response_model=OperatorUserRead,
-    responses=refuses(USERNAME, _ON_ACCOUNT),
+    responses=refuses(
+        {
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
+            422: USERNAME_CODES,
+        }
+    ),
 )
 async def set_user_username(
     user_id: int,
@@ -1160,7 +1202,15 @@ async def set_user_suspension(
 @router.delete(
     "/users/{user_id}/sign-in-lock",
     response_model=OperatorUserRead,
-    responses=refuses(_ON_ACCOUNT, {400: [UserMessages.SIGN_IN_NOT_LOCKED]}),
+    responses=refuses(
+        {
+            400: [UserMessages.SIGN_IN_NOT_LOCKED],
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
+        }
+    ),
 )
 async def lift_sign_in_lock(
     user_id: int,
@@ -1198,7 +1248,15 @@ async def lift_sign_in_lock(
 @router.delete(
     "/users/{user_id}/api-keys",
     response_model=OperatorUserRead,
-    responses=refuses(_ON_ACCOUNT, {400: [UserMessages.NO_LIVE_API_KEYS]}),
+    responses=refuses(
+        {
+            400: [UserMessages.NO_LIVE_API_KEYS],
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
+        }
+    ),
 )
 async def revoke_user_api_keys(
     user_id: int,
@@ -1228,7 +1286,15 @@ async def revoke_user_api_keys(
 @router.delete(
     "/users/{user_id}/age-block",
     response_model=OperatorUserRead,
-    responses=refuses(_ON_ACCOUNT, {400: [UserMessages.AGE_NOT_BLOCKED]}),
+    responses=refuses(
+        {
+            400: [UserMessages.AGE_NOT_BLOCKED],
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
+        }
+    ),
 )
 async def clear_age_block(
     user_id: int,
@@ -1387,7 +1453,15 @@ async def update_platform_role(
 @router.get(
     "/users/{user_id}/deletion-eligibility",
     response_model=OperatorDeletionEligibilityResponse,
-    responses=refuses(_ON_ACCOUNT, {400: [OperatorMessages.USE_SELF_DELETION]}),
+    responses=refuses(
+        {
+            400: [OperatorMessages.USE_SELF_DELETION],
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
+        }
+    ),
 )
 async def check_user_deletion_eligibility(
     user_id: int,
@@ -1429,15 +1503,18 @@ async def check_user_deletion_eligibility(
     "/users/{user_id}",
     response_model=AccountDeletionResponse,
     responses=refuses(
-        _ON_ACCOUNT,
         {
             400: [
                 GuildMessages.CANNOT_VACATE_LAST_SUPERADMIN,
                 OperatorMessages.ALREADY_ANONYMIZED,
                 OperatorMessages.CANNOT_DELETE_SELF,
                 UserMessages.CANNOT_REMOVE_LAST_OWNER,
-            ]
-        },
+            ],
+            403: [
+                OperatorMessages.CANNOT_ACT_ON_SELF,
+                OperatorMessages.CANNOT_MANAGE_HIGHER_ROLE,
+            ],
+        }
     ),
 )
 async def delete_user(

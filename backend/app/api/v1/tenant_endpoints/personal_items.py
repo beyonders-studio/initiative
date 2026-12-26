@@ -29,8 +29,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
 from app.api.deps import CurrentUser, GuildContextDep, RLSSessionDep, UserSessionDep
-from app.api.refusals import IN_INITIATIVE, READ, READ_TOOL, refuses
-from app.core.messages import KindMessages
+from app.api.refusals import refuses
+from app.core.messages import InitiativeMessages, KindMessages
 from app.core.tools import Tool
 from app.db.session import require_guild_context
 from app.models.platform.user import User
@@ -171,7 +171,12 @@ async def read_personal_item(
 @guild_router.put(
     "/view/{kind}/{entity_id}",
     response_model=PersonalItemState,
-    responses=refuses(READ_TOOL, IN_INITIATIVE),
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def record_view(
     kind: str,
@@ -203,7 +208,12 @@ async def record_view(
 @guild_router.put(
     "/bookmark/{tool}/{entity_id}",
     response_model=PersonalItemState,
-    responses=refuses(READ_TOOL, IN_INITIATIVE),
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def bookmark_item(
     tool: str,
@@ -222,7 +232,12 @@ async def bookmark_item(
 @guild_router.put(
     "/subscribe/{kind}/{entity_id}",
     response_model=PersonalItemState,
-    responses=refuses(READ_TOOL, IN_INITIATIVE),
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def subscribe_item(
     kind: str,
@@ -242,7 +257,12 @@ async def subscribe_item(
 @guild_router.put(
     "/reminder/task/{task_id}",
     response_model=PersonalItemState,
-    responses=refuses(READ, IN_INITIATIVE),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def set_task_reminder(
     task_id: int,
@@ -270,7 +290,12 @@ async def set_task_reminder(
 @guild_router.put(
     "/mode/{kind}/{entity_id}",
     response_model=PersonalItemState,
-    responses=refuses(READ_TOOL, IN_INITIATIVE),
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def set_item_mode(
     kind: str,
@@ -355,7 +380,12 @@ async def unbookmark_item(
 @guild_router.delete(
     "/subscribe/{kind}/{entity_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(READ_TOOL, IN_INITIATIVE),
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def unsubscribe_item(
     kind: str,

@@ -21,9 +21,17 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.api.refusals import CREATE, IN_FOLDER, PEOPLE, TAGGED, WRITE_TOOL, refuses
+from app.api.refusals import refuses
 from app.api.v1.tenant_endpoints import tool_lists
-from app.core.messages import KindMessages, QueryMessages, ToolLayoutMessages
+from app.core.messages import (
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    QueryMessages,
+    TagMessages,
+    ToolLayoutMessages,
+)
 from app.core.tools import Tool, kind_refusal
 from app.db.query import ids_in
 from app.db.tool_rows import table_of
@@ -47,9 +55,11 @@ router = APIRouter()
     "/{tool}/reorder",
     status_code=status.HTTP_204_NO_CONTENT,
     responses=refuses(
-        PEOPLE,
-        IN_FOLDER,
-        {400: [QueryMessages.INVALID_CONDITIONS], 404: [KindMessages.NOT_FOUND]},
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
     ),
 )
 async def reorder_tool(
@@ -81,7 +91,19 @@ async def reorder_tool(
     "/{tool}/{tool_id}/tags",
     response_model=ItemList[TagSummary],
     responses=refuses(
-        WRITE_TOOL, CREATE, TAGGED, {400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING]}
+        {
+            400: [
+                TagMessages.INVALID_TAG_IDS,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
     ),
 )
 async def set_tool_tags(
@@ -140,7 +162,17 @@ async def set_tool_tags(
 @router.put(
     "/{tool}/{tool_id}/comments",
     response_model=ToolCommentSettings,
-    responses=refuses(WRITE_TOOL, CREATE),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def set_tool_comment_settings(
     tool: str,

@@ -21,9 +21,9 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.api.refusals import PEOPLE, SHARED, refuses
+from app.api.refusals import refuses
 from app.core.errors import CodedError
-from app.core.messages import KindMessages, PluginMessages
+from app.core.messages import KindMessages, PluginMessages, SharingMessages
 from app.core.tools import Tool
 from app.db.session import routed_tools
 from app.models.platform.user import User
@@ -55,19 +55,23 @@ def _outcome_for(status_code: int) -> str | None:
     "/bulk",
     response_model=ResourceGrantBulkResponse,
     responses=refuses(
-        PEOPLE,
-        SHARED,
         {
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
                 KindMessages.GRANT_CANNOT_MANAGE_MEMBERS,
                 KindMessages.NOT_FOUND,
                 KindMessages.OWNER_REQUIRED,
-                PluginMessages.SCOPE_REQUIRED,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
-            ]
-        },
+                PluginMessages.SCOPE_REQUIRED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+            ],
+            422: [
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+        }
     ),
 )
 async def bulk_set_resource_grants(

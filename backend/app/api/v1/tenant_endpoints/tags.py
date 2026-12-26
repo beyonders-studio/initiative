@@ -21,16 +21,18 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.api.refusals import (
-    CREATE,
-    IN_FOLDER,
-    NAMED,
-    PEOPLE,
-    TAGGED,
-    WRITE_TOOL,
     refuses,
 )
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, view_conditions
-from app.core.messages import KindMessages, PluginMessages, QueryMessages, TagMessages
+from app.core.messages import (
+    CommonMessages,
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    QueryMessages,
+    TagMessages,
+)
 from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import ToolSet
 from app.core.tools import KINDS, TAG_TARGETS, Tool
@@ -122,7 +124,12 @@ async def list_tags(
     "",
     response_model=TagRead,
     status_code=status.HTTP_201_CREATED,
-    responses=refuses(NAMED, {409: [TagMessages.NAME_ALREADY_EXISTS]}),
+    responses=refuses(
+        {
+            409: [TagMessages.NAME_ALREADY_EXISTS],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
 )
 async def create_tag(
     tag_in: TagCreate,
@@ -149,7 +156,18 @@ async def create_tag(
 @router.post(
     "/bulk",
     response_model=TagBulkEditResponse,
-    responses=refuses(WRITE_TOOL, CREATE, TAGGED),
+    responses=refuses(
+        {
+            400: [TagMessages.INVALID_TAG_IDS],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def bulk_edit_tags(
     payload: TagBulkEditRequest,
@@ -263,7 +281,11 @@ async def get_tag(
     "/{tag_id}",
     response_model=TagRead,
     responses=refuses(
-        NAMED, {404: [KindMessages.NOT_FOUND], 409: [TagMessages.NAME_ALREADY_EXISTS]}
+        {
+            404: [KindMessages.NOT_FOUND],
+            409: [TagMessages.NAME_ALREADY_EXISTS],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
     ),
 )
 async def update_tag(
@@ -389,9 +411,11 @@ async def _tagged_conditions(
     "/{tag_id}/counts",
     response_model=TagEntityCountsResponse,
     responses=refuses(
-        PEOPLE,
-        IN_FOLDER,
-        {400: [QueryMessages.INVALID_CONDITIONS], 404: [KindMessages.NOT_FOUND]},
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
     ),
 )
 async def get_tag_counts(
@@ -430,9 +454,11 @@ async def get_tag_counts(
     "/{tag_id}/entities",
     response_model=TaggedEntitiesResponse,
     responses=refuses(
-        PEOPLE,
-        IN_FOLDER,
-        {400: [QueryMessages.INVALID_CONDITIONS], 404: [KindMessages.NOT_FOUND]},
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
     ),
 )
 async def get_tag_entities(

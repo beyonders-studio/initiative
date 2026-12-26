@@ -9,9 +9,9 @@ the system engine, and the logic lives in
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import CommunityIdPath, SystemSessionDep
-from app.api.refusals import CLAIMS, refuses
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.operator import ConfigManageDep, GuildsManageDep
-from app.core.messages import AuthProviderMessages, GuildMessages
+from app.core.messages import AuthProviderMessages, GuildMessages, SettingsMessages
 from app.schemas.platform.settings import (
     CommunityNarrowingPending,
     PlacementCommunityRead,
@@ -114,15 +114,20 @@ async def list_placement_targets(
     response_model=ProviderPlacementRuleRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        CLAIMS,
         {
-            400: [AuthProviderMessages.PLACEMENT_NOT_ACCEPTED],
+            400: [
+                AuthProviderMessages.PLACEMENT_NOT_ACCEPTED,
+                SettingsMessages.INITIATIVE_FIELDS_REQUIRED,
+                SettingsMessages.INITIATIVE_WRONG_GUILD,
+                SettingsMessages.INVALID_GUILD_ROLE,
+            ],
             404: [AuthProviderMessages.NOT_FOUND, GuildMessages.COMMUNITY_NOT_FOUND],
+            409: [AuthProviderMessages.RULE_EXISTS],
             422: [
                 AuthProviderMessages.RULE_NEEDS_A_MATCH,
                 AuthProviderMessages.RULE_SCOPE_HALF_SET,
             ],
-        },
+        }
     ),
 )
 async def create_provider_placement_rule(
@@ -141,15 +146,20 @@ async def create_provider_placement_rule(
     "/rules/{rule_id}",
     response_model=ProviderPlacementRuleRead,
     responses=refuses(
-        CLAIMS,
         {
-            400: [AuthProviderMessages.PLACEMENT_NOT_ACCEPTED],
+            400: [
+                AuthProviderMessages.PLACEMENT_NOT_ACCEPTED,
+                SettingsMessages.INITIATIVE_FIELDS_REQUIRED,
+                SettingsMessages.INITIATIVE_WRONG_GUILD,
+                SettingsMessages.INVALID_GUILD_ROLE,
+            ],
             404: [AuthProviderMessages.RULE_NOT_FOUND],
+            409: [AuthProviderMessages.RULE_EXISTS],
             422: [
                 AuthProviderMessages.RULE_NEEDS_A_MATCH,
                 AuthProviderMessages.RULE_SCOPE_HALF_SET,
             ],
-        },
+        }
     ),
 )
 async def update_provider_placement_rule(

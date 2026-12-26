@@ -60,7 +60,7 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope_checked,
 )
-from app.api.refusals import Codes, refuses
+from app.api.refusals import refuses
 from app.core import webhook_events
 from app.core.errors import CodedError
 from app.core.messages import WebhookSubscriptionMessages
@@ -90,14 +90,12 @@ from app.services.webhook_target_url import (
 router = APIRouter(route_class=ActorRoute)
 
 #: What a subscription is written with.
-_WRITTEN: Codes = {
-    400: [
-        WebhookSubscriptionMessages.INVALID_TARGET_URL,
-        WebhookSubscriptionMessages.PRIVATE_TARGET_URL,
-        WebhookSubscriptionMessages.UNKNOWN_EVENT_TYPE,
-        WebhookSubscriptionMessages.UNKNOWN_FIELD,
-    ]
-}
+_SUBSCRIPTION_CODES = [
+    WebhookSubscriptionMessages.INVALID_TARGET_URL,
+    WebhookSubscriptionMessages.PRIVATE_TARGET_URL,
+    WebhookSubscriptionMessages.UNKNOWN_EVENT_TYPE,
+    WebhookSubscriptionMessages.UNKNOWN_FIELD,
+]
 
 #: The routes an installed plug-in may call. Registering and rewriting ask the
 #: read scope of each event type's tool, which the service checks once it has
@@ -262,7 +260,9 @@ async def _named(
     "/subscriptions",
     response_model=WebhookSubscriptionCreated,
     status_code=status.HTTP_201_CREATED,
-    responses=refuses(_WRITTEN, {404: [WebhookSubscriptionMessages.NOT_FOUND]}),
+    responses=refuses(
+        {400: _SUBSCRIPTION_CODES, 404: [WebhookSubscriptionMessages.NOT_FOUND]}
+    ),
 )
 async def create_subscription(
     payload: WebhookSubscriptionCreate,
@@ -361,7 +361,9 @@ async def list_subscriptions(
 @router.patch(
     "/subscriptions/{subscription_id}",
     response_model=WebhookSubscriptionRead,
-    responses=refuses(_WRITTEN, {404: [WebhookSubscriptionMessages.NOT_FOUND]}),
+    responses=refuses(
+        {400: _SUBSCRIPTION_CODES, 404: [WebhookSubscriptionMessages.NOT_FOUND]}
+    ),
 )
 async def update_subscription(
     subscription_id: int,

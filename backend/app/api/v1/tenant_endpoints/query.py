@@ -30,14 +30,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, GuildContext, RLSSessionDep, get_guild_membership
 from app.api.refusals import (
-    CREATE,
-    IN_INITIATIVE,
-    QUERIED,
-    READ_TOOL,
-    WRITE_TOOL,
+    QUERY_CODES,
     refuses,
 )
-from app.core.messages import DashboardMessages, PluginDataMessages, QueryMessages
+from app.core.messages import (
+    DashboardMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginDataMessages,
+    QueryMessages,
+)
 from app.db.session import routed_context, routed_tools
 from app.schemas.field_catalog import FieldDescription
 from app.schemas.sql_query import (
@@ -72,7 +74,15 @@ router = APIRouter()
 
 
 @router.post(
-    "/query/describe", response_model=QueryShapeResponse, responses=refuses(QUERIED)
+    "/query/describe",
+    response_model=QueryShapeResponse,
+    responses=refuses(
+        {
+            400: QUERY_CODES,
+            503: [QueryMessages.INTERRUPTED],
+            504: [QueryMessages.TIMED_OUT],
+        }
+    ),
 )
 async def describe_query(
     payload: QueryRequest,
@@ -141,14 +151,24 @@ def _described(
     "/query",
     response_model=QueryResponse,
     responses=refuses(
-        WRITE_TOOL,
-        CREATE,
-        QUERIED,
         {
-            400: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.TOO_EXPENSIVE],
-            403: [PluginDataMessages.PERMISSION_REQUIRED],
+            400: [
+                *QUERY_CODES,
+                QueryMessages.CONTROL_PICK_INVALID,
+                QueryMessages.TOO_EXPENSIVE,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PluginDataMessages.PERMISSION_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
             429: [QueryMessages.BUSY],
-        },
+            503: [QueryMessages.INTERRUPTED],
+            504: [QueryMessages.TIMED_OUT],
+        }
     ),
 )
 async def run_query(
@@ -196,12 +216,12 @@ async def run_query(
     "/widget-data/{reference}",
     response_model=DashboardDataResponse,
     responses=refuses(
-        READ_TOOL,
-        IN_INITIATIVE,
         {
             400: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.MISSING_RELATION],
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
             429: [QueryMessages.BUSY],
-        },
+        }
     ),
 )
 async def load_widget_data(
@@ -260,7 +280,13 @@ async def load_widget_summary(
 @router.post(
     "/query/build",
     response_model=QueryBuildResponse,
-    responses=refuses(QUERIED, {400: [QueryMessages.UNKNOWN_FIELD]}),
+    responses=refuses(
+        {
+            400: [*QUERY_CODES, QueryMessages.UNKNOWN_FIELD],
+            503: [QueryMessages.INTERRUPTED],
+            504: [QueryMessages.TIMED_OUT],
+        }
+    ),
 )
 async def build_query(
     payload: QueryBuildRequest,

@@ -41,12 +41,7 @@ from app.api.deps import (
     require_surface,
 )
 from app.api.refusals import (
-    BIRTHDATE,
-    NAMED,
-    PASSWORD,
-    PEOPLE,
-    READ_TOOL,
-    USERNAME,
+    USERNAME_CODES,
     refuses,
 )
 from app.api.v1.platform_endpoints.change_assessment import is_risky
@@ -75,7 +70,10 @@ from app.core.messages import (
     GuildMessages,
     ImageMessages,
     InitiativeMessages,
+    KindMessages,
     LegalMessages,
+    PasswordMessages,
+    PluginMessages,
     UserMessages,
 )
 from app.core.password_policy import validate_new_password
@@ -546,7 +544,17 @@ def _membership_standing(role: CommunityRole | None) -> dict[str, object]:
 @guild_router.get(
     "/search",
     response_model=UserSummaryListResponse,
-    responses=refuses(READ_TOOL, PEOPLE, {403: [InitiativeMessages.NOT_A_MEMBER]}),
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.NOT_A_MEMBER,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
 )
 async def search_users(
     session: ActorSessionDep,
@@ -1184,7 +1192,9 @@ async def export_users_csv(
 @me_router.patch(
     "/username",
     response_model=UserRead,
-    responses=refuses(USERNAME, {409: [UserMessages.USERNAME_ALREADY_CHOSEN]}),
+    responses=refuses(
+        {409: [UserMessages.USERNAME_ALREADY_CHOSEN], 422: USERNAME_CODES}
+    ),
 )
 async def claim_my_username(
     payload: UsernameClaim,
@@ -1222,8 +1232,11 @@ async def claim_my_username(
     "/age-confirmation",
     response_model=UserRead,
     responses=refuses(
-        BIRTHDATE,
-        {409: [UserMessages.AGE_ANSWER_STANDS], 422: [UserMessages.AGE_BELOW_MINIMUM]},
+        {
+            403: [UserMessages.AGE_BELOW_ACCOUNT_MINIMUM],
+            409: [UserMessages.AGE_ANSWER_STANDS],
+            422: [UserMessages.AGE_BELOW_MINIMUM, UserMessages.AGE_INVALID_BIRTHDATE],
+        }
     ),
 )
 async def confirm_my_age(
@@ -1451,7 +1464,7 @@ async def list_my_addresses(
     status_code=status.HTTP_202_ACCEPTED,
     responses=refuses(
         {
-            400: [AuthMessages.SMTP_NOT_CONFIGURED, AddressMessages.TOO_MANY_ADDRESSES],
+            400: [AddressMessages.TOO_MANY_ADDRESSES, AuthMessages.SMTP_NOT_CONFIGURED],
             403: [AuthMessages.RECENT_PROOF_REQUIRED],
         }
     ),
@@ -1619,8 +1632,6 @@ async def make_my_address_primary(
     "",
     response_model=UserRead,
     responses=refuses(
-        NAMED,
-        PASSWORD,
         {
             400: [
                 CommonMessages.UNKNOWN_TIMEZONE,
@@ -1634,12 +1645,15 @@ async def make_my_address_primary(
                 AuthMessages.SESSION_REQUIRED,
             ],
             422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PasswordMessages.BREACHED,
+                PasswordMessages.TOO_SHORT,
                 UserMessages.DECORATION_NOT_OWNED,
                 UserMessages.INVALID_TASK_COMPLETION_VISUAL_FEEDBACK,
                 UserMessages.PASSWORD_CHANGED_ALONE,
             ],
             503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
-        },
+        }
     ),
 )
 async def update_me(
@@ -2467,7 +2481,12 @@ async def read_user_avatar(user_id: int, digest: str, session: SessionDep) -> Re
             "description": "The picture.",
             "content": {media: {} for media in sorted(AVATAR_SPEC.content_types)},
         },
-        **refuses(PEOPLE, {404: [ImageMessages.IMAGE_NOT_FOUND]}),
+        **refuses(
+            {
+                404: [ImageMessages.IMAGE_NOT_FOUND],
+                422: [PluginMessages.REFERENCE_UNKNOWN],
+            }
+        ),
     },
 )
 async def read_member_avatar(

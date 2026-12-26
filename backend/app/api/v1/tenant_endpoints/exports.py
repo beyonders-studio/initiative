@@ -32,13 +32,7 @@ from app.api.deps import (
     require_seat,
 )
 from app.api.refusals import (
-    EXPORTED,
-    FILTERED,
-    IN_FOLDER,
-    IN_INITIATIVE,
-    PEOPLE,
-    READ_TOOL,
-    Codes,
+    EXPORT_CODES,
     refuses,
 )
 from app.core import auth_context
@@ -46,8 +40,10 @@ from app.core.audit_events import AuditEventType
 from app.core.config import settings
 from app.core.messages import (
     ExportMessages,
+    FolderMessages,
     InitiativeMessages,
     KindMessages,
+    PluginMessages,
     QueryMessages,
 )
 from app.core.tools import Tool, tool_export_source
@@ -87,13 +83,6 @@ from app.services.tenant.initiatives import keeps_content_in
 
 router = APIRouter()
 
-#: A file made now or in the background.
-_JOB: Codes = {
-    400: [ExportMessages.EXPORT_INVALID_PARAMS, ExportMessages.EXPORT_TOO_LARGE],
-    403: [ExportMessages.EXPORT_WRITE_REQUIRED],
-    429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
-    503: [ExportMessages.EXPORT_RENDER_FAILED],
-}
 
 CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
 
@@ -170,7 +159,22 @@ def _export_response(
 @router.get(
     "/tasks",
     response_model=None,
-    responses=refuses(FILTERED, _JOB, {403: [InitiativeMessages.CONTENT_KEPT_IN]}),
+    responses=refuses(
+        {
+            400: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                ExportMessages.EXPORT_TOO_LARGE,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            403: [
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+            ],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
+    ),
 )
 async def export_tasks(
     session: RLSSessionDep,
@@ -262,12 +266,20 @@ async def export_tasks(
     "/events",
     response_model=None,
     responses=refuses(
-        PEOPLE,
-        _JOB,
         {
-            400: [QueryMessages.INVALID_CONDITIONS],
-            403: [InitiativeMessages.CONTENT_KEPT_IN],
-        },
+            400: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                ExportMessages.EXPORT_TOO_LARGE,
+                QueryMessages.INVALID_CONDITIONS,
+            ],
+            403: [
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
     ),
 )
 async def export_events(
@@ -408,20 +420,24 @@ async def _require_guild_cooldown_elapsed(session) -> None:
     "/estimate",
     response_model=BackupEstimate,
     responses=refuses(
-        FILTERED,
-        PEOPLE,
-        IN_FOLDER,
         {
             400: [
                 ExportMessages.EXPORT_INVALID_FORMAT,
                 ExportMessages.EXPORT_INVALID_PARAMS,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
             ],
             403: [
                 ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
                 InitiativeMessages.MANAGER_REQUIRED,
             ],
-            404: [ExportMessages.EXPORT_INVALID_PARAMS, KindMessages.NOT_FOUND],
-        },
+            404: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                FolderMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
     ),
 )
 async def estimate_aggregate_export(
@@ -459,17 +475,29 @@ async def estimate_aggregate_export(
     "/initiative",
     response_model=None,
     responses=refuses(
-        READ_TOOL,
-        IN_INITIATIVE,
-        FILTERED,
-        PEOPLE,
-        IN_FOLDER,
-        EXPORTED,
-        _JOB,
         {
-            403: [InitiativeMessages.MANAGER_REQUIRED],
-            404: [ExportMessages.EXPORT_INVALID_PARAMS],
-        },
+            400: [
+                *EXPORT_CODES,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
     ),
 )
 async def export_initiative(
@@ -548,20 +576,32 @@ async def export_initiative(
     "/community",
     response_model=None,
     responses=refuses(
-        READ_TOOL,
-        IN_INITIATIVE,
-        FILTERED,
-        PEOPLE,
-        IN_FOLDER,
-        EXPORTED,
-        _JOB,
         {
+            400: [
+                *EXPORT_CODES,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
             403: [
+                KindMessages.NO_ACCESS,
                 ExportMessages.EXPORT_OUT_OF_REACH,
                 ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
             ],
-            429: [ExportMessages.EXPORT_COOLDOWN_ACTIVE],
-        },
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [
+                ExportMessages.EXPORT_COOLDOWN_ACTIVE,
+                ExportMessages.EXPORT_JOB_LIMIT_REACHED,
+            ],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
     ),
 )
 async def export_community(
@@ -869,25 +909,33 @@ _FORMAT_DESCRIPTION = (
     "/{tool}",
     response_model=None,
     responses=refuses(
-        READ_TOOL,
-        IN_INITIATIVE,
-        FILTERED,
-        PEOPLE,
-        IN_FOLDER,
-        EXPORTED,
-        _JOB,
         {
+            400: [
+                *EXPORT_CODES,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
             403: [
+                KindMessages.NO_ACCESS,
                 ExportMessages.EXPORT_OWNER_REQUIRED,
                 ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                ExportMessages.EXPORT_WRITE_REQUIRED,
                 InitiativeMessages.CONTENT_KEPT_IN,
                 InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
             ],
             404: [
                 ExportMessages.EXPORT_INVALID_PARAMS,
                 ExportMessages.EXPORT_UNKNOWN_SOURCE,
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
             ],
-        },
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
     ),
 )
 async def export_tool(

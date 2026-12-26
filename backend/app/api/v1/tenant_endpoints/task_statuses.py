@@ -18,8 +18,13 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.api.refusals import IN_INITIATIVE, READ_TOOL, WRITE_TOOL, refuses
-from app.core.messages import InitiativeMessages, TaskMessages, TaskStatusMessages
+from app.api.refusals import refuses
+from app.core.messages import (
+    InitiativeMessages,
+    KindMessages,
+    TaskMessages,
+    TaskStatusMessages,
+)
 from app.db import gucs
 from app.db.guild_standing import InstallContext
 from app.db.session import raise_flag
@@ -147,7 +152,16 @@ async def _pick_fallback_status(
     return task_statuses_service.first_by_category_preference(statuses) or statuses[0]
 
 
-@router.get("", response_model=ItemList[TaskStatusRead], responses=refuses(READ_TOOL))
+@router.get(
+    "",
+    response_model=ItemList[TaskStatusRead],
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def list_task_statuses(
     project_id: int,
     session: ActorSessionDep,
@@ -171,7 +185,16 @@ async def list_task_statuses(
     "",
     response_model=TaskStatusRead,
     status_code=status.HTTP_201_CREATED,
-    responses=refuses(WRITE_TOOL),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def create_task_status(
     project_id: int,
@@ -224,8 +247,15 @@ async def create_task_status(
     "/{status_id}",
     response_model=TaskStatusRead,
     responses=refuses(
-        WRITE_TOOL,
-        {404: [TaskStatusMessages.NOT_FOUND], 409: [TaskMessages.AWAITING_APPROVAL]},
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskStatusMessages.NOT_FOUND],
+            409: [TaskMessages.AWAITING_APPROVAL],
+        }
     ),
 )
 async def update_task_status(
@@ -297,8 +327,15 @@ async def update_task_status(
     "/reorder",
     response_model=ItemList[TaskStatusRead],
     responses=refuses(
-        WRITE_TOOL,
-        {400: [TaskStatusMessages.DUPLICATE_ID], 404: [TaskStatusMessages.NOT_FOUND]},
+        {
+            400: [TaskStatusMessages.DUPLICATE_ID],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskStatusMessages.NOT_FOUND],
+        }
     ),
 )
 async def reorder_task_statuses(
@@ -356,16 +393,20 @@ async def reorder_task_statuses(
     "/{status_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     responses=refuses(
-        WRITE_TOOL,
         {
             400: [
                 TaskStatusMessages.CANNOT_REMOVE_LAST,
                 TaskStatusMessages.FALLBACK_MUST_DIFFER,
                 TaskStatusMessages.FALLBACK_REQUIRED,
             ],
-            404: [TaskStatusMessages.NOT_FOUND],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskStatusMessages.NOT_FOUND],
             409: [TaskMessages.AWAITING_APPROVAL],
-        },
+        }
     ),
 )
 async def delete_task_status(
@@ -547,7 +588,9 @@ async def _require_initiative_reader(
 @initiative_router.get(
     "",
     response_model=ItemList[InitiativeTaskStatusRead],
-    responses=refuses(IN_INITIATIVE, {403: [InitiativeMessages.NOT_A_MEMBER]}),
+    responses=refuses(
+        {403: [InitiativeMessages.NOT_A_MEMBER], 404: [InitiativeMessages.NOT_FOUND]}
+    ),
 )
 async def list_initiative_task_statuses(
     initiative_id: int,

@@ -30,7 +30,7 @@ from app.api.deps import (
     ActorUserDep,
     plugin_scope_by,
 )
-from app.api.refusals import CREATE, WRITE, refuses
+from app.api.refusals import refuses
 from app.core.errors import CodedError
 from app.core.messages import (
     GuildMessages,
@@ -247,7 +247,17 @@ async def _authorize(
 @router.post(
     "/archive/{entity_type}/bulk",
     response_model=BulkResponse,
-    responses=refuses(WRITE, CREATE, {403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED]}),
+    responses=refuses(
+        {
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def archive_entities(
     entity_type: str,
@@ -271,12 +281,16 @@ async def archive_entities(
     "/unarchive/{entity_type}/bulk",
     response_model=BulkResponse,
     responses=refuses(
-        WRITE,
-        CREATE,
         {
-            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
             409: [TaskMessages.STATUS_AT_LIMIT],
-        },
+        }
     ),
 )
 async def unarchive_entities(
@@ -316,7 +330,17 @@ async def _unarchive(
 @router.post(
     "/archive/{entity_type}/{entity_id}",
     response_model=ArchiveResponse,
-    responses=refuses(WRITE, CREATE, {403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED]}),
+    responses=refuses(
+        {
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def archive_entity(
     entity_type: str,
@@ -344,12 +368,16 @@ async def archive_entity(
     "/unarchive/{entity_type}/{entity_id}",
     response_model=ArchiveResponse,
     responses=refuses(
-        WRITE,
-        CREATE,
         {
-            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
             409: [TaskMessages.STATUS_AT_LIMIT],
-        },
+        }
     ),
 )
 async def unarchive_entity(

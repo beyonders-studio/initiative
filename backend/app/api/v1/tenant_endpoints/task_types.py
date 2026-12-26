@@ -23,9 +23,9 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.api.refusals import PEOPLE, READ_TOOL, WRITE_TOOL, refuses
+from app.api.refusals import refuses
 from app.core.errors import CodedError
-from app.core.messages import TaskTypeMessages
+from app.core.messages import KindMessages, PluginMessages, TaskTypeMessages
 from app.core.task_type_gallery import GALLERY_BY_KEY
 from app.core.task_types import MAX_TASK_TYPES
 from app.core.tools import Tool
@@ -105,7 +105,16 @@ async def _require_free_name(
         )
 
 
-@router.get("", response_model=ItemList[TaskTypeRead], responses=refuses(READ_TOOL))
+@router.get(
+    "",
+    response_model=ItemList[TaskTypeRead],
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def list_task_types(
     project_id: int,
     session: ActorSessionDep,
@@ -126,7 +135,12 @@ async def list_task_types(
 @router.get(
     "/gallery",
     response_model=ItemList[TaskTypeGalleryGroup],
-    responses=refuses(READ_TOOL),
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def list_task_type_gallery(
     project_id: int,
@@ -153,13 +167,17 @@ async def list_task_type_gallery(
     response_model=TaskTypeCreated,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        WRITE_TOOL,
-        PEOPLE,
         {
             400: [TaskTypeMessages.LIMIT_REACHED],
-            404: [TaskTypeMessages.NOT_FOUND],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
             409: [TaskTypeMessages.NAME_TAKEN],
-        },
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
     ),
 )
 async def create_task_type(
@@ -255,7 +273,16 @@ async def create_task_type(
 @router.post(
     "/copy",
     response_model=ItemList[TaskTypeRead],
-    responses=refuses(WRITE_TOOL, {404: [TaskTypeMessages.NOT_FOUND]}),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+        }
+    ),
 )
 async def copy_task_types(
     project_id: int,
@@ -324,9 +351,16 @@ async def copy_task_types(
     "/{type_id}",
     response_model=TaskTypeRead,
     responses=refuses(
-        WRITE_TOOL,
-        PEOPLE,
-        {404: [TaskTypeMessages.NOT_FOUND], 409: [TaskTypeMessages.NAME_TAKEN]},
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+            409: [TaskTypeMessages.NAME_TAKEN],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
     ),
 )
 async def update_task_type(
@@ -373,8 +407,15 @@ async def update_task_type(
     "/reorder",
     response_model=ItemList[TaskTypeRead],
     responses=refuses(
-        WRITE_TOOL,
-        {400: [TaskTypeMessages.DUPLICATE_ID], 404: [TaskTypeMessages.NOT_FOUND]},
+        {
+            400: [TaskTypeMessages.DUPLICATE_ID],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+        }
     ),
 )
 async def reorder_task_types(
@@ -413,14 +454,18 @@ async def reorder_task_types(
     "/{type_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     responses=refuses(
-        WRITE_TOOL,
         {
             400: [
                 TaskTypeMessages.CANNOT_REMOVE_LAST,
                 TaskTypeMessages.FALLBACK_MUST_DIFFER,
             ],
-            404: [TaskTypeMessages.NOT_FOUND],
-        },
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, TaskTypeMessages.NOT_FOUND],
+        }
     ),
 )
 async def delete_task_type(

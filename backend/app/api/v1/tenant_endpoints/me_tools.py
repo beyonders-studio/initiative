@@ -42,7 +42,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import UserSessionDep, get_current_active_user
-from app.api.refusals import FILTERED, IN_FOLDER, PEOPLE, refuses
+from app.api.refusals import refuses
 from app.api.v1.tenant_endpoints.tool_lists import (
     TOOL_LISTS,
     ListParam,
@@ -53,6 +53,7 @@ from app.api.v1.tenant_endpoints.tool_lists import (
     page_size_param,
     search_param,
 )
+from app.core.messages import FolderMessages, PluginMessages, QueryMessages
 from app.core.tools import Tool
 from app.db.query import build_paginated_response, ids_in
 from app.db.session import require_guild_context
@@ -437,7 +438,16 @@ def _mount(tool: Tool, spec: MyToolList) -> None:
         methods=["GET"],
         response_model=response_model,
         name=f"list_my_{tool.plural}",
-        responses=refuses(FILTERED, PEOPLE, IN_FOLDER),
+        responses=refuses(
+            {
+                400: [
+                    QueryMessages.INVALID_CONDITIONS,
+                    QueryMessages.INVALID_SORT_FIELDS,
+                ],
+                404: [FolderMessages.NOT_FOUND],
+                422: [PluginMessages.REFERENCE_UNKNOWN],
+            }
+        ),
         description=(
             f"List the {tool.plural} the caller can see in every community they are in."
         ),

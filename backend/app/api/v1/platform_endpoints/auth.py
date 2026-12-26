@@ -33,14 +33,9 @@ from app.api.deps import (
     get_current_user_optional,
 )
 from app.api.refusals import (
-    BIRTHDATE,
-    CAPTCHA,
-    INVITED,
-    NAMED,
-    PASSWORD,
-    SIGNS_IN,
-    SIGNS_UP,
-    USERNAME,
+    INVITE_CODES,
+    JOIN_CODES,
+    USERNAME_CODES,
     refuses,
 )
 from app.api.v1.platform_endpoints.session_cookies import (
@@ -83,6 +78,7 @@ from app.core.messages import (
     GuildMessages,
     NativeMessages,
     OidcMessages,
+    PasswordMessages,
     SettingsMessages,
     UserMessages,
 )
@@ -249,25 +245,35 @@ class RegisteredAccount:
     response_model=UserRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        NAMED,
-        CAPTCHA,
-        USERNAME,
-        PASSWORD,
-        BIRTHDATE,
-        INVITED,
         {
             400: [
+                *INVITE_CODES,
+                AuthMessages.CAPTCHA_INVALID,
+                AuthMessages.CAPTCHA_REQUIRED,
                 AuthMessages.EMAIL_ALREADY_REGISTERED,
                 AuthMessages.UNABLE_TO_CREATE_USER,
                 CommonMessages.UNKNOWN_TIMEZONE,
             ],
             403: [
+                *JOIN_CODES,
+                GuildMessages.AGE_CONFIRMATION_REQUIRED,
+                GuildMessages.COMMUNITY_GUESTS_DISABLED,
+                GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
                 AuthMessages.ACCOUNT_LIMIT_REACHED,
                 AuthMessages.REGISTRATION_REQUIRES_INVITE,
                 SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+                UserMessages.AGE_BELOW_ACCOUNT_MINIMUM,
             ],
-            422: [AuthMessages.REGISTRATION_INVITE_OR_COMMUNITY],
-        },
+            409: [GuildMessages.GUEST_TIME_ENDED],
+            422: [
+                *USERNAME_CODES,
+                AuthMessages.REGISTRATION_INVITE_OR_COMMUNITY,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PasswordMessages.BREACHED,
+                PasswordMessages.TOO_SHORT,
+                UserMessages.AGE_INVALID_BIRTHDATE,
+            ],
+        }
     ),
 )
 async def register_user(
@@ -662,19 +668,23 @@ _SIGN_UP_PURPOSES = (challenge_service.ChallengePurpose.passkey_sign_up,)
     "/register/passkey/begin",
     response_model=PasskeyRegistrationOptions,
     responses=refuses(
-        NAMED,
-        CAPTCHA,
-        BIRTHDATE,
         {
             400: [
+                AuthMessages.CAPTCHA_INVALID,
+                AuthMessages.CAPTCHA_REQUIRED,
                 AuthMessages.EMAIL_ALREADY_REGISTERED,
                 AuthMessages.PASSKEY_SITE_UNSUPPORTED,
             ],
             403: [
                 AuthMessages.REGISTRATION_REQUIRES_INVITE,
                 SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+                UserMessages.AGE_BELOW_ACCOUNT_MINIMUM,
             ],
-        },
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                UserMessages.AGE_INVALID_BIRTHDATE,
+            ],
+        }
     ),
 )
 async def begin_passkey_sign_up(
@@ -726,13 +736,36 @@ async def begin_passkey_sign_up(
     response_model=PasskeySignUpResult,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        *SIGNS_UP,
         {
             400: [
+                *INVITE_CODES,
+                AuthMessages.CAPTCHA_INVALID,
+                AuthMessages.CAPTCHA_REQUIRED,
+                AuthMessages.EMAIL_ALREADY_REGISTERED,
                 AuthMessages.PASSKEY_REGISTRATION_INVALID,
                 AuthMessages.PASSKEY_SITE_UNSUPPORTED,
-            ]
-        },
+                AuthMessages.UNABLE_TO_CREATE_USER,
+                CommonMessages.UNKNOWN_TIMEZONE,
+            ],
+            403: [
+                *JOIN_CODES,
+                GuildMessages.AGE_CONFIRMATION_REQUIRED,
+                GuildMessages.COMMUNITY_GUESTS_DISABLED,
+                GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                AuthMessages.REGISTRATION_REQUIRES_INVITE,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+                UserMessages.AGE_BELOW_ACCOUNT_MINIMUM,
+            ],
+            409: [GuildMessages.GUEST_TIME_ENDED],
+            422: [
+                *USERNAME_CODES,
+                AuthMessages.REGISTRATION_INVITE_OR_COMMUNITY,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                UserMessages.AGE_INVALID_BIRTHDATE,
+            ],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
     ),
 )
 async def finish_passkey_sign_up(
@@ -823,7 +856,6 @@ async def bootstrap_status(session: SessionDep) -> dict[str, bool]:
     "/token",
     response_model=Token,
     responses=refuses(
-        SIGNS_IN,
         {
             400: [
                 AuthMessages.EMAIL_NOT_VERIFIED,
@@ -831,8 +863,13 @@ async def bootstrap_status(session: SessionDep) -> dict[str, bool]:
                 AuthMessages.INCORRECT_CREDENTIALS,
             ],
             401: [AuthMessages.TOTP_REQUIRED],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
             429: [AuthMessages.SIGN_IN_LOCKED],
-        },
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
     ),
 )
 async def login_access_token(
@@ -1209,8 +1246,8 @@ async def issue_upload_token(
             401: [AuthMessages.NOT_AUTHENTICATED],
             403: [
                 AuthMessages.ACCOUNT_LIMIT_REACHED,
-                OidcMessages.PROOF_ACCOUNT_MISMATCH,
                 AuthMessages.SESSION_REQUIRED,
+                OidcMessages.PROOF_ACCOUNT_MISMATCH,
             ],
             503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
         }
@@ -2271,13 +2308,13 @@ async def request_password_reset(
     "/password/reset",
     response_model=VerificationSendResponse,
     responses=refuses(
-        PASSWORD,
         {
             400: [AuthMessages.INVALID_OR_EXPIRED_TOKEN],
             403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
             404: [AuthMessages.USER_NOT_FOUND],
+            422: [PasswordMessages.BREACHED, PasswordMessages.TOO_SHORT],
             503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
-        },
+        }
     ),
 )
 async def reset_password(

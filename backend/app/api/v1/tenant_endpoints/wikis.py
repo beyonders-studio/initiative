@@ -40,24 +40,24 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.api.refusals import (
-    AI,
-    ASSIGNED,
-    CREATE,
-    IN_FOLDER,
-    NAMED,
-    PEOPLE,
-    PROPERTIES,
-    READ,
-    READ_TOOL,
-    SHARED,
-    STORES_FILES,
-    TAGGED,
-    WRITE,
-    WRITE_TOOL,
+    AI_PROVIDER_CODES,
+    AI_SETUP_CODES,
     refuses,
 )
 from app.core.body_limit import max_document_body
-from app.core.messages import AIMessages, CommonMessages, WikiMessages
+from app.core.messages import (
+    AIMessages,
+    AttachmentMessages,
+    CommonMessages,
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    SharingMessages,
+    TagMessages,
+    WikiMessages,
+)
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.core.tools import KINDS, Tool
@@ -130,7 +130,16 @@ async def _serialized_page(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{wiki_id}", response_model=WikiRead, responses=refuses(READ_TOOL))
+@router.get(
+    "/{wiki_id}",
+    response_model=WikiRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_wiki(
     wiki_id: int,
     session: ActorSessionDep,
@@ -160,15 +169,36 @@ async def read_wiki(
     response_model=WikiRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        READ,
-        CREATE,
-        ASSIGNED,
-        NAMED,
-        TAGGED,
-        PROPERTIES,
-        STORES_FILES,
-        SHARED,
-        IN_FOLDER,
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
     ),
 )
 async def create_wiki(
@@ -224,11 +254,23 @@ async def create_wiki(
     "/{wiki_id}",
     response_model=WikiRead,
     responses=refuses(
-        WRITE_TOOL,
-        PEOPLE,
-        NAMED,
-        STORES_FILES,
-        {400: [WikiMessages.HOME_NOT_IN_WIKI, WikiMessages.TEMPLATE_NOT_IN_WIKI]},
+        {
+            400: [WikiMessages.HOME_NOT_IN_WIKI, WikiMessages.TEMPLATE_NOT_IN_WIKI],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
     ),
 )
 async def update_wiki(
@@ -276,7 +318,14 @@ async def read_after_write(
 
 
 @router.get(
-    "/{wiki_id}/pages", response_model=WikiPageTree, responses=refuses(READ_TOOL)
+    "/{wiki_id}/pages",
+    response_model=WikiPageTree,
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def list_wiki_pages(
     wiki_id: int,
@@ -327,7 +376,16 @@ async def list_wiki_pages(
 @router.put(
     "/{wiki_id}/files/{file_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(WRITE_TOOL),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def add_file_to_wiki(
     wiki_id: int,
@@ -365,7 +423,16 @@ async def add_file_to_wiki(
 @router.post(
     "/{wiki_id}/files/{file_id}/move",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(WRITE_TOOL),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def move_wiki_file(
     wiki_id: int,
@@ -408,7 +475,16 @@ async def move_wiki_file(
 @router.delete(
     "/{wiki_id}/files/{file_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(WRITE_TOOL),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def remove_file_from_wiki(
     wiki_id: int,
@@ -442,7 +518,31 @@ async def remove_file_from_wiki(
     "/{wiki_id}/pages",
     response_model=WikiPageRead,
     status_code=status.HTTP_201_CREATED,
-    responses=refuses(WRITE_TOOL, ASSIGNED, NAMED, TAGGED, PROPERTIES, STORES_FILES),
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
 )
 @max_document_body
 async def create_wiki_page(
@@ -521,7 +621,11 @@ async def create_wiki_page(
 
 
 @pages_router.get(
-    "/wiki-pages/{page_id}", response_model=WikiPageRead, responses=refuses(READ)
+    "/wiki-pages/{page_id}",
+    response_model=WikiPageRead,
+    responses=refuses(
+        {403: [KindMessages.TOOL_NOT_ENABLED], 404: [KindMessages.NOT_FOUND]}
+    ),
 )
 async def read_wiki_page(
     page_id: int,
@@ -541,7 +645,16 @@ async def read_wiki_page(
     dependencies=[AIRequestDep],
     responses={
         200: {"model": AIStreamEvent},
-        **refuses(READ, AI, {400: [AIMessages.DOCUMENT_EMPTY]}),
+        **refuses(
+            {
+                400: [*AI_SETUP_CODES, AIMessages.DOCUMENT_EMPTY],
+                402: [AIMessages.NO_CREDITS],
+                403: [KindMessages.TOOL_NOT_ENABLED],
+                404: [KindMessages.NOT_FOUND],
+                429: [AIMessages.BUSY],
+                502: AI_PROVIDER_CODES,
+            }
+        ),
     },
 )
 async def summarize_wiki_page(
@@ -576,7 +689,16 @@ async def summarize_wiki_page(
     "/wiki-pages/{page_id}/duplicate",
     response_model=WikiPageRead,
     status_code=status.HTTP_201_CREATED,
-    responses=refuses(WRITE, STORES_FILES),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
 )
 async def duplicate_wiki_page(
     page_id: int,
@@ -606,18 +728,32 @@ async def duplicate_wiki_page(
     "/wiki-pages/{page_id}",
     response_model=WikiPageRead,
     responses=refuses(
-        WRITE,
-        ASSIGNED,
-        NAMED,
-        TAGGED,
-        PROPERTIES,
-        STORES_FILES,
         {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
             409: [
                 CommonMessages.CONTENT_CHANGED,
                 CommonMessages.LIVE_SESSION_OWNS_CONTENT,
-            ]
-        },
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
     ),
 )
 @max_document_body
@@ -644,8 +780,15 @@ async def update_wiki_page(
     "/wiki-pages/{page_id}/move",
     response_model=WikiPageRead,
     responses=refuses(
-        WRITE_TOOL,
-        {400: [WikiMessages.PAGE_PARENT_DESCENDANT, WikiMessages.PAGE_PARENT_ITSELF]},
+        {
+            400: [WikiMessages.PAGE_PARENT_DESCENDANT, WikiMessages.PAGE_PARENT_ITSELF],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
     ),
 )
 async def move_wiki_page(
@@ -684,7 +827,12 @@ async def move_wiki_page(
 @pages_router.delete(
     "/wiki-pages/{page_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(WRITE),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def delete_wiki_page(
     page_id: int,

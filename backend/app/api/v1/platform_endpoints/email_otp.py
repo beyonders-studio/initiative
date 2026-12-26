@@ -32,7 +32,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import FactorExemptUser, SystemSessionDep, require_first_party_session
-from app.api.refusals import CAPTCHA, SIGNS_IN, SIGNS_UP, refuses
+from app.api.refusals import (
+    INVITE_CODES,
+    JOIN_CODES,
+    USERNAME_CODES,
+    refuses,
+)
 from app.api.v1.platform_endpoints.session_opening import (
     EMAIL_CODE_LEG,
     count_wrong_answer,
@@ -49,7 +54,13 @@ from app.core.config import is_device
 from app.core.email_i18n import SUPPORTED_EMAIL_LOCALES
 from app.core.encryption import normalize_email
 from app.core.login_methods import LoginMethod
-from app.core.messages import AuthMessages, SettingsMessages
+from app.core.messages import (
+    AuthMessages,
+    CommonMessages,
+    GuildMessages,
+    SettingsMessages,
+    UserMessages,
+)
 from app.core.rate_limit import MAIL_SENDS, limiter
 from app.db import session as db_session
 from app.db.session import get_session
@@ -152,7 +163,12 @@ async def _post_code_letter(
 @router.post(
     "/email-otp/send",
     response_model=EmailOtpSent,
-    responses=refuses(CAPTCHA, {403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED]}),
+    responses=refuses(
+        {
+            400: [AuthMessages.CAPTCHA_INVALID, AuthMessages.CAPTCHA_REQUIRED],
+            403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
+        }
+    ),
 )
 async def send_sign_in_code(
     request: Request,
@@ -217,12 +233,16 @@ async def send_sign_in_code(
     "/email-otp/verify",
     response_model=Token,
     responses=refuses(
-        SIGNS_IN,
         {
             400: [AuthMessages.EMAIL_OTP_INVALID, AuthMessages.INACTIVE_USER],
             401: [AuthMessages.TOTP_REQUIRED],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
             429: [AuthMessages.SIGN_IN_LOCKED],
-        },
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
     ),
 )
 async def verify_sign_in_code(
@@ -342,7 +362,37 @@ async def verify_sign_in_code(
     "/email-otp/register",
     response_model=Token,
     status_code=status.HTTP_201_CREATED,
-    responses=refuses(*SIGNS_UP, {400: [AuthMessages.EMAIL_OTP_INVALID]}),
+    responses=refuses(
+        {
+            400: [
+                *INVITE_CODES,
+                AuthMessages.CAPTCHA_INVALID,
+                AuthMessages.CAPTCHA_REQUIRED,
+                AuthMessages.EMAIL_ALREADY_REGISTERED,
+                AuthMessages.EMAIL_OTP_INVALID,
+                AuthMessages.UNABLE_TO_CREATE_USER,
+                CommonMessages.UNKNOWN_TIMEZONE,
+            ],
+            403: [
+                *JOIN_CODES,
+                GuildMessages.AGE_CONFIRMATION_REQUIRED,
+                GuildMessages.COMMUNITY_GUESTS_DISABLED,
+                GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                AuthMessages.REGISTRATION_REQUIRES_INVITE,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+                UserMessages.AGE_BELOW_ACCOUNT_MINIMUM,
+            ],
+            409: [GuildMessages.GUEST_TIME_ENDED],
+            422: [
+                *USERNAME_CODES,
+                AuthMessages.REGISTRATION_INVITE_OR_COMMUNITY,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                UserMessages.AGE_INVALID_BIRTHDATE,
+            ],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
+    ),
 )
 async def register_with_code(
     request: Request,
@@ -465,8 +515,15 @@ async def send_step_up_code(
     "/step-up/email-otp/verify",
     response_model=Token,
     responses=refuses(
-        SIGNS_IN,
-        {400: [AuthMessages.EMAIL_OTP_INVALID], 429: [AuthMessages.SIGN_IN_LOCKED]},
+        {
+            400: [AuthMessages.EMAIL_OTP_INVALID],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
+            429: [AuthMessages.SIGN_IN_LOCKED],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
     ),
 )
 @limiter.limit("10/15minutes")

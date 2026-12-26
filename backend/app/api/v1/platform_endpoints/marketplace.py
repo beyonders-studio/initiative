@@ -35,7 +35,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import CurrentUser, SessionDep, SystemSessionDep, UserSessionDep
-from app.api.refusals import PLUGIN_SERVICE, refuses
+from app.api.refusals import PLUGIN_SERVICE_CODES, refuses
 from app.api.v1.platform_endpoints.operator import ConfigManageDep
 from app.core.audit_events import AuditEventType
 from app.core.errors import problem
@@ -87,15 +87,15 @@ _HEX_DIGITS = frozenset("0123456789abcdef")
     "/operator-catalog/rescan",
     response_model=OperatorCatalogScanResult,
     responses=refuses(
-        PLUGIN_SERVICE,
         {
             400: [
+                *PLUGIN_SERVICE_CODES,
                 MarketplaceMessages.OPERATOR_CATALOG_DIR_MISSING,
                 MarketplaceMessages.OPERATOR_CATALOG_NOT_CONFIGURED,
                 PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
             ],
             409: [MarketplaceMessages.OPERATOR_CATALOG_SCAN_RUNNING],
-        },
+        }
     ),
 )
 async def rescan_operator_catalog(
@@ -303,9 +303,11 @@ async def update_registry_settings(
     "/registry/refresh",
     response_model=RegistryRefreshRead,
     responses=refuses(
-        PLUGIN_SERVICE,
         {
-            400: [PluginServiceMessages.INVALID_PUBLISHER_PREFIX],
+            400: [
+                *PLUGIN_SERVICE_CODES,
+                PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
+            ],
             409: [
                 MarketplaceRegistryMessages.DISABLED,
                 MarketplaceRegistryMessages.REFRESH_IN_PROGRESS,
@@ -315,7 +317,7 @@ async def update_registry_settings(
                 MarketplaceRegistryMessages.NOT_CONFIGURED,
                 MarketplaceRegistryMessages.ROOT_INVALID,
             ],
-        },
+        }
     ),
 )
 async def refresh_registry_now(
@@ -339,9 +341,9 @@ async def refresh_registry_now(
     "/registry/bundle",
     response_model=RegistryRefreshRead,
     responses=refuses(
-        PLUGIN_SERVICE,
         {
             400: [
+                *PLUGIN_SERVICE_CODES,
                 MarketplaceRegistryMessages.BUNDLE_INVALID,
                 PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
             ],
@@ -351,7 +353,7 @@ async def refresh_registry_now(
                 MarketplaceRegistryMessages.NOT_CONFIGURED,
                 MarketplaceRegistryMessages.ROOT_INVALID,
             ],
-        },
+        }
     ),
 )
 async def upload_registry_bundle(
@@ -500,11 +502,13 @@ async def refuse_shared_version(
     response_model=ListingUploadResult,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        PLUGIN_SERVICE,
         {
-            400: [PluginServiceMessages.INVALID_PUBLISHER_PREFIX],
+            400: [
+                *PLUGIN_SERVICE_CODES,
+                PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
+            ],
             422: [MarketplaceMessages.LISTING_UPLOAD_INVALID],
-        },
+        }
     ),
 )
 async def upload_listing_file(

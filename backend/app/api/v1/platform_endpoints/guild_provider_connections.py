@@ -38,10 +38,15 @@ from app.api.deps import (
     require_surface,
     require_surface_open,
 )
-from app.api.refusals import CLAIMS, refuses
+from app.api.refusals import refuses
 from app.core.audit_events import AuditEventType
 from app.core.guild_auth_options import CommunityAuthOption
-from app.core.messages import AuthProviderMessages, CustomRoleMessages, GuildMessages
+from app.core.messages import (
+    AuthProviderMessages,
+    CustomRoleMessages,
+    GuildMessages,
+    SettingsMessages,
+)
 from app.core.rules import SURFACE_CUSTOM_ROLES
 from app.models.platform.guild import AdminSurface
 from app.models.platform.user import User
@@ -260,11 +265,16 @@ async def list_community_claim_rules(
     response_model=CommunityClaimRuleRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        CLAIMS,
         {
-            400: [AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED],
+            400: [
+                AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED,
+                SettingsMessages.INITIATIVE_FIELDS_REQUIRED,
+                SettingsMessages.INITIATIVE_WRONG_GUILD,
+                SettingsMessages.INVALID_GUILD_ROLE,
+            ],
             404: [GuildMessages.COMMUNITY_AUTH_NOT_ENABLED],
-        },
+            409: [AuthProviderMessages.RULE_EXISTS],
+        }
     ),
 )
 async def create_community_claim_rule(
@@ -290,18 +300,23 @@ async def create_community_claim_rule(
     "/{community_id}/auth/rules/{rule_id}",
     response_model=CommunityClaimRuleRead,
     responses=refuses(
-        CLAIMS,
         {
-            400: [AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED],
+            400: [
+                AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED,
+                SettingsMessages.INITIATIVE_FIELDS_REQUIRED,
+                SettingsMessages.INITIATIVE_WRONG_GUILD,
+                SettingsMessages.INVALID_GUILD_ROLE,
+            ],
             404: [
                 AuthProviderMessages.RULE_NOT_FOUND,
                 GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
             ],
+            409: [AuthProviderMessages.RULE_EXISTS],
             422: [
                 AuthProviderMessages.RULE_NEEDS_A_MATCH,
                 AuthProviderMessages.RULE_SCOPE_HALF_SET,
             ],
-        },
+        }
     ),
 )
 async def update_community_claim_rule(
@@ -396,8 +411,8 @@ async def list_custom_role_claim_rules(
         {
             400: [AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED],
             404: [
-                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
                 CustomRoleMessages.CUSTOM_ROLE_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
             ],
             409: [AuthProviderMessages.RULE_EXISTS],
         }
@@ -501,8 +516,8 @@ async def order_custom_role_claim_rules(
         {
             404: [
                 AuthProviderMessages.RULE_NOT_FOUND,
-                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
                 CustomRoleMessages.CUSTOM_ROLE_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
             ],
             409: [AuthProviderMessages.RULE_EXISTS],
         }

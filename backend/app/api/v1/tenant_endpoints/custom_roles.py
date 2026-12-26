@@ -29,9 +29,14 @@ from app.api.deps import (
     SettingsRLSSessionDep,
     require_surface,
 )
-from app.api.refusals import Codes, refuses, refusing
+from app.api.refusals import refuses, refusing
 from app.core.audit_events import AuditEventType
-from app.core.messages import CustomRoleMessages, GuildMessages, GuildPluginMessages
+from app.core.messages import (
+    CommonMessages,
+    CustomRoleMessages,
+    GuildMessages,
+    GuildPluginMessages,
+)
 from app.core.rules import SURFACE_CUSTOM_ROLES, SetBy
 from app.db.query import ids_in
 from app.models.platform.guild import (
@@ -56,17 +61,6 @@ from app.services.tenant import custom_roles as custom_roles_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 
 router = APIRouter()
-
-#: What a role is written with.
-_WRITTEN: Codes = {
-    400: [CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS],
-    403: [CustomRoleMessages.CUSTOM_ROLE_BEYOND_YOURS],
-    409: [
-        CustomRoleMessages.CUSTOM_ROLE_NAME_RESERVED,
-        CustomRoleMessages.CUSTOM_ROLE_NAME_TAKEN,
-    ],
-    422: [GuildPluginMessages.PERMISSION_UNKNOWN, "RESERVED_SIGIL_IN_NAME"],
-}
 
 
 def _writes(surface: AdminSurface) -> Callable[..., Awaitable[GuildContext]]:
@@ -323,7 +317,20 @@ async def read_held_surfaces(
     "",
     response_model=CustomRoleRead,
     status_code=status.HTTP_201_CREATED,
-    responses=refuses(_WRITTEN),
+    responses=refuses(
+        {
+            400: [CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS],
+            403: [CustomRoleMessages.CUSTOM_ROLE_BEYOND_YOURS],
+            409: [
+                CustomRoleMessages.CUSTOM_ROLE_NAME_RESERVED,
+                CustomRoleMessages.CUSTOM_ROLE_NAME_TAKEN,
+            ],
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                GuildPluginMessages.PERMISSION_UNKNOWN,
+            ],
+        }
+    ),
 )
 async def create_custom_role(
     payload: CustomRoleCreate,
@@ -354,11 +361,20 @@ async def create_custom_role(
     "/{role_id}",
     response_model=CustomRoleRead,
     responses=refuses(
-        _WRITTEN,
         {
+            400: [CustomRoleMessages.CUSTOM_ROLE_SURFACE_NOT_FOR_MEMBERS],
+            403: [CustomRoleMessages.CUSTOM_ROLE_BEYOND_YOURS],
             404: [CustomRoleMessages.CUSTOM_ROLE_NOT_FOUND],
-            409: [CustomRoleMessages.CUSTOM_ROLE_SET_BY_DEPLOYMENT],
-        },
+            409: [
+                CustomRoleMessages.CUSTOM_ROLE_NAME_RESERVED,
+                CustomRoleMessages.CUSTOM_ROLE_NAME_TAKEN,
+                CustomRoleMessages.CUSTOM_ROLE_SET_BY_DEPLOYMENT,
+            ],
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                GuildPluginMessages.PERMISSION_UNKNOWN,
+            ],
+        }
     ),
 )
 async def update_custom_role(

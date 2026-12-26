@@ -48,9 +48,9 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.api.refusals import PEOPLE, SHARED, WRITE_TOOL, refuses
+from app.api.refusals import refuses
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, ToolListSpec
-from app.core.messages import KindMessages
+from app.core.messages import KindMessages, PluginMessages, SharingMessages
 from app.core.tools import Tool
 from app.models.platform.user import User
 from app.models.tenant.share_request import MAX_MESSAGE_LENGTH
@@ -149,16 +149,23 @@ def _mount(
         response_model=spec.read_model,
         name=f"set_{tool.value}_grants",
         responses=refuses(
-            WRITE_TOOL,
-            PEOPLE,
-            SHARED,
             {
                 403: [
                     KindMessages.GRANT_CANNOT_MANAGE_MEMBERS,
+                    KindMessages.NOT_FOUND,
                     KindMessages.NO_ACCESS,
                     KindMessages.OWNER_REQUIRED,
-                ]
-            },
+                    KindMessages.TOOL_NOT_ENABLED,
+                    KindMessages.WRITE_ACCESS_REQUIRED,
+                    PluginMessages.SHARING_NOT_AVAILABLE,
+                ],
+                404: [KindMessages.NOT_FOUND],
+                422: [
+                    KindMessages.GRANTEE_LACKS_ACCESS,
+                    PluginMessages.REFERENCE_UNKNOWN,
+                    SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+                ],
+            }
         ),
         description=_grants_doc(tool, spec.grants_note),
         tags=tags,

@@ -15,7 +15,7 @@ from app.api.deps import (
     UserSessionDep,
     get_current_active_user,
 )
-from app.api.refusals import JOINS, PLUGIN_DATA, refuses
+from app.api.refusals import JOIN_CODES, PLUGIN_DATA_CODES, refuses
 from app.api.v1.platform_endpoints.access_grants import require_grant_factor
 from app.api.v1.platform_endpoints.operator import (
     CommunitiesReadDep,
@@ -43,6 +43,8 @@ from app.core.messages import (
     AuthProviderMessages,
     BillingMessages,
     GuildMessages,
+    PluginChannelMessages,
+    PluginDataMessages,
     PluginServiceMessages,
     QueryMessages,
     SettingsMessages,
@@ -283,8 +285,8 @@ async def get_platform_auth_settings(
             ],
             409: [
                 AuthMessages.AUTH_RULE_NOT_OFFERED,
-                SettingsMessages.LOGIN_METHODS_GUILD_POLICIES,
                 SettingsMessages.LOGIN_METHODS_FACTOR_REQUIRED,
+                SettingsMessages.LOGIN_METHODS_GUILD_POLICIES,
                 SettingsMessages.LOGIN_METHODS_STALE_ACKNOWLEDGEMENT,
                 SettingsMessages.LOGIN_METHODS_WOULD_STRAND,
                 SettingsMessages.LOGIN_METHODS_WOULD_STRAND_SELF,
@@ -1840,7 +1842,26 @@ async def list_community_plugin_summaries(
 @router.get(
     "/communities/{community_id}/plugin-summaries/{plugin_id}",
     response_model=PluginDataResponse,
-    responses=refuses(PLUGIN_DATA, {404: [GuildMessages.COMMUNITY_NOT_FOUND]}),
+    responses=refuses(
+        {
+            400: [PluginDataMessages.INVALID_PARAMS],
+            404: [
+                PluginChannelMessages.INSTALL_NOT_FOUND,
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.SERVICE_NOT_REGISTERED,
+                GuildMessages.COMMUNITY_NOT_FOUND,
+            ],
+            409: PLUGIN_DATA_CODES,
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginDataMessages.SERVICE_UNAVAILABLE,
+            ],
+            503: [
+                PluginDataMessages.BUSY,
+                PluginServiceMessages.SIGNING_NOT_CONFIGURED,
+            ],
+        }
+    ),
 )
 async def read_community_plugin_summary(
     guild_id: CommunityIdPath,
@@ -1861,13 +1882,13 @@ async def read_community_plugin_summary(
     "/communities/{community_id}/restore",
     response_model=PlatformCommunityStorageRead,
     responses=refuses(
-        JOINS,
         {
             400: [
                 GuildMessages.COMMUNITY_OWNER_NOT_FOUND,
                 GuildMessages.COMMUNITY_RESTORE_SEAT_REQUIRED,
                 GuildMessages.COMMUNITY_RESTORE_STATUS_INVALID,
             ],
+            403: JOIN_CODES,
             404: [GuildMessages.COMMUNITY_NOT_FOUND],
             409: [
                 GuildMessages.COMMUNITY_NOT_DELETED,
@@ -1875,7 +1896,7 @@ async def read_community_plugin_summary(
                 GuildMessages.COMMUNITY_RESTORE_STATUS_SET_BY_BILLING,
             ],
             422: [GuildMessages.COMMUNITY_RESTORE_STATUS_INVALID],
-        },
+        }
     ),
 )
 async def restore_platform_community(

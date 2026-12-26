@@ -38,25 +38,25 @@ from app.api.deps import (
     RLSSessionDep,
 )
 from app.api.refusals import (
-    EXPORTED,
-    FILTERED,
-    IMPORTED,
-    IN_FOLDER,
-    IN_INITIATIVE,
-    LISTING,
-    PEOPLE,
-    PLUGIN_SERVICE,
-    READ_TOOL,
-    SCANNED,
+    EXPORT_CODES,
+    IMPORT_CODES,
+    LISTING_CODES,
+    PLUGIN_SERVICE_CODES,
+    WIDGET_CODES,
     refuses,
 )
 from app.core.audit_events import AuditEventType
 from app.core.messages import (
     ExportMessages,
+    FileMessages,
+    FolderMessages,
     ImportEngineMessages,
     InitiativeMessages,
+    KindMessages,
     MarketplaceMessages,
+    PluginMessages,
     PluginServiceMessages,
+    QueryMessages,
 )
 from app.core.user_display import handle_of
 from app.db import cohorts
@@ -346,13 +346,24 @@ async def read_marketplace_listing(
     response_model=MarketplaceInstallResult,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        SCANNED,
-        IMPORTED,
-        LISTING,
         {
-            400: [ImportEngineMessages.IMPORT_QUOTA_EXCEEDED],
-            409: [MarketplaceMessages.LISTING_HAS_NO_EXAMPLE],
-        },
+            400: [
+                *IMPORT_CODES,
+                FileMessages.REFUSED_BY_SCAN,
+                ImportEngineMessages.IMPORT_QUOTA_EXCEEDED,
+            ],
+            403: [
+                ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
+                ImportEngineMessages.IMPORT_WRITE_REQUIRED,
+            ],
+            404: [
+                ImportEngineMessages.IMPORT_INVALID_PARAMS,
+                MarketplaceMessages.LISTING_NOT_FOUND,
+            ],
+            409: [*LISTING_CODES, MarketplaceMessages.LISTING_HAS_NO_EXAMPLE],
+            422: WIDGET_CODES,
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+        }
     ),
 )
 async def install_marketplace_listing(
@@ -421,24 +432,29 @@ async def install_marketplace_listing(
     response_model=MarketplaceShareResult,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        READ_TOOL,
-        IN_INITIATIVE,
-        FILTERED,
-        PEOPLE,
-        IN_FOLDER,
-        EXPORTED,
-        PLUGIN_SERVICE,
         {
-            400: [PluginServiceMessages.INVALID_PUBLISHER_PREFIX],
+            400: [
+                *EXPORT_CODES,
+                *PLUGIN_SERVICE_CODES,
+                PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
             403: [
+                KindMessages.NO_ACCESS,
                 ExportMessages.EXPORT_OWNER_REQUIRED,
                 ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
                 InitiativeMessages.CONTENT_KEPT_IN,
                 InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
                 MarketplaceMessages.SHARE_NOT_PERMITTED,
             ],
             404: [
                 ExportMessages.EXPORT_INVALID_PARAMS,
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
                 MarketplaceMessages.LISTING_NOT_FOUND,
             ],
             422: [
@@ -446,8 +462,9 @@ async def install_marketplace_listing(
                 MarketplaceMessages.SHARE_INVALID,
                 MarketplaceMessages.SHARE_KIND_MISMATCH,
                 MarketplaceMessages.SHARE_TOO_LARGE,
+                PluginMessages.REFERENCE_UNKNOWN,
             ],
-        },
+        }
     ),
 )
 async def share_to_marketplace(

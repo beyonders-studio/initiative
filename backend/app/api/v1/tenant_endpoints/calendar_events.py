@@ -29,29 +29,22 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.api.refusals import (
-    ASSIGNED,
-    CHANGED,
-    NAMED,
-    PEOPLE,
-    PROPERTIES,
-    READ,
-    REPEATS,
-    STORES_FILES,
-    TAGGED,
-    WRITE,
-    WRITE_TOOL,
-    Codes,
     refuses,
     refusing,
 )
 from app.core import recurrence
 from app.core.identity_boundary import PersonId
 from app.core.messages import (
+    AttachmentMessages,
     CalendarEventMessages,
     CommonMessages,
     FormMessages,
     InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
     QueryMessages,
+    TagMessages,
     ToolLayoutMessages,
 )
 from app.core.tools import Tool
@@ -100,13 +93,6 @@ from app.services.tenant import tags as tags_service
 
 router = APIRouter(route_class=ActorRoute)
 
-#: One day of an event that repeats.
-_OCCURRENCE: Codes = {
-    422: [
-        CalendarEventMessages.NOT_AN_OCCURRENCE,
-        CalendarEventMessages.OCCURRENCE_REQUIRED,
-    ]
-}
 logger = logging.getLogger(__name__)
 
 #: The routes an installed plug-in may call. An event answers to its calendar, so
@@ -224,7 +210,17 @@ async def parse_ical_file(
 @router.post(
     "/import",
     response_model=ICalImportResult,
-    responses=refuses(WRITE_TOOL, {400: [CalendarEventMessages.ICAL_PARSE_FAILED]}),
+    responses=refuses(
+        {
+            400: [CalendarEventMessages.ICAL_PARSE_FAILED],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def import_ical_events(
     session: RLSSessionDep,
@@ -329,7 +325,13 @@ async def _event_committed(
     )
 
 
-@router.get("/{event_id}", response_model=CalendarEventRead, responses=refuses(READ))
+@router.get(
+    "/{event_id}",
+    response_model=CalendarEventRead,
+    responses=refuses(
+        {403: [KindMessages.TOOL_NOT_ENABLED], 404: [KindMessages.NOT_FOUND]}
+    ),
+)
 async def read_calendar_event(
     event_id: int,
     session: ActorSessionDep,
@@ -355,11 +357,13 @@ async def read_calendar_event(
     "",
     response_model=ItemList[CalendarEventSummary],
     responses=refuses(
-        PEOPLE,
         {
             400: [QueryMessages.INVALID_CONDITIONS],
-            422: [CalendarEventMessages.WINDOW_TOO_FULL],
-        },
+            422: [
+                CalendarEventMessages.WINDOW_TOO_FULL,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+        }
     ),
 )
 async def list_calendar_events(
@@ -416,14 +420,31 @@ async def list_calendar_events(
     response_model=CalendarEventRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        WRITE_TOOL,
-        ASSIGNED,
-        NAMED,
-        TAGGED,
-        PROPERTIES,
-        REPEATS,
-        STORES_FILES,
-        {400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING]},
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+            422: [
+                CalendarEventMessages.RECURRENCE_INVALID,
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
     ),
 )
 async def create_calendar_event(
@@ -494,7 +515,20 @@ async def create_calendar_event(
     "/{event_id}/duplicate",
     response_model=CalendarEventRead,
     status_code=status.HTTP_201_CREATED,
-    responses=refuses(WRITE, STORES_FILES, _OCCURRENCE),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
 )
 async def duplicate_calendar_event(
     event_id: int,
@@ -530,25 +564,39 @@ async def duplicate_calendar_event(
     "/{event_id}",
     response_model=CalendarEventRead,
     responses=refuses(
-        WRITE_TOOL,
-        ASSIGNED,
-        NAMED,
-        CHANGED,
-        TAGGED,
-        PROPERTIES,
-        REPEATS,
-        STORES_FILES,
-        _OCCURRENCE,
         {
             400: [
                 CalendarEventMessages.CANNOT_CROSS_SCOPE,
                 CalendarEventMessages.ENDS_BEFORE_START,
                 CalendarEventMessages.OCCURRENCE_FOLLOWS_SERIES,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
                 ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
             ],
-            403: [InitiativeMessages.CONTENT_KEPT_IN],
+            403: [
+                InitiativeMessages.CONTENT_KEPT_IN,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
             409: [CommonMessages.DESCRIPTION_CHANGED],
-        },
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+                CalendarEventMessages.RECURRENCE_INVALID,
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
     ),
 )
 async def update_calendar_event(
@@ -579,7 +627,16 @@ async def update_calendar_event(
 @router.delete(
     "/{event_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(WRITE, _OCCURRENCE),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+            ],
+        }
+    ),
 )
 async def delete_calendar_event(
     event_id: int,
@@ -661,7 +718,16 @@ async def _repeating_or_404(session: AsyncSession, event_id: int) -> CalendarEve
 @router.post(
     "/{event_id}/occurrences",
     response_model=CalendarEventRead,
-    responses=refuses(WRITE, _OCCURRENCE),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+            ],
+        }
+    ),
 )
 async def open_occurrence(
     event_id: int,
@@ -681,7 +747,16 @@ async def open_occurrence(
 @router.post(
     "/{event_id}/occurrences/detach",
     response_model=CalendarEventRead,
-    responses=refuses(WRITE, _OCCURRENCE),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+            ],
+        }
+    ),
 )
 async def detach_occurrence(
     event_id: int,
@@ -700,7 +775,16 @@ async def detach_occurrence(
 @router.post(
     "/{event_id}/occurrences/skip",
     response_model=CalendarEventRead,
-    responses=refuses(WRITE, _OCCURRENCE),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+            ],
+        }
+    ),
 )
 async def skip_occurrence(
     event_id: int,
@@ -743,7 +827,13 @@ async def skip_occurrence(
 @router.post(
     "/{event_id}/occurrences/restore",
     response_model=CalendarEventRead,
-    responses=refuses(WRITE, {422: [CalendarEventMessages.NOT_AN_OCCURRENCE]}),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            422: [CalendarEventMessages.NOT_AN_OCCURRENCE],
+        }
+    ),
 )
 async def restore_occurrence(
     event_id: int,
@@ -763,7 +853,13 @@ async def restore_occurrence(
 @router.post(
     "/{event_id}/occurrences/add",
     response_model=CalendarEventRead,
-    responses=refuses(WRITE, {422: [CalendarEventMessages.NOT_AN_OCCURRENCE]}),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            422: [CalendarEventMessages.NOT_AN_OCCURRENCE],
+        }
+    ),
 )
 async def add_occurrence(
     event_id: int,
@@ -791,10 +887,17 @@ async def add_occurrence(
     "/{event_id}/attendees",
     response_model=CalendarEventRead,
     responses=refuses(
-        WRITE,
-        ASSIGNED,
-        _OCCURRENCE,
-        {400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING]},
+        {
+            400: [ToolLayoutMessages.REQUIRED_FIELDS_MISSING],
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+                CommonMessages.PERSON_CANNOT_READ,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+        }
     ),
 )
 async def set_attendees(
@@ -839,12 +942,15 @@ async def set_attendees(
     "/{event_id}/rsvp",
     response_model=CalendarEventRead,
     responses=refuses(
-        READ,
-        _OCCURRENCE,
         {
-            403: [CalendarEventMessages.RSVP_CLOSED],
+            403: [CalendarEventMessages.RSVP_CLOSED, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
             409: [FormMessages.REQUIRED_TO_RSVP],
-        },
+            422: [
+                CalendarEventMessages.NOT_AN_OCCURRENCE,
+                CalendarEventMessages.OCCURRENCE_REQUIRED,
+            ],
+        }
     ),
 )
 async def update_rsvp(

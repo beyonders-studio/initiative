@@ -26,7 +26,7 @@ from app.api.deps import (
     establish_install_access,
     oauth2_scheme,
 )
-from app.api.refusals import PEOPLE, refuses
+from app.api.refusals import refuses
 from app.core.identify import bearer_plugin_token
 from app.core.messages import AuthMessages, PluginMessages
 from app.core.plugin_access_token import InstallAccessToken
@@ -82,16 +82,16 @@ def _installation_token(request: Request) -> InstallAccessToken:
     responses={
         200: {"model": PluginConsentRequestRead},
         **refuses(
-            PEOPLE,
             {
                 401: [AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS],
                 403: [PluginMessages.CONSENT_OUTSIDE_TOKEN],
                 422: [
                     PluginMessages.CONSENT_INITIATIVE_NOT_PLACED,
                     PluginMessages.CONSENT_MEMBER_NOT_IN_INITIATIVE,
+                    PluginMessages.REFERENCE_UNKNOWN,
                 ],
                 429: [PluginMessages.CONSENT_RATE_LIMITED],
-            },
+            }
         ),
     },
 )

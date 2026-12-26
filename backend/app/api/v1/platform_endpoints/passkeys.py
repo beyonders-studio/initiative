@@ -30,7 +30,7 @@ from app.api.deps import (
     SystemSessionDep,
     require_first_party_session,
 )
-from app.api.refusals import NAMED, SIGNS_IN, refuses
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.change_assessment import is_risky
 from app.api.v1.platform_endpoints.held_changes import (
     HELD_OUTCOME,
@@ -47,7 +47,7 @@ from app.api.v1.platform_endpoints.session_opening import (
 )
 from app.core.audit_events import AuditEventType
 from app.core.login_methods import LoginMethod
-from app.core.messages import AuthMessages, SettingsMessages
+from app.core.messages import AuthMessages, CommonMessages, SettingsMessages
 from app.core.rate_limit import limiter
 from app.core.user_display import handle_of
 from app.db.session import get_session
@@ -138,7 +138,6 @@ async def list_passkeys(
     "/passkeys/register/begin",
     response_model=PasskeyRegistrationOptions,
     responses=refuses(
-        NAMED,
         {
             400: [AuthMessages.PASSKEY_SITE_UNSUPPORTED],
             403: [
@@ -146,7 +145,8 @@ async def list_passkeys(
                 SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
             ],
             409: [AuthMessages.PASSKEY_LIMIT_REACHED],
-        },
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
     ),
 )
 @limiter.limit("10/15minutes")
@@ -206,7 +206,6 @@ async def begin_passkey_registration(
     response_model=PasskeyRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        NAMED,
         {
             400: [
                 AuthMessages.PASSKEY_REGISTRATION_INVALID,
@@ -214,7 +213,8 @@ async def begin_passkey_registration(
             ],
             403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
             409: [AuthMessages.PASSKEY_LIMIT_REACHED],
-        },
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
     ),
 )
 @limiter.limit("10/15minutes")
@@ -282,7 +282,12 @@ async def finish_passkey_registration(
 @router.patch(
     "/passkeys/{passkey_id}",
     response_model=PasskeyRead,
-    responses=refuses(NAMED, {404: [AuthMessages.PASSKEY_NOT_FOUND]}),
+    responses=refuses(
+        {
+            404: [AuthMessages.PASSKEY_NOT_FOUND],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
 )
 @limiter.limit("30/15minutes")
 async def rename_passkey(
@@ -435,14 +440,18 @@ async def begin_passkey_sign_in(
     "/passkeys/authenticate/finish",
     response_model=Token,
     responses=refuses(
-        SIGNS_IN,
         {
             400: [
                 AuthMessages.INACTIVE_USER,
                 AuthMessages.PASSKEY_SIGN_IN_INVALID,
                 AuthMessages.PASSKEY_SITE_UNSUPPORTED,
-            ]
-        },
+            ],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
     ),
 )
 async def finish_passkey_sign_in(
@@ -588,13 +597,17 @@ async def begin_passkey_step_up(
     "/step-up/passkey/finish",
     response_model=Token,
     responses=refuses(
-        SIGNS_IN,
         {
             400: [
                 AuthMessages.PASSKEY_SIGN_IN_INVALID,
                 AuthMessages.PASSKEY_SITE_UNSUPPORTED,
-            ]
-        },
+            ],
+            403: [
+                AuthMessages.ACCOUNT_LIMIT_REACHED,
+                SettingsMessages.LOGIN_METHOD_NOT_PERMITTED,
+            ],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
     ),
 )
 @limiter.limit("10/15minutes")

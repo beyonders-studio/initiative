@@ -33,22 +33,21 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.api.refusals import (
-    ASSIGNED,
-    CHANGED,
-    CREATE,
-    FOR_PLUGIN,
-    IN_FOLDER,
-    NAMED,
-    PROPERTIES,
-    READ,
-    READ_TOOL,
-    SHARED,
-    STORES_FILES,
-    TAGGED,
-    WRITE_TOOL,
     refuses,
 )
-from app.core.messages import ContactMessages, InitiativeMessages, SharingMessages
+from app.core.messages import (
+    AttachmentMessages,
+    CommonMessages,
+    ContactMessages,
+    FolderMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    SharingMessages,
+    TagMessages,
+)
 from app.core.tools import Tool
 from app.models.platform.user import User
 from app.models.tenant.comment import Comment, said_on
@@ -71,7 +70,16 @@ ContactsRead = Annotated[ActorContext, Depends(plugin_scope("contacts:read"))]
 ContactsWrite = Annotated[ActorContext, Depends(plugin_scope("contacts:write"))]
 
 
-@router.get("/{contact_id}", response_model=ContactRead, responses=refuses(READ_TOOL))
+@router.get(
+    "/{contact_id}",
+    response_model=ContactRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_contact(
     contact_id: int,
     session: ActorSessionDep,
@@ -92,19 +100,37 @@ async def read_contact(
     response_model=ContactRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        READ,
-        CREATE,
-        ASSIGNED,
-        NAMED,
-        TAGGED,
-        PROPERTIES,
-        SHARED,
-        FOR_PLUGIN,
-        IN_FOLDER,
         {
-            403: [ContactMessages.PLUGIN_INITIATIVE_REQUIRED],
-            422: [ContactMessages.PHONE_INVALID, ContactMessages.WEBSITE_INVALID],
-        },
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                ContactMessages.PLUGIN_INITIATIVE_REQUIRED,
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                ContactMessages.PHONE_INVALID,
+                ContactMessages.WEBSITE_INVALID,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+        }
     ),
 )
 async def create_contact(
@@ -181,10 +207,20 @@ async def create_contact(
     "/{contact_id}",
     response_model=ContactRead,
     responses=refuses(
-        WRITE_TOOL,
-        NAMED,
-        CHANGED,
-        {422: [ContactMessages.PHONE_INVALID, ContactMessages.WEBSITE_INVALID]},
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                ContactMessages.PHONE_INVALID,
+                ContactMessages.WEBSITE_INVALID,
+            ],
+        }
     ),
 )
 async def update_contact(
@@ -214,17 +250,24 @@ async def update_contact(
     "/{contact_id}/move",
     response_model=ContactRead,
     responses=refuses(
-        WRITE_TOOL,
-        STORES_FILES,
-        FOR_PLUGIN,
         {
             400: [ContactMessages.ALREADY_IN_COMMUNITY],
             403: [
                 ContactMessages.PLUGIN_INITIATIVE_REQUIRED,
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
                 InitiativeMessages.CONTENT_KEPT_IN,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
             ],
+            404: [KindMessages.NOT_FOUND],
             422: [SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE],
-        },
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
     ),
 )
 async def move_contact(

@@ -35,14 +35,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import GuildContextDep, SystemSessionDep, get_current_active_user
 from app.api.refusals import (
-    CAPTCHA,
-    EXPORTED,
-    FILTERED,
-    IN_FOLDER,
-    IN_INITIATIVE,
-    JOINS,
-    PEOPLE,
-    READ_TOOL,
+    EXPORT_CODES,
+    JOIN_CODES,
     refuses,
     refusing,
 )
@@ -55,9 +49,13 @@ from app.core.messages import (
     AuthMessages,
     DemoMessages,
     ExportMessages,
+    FolderMessages,
     GuildMessages,
     ImportEngineMessages,
+    InitiativeMessages,
+    KindMessages,
     PluginMessages,
+    QueryMessages,
 )
 from app.db.holds import HoldsInForce
 from app.db.request_context import Unattributed
@@ -124,22 +122,23 @@ CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
     "/redeem",
     response_model=DemoRedemption,
     responses=refuses(
-        CAPTCHA,
-        JOINS,
         {
             400: [
+                AuthMessages.CAPTCHA_INVALID,
+                AuthMessages.CAPTCHA_REQUIRED,
                 ImportEngineMessages.IMPORT_ARCHIVE_TOO_OLD,
                 ImportEngineMessages.IMPORT_SCHEMA_VERSION_UNSUPPORTED,
                 ImportEngineMessages.IMPORT_TOO_LARGE,
                 ImportEngineMessages.IMPORT_ZIP_INVALID,
             ],
             403: [
+                *JOIN_CODES,
                 AuthMessages.ACCOUNT_LIMIT_REACHED,
                 GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
             ],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
-            503: [DemoMessages.DEMO_BUSY, AuthMessages.SESSION_STORE_UNAVAILABLE],
-        },
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE, DemoMessages.DEMO_BUSY],
+        }
     ),
 )
 async def redeem_demo_link(
@@ -258,21 +257,29 @@ async def read_demo_pitch(
     "/publish",
     status_code=status.HTTP_202_ACCEPTED,
     responses=refuses(
-        READ_TOOL,
-        IN_INITIATIVE,
-        FILTERED,
-        PEOPLE,
-        IN_FOLDER,
-        EXPORTED,
         {
+            400: [
+                *EXPORT_CODES,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
             403: [
+                KindMessages.NO_ACCESS,
                 DemoMessages.DEMO_PITCH_ADMIN_REQUIRED,
                 ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
             ],
-            404: [DemoMessages.DEMO_PITCH_NOT_FOUND],
+            404: [
+                DemoMessages.DEMO_PITCH_NOT_FOUND,
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
             429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
             503: [ExportMessages.EXPORT_RENDER_FAILED],
-        },
+        }
     ),
 )
 async def publish_demo_pitch(

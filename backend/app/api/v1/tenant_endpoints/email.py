@@ -20,8 +20,8 @@ from app.api.deps import (
     SettingsRLSSessionDep,
     require_surface,
 )
-from app.api.refusals import WRITE_TOOL, refuses
-from app.core.messages import EmailMessages
+from app.api.refusals import refuses
+from app.core.messages import EmailMessages, KindMessages
 from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
 from app.models.platform.guild import AdminSurface
@@ -86,16 +86,20 @@ async def list_email_addresses(
     "/addresses",
     status_code=status.HTTP_204_NO_CONTENT,
     responses=refuses(
-        WRITE_TOOL,
         {
-            403: [EmailMessages.EMAIL_NOT_ENTITLED],
-            404: [EmailMessages.EMAIL_NOT_RECEIVED],
+            403: [
+                EmailMessages.EMAIL_NOT_ENTITLED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [EmailMessages.EMAIL_NOT_RECEIVED, KindMessages.NOT_FOUND],
             409: [EmailMessages.EMAIL_ADDRESS_TAKEN, EmailMessages.MAIL_NAME_REQUIRED],
             422: [
                 EmailMessages.EMAIL_ADDRESS_ONE_TARGET,
                 EmailMessages.MAIL_LABEL_INVALID,
             ],
-        },
+        }
     ),
 )
 async def set_email_address(

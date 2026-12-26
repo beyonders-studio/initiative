@@ -39,7 +39,7 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.api.refusals import LINKED, refuses
+from app.api.refusals import LINK_CODES, refuses
 from app.core.messages import KindMessages, PluginMessages, RelationshipMessages
 from app.core.plugin_scopes import tool_resource
 from app.core.relationships import (
@@ -350,12 +350,15 @@ async def get_relations_neighbourhood(
     response_model=RelationshipRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        LINKED,
         {
-            400: [RelationshipMessages.BAD_ENDPOINT],
-            404: [KindMessages.NOT_FOUND],
+            400: [*LINK_CODES, RelationshipMessages.BAD_ENDPOINT],
+            403: [
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
+            ],
+            404: [RelationshipMessages.ENDPOINT_NOT_FOUND, KindMessages.NOT_FOUND],
             409: [RelationshipMessages.EXISTS],
-        },
+        }
     ),
 )
 async def create_relationship(
@@ -403,12 +406,15 @@ async def create_relationship(
     "",
     response_model=ItemList[RelationshipRead],
     responses=refuses(
-        LINKED,
         {
-            400: [RelationshipMessages.BAD_ENDPOINT],
-            403: [RelationshipMessages.REMOVE_DENIED],
-            404: [KindMessages.NOT_FOUND],
-        },
+            400: [*LINK_CODES, RelationshipMessages.BAD_ENDPOINT],
+            403: [
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
+                RelationshipMessages.REMOVE_DENIED,
+            ],
+            404: [RelationshipMessages.ENDPOINT_NOT_FOUND, KindMessages.NOT_FOUND],
+        }
     ),
 )
 async def replace_relationship_slice(

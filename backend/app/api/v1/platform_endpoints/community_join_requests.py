@@ -23,7 +23,7 @@ from app.api.deps import (
     get_current_active_user,
     require_surface,
 )
-from app.api.refusals import JOINS, refuses
+from app.api.refusals import JOIN_CODES, refuses
 from app.core.audit_events import AuditEventType
 from app.core.config import settings
 from app.core.messages import GuildMessages
@@ -66,9 +66,9 @@ CurrentUser = Annotated[User, Depends(get_current_active_user)]
     responses=refuses(
         {
             403: [
-                GuildMessages.BANNED_FROM_COMMUNITY,
                 GuildMessages.AGE_BELOW_MINIMUM,
                 GuildMessages.AGE_CONFIRMATION_REQUIRED,
+                GuildMessages.BANNED_FROM_COMMUNITY,
                 GuildMessages.COMMUNITY_DIRECTORY_DISABLED,
                 GuildMessages.COMMUNITY_USER_LIMIT_REACHED,
             ],
@@ -262,14 +262,14 @@ async def _tell_requester(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
     responses=refuses(
-        JOINS,
         {
             400: [GuildMessages.CANNOT_CHANGE_OWN_ROLE],
+            403: JOIN_CODES,
             404: [
                 GuildMessages.COMMUNITY_JOIN_REQUEST_NOT_FOUND,
                 GuildMessages.NOT_A_GUEST,
             ],
-        },
+        }
     ),
 )
 async def approve_community_join_request(

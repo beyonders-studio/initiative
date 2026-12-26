@@ -11,7 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
-from app.api.refusals import WRITE_TOOL, refuses
+from app.api.refusals import refuses
 from app.core.messages import KindMessages, SendMessages
 from app.models.platform.user import User
 from app.schemas.tenant.send import SendCreate, SendResult
@@ -24,19 +24,21 @@ router = APIRouter()
     "",
     response_model=SendResult,
     responses=refuses(
-        WRITE_TOOL,
         {
             403: [
                 KindMessages.GRANT_CANNOT_MANAGE_MEMBERS,
+                KindMessages.NOT_FOUND,
                 KindMessages.OWNER_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
             ],
-            404: [SendMessages.NOT_IN_INITIATIVE],
+            404: [KindMessages.NOT_FOUND, SendMessages.NOT_IN_INITIATIVE],
             422: [
                 KindMessages.GRANTEE_LACKS_ACCESS,
                 SendMessages.NOBODY,
                 SendMessages.NOTHING_TO_SHARE,
             ],
-        },
+        }
     ),
 )
 async def send(

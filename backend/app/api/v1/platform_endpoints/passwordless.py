@@ -18,7 +18,7 @@ from app.api.deps import (
     SystemSessionDep,
     require_first_party_session,
 )
-from app.api.refusals import PASSWORD, refuses
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.api.v1.platform_endpoints.session_opening import (
     prove_second_factor,
@@ -29,7 +29,7 @@ from app.api.v1.platform_endpoints.session_opening import (
 from app.core.audit_events import AuditEventType
 from app.core.config import is_device
 from app.core.login_methods import LoginMethod
-from app.core.messages import AuthMessages, SettingsMessages
+from app.core.messages import AuthMessages, PasswordMessages, SettingsMessages
 from app.core.password_policy import validate_new_password
 from app.core.rate_limit import SIGN_IN_FAILURES, limiter
 from app.core.security import has_usable_password
@@ -177,14 +177,14 @@ async def remove_password(
     "/password/recover",
     response_model=VerificationSendResponse,
     responses=refuses(
-        PASSWORD,
         {
             400: [AuthMessages.RECOVERY_CODE_INVALID, AuthMessages.TOTP_INVALID],
             403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
             404: [AuthMessages.USER_NOT_FOUND],
+            422: [PasswordMessages.BREACHED, PasswordMessages.TOO_SHORT],
             429: [AuthMessages.SIGN_IN_LOCKED],
             503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
-        },
+        }
     ),
 )
 async def recover_with_code(

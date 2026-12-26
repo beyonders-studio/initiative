@@ -32,23 +32,20 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.api.refusals import (
-    ASSIGNED,
-    CHANGED,
-    CREATE,
-    FOR_PLUGIN,
-    IN_FOLDER,
-    NAMED,
-    PEOPLE,
-    PROPERTIES,
-    READ,
-    READ_TOOL,
-    SHARED,
-    TAGGED,
-    WRITE,
-    WRITE_TOOL,
     refuses,
 )
-from app.core.messages import CommonMessages, FormMessages, PropertyMessages
+from app.core.messages import (
+    CommonMessages,
+    FolderMessages,
+    FormMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    SharingMessages,
+    TagMessages,
+)
 from app.core.tools import Tool
 from app.db.query import build_paginated_response
 from app.models.platform.user import User
@@ -85,7 +82,16 @@ FormsRead = Annotated[ActorContext, Depends(plugin_scope("forms:read"))]
 FormsWrite = Annotated[ActorContext, Depends(plugin_scope("forms:write"))]
 
 
-@router.get("/{form_id}", response_model=FormRead, responses=refuses(READ_TOOL))
+@router.get(
+    "/{form_id}",
+    response_model=FormRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_form(
     form_id: int,
     session: ActorSessionDep,
@@ -104,16 +110,35 @@ async def read_form(
     response_model=FormRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        READ,
-        CREATE,
-        ASSIGNED,
-        NAMED,
-        TAGGED,
-        PROPERTIES,
-        SHARED,
-        FOR_PLUGIN,
-        IN_FOLDER,
-        {403: [FormMessages.PLUGIN_INITIATIVE_REQUIRED]},
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                FormMessages.PLUGIN_INITIATIVE_REQUIRED,
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+        }
     ),
 )
 async def create_form(
@@ -194,7 +219,21 @@ async def create_form(
 @router.patch(
     "/{form_id}",
     response_model=FormRead,
-    responses=refuses(WRITE_TOOL, PEOPLE, NAMED, CHANGED),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+        }
+    ),
 )
 async def update_form(
     form_id: int,
@@ -220,7 +259,14 @@ async def update_form(
 
 
 @router.get(
-    "/{form_id}/versions", response_model=FormVersionList, responses=refuses(READ_TOOL)
+    "/{form_id}/versions",
+    response_model=FormVersionList,
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def list_form_versions(
     form_id: int,
@@ -239,7 +285,12 @@ async def list_form_versions(
 @router.get(
     "/{form_id}/versions/{version_id}",
     response_model=FormVersionRead,
-    responses=refuses(READ_TOOL, {404: [FormMessages.VERSION_NOT_FOUND]}),
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [FormMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def read_form_version(
     form_id: int,
@@ -260,11 +311,15 @@ async def read_form_version(
     "/{form_id}/draft",
     response_model=FormVersionRead,
     responses=refuses(
-        WRITE_TOOL,
         {
-            404: [FormMessages.VERSION_NOT_FOUND],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [FormMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
             422: [FormMessages.VERSION_NOT_PUBLISHED],
-        },
+        }
     ),
 )
 async def start_form_draft(
@@ -292,21 +347,25 @@ async def start_form_draft(
     "/{form_id}/draft",
     response_model=FormVersionRead,
     responses=refuses(
-        WRITE_TOOL,
-        PEOPLE,
         {
-            404: [FormMessages.VERSION_NOT_FOUND],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [FormMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
             422: [
                 FormMessages.DUPLICATE_KEY,
                 FormMessages.QUESTION_TYPE_INVALID,
                 FormMessages.SHOW_WHEN_INVALID,
                 FormMessages.TOO_MANY_QUESTIONS,
+                PluginMessages.REFERENCE_UNKNOWN,
                 PropertyMessages.COUNTER_MIN_GREATER_THAN_MAX,
                 PropertyMessages.CURRENCY_REQUIRED,
                 PropertyMessages.DUPLICATE_OPTION_VALUE,
                 PropertyMessages.OPTIONS_REQUIRED,
             ],
-        },
+        }
     ),
 )
 async def save_form_draft(
@@ -330,7 +389,16 @@ async def save_form_draft(
 @router.delete(
     "/{form_id}/draft",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=refuses(WRITE_TOOL),
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def discard_form_draft(
     form_id: int,
@@ -351,12 +419,16 @@ async def discard_form_draft(
     "/{form_id}/publish",
     response_model=FormVersionRead,
     responses=refuses(
-        WRITE_TOOL,
         {
-            404: [FormMessages.VERSION_NOT_FOUND],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [FormMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
             409: [FormMessages.NO_DRAFT],
             422: [FormMessages.EMPTY_DRAFT],
-        },
+        }
     ),
 )
 async def publish_form(
@@ -398,7 +470,12 @@ async def _read_version(
 @router.get(
     "/{form_id}/responses",
     response_model=FormResponseList,
-    responses=refuses(READ_TOOL),
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def list_form_responses(
     form_id: int,
@@ -461,17 +538,25 @@ async def list_form_responses(
     response_model=FormResponseRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        READ_TOOL,
-        PROPERTIES,
         {
-            403: [FormMessages.RESPONDENT_ONLY],
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+            ],
+            403: [
+                FormMessages.RESPONDENT_ONLY,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
             409: [FormMessages.ALREADY_ANSWERED, FormMessages.NOT_PUBLISHED],
             422: [
+                CommonMessages.PERSON_CANNOT_READ,
                 FormMessages.REQUIRED_UNANSWERED,
                 FormMessages.SUBJECT_INVALID,
-                CommonMessages.PERSON_CANNOT_READ,
             ],
-        },
+        }
     ),
 )
 async def create_form_response(
@@ -520,7 +605,9 @@ async def create_form_response(
 @responses_router.get(
     "/form-responses/{response_id}",
     response_model=FormResponseRead,
-    responses=refuses(READ),
+    responses=refuses(
+        {403: [KindMessages.TOOL_NOT_ENABLED], 404: [KindMessages.NOT_FOUND]}
+    ),
 )
 async def read_form_response(
     response_id: int,
@@ -537,15 +624,26 @@ async def read_form_response(
     "/form-responses/{response_id}",
     response_model=FormResponseRead,
     responses=refuses(
-        WRITE,
-        TAGGED,
-        PROPERTIES,
         {
-            403: [FormMessages.RESPONDENT_ONLY],
-            404: [FormMessages.VERSION_NOT_FOUND],
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                FormMessages.RESPONDENT_ONLY,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FormMessages.VERSION_NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
             409: [FormMessages.SUBMITTED],
-            422: [FormMessages.REQUIRED_UNANSWERED, CommonMessages.PERSON_CANNOT_READ],
-        },
+            422: [CommonMessages.PERSON_CANNOT_READ, FormMessages.REQUIRED_UNANSWERED],
+        }
     ),
 )
 async def update_form_response(
@@ -573,7 +671,13 @@ async def update_form_response(
 @responses_router.post(
     "/form-responses/{response_id}/reopen",
     response_model=FormResponseRead,
-    responses=refuses(WRITE, {409: [FormMessages.NOT_SUBMITTED]}),
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            409: [FormMessages.NOT_SUBMITTED],
+        }
+    ),
 )
 async def reopen_form_response(
     response_id: int,
@@ -601,11 +705,15 @@ async def reopen_form_response(
     "/{form_id}/summary",
     response_model=FormAnswerSummary,
     responses=refuses(
-        WRITE_TOOL,
         {
-            404: [FormMessages.VERSION_NOT_FOUND],
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [FormMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
             409: [CommonMessages.CONTENT_IS_FROZEN, FormMessages.NOT_PUBLISHED],
-        },
+        }
     ),
 )
 async def summarize_form(

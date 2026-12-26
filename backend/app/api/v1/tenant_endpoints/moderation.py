@@ -23,7 +23,7 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.api.refusals import Codes, refuses
+from app.api.refusals import refuses
 from app.core.messages import HoldMessages, ModerationMessages
 from app.core.moderation import LegalBasis, ModerationAct, RemovalReason
 from app.db.query import build_paginated_response, ids_in
@@ -50,18 +50,6 @@ from app.services.tenant import moderation as moderation_service
 from app.services.tenant import moderation_acts, sharing_overview
 
 router = APIRouter()
-
-#: Acting on what somebody posted.
-_ACT: Codes = {
-    400: [
-        ModerationMessages.ACT_NOT_TAKEN,
-        ModerationMessages.MESSAGE_REQUIRED,
-        ModerationMessages.NOBODY_TO_WARN,
-    ],
-    403: [ModerationMessages.NOT_A_MODERATOR],
-    404: [ModerationMessages.TARGET_NOT_FOUND],
-    409: [HoldMessages.ALREADY_HELD, ModerationMessages.ALREADY_REMOVED],
-}
 
 
 def _read(
@@ -164,21 +152,25 @@ async def list_reports(
     "/reports/{report_id}/settle",
     response_model=ModerationReportRead,
     responses=refuses(
-        _ACT,
         {
             400: [
                 HoldMessages.CASE_OTHER_COMMUNITY,
                 HoldMessages.LEGAL_BASIS_REQUIRED,
+                ModerationMessages.ACT_NOT_TAKEN,
+                ModerationMessages.MESSAGE_REQUIRED,
+                ModerationMessages.NOBODY_TO_WARN,
                 ModerationMessages.REPORT_ALREADY_SETTLED,
             ],
-            403: [HoldMessages.NOT_ALLOWED],
+            403: [HoldMessages.NOT_ALLOWED, ModerationMessages.NOT_A_MODERATOR],
             404: [
                 HoldMessages.CASE_NOT_FOUND,
                 HoldMessages.COMMUNITY_GONE,
                 ModerationMessages.REPORT_NOT_FOUND,
+                ModerationMessages.TARGET_NOT_FOUND,
             ],
+            409: [HoldMessages.ALREADY_HELD, ModerationMessages.ALREADY_REMOVED],
             503: [HoldMessages.NOWHERE_TO_SEND, ModerationMessages.NOWHERE_TO_SEND],
-        },
+        }
     ),
 )
 async def settle_report(
@@ -337,7 +329,21 @@ async def _one(session: AsyncSession, action: ModerationAction) -> ModerationAct
     response_model=ModerationActionRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        _ACT, {409: [ModerationMessages.ALREADY_LOCKED, ModerationMessages.NOT_LOCKED]}
+        {
+            400: [
+                ModerationMessages.ACT_NOT_TAKEN,
+                ModerationMessages.MESSAGE_REQUIRED,
+                ModerationMessages.NOBODY_TO_WARN,
+            ],
+            403: [ModerationMessages.NOT_A_MODERATOR],
+            404: [ModerationMessages.TARGET_NOT_FOUND],
+            409: [
+                HoldMessages.ALREADY_HELD,
+                ModerationMessages.ALREADY_LOCKED,
+                ModerationMessages.ALREADY_REMOVED,
+                ModerationMessages.NOT_LOCKED,
+            ],
+        }
     ),
 )
 async def moderate(

@@ -23,7 +23,7 @@ from app.api.deps import (
     get_current_active_user,
     require_capability,
 )
-from app.api.refusals import Codes, refuses
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import Capability
@@ -60,17 +60,13 @@ from app.services.platform import case_activity, grant_cases
 router = APIRouter()
 
 #: Asking for access to a community, on a case.
-_ASKED: Codes = {
-    400: [
-        AccessGrantMessages.ALREADY_MEMBER,
-        AccessGrantMessages.CASE_NOT_LINKABLE,
-        AccessGrantMessages.CASE_OTHER_COMMUNITY,
-        AccessGrantMessages.COMMUNITY_NOTICE_NOT_OFFERED,
-        AccessGrantMessages.DURATION_TOO_LONG,
-    ],
-    404: [AccessGrantMessages.CASE_NOT_FOUND, AccessGrantMessages.COMMUNITY_NOT_FOUND],
-    409: [AccessGrantMessages.CASE_CLOSED, AccessGrantMessages.OVERLAPPING_GRANT],
-}
+_REQUEST_CODES = [
+    AccessGrantMessages.ALREADY_MEMBER,
+    AccessGrantMessages.CASE_NOT_LINKABLE,
+    AccessGrantMessages.CASE_OTHER_COMMUNITY,
+    AccessGrantMessages.COMMUNITY_NOTICE_NOT_OFFERED,
+    AccessGrantMessages.DURATION_TOO_LONG,
+]
 
 AccessRequestDep = Annotated[
     User, Depends(require_capability(Capability.ACCESS_REQUEST))
@@ -206,14 +202,21 @@ async def _tell_decided(
     response_model=AccessGrantRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        _ASKED,
         {
-            400: [AccessGrantMessages.CASE_REQUIRED],
+            400: [*_REQUEST_CODES, AccessGrantMessages.CASE_REQUIRED],
             403: [
                 AccessGrantMessages.MODERATE_NOT_HELD,
                 AccessGrantMessages.ONLY_MODERATE,
             ],
-        },
+            404: [
+                AccessGrantMessages.CASE_NOT_FOUND,
+                AccessGrantMessages.COMMUNITY_NOT_FOUND,
+            ],
+            409: [
+                AccessGrantMessages.CASE_CLOSED,
+                AccessGrantMessages.OVERLAPPING_GRANT,
+            ],
+        }
     ),
 )
 async def create_access_request(
@@ -322,15 +325,23 @@ async def break_glass_requirements(
     response_model=AccessGrantRead,
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
-        _ASKED,
         {
+            400: _REQUEST_CODES,
             403: [
                 AccessGrantMessages.SECOND_FACTOR_ENROLMENT_REQUIRED,
                 AuthMessages.PROOF_FACTOR_REQUIRED,
                 AuthMessages.SESSION_REQUIRED,
             ],
-            409: [AccessGrantMessages.ALREADY_LIVE],
-        },
+            404: [
+                AccessGrantMessages.CASE_NOT_FOUND,
+                AccessGrantMessages.COMMUNITY_NOT_FOUND,
+            ],
+            409: [
+                AccessGrantMessages.CASE_CLOSED,
+                AccessGrantMessages.OVERLAPPING_GRANT,
+                AccessGrantMessages.ALREADY_LIVE,
+            ],
+        }
     ),
 )
 async def break_glass_access(

@@ -17,7 +17,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import SystemSessionDep, get_current_active_user
-from app.api.refusals import Codes, refuses
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.operator import ConfigManageDep
 from app.core.intake import IntakeStream, Source, meta, offered_streams
 from app.core.messages import (
@@ -47,20 +47,12 @@ from app.services.platform.intake_setup import BindingView
 router = APIRouter()
 
 #: Where a stream's cases go.
-_BOUND: Codes = {
-    400: [
-        IntakeMessages.NO_OPERATIONS_GUILD,
-        IntakeMessages.PROJECT_NOT_LIVE,
-        IntakeMessages.STATUS_NOT_IN_PROJECT,
-        IntakeMessages.TYPE_NOT_IN_PROJECT,
-    ],
-    404: [
-        InitiativeMessages.NOT_FOUND,
-        IntakeMessages.UNKNOWN_STREAM,
-        KindMessages.NOT_FOUND,
-    ],
-    409: [IntakeMessages.INITIATIVE_SHARED],
-}
+_BINDING_CODES = [
+    IntakeMessages.NO_OPERATIONS_GUILD,
+    IntakeMessages.PROJECT_NOT_LIVE,
+    IntakeMessages.STATUS_NOT_IN_PROJECT,
+    IntakeMessages.TYPE_NOT_IN_PROJECT,
+]
 
 
 def _read(view: BindingView) -> IntakeBindingRead:
@@ -222,7 +214,19 @@ async def update_stream_contact(
 
 
 @router.put(
-    "/intake/{stream}", response_model=IntakeBindingRead, responses=refuses(_BOUND)
+    "/intake/{stream}",
+    response_model=IntakeBindingRead,
+    responses=refuses(
+        {
+            400: _BINDING_CODES,
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                IntakeMessages.UNKNOWN_STREAM,
+                KindMessages.NOT_FOUND,
+            ],
+            409: [IntakeMessages.INITIATIVE_SHARED],
+        }
+    ),
 )
 async def upsert_binding(
     stream: str,
@@ -248,13 +252,19 @@ async def upsert_binding(
     "/intake/{stream}/blueprint",
     response_model=IntakeBindingRead,
     responses=refuses(
-        _BOUND,
         {
             400: [
+                *_BINDING_CODES,
                 ImportEngineMessages.IMPORT_INVALID_ENVELOPE,
                 ProjectExportMessages.NO_TASK_STATUSES,
-            ]
-        },
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                IntakeMessages.UNKNOWN_STREAM,
+                KindMessages.NOT_FOUND,
+            ],
+            409: [IntakeMessages.INITIATIVE_SHARED],
+        }
     ),
 )
 async def import_blueprint(

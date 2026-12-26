@@ -45,21 +45,17 @@ from app.api.deps import (
     get_guild_membership,
     plugin_scope,
 )
-from app.api.refusals import (
-    CREATE,
-    FOR_PLUGIN,
-    NAMED,
-    SHARED,
-    STORES_FILES,
-    WRITE_TOOL,
-    Codes,
-    refuses,
-)
+from app.api.refusals import refuses
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, ToolListSpec
 from app.core.messages import (
+    AttachmentMessages,
+    CommonMessages,
     FileMessages,
+    GuildMessages,
     InitiativeMessages,
     KindMessages,
+    PluginMessages,
+    SharingMessages,
     ToolPluginMessages,
 )
 from app.core.tools import KIND_BY_TABLE, Tool
@@ -122,19 +118,20 @@ def _mount(tool: Tool, cfg: resource_access.ResourceAccessConfig) -> None:
         methods=["DELETE"],
         status_code=status.HTTP_204_NO_CONTENT,
         name=f"delete_{tool.value}",
-        responses=refuses(WRITE_TOOL, {403: [KindMessages.OWNER_REQUIRED]}),
+        responses=refuses(
+            {
+                403: [
+                    KindMessages.NOT_FOUND,
+                    KindMessages.OWNER_REQUIRED,
+                    KindMessages.TOOL_NOT_ENABLED,
+                    KindMessages.WRITE_ACCESS_REQUIRED,
+                ],
+                404: [KindMessages.NOT_FOUND],
+            }
+        ),
         tags=tags,
     )
 
-
-_COPIED_FILE: Codes = {
-    400: [
-        FileMessages.SMART_LINK_URL_INVALID,
-        FileMessages.SMART_LINK_URL_REQUIRED,
-        FileMessages.SPREADSHEET_INVALID_PAYLOAD,
-    ],
-    409: [FileMessages.NAME_ALREADY_EXISTS],
-}
 
 _DUPLICATE_DOC = (
     "Copy it, with everything inside it, into an initiative: its own unless the "
@@ -222,17 +219,38 @@ def _mount_duplicate(
         response_model=spec.read_model,
         name=f"duplicate_{tool.value}",
         responses=refuses(
-            WRITE_TOOL,
-            CREATE,
-            NAMED,
-            STORES_FILES,
-            SHARED,
-            FOR_PLUGIN,
-            _COPIED_FILE if tool is Tool.file else {},
             {
-                403: [InitiativeMessages.CONTENT_KEPT_IN, KindMessages.NO_ACCESS],
-                422: [ToolPluginMessages.FIELD_INVALID],
-            },
+                400: [
+                    FileMessages.SMART_LINK_URL_INVALID,
+                    FileMessages.SMART_LINK_URL_REQUIRED,
+                    FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                ]
+                if tool is Tool.file
+                else [],
+                403: [
+                    GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                    InitiativeMessages.CONTENT_KEPT_IN,
+                    KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                    KindMessages.CREATE_PERMISSION_REQUIRED,
+                    KindMessages.NOT_FOUND,
+                    KindMessages.NO_ACCESS,
+                    KindMessages.TOOL_NOT_ENABLED,
+                    KindMessages.WRITE_ACCESS_REQUIRED,
+                    PluginMessages.SHARING_NOT_AVAILABLE,
+                ],
+                404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+                409: [FileMessages.NAME_ALREADY_EXISTS] if tool is Tool.file else [],
+                422: [
+                    CommonMessages.RESERVED_SIGIL_IN_NAME,
+                    KindMessages.GRANTEE_LACKS_ACCESS,
+                    SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+                    ToolPluginMessages.FIELD_INVALID,
+                ],
+                507: [
+                    AttachmentMessages.POOL_STORAGE_FULL,
+                    AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+                ],
+            }
         ),
         description=_DUPLICATE_DOC,
         tags=tags,
