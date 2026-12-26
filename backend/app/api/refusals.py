@@ -234,7 +234,6 @@ EXPORT_CODES = [
     ExportMessages.EXPORT_INVALID_PARAMS,
     ExportMessages.EXPORT_THIRD_PARTY_PLUGIN,
     ExportMessages.EXPORT_TOO_LARGE,
-    QueryMessages.CONTROL_PICK_INVALID,
 ]
 
 #: An envelope read into an initiative.

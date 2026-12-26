@@ -1792,12 +1792,16 @@ async def search_initiative_members(
     status_code=status.HTTP_200_OK,
     responses=refuses(
         {
-            400: [InitiativeMessages.MUST_HAVE_PM, UserMessages.NOT_IN_GUILD],
+            400: [InitiativeMessages.MUST_HAVE_PM],
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
                 InitiativeMessages.OVERRIDE_REQUIRES_GUILD_ADMIN,
             ],
-            404: [InitiativeMessages.NOT_FOUND, InitiativeMessages.ROLE_NOT_FOUND],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                InitiativeMessages.ROLE_NOT_FOUND,
+                UserMessages.NOT_IN_GUILD,
+            ],
         }
     ),
 )
@@ -1837,7 +1841,7 @@ async def add_initiative_member(
     )
     if not guild_membership:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=UserMessages.NOT_IN_GUILD,
         )
 

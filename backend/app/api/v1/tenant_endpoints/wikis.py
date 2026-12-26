@@ -135,7 +135,7 @@ async def _serialized_page(
     response_model=WikiRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -257,7 +257,7 @@ async def create_wiki(
         {
             400: [WikiMessages.HOME_NOT_IN_WIKI, WikiMessages.TEMPLATE_NOT_IN_WIKI],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -322,7 +322,7 @@ async def read_after_write(
     response_model=WikiPageTree,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -379,7 +379,7 @@ async def list_wiki_pages(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -426,7 +426,7 @@ async def add_file_to_wiki(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -478,7 +478,7 @@ async def move_wiki_file(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -526,7 +526,7 @@ async def remove_file_from_wiki(
                 TagMessages.INVALID_TAG_IDS,
             ],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.SIGNER_ONLY,
@@ -783,7 +783,7 @@ async def update_wiki_page(
         {
             400: [WikiMessages.PAGE_PARENT_DESCENDANT, WikiMessages.PAGE_PARENT_ITSELF],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

@@ -87,7 +87,7 @@ CalendarsWrite = Annotated[ActorContext, Depends(plugin_scope("calendars:write")
     response_model=CalendarRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -299,7 +299,7 @@ async def create_calendar(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

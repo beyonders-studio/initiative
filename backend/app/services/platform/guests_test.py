@@ -480,7 +480,7 @@ async def test_an_admin_lists_extends_and_makes_a_guest_a_member(
         json={"role": "member"},
         headers=seat.headers,
     )
-    assert rung.status_code == 400
+    assert rung.status_code == 403
     assert rung.json()["code"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE
 
     listed = await client.get(a.g("/users"), params={"guests": True}, headers=a.headers)

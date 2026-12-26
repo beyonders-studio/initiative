@@ -136,16 +136,13 @@ def _started(outcome: InlineImport | DataJob, guild_context: GuildContext) -> Re
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
         {
-            400: [
-                *IMPORT_CODES,
-                ImportEngineMessages.IMPORT_TOO_LARGE,
-                ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
-            ],
+            400: [*IMPORT_CODES, ImportEngineMessages.IMPORT_UNKNOWN_TYPE],
             403: [
                 ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
                 ImportEngineMessages.IMPORT_WRITE_REQUIRED,
             ],
-            404: [ImportEngineMessages.IMPORT_INVALID_PARAMS],
+            404: [InitiativeMessages.NOT_FOUND],
+            413: [ImportEngineMessages.IMPORT_TOO_LARGE],
             422: WIDGET_CODES,
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
         }
@@ -194,7 +191,6 @@ async def import_envelope(
                 FileMessages.REFUSED_BY_SCAN,
                 ImportEngineMessages.IMPORT_ARCHIVE_NO_ENVELOPE,
                 ImportEngineMessages.IMPORT_QUOTA_EXCEEDED,
-                ImportEngineMessages.IMPORT_TOO_LARGE,
                 ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
                 ImportEngineMessages.IMPORT_WRONG_TOOL,
                 ImportEngineMessages.IMPORT_ZIP_INVALID,
@@ -203,7 +199,8 @@ async def import_envelope(
                 ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
                 ImportEngineMessages.IMPORT_WRITE_REQUIRED,
             ],
-            404: [ImportEngineMessages.IMPORT_INVALID_PARAMS],
+            404: [InitiativeMessages.NOT_FOUND],
+            413: [ImportEngineMessages.IMPORT_TOO_LARGE],
             422: WIDGET_CODES,
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
             503: [FileMessages.SCANNER_UNAVAILABLE],
@@ -304,7 +301,6 @@ async def preview_foreign_import(
             400: [
                 *IMPORT_CODES,
                 ImportEngineMessages.IMPORT_FILE_UNREADABLE,
-                ImportEngineMessages.IMPORT_TOO_LARGE,
                 ImportEngineMessages.IMPORT_UNKNOWN_SOURCE,
                 ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
             ],
@@ -312,7 +308,8 @@ async def preview_foreign_import(
                 ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
                 ImportEngineMessages.IMPORT_WRITE_REQUIRED,
             ],
-            404: [ImportEngineMessages.IMPORT_INVALID_PARAMS],
+            404: [InitiativeMessages.NOT_FOUND],
+            413: [ImportEngineMessages.IMPORT_TOO_LARGE],
             422: WIDGET_CODES,
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
         }
@@ -365,11 +362,9 @@ async def import_foreign(
     response_model=ContactCsvPreview,
     responses=refuses(
         {
-            400: [
-                ImportEngineMessages.IMPORT_FILE_UNREADABLE,
-                ImportEngineMessages.IMPORT_TOO_LARGE,
-            ],
+            400: [ImportEngineMessages.IMPORT_FILE_UNREADABLE],
             403: [ImportEngineMessages.IMPORT_WRITE_REQUIRED],
+            413: [ImportEngineMessages.IMPORT_TOO_LARGE],
         }
     ),
 )
@@ -402,7 +397,6 @@ async def preview_contacts_import(
             400: [
                 ImportEngineMessages.IMPORT_FILE_UNREADABLE,
                 ImportEngineMessages.IMPORT_INVALID_PARAMS,
-                ImportEngineMessages.IMPORT_TOO_LARGE,
             ],
             403: [
                 ContactMessages.PLUGIN_INITIATIVE_REQUIRED,
@@ -413,6 +407,7 @@ async def preview_contacts_import(
                 KindMessages.TOOL_NOT_ENABLED,
             ],
             404: [InitiativeMessages.NOT_FOUND],
+            413: [ImportEngineMessages.IMPORT_TOO_LARGE],
             422: [KindMessages.GRANTEE_LACKS_ACCESS],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
         }
@@ -518,7 +513,7 @@ async def connect_atlassian(
                 ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
                 ImportEngineMessages.IMPORT_WRITE_REQUIRED,
             ],
-            404: [ImportEngineMessages.IMPORT_INVALID_PARAMS],
+            404: [InitiativeMessages.NOT_FOUND],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
         }
     ),
@@ -579,7 +574,6 @@ async def start_atlassian_import(
             400: [
                 ImportEngineMessages.IMPORT_INVALID_PARAMS,
                 ImportEngineMessages.IMPORT_TOOL_DISABLED,
-                ImportEngineMessages.IMPORT_TOO_LARGE,
                 ImportEngineMessages.IMPORT_UNKNOWN_TYPE,
                 ImportEngineMessages.IMPORT_ZIP_INVALID,
             ],
@@ -587,11 +581,9 @@ async def start_atlassian_import(
                 ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
                 ImportEngineMessages.IMPORT_WRITE_REQUIRED,
             ],
-            404: [
-                ImportEngineMessages.IMPORT_INVALID_PARAMS,
-                ResumableMessages.NOT_FOUND,
-            ],
+            404: [InitiativeMessages.NOT_FOUND, ResumableMessages.NOT_FOUND],
             410: [ResumableMessages.EXPIRED],
+            413: [ImportEngineMessages.IMPORT_TOO_LARGE],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
         }
     ),
@@ -756,7 +748,6 @@ async def _payload(
                 ImportEngineMessages.IMPORT_ARCHIVE_TOO_OLD,
                 ImportEngineMessages.IMPORT_INVALID_PARAMS,
                 ImportEngineMessages.IMPORT_SCHEMA_VERSION_UNSUPPORTED,
-                ImportEngineMessages.IMPORT_TOO_LARGE,
                 ImportEngineMessages.IMPORT_ZIP_INVALID,
             ],
             403: [
@@ -765,6 +756,7 @@ async def _payload(
             ],
             404: [ResumableMessages.NOT_FOUND],
             410: [ResumableMessages.EXPIRED],
+            413: [ImportEngineMessages.IMPORT_TOO_LARGE],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
         }
     ),
@@ -810,7 +802,7 @@ async def upload_backup(
         {
             400: [ImportEngineMessages.IMPORT_INVALID_PARAMS],
             403: [
-                ImportEngineMessages.IMPORT_NOT_CONFIRMABLE,
+                ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
                 ImportEngineMessages.IMPORT_SUPERADMIN_REQUIRED,
                 ImportEngineMessages.IMPORT_WRITE_REQUIRED,
             ],
@@ -868,7 +860,7 @@ async def confirm_import(
         # people step is a different thing from being able to see it.
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=ImportEngineMessages.IMPORT_NOT_CONFIRMABLE,
+            detail=ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
         )
     if job.status != DataJobStatus.staged:
         raise HTTPException(

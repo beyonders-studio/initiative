@@ -68,6 +68,7 @@ from app.api.refusals import LISTING_CODES, refuses
 from app.core.audit_events import AuditEventType
 from app.core.messages import (
     AccessGrantMessages,
+    CommonMessages,
     EmailMessages,
     GuildMessages,
     GuildPluginMessages,
@@ -1085,7 +1086,7 @@ async def uninstall_community_plugin(
                 GuildPluginMessages.CONNECTION_NOT_STATIC,
             ],
             404: [GuildPluginMessages.NOT_FOUND],
-            409: [GuildPluginMessages.CONNECTION_NOT_CHECKED],
+            409: [CommonMessages.CONTENT_CHANGED],
             422: [GuildPluginMessages.CONNECTION_REFUSED],
             502: [
                 GuildPluginMessages.CONNECTION_NOT_CHECKED,
@@ -1428,7 +1429,7 @@ def _handoff_response(handoff: handoff_service.PageHandoff) -> CommunityPluginHa
                 GuildPluginMessages.NOT_FOUND,
             ],
             409: [
-                GuildPluginMessages.CONNECTION_NOT_CHECKED,
+                CommonMessages.CONTENT_CHANGED,
                 GuildPluginMessages.CONNECTION_NOT_LENT,
                 GuildPluginMessages.DISABLED,
             ],

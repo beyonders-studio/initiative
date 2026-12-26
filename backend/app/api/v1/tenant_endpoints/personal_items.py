@@ -173,7 +173,7 @@ async def read_personal_item(
     response_model=PersonalItemState,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
         }
     ),
@@ -210,7 +210,7 @@ async def record_view(
     response_model=PersonalItemState,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
         }
     ),
@@ -234,7 +234,7 @@ async def bookmark_item(
     response_model=PersonalItemState,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
         }
     ),
@@ -292,7 +292,7 @@ async def set_task_reminder(
     response_model=PersonalItemState,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
         }
     ),
@@ -382,7 +382,7 @@ async def unbookmark_item(
     status_code=status.HTTP_204_NO_CONTENT,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
         }
     ),

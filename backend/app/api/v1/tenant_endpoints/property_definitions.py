@@ -533,7 +533,7 @@ async def list_property_definitions_by_owner(
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PluginMessages.SCOPE_REQUIRED,
@@ -575,7 +575,7 @@ async def delete_property_definitions(
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PluginMessages.SCOPE_REQUIRED,
@@ -612,7 +612,7 @@ async def preview_property_deletion(
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.NOT_INITIATIVE_MEMBER,
@@ -661,7 +661,7 @@ async def promote_property_definitions(
         {
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.NOT_INITIATIVE_MEMBER,
@@ -727,11 +727,10 @@ async def create_property_definition(
     response_model=PropertyDefinitionUpdateResponse,
     responses=refuses(
         {
-            400: [PropertyMessages.OPTIONS_REQUIRED],
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.NOT_INITIATIVE_MEMBER,
@@ -741,6 +740,7 @@ async def create_property_definition(
             422: [
                 PropertyMessages.COUNTER_MIN_GREATER_THAN_MAX,
                 PropertyMessages.DUPLICATE_OPTION_VALUE,
+                PropertyMessages.OPTIONS_REQUIRED,
             ],
         }
     ),
@@ -821,7 +821,7 @@ async def update_property_definition(
             options_payload = payload.options or []
             if not options_payload:
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=PropertyMessages.OPTIONS_REQUIRED,
                 )
             new_slugs = {opt.value for opt in options_payload}
@@ -848,7 +848,7 @@ async def update_property_definition(
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PluginMessages.SCOPE_REQUIRED,

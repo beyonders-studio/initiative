@@ -78,7 +78,7 @@ router = APIRouter()
     response_model=QueryShapeResponse,
     responses=refuses(
         {
-            400: QUERY_CODES,
+            422: QUERY_CODES,
             503: [QueryMessages.INTERRUPTED],
             504: [QueryMessages.TIMED_OUT],
         }
@@ -152,19 +152,19 @@ def _described(
     response_model=QueryResponse,
     responses=refuses(
         {
-            400: [
-                *QUERY_CODES,
-                QueryMessages.CONTROL_PICK_INVALID,
-                QueryMessages.TOO_EXPENSIVE,
-            ],
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PluginDataMessages.PERMISSION_REQUIRED,
             ],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [
+                *QUERY_CODES,
+                QueryMessages.CONTROL_PICK_INVALID,
+                QueryMessages.TOO_EXPENSIVE,
+            ],
             429: [QueryMessages.BUSY],
             503: [QueryMessages.INTERRUPTED],
             504: [QueryMessages.TIMED_OUT],
@@ -217,9 +217,9 @@ async def run_query(
     response_model=DashboardDataResponse,
     responses=refuses(
         {
-            400: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.MISSING_RELATION],
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.MISSING_RELATION],
             429: [QueryMessages.BUSY],
         }
     ),
@@ -282,7 +282,7 @@ async def load_widget_summary(
     response_model=QueryBuildResponse,
     responses=refuses(
         {
-            400: [*QUERY_CODES, QueryMessages.UNKNOWN_FIELD],
+            422: [*QUERY_CODES, QueryMessages.UNKNOWN_FIELD],
             503: [QueryMessages.INTERRUPTED],
             504: [QueryMessages.TIMED_OUT],
         }

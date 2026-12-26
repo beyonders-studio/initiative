@@ -610,7 +610,7 @@ async def test_a_tool_listing_installs_through_that_tools_importer(
         install, json={"initiative_id": owner.initiative.id}, headers=member.headers
     )
     assert response.status_code == 404
-    assert response.json()["code"] == "IMPORT_INVALID_PARAMS"
+    assert response.json()["code"] == "INITIATIVE_NOT_FOUND"
 
     await catalog_service.upsert_listing(
         session, _tracker_manifest(with_dashboard=False), source="builtin"

@@ -121,7 +121,7 @@ def _mount(tool: Tool, cfg: resource_access.ResourceAccessConfig) -> None:
         responses=refuses(
             {
                 403: [
-                    KindMessages.NOT_FOUND,
+                    KindMessages.NO_ACCESS,
                     KindMessages.OWNER_REQUIRED,
                     KindMessages.TOOL_NOT_ENABLED,
                     KindMessages.WRITE_ACCESS_REQUIRED,
@@ -232,7 +232,6 @@ def _mount_duplicate(
                     InitiativeMessages.CONTENT_KEPT_IN,
                     KindMessages.COMMUNITY_PLUGIN_REQUIRED,
                     KindMessages.CREATE_PERMISSION_REQUIRED,
-                    KindMessages.NOT_FOUND,
                     KindMessages.NO_ACCESS,
                     KindMessages.TOOL_NOT_ENABLED,
                     KindMessages.WRITE_ACCESS_REQUIRED,

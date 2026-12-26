@@ -75,7 +75,7 @@ ContactsWrite = Annotated[ActorContext, Depends(plugin_scope("contacts:write"))]
     response_model=ContactRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -209,7 +209,7 @@ async def create_contact(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -257,7 +257,7 @@ async def update_contact(
                 GuildMessages.COMMUNITY_ADMIN_REQUIRED,
                 InitiativeMessages.CONTENT_KEPT_IN,
                 KindMessages.COMMUNITY_PLUGIN_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

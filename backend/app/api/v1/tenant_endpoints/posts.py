@@ -338,7 +338,7 @@ async def get_post_timeline(
     response_model=PostRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -483,7 +483,7 @@ async def create_post(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -540,7 +540,7 @@ async def update_post(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PostMessages.PIN_MANAGER_REQUIRED,
@@ -621,7 +621,7 @@ async def set_post_pin(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -695,7 +695,7 @@ async def mark_posts_read(
     status_code=status.HTTP_204_NO_CONTENT,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -724,7 +724,7 @@ async def mark_post_unread(
     response_model=PostReaders,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -769,7 +769,7 @@ async def list_post_readers(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -854,7 +854,7 @@ async def set_post_poll(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -891,7 +891,7 @@ async def delete_post_poll(
     response_model=PostRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND, PostMessages.POLL_NOT_FOUND],
             409: [PostMessages.POLL_CLOSED, PostMessages.POLL_NOT_PUBLISHED],
             422: [PostMessages.POLL_OPTION_UNKNOWN, PostMessages.POLL_SINGLE_CHOICE],
@@ -960,7 +960,7 @@ async def vote_on_post_poll(
     response_model=PostRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND, PostMessages.POLL_NOT_FOUND],
             409: [PostMessages.POLL_CLOSED],
         }
@@ -1000,7 +1000,7 @@ async def retract_post_poll_vote(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 PostMessages.POLL_IS_ANONYMOUS,
                 PostMessages.POLL_RESULTS_HIDDEN,

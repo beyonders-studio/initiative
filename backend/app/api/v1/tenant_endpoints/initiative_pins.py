@@ -145,7 +145,7 @@ async def list_initiative_pins(
             ],
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
             ],
             404: [
@@ -200,7 +200,7 @@ async def set_initiative_pins(
             ],
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
             ],
             404: [
@@ -247,7 +247,7 @@ async def pin_tool(
             ],
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
             ],
             404: [

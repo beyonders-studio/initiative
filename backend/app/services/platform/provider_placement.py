@@ -287,7 +287,7 @@ async def list_targets(
     )
     if guild_id not in placeable:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=AuthProviderMessages.PLACEMENT_NOT_ACCEPTED,
         )
     return await _initiatives_in(guild_id)

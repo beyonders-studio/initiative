@@ -265,10 +265,9 @@ async def delete_announcement(
             400: [
                 ImageMessages.IMAGE_EMPTY,
                 ImageMessages.IMAGE_INVALID,
-                ImageMessages.IMAGE_TOO_LARGE,
                 ImageMessages.IMAGE_WRONG_SIZE,
             ],
-            413: [AnnouncementMessages.IMAGE_TOO_LARGE],
+            413: [AnnouncementMessages.IMAGE_TOO_LARGE, ImageMessages.IMAGE_TOO_LARGE],
         }
     ),
 )

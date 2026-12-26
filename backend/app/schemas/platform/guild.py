@@ -316,7 +316,7 @@ class CommunityInviteGrant(SanitizedBaseModel):
             self.level is None,
         }
         if len(named) != 1 or (self.role_id is not None and self.level is not None):
-            raise ValueError(GuildMessages.GUEST_GRANT_NOT_FOUND)
+            raise ValueError("an item goes with its kind and level, and no role")
         return self
 
 
@@ -338,7 +338,7 @@ class CommunityInviteCreate(SanitizedBaseModel):
             if (grant.level is not None and not guest) or (
                 grant.role_id is not None and guest
             ):
-                raise ValueError(GuildMessages.GUEST_GRANT_NOT_FOUND)
+                raise ValueError("a guest invite gives items, a member one roles")
         return self
 
 
@@ -630,7 +630,7 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
         Those two endpoints own the transition; this field does not.
         """
         if value == CommunityStatus.deleted:
-            raise ValueError(GuildMessages.COMMUNITY_STATUS_NOT_SETTABLE)
+            raise ValueError("a community is deleted by deleting it")
         return value
 
     auth_options: list[CommunityAuthOption] | None = None

@@ -61,7 +61,7 @@ MAX_PAGE_SIZE = 200
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -98,7 +98,7 @@ async def read_history(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -149,7 +149,7 @@ async def read_cell_history(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -198,7 +198,7 @@ async def read_version_body(
                 ],
                 402: [AIMessages.NO_CREDITS],
                 403: [
-                    KindMessages.NOT_FOUND,
+                    KindMessages.NO_ACCESS,
                     KindMessages.TOOL_NOT_ENABLED,
                     KindMessages.WRITE_ACCESS_REQUIRED,
                 ],
@@ -271,7 +271,7 @@ async def summarize_changes(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

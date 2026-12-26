@@ -302,7 +302,7 @@ async def _configured(
     responses=refuses(
         {
             400: [ToolLayoutMessages.TARGET_INVALID],
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
         }
     ),
@@ -390,7 +390,7 @@ async def get_initiative_layouts(
             ],
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 ProjectMessages.CONFIGURE_REQUIRED,
@@ -434,7 +434,7 @@ async def put_layout(
             ],
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 ProjectMessages.CONFIGURE_REQUIRED,
@@ -473,7 +473,7 @@ async def put_default_layout(
             ],
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 ProjectMessages.CONFIGURE_REQUIRED,
