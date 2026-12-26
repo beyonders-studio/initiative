@@ -439,8 +439,6 @@
     "item": {
       "add": "Add {{name}}",
       "edit": "Edit {{name}}",
-      "remove": "Remove {{name}}",
-      "removeConfirm": "{{name}} goes to the trash, with everything under it.",
       "more": "More actions",
       "dragToReorder": "Drag to reorder",
       "fullScreen": "Open full screen"

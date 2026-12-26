@@ -13,6 +13,8 @@ import { useMemo } from "react";
 // still a click.
 const MOUSE = { activationConstraint: { distance: 4 } };
 // A touch drag starts after a short press and hold, so a swipe still scrolls.
+// Held on still, the item's right-click menu opens too, and gives way to the
+// drag once the finger moves (`ContextMenuTrigger`).
 const TOUCH = { activationConstraint: { delay: 200, tolerance: 8 } };
 const KEYBOARD = { coordinateGetter: sortableKeyboardCoordinates };
 

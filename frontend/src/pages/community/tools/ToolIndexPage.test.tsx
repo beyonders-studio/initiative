@@ -397,6 +397,58 @@ describe("the tool index page's bulk actions", () => {
     await waitFor(() => expect(deletions).toEqual([{ kind: "wiki", ids: [4, 5, 6] }]));
   });
 
+  it("acts on every picked card from a right click on one, and on a card alone otherwise", async () => {
+    stubList(Tool.wiki, [
+      row(Tool.wiki, { id: 4, name: "Standup" }),
+      row(Tool.wiki, { id: 5, name: "Retro" }),
+      row(Tool.wiki, { id: 6, name: "Review" }),
+    ]);
+    const deletions: number[][] = [];
+    server.use(
+      communityHttp.post("/delete/:kind/bulk", async ({ request }) => {
+        const { entity_ids } = (await request.json()) as { entity_ids: number[] };
+        deletions.push([...entity_ids].sort());
+        return HttpResponse.json({ updated_count: entity_ids.length });
+      })
+    );
+
+    renderIndex(Tool.wiki);
+    await screen.findByText("Standup");
+    await select("Standup");
+    await userEvent.click(screen.getByRole("button", { name: "Retro", pressed: false }));
+
+    // Not picked: that card's own menu, and the picked set stays as it was.
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Review", pressed: false }));
+    expect(
+      await screen.findByRole("menuitem", { name: shared("itemMenu.open") })
+    ).toBeInTheDocument();
+    // A wiki opens on its first page, which shows that page's history.
+    expect(
+      screen.queryByRole("menuitem", { name: translate("history:open") })
+    ).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Standup", pressed: true })).toBeInTheDocument();
+
+    // Picked: the selection bar's actions, Delete last.
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Retro", pressed: true }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual([
+      translate("exports:export.button"),
+      shared("bulkActions.editTags"),
+      shared("bulkActions.duplicate"),
+      translate("access:bulkBar.editAccess"),
+      shared("delete"),
+    ]);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: shared("delete") }));
+    const confirm = await screen.findByRole("alertdialog");
+    await userEvent.click(within(confirm).getByRole("button", { name: shared("delete") }));
+    await waitFor(() => expect(deletions).toEqual([[4, 5]]));
+  });
+
   it("refuses sharing on an archived selection, and says why", async () => {
     stubList(Tool.project, [
       buildProject({
@@ -643,6 +695,30 @@ describe("the file index page", () => {
     await waitFor(() =>
       expect(Object.values(kept)).toContainEqual(expect.objectContaining({ folders: false }))
     );
+  });
+
+  it("opens a folder's menu from a right click on it, in the tree and on a phone", async () => {
+    stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    server.use(
+      communityHttp.get("/folders", () =>
+        HttpResponse.json({ items: [buildFolder({ name: "Plans" })] })
+      )
+    );
+
+    renderIn("list", true, keepViewPreferences(1));
+    const folders = await screen.findAllByRole("button", { name: /^Plans/ });
+    expect(folders).toHaveLength(2);
+    for (const plans of folders) {
+      fireEvent.contextMenu(plans);
+      const items = await screen.findAllByRole("menuitem");
+      expect(items.map((item) => item.textContent)).toEqual(
+        ["folders.newInside", "folders.rename", "folders.move", "folders.trash"].map((key) =>
+          translate(key, { ns: "files" })
+        )
+      );
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menuitem")).not.toBeInTheDocument());
+    }
   });
 
   describe("file drop", () => {

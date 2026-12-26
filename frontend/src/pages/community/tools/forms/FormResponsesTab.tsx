@@ -1,19 +1,26 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Archive, ArchiveRestore, Undo2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type {
-  FormRead,
-  FormResponseRead,
-  FormVersionRead,
+import {
+  ContentKind,
+  type FormRead,
+  type FormResponseRead,
+  type FormVersionRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Person, ResponseState } from "@/components/tools/forms/responseParts";
-import { useFormResponses, useFormVersion } from "@/hooks/useForms";
+import { CopyLinkEntry, menuGroups, OpenEntries } from "@/components/tools/ItemMenuEntries";
+import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
+import { useFormResponses, useFormVersion, useReopenFormResponse } from "@/hooks/useForms";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { questionDefinition } from "@/lib/forms";
+import { toast } from "@/lib/mascotToast";
 import { formResponseRoute } from "@/lib/tools";
+import { ContextMenuContent } from "@/ui/context-menu";
 import { DataTable, type DataTableRowWrapperProps } from "@/ui/data-table";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { TableSkeleton } from "@/ui/page-skeletons";
@@ -71,6 +78,77 @@ const useResponseColumns = (
       },
     ];
   }, [form.id, form.initiative_id, version, t, i18n.language, gp]);
+};
+
+/** A response's right-click menu in the tab: what its page offers a writer.
+ *  It is sent back to be corrected while the form is open, and archived or
+ *  taken back out. */
+const ResponseContextMenu = ({
+  form,
+  response,
+}: {
+  form: FormRead;
+  response: FormResponseRead;
+}) => {
+  const { t } = useTranslation("forms");
+  const reopen = useReopenFormResponse(form.id, {
+    onSuccess: () => toast.success(t("response.reopened")),
+  });
+  const archive = useArchiveEntity({ onSuccess: () => toast.success(t("response.archived")) });
+  const unarchive = useUnarchiveEntity({
+    onSuccess: () => toast.success(t("response.unarchived")),
+  });
+  const canWrite = form.can.edit;
+  const archived = response.archived_at != null;
+  const open = !archived && form.archived_at == null;
+  const target = { entityType: ContentKind.form_response, entityId: response.id };
+  return (
+    <ContextMenuContent>
+      {menuGroups([
+        [
+          <OpenEntries
+            key="open"
+            to={formResponseRoute(form.initiative_id, form.id, response.id)}
+          />,
+        ],
+        [
+          canWrite && open && response.submitted_at ? (
+            <DropdownMenuItem
+              key="reopen"
+              disabled={reopen.isPending}
+              onSelect={() => reopen.mutate(response.id)}
+            >
+              <Undo2 />
+              {t("response.reopen")}
+            </DropdownMenuItem>
+          ) : null,
+          <CopyLinkEntry key="link" kind={ContentKind.form_response} id={response.id} />,
+        ],
+        [
+          canWrite && archived ? (
+            <DropdownMenuItem
+              key="unarchive"
+              disabled={unarchive.isPending}
+              onSelect={() => unarchive.mutate(target)}
+            >
+              <ArchiveRestore />
+              {t("response.unarchive")}
+            </DropdownMenuItem>
+          ) : canWrite ? (
+            <DropdownMenuItem
+              key="archive"
+              className="text-destructive"
+              disabled={archive.isPending}
+              onSelect={() => archive.mutate(target)}
+            >
+              <Archive />
+              {t("response.archive")}
+            </DropdownMenuItem>
+          ) : null,
+        ],
+      ])}
+    </ContextMenuContent>
+  );
 };
 
 /**
@@ -141,6 +219,7 @@ export const FormResponsesTab = ({ form }: { form: FormRead }) => {
           data={query.data?.items ?? []}
           getRowId={(response) => String(response.id)}
           rowWrapper={rowWrapper}
+          rowMenu={(response) => <ResponseContextMenu form={form} response={response} />}
           enablePagination
           manualPagination
           pageIndex={page - 1}

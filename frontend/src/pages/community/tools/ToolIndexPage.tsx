@@ -43,7 +43,7 @@ import {
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
-import { BulkAccessSection } from "@/components/access/BulkAccessSection";
+import { type PageBulkAction, useBulkAccess } from "@/components/access/BulkAccessSection";
 import type { BulkAccessItem } from "@/components/access/BulkEditAccessDialog";
 import { ImportWizard } from "@/components/imports/ImportWizard";
 import { ToolImportAction, useToolImportAction } from "@/components/imports/ToolImportAction";
@@ -57,12 +57,13 @@ import {
 } from "@/components/tools/BrowseMarketplaceButton";
 import { CreateToolDialog } from "@/components/tools/CreateToolDialog";
 import { ContactCard, ContactMark } from "@/components/tools/contacts/ContactCard";
+import { ContactContextMenu } from "@/components/tools/contacts/ContactMenu";
 import { CreateContactDialog } from "@/components/tools/contacts/CreateContactDialog";
 import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
-import { AddToCollectionButton } from "@/components/tools/files/collections/AddToCollectionButton";
+import { useAddToCollection } from "@/components/tools/files/collections/AddToCollectionButton";
 import { CollectionFilterField } from "@/components/tools/files/collections/CollectionFilterField";
 import { useFileColumns } from "@/components/tools/files/fileColumns";
-import { MoveToFolderButton } from "@/components/tools/files/folders/MoveToFolderButton";
+import { useMoveToFolder } from "@/components/tools/files/folders/MoveToFolderButton";
 import { useMoveFiles } from "@/components/tools/files/folders/MoveToFolderDialog";
 import { PinButton } from "@/components/tools/PinButton";
 import {
@@ -74,7 +75,8 @@ import {
   toolListParams,
 } from "@/components/tools/ToolFilterFields";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
-import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
+import { ToolItemContextMenu } from "@/components/tools/ToolItemMenu";
+import { ToolListMenuItems, ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolViewFilter } from "@/components/tools/ToolViewFilter";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -141,14 +143,20 @@ import { ProjectCard } from "@/pages/community/tools/projects/ProjectCard";
 import { useProjectColumns } from "@/pages/community/tools/projects/projectColumns";
 import { useToolLists } from "@/pages/community/tools/toolPlugins/ItemRows";
 import { pluginIndexEntry } from "@/pages/community/tools/toolPlugins/pluginIndexEntry";
+import { RowContextMenu } from "@/pages/community/tools/toolPlugins/RowActions";
 import { ToolRows } from "@/pages/community/tools/toolPlugins/ToolRows";
 import { WikiCard } from "@/pages/community/tools/wikis/WikiCard";
 import type { DialogProps } from "@/types/dialog";
 import type { TranslateFn } from "@/types/i18n";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import type { DataTableRowWrapperProps } from "@/ui/data-table";
-import { DropdownMenuCheckboxItem, DropdownMenuItem } from "@/ui/dropdown-menu";
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/ui/dropdown-menu";
 import { DropOverlay } from "@/ui/file-drop";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
@@ -263,6 +271,9 @@ export type ToolIndexEntry = {
   tiles?: true;
   /** A create dialog of the tool's own, for a tool made from more than a name. */
   CreateDialog?: ComponentType<ToolIndexCreateDialogProps>;
+  /** A row's right-click menu with the tool's own actions, in place of
+   *  every tool's. */
+  ItemMenu?: ComponentType<{ item: ToolIndexRow; to: string }>;
   /**
    * The dialog that makes the community's own rows, which a community plug-in
    * holds and which are listed with no initiative (`fixedInitiativeId` null),
@@ -290,12 +301,12 @@ export type ToolIndexEntry = {
     onChange: (next: ToolListFilters) => void;
     initiativeId: number;
   }>;
-  /** Bulk actions of the tool's own, before the shared ones. */
-  BulkActions?: ComponentType<{
-    initiativeId: number;
-    rows: ToolIndexRow[];
-    onDone: () => void;
-  }>;
+  /** The tool's own bulk actions, before the shared ones. */
+  useBulkActions?: (
+    initiativeId: number | null,
+    rows: ToolIndexRow[],
+    onDone: () => void
+  ) => (PageBulkAction | null)[];
   /**
    * The reader keeps an order of their own, which is the list's order until
    * they pick one in the table, and drag the cards to change it. The mutation
@@ -316,6 +327,9 @@ type ReorderOptions = { onError?: () => void };
 
 /** The hook a tool without an order of its own calls in its place. */
 const useNoReorder = () => null;
+
+/** The hook a tool without bulk actions of its own calls in its place. */
+const useNoBulkActions = () => [];
 
 /** What a tool's own create dialog is handed. */
 export type ToolIndexCreateDialogProps = DialogProps & {
@@ -459,22 +473,13 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     untagged: true,
     folders: true,
     FilterField: CollectionFilterField,
-    BulkActions: ({ initiativeId, rows, onDone }) => (
-      <>
-        {everyCan(rows, "edit") ? (
-          <MoveToFolderButton
-            initiativeId={initiativeId}
-            fileIds={rows.map((row) => row.id)}
-            onDone={onDone}
-          />
-        ) : null}
-        <AddToCollectionButton
-          initiativeId={initiativeId}
-          fileIds={rows.map((row) => row.id)}
-          onDone={onDone}
-        />
-      </>
-    ),
+    useBulkActions: (initiativeId, rows, onDone) => {
+      const fileIds = rows.map((row) => row.id);
+      return [
+        useMoveToFolder({ initiativeId, fileIds, onDone, allowed: everyCan(rows, "edit") }),
+        useAddToCollection({ initiativeId, fileIds, onDone }),
+      ];
+    },
   },
 
   [Tool.dashboard]: {
@@ -512,6 +517,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     // Made with how to reach them, not just a name.
     CreateDialog: CreateContactDialog,
     community: { CreateDialog: CreateContactDialog },
+    ItemMenu: ContactContextMenu,
     // An address book is often kept in a spreadsheet first.
     csvImport: { label: "importCsv" },
     // The rows are contacts, which is what these columns read.
@@ -541,6 +547,10 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyBody: "noWikisDescription",
     },
     reorder: { useReorder: () => useReorderTool(Tool.wiki) },
+    // A wiki opens on its first page, whose history is that page's.
+    ItemMenu: ({ item, to }) => (
+      <ToolItemContextMenu tool={Tool.wiki} item={item} to={to} history={null} />
+    ),
   },
 };
 
@@ -845,6 +855,13 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   );
 
   const selection = useGridSelection<ToolIndexRow>(list.rows);
+  const useBulkActions = entry.useBulkActions ?? useNoBulkActions;
+  const bulk = useBulkAccess({
+    selection,
+    tool,
+    invalidate: () => invalidate(plugin ? q.pluginToolRows() : q.toolList(builtIn)),
+    actions: useBulkActions(fixedInitiativeId, selection.selectedItems, selection.exit),
+  });
 
   const useReorder = entry.reorder?.useReorder ?? useNoReorder;
   const reorder = useReorder();
@@ -947,7 +964,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     unfiledCount: countsQuery.data?.unfiled_count ?? 0,
     place: browse.place,
     onOpen: browse.open,
-    menu: canCreateHere ? folderActions.menu : null,
+    items: canCreateHere ? folderActions.items : null,
   };
   const newFolder = () => folderActions.startNew(browse.folder?.id ?? null);
 
@@ -961,8 +978,72 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   // a project card draws its own: the pin, the bookmark and the drag handle
   // (unless the card draws them itself), and the unread dot in the corner.
   const cornerSize = entry.tiles ? "sm" : "md";
+  const rowRoute = (row: ToolIndexRow) =>
+    plugin
+      ? toolPluginRowRoute(row.initiative_id ?? 0, tool, row.id)
+      : toolDetailRoute(builtIn, row.initiative_id, row.id);
+  // A right click or a long press on a row: its tool's menu, and a tool
+  // plug-in's with its table's actions. On a picked row, the selection's,
+  // unless none of it can be done; on another, that row's own, which leaves
+  // the picked set as it is.
+  const rowMenu = (row: ToolIndexRow) =>
+    selection.active && selection.selectedIds.has(row.id) && bulk.menu ? (
+      bulk.menu
+    ) : plugin ? (
+      <RowContextMenu table={plugin.table} row={row as ToolIndexRow & ToolRow} to={rowRoute(row)} />
+    ) : entry.ItemMenu ? (
+      <entry.ItemMenu item={row} to={rowRoute(row)} />
+    ) : (
+      <ToolItemContextMenu tool={tool} item={row} to={rowRoute(row)} />
+    );
+  const menuOf = (key: string) => {
+    const row = orderedRows.find((each) => String(each.id) === key);
+    return row ? rowMenu(row) : null;
+  };
+  // The toolbar's ⋯, which a right click between the rows opens too, after New.
+  const toolbarMenu = {
+    menuItems: plugin ? (
+      laid.menuItem
+    ) : (canCreateHere && (toolListingKind(builtIn) || entry.folders)) ||
+      importAction.menuItem ||
+      csvImport ? (
+      <>
+        {canCreateHere && entry.folders ? (
+          <DropdownMenuItem onSelect={newFolder}>
+            <FolderPlus className="h-4 w-4" />
+            {t("files:folders.new")}
+          </DropdownMenuItem>
+        ) : null}
+        {canCreateHere ? <BrowseMarketplaceMenuItem tool={builtIn} /> : null}
+        {importAction.menuItem}
+        {csvImport ? (
+          <DropdownMenuItem onSelect={() => setCsvImportOpen(true)}>
+            <FileSpreadsheet className="h-4 w-4" />
+            {t(csvImport.label)}
+          </DropdownMenuItem>
+        ) : null}
+      </>
+    ) : null,
+    // A tool plug-in's table picks no rows.
+    onEnterSelection:
+      !selection.active && list.rows.length > 0 && !pluginTable ? selection.enter : undefined,
+  };
+  const toolbarHasMenu = Boolean(toolbarMenu.menuItems || toolbarMenu.onEnterSelection);
+  const emptySpace =
+    canCreateHere || toolbarHasMenu ? (
+      <ContextMenuContent>
+        {canCreateHere ? (
+          <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
+            <Plus />
+            {tx(entry.text.create)}
+          </DropdownMenuItem>
+        ) : null}
+        {canCreateHere && toolbarHasMenu ? <DropdownMenuSeparator /> : null}
+        <ToolListMenuItems {...toolbarMenu} />
+      </ContextMenuContent>
+    ) : undefined;
   const cardOf = (row: ToolIndexRow) => (
-    <div className="relative">
+    <div className="relative" data-menu-item={row.id}>
       {row.card}
       {entry.cardHasBookmark ? null : (
         <div className="absolute top-3 right-7 z-10 flex items-center gap-1 rounded-md bg-card/80 backdrop-blur-sm">
@@ -992,7 +1073,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     </div>
   );
   // The cards, beside the tag tree or not.
-  const cards = draggable ? (
+  const cardList = draggable ? (
     <SortableCards
       items={orderedRows.map((row) => ({ id: row.id, card: cardOf(row) }))}
       onReorder={reorderRows}
@@ -1004,7 +1085,6 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       {orderedRows.map((row) => {
         const card = (
           <SelectableGridItem
-            key={row.id}
             active={selection.active}
             selected={selection.selectedIds.has(row.id)}
             onToggle={(options) => selection.toggle(row, options)}
@@ -1013,15 +1093,25 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             {cardOf(row)}
           </SelectableGridItem>
         );
-        return movable ? (
-          <DraggableFile key={row.id} id={row.id} disabled={!row.can.edit}>
-            {card}
-          </DraggableFile>
-        ) : (
-          card
+        // Marked around the card's selection overlay too, which covers the card.
+        return (
+          <div key={row.id} className="contents" data-menu-item={row.id}>
+            {movable ? (
+              <DraggableFile id={row.id} disabled={!row.can.edit}>
+                {card}
+              </DraggableFile>
+            ) : (
+              card
+            )}
+          </div>
         );
       })}
     </div>
+  );
+  const cards = (
+    <ContextMenuArea menu={menuOf} emptySpace={emptySpace}>
+      <div>{cardList}</div>
+    </ContextMenuArea>
   );
 
   // The rows as the picked layout draws them.
@@ -1044,65 +1134,69 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         />
       ) : null
     ) : layout === "list" && entry.table ? (
-      <ToolIndexTable
-        tool={builtIn}
-        initiativeId={fixedInitiativeId}
-        rows={list.rows}
-        useColumns={entry.table.useColumns}
-        pinnable={view !== "templates"}
-        rowWrapper={movable ? draggableRow : undefined}
-        selection={selection}
-        sorting={tableState.sorting}
-        onSortingChange={(next) => {
-          setSorting(next);
-          setPage(1);
-        }}
-        columnVisibility={listView.columns}
-        onColumnVisibilityChange={listView.setColumns}
-      />
+      // The table opens a row's menu itself; this, the space around the rows.
+      <ContextMenuArea menu={menuOf} emptySpace={emptySpace}>
+        <div>
+          <ToolIndexTable
+            tool={builtIn}
+            initiativeId={fixedInitiativeId}
+            rows={list.rows}
+            useColumns={entry.table.useColumns}
+            pinnable={view !== "templates"}
+            rowWrapper={movable ? draggableRow : undefined}
+            rowMenu={rowMenu}
+            selection={selection}
+            sorting={tableState.sorting}
+            onSortingChange={(next) => {
+              setSorting(next);
+              setPage(1);
+            }}
+            columnVisibility={listView.columns}
+            onColumnVisibilityChange={listView.setColumns}
+          />
+        </div>
+      </ContextMenuArea>
     ) : layout === "list" ? (
-      <ul className="divide-y rounded-lg border">
-        {list.rows.map((row) => (
-          <li key={row.id}>
-            <SelectableGridItem
-              active={selection.active}
-              selected={selection.selectedIds.has(row.id)}
-              onToggle={(options) => selection.toggle(row, options)}
-              label={row.name}
-            >
-              <div className="flex items-center hover:bg-accent/50">
-                <Link
-                  to={gp(
-                    plugin
-                      ? toolPluginRowRoute(row.initiative_id ?? 0, tool, row.id)
-                      : toolDetailRoute(builtIn, row.initiative_id, row.id)
-                  )}
-                  className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
-                >
-                  {row.mark ?? (
-                    <ToolIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  )}
-                  <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
-                  {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
-                  <span className="flex-1" />
-                  {row.tags?.length ? (
-                    <TagBadgeList tags={row.tags} limit={3} nested className="shrink-0" />
-                  ) : null}
-                </Link>
-                {/* Beside the row's link rather than in it. */}
-                <BookmarkButton
-                  tool={builtIn}
-                  entityId={row.id}
-                  name={row.name}
-                  initiativeId={row.initiative_id}
-                  iconSize="sm"
-                  className="mx-1.5"
-                />
-              </div>
-            </SelectableGridItem>
-          </li>
-        ))}
-      </ul>
+      <ContextMenuArea menu={menuOf} emptySpace={emptySpace}>
+        <ul className="divide-y rounded-lg border">
+          {list.rows.map((row) => (
+            <li key={row.id} data-menu-item={row.id}>
+              <SelectableGridItem
+                active={selection.active}
+                selected={selection.selectedIds.has(row.id)}
+                onToggle={(options) => selection.toggle(row, options)}
+                label={row.name}
+              >
+                <div className="flex items-center hover:bg-accent/50">
+                  <Link
+                    to={gp(rowRoute(row))}
+                    className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
+                  >
+                    {row.mark ?? (
+                      <ToolIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    )}
+                    <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
+                    {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
+                    <span className="flex-1" />
+                    {row.tags?.length ? (
+                      <TagBadgeList tags={row.tags} limit={3} nested className="shrink-0" />
+                    ) : null}
+                  </Link>
+                  {/* Beside the row's link rather than in it. */}
+                  <BookmarkButton
+                    tool={builtIn}
+                    entityId={row.id}
+                    name={row.name}
+                    initiativeId={row.initiative_id}
+                    iconSize="sm"
+                    className="mx-1.5"
+                  />
+                </div>
+              </SelectableGridItem>
+            </li>
+          ))}
+        </ul>
+      </ContextMenuArea>
     ) : (
       cards
     );
@@ -1181,34 +1275,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             </>
           ),
         }}
-        menuItems={
-          plugin ? (
-            laid.menuItem
-          ) : (canCreateHere && (toolListingKind(builtIn) || entry.folders)) ||
-            importAction.menuItem ||
-            csvImport ? (
-            <>
-              {canCreateHere && entry.folders ? (
-                <DropdownMenuItem onSelect={newFolder}>
-                  <FolderPlus className="h-4 w-4" />
-                  {t("files:folders.new")}
-                </DropdownMenuItem>
-              ) : null}
-              {canCreateHere ? <BrowseMarketplaceMenuItem tool={builtIn} /> : null}
-              {importAction.menuItem}
-              {csvImport ? (
-                <DropdownMenuItem onSelect={() => setCsvImportOpen(true)}>
-                  <FileSpreadsheet className="h-4 w-4" />
-                  {t(csvImport.label)}
-                </DropdownMenuItem>
-              ) : null}
-            </>
-          ) : null
-        }
-        onEnterSelection={
-          // A tool plug-in's table picks no rows.
-          !selection.active && list.rows.length > 0 && !pluginTable ? selection.enter : undefined
-        }
+        {...toolbarMenu}
       />
       {importAction.dialog}
       {csvImport ? (
@@ -1264,20 +1331,8 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         // on screen, so another tag can be picked or the pick undone; folders
         // stay as well, and one can be empty.
         <>
-          <BulkAccessSection
-            selection={selection}
-            tool={tool}
-            invalidate={() => invalidate(plugin ? q.pluginToolRows() : q.toolList(builtIn))}
-            actions={
-              entry.BulkActions && fixedInitiativeId !== null ? (
-                <entry.BulkActions
-                  initiativeId={fixedInitiativeId}
-                  rows={selection.selectedItems}
-                  onDone={selection.exit}
-                />
-              ) : null
-            }
-          />
+          {bulk.bar}
+          {bulk.dialogs}
           {besideShown ? (
             <TagBrowseLayout
               showTags={tagsShown}

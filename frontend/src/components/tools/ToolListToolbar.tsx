@@ -167,17 +167,31 @@ export const ToolListToolbar = <V extends string>({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {onEnterSelection ? (
-                <DropdownMenuItem onSelect={onEnterSelection}>
-                  <ListChecks className="h-4 w-4" />
-                  {t("toolbar.selectItems")}
-                </DropdownMenuItem>
-              ) : null}
-              {menuItems}
+              <ToolListMenuItems menuItems={menuItems} onEnterSelection={onEnterSelection} />
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
       </div>
     </div>
+  );
+};
+
+/** The overflow menu's entries, which a right click between the list's items
+ *  opens too. */
+export const ToolListMenuItems = ({
+  menuItems,
+  onEnterSelection,
+}: Pick<ToolListToolbarProps<string>, "menuItems" | "onEnterSelection">) => {
+  const { t } = useTranslation("common");
+  return (
+    <>
+      {onEnterSelection ? (
+        <DropdownMenuItem onSelect={onEnterSelection}>
+          <ListChecks className="h-4 w-4" />
+          {t("toolbar.selectItems")}
+        </DropdownMenuItem>
+      ) : null}
+      {menuItems}
+    </>
   );
 };

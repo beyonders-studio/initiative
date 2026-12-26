@@ -1,16 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  ArrowRightLeft,
-  CalendarPlus,
-  Globe,
-  ListPlus,
-  Mail,
-  MapPin,
-  MoreHorizontal,
-  Pencil,
-  Phone,
-  UserPlus,
-} from "lucide-react";
+import { CalendarPlus, Globe, ListPlus, Mail, MapPin, Pencil, Phone, UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -33,14 +22,16 @@ import {
   ContactDetailsFields,
   ContactKindToggle,
 } from "@/components/tools/contacts/ContactDetailsFields";
+import { useContactMove } from "@/components/tools/contacts/ContactMenu";
 import { CreateContactDialog } from "@/components/tools/contacts/CreateContactDialog";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest } from "@/components/tools/ToolChest";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
-import { useContact, useMoveContact, useUpdateContact } from "@/hooks/useContacts";
+import { useContact, useUpdateContact } from "@/hooks/useContacts";
 import { useHeldSurfaces } from "@/hooks/useCustomRoles";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
@@ -64,14 +55,7 @@ import { EndpointKind } from "@/lib/relationships";
 import { toolDetailRoute, toolListRoute, toolSettingsRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/card";
-import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { CopyButton } from "@/ui/copy-button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
 import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { DetailHeaderSkeleton } from "@/ui/page-skeletons";
@@ -424,14 +408,9 @@ export function ContactPage() {
       ? mayAddToCommunity
       : Boolean(initiative?.can.create.includes(Tool.contact));
 
-  const [moving, setMoving] = useState(false);
-  const move = useMoveContact(contactId ?? 0, {
-    onSuccess: (moved) => {
-      setMoving(false);
-      toast.success(t("move.moved"));
-      void navigate({ to: gp(toolDetailRoute(Tool.contact, moved.initiative_id, moved.id)) });
-    },
-  });
+  const move = useContactMove(contact, (moved) =>
+    navigate({ to: gp(toolDetailRoute(Tool.contact, moved.initiative_id, moved.id)) })
+  );
 
   if (contactId === null || contactQuery.isError) {
     return (
@@ -445,10 +424,6 @@ export function ContactPage() {
     );
   }
 
-  // Moving needs write on it, and the community's contacts to move it into.
-  const canMove = Boolean(
-    contact && contact.initiative_id !== null && canEdit && mayAddToCommunity
-  );
   const kindLine: ReactNode = contact ? (
     <p className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm">
       <span>{t(contact.is_organization ? "organization" : "person")}</span>
@@ -484,29 +459,12 @@ export function ContactPage() {
             canEdit ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
           }
           titleExtras={
-            canMove || history.item ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    aria-label={t("common:toolbar.moreActions")}
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {canMove ? (
-                    <DropdownMenuItem onSelect={() => setMoving(true)}>
-                      <ArrowRightLeft className="h-4 w-4" />
-                      {t("move.action")}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {history.item}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null
+            <ToolItemPageMenu
+              tool={Tool.contact}
+              item={contact}
+              own={move.item}
+              history={history.item}
+            />
           }
         >
           {kindLine}
@@ -535,18 +493,7 @@ export function ContactPage() {
       />
       {contact ? <ToolCommentsPanel tool={Tool.contact} entity={contact} /> : null}
 
-      {contact ? (
-        <ConfirmDialog
-          open={moving}
-          onOpenChange={setMoving}
-          title={t("move.title", { name: contact.name })}
-          description={t("move.description")}
-          confirmLabel={t("move.confirm")}
-          onConfirm={() => move.mutate()}
-          isLoading={move.isPending}
-          loadingLabel={t("move.moving")}
-        />
-      ) : null}
+      {move.dialog}
       {history.sheet}
     </div>
   );

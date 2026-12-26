@@ -9,16 +9,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Link } from "@tanstack/react-router";
-import {
-  Copy,
-  GripVertical,
-  Maximize2,
-  Minus,
-  MoreVertical,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { GripVertical, Minus, MoreVertical, Plus } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -27,17 +18,9 @@ import {
   MetadataType,
   type PropertySummary,
 } from "@/api/generated/initiativeAPI.schemas";
-import { useDuplicatePluginToolRow } from "@/hooks/usePluginToolRows";
-import { toast } from "@/lib/mascotToast";
 import type { ToolRow, ToolTable } from "@/lib/toolPlugins";
-import { toolText } from "@/lib/toolPlugins";
 import { Button } from "@/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
 import type { FieldDef } from "@/ui/layouts/fields";
 import {
   type LayoutContext,
@@ -52,7 +35,7 @@ import { cn } from "@/ui/lib/utils";
 import { CounterView } from "@/ui/properties/CounterView";
 import { useSteppedCount } from "@/ui/properties/PropertyValueCell";
 
-import { ActionIcon, useDeclaredActions } from "./RowActions";
+import { type RowMenuOptions, useRowMenu } from "./RowActions";
 
 /** How a list lays its items' cards out: one under another, or as tiles. */
 export type CardShape = "rows" | "grid";
@@ -252,6 +235,7 @@ export const ItemCard = ({
     shape === "grid" ? (
       <div
         ref={setNodeRef}
+        data-menu-item={row.id}
         style={style}
         // A tile stands square once there is room; on a phone, two to a
         // line, it grows from a floor instead, so it never spills into the
@@ -273,6 +257,7 @@ export const ItemCard = ({
     ) : counterAt ? (
       <div
         ref={setNodeRef}
+        data-menu-item={row.id}
         style={style}
         className={cn("flex flex-col gap-2 p-3", frame, isDragging && "opacity-70")}
       >
@@ -281,6 +266,7 @@ export const ItemCard = ({
     ) : (
       <div
         ref={setNodeRef}
+        data-menu-item={row.id}
         style={style}
         className={cn("flex items-center gap-2 p-3 sm:gap-3", frame, isDragging && "opacity-70")}
       >
@@ -296,37 +282,24 @@ export const ItemCard = ({
   );
 };
 
-/** What can be done with an item from its card: open its counter full
- *  screen, run its table's actions, edit it, duplicate it or remove it, each
- *  as its `can` allows. */
+/** What can be done with an item from its card ({@link useRowMenu}), in the
+ *  card's words' colour. */
 export const ItemMenu = ({
   table,
   row,
   fg,
   light,
   language,
-  onFullScreen,
-  onEdit,
-  onRemove,
+  ...options
 }: {
   table: ToolTable;
   row: ToolRow;
   fg: string;
   light: boolean;
   language: string;
-  /** Where the card shows a counter. */
-  onFullScreen?: () => void;
-  onEdit: () => void;
-  /** Where the item is this page's own: another page's is copied and removed
-   *  there. */
-  onRemove?: () => void;
-}) => {
-  const { t } = useTranslation(["plugins", "common"]);
-  const declared = useDeclaredActions(table, row, language);
-  const duplicate = useDuplicatePluginToolRow(table.kind, {
-    onSuccess: () => toast.success(t("common:subToolDuplicate.done")),
-  });
-  const name = toolText(table.name, language);
+} & RowMenuOptions) => {
+  const { t } = useTranslation("plugins");
+  const { items, dialogs } = useRowMenu(table, row, language, options);
   return (
     <>
       <DropdownMenu>
@@ -347,49 +320,9 @@ export const ItemMenu = ({
             <MoreVertical className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {onFullScreen ? (
-            <DropdownMenuItem onSelect={onFullScreen}>
-              <Maximize2 className="h-4 w-4" />
-              {t("tool.item.fullScreen")}
-            </DropdownMenuItem>
-          ) : null}
-          {declared.actions.map((action) => (
-            <DropdownMenuItem
-              key={action.id}
-              disabled={declared.pending}
-              onSelect={() => declared.start(action)}
-            >
-              <ActionIcon action={action} />
-              {toolText(action.name, language)}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuItem onSelect={onEdit} disabled={!row.can.edit}>
-            <Pencil className="h-4 w-4" />
-            {t("tool.item.edit", { name })}
-          </DropdownMenuItem>
-          {onRemove ? (
-            <>
-              <DropdownMenuItem
-                onSelect={() => duplicate.mutate(row.id)}
-                disabled={!row.can.contribute || duplicate.isPending}
-              >
-                <Copy className="h-4 w-4" />
-                {t("common:subToolDuplicate.action")}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={onRemove}
-                disabled={!row.can.contribute}
-                className="text-destructive"
-              >
-                <Trash2 className="h-4 w-4" />
-                {t("tool.item.remove", { name })}
-              </DropdownMenuItem>
-            </>
-          ) : null}
-        </DropdownMenuContent>
+        <DropdownMenuContent align="end">{items}</DropdownMenuContent>
       </DropdownMenu>
-      {declared.dialog}
+      {dialogs}
     </>
   );
 };

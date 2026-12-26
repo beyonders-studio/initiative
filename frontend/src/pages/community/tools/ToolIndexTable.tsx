@@ -67,6 +67,8 @@ type ToolIndexTableProps = {
   /** Whether a row carries its pin: not on a list of templates, which are
    *  never pinned. */
   pinnable?: boolean;
+  /** What a right click or a long press on a row opens. */
+  rowMenu?: (row: ToolIndexRow) => ReactNode;
   /** Whether its rows are dragged into order, each by a handle at its start:
    *  for a table drawn in a `SortableList`. */
   reorderable?: boolean;
@@ -96,6 +98,7 @@ export const ToolIndexTable = ({
   onOpen,
   virtualize,
   pinnable = true,
+  rowMenu,
   reorderable = false,
   rowWrapper,
   selection,
@@ -289,6 +292,7 @@ export const ToolIndexTable = ({
       getRowId={(row) => String(row.id)}
       enableVirtualization={virtualize}
       rowWrapper={reorderable ? sortableRow : rowWrapper}
+      rowMenu={rowMenu}
     />
   );
 };

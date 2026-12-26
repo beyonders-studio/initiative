@@ -88,12 +88,8 @@ import {
 } from "@/lib/spreadsheet/styles";
 import { extentOf, workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
 import { styleToCss } from "@/ui/cell-format";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@/ui/context-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { cn } from "@/ui/lib/utils";
 import type { PageMenus } from "@/ui/ribbon";
 
@@ -161,10 +157,10 @@ const CellMenu = ({
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuItem onSelect={onCellHistory}>
+        <DropdownMenuItem onSelect={onCellHistory}>
           <History className="h-4 w-4" />
           {t("cell.action")}
-        </ContextMenuItem>
+        </DropdownMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   );

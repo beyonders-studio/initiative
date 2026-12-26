@@ -439,8 +439,6 @@
     "item": {
       "add": "Añadir {{name}}",
       "edit": "Editar {{name}}",
-      "remove": "Quitar {{name}}",
-      "removeConfirm": "{{name}} irá a la papelera, con todo lo que tiene debajo.",
       "more": "Más acciones",
       "dragToReorder": "Arrastra para reordenar",
       "fullScreen": "Abrir a pantalla completa"

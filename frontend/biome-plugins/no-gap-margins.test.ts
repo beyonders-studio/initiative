@@ -43,8 +43,8 @@ const allowed = {
   "a negative margin": '<Button><Plus className="-ml-1 h-4 w-4" />Add</Button>',
   "a margin a level down, under no gap":
     '<Button><span className="flex"><Plus className="mr-2" />Add</span></Button>',
-  "a margin in a context menu item, which sets no gap":
-    '<ContextMenuItem><Copy className="mr-2 h-4 w-4" />Copy</ContextMenuItem>',
+  "a margin in a select item, which sets no gap":
+    '<SelectItem value="copy"><Copy className="mr-2 h-4 w-4" />Copy</SelectItem>',
   "a margin on the control itself": '<Button className="ml-2"><Plus />Add</Button>',
   "a margin in a child when asChild is off":
     '<Button asChild={false}><span className="flex"><Plus className="mr-2" />Add</span></Button>',

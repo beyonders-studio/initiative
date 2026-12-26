@@ -43,6 +43,7 @@ export function DayView({
             <button
               key={entry.id}
               type="button"
+              data-menu-item={entry.id}
               className={cn(
                 "flex w-full items-center gap-1.5 rounded px-2 py-1 text-left font-medium text-2xs text-white transition-colors",
                 onEntryClick ? "cursor-pointer hover:brightness-90" : "cursor-default"
