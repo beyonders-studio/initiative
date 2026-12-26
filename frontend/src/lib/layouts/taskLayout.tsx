@@ -629,12 +629,13 @@ const ApprovalsEditor = ({ item: task, label }: EditorProps) => {
   const scope = { type: "canOpen", tool: Tool.project, id: task.project_id } as const;
   const mine = task.approvals.find((approval) => approval.approver?.id === currentUserId);
   const answering = mine !== undefined && task.completed_at === null && !preview;
-  // A locked conversation takes no comment, so the answer goes without one.
+  // A locked conversation takes no comment, so the answer goes without one
+  // until the conversation is known to be open.
   const locked =
     useCommentThreadState(
       { subject_type: ContentKind.task, subject_id: task.id },
       { enabled: answering && !adding }
-    ).data?.locked ?? false;
+    ).data?.locked ?? true;
   if (adding) {
     return (
       <FieldFrame label={label} save={save}>
