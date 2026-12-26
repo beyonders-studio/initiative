@@ -49,7 +49,7 @@ concurrency:
 jobs:
   release:
     if: inputs.kind != 'docs'
-    uses: beyonders-studio/.github/.github/workflows/release.yml@38de1c784104cbe48467c6eaa3515b252f861ff9
+    uses: beyonders-studio/.github/.github/workflows/release.yml@e515a8ad9dc75d4dd82d30acd83bf64850621254
     with:
       kind: ${{ inputs.kind }}
       same-branch: false
