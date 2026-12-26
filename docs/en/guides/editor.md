@@ -257,7 +257,7 @@ A document has no page to start with: its text runs the width of the window. Set
 
 You see each page as its own sheet, and a new one starts when the text reaches the bottom. A heading stays with the text under it, and a table carries on from one page to the next between its rows.
 
-PDF and Word copies use the same paper, orientation and margins. A PDF sets its text smaller and closer together, so its pages end in different places and there can be fewer of them. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
+A PDF of the document comes out as you see it here, with its text the same size and its pages ending in the same places. A Word copy has the same paper, orientation and margins, but Word lays out the text itself, so its pages can end elsewhere. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
 
 - **Breaks** › **Page break** starts a new page, and **Column break** moves to the next column.
 - **Hyphenation** › **Automatic** splits long words at the end of a line.
