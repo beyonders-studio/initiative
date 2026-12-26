@@ -14,6 +14,7 @@ import annotationlib
 import ast
 import builtins
 import functools
+import gc
 import inspect
 import itertools
 import json
@@ -35,6 +36,10 @@ sys.setrecursionlimit(20_000)
 os.environ.setdefault(
     "SECRET_KEY", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 )
+# Importing the app builds the MCP server where it is on, which takes seconds.
+os.environ["ENABLE_MCP"] = "false"
+# Building the app and its spec keeps nearly all it makes: collecting only slows it.
+gc.disable()
 
 from fastapi import HTTPException
 from fastapi.routing import APIRoute, iter_route_contexts

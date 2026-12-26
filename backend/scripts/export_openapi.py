@@ -7,6 +7,7 @@ reports, and the error codes.
 """
 
 import asyncio
+import gc
 import json
 import os
 import re
@@ -23,16 +24,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault(
     "SECRET_KEY", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 )
+# Importing the app builds the MCP server where it is on, which takes seconds.
+os.environ["ENABLE_MCP"] = "false"
+# Building the app and its spec keeps nearly all it makes: collecting only slows it.
+gc.disable()
 
 from app.core import webhook_events
 from app.core.errors import english
-from app.main import app, plugin_openapi
-from app.mcp_server import build_mcp_server
 
 
 def mcp_tools() -> str:
     """The MCP server's tools, each filed under its route's tag: the reads
     (``GET`` routes, which a read-only key may call), then the writes."""
+    from app.main import app
+    from app.mcp_server import build_mcp_server
+
     operations = {
         op["operationId"]: (method, op["tags"][0])
         for ops in app.openapi()["paths"].values()
@@ -92,6 +98,8 @@ def main():
     if table is not None:
         content = table()
     else:
+        from app.main import app, plugin_openapi
+
         spec = plugin_openapi() if "--plugin" in args else app.openapi()
         content = json.dumps(spec, indent=2)
     paths = [arg for arg in args if not arg.startswith("--")]
