@@ -472,8 +472,10 @@ async def create_custom_role_claim_rule(
     dependencies=[_ROLE_RULES_OPEN],
     responses=refuses(
         {
-            400: [AuthProviderMessages.RULE_NOT_FOUND],
-            404: [GuildMessages.COMMUNITY_AUTH_NOT_ENABLED],
+            404: [
+                AuthProviderMessages.RULE_NOT_FOUND,
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+            ]
         }
     ),
 )
@@ -488,7 +490,7 @@ async def order_custom_role_claim_rules(
     await _require_connection_option(system_session, guild_id)
     if not await custom_roles_service.order_claim_rules(session, payload.rule_ids):
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=AuthProviderMessages.RULE_NOT_FOUND,
         )
     await audit_service.record(

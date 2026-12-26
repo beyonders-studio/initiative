@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document in Page layout, its equipment table going on to a second page under the same header row](docs/images/releases/table-header-repeat.webp)
 - **PDFs match the page.** A PDF of a document or wiki comes out as **Page layout** shows it: the same text size, line spacing and page ends, with its blank lines, italics and callout icons. It's no longer smaller and tighter, so it can take more pages, and the file's name is in the footer rather than over the text.
-- **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example.
+- **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example. An error code now has the same HTTP status on every route, so some statuses changed: a query that can't run is a `422`, and a file that's too large a `413`.
 
 ### Fixed
 

@@ -356,10 +356,7 @@ async def read_marketplace_listing(
                 ImportEngineMessages.IMPORT_PERMISSION_REQUIRED,
                 ImportEngineMessages.IMPORT_WRITE_REQUIRED,
             ],
-            404: [
-                ImportEngineMessages.IMPORT_INVALID_PARAMS,
-                MarketplaceMessages.LISTING_NOT_FOUND,
-            ],
+            404: [InitiativeMessages.NOT_FOUND, MarketplaceMessages.LISTING_NOT_FOUND],
             409: [*LISTING_CODES, MarketplaceMessages.LISTING_HAS_NO_EXAMPLE],
             422: WIDGET_CODES,
             503: [FileMessages.SCANNER_UNAVAILABLE],
@@ -441,17 +438,15 @@ async def install_marketplace_listing(
                 QueryMessages.INVALID_SORT_FIELDS,
             ],
             403: [
-                KindMessages.NO_ACCESS,
                 ExportMessages.EXPORT_OWNER_REQUIRED,
                 ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
                 InitiativeMessages.CONTENT_KEPT_IN,
                 InitiativeMessages.MANAGER_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 MarketplaceMessages.SHARE_NOT_PERMITTED,
             ],
             404: [
-                ExportMessages.EXPORT_INVALID_PARAMS,
                 FolderMessages.NOT_FOUND,
                 InitiativeMessages.NOT_FOUND,
                 KindMessages.NOT_FOUND,
@@ -463,6 +458,7 @@ async def install_marketplace_listing(
                 MarketplaceMessages.SHARE_KIND_MISMATCH,
                 MarketplaceMessages.SHARE_TOO_LARGE,
                 PluginMessages.REFERENCE_UNKNOWN,
+                QueryMessages.CONTROL_PICK_INVALID,
             ],
         }
     ),

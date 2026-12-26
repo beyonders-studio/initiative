@@ -27,7 +27,7 @@ A refused request answers `application/problem+json`, the body [RFC 9457](https:
 | `params` | The values `detail` was filled in with |
 | `errors` | On `422`, each field at fault |
 
-An error may add fields of its own. Each route in the API reference lists the codes it can answer, by status.
+An error may add fields of its own. Each route in the API reference lists the codes it can answer, by status. A code answers with the same status on every route, except `MARKETPLACE_REGISTRY_METADATA_REJECTED`: `422` for an uploaded bundle, `502` for a fetched one.
 
 ## Invalid requests
 

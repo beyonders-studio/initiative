@@ -539,11 +539,9 @@ async def finish_passkey_sign_in(
     response_model=PasskeyAuthenticationOptions,
     responses=refuses(
         {
-            400: [
-                AuthMessages.PASSKEY_NOT_FOUND,
-                AuthMessages.PASSKEY_SITE_UNSUPPORTED,
-            ],
+            400: [AuthMessages.PASSKEY_SITE_UNSUPPORTED],
             403: [SettingsMessages.LOGIN_METHOD_NOT_PERMITTED],
+            404: [AuthMessages.PASSKEY_NOT_FOUND],
         }
     ),
 )
@@ -574,7 +572,7 @@ async def begin_passkey_step_up(
         # Nothing to present. The dialog sends the person to the security page
         # to add one rather than opening a prompt that can only fail.
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=AuthMessages.PASSKEY_NOT_FOUND,
         )
 

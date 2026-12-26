@@ -391,7 +391,7 @@ async def test_a_community_s_own_connection_comes_before_the_platform_s(
     refused = await client.patch(
         f"{conns}/{first['id']}", headers=seat.headers, json={"enabled": True}
     )
-    assert refused.status_code == 409
+    assert refused.status_code == 400
     assert refused.json()["code"] == AIMessages.NOT_ENABLED
 
     # Back on, each connection is turned on again by itself.

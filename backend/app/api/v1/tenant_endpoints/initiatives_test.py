@@ -704,7 +704,7 @@ async def test_a_manager_staffs_the_initiative_and_a_guild_admin_lands_on_a_mana
         headers=owner.headers,
         json={"user_id": stranger.user.id, "role": "member"},
     )
-    assert outside.status_code == 400
+    assert outside.status_code == 404
     assert outside.json()["code"] == "USER_NOT_IN_COMMUNITY"
 
     demoted = await client.patch(

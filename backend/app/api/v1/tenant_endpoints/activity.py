@@ -71,7 +71,7 @@ async def read_activity(
             {
                 400: AI_SETUP_CODES,
                 402: [AIMessages.NO_CREDITS],
-                403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+                403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
                 404: [KindMessages.NOT_FOUND],
                 429: [AIMessages.BUSY],
                 502: AI_PROVIDER_CODES,

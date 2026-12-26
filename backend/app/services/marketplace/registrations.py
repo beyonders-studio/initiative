@@ -774,8 +774,9 @@ async def update_registration(
             await session.exec(select(Guild.id).where(ids_in(col(Guild.id), beta)))
         ).all()
         if len(found) != len(beta):
-            raise _bad_request(
-                GuildMessages.COMMUNITY_NOT_FOUND, "no such community on the list"
+            raise HTTPException(
+                status_code=http_status.HTTP_404_NOT_FOUND,
+                detail=GuildMessages.COMMUNITY_NOT_FOUND,
             )
     before = audit_service.snapshot(row, AUDITED_FIELDS)
     was_suspended, was_reach = row.suspended_at is not None, await _reach(session, row)

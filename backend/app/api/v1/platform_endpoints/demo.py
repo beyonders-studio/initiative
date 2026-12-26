@@ -128,7 +128,6 @@ CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
                 AuthMessages.CAPTCHA_REQUIRED,
                 ImportEngineMessages.IMPORT_ARCHIVE_TOO_OLD,
                 ImportEngineMessages.IMPORT_SCHEMA_VERSION_UNSUPPORTED,
-                ImportEngineMessages.IMPORT_TOO_LARGE,
                 ImportEngineMessages.IMPORT_ZIP_INVALID,
             ],
             403: [
@@ -136,6 +135,7 @@ CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
                 AuthMessages.ACCOUNT_LIMIT_REACHED,
                 GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED,
             ],
+            413: [ImportEngineMessages.IMPORT_TOO_LARGE],
             429: [ImportEngineMessages.IMPORT_JOB_LIMIT_REACHED],
             503: [AuthMessages.SESSION_STORE_UNAVAILABLE, DemoMessages.DEMO_BUSY],
         }
@@ -264,10 +264,9 @@ async def read_demo_pitch(
                 QueryMessages.INVALID_SORT_FIELDS,
             ],
             403: [
-                KindMessages.NO_ACCESS,
                 DemoMessages.DEMO_PITCH_ADMIN_REQUIRED,
                 ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
             ],
             404: [
@@ -276,7 +275,7 @@ async def read_demo_pitch(
                 InitiativeMessages.NOT_FOUND,
                 KindMessages.NOT_FOUND,
             ],
-            422: [PluginMessages.REFERENCE_UNKNOWN],
+            422: [PluginMessages.REFERENCE_UNKNOWN, QueryMessages.CONTROL_PICK_INVALID],
             429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
             503: [ExportMessages.EXPORT_RENDER_FAILED],
         }

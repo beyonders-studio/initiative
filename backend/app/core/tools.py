@@ -55,9 +55,9 @@ class ToolRefusals:
         @property
         def value(self) -> str: ...
 
-    def not_found(self, status_code: int = 404) -> CodedError:
+    def not_found(self) -> CodedError:
         """No such <tool>, or not one this reader can see."""
-        return kind_refusal(self.value, KindMessages.NOT_FOUND, status_code)
+        return kind_refusal(self.value, KindMessages.NOT_FOUND, 404)
 
     def no_access(self) -> CodedError:
         """This <tool> is not shared with you."""
@@ -368,9 +368,9 @@ class Kind:
         (a tag)."""
         return self.parent or Tool(self.value)
 
-    def not_found(self, status_code: int = 404) -> CodedError:
+    def not_found(self) -> CodedError:
         """No such <kind>, or not one this reader can see."""
-        return kind_refusal(self.value, KindMessages.NOT_FOUND, status_code)
+        return kind_refusal(self.value, KindMessages.NOT_FOUND, 404)
 
 
 #: Every kind, keyed by its wire name. Append-only: a new kind takes the next

@@ -103,8 +103,12 @@ _REFUSAL_STATUS = {
 class QueryError(CodedError):
     """A query this surface will not run, and the word that has to change."""
 
-    def __init__(self, code: str, subject: str = "") -> None:
-        super().__init__(code, _REFUSAL_STATUS.get(code))
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def __init__(
+        self, code: str, subject: str = "", *, status_code: int | None = None
+    ) -> None:
+        super().__init__(code, status_code or _REFUSAL_STATUS.get(code))
         self.subject = subject
 
     def __str__(self) -> str:

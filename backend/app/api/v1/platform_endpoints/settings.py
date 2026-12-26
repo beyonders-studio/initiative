@@ -1267,7 +1267,7 @@ async def list_platform_community_storage(
                 GuildMessages.COMMUNITY_STATUS_NOT_SETTABLE,
                 GuildMessages.COMMUNITY_STATUS_SET_BY_BILLING,
             ],
-            422: [GuildMessages.COMMUNITY_STATUS_NOT_SETTABLE],
+            422: [GuildMessages.COMMUNITY_DELETE_NOT_A_STATUS],
         }
     ),
 )
@@ -1883,13 +1883,12 @@ async def read_community_plugin_summary(
     response_model=PlatformCommunityStorageRead,
     responses=refuses(
         {
-            400: [
-                GuildMessages.COMMUNITY_OWNER_NOT_FOUND,
-                GuildMessages.COMMUNITY_RESTORE_SEAT_REQUIRED,
-                GuildMessages.COMMUNITY_RESTORE_STATUS_INVALID,
-            ],
+            400: [GuildMessages.COMMUNITY_RESTORE_SEAT_REQUIRED],
             403: JOIN_CODES,
-            404: [GuildMessages.COMMUNITY_NOT_FOUND],
+            404: [
+                GuildMessages.COMMUNITY_NOT_FOUND,
+                GuildMessages.COMMUNITY_OWNER_NOT_FOUND,
+            ],
             409: [
                 GuildMessages.COMMUNITY_NOT_DELETED,
                 GuildMessages.COMMUNITY_PURGE_STARTED,
@@ -1933,7 +1932,10 @@ async def restore_platform_community(
         )
     except ValueError as exc:
         code = str(exc)
-        if code == GuildMessages.COMMUNITY_NOT_FOUND:
+        if code in (
+            GuildMessages.COMMUNITY_NOT_FOUND,
+            GuildMessages.COMMUNITY_OWNER_NOT_FOUND,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail=code
             ) from exc

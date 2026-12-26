@@ -202,7 +202,7 @@ async def _response(session: SessionDep, task_id: int) -> Task:
     """The task as a ``TaskRead`` reads it, after a change has committed."""
     task = await task_queries.load_task(session, task_id)
     if task is None:
-        raise KINDS["task"].not_found(status.HTTP_500_INTERNAL_SERVER_ERROR)
+        raise KINDS["task"].not_found()
     return task
 
 
@@ -361,17 +361,17 @@ async def list_tasks(
                 ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
             ],
             403: [
-                RelationshipMessages.ITEM_NOT_WRITABLE,
-                RelationshipMessages.SOURCE_NOT_WRITABLE,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.SIGNER_ONLY,
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
             ],
             404: [
-                RelationshipMessages.ENDPOINT_NOT_FOUND,
                 KindMessages.NOT_FOUND,
                 PropertyMessages.DEFINITION_NOT_FOUND,
+                RelationshipMessages.ENDPOINT_NOT_FOUND,
             ],
             409: [TaskMessages.AWAITING_APPROVAL, TaskMessages.STATUS_AT_LIMIT],
             422: [
@@ -837,18 +837,18 @@ async def update_task(
                 ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
             ],
             403: [
-                RelationshipMessages.ITEM_NOT_WRITABLE,
-                RelationshipMessages.SOURCE_NOT_WRITABLE,
                 InitiativeMessages.CONTENT_KEPT_IN,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.SIGNER_ONLY,
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
             ],
             404: [
-                RelationshipMessages.ENDPOINT_NOT_FOUND,
                 KindMessages.NOT_FOUND,
                 PropertyMessages.DEFINITION_NOT_FOUND,
+                RelationshipMessages.ENDPOINT_NOT_FOUND,
             ],
             409: [
                 CommonMessages.DESCRIPTION_CHANGED,
@@ -1151,7 +1151,7 @@ async def skip_task(
         {
             400: [TaskMessages.PROJECT_MISMATCH, TaskMessages.STATUS_NOT_FOUND],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -1277,7 +1277,7 @@ class ArchiveDoneResponse(BaseModel):
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -1397,18 +1397,18 @@ async def toggle_checklist_item(
                 ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
             ],
             403: [
-                RelationshipMessages.ITEM_NOT_WRITABLE,
-                RelationshipMessages.SOURCE_NOT_WRITABLE,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.SIGNER_ONLY,
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
             ],
             404: [
-                RelationshipMessages.ENDPOINT_NOT_FOUND,
                 ChecklistMessages.ITEM_NOT_FOUND,
                 KindMessages.NOT_FOUND,
                 PropertyMessages.DEFINITION_NOT_FOUND,
+                RelationshipMessages.ENDPOINT_NOT_FOUND,
             ],
             409: [
                 ChecklistMessages.ITEM_CHANGED,
