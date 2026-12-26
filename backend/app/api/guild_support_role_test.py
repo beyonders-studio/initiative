@@ -274,7 +274,7 @@ async def test_guild_admin_cannot_assign_support_role(
         headers=admin.headers,
         json={"role": "support"},
     )
-    assert resp.status_code == 400
+    assert resp.status_code == 403
     assert resp.json()["code"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE
 
 

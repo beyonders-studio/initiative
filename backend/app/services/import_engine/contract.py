@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import CodedError
+from app.core.messages import ImportEngineMessages
 from app.models.platform.user import User
 from app.models.tenant.initiative import Initiative
 from app.schemas.base import SanitizedBaseModel
@@ -33,6 +34,11 @@ class ImportEngineError(CodedError):
     constant). The API answers it with its status; the worker records the
     code on the failed job row. (Named to avoid the ``ImportError`` builtin.)
     """
+
+    def __init__(self, code: str, status_code: int | None = None) -> None:
+        if code == ImportEngineMessages.IMPORT_TOO_LARGE:
+            status_code = 413
+        super().__init__(code, status_code)
 
 
 class ImportRowFailure(SanitizedBaseModel):

@@ -23,7 +23,7 @@ Every refusal is answered with the standard body (RFC 9457), which `app/core/err
 
 1. Raise `HTTPException(status_code=…, detail=AuthMessages.INCORRECT_CREDENTIALS)`, or a `CodedError` from a service. The code is a constant in `backend/app/core/messages.py`; a class there holds one area's.
 2. Word each code in `errors.json`, in every locale.
-3. Declare it on the route: `responses=refuses({409: [TaskMessages.STATUS_AT_LIMIT]})`, with every code under its status. A long run of codes several routes share is a list in [`app/api/refusals.py`](app/api/refusals.py), and a dependency's codes are declared on the dependency (`@refusing`). A test fails when a route answers a code it doesn't declare.
+3. Declare it on the route: `responses=refuses({409: [TaskMessages.STATUS_AT_LIMIT]})`, with every code under its status. A code has one status wherever it is answered; a second status is a second code. A long run of codes several routes share is a list in [`app/api/refusals.py`](app/api/refusals.py), and a dependency's codes are declared on the dependency (`@refusing`). A test fails when a route answers a code it doesn't declare.
 4. Tests read the code: `assert response.json()["code"] == "EMAIL_ALREADY_REGISTERED"`.
 
 ## API conventions

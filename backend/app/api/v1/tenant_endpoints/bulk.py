@@ -325,24 +325,24 @@ async def _committed(session: AsyncSession, rows: list[Any]) -> BulkResponse:
                 WikiMessages.TEMPLATE_NOT_IN_WIKI,
             ],
             403: [
-                RelationshipMessages.ITEM_NOT_WRITABLE,
-                RelationshipMessages.SOURCE_NOT_WRITABLE,
                 DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED,
                 FormMessages.RESPONDENT_ONLY,
                 InitiativeMessages.CONTENT_KEPT_IN,
                 InitiativeMessages.MANAGER_REQUIRED,
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.SIGNER_ONLY,
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
             ],
             404: [
-                RelationshipMessages.ENDPOINT_NOT_FOUND,
                 CommonMessages.VERSION_NOT_FOUND,
                 FormMessages.VERSION_NOT_FOUND,
                 InitiativeMessages.NOT_FOUND,
                 PropertyMessages.DEFINITION_NOT_FOUND,
+                RelationshipMessages.ENDPOINT_NOT_FOUND,
             ],
             409: [
                 CommonMessages.CONTENT_CHANGED,
@@ -421,7 +421,7 @@ async def edit_entities(
         {
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.OWNER_REQUIRED,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,

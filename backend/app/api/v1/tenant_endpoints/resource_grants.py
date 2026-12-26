@@ -59,7 +59,7 @@ def _outcome_for(status_code: int) -> str | None:
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
                 KindMessages.GRANT_CANNOT_MANAGE_MEMBERS,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.OWNER_REQUIRED,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,

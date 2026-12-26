@@ -214,7 +214,7 @@ async def parse_ical_file(
         {
             400: [CalendarEventMessages.ICAL_PARSE_FAILED],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -428,7 +428,7 @@ async def list_calendar_events(
                 ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
             ],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.SIGNER_ONLY,
@@ -576,7 +576,7 @@ async def duplicate_calendar_event(
             ],
             403: [
                 InitiativeMessages.CONTENT_KEPT_IN,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
                 PropertyMessages.SIGNER_ONLY,

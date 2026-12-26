@@ -100,9 +100,8 @@ async def create_community_connection(
     dependencies=[_SURFACE_OPEN],
     responses=refuses(
         {
-            400: [AIMessages.INVALID_BASE_URL],
+            400: [AIMessages.INVALID_BASE_URL, AIMessages.NOT_ENABLED],
             404: [AIMessages.CONNECTION_NOT_FOUND],
-            409: [AIMessages.NOT_ENABLED],
         }
     ),
 )

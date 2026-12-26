@@ -98,7 +98,7 @@ async def reorder_tool(
             ],
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -166,7 +166,7 @@ async def set_tool_tags(
         {
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

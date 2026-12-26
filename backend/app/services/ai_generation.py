@@ -472,7 +472,7 @@ async def write_query(
                 )
             except QueryError as exc:
                 # Busy or timed out says nothing about the statement.
-                if exc.status_code != 400:
+                if exc.status_code != 422:
                     return sql
                 refused = f"\n<attempt>\n{sql}\n</attempt>\n<refused>{exc}</refused>"
             else:

@@ -89,7 +89,7 @@ async def list_email_addresses(
         {
             403: [
                 EmailMessages.EMAIL_NOT_ENTITLED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

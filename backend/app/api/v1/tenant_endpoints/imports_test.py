@@ -521,7 +521,7 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     hidden = await _import_envelope(client, outsider, doc_envelope, a.initiative.id)
     assert hidden.status_code == 404
-    assert hidden.json()["code"] == "IMPORT_INVALID_PARAMS"
+    assert hidden.json()["code"] == "INITIATIVE_NOT_FOUND"
 
     # The byte bound lives in ASGI middleware, not the handler: an honest
     # Content-Length is refused before any body is read, and a chunked
@@ -688,7 +688,7 @@ async def test_a_large_envelope_is_a_job_applied_as_its_creator_or_not_at_all(
     assert job["status"] == DataJobStatus.failed.value
     # RLS hides the initiative from a non-member (404-shaped), or the
     # permission check refuses — both fail closed.
-    assert job["error"] in ("IMPORT_PERMISSION_REQUIRED", "IMPORT_INVALID_PARAMS")
+    assert job["error"] in ("IMPORT_PERMISSION_REQUIRED", "INITIATIVE_NOT_FOUND")
     assert (
         await session.exec(select(Wiki).where(Wiki.name == "Doomed Lore"))
     ).one_or_none() is None
@@ -1266,7 +1266,7 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
             {entry["path"]: json.dumps(envelope).encode()},
         )
         too_many = await _upload_backup(client, a, bomb)
-    assert too_many.status_code == 400
+    assert too_many.status_code == 413
     assert too_many.json()["code"] == "IMPORT_TOO_LARGE"
 
     future = _make_backup_zip({**_minimal_manifest(), "schema_version": 99})
@@ -2246,7 +2246,7 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
 
     job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
     assert job["status"] == DataJobStatus.failed.value
-    assert job["error"] == "IMPORT_INVALID_PARAMS"
+    assert job["error"] == "INITIATIVE_NOT_FOUND"
 
     entry, payload = _structural_entry(
         "initiative-structure",
@@ -2514,7 +2514,7 @@ async def test_the_people_step_asks_about_everyone_an_envelope_names(
         a.g(f"/imports/jobs/{job['id']}/confirm"), headers=admin.headers, json={}
     )
     assert stolen.status_code == 403, stolen.text
-    assert stolen.json()["code"] == "IMPORT_NOT_CONFIRMABLE"
+    assert stolen.json()["code"] == "IMPORT_PERMISSION_REQUIRED"
 
     confirm = await client.post(
         a.g(f"/imports/jobs/{job['id']}/confirm"), headers=a.headers, json={}

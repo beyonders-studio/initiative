@@ -162,7 +162,6 @@ router = APIRouter()
 _PICTURE_CODES = [
     ImageMessages.IMAGE_EMPTY,
     ImageMessages.IMAGE_INVALID,
-    ImageMessages.IMAGE_TOO_LARGE,
     ImageMessages.IMAGE_WRONG_RATIO,
     ImageMessages.IMAGE_WRONG_SIZE,
 ]
@@ -1617,7 +1616,10 @@ async def delete_community(
                 GuildMessages.GUEST_GRANT_NOT_FOUND,
                 InitiativeMessages.ROLE_NOT_FOUND,
             ],
-            422: [GuildMessages.GUEST_GRANT_NOT_FOUND],
+            422: [
+                GuildMessages.INVITE_GRANT_INCOMPLETE,
+                GuildMessages.INVITE_GRANT_WRONG_FOR_INVITE,
+            ],
         }
     ),
 )
@@ -1735,7 +1737,6 @@ async def accept_invite(
             400: [
                 GuildMessages.CANNOT_CHANGE_OWN_ROLE,
                 GuildMessages.CANNOT_VACATE_LAST_SUPERADMIN,
-                GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE,
             ],
             403: [GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE],
             404: [GuildMessages.USER_NOT_FOUND_IN_COMMUNITY],
@@ -1769,7 +1770,7 @@ async def update_community_membership(
     # 'support' is a synthesized PAM identity, never a stored membership role.
     if payload.role == CommunityRole.support:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE,
         )
 
@@ -1797,7 +1798,7 @@ async def update_community_membership(
     # own step, which also ends the guest's time.
     if target_membership.guest_until is not None:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE,
         )
 

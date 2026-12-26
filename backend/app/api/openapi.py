@@ -17,7 +17,7 @@ from app.api.deps import require_first_party_session, route_dependencies
 from app.api.refusals import REFUSES_ATTRIBUTE, declared, refuses
 from app.core.body_limit import body_code
 from app.core.csrf import CSRF_ERROR_CODE, SAFE_METHODS
-from app.core.errors import Problem, english, problem
+from app.core.errors import Problem, english, problem, validation_problem
 from app.core.messages import (
     AuthMessages,
     CommonMessages,
@@ -179,6 +179,9 @@ def _describe(node: dict[str, Any], description: str | None) -> None:
 
 
 def _example(status: int, code: str) -> dict[str, Any]:
+    if code == CommonMessages.REQUEST_INVALID:
+        field = {"loc": ("body", "title"), "msg": "Field required"}
+        return {"value": json.loads(validation_problem([field]).body)}
     words = english("errors").get(code, "")
     names = {
         # Three spellings of the one param (``app.core.errors.wording``).
