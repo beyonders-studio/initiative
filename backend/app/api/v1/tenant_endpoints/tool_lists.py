@@ -78,6 +78,7 @@ from app.models.tenant.collection import Collection, CollectionFile
 from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.file import File
+from app.models.tenant.folder import FolderFile
 from app.models.tenant.form import Form
 from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.post import Post
@@ -133,6 +134,7 @@ from app.services.tenant import comments as comments_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import files as files_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import list_conditions as list_conditions_service
 from app.services.tenant import metadata as metadata_service
@@ -654,6 +656,10 @@ async def _serialize_projects(spec: ToolListSpec, req: ListRequest, rows: list) 
 
 async def _file_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     values = req.values
+    if (folder_id := values.get("folder_id")) is not None:
+        await folders_service.get_folder(
+            req.session, folder_id, initiative_id=values.get("initiative_id")
+        )
     conditions = files_endpoints.visible_file_conditions(
         req.guild_context,
         req.user_id,
@@ -665,6 +671,8 @@ async def _file_conditions(spec: ToolListSpec, req: ListRequest) -> list:
         file_type=values.get("file_type"),
         kind=values.get("kind"),
         collection_id=values.get("collection_id"),
+        folder_id=values.get("folder_id"),
+        unfiled=values.get("unfiled"),
     )
     conditions.append(
         archive_service.archive_filter_clause(File, values.get("archived"))
@@ -879,6 +887,20 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 Query(default=None, description="Filter by kind of file"),
             ),
             _COLLECTION_FILTER,
+            ListParam(
+                "folder_id",
+                int | None,
+                Query(
+                    default=None,
+                    description="Filter to the files in one folder and in every "
+                    "folder under it",
+                ),
+            ),
+            ListParam(
+                "unfiled",
+                bool | None,
+                Query(default=None, description="Filter to files in no folder"),
+            ),
             page_param(),
             page_size_param(20, ge=0, le=100),
             _tool_sort(),
@@ -1341,6 +1363,9 @@ async def get_tool_counts(
     include_tags: bool = Query(
         default=False, description="Also count the tag tree beside ``view``"
     ),
+    include_folders: bool = Query(
+        default=False, description="For files, also count each folder beside ``view``"
+    ),
 ) -> ToolCountsResponse:
     """How many rows sit in each of one tool's views, and, when asked, the tag
     tree beside the one being shown.
@@ -1349,9 +1374,10 @@ async def get_tool_counts(
     in the initiative (or the community) whatever the page's filters, so a toggle
     says how much sits behind each view before it is opened. The tag counts
     are for ``view`` after ``search`` and the tool's own filters, so the tree
-    and the list beside it agree; tags are not a filter here, because the tree
-    shows every one. A page with no tree leaves ``include_tags`` off and its
-    request runs the view counts alone. ``tool`` is a built-in tool or an
+    and the list beside it agree; tags are not a filter on them, because the
+    tree shows every one. The folder counts are the same, narrowed by tags and
+    not by folder. A page with no tree leaves both off and its request runs
+    the view counts alone. ``tool`` is a built-in tool or an
     installed tool plug-in's kind.
     """
     spec = counted_lists(guild_context.tools)[
@@ -1363,19 +1389,10 @@ async def get_tool_counts(
             detail=QueryMessages.UNKNOWN_VIEW,
         )
     scope = {"initiative_id": initiative_id}
-    # Checked whether or not the tag counts are asked for. The tree shows
-    # every tag, so tags are what it counts, not what it narrows by; and what
-    # the views select by (the archive, templates) is the view's to say.
-    set_aside = {
-        "tag_ids",
-        "untagged",
-        *(key for v in spec.views.values() for key in v),
-    }
-    narrowing = {
-        name: value
-        for name, value in _list_filters(spec.filters, filters).items()
-        if name not in set_aside
-    }
+    # Checked whether or not a tree is asked for.
+    listed = _list_filters(spec.filters, filters)
+    # What the views select by (the archive, templates) is the view's to say.
+    by_view = {key for v in spec.views.values() for key in v}
 
     async def where(**values: Any) -> list:
         return await spec.conditions(
@@ -1394,26 +1411,46 @@ async def get_tool_counts(
             )
         )
     ).all()
-    if not include_tags:
-        return ToolCountsResponse(views=dict(view_counts))
+    counts = ToolCountsResponse(views=dict(view_counts))
 
-    shown = select(spec.model.id).where(
-        *await where(**scope, **narrowing, **spec.views[view])
-    )
-    link = tags_service.tag_links(guild_context.tools)[spec.kind]
-    tag_rows = (await session.exec(tags_service.tag_counts_for(link, shown))).all()
-    shown_subq = shown.subquery()
-    untagged_count = await session.scalar(
-        select(func.count())
-        .select_from(shown_subq)
-        .where(tags_service.untagged_clause(link, shown_subq.c.id))
-    )
+    async def shown(*itself: str) -> Any:
+        """The rows of ``view`` after the filters, but the ones a tree of
+        ``itself`` picks by: it shows every one of them."""
+        narrowing = {
+            name: value
+            for name, value in listed.items()
+            if name not in by_view and name not in itself
+        }
+        return select(spec.model.id).where(
+            *await where(**scope, **narrowing, **spec.views[view])
+        )
 
-    return ToolCountsResponse(
-        views=dict(view_counts),
-        tag_counts=dict(tag_rows),
-        untagged_count=untagged_count,
-    )
+    if include_tags:
+        tagged = await shown("tag_ids", "untagged")
+        link = tags_service.tag_links(guild_context.tools)[spec.kind]
+        rows = (await session.exec(tags_service.tag_counts_for(link, tagged))).all()
+        counts.tag_counts = dict(rows)
+        subq = tagged.subquery()
+        counts.untagged_count = await session.scalar(
+            select(func.count())
+            .select_from(subq)
+            .where(tags_service.untagged_clause(link, subq.c.id))
+        )
+    if include_folders and spec.kind == Tool.file.value:
+        filed = (await shown("folder_id", "unfiled")).subquery()
+        by_folder = dict(
+            (
+                await session.exec(
+                    select(FolderFile.folder_id, func.count())
+                    .select_from(filed)
+                    .outerjoin(FolderFile, FolderFile.file_id == filed.c.id)
+                    .group_by(FolderFile.folder_id)
+                )
+            ).all()
+        )
+        counts.unfiled_count = by_folder.pop(None, 0)
+        counts.folder_counts = by_folder
+    return counts
 
 
 for _spec in TOOL_LISTS.values():

@@ -156,6 +156,51 @@ describe("calendar date rescheduling", () => {
     expect(saved).toHaveBeenCalledWith({ start_at: `${to}T00:00:00Z`, end_at: `${to}T23:59:59Z` });
   });
 
+  it("leaves an event dropped on the hour it starts in, and moves it to another", () => {
+    const entry = buildEventCalendarEntry(
+      buildCalendarEventSummary({
+        start_at: "2026-06-10T09:30:00",
+        end_at: "2026-06-10T10:00:00",
+      }),
+      undefined,
+      false
+    );
+    const saved = vi.fn();
+    renderWithProviders(
+      <CalendarView
+        entries={[entry]}
+        viewMode="day"
+        onViewModeChange={vi.fn()}
+        focusDate={new Date("2026-06-10T12:00:00")}
+        onFocusDateChange={vi.fn()}
+        onEntryReschedule={({ startAt }) => saved(new Date(startAt).getHours())}
+      />
+    );
+    const drop = (hour: number) =>
+      act(() =>
+        drag.finish({
+          active: {
+            id: entry.id,
+            data: { current: { entry } },
+            rect: { current: { initial: null, translated: null } },
+          },
+          over: {
+            disabled: false,
+            id: `2026-06-10-${hour}`,
+            data: { current: { type: "hour", hour, dateKey: "2026-06-10" } },
+            rect: { top: 0, left: 0, bottom: 40, right: 40, width: 40, height: 40 },
+          },
+          activatorEvent: new MouseEvent("pointerup"),
+          collisions: null,
+          delta: { x: 0, y: 0 },
+        })
+      );
+    drop(9);
+    expect(saved).not.toHaveBeenCalled();
+    drop(11);
+    expect(saved).toHaveBeenCalledWith(11);
+  });
+
   it("labels an imported backwards-clock span without inventing a one-hour block", () => {
     vi.stubEnv("TZ", "Europe/Amsterdam");
     const entry = buildEventCalendarEntry(

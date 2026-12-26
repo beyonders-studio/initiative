@@ -459,6 +459,8 @@ _NO_SINGLE_PARENT = {
     # No sharing: seen through the files in it, changed by file makers.
     "collections": "seen through its files, changed by the initiative's file makers",
     "collection_files": "read as its file, written as its collection is changed",
+    "folders": "read by who has Files, changed by the initiative's file makers",
+    "folder_files": "read by who has Files, changed by the initiative's file makers",
     # Gated on full access rather than sharing: the standing that opens these
     # is the one that already reaches every resource, so there is no per-resource
     # grant left to ask about.

@@ -200,9 +200,10 @@ export function useGetToolCountsByInitiative<
  * in the initiative (or the community) whatever the page's filters, so a toggle
  * says how much sits behind each view before it is opened. The tag counts
  * are for ``view`` after ``search`` and the tool's own filters, so the tree
- * and the list beside it agree; tags are not a filter here, because the tree
- * shows every one. A page with no tree leaves ``include_tags`` off and its
- * request runs the view counts alone. ``tool`` is a built-in tool or an
+ * and the list beside it agree; tags are not a filter on them, because the
+ * tree shows every one. The folder counts are the same, narrowed by tags and
+ * not by folder. A page with no tree leaves both off and its request runs
+ * the view counts alone. ``tool`` is a built-in tool or an
  * installed tool plug-in's kind.
  * @summary Get tool counts
  */

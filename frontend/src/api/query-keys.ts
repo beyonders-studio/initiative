@@ -559,6 +559,10 @@ const shareRequests = (): Spec => ({ communityPrefix: ["/api/v1/share-requests"]
  *  What is in one shows on its card (a count, a cover) and in its list. */
 const allCollections = (): Spec => ({ communityPrefix: ["/api/v1/collections"] });
 
+/** The folders of an initiative's Files: which the reader is shown moves with
+ *  the files in them. */
+const allFolders = (): Spec => ({ communityPrefix: ["/api/v1/folders"] });
+
 /** One collection's own read and its files. The trailing slash keeps
  *  collection 1 from reaching collection 10. */
 const collection = (id: number): Spec => ({
@@ -711,8 +715,8 @@ const tool = (which: string, id: number): Spec =>
 const allProjects = (): Spec => toolList(Tool.project);
 const project = (id: number): Spec => toolEntity(Tool.project, id);
 // A file shows in the collections it is in (their rows, covers and counts),
-// so a change to one refreshes them too.
-const allFiles = (): Spec => compose(toolList(Tool.file), allCollections());
+// so a change to one refreshes them too, and the folders it shows.
+const allFiles = (): Spec => compose(toolList(Tool.file), allCollections(), allFolders());
 const file = (id: number): Spec => compose(toolEntity(Tool.file, id), allCollections());
 const allCalendars = (): Spec => toolList(Tool.calendar);
 const calendar = (id: number): Spec => toolEntity(Tool.calendar, id);
@@ -754,6 +758,7 @@ const communityContent = (): Spec =>
     ...TOOLS.map(toolList),
     pluginToolRows(),
     allCollections(),
+    allFolders(),
     allTasks(),
     allComments(),
     allReferences()
@@ -769,6 +774,7 @@ export const q = {
   allContacts,
   allDashboards,
   allFiles,
+  allFolders,
   allForms,
   allCollections,
   allCommunities,

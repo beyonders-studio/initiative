@@ -72,6 +72,8 @@ type ToolIndexTableProps = {
   /** Whether its rows are dragged into order, each by a handle at its start:
    *  for a table drawn in a `SortableList`. */
   reorderable?: boolean;
+  /** Draws each row, for one dragged elsewhere. */
+  rowWrapper?: (props: DataTableRowWrapperProps<ToolIndexRow>) => ReactNode;
   selection: TableSelection;
   sorting: SortingState;
   onSortingChange: (sorting: SortingState) => void;
@@ -98,6 +100,7 @@ export const ToolIndexTable = ({
   pinnable = true,
   rowMenu,
   reorderable = false,
+  rowWrapper,
   selection,
   sorting,
   onSortingChange,
@@ -288,7 +291,7 @@ export const ToolIndexTable = ({
       enableResetSorting
       getRowId={(row) => String(row.id)}
       enableVirtualization={virtualize}
-      rowWrapper={reorderable ? sortableRow : undefined}
+      rowWrapper={reorderable ? sortableRow : rowWrapper}
       rowMenu={rowMenu}
     />
   );

@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from app.core.search import SearchEntityType
+from app.core.moderation import REPORTABLE_KINDS
 from app.core.tools import plural_of
 from app.db.holds import HELD_POLICY, HOLDABLE_TABLES
 from app.db.schema_provisioning import (
@@ -22,7 +22,7 @@ _GID_HOLDS = 990_471
 def test_everything_a_person_can_report_can_be_held():
     """A new kind is holdable the day it ships: declaring ``HoldMixin`` is what
     puts it here, and this is what makes leaving it off fail."""
-    reportable = {plural_of(kind.value) for kind in SearchEntityType}
+    reportable = {plural_of(kind.value) for kind in REPORTABLE_KINDS}
     assert HOLDABLE_TABLES == reportable | {"uploads"}
 
 

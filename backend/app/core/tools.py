@@ -456,11 +456,12 @@ TAG_TARGETS: tuple[str, ...] = tuple(t.value for t in Tool) + TAGGABLE_EXTRAS
 
 
 # Trash surfaces: EVERY tool is trashable, plus everything that lives inside
-# one, the comments on them, the initiative itself, and the guild-level content
+# one, the comments on them, the folders files are kept in, the initiative
+# itself, and the guild-level content
 # that isn't a tool (tags). Same shape as TAG_TARGETS above, for the same
 # reason: the trash EntityType and its registry derive from this, so a new Tool
 # reaches the trash can with no per-surface edit.
-TRASHABLE_EXTRAS: tuple[str, ...] = ("comment", "initiative", "tag")
+TRASHABLE_EXTRAS: tuple[str, ...] = ("comment", "folder", "initiative", "tag")
 TRASH_TARGETS: tuple[str, ...] = CONTENT_KINDS + TRASHABLE_EXTRAS
 
 #: Everything archivable. Archiving says "this is finished with", which is true

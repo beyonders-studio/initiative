@@ -26,6 +26,7 @@ from app.services.tenant import attachments as attachments_service
 from app.services.tenant import body_states, content_references, file_versions
 from app.services.tenant import collections as collections_service
 from app.services.tenant import comments as comments_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
@@ -142,6 +143,7 @@ def list_loader_options() -> list:
         selectinload(File.initiative),
         undefer(File.actions),
         undefer(File.smart_link_url),
+        undefer(File.folder_id),
         selectinload(File.grants).selectinload(ResourceGrant.user),
     ]
 
@@ -336,7 +338,9 @@ async def update_file(
             session,
             File.name,
             name,
-            File.initiative_id == file.initiative_id,
+            *folders_service.beside(
+                file.initiative_id, await folders_service.folder_of(session, file.id)
+            ),
             File.id != file.id,
             detail=FileMessages.NAME_ALREADY_EXISTS,
         )

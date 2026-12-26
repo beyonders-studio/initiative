@@ -36,7 +36,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -129,18 +129,21 @@ _BUILTIN_COUNTER_GROUP = "initiative-counter-group"
 # inside it. They carry no Tool and no registry importer — like ``file``
 # entries, they are applied here — and they go FIRST, because the content
 # behind them refers to what they establish: a value binds to a property
-# definition, and a member holds a role. Its collections go LAST: each is put
-# together from files the entries before it made.
+# definition, a member holds a role, and a file is made in its folder. Its
+# collections go LAST: each is put together from files the entries before it
+# made.
 _STRUCTURAL_TOOL = "initiative"
 #: The ``tool`` of the community's own files that sit beside its rows of no
 #: initiative (``guild/sharing.json``, ``guild/activity.json``).
 _COMMUNITY_TOOL = "community"
 _COLLECTIONS_TYPE = "initiative-collections"
+_FOLDERS_TYPE = "initiative-folders"
 _STRUCTURAL_TYPES = frozenset(
     {
         "initiative-structure",
         "initiative-properties",
         _COLLECTIONS_TYPE,
+        _FOLDERS_TYPE,
         backup_extras.SHARING_TYPE,
         backup_extras.LAYOUTS_TYPE,
         backup_extras.ACTIVITY_TYPE,
@@ -1383,8 +1386,16 @@ async def _apply_entry(
         "type": entry.type,
         "title": entry.title,
     }
-    if include is not None and not include.get(entry.tool, True):
+    # Folders are part of Files, and come with them or not at all.
+    tool = Tool.file.value if entry.type == _FOLDERS_TYPE else entry.tool
+    if include is not None and not include.get(tool, True):
         return EntryResult(**base, status="skipped")
+    if context is not None:
+        context.folder_id = (
+            context.folders.get(entry.entity_id)
+            if entry.tool == Tool.file.value
+            else None
+        )
     if entry.type == "file":
         outcome = await _apply_file_entry(
             session,
@@ -1554,6 +1565,10 @@ async def _apply_structural_entry(
                 )
             elif entry.type == _COLLECTIONS_TYPE:
                 made = await _apply_collections(
+                    session, initiative, user, payload, context=context
+                )
+            elif entry.type == _FOLDERS_TYPE:
+                made = await _apply_folders(
                     session, initiative, user, payload, context=context
                 )
             elif entry.type == backup_extras.SHARING_TYPE and context is not None:
@@ -1802,6 +1817,52 @@ async def _apply_collections(
     return {"collections": made}
 
 
+class _FolderRecord(SanitizedBaseModel):
+    """One folder as a backup carries it, after the one it is in, with its
+    files by the ids they had where it was exported."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: int
+    parent_id: int | None = None
+    name: str = Field(min_length=1, max_length=255)
+    file_ids: list[int] = []
+
+
+async def _apply_folders(
+    session: AsyncSession,
+    initiative,
+    user: User,
+    payload: dict,
+    *,
+    context: ImportContext | None,
+) -> dict:
+    """Make each folder, and note which one each of its files is to be made
+    in. Folders already here keep their names: one restored beside a folder
+    of its name is numbered, as a moved one is."""
+    from app.models.tenant.folder import Folder
+    from app.services.tenant import folders as folders_service
+
+    if context is None:
+        return {}
+    made: dict[int, int] = {}
+    for raw in payload.get("folders") or []:
+        record = _FolderRecord.model_validate(raw)
+        folder = await folders_service.restore_folder(
+            session,
+            Folder(
+                initiative_id=initiative.id,
+                parent_id=made.get(record.parent_id or 0),
+                name=record.name,
+                created_by=user.id,
+                created_by_kind=ActorKind.member,
+            ),
+        )
+        made[record.id] = folder.id  # ty: ignore[invalid-assignment] — flushed
+        context.folders |= dict.fromkeys(record.file_ids, folder.id)
+    return {"folders": len(made)}
+
+
 async def _apply_initiative_structure(
     session,
     initiative,
@@ -2024,6 +2085,7 @@ async def _apply_file_entry(
         grant_ownership,
     )
     from app.services.tenant import file_versions
+    from app.services.tenant import folders as folders_service
     from app.services.tenant.attachments import MAX_FILE_SIZE
     from app.services.tenant.files_spreadsheet import FileContentError
     from app.services.tenant.spreadsheet_import import (
@@ -2093,6 +2155,8 @@ async def _apply_file_entry(
                 target_initiative=initiative,
                 importer=user,
             )
+            if context is not None:
+                await folders_service.place_new(session, file, context.folder_id)
             if stored:
                 await file_versions.add_version(
                     session,

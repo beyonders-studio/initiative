@@ -38,6 +38,7 @@ from app.services.import_engine.importers._base import (
 from app.services.import_engine.mentions import place_mentions
 from app.services.import_engine.people import PeopleMap
 from app.services.import_engine.references import note_or_settle
+from app.services.tenant import folders as folders_service
 from app.services.tenant.files import (
     FileContentError,
     normalize_file_content,
@@ -92,9 +93,14 @@ class FileImporter(NamesPeopleInPassing):
                 member_handles=member_handles,
             )
 
+        folder_id = context.folder_id if context is not None else None
         file = File(
             name=await unique_name_in_initiative(
-                session, File, target_initiative.id, env.name
+                session,
+                File,
+                target_initiative.id,
+                env.name,
+                *folders_service.beside(target_initiative.id, folder_id),
             ),
             file_type=FileType(env.file_type),
             content=content,
@@ -105,6 +111,7 @@ class FileImporter(NamesPeopleInPassing):
         )
         session.add(file)
         await session.flush()
+        await folders_service.place_new(session, file, folder_id)
         # What its references name is placed once the rest of the job exists.
         file.content = note_or_settle(
             context, SearchEntityType.file, file.id, file.content

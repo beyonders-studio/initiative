@@ -8,6 +8,8 @@ A **collection** is a handful of files that belong together: the fall festival p
 
 Putting a file in a collection doesn't move it. It stays in [Files](files.md) the whole time, so nothing goes missing because somebody filed it somewhere clever, and a file can sit in as many collections as it suits.
 
+A [folder](files.md#keep-files-in-folders) is the other way round: a file is in one at most, and it's where the file is kept. Use folders to tidy up, and a collection to show a set of files together with its own views and properties.
+
 An initiative's collections show as a row of cards above its files on the **Files** tab. Changing collections takes a role that can create files in the initiative; if you don't see **Add to collection**, ask an initiative manager.
 
 ## Put files in a collection
