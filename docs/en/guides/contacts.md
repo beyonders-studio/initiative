@@ -39,7 +39,7 @@ Adding contacts takes a role in the initiative that can create them. If you don'
 
 Write an address the way it goes on an envelope, in any country's format, and a website with or without the `https://`. Everyone in the initiative can see a new contact unless you changed that in step 8.
 
-Anything else you want to keep (a dietary note, a license number, whether the deposit's paid) goes in the initiative's [metadata](initiatives.md), like on any tool.
+Anything else you want to keep (a dietary note, a license number, whether the deposit's paid) goes in a [tag that holds a value](tags.md#tags-that-hold-a-value), like on any tool.
 
 ## Add someone who works at an organization
 
@@ -112,7 +112,7 @@ Already have the vendor list in a spreadsheet or your phone's contacts? Save it 
 2. Open **More actions** (the **⋯**).
 3. Select **Import contacts from CSV**.
 4. Drop the CSV file on the box, or select **Choose a file**.
-5. Under **What does each column hold?**, check what each column is: **Name**, **Person or organization**, **Email**, **Phone**, **Address**, **Website**, **Organization**, **Tags**, **Properties**, or **Leave out**. Most match themselves, including the columns a phone or email account exports.
+5. Under **What does each column hold?**, check what each column is: **Name**, **Person or organization**, **Email**, **Phone**, **Address**, **Website**, **Organization**, **Tags**, any tag that holds a value (listed by its name), or **Leave out**. Most match themselves, including the columns a phone or email account exports.
 6. For phone, email, address and website columns, pick where the label comes from.
 7. Select **Start import**.
 
@@ -127,7 +127,7 @@ Exporting is for whoever can also delete the contacts.
 3. Select **Export**.
 4. Pick **CSV**.
 
-You get one row per contact, with columns like `Phone 1` and `Phone 1 label` when somebody has several, then their organization, tags, and a column per piece of metadata headed like `Metadata: Deposit paid`. Several tags or choices share one cell, one to a line. Import that file into another initiative, or back in here, and every column matches up by itself.
+You get one row per contact, with columns like `Phone 1` and `Phone 1 label` when somebody has several, then their organization, their tags, and a column per tag that holds a value, headed like `Tag: Deposit paid`. Several tags or choices share one cell, one to a line. Import that file into another initiative, or back in here, and every column matches up by itself.
 
 One contact also exports from its **Settings**, on the **Advanced** tab.
 
@@ -150,7 +150,7 @@ Found somebody brilliant on one job? Moving them takes edit access to the contac
 3. Select **Move to community contacts**.
 4. Select **Move**.
 
-Their links come with them. Metadata from the initiative stays behind, because it belonged to the initiative.
+Their links and the community's tags come with them. The initiative's own tags stay behind, because they belong to the initiative.
 
 ## Share a contact
 

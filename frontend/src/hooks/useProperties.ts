@@ -11,6 +11,7 @@ import type {
   PropertyDefinitionUpdateResponse,
   PropertyOption,
   PropertySummary,
+  TagRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { ContentKind } from "@/api/generated/initiativeAPI.schemas";
 import { setProperties } from "@/api/generated/properties/properties";
@@ -24,11 +25,13 @@ import {
   useListPropertyDefinitionsByOwner,
   usePreviewPropertyDeletion,
 } from "@/api/generated/property-definitions/property-definitions";
+import { bulkEditTags, updateTag } from "@/api/generated/tags/tags";
 import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
 import { type FieldSaveKind, heldKey } from "@/hooks/useFieldSave";
+import { useTags } from "@/hooks/useTags";
 import { toast } from "@/lib/mascotToast";
 import type { MutationOpts } from "@/types/mutation";
 import {
@@ -36,20 +39,16 @@ import {
   findOptionByLabel,
   type MetadataOwner,
   ownerColumns,
+  type PropertyDefinition,
+  tagDefinition,
 } from "@/ui/properties/propertyHelpers";
 
 // ── Queries ──────────────────────────────────────────────────────────────────
 
 /**
- * List property definitions.
- *
- * - ``initiativeId`` bound: scopes to that one initiative (for per-entity
- *   pickers and the initiative settings manager page).
- * - ``initiativeId`` omitted: returns the union across every initiative the
- *   caller is a member of — used by global views (My Tasks, Files list,
- *   events list) so property columns and filters aggregate across initiatives.
- * - ``owner`` bound: that project's or collection's metadata instead, which
- *   are never among an initiative's properties.
+ * List the properties of the tools and collections the reader can open:
+ * with ``owner``, that tool's or collection's alone; with ``initiativeId``,
+ * those in that initiative.
  */
 export const useProperties = (options?: {
   initiativeId?: number;
@@ -58,7 +57,7 @@ export const useProperties = (options?: {
 }) => {
   const communityId = useActiveCommunityId();
   const initiativeId = options?.initiativeId;
-  const params: { initiative_id?: number; project_id?: number; collection_id?: number } = {
+  const params: { initiative_id?: number; owner?: string; owner_id?: number } = {
     ...ownerColumns(options?.owner),
   };
   if (initiativeId !== undefined) params.initiative_id = initiativeId;
@@ -69,9 +68,9 @@ export const useProperties = (options?: {
 };
 
 /**
- * An initiative's metadata, then the properties of each of its projects and
- * collections the reader may edit, each under its owner: what the server
- * lists, and only that.
+ * The properties of each of an initiative's projects and collections the
+ * reader may edit, each under its owner: what the server lists, and only
+ * that.
  */
 export const usePropertyGroups = (initiativeId: number) => {
   const communityId = useActiveCommunityId();
@@ -84,10 +83,22 @@ export const usePropertyGroups = (initiativeId: number) => {
 /** No definitions, as one list, for a read not yet answered. */
 export const NO_DEFINITIONS: PropertyDefinitionRead[] = [];
 
+/** The tags that hold a value and reach things in `initiativeId` (every one
+ *  the reader sees, without it), as the definitions lists and editors take. */
+export const useTagDefinitions = (options: { initiativeId?: number; enabled?: boolean }) => {
+  const tags = useTags({ initiativeId: options.initiativeId, enabled: options.enabled });
+  const data = useMemo(
+    () =>
+      tags.data?.flatMap((tag) => (tag.type ? [tagDefinition({ ...tag, type: tag.type })] : [])),
+    [tags.data]
+  );
+  return { ...tags, data };
+};
+
 /**
- * What can be placed on an item where an owner keeps metadata beside the
- * initiative's properties: the owner's metadata first, then the properties.
- * Without an owner, the properties alone.
+ * What can be placed on an item: its owner's properties first (a task's
+ * project's, a file's collection's), then the tags that hold a value and
+ * reach it. Without an owner, the tags alone.
  */
 export const useOwnedDefinitions = (options: {
   initiativeId?: number;
@@ -96,13 +107,13 @@ export const useOwnedDefinitions = (options: {
 }) => {
   const enabled = options.enabled ?? true;
   const owned = options.owner !== undefined;
-  const properties = useProperties({ initiativeId: options.initiativeId, enabled });
+  const properties = useTagDefinitions({ initiativeId: options.initiativeId, enabled });
   const metadata = useProperties({
     owner: options.owner,
     enabled: enabled && owned,
   });
   const data = useMemo(
-    () =>
+    (): PropertyDefinition[] | undefined =>
       properties.data && (!owned || metadata.data)
         ? [...(owned ? (metadata.data ?? []) : []), ...properties.data]
         : undefined,
@@ -137,7 +148,10 @@ export const useCreateProperty = (
       mutationFn: (communityId, data) => createPropertyDefinition(communityId, data),
       // A collection's metadata is listed with the collection, and its lists.
       invalidate: (created) =>
-        invalidate(q.allProperties(), ...(created.collection_id ? [q.allCollections()] : [])),
+        invalidate(
+          q.allProperties(),
+          ...(created.owner === "collection" ? [q.allCollections()] : [])
+        ),
       errorKey: "properties:manager.createError",
     },
     options
@@ -215,16 +229,13 @@ export const useDeleteProperties = (options?: MutationOpts<void, PropertyDefinit
     options
   );
 
-/** Merge properties of one type into one of the initiative's metadata. Their
- *  values, the layouts that show them and the saved filters on them move with
- *  them. */
-export const usePromoteProperties = (
-  options?: MutationOpts<PropertyDefinitionRead, PropertyDefinitionPromote>
-) =>
-  useCommunityMutation<PropertyDefinitionRead, PropertyDefinitionPromote>(
+/** Make properties of one type one of the initiative's tags. Their values,
+ *  the layouts that show them and the saved filters on them move with them. */
+export const usePromoteProperties = (options?: MutationOpts<TagRead, PropertyDefinitionPromote>) =>
+  useCommunityMutation<TagRead, PropertyDefinitionPromote>(
     {
       mutationFn: (communityId, data) => promotePropertyDefinitions(communityId, data),
-      invalidate: afterFieldsGo,
+      invalidate: () => Promise.all([afterFieldsGo(), invalidate(q.allTags())]),
       errorKey: "properties:manager.promoteError",
     },
     options
@@ -242,7 +253,7 @@ export const useAppendPropertyOption = () => {
   const { mutateAsync } = useCommunityMutation({
     mutationFn: async (
       communityId: number,
-      vars: { definition: { id: number; options: PropertyOption[] }; label: string }
+      vars: { definition: { id: number; options: PropertyOption[]; tag?: boolean }; label: string }
     ) => {
       const label = vars.label.trim();
       if (!label) {
@@ -258,20 +269,26 @@ export const useAppendPropertyOption = () => {
         ...currentOptions,
         { value: slug, label, color: null },
       ];
-      const saved = await updatePropertyDefinition(communityId, vars.definition.id, {
-        options: nextOptions,
-      });
+      // Options alone sent is the change any member may make of a tag.
+      const options = vars.definition.tag
+        ? ((await updateTag(communityId, vars.definition.id, { options: nextOptions })).options ??
+          [])
+        : (
+            await updatePropertyDefinition(communityId, vars.definition.id, {
+              options: nextOptions,
+            })
+          ).definition.options;
       // The server keeps options it already holds as they are, so the one
       // asked for is only there if it came back under this label.
-      const stored = findOptionByLabel(saved.definition, label);
+      const stored = findOptionByLabel({ options }, label);
       if (!stored) {
-        void invalidate(q.allProperties());
+        void invalidate(q.allProperties(), q.allTags());
         throw new Error("Option was not added");
       }
       return { option: stored, created: true as const };
     },
     invalidate: (result) => {
-      void invalidate(q.allProperties(), q.allPropertyHolders());
+      void invalidate(q.allProperties(), q.allPropertyHolders(), q.allTags());
       if (result.created) {
         toast.success(t("input.optionAdded"));
       }
@@ -280,7 +297,7 @@ export const useAppendPropertyOption = () => {
   });
 
   return useCallback(
-    (definition: { id: number; options: PropertyOption[] }, label: string) =>
+    (definition: { id: number; options: PropertyOption[]; tag?: boolean }, label: string) =>
       mutateAsync({ definition, label }).then(({ option }) => option),
     [mutateAsync]
   );
@@ -309,23 +326,36 @@ export const propertySaves = Object.fromEntries(
   ])
 ) as Record<ContentKind, FieldSaveKind<PropertyHolder, never>>;
 
-/** A counter on an item a list shows, stepped up or down. */
-export type CounterStep = { itemId: number; summary: PropertySummary; up: boolean };
+/** A counter on an item a list shows, stepped up or down: a property's, or
+ *  a tag's, as `tagAsProperty` reads it. */
+export type CounterStep = {
+  itemId: number;
+  summary: PropertySummary & { tag?: boolean };
+  up: boolean;
+};
 
 /**
  * Steps counters on the `target`s a list shows, each from what it holds when
  * the step lands, and has the reads showing it read it again. A collection's
  * metadata is the collection's, so it is stepped through the collection.
- * Answers the item's values as the server then holds them.
+ * Answers the item's values as the server then holds them; a tag's step
+ * answers none, and shows until the list is read again.
  */
 export const useStepCounter = (target: ContentKind) =>
   useCommunityMutation<PropertySummary[], CounterStep>({
     mutationFn: (communityId, { itemId, summary, up }) => {
+      if (summary.tag) {
+        return bulkEditTags(communityId, {
+          target_type: target,
+          target_ids: [itemId],
+          steps: [{ tag_id: summary.property_id, up }],
+        }).then(() => []);
+      }
       const body = { merge: true, steps: [{ property_id: summary.property_id, up }] };
       const set =
-        summary.collection_id === null
-          ? setProperties(communityId, target, itemId, body)
-          : setCollectionFileMetadata(communityId, summary.collection_id, itemId, body);
+        summary.owner === "collection" && summary.owner_id !== null
+          ? setCollectionFileMetadata(communityId, summary.owner_id, itemId, body)
+          : setProperties(communityId, target, itemId, body);
       return set.then(itemsOf);
     },
     invalidate: () =>

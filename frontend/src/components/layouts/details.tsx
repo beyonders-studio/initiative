@@ -14,7 +14,6 @@ import {
   type CollectionFileSummary,
   type CollectionRead,
   FileKind,
-  type PropertyDefinitionRead,
   type PropertySummary,
   type TaskTypeRead,
   Tool,
@@ -48,6 +47,7 @@ import { editablePresets } from "@/ui/layouts/LayoutPresets";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { PropertyFilter } from "@/ui/properties/PropertyFilter";
 import type { PropertyInputProps } from "@/ui/properties/PropertyInput";
+import type { PropertyDefinition } from "@/ui/properties/propertyHelpers";
 
 import { TaskSortPicker } from "./TaskSortPicker";
 import type { LayoutProject } from "./taskLists";
@@ -262,6 +262,7 @@ export const taskDetails = (project: LayoutProject, forms: PickerForm[]): Editab
       TASK_DETAIL.fields([...project.properties, ...definitions], plugins),
     preview: (tree) => <TaskPreview project={project} type={type} tree={tree} />,
     forms: formsOn(TASK_DETAIL.spec.kind, forms),
+    properties: true,
   }));
 
 /** The initiative calendar's event detail, which every event in it shares,
@@ -272,6 +273,7 @@ export const eventDetail = (initiativeId: number, forms: PickerForm[]): Editable
   fields: EVENT_DETAIL.fields,
   preview: (tree) => <EventPreview initiativeId={initiativeId} tree={tree} />,
   forms: formsOn(EVENT_DETAIL.spec.kind, forms),
+  properties: true,
 });
 
 /** A file's page in a collection drawn where the collection opens it: a
@@ -369,7 +371,7 @@ export const taskPresets = (project: LayoutProject) =>
  *  its events and tasks carry (the initiative's `definitions`), as its page
  *  filters them. */
 export const calendarPresets = (
-  definitions: PropertyDefinitionRead[],
+  definitions: PropertyDefinition[],
   input: Pick<PropertyInputProps, "appendOption" | "searchMembers">
 ) =>
   editablePresets<CalendarFilters>({

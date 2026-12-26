@@ -22,12 +22,12 @@ from app.models.tenant.task import TaskStatusCategory
 from app.services.query import executor
 from app.services.tenant.view_as_test import dashboard_body, dashboards_on
 from app.testing import (
+    assign_tag,
     create_file,
     create_initiative,
     create_project,
-    create_property_definition,
-    create_property_value,
     create_resource_grant,
+    create_tag,
     create_task,
     create_wiki,
 )
@@ -209,49 +209,60 @@ async def test_the_canvas_answers_what_each_widget_answers(
         "compare": None,
     }
 
-    # A property is the initiative's, so its values add up whatever carries
-    # them. Another initiative's property of the same name stays out.
-    points = await create_property_definition(
-        session, author.initiative, name="Points", type=MetadataType.number
+    # A tag is the initiative's, so its values add up whatever carries them.
+    # Another initiative's tag of the same name stays out.
+    points = await create_tag(
+        session,
+        author.guild,
+        initiative=author.initiative,
+        name="Points",
+        type=MetadataType.number,
     )
     task = await create_task(session, project, title="Pointed")
     wiki = await create_wiki(session, author.initiative, author.user)
-    await create_property_value(session, task, points, value_number=5)
-    await create_property_value(session, wiki, points, value_number=3)
+    await assign_tag(session, task, points, value_number=5)
+    await assign_tag(session, wiki, points, value_number=3, commit=True)
 
     elsewhere = await create_initiative(session, author.guild, author.user)
-    elsewhere_points = await create_property_definition(
-        session, elsewhere, name="Points", type=MetadataType.number
+    elsewhere_points = await create_tag(
+        session,
+        author.guild,
+        initiative=elsewhere,
+        name="Points",
+        type=MetadataType.number,
     )
     elsewhere_project = await create_project(session, elsewhere, author.user)
     elsewhere_task = await create_task(session, elsewhere_project)
-    await create_property_value(
-        session, elsewhere_task, elsewhere_points, value_number=100
+    await assign_tag(
+        session, elsewhere_task, elsewhere_points, value_number=100, commit=True
     )
 
     result = await _one(
         client,
         author,
-        "SELECT property.name AS p, sum(value_number) AS total "
-        "FROM metadata_values GROUP BY property.name",
+        "SELECT tag.name AS p, sum(value_number) AS total "
+        "FROM tag_values GROUP BY tag.name",
     )
     assert [(name, float(total)) for name, total in result["rows"]] == [("Points", 8.0)]
 
-    releases = await create_property_definition(
-        session, author.initiative, name="Releases", type=MetadataType.multi_select
+    releases = await create_tag(
+        session,
+        author.guild,
+        initiative=author.initiative,
+        name="Releases",
+        type=MetadataType.multi_select,
     )
-    await create_property_value(session, task, releases, value_json=["a", "b"])
+    await assign_tag(session, task, releases, value_json=["a", "b"], commit=True)
     choices = await _one(
         client,
         author,
-        "SELECT value_json AS choices FROM metadata_values "
-        "WHERE property.name = 'Releases'",
+        "SELECT value_json AS choices FROM tag_values WHERE tag.name = 'Releases'",
     )
     assert choices["rows"] == [['["a", "b"]']]
     one_choice = await _one(
         client,
         author,
-        "SELECT count(*) AS n FROM metadata_values WHERE value_json @> '[\"b\"]'",
+        "SELECT count(*) AS n FROM tag_values WHERE value_json @> '[\"b\"]'",
     )
     assert one_choice["rows"] == [[1]]
 

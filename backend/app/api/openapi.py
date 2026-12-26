@@ -62,8 +62,7 @@ _FIELDS = {
     "position": "Where it goes: lower comes first.",
     "project_id": "The project it is in.",
     "properties": "Its custom property values.",
-    "tag_ids": "Its tags. On a change, they replace the ones it has.",
-    "tags": "Its tags.",
+    "tags": "Its tags, each with its value.",
     "title": "Its title.",
     "updated_at": "When it last changed.",
 }

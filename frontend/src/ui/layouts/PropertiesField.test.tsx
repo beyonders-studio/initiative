@@ -143,9 +143,21 @@ describe("a row's properties, saved one at a time", () => {
         () => new HttpResponse(null, { status: 500 })
       )
     );
-    const { rerender } = panel([status, owner]);
+    // A collection's file, whose collection's properties it may be given.
+    const collection = { kind: "collection", id: 5 } as const;
+    const { rerender } = renderWithProviders(
+      <Field
+        target={ContentKind.file}
+        id={10}
+        properties={[status, owner]}
+        readOnly={false}
+        initiativeId={1}
+        owner={collection}
+        canOpen={{ tool: Tool.file, id: 10 }}
+      />
+    );
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /add metadata/i }));
+    await user.click(screen.getByRole("button", { name: /add property/i }));
     await user.click(await screen.findByRole("option", { name: /size/i }));
     expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();
 
@@ -157,6 +169,7 @@ describe("a row's properties, saved one at a time", () => {
         properties={[{ ...status, value: "draft" }]}
         readOnly={false}
         initiativeId={1}
+        owner={collection}
         canOpen={{ tool: Tool.file, id: 11 }}
       />
     );
@@ -191,7 +204,7 @@ describe("a row's properties, saved one at a time", () => {
     panel(
       [
         status,
-        buildPropertySummary({ name: "Caption", collection_id: 5, value: "Dusk" }),
+        buildPropertySummary({ name: "Caption", owner: "collection", owner_id: 5, value: "Dusk" }),
         buildPropertySummary({ name: "Build", install_id: 3, key: "ci.state", value: "green" }),
       ],
       true
@@ -202,19 +215,32 @@ describe("a row's properties, saved one at a time", () => {
     expect(screen.queryByText("green")).not.toBeInTheDocument();
   });
 
-  it("names a task's panel for its project's metadata as well", () => {
-    renderWithProviders(
-      <Field
-        target={ContentKind.task}
-        id={10}
-        properties={[]}
-        readOnly
-        initiativeId={1}
-        owner={{ kind: "project", id: 3 }}
-      />
-    );
+  it("draws nothing for a task holding none but the way to add one, with no heading", async () => {
+    const task = (readOnly: boolean, owner?: { kind: string; id: number }) =>
+      renderWithProviders(
+        <Field
+          target={ContentKind.task}
+          id={10}
+          properties={[]}
+          readOnly={readOnly}
+          initiativeId={1}
+          owner={owner}
+        />
+      );
+    // A reader has nothing to read.
+    const read = task(true, { kind: "project", id: 3 });
+    expect(read.container).toBeEmptyDOMElement();
+    read.unmount();
 
-    expect(screen.getByText("Properties and metadata")).toBeInTheDocument();
-    expect(screen.getByText("No properties or metadata")).toBeInTheDocument();
+    // Without its tool, nothing can be added: what it holds is its tags.
+    const toolless = task(false);
+    expect(toolless.container).toBeEmptyDOMElement();
+    toolless.unmount();
+
+    // A writer is offered a property of its project's, under no heading.
+    task(false, { kind: "project", id: 3 });
+    expect(await screen.findByRole("button", { name: /add property/i })).toBeInTheDocument();
+    expect(screen.queryByText("No properties")).not.toBeInTheDocument();
+    expect(screen.getByText("Properties")).toHaveClass("sr-only");
   });
 });

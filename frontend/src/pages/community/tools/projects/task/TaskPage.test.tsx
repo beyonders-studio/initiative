@@ -316,7 +316,7 @@ describe("TaskPage", () => {
       await fillIn("What the Idea page asks for");
 
       await waitFor(() =>
-        expect(sent).toEqual([expect.objectContaining({ task_type_id: 9, tag_ids: [7] })])
+        expect(sent).toEqual([expect.objectContaining({ task_type_id: 9, tags: [{ tag_id: 7 }] })])
       );
     });
 
@@ -421,7 +421,7 @@ describe("TaskPage", () => {
       await waitFor(() =>
         expect(moves).toEqual([
           { target_project_id: 8 },
-          { target_project_id: 8, changes: { tag_ids: [7] } },
+          { target_project_id: 8, changes: { tags: [{ tag_id: 7 }] } },
         ])
       );
       expect(toasts.error).not.toHaveBeenCalled();

@@ -15,6 +15,7 @@ import { HiddenFilesRequest } from "@/components/access/RequestAccess";
 import { SendButton } from "@/components/access/SendTo";
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
 import { SubscribeButton } from "@/components/tools/SubscribeButton";
+import { ToolChest } from "@/components/tools/ToolChest";
 import { WikiPageActions } from "@/components/tools/wikis/WikiPageActions";
 import { useWikiTreeExpansion, WikiPageTree } from "@/components/tools/wikis/WikiPageTree";
 import {
@@ -161,6 +162,9 @@ export const WikiSidebarContent = ({
           ) : null}
         </div>
       </SidebarHeader>
+
+      {/* The wiki's status and tags, under its name, as every tool's are. */}
+      {wikiQuery.data ? <ToolChest tool={Tool.wiki} entity={wikiQuery.data} stacked /> : null}
 
       <div className="relative border-b">
         <Search

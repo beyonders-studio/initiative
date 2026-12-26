@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
-from sqlalchemy import func
+from sqlalchemy import String, func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
@@ -58,8 +58,9 @@ from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment, CommentAudience
 from app.models.tenant.intake import DEDUPE_KEY_LENGTH, IntakeBinding, IntakeCase
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
+from app.models.tenant.metadata import MetadataType
 from app.models.tenant.project import Project
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import (
     Task,
     TaskPriority,
@@ -67,10 +68,10 @@ from app.models.tenant.task import (
     TaskStatusCategory,
     TaskType,
 )
-from app.schemas.tenant.property import PropertyValueInput
+from app.schemas.tenant.tag import TagValueInput
 from app.services.platform import case_activity, case_notices
 from app.services.tenant import descriptions as descriptions_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import tags as tags_service
 from app.services.tenant import task_creation as task_creation_service
 from app.services.tenant import task_types as task_types_service
 
@@ -386,42 +387,64 @@ async def _open_case_for_key(
     return None if category == TaskStatusCategory.done else case
 
 
-async def _ensure_field_definitions(
+async def _ensure_case_tags(
     session: AsyncSession, *, initiative_id: int, stream: IntakeStream
-) -> dict[CaseField, MetadataDefinition]:
-    """The stream's case fields as property definitions on this initiative.
+) -> dict[CaseField, Tag]:
+    """The stream's case fields as tags of this initiative.
 
     A blueprint-created project already has them. One a team made by hand, or
     restructured, may not — and a case must not lose its references because of
     how its project was set up, so the missing ones are created here. Matching
-    is by name; a definition of the same name with a different type is left
-    alone and that field is skipped, because it is the initiative's field now.
+    is by name in any case; a tag of the same name with a different type is
+    left alone and that field is skipped, because it is the initiative's tag
+    now.
     """
     wanted = STREAM_FIELDS[stream]
     existing = {
-        definition.name: definition
-        for definition in await session.exec(
-            select(MetadataDefinition).where(
-                MetadataDefinition.of_initiative(initiative_id),
-                ids_in(MetadataDefinition.name, [field.value for field in wanted]),
+        tag.name.lower(): tag
+        for tag in await session.exec(
+            select(Tag).where(
+                Tag.initiative_id == initiative_id,
+                ids_in(
+                    func.lower(Tag.name, type_=String),
+                    [field.value for field in wanted],
+                ),
             )
         )
     }
 
-    resolved: dict[CaseField, MetadataDefinition] = {}
+    resolved: dict[CaseField, Tag] = {}
     for field in wanted:
-        definition = existing.get(field.value)
+        tag = existing.get(field.value)
         expected = MetadataType(CASE_FIELD_TYPES[field])
-        if definition is None:
-            definition = MetadataDefinition(
-                initiative_id=initiative_id, name=field.value, type=expected
-            )
-            session.add(definition)
-        elif definition.type != expected:
+        if tag is None:
+            tag = Tag(initiative_id=initiative_id, name=field.value, type=expected)
+            session.add(tag)
+        elif tag.type != expected:
             continue
-        resolved[field] = definition
-    await session.flush()
+        resolved[field] = tag
+    await tags_service.flush_named(session)
     return resolved
+
+
+async def _case_values(
+    session: AsyncSession, task: Task, tags: dict[CaseField, Tag], values: dict
+) -> None:
+    """Put the case's values on ``task``, leaving its other tags as they are."""
+    await tags_service.bulk_edit_tags(
+        session,
+        tags_service.TAG_LINKS["task"],
+        entity_ids=[task.id],
+        add=[
+            TagValueInput(
+                tag_id=int(tags[field].id or 0),
+                value=value.isoformat() if isinstance(value, datetime) else value,
+            )
+            for field, value in values.items()
+            if field in tags
+        ],
+        remove_tag_ids=[],
+    )
 
 
 async def _record_refs(
@@ -432,25 +455,12 @@ async def _record_refs(
     stream: IntakeStream,
     refs: CaseRefs,
 ) -> None:
-    """Attach the case's references to the task as property values."""
+    """Attach the case's references to the task as tag values."""
     values = refs.as_fields()
     if not values:
         return
-    definitions = await _ensure_field_definitions(
-        session, initiative_id=initiative_id, stream=stream
-    )
-    inputs = [
-        PropertyValueInput(
-            property_id=definitions[field].id,
-            value=value.isoformat() if isinstance(value, datetime) else value,
-        )
-        for field, value in values.items()
-        if field in definitions
-    ]
-    if inputs:
-        await metadata_service.write_values(
-            session, task, inputs, initiative_id=initiative_id
-        )
+    tags = await _ensure_case_tags(session, initiative_id=initiative_id, stream=stream)
+    await _case_values(session, task, tags, values)
 
 
 async def _landing_status_id(
@@ -887,8 +897,6 @@ async def _cases_about(
 ) -> dict[int, dict[int, tuple[str, bool]]]:
     """For each of ``user_ids``, its open cases by task: the stream, and
     whether it filed the case. Two reads, whatever the number of accounts."""
-    from app.models.tenant.metadata import MetadataValue
-
     found: dict[int, dict[int, tuple[str, bool]]] = {}
     filed = await session.exec(
         _open_case_task().where(ids_in(IntakeCase.filer_user_id, user_ids))
@@ -897,15 +905,15 @@ async def _cases_about(
         found.setdefault(int(filer), {})[int(task_id)] = (stream, True)
     subjects = await session.exec(
         _open_case_task()
-        .add_columns(MetadataValue.value_number)
+        .add_columns(TagValue.value_number)
         .join(
-            MetadataValue,
-            (MetadataValue.entity_type == "task")
-            & (MetadataValue.entity_id == IntakeCase.task_id),
+            TagValue,
+            (TagValue.entity_type == "task")
+            & (TagValue.entity_id == IntakeCase.task_id),
         )
-        .join(MetadataDefinition, MetadataDefinition.id == MetadataValue.property_id)
-        .where(MetadataDefinition.name == CaseField.subject_user.value)
-        .where(ids_in(MetadataValue.value_number, user_ids))
+        .join(Tag, Tag.id == TagValue.tag_id)
+        .where(Tag.name == CaseField.subject_user.value)
+        .where(ids_in(TagValue.value_number, user_ids))
     )
     for task_id, stream, _filer, subject in subjects.all():
         cases = found.setdefault(int(subject), {})
@@ -982,18 +990,18 @@ async def claim_subject_guild(task_id: int, guild_id: int) -> ClaimOutcome:
         if found is None:
             return "other"
         task, initiative_id, stream = found
-        definitions = await _ensure_field_definitions(
+        tags = await _ensure_case_tags(
             session, initiative_id=initiative_id, stream=IntakeStream(stream)
         )
-        field = definitions.get(CaseField.subject_guild)
+        field = tags.get(CaseField.subject_guild)
         if field is None:
             return "other"
         named = (
             await session.exec(
-                select(MetadataValue.value_number)
-                .where(MetadataValue.property_id == field.id)
-                .where(MetadataValue.entity_type == "task")
-                .where(MetadataValue.entity_id == task_id)
+                select(TagValue.value_number)
+                .where(TagValue.tag_id == field.id)
+                .where(TagValue.entity_type == "task")
+                .where(TagValue.entity_id == task_id)
             )
         ).first()
         if named is not None:
@@ -1001,13 +1009,7 @@ async def claim_subject_guild(task_id: int, guild_id: int) -> ClaimOutcome:
             return "held" if int(named) == guild_id else "other"
         # This one value alone: everything else the team set on the case
         # stays as it is.
-        await metadata_service.write_values(
-            session,
-            task,
-            [PropertyValueInput(property_id=field.id, value=guild_id)],
-            initiative_id=initiative_id,
-            removed=[],
-        )
+        await _case_values(session, task, tags, {CaseField.subject_guild: guild_id})
         await session.commit()
         return "named"
 
@@ -1061,14 +1063,11 @@ async def release_subject_guild(task_id: int, guild_id: int) -> None:
             return
         named = (
             await session.exec(
-                select(MetadataValue)
-                .join(
-                    MetadataDefinition,
-                    MetadataDefinition.id == MetadataValue.property_id,
-                )
-                .where(MetadataDefinition.name == CaseField.subject_guild.value)
-                .where(MetadataValue.entity_type == "task")
-                .where(MetadataValue.entity_id == task_id)
+                select(TagValue)
+                .join(Tag, Tag.id == TagValue.tag_id)
+                .where(Tag.name == CaseField.subject_guild.value)
+                .where(TagValue.entity_type == "task")
+                .where(TagValue.entity_id == task_id)
             )
         ).first()
         if named is None or named.value_number != guild_id:

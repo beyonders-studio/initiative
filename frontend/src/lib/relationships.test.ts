@@ -104,12 +104,6 @@ describe("groupOf", () => {
     expect(groupOf(edge(RelationshipType.attached, "outbound"), groups)?.key).toBe("attached");
   });
 
-  it("claims nothing for a relation no shown group covers", () => {
-    // A tag is stored as an edge but is picked with the tag picker, so no
-    // heading here answers for one.
-    expect(groupOf(edge(RelationshipType.tagged_with, "outbound"), groups)).toBeNull();
-  });
-
   it("claims nothing when the group that would take it is not shown", () => {
     expect(
       groupOf(edge(RelationshipType.depends_on, "inbound"), [RELATION_GROUPS.attached])
@@ -126,7 +120,6 @@ describe("groupEdges", () => {
         edge(RelationshipType.depends_on, "outbound"),
         edge(RelationshipType.depends_on, "inbound"),
         edge(RelationshipType.depends_on, "inbound"),
-        edge(RelationshipType.tagged_with, "outbound"),
       ],
       groups
     );
@@ -143,10 +136,9 @@ describe("groupEdges", () => {
 describe("the vocabulary", () => {
   it("offers only what a person may assert", () => {
     // `references` is read out of a body on save, so it is shown and never
-    // offered; `tagged_with` has the tag picker.
+    // offered.
     const offered = ASSERTABLE_GROUPS.map((group) => group.relationshipType);
     expect(offered).not.toContain(RelationshipType.references);
-    expect(offered).not.toContain(RelationshipType.tagged_with);
     expect(new Set(offered)).toEqual(
       new Set([
         RelationshipType.attached,

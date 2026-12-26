@@ -21,15 +21,22 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  GetTagCountsParams,
   GetTagEntitiesParams,
   GetTagParams,
   ItemListTagRead,
+  ItemListTagSummary,
+  ListTagsParams,
+  PreviewTagMoveParams,
   Problem,
   TagBulkEditRequest,
   TagBulkEditResponse,
   TagCreate,
   TagEntityCountsResponse,
+  TagMerge,
+  TagMovePreview,
   TagRead,
+  TagSetRequest,
   TagUpdate,
   TaggedEntitiesResponse,
 } from "../initiativeAPI.schemas";
@@ -55,22 +62,26 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List all tags in the current community.
+ * The tags the caller sees: the community's and each initiative's, or
+ * with ``initiative_id`` those that reach things there, the community's and
+ * its own. Each says how many things carry it, which the ledger every
+ * reader reads keeps (``tag_uses``).
  * @summary List tags
  */
 export const listTags = (
   communityId: number,
+  params?: ListTagsParams,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<ItemListTagRead>(
-    { url: `/api/v1/c/${communityId}/tags`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/tags`, method: "GET", params, signal },
     options
   );
 };
 
-export const getListTagsQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/tags`] as const;
+export const getListTagsQueryKey = (communityId: number, params?: ListTagsParams) => {
+  return [`/api/v1/c/${communityId}/tags`, ...(params ? [params] : [])] as const;
 };
 
 export const getListTagsQueryOptions = <
@@ -78,6 +89,7 @@ export const getListTagsQueryOptions = <
   TError = ErrorType<Problem>,
 >(
   communityId: number,
+  params?: ListTagsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listTags>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -85,10 +97,10 @@ export const getListTagsQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getListTagsQueryKey(communityId);
+  const queryKey = queryOptions?.queryKey ?? getListTagsQueryKey(communityId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof listTags>>> = ({ signal }) =>
-    listTags(communityId, requestOptions, signal);
+    listTags(communityId, params, requestOptions, signal);
 
   return {
     queryKey,
@@ -108,6 +120,7 @@ export function useListTags<
   TError = ErrorType<Problem>,
 >(
   communityId: number,
+  params: undefined | ListTagsParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listTags>>, TError, TData>> &
       Pick<
@@ -127,6 +140,7 @@ export function useListTags<
   TError = ErrorType<Problem>,
 >(
   communityId: number,
+  params?: ListTagsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listTags>>, TError, TData>> &
       Pick<
@@ -146,6 +160,7 @@ export function useListTags<
   TError = ErrorType<Problem>,
 >(
   communityId: number,
+  params?: ListTagsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listTags>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -161,13 +176,14 @@ export function useListTags<
   TError = ErrorType<Problem>,
 >(
   communityId: number,
+  params?: ListTagsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listTags>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getListTagsQueryOptions(communityId, options);
+  const queryOptions = getListTagsQueryOptions(communityId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -177,8 +193,9 @@ export function useListTags<
 }
 
 /**
- * Create a new tag in the current community. Its name is the community's
- * alone: one already taken is refused, whatever its case.
+ * Create a tag of the community, or of ``initiative_id``, which a member
+ * of it may. Its name is its place's alone: one already taken there is
+ * refused, whatever its case.
  * @summary Create tag
  */
 export const createTag = (
@@ -358,6 +375,102 @@ export const useBulkEditTags = <TError = ErrorType<Problem>, TContext = unknown>
   return useMutation(getBulkEditTagsMutationOptions(options), queryClient);
 };
 /**
+ * Give one thing of any kind exactly these tags, each with its value,
+ * and answer them. Takes what changing the thing takes; a person may not
+ * empty a tag its page requires.
+ * @summary Set tags
+ */
+export const setTags = (
+  communityId: number,
+  target: string,
+  entityId: number,
+  tagSetRequest: BodyType<TagSetRequest>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<ItemListTagSummary>(
+    {
+      url: `/api/v1/c/${communityId}/tags/values/${target}/${entityId}`,
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      data: tagSetRequest,
+      signal,
+    },
+    options
+  );
+};
+
+export const getSetTagsMutationKey = () => ["setTags"] as const;
+
+export const getSetTagsMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setTags>>,
+    TError,
+    SetTagsMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setTags>>,
+  TError,
+  SetTagsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetTagsMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setTags>>,
+    SetTagsMutationVariables
+  > = (props) => {
+    const { communityId, target, entityId, data } = props ?? {};
+
+    return setTags(communityId, target, entityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetTagsMutationResult = NonNullable<Awaited<ReturnType<typeof setTags>>>;
+export type SetTagsMutationBody = BodyType<TagSetRequest>;
+export type SetTagsMutationError = ErrorType<Problem>;
+export type SetTagsMutationVariables = {
+  communityId: number;
+  target: string;
+  entityId: number;
+  data: BodyType<TagSetRequest>;
+};
+
+/**
+ * @summary Set tags
+ */
+export const useSetTags = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setTags>>,
+      TError,
+      SetTagsMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof setTags>>,
+  TError,
+  SetTagsMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetTagsMutationOptions(options), queryClient);
+};
+/**
  * Get a specific tag by ID.
  * @summary Get tag
  */
@@ -481,7 +594,11 @@ export function useGetTag<TData = Awaited<ReturnType<typeof getTag>>, TError = E
 }
 
 /**
- * Update a tag's name or color.
+ * Change a tag: its name, color, place, position and what its type
+ * takes, which whoever sets up its place may, and at both ends of a move.
+ * Anyone else who sees it may add options to a select or multi-select and
+ * nothing else; the ones sent that are new join the list as it stands. Its
+ * type never changes.
  * @summary Update tag
  */
 export const updateTag = (
@@ -573,9 +690,9 @@ export const useUpdateTag = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getUpdateTagMutationOptions(options), queryClient);
 };
 /**
- * Soft-delete a tag. The tag moves to the community's trash; junction rows
- * stay in place (reads hide them via the soft-delete filter) and fall with
- * the tag's ORM relationship cascade on hard purge.
+ * Put a tag in the community's trash, which whoever sets up its place
+ * may. Its values stay in place, hidden while it is there, and go when it
+ * is purged.
  * @summary Delete tag
  */
 export const deleteTag = (
@@ -656,6 +773,246 @@ export const useDeleteTag = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getDeleteTagMutationOptions(options), queryClient);
 };
 /**
+ * How many things moving the tag to ``initiative_id`` takes it off,
+ * being outside it. Asked as the move is, so only whoever may make it is
+ * told; moving to the community takes it off nothing.
+ * @summary Preview tag move
+ */
+export const previewTagMove = (
+  communityId: number,
+  tagId: number,
+  params: PreviewTagMoveParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<TagMovePreview>(
+    { url: `/api/v1/c/${communityId}/tags/${tagId}/move-preview`, method: "GET", params, signal },
+    options
+  );
+};
+
+export const getPreviewTagMoveQueryKey = (
+  communityId: number,
+  tagId: number,
+  params?: PreviewTagMoveParams
+) => {
+  return [
+    `/api/v1/c/${communityId}/tags/${tagId}/move-preview`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getPreviewTagMoveQueryOptions = <
+  TData = Awaited<ReturnType<typeof previewTagMove>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  tagId: number,
+  params: PreviewTagMoveParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTagMove>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getPreviewTagMoveQueryKey(communityId, tagId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof previewTagMove>>> = ({ signal }) =>
+    previewTagMove(communityId, tagId, params, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      communityId !== null && communityId !== undefined && tagId !== null && tagId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof previewTagMove>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type PreviewTagMoveQueryResult = NonNullable<Awaited<ReturnType<typeof previewTagMove>>>;
+export type PreviewTagMoveQueryError = ErrorType<Problem>;
+
+export function usePreviewTagMove<
+  TData = Awaited<ReturnType<typeof previewTagMove>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  tagId: number,
+  params: PreviewTagMoveParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTagMove>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewTagMove>>,
+          TError,
+          Awaited<ReturnType<typeof previewTagMove>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function usePreviewTagMove<
+  TData = Awaited<ReturnType<typeof previewTagMove>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  tagId: number,
+  params: PreviewTagMoveParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTagMove>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewTagMove>>,
+          TError,
+          Awaited<ReturnType<typeof previewTagMove>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function usePreviewTagMove<
+  TData = Awaited<ReturnType<typeof previewTagMove>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  tagId: number,
+  params: PreviewTagMoveParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTagMove>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview tag move
+ */
+
+export function usePreviewTagMove<
+  TData = Awaited<ReturnType<typeof previewTagMove>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  tagId: number,
+  params: PreviewTagMoveParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTagMove>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getPreviewTagMoveQueryOptions(communityId, tagId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Merge a tag into another, which whoever sets up both their places may:
+ * the other takes its options, its values on what it reaches and every
+ * saved filter and layout naming it, and it goes to the trash. What it
+ * would come off is what moving it to the other's place would take it off
+ * (``/move-preview``). The other tag is answered.
+ * @summary Merge tag
+ */
+export const mergeTag = (
+  communityId: number,
+  tagId: number,
+  tagMerge: BodyType<TagMerge>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<TagRead>(
+    {
+      url: `/api/v1/c/${communityId}/tags/${tagId}/merge`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: tagMerge,
+      signal,
+    },
+    options
+  );
+};
+
+export const getMergeTagMutationKey = () => ["mergeTag"] as const;
+
+export const getMergeTagMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof mergeTag>>,
+    TError,
+    MergeTagMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof mergeTag>>,
+  TError,
+  MergeTagMutationVariables,
+  TContext
+> => {
+  const mutationKey = getMergeTagMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof mergeTag>>,
+    MergeTagMutationVariables
+  > = (props) => {
+    const { communityId, tagId, data } = props ?? {};
+
+    return mergeTag(communityId, tagId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MergeTagMutationResult = NonNullable<Awaited<ReturnType<typeof mergeTag>>>;
+export type MergeTagMutationBody = BodyType<TagMerge>;
+export type MergeTagMutationError = ErrorType<Problem>;
+export type MergeTagMutationVariables = {
+  communityId: number;
+  tagId: number;
+  data: BodyType<TagMerge>;
+};
+
+/**
+ * @summary Merge tag
+ */
+export const useMergeTag = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof mergeTag>>,
+      TError,
+      MergeTagMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof mergeTag>>,
+  TError,
+  MergeTagMutationVariables,
+  TContext
+> => {
+  return useMutation(getMergeTagMutationOptions(options), queryClient);
+};
+/**
  * How many things of each taggable kind carry this tag, in one statement.
  *
  * A tag reaches across every initiative in the community, so this counts
@@ -669,17 +1026,22 @@ export const useDeleteTag = <TError = ErrorType<Problem>, TContext = unknown>(
 export const getTagCounts = (
   communityId: number,
   tagId: number,
+  params?: GetTagCountsParams,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<TagEntityCountsResponse>(
-    { url: `/api/v1/c/${communityId}/tags/${tagId}/counts`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/tags/${tagId}/counts`, method: "GET", params, signal },
     options
   );
 };
 
-export const getGetTagCountsQueryKey = (communityId: number, tagId: number) => {
-  return [`/api/v1/c/${communityId}/tags/${tagId}/counts`] as const;
+export const getGetTagCountsQueryKey = (
+  communityId: number,
+  tagId: number,
+  params?: GetTagCountsParams
+) => {
+  return [`/api/v1/c/${communityId}/tags/${tagId}/counts`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetTagCountsQueryOptions = <
@@ -688,6 +1050,7 @@ export const getGetTagCountsQueryOptions = <
 >(
   communityId: number,
   tagId: number,
+  params?: GetTagCountsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTagCounts>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -695,10 +1058,10 @@ export const getGetTagCountsQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetTagCountsQueryKey(communityId, tagId);
+  const queryKey = queryOptions?.queryKey ?? getGetTagCountsQueryKey(communityId, tagId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getTagCounts>>> = ({ signal }) =>
-    getTagCounts(communityId, tagId, requestOptions, signal);
+    getTagCounts(communityId, tagId, params, requestOptions, signal);
 
   return {
     queryKey,
@@ -720,6 +1083,7 @@ export function useGetTagCounts<
 >(
   communityId: number,
   tagId: number,
+  params: undefined | GetTagCountsParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTagCounts>>, TError, TData>> &
       Pick<
@@ -740,6 +1104,7 @@ export function useGetTagCounts<
 >(
   communityId: number,
   tagId: number,
+  params?: GetTagCountsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTagCounts>>, TError, TData>> &
       Pick<
@@ -760,6 +1125,7 @@ export function useGetTagCounts<
 >(
   communityId: number,
   tagId: number,
+  params?: GetTagCountsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTagCounts>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -776,13 +1142,14 @@ export function useGetTagCounts<
 >(
   communityId: number,
   tagId: number,
+  params?: GetTagCountsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTagCounts>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getGetTagCountsQueryOptions(communityId, tagId, options);
+  const queryOptions = getGetTagCountsQueryOptions(communityId, tagId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

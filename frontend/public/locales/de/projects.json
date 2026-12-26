@@ -229,8 +229,7 @@
   },
   "settings": {
     "tabTaskStatuses": "Aufgabenstatus",
-    "tabTaskTypes": "Aufgabentypen",
-    "tabProperties": "Eigenschaften"
+    "tabTaskTypes": "Aufgabentypen"
   },
   "files": {
     "newFile": "Neue Datei"
@@ -359,15 +358,6 @@
     "unassigned": "Du bist nicht mehr bei dieser Aufgabe",
     "assignError": "Die Zuständigen dieser Aufgabe konnten nicht geändert werden.",
     "moveTo": "Verschieben nach"
-  },
-  "properties": {
-    "description": "Was die Aufgaben dieses Projekts neben den Metadaten der Initiative tragen können. Eine Aufgabe, die in ein anderes Projekt verschoben wird, behält einen Wert nur, wenn dieses Projekt eine Eigenschaft mit demselben Namen und Typ hat.",
-    "create": "Neue Eigenschaft",
-    "edit": "Eigenschaft bearbeiten",
-    "delete": "Eigenschaft löschen",
-    "deleteTitle": "Diese Eigenschaft löschen?",
-    "deleteBody": "Damit werden die Eigenschaft und die Werte aller Aufgaben dafür in diesem Projekt entfernt.",
-    "none": "Noch keine Eigenschaften"
   },
   "approvals": {
     "progress": "{{approved}}/{{total}} freigegeben",

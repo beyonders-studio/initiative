@@ -58,6 +58,7 @@ from app.models.platform.user import User
 from app.models.tenant.intake import IdeaVote, IntakeBinding, IntakeCase
 from app.models.tenant.metadata import MetadataDefinition, MetadataValue
 from app.models.tenant.relationship import EntityRelationship
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
 from app.schemas.tenant.property import PropertyValueInput
 from app.services.platform import notice_outbox
@@ -1040,13 +1041,11 @@ async def _sender(session: AsyncSession, case_task_id: int) -> int | None:
     holds whether or not they offered to be contacted."""
     value = (
         await session.exec(
-            select(MetadataValue.value_number)
-            .join(
-                MetadataDefinition, MetadataDefinition.id == MetadataValue.property_id
-            )
-            .where(MetadataValue.entity_type == "task")
-            .where(MetadataValue.entity_id == case_task_id)
-            .where(MetadataDefinition.name == CaseField.subject_user.value)
+            select(TagValue.value_number)
+            .join(Tag, Tag.id == TagValue.tag_id)
+            .where(TagValue.entity_type == "task")
+            .where(TagValue.entity_id == case_task_id)
+            .where(Tag.name == CaseField.subject_user.value)
         )
     ).first()
     return int(value) if value is not None else None

@@ -139,7 +139,7 @@ async def apply_update(
         ]
     asking = update_data.pop("add_approver_ids", None)
     taking_off = update_data.pop("remove_approval_ids", None)
-    tag_ids = update_data.pop("tag_ids", None)
+    update_data.pop("tags", None)
     update_data.pop("properties", None)
     update_data.pop("merge_properties", None)
     checklist_sent = update_data.pop("checklist", None) is not None
@@ -231,7 +231,13 @@ async def apply_update(
     series: list[Task] = []
     if before is not None:
         after, moved = task_series.edited(
-            task, before, scope=scope, assignee_ids=assignee_ids, tag_ids=tag_ids
+            task,
+            before,
+            scope=scope,
+            assignee_ids=assignee_ids,
+            tag_ids=None
+            if changes.tags is None
+            else [entry.tag_id for entry in changes.tags],
         )
     start = task.due_date or task.start_date
     if previous_repeat != (
@@ -304,13 +310,13 @@ async def apply_update(
     # absent/None = leave unchanged; a list = replace-all). Both services
     # mutate the session without committing; roll back on validation errors.
     try:
-        if tag_ids is not None:
+        if changes.tags is not None:
             await tags_service.set_entity_tags(
                 session,
                 tags_service.TAG_LINKS["task"],
                 guild_id=context.guild_id,
                 entity_id=task.id,
-                tag_ids=tag_ids,
+                tags=changes.tags,
             )
         await metadata_service.write_on_update(
             session, task, changes.properties, merge=changes.merge_properties
@@ -329,6 +335,7 @@ async def apply_update(
         ]
         await task_series.apply_to_others(
             session,
+            task,
             series,
             after,
             moved,

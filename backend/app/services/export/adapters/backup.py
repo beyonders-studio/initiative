@@ -1361,25 +1361,26 @@ class _ScopeBuilder:
         )
 
     async def _add_initiative_properties(self, initiative, folder: str) -> None:
-        """The initiative's property definitions.
+        """The initiative's tags that hold a value, as definitions.
 
-        Envelopes carry property VALUES by name and type; the definitions are
-        what say a property exists at all, what a select may be set to, and
-        what order they read in. Without them an import rebuilds a definition
-        from the first value it sees, so a select arrives holding only the
-        options somebody happened to use.
+        Envelopes carry their VALUES by name and type; the definitions are
+        what say a tag exists at all, what a select may be set to, and what
+        order they read in. Without them an import rebuilds one from the first
+        value it sees, so a select arrives holding only the options somebody
+        happened to use. An archive from before tags held values carries the
+        initiative's fields here, which a restore reads as its tags.
         """
         if self.mode != "backup":
             return
-        from sqlmodel import select
+        from sqlmodel import col, select
 
-        from app.models.tenant.metadata import MetadataDefinition
+        from app.models.tenant.tag import Tag
 
         rows = list(
             await self.session.exec(
-                select(MetadataDefinition)
-                .where(MetadataDefinition.of_initiative(initiative.id))
-                .order_by(MetadataDefinition.position.asc())
+                select(Tag)
+                .where(Tag.initiative_id == initiative.id, col(Tag.type).is_not(None))
+                .order_by(col(Tag.position).asc())
             )
         )
         if not rows:
@@ -1415,7 +1416,6 @@ class _ScopeBuilder:
         from app.models.tenant.file import File
         from app.models.tenant.metadata import MetadataType
         from app.services.export.property_values import property_export_dict
-        from app.services.import_engine.common import load_initiative_properties
         from app.services.tenant import collections as collections_service
         from app.services.tenant import metadata as metadata_service
         from app.services.tenant import tags as tags_service
@@ -1459,37 +1459,18 @@ class _ScopeBuilder:
             for row in rows
         }
 
-        properties = {
-            definition.id: definition
-            for definition in (
-                await load_initiative_properties(
-                    self.session, initiative_id=initiative.id
-                )
-            ).values()
-        }
-
         async def layouts(row) -> dict:
-            """The collection's layouts, naming its metadata by place, and
-            the initiative's properties they name at the places after it
-            (``layout_properties``)."""
+            """The collection's layouts, naming its properties by place, and
+            the tags, people and plug-ins they name by place in lists of their
+            names (``layout_community``)."""
             own = fields.get(row.id, [])
             places = {field.id: place for place, field in enumerate(own, start=1)}
-            named: list = []
-
-            def place(property_id: int) -> int | None:
-                if property_id not in places and property_id in properties:
-                    named.append(properties[property_id])
-                    places[property_id] = len(places) + 1
-                return places.get(property_id)
-
             remap = tool_layouts_service.Remap(
                 statuses=lambda _: None,
-                properties=place,
+                properties=places.get,
                 community=False,
                 people=frozenset(
-                    defn.id
-                    for defn in (*own, *properties.values())
-                    if defn.type == MetadataType.user_reference
+                    defn.id for defn in own if defn.type == MetadataType.user_reference
                 ),
             )
             rows = await tool_layouts_service.list_rows(
@@ -1504,7 +1485,6 @@ class _ScopeBuilder:
                     {"kind": layout.kind, "definition": definition}
                     for layout, definition in zip(rows, definitions)
                 ],
-                "layout_properties": [_definition_record(defn) for defn in named],
                 **community.as_fields(),
             }
 
@@ -1606,16 +1586,14 @@ class _ScopeBuilder:
     async def _add_shared_layouts(self, initiative, folder: str) -> None:
         """How the initiative lists what its tools hold where they are laid
         out once for the whole initiative rather than per item — its calendar,
-        its notices, a tool plug-in's own lists — naming its properties by
-        place after their definitions, and the community's tags, people and
-        plug-ins by place in lists of their names (``layout_community``)."""
+        its notices, a tool plug-in's own lists — naming the tags, people and
+        plug-ins they name by place in lists of their names
+        (``layout_community``)."""
         if self.mode != "backup":
             return
         from sqlmodel import col, select
 
-        from app.models.tenant.metadata import MetadataType
         from app.models.tenant.tool_layout import ToolLayout
-        from app.services.import_engine.common import load_initiative_properties
         from app.services.tenant import tool_layouts as tool_layouts_service
         from app.services.tenant.layout_community import carry_community
 
@@ -1631,33 +1609,11 @@ class _ScopeBuilder:
         )
         if not rows:
             return
-        properties = {
-            definition.id: definition
-            for definition in (
-                await load_initiative_properties(
-                    self.session, initiative_id=initiative.id
-                )
-            ).values()
-        }
-        places: dict[int, int] = {}
-
-        def place(property_id: int) -> int | None:
-            if property_id not in properties:
-                return None
-            return places.setdefault(property_id, len(places) + 1)
-
         definitions, community = await carry_community(
             self.session,
             [row.definition for row in rows],
             tool_layouts_service.Remap(
-                statuses=lambda _: None,
-                properties=place,
-                community=False,
-                people=frozenset(
-                    defn.id
-                    for defn in properties.values()
-                    if defn.type == MetadataType.user_reference
-                ),
+                statuses=lambda _: None, properties=lambda _: None, community=False
             ),
         )
         payload = {
@@ -1667,9 +1623,6 @@ class _ScopeBuilder:
             "layouts": [
                 {"tool": row.tool, "kind": row.kind, "definition": definition}
                 for row, definition in zip(rows, definitions)
-            ],
-            "layout_properties": [
-                _definition_record(properties[property_id]) for property_id in places
             ],
             **community.as_fields(),
         }
@@ -2020,10 +1973,10 @@ def _definition_record(definition) -> dict:
 
 
 def _file_metadata(file) -> dict:
-    from app.services.export.property_values import exported_properties
+    from app.services.export.property_values import exported_properties, plain_tags
 
     return {
-        "tags": sorted(tag.name for tag in file.tags or []),
+        "tags": sorted(tag.name for tag in plain_tags(file)),
         "properties": exported_properties(file),
     }
 

@@ -248,15 +248,11 @@ async def import_project(
     # 6. Its layouts, naming the statuses and properties it now has, with the
     # plug-ins placed here shown on them as they are on every saved layout.
     if envelope.layouts:
-        property_by_place = {
-            place: props.bound_id(
-                declared.name, declared.type, project=declared.project
-            )
-            for place, declared in enumerate(envelope.property_definitions, start=1)
-        }
+        property_by_place, tag_by_place = props.placed(envelope.property_definitions)
         remap = tool_layouts_service.Remap(
             statuses=status_by_place.get,
             properties=property_by_place.get,
+            promoted=tag_by_place,
             community=False,
             people=frozenset(
                 place
@@ -269,6 +265,7 @@ async def import_project(
             **await placed_community(
                 session,
                 CommunityNames.of(envelope),
+                initiative_id=target_initiative.id,
                 people=context.people if context is not None else None,
                 member_handles=initiative_member_handles,
             ),

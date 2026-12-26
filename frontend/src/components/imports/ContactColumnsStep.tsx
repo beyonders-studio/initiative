@@ -6,18 +6,18 @@ import {
   ContactCsvTarget,
   MetadataType,
 } from "@/api/generated/initiativeAPI.schemas";
-import { useProperties } from "@/hooks/useProperties";
+import { useTagDefinitions } from "@/hooks/useProperties";
 import { Label } from "@/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
 /** A column nothing reads, and a detail with no label column. */
 const IGNORE = "ignore";
 const NO_LABEL = "none";
-const PROPERTY = "property:";
+const TAG = "tag:";
 
-/** What a column can hold besides an initiative property. */
+/** What a column can hold besides a tag's value. */
 const FIXED_TARGETS = Object.values(ContactCsvTarget).filter(
-  (target): target is Exclude<ContactCsvTarget, "property"> => target !== ContactCsvTarget.property
+  (target): target is Exclude<ContactCsvTarget, "tag"> => target !== ContactCsvTarget.tag
 );
 
 /** The details, whose values may each have a label in a column beside them. */
@@ -31,15 +31,15 @@ const DETAILS = new Set<ContactCsvTarget>([
 export interface ContactColumnsStepProps {
   /** The sheet as the server read it, with what it says each column holds. */
   sheet: ContactCsvPreview;
-  /** Where the contacts go; an initiative's properties are columns' targets
-   *  too, and the community's contacts have none. */
+  /** Where the contacts go; the values of the tags that reach it are
+   *  columns' targets too, and the community's contacts have none. */
   initiativeId: number | null;
   value: ContactCsvColumn[];
   onChange: (next: ContactCsvColumn[]) => void;
 }
 
 /** What each column of a spreadsheet of contacts holds: one of a contact's
- * fields, its tags, one of the initiative's properties, or nothing. A detail's
+ * fields, its tags, the value of one tag, or nothing. A detail's
  * column can read its labels from another. Starts from what the server read
  * the headers as, so an export of contacts has nothing left to choose. */
 export function ContactColumnsStep({
@@ -49,7 +49,7 @@ export function ContactColumnsStep({
   onChange,
 }: ContactColumnsStepProps) {
   const { t } = useTranslation("imports");
-  const properties = useProperties({
+  const valued = useTagDefinitions({
     initiativeId: initiativeId ?? undefined,
     enabled: initiativeId !== null,
   });
@@ -65,11 +65,11 @@ export function ContactColumnsStep({
       index,
       choice === IGNORE
         ? null
-        : choice.startsWith(PROPERTY)
+        : choice.startsWith(TAG)
           ? {
               column: index,
-              target: ContactCsvTarget.property,
-              property_id: Number(choice.slice(PROPERTY.length)),
+              target: ContactCsvTarget.tag,
+              tag_id: Number(choice.slice(TAG.length)),
             }
           : { column: index, target: choice as ContactCsvTarget, label_column: null }
     );
@@ -82,8 +82,8 @@ export function ContactColumnsStep({
         const column = byColumn.get(index);
         const choice = !column
           ? IGNORE
-          : column.target === ContactCsvTarget.property
-            ? `${PROPERTY}${column.property_id}`
+          : column.target === ContactCsvTarget.tag
+            ? `${TAG}${column.tag_id}`
             : column.target;
         const sample = sheet.samples.find((row) => row[index])?.[index];
         return (
@@ -106,11 +106,11 @@ export function ContactColumnsStep({
                     </SelectItem>
                   ))}
                   {/* A column fills a value for nobody's signature. */}
-                  {(properties.data ?? [])
-                    .filter((property) => property.type !== MetadataType.signature)
-                    .map((property) => (
-                      <SelectItem key={property.id} value={`${PROPERTY}${property.id}`}>
-                        {property.name}
+                  {(valued.data ?? [])
+                    .filter((tag) => tag.type !== MetadataType.signature)
+                    .map((tag) => (
+                      <SelectItem key={tag.id} value={`${TAG}${tag.id}`}>
+                        {tag.name}
                       </SelectItem>
                     ))}
                 </SelectContent>

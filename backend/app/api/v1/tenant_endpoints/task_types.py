@@ -155,8 +155,8 @@ async def create_task_type(
     of the project's types, it takes that type's shape, colour, icon and
     starting values unless it names its own, and a copy of its page. Started
     from the gallery, it takes the gallery type's, and its fields: the
-    initiative's properties of those names, made where it has none, which its
-    page is then given (``field_ids``)."""
+    initiative's tags of those names, made where it has none, which its page
+    is then given (``tag_ids``)."""
     project = await _writable_project(session, project_id, current_user, guild_context)
     types = await task_types_service.list_types(session, project.id)
     if len(types) >= MAX_TASK_TYPES:
@@ -220,8 +220,8 @@ async def create_task_type(
                     definition=page.definition,
                 )
             )
-    field_ids = (
-        await task_types_service.gallery_fields(
+    tag_ids = (
+        await task_types_service.gallery_tags(
             session, project.initiative_id, entry, locale=locale
         )
         if entry is not None
@@ -230,7 +230,7 @@ async def create_task_type(
     await session.commit()
     await session.refresh(created)
     return TaskTypeCreated.model_validate(
-        {**TaskTypeRead.model_validate(created).model_dump(), "field_ids": field_ids}
+        {**TaskTypeRead.model_validate(created).model_dump(), "tag_ids": tag_ids}
     )
 
 
@@ -246,7 +246,7 @@ async def copy_task_types(
     look, its starting values and its page, after this project's own. One
     whose name this project has is left out, and so is any past the limit;
     the response is the copies made. A page from another initiative leaves out
-    the properties it placed, which are that initiative's."""
+    the properties it placed and that initiative's tags."""
     project = await _writable_project(session, project_id, current_user, guild_context)
     source_project = await resource_access.load_authorized(
         session,
@@ -269,6 +269,9 @@ async def copy_task_types(
         session, sources, target_project_id=project.id
     )
     same_initiative = source_project.initiative_id == project.initiative_id
+    tags = await tool_layouts_service.tags_crossing(
+        session, source_project.initiative_id, project.initiative_id
+    )
     pages = (
         await session.exec(
             select(ToolLayout).where(ids_in(col(ToolLayout.task_type_id), copies))
@@ -288,6 +291,7 @@ async def copy_task_types(
                     tool_layouts_service.Remap(
                         statuses=lambda _id: None,
                         properties=None if same_initiative else lambda _id: None,
+                        tags=tags,
                     ),
                 ),
             )

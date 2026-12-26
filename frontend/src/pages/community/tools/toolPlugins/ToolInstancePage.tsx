@@ -123,8 +123,7 @@ export const ToolInstancePage = ({
             readOnly={!editing}
             kind={{
               archivable: table.kind,
-              properties: pluginToolRowSaves(table.kind),
-              saveTags: (tagIds) => update.mutateAsync({ rowId: row.id, tag_ids: tagIds }),
+              saves: pluginToolRowSaves(table.kind),
             }}
           >
             <ToolChestSegment>

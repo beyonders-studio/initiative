@@ -291,13 +291,11 @@ async def _layout_remap(
         except ValidationError:
             continue
     await props.declare(declared)
-    placed = {
-        place: props.bound_id(definition.name, definition.type)
-        for place, definition in enumerate(declared, start=1)
-    }
+    placed, promoted = props.placed(declared)
     return tool_layouts.Remap(
         statuses=lambda _: None,
         properties=placed.get,
+        promoted=promoted,
         community=False,
         people=frozenset(
             place
@@ -307,6 +305,7 @@ async def _layout_remap(
         **await placed_community(
             session,
             CommunityNames.of(env),
+            initiative_id=props.initiative_id,
             people=people,
             member_handles=member_handles,
         ),

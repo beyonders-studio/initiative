@@ -54,6 +54,7 @@ import {
 } from "@/components/tools/calendars/CreateEventDialog";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
+import { ToolChest } from "@/components/tools/ToolChest";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
 import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
@@ -769,6 +770,9 @@ export const CalendarsView = ({
           }
           // The solo deep link is one calendar's surface: nothing to pick.
           title={solo ? soloCalendar.name : calendarPicker}
+          chest={
+            onlyCalendar ? <ToolChest tool={Tool.calendar} entity={onlyCalendar} /> : undefined
+          }
           // The focused calendar's menu, while it is the one in view, as
           // its star and settings are, and on an archived one, which the
           // loaded list of calendars leaves out, so it can come back.

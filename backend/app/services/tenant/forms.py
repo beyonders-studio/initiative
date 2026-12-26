@@ -963,7 +963,7 @@ async def update_response(
 
     form = response.form
     answering = bool(changes.answers or changes.removed or changes.submit)
-    if changes.tag_ids is not None:
+    if changes.tags is not None:
         resource_access.authorize(
             Tool.form, form, user, context=context, access="write"
         )
@@ -972,7 +972,7 @@ async def update_response(
             tags_service.EXTRA_TAG_LINKS["form_response"],
             guild_id=context.guild_id,
             entity_id=response.id,
-            tag_ids=changes.tag_ids,
+            tags=changes.tags,
         )
         if not answering:
             response.updated_at = datetime.now(UTC)

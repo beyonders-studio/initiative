@@ -1,41 +1,34 @@
 /**
- * The bar under a tool page's title: what the tool is (its status, its folder,
- * its tags, its properties) and what only this tool has, side by side in one strip.
+ * The bar under a tool page's title: what the tool is (its status, its folder
+ * and its tags) and what only this tool has, side by side in one strip.
  *
- * Status, tags and properties are on every tool, so they are always here, in
- * that order around whatever the tool adds, with the folder before the tags for
- * a tool that has them. The properties open below the
- * strip. Exports and filters are not part of it; they stay with the list or
- * view they act on.
+ * Status and tags are on every tool, so they are always here, in that order
+ * around whatever the tool adds, with the folder before the tags for a tool
+ * that has them. Each tag holding a value other than a choice
+ * is a row with its value below the strip. Exports and filters are not part
+ * of it; they stay with the list or view they act on.
  *
  * It runs edge to edge under the page header, and on a narrow screen the strip
  * scrolls sideways rather than wrapping, with a scrollbar along its foot to say
  * so. The header sets `--chest-gutter` to where the page's own column starts,
- * so the first segment lines up with the title above it.
+ * so the first segment lines up with the title above it. In a column too narrow
+ * for a strip (a wiki's page tree) the segments stack, one to a row.
  */
-import { ChevronDown } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  ContentKind,
-  type PropertySummary,
-  type TagSummary,
-  type ToolCan,
-} from "@/api/generated/initiativeAPI.schemas";
-import { TagBadge, TagPicker } from "@/components/tags";
+import type { ContentKind, TagSummary, ToolCan } from "@/api/generated/initiativeAPI.schemas";
+import { TagBadge } from "@/components/tags";
+import { TagChips, TagValueRows } from "@/components/tags/TagsField";
 import { ItemFolder } from "@/components/tools/folders/ItemFolder";
 import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
-import { itemSaves } from "@/hooks/useFieldSave";
-import { propertySaves } from "@/hooks/useProperties";
-import { usePropertyEnv } from "@/hooks/usePropertyEnv";
-import { useSetToolTags } from "@/hooks/useToolTags";
+import { type FieldSaveKind, itemSaves, useHeldItem, useItemFieldSave } from "@/hooks/useFieldSave";
+import { type TagHolder, type TagsPatch, tagSaves } from "@/hooks/useToolTags";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
 import { isBuiltInTool } from "@/lib/tools";
-import { PropertiesField } from "@/ui/layouts/fieldEditors";
 import { cn } from "@/ui/lib/utils";
-import { ownProperties } from "@/ui/properties/propertyHelpers";
+import { drawnWithValue } from "@/ui/properties/propertyHelpers";
 import { ScrollArea, ScrollBar } from "@/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
@@ -47,7 +40,6 @@ export interface ToolChestEntity {
   tags: TagSummary[];
   /** The folder it is in, for a tool that has them. */
   folder_id?: number | null;
-  properties?: PropertySummary[];
   updated_at?: string;
   can: Pick<ToolCan, "edit" | "unarchive">;
 }
@@ -59,14 +51,12 @@ export interface ToolChestTemplate {
   onChange: (isTemplate: boolean) => Promise<unknown>;
 }
 
-/** A kind inside a tool that keeps its own status, tags and properties (a
- *  collection, in Files), or a tool plug-in's row: what it is archived as,
- *  and how its properties and tags are saved. Without `properties` it holds
- *  none, and the strip shows none. */
+/** A kind inside a tool that keeps its own status and tags (a collection, in
+ *  Files), or a tool plug-in's row: what it is archived as, and how its tags
+ *  are saved. */
 export interface ToolChestKind {
   archivable: string;
-  properties?: (typeof propertySaves)[ContentKind];
-  saveTags: (tagIds: number[]) => Promise<unknown>;
+  saves: FieldSaveKind<TagHolder, TagsPatch>;
 }
 
 export interface ToolChestProps {
@@ -81,6 +71,8 @@ export interface ToolChestProps {
   children?: ReactNode;
   /** Drawn as content, for someone viewing what they may edit. */
   readOnly?: boolean;
+  /** One segment to a row, under a narrow column's heading. */
+  stacked?: boolean;
 }
 
 /** One part of the strip: its label over its value, or just the tool's own
@@ -105,124 +97,86 @@ export const ToolChest = ({
   kind,
   children,
   readOnly = false,
+  stacked = false,
 }: ToolChestProps) => {
-  const { t } = useTranslation(["common", "properties"]);
+  const { t } = useTranslation(["common", "tags"]);
   const gp = useCommunityPath();
-  const [propertiesOpen, setPropertiesOpen] = useState(false);
-  const [tags, setTags] = useState(entity.tags);
-  const setToolTags = useSetToolTags(tool);
   const canEdit = entity.can.edit && !readOnly;
-  // Definitions belong to an initiative, so a community-level tool has none.
-  const propertySave = kind
-    ? kind.properties
-    : isBuiltInTool(tool)
-      ? propertySaves[ContentKind[tool]]
-      : undefined;
-  const hasProperties = entity.initiative_id !== null && propertySave !== undefined;
-  const propertyCount = ownProperties(entity.properties ?? []).length;
-  const propertyEnv = usePropertyEnv({
-    initiativeId: entity.initiative_id,
-    enabled: canEdit && propertiesOpen,
+  const saves = kind ? kind.saves : tagSaves[tool as ContentKind];
+  const label = t("toolSettings.tags");
+  // What was saved shows until the page reads the tool again.
+  const holder = useMemo(() => ({ tags: entity.tags }), [entity.tags]);
+  const tags = useHeldItem(saves, entity.id, holder).tags ?? [];
+  // The strip has no room to say a save failed beside the picker.
+  const save = useItemFieldSave(saves, entity.id, label, {
+    onFailed: () => toast.error(t("tags:toolTagsError")),
   });
+  const chips = tags.filter((tag) => !drawnWithValue(tag));
 
   return (
-    <div className="border-y bg-background/60 md:rounded-lg md:border md:bg-card">
-      {/* The strip scrolls; the properties toggle stays out of it, at its end
-          on a wide screen and on its own row under it on a narrow one. */}
-      <div className="flex flex-col md:flex-row">
-        <ScrollArea type="auto" className="min-w-0 flex-1">
-          <div
-            className={cn(
-              "flex items-stretch divide-x",
-              "pl-[var(--chest-gutter,1rem)]",
-              hasProperties ? "pr-4 md:pr-0" : "pr-[var(--chest-gutter-right,1rem)]"
-            )}
-          >
-            <ToolChestSegment label={t("toolChest.status")}>
-              <ToolStatus
-                archivable={kind?.archivable ?? tool}
-                entity={entity}
-                template={template}
-                readOnly={readOnly}
+    <div
+      className={
+        stacked ? "border-b" : "border-y bg-background/60 md:rounded-lg md:border md:bg-card"
+      }
+    >
+      <ScrollArea type="auto" className="min-w-0">
+        <div
+          className={cn(
+            "flex items-stretch pr-[var(--chest-gutter-right,1rem)] pl-[var(--chest-gutter,1rem)]",
+            stacked ? "flex-col divide-y [&>*]:px-0" : "divide-x"
+          )}
+        >
+          <ToolChestSegment label={t("toolChest.status")}>
+            <ToolStatus
+              archivable={kind?.archivable ?? tool}
+              entity={entity}
+              template={template}
+              readOnly={readOnly}
+            />
+          </ToolChestSegment>
+          {children}
+          {isBuiltInTool(tool) && entity.folder_id !== undefined && entity.initiative_id ? (
+            <ToolChestSegment label={t("folders.folder")}>
+              <ItemFolder
+                tool={tool}
+                id={entity.id}
+                initiativeId={entity.initiative_id}
+                folderId={entity.folder_id}
+                canEdit={canEdit}
               />
             </ToolChestSegment>
-            {children}
-            {isBuiltInTool(tool) && entity.folder_id !== undefined && entity.initiative_id ? (
-              <ToolChestSegment label={t("folders.folder")}>
-                <ItemFolder
-                  tool={tool}
-                  id={entity.id}
-                  initiativeId={entity.initiative_id}
-                  folderId={entity.folder_id}
-                  canEdit={canEdit}
-                />
-              </ToolChestSegment>
+          ) : null}
+          <ToolChestSegment label={label}>
+            {canEdit ? (
+              <TagChips
+                save={save}
+                tags={tags}
+                initiativeId={entity.initiative_id}
+                className="min-w-40 whitespace-normal"
+              />
+            ) : chips.length > 0 ? (
+              <span className="flex gap-1">
+                {chips.map((tag) => (
+                  <TagBadge key={tag.id} tag={tag} size="sm" to={gp(`/tags/${tag.id}`)} />
+                ))}
+              </span>
+            ) : tags.length === 0 ? (
+              <span className="text-muted-foreground">{t("toolChest.none")}</span>
             ) : null}
-            <ToolChestSegment label={t("toolSettings.tags")}>
-              {canEdit ? (
-                <TagPicker
-                  selectedTags={tags}
-                  className="min-w-40 whitespace-normal"
-                  onChange={(next) => {
-                    // Saved on pick, and put back if the write fails.
-                    const previous = tags;
-                    setTags(next);
-                    const tagIds = next.map((tag) => tag.id);
-                    (kind
-                      ? kind.saveTags(tagIds)
-                      : setToolTags.mutateAsync({ id: entity.id, tagIds })
-                    ).catch(() => setTags(previous));
-                  }}
-                />
-              ) : tags.length > 0 ? (
-                <span className="flex gap-1">
-                  {tags.map((tag) => (
-                    <TagBadge key={tag.id} tag={tag} size="sm" to={gp(`/tags/${tag.id}`)} />
-                  ))}
-                </span>
-              ) : (
-                <span className="text-muted-foreground">{t("toolChest.none")}</span>
-              )}
-            </ToolChestSegment>
-          </div>
-          <ScrollBar orientation="horizontal" />
-        </ScrollArea>
-        {hasProperties ? (
-          <button
-            type="button"
-            onClick={() => setPropertiesOpen((open) => !open)}
-            aria-expanded={propertiesOpen}
-            className={cn(
-              "flex shrink-0 items-center gap-2 border-t py-2.5 text-left text-sm hover:bg-accent/50",
-              "pr-[var(--chest-gutter-right,1rem)] pl-[var(--chest-gutter,1rem)]",
-              "md:border-t-0 md:border-l md:py-2 md:pl-4"
-            )}
-          >
-            <span className="font-medium text-muted-foreground text-xs">
-              {t("properties:title")}
-            </span>
-            <span className="flex items-center gap-1 tabular-nums">
-              {propertyCount}
-              <ChevronDown
-                className={cn("h-4 w-4 transition-transform", propertiesOpen && "rotate-180")}
-                aria-hidden
-              />
-            </span>
-          </button>
-        ) : null}
-      </div>
-      {propertySave && hasProperties && propertiesOpen ? (
-        <div className="border-t py-3 pr-[var(--chest-gutter-right,1rem)] pl-[var(--chest-gutter,1rem)]">
-          <PropertiesField
-            saves={itemSaves(propertySave, entity.id)}
-            env={propertyEnv}
+          </ToolChestSegment>
+        </div>
+        <ScrollBar orientation="horizontal" />
+      </ScrollArea>
+      {tags.some(drawnWithValue) ? (
+        <div className="space-y-3 border-t py-3 pr-[var(--chest-gutter-right,1rem)] pl-[var(--chest-gutter,1rem)]">
+          <TagValueRows
             id={entity.id}
-            properties={entity.properties ?? []}
+            tags={tags}
+            saves={itemSaves(saves, entity.id)}
             readOnly={!canEdit}
-            initiativeId={entity.initiative_id as number}
+            initiativeId={entity.initiative_id}
             canOpen={kind ? undefined : { tool, id: entity.id }}
             updatedAt={entity.updated_at}
-            hideLabel
           />
         </div>
       ) : null}

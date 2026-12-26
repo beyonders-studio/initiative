@@ -28,15 +28,19 @@ import { extractUser, PropertyValueCell } from "@/ui/properties/PropertyValueCel
 import {
   type PropertyDefinition,
   propertyStubFromDefinition,
+  type ValueHolder,
+  valueOn,
 } from "@/ui/properties/propertyHelpers";
 
+import type { TagEdit } from "./editing";
 import type { FieldDef, LayoutEnv } from "./fields";
 
 /** The key of the group an item with no value falls into. */
 export const NO_GROUP = "";
 
-/** What a drop from one group of a property into another writes. */
-export type PropertyMove = { properties: PropertyValuesSetRequest };
+/** What a drop from one group of a property, or of a tag that holds a value,
+ *  into another writes. */
+export type PropertyMove = { properties: PropertyValuesSetRequest } | { tags: TagEdit };
 
 /** A field a list can be grouped by, as what a layout offers is read from:
  *  one the field catalog offers, or a custom property whose values group. */
@@ -212,13 +216,11 @@ const bucketLabel = (key: string, bucket: DateBucket, t: LayoutEnv["t"]): string
  *  string reference stays a string. A key no item holds is a numeric id. */
 const personOf = (
   definition: PropertyDefinition,
-  items: readonly { properties: PropertySummary[] }[],
+  items: readonly ValueHolder[],
   key: string
 ): MemberId => {
   for (const item of items) {
-    const person = extractUser(
-      item.properties?.find((each) => each.property_id === definition.id)?.value
-    );
+    const person = extractUser(valueOn(item, definition)?.value);
     if (person && String(person.id) === key) return person.id;
   }
   return String(Number(key)) === key ? Number(key) : key;
@@ -226,22 +228,29 @@ const personOf = (
 
 const propertyMove = (
   definition: PropertyDefinition,
-  items: readonly { properties: PropertySummary[] }[]
+  items: readonly ValueHolder[]
 ): ((from: string, to: string) => PropertyMove) | undefined => {
   const id = definition.id;
-  const write = (to: string, value: unknown): PropertyMove => ({
-    properties:
-      to === NO_GROUP
-        ? { merge: true, removed: [id] }
-        : { merge: true, values: [{ property_id: id, value }] },
-  });
+  // Dropped where it has no value, it comes off.
+  const write = (to: string, value: unknown): PropertyMove =>
+    definition.tag
+      ? {
+          tags: to === NO_GROUP ? { remove_tag_ids: [id] } : { add_tags: [{ tag_id: id, value }] },
+        }
+      : {
+          properties:
+            to === NO_GROUP
+              ? { merge: true, removed: [id] }
+              : { merge: true, values: [{ property_id: id, value }] },
+        };
   switch (definition.type) {
     case MetadataType.select:
       return (_from, to) => write(to, to);
     case MetadataType.multi_select:
-      return (from, to) => ({
-        properties: { merge: true, options: [{ property_id: id, ...swap(from, to) }] },
-      });
+      return (from, to) =>
+        definition.tag
+          ? { tags: { options: [{ tag_id: id, ...swap(from, to) }] } }
+          : { properties: { merge: true, options: [{ property_id: id, ...swap(from, to) }] } };
     case MetadataType.user_reference:
       return (_from, to) => write(to, personOf(definition, items, to));
     case MetadataType.checkbox:
@@ -258,7 +267,7 @@ const propertyMove = (
  * they are offered. The kind of item draws and moves its own fields' groups
  * (`own`).
  */
-export const offeredGroupings = <I extends { id: number; properties: PropertySummary[] }, M>({
+export const offeredGroupings = <I extends { id: number } & ValueHolder, M>({
   all,
   groupings,
   kind,
@@ -306,11 +315,7 @@ export const offeredGroupings = <I extends { id: number; properties: PropertySum
           );
         case MetadataType.user_reference: {
           const person = items
-            .map((item) =>
-              extractUser(
-                item.properties?.find((each) => each.property_id === definition.id)?.value
-              )
-            )
+            .map((item) => extractUser(valueOn(item, definition)?.value))
             .find((each) => each && String(each.id) === key);
           return person ? <PropertyValueCell summary={summary(person)} /> : named(key);
         }

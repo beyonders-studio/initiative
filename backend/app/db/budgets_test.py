@@ -28,6 +28,7 @@ from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import NotificationType
 from app.models.tenant.comment import Comment, in_thread, said_on
+from app.models.tenant.metadata import MetadataType
 from app.models.tenant.task import Task
 from app.schemas.query import FilterOp
 from app.services.platform import user_notifications
@@ -41,7 +42,6 @@ from app.testing import (
     create_guild_membership,
     create_initiative,
     create_project,
-    create_property_definition,
     create_tag,
     create_task,
     create_user,
@@ -303,8 +303,11 @@ TABLE_READ_NODES = 120
 #: (``app.db.initiative_rls._entity_readable``), and reads its definition
 #: twice, each with that table's own policies: 741 on 2026-12-03, 471 on
 #: 2026-12-04; 474 on 2026-12-07, with the three sub-selects of the AI leg
-#: (``Legs.ai_reaches``) in the initiative tables it reads.
-TABLE_READ_NODES_OVER = {"metadata_values": 475}
+#: (``Legs.ai_reaches``) in the initiative tables it reads. A tag's read asks
+#: whether one thing the reader can read carries it, an ``EXISTS`` into
+#: ``tag_values`` with that table's own policies (``guild_ddl._tags_seen``):
+#: 130 on 2026-12-24.
+TABLE_READ_NODES_OVER = {"metadata_values": 475, "tags": 130}
 
 #: Plan nodes one read of the edge table plans: 20 while every end was a
 #: function call; 40 on 2026-12-17, once an end that is a task, an event or a
@@ -456,28 +459,30 @@ async def _many_tasks(session: AsyncSession, project, count: int) -> None:
 async def test_a_property_filter_reads_only_the_listed_rows_values(
     acting_user, session: AsyncSession, role_session
 ):
-    """Filtering one project's tasks reads the values of that project's tasks,
-    not every value of the property in the community. Each value read is a
-    read the policy authorizes, so a filter that read them all would cost a
-    small list as much as the largest one."""
+    """Filtering one project's tasks by a tag's value reads the values on
+    that project's tasks, not every value of the tag in the initiative. Each
+    value read is a read the policy authorizes, so a filter that read them all
+    would cost a small list as much as the largest one."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     small = await create_project(session, a.initiative, a.user)
-    stage = await create_property_definition(session, a.initiative, name="Stage")
+    stage = await create_tag(
+        session, a.guild, name="Stage", initiative=a.initiative, type=MetadataType.text
+    )
     await route_session_to_guild(session, a.guild.id)
     await _many_tasks(session, a.project, 2000)
     await _many_tasks(session, small, 3)
     await session.exec(
         text(
-            "INSERT INTO metadata_values "
-            "(entity_type, entity_id, property_id, value_text, created_at, updated_at) "
+            "INSERT INTO tag_values "
+            "(entity_type, entity_id, tag_id, value_text, created_at, updated_at) "
             "SELECT 'task', id, :stage, 'live', now(), now() FROM tasks"
         ).bindparams(stage=stage.id)
     )
     await session.commit()
     await route_session_to_guild(session, a.guild.id)
-    for table in ("tasks", "metadata_values"):
+    for table in ("tasks", "tag_values"):
         await session.exec(text(f"ANALYZE {table}"))
     await session.commit()
 
@@ -485,7 +490,7 @@ async def test_a_property_filter_reads_only_the_listed_rows_values(
     await establish_guild_access(member, a.user, a.guild.id)
     for op, value in ((FilterOp.eq, "live"), (FilterOp.is_null, True)):
         clause = metadata_service.build_single_property_clause(
-            "task", stage.id, op, value, stage
+            "task", stage.id, op, value, stage, values=tags_service.TAG_VALUES
         )
         query = (
             select(func.count())
@@ -501,7 +506,7 @@ async def test_a_property_filter_reads_only_the_listed_rows_values(
             await member.exec(text(f"EXPLAIN (ANALYZE, FORMAT JSON) {sql}"))
         ).one()
         plan = plan if isinstance(plan, list) else json.loads(plan)
-        read = _rows_read(plan[0]["Plan"], "metadata_values")
+        read = _rows_read(plan[0]["Plan"], "tag_values")
         assert read <= 3, f"{op.value} on 3 tasks read {read} values"
 
 
@@ -509,10 +514,11 @@ async def test_a_list_reads_only_its_own_rows_edges(
     acting_user, session: AsyncSession, role_session
 ):
     """Sorting three tasks by tag, counting which carry none, or reading the
-    links a list row reads reads those tasks' own edges, not every edge in the
-    community. Each edge read is one the edge table's policies pass on, so a
+    links a list row reads reads those tasks' own tags and edges, not every
+    one in the community. Each read is one the table's policies pass on, so a
     list that read them all would cost a small list as much as the busiest
-    community."""
+    community. A tag read to sort or count by asks, as the tags' policy does,
+    whether a thing the reader reads carries it: at most one more row each."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -523,14 +529,22 @@ async def test_a_list_reads_only_its_own_rows_edges(
     await _many_tasks(session, small, 3)
     await session.exec(
         text(
+            "INSERT INTO tag_values (entity_type, entity_id, tag_id, value_boolean, "
+            "created_at, updated_at) "
+            "SELECT 'task', id, :tag, true, now(), now() FROM tasks"
+        ).bindparams(tag=tag.id)
+    )
+    await session.exec(
+        text(
             "INSERT INTO relationships (source_type, source_id, relationship_type, "
             "target_type, target_id, provenance, created_at) "
-            "SELECT 'task', id, 'tagged_with', 'tag', :tag, 'manual', now() FROM tasks"
-        ).bindparams(tag=tag.id)
+            "SELECT 'task', id, 'references', 'project', :project, 'manual', now() "
+            "FROM tasks"
+        ).bindparams(project=a.project.id)
     )
     await session.commit()
     await route_session_to_guild(session, a.guild.id)
-    for table in ("tasks", "relationships"):
+    for table in ("tasks", "tag_values", "relationships"):
         await session.exec(text(f"ANALYZE {table}"))
     on_small = Task.project_id == small.id
     small_ids = (await session.exec(select(Task.id).where(on_small))).scalars().all()
@@ -539,22 +553,28 @@ async def test_a_list_reads_only_its_own_rows_edges(
     member = await role_session("app_user")
     await establish_guild_access(member, a.user, a.guild.id)
     spec = tags_service.TAG_LINKS["task"]
-    for name, query in (
+    for name, relation, query, most in (
         (
             "sorting by tag",
+            "tag_values",
             select(Task.id)
             .where(on_small)
             .order_by(tags_service.first_tag_name(spec, Task.id)),
+            6,
         ),
         (
             "counting the untagged",
+            "tag_values",
             select(func.count())
             .select_from(Task)
             .where(on_small, tags_service.untagged_clause(spec, Task.id)),
+            6,
         ),
         (
             "reading their links",
+            "relationships",
             task_queries._row_links(small_ids),
+            3,
         ),
     ):
         sql = str(
@@ -566,8 +586,8 @@ async def test_a_list_reads_only_its_own_rows_edges(
             await member.exec(text(f"EXPLAIN (ANALYZE, FORMAT JSON) {sql}"))
         ).one()
         plan = plan if isinstance(plan, list) else json.loads(plan)
-        read = _rows_read(plan[0]["Plan"], "relationships")
-        assert read <= 3, f"{name} on 3 tasks read {read} edges"
+        read = _rows_read(plan[0]["Plan"], relation)
+        assert read <= most, f"{name} on 3 tasks read {read} rows of {relation}"
 
 
 async def test_a_list_and_a_thread_read_only_their_own_comments(

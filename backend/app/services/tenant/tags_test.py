@@ -1,10 +1,8 @@
-"""What a tag assignment is now that it is an edge.
+"""What a tag on a thing is: a row of ``tag_values``.
 
 The surfaces are covered where they live (``tenant_endpoints/tags_test``); what
-these hold is the storage change underneath them — direction, the gate a write
-asks, and the three things a junction used to do by foreign key that something
-explicit now has to do instead: drop with the tag, drop with the tagged thing,
-and disappear the moment the tag is trashed.
+these hold is the storage underneath them — the key, the gate a write asks,
+and what happens to the rows when the tag is trashed and when it is purged.
 """
 
 from datetime import UTC, datetime
@@ -15,12 +13,11 @@ from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.relationships import RelationshipType, node_id
-from app.core.search import SearchEntityType
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
-from app.models.tenant.relationship import EntityRelationship
+from app.models.tenant.tag import TagValue
+from app.schemas.tenant.tag import TagValueInput
 from app.services.tenant import tags as tags_service
 from app.services.tenant.soft_delete import hard_purge_entity
 from app.testing import create_guild_membership, route_as
@@ -35,23 +32,24 @@ from app.testing.factories import (
 from app.testing.schema_harness import route_session_to_guild
 
 
-async def _edges(session, guild_id: int, kind, entity_id: int):
+async def _values(session, guild_id: int, kind: str, entity_id: int):
     await route_session_to_guild(session, guild_id)
     return (
         await session.exec(
-            select(EntityRelationship).where(
-                EntityRelationship.source_node == node_id(kind, entity_id)
+            select(TagValue).where(
+                TagValue.entity_type == kind, TagValue.entity_id == entity_id
             )
         )
     ).all()
 
 
-async def test_a_tag_assignment_is_an_edge_the_tagged_thing_owns(
+async def test_a_tag_on_a_thing_is_a_row_keyed_by_its_kind_and_id(
     session: AsyncSession, acting_user
 ):
-    """Source is the task, target is the tag; the packed node id keeps kinds
-    sharing an id apart; a replace leaves no tombstone; a trashed tag stops
-    being an assignment but keeps its edge, and a purge takes the edge."""
+    """A tag that holds no value is a row with ``value_boolean`` true; the
+    kind keeps things sharing an id apart; a replace leaves only what it
+    says; a trashed tag stops being on things but keeps its rows, and a purge
+    takes them."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -59,12 +57,8 @@ async def test_a_tag_assignment_is_an_edge_the_tagged_thing_owns(
     task = await create_task(session, a.project)
     await assign_tag(session, task, tag, commit=True)
 
-    rows = await _edges(session, a.guild.id, SearchEntityType.task, task.id)
-    assert len(rows) == 1
-    row = rows[0]
-    assert row.relationship_type == RelationshipType.tagged_with.value
-    assert (row.source_type, row.source_id) == (SearchEntityType.task.value, task.id)
-    assert (row.target_type, row.target_id) == (SearchEntityType.tag.value, tag.id)
+    (row,) = await _values(session, a.guild.id, "task", task.id)
+    assert (row.tag_id, row.value_boolean) == (tag.id, True)
 
     # Ids are unique within a table, not across them.
     task_tag = await create_tag(session, a.guild, name="for-the-task")
@@ -89,13 +83,17 @@ async def test_a_tag_assignment_is_an_edge_the_tagged_thing_owns(
     replaced = await create_task(session, a.project)
     await route_session_to_guild(session, a.guild.id)
     spec = tags_service.TAG_LINKS["task"]
-    await tags_service.replace_entity_tags(session, spec, replaced.id, [first.id])
+    await tags_service.replace_entity_tags(
+        session, spec, replaced.id, [TagValueInput(tag_id=first.id)]
+    )
     await session.commit()
     await route_session_to_guild(session, a.guild.id)
-    await tags_service.replace_entity_tags(session, spec, replaced.id, [second.id])
+    await tags_service.replace_entity_tags(
+        session, spec, replaced.id, [TagValueInput(tag_id=second.id)]
+    )
     await session.commit()
-    rows = await _edges(session, a.guild.id, SearchEntityType.task, replaced.id)
-    assert [r.target_id for r in rows] == [second.id]
+    rows = await _values(session, a.guild.id, "task", replaced.id)
+    assert [r.tag_id for r in rows] == [second.id]
 
     await route_session_to_guild(session, a.guild.id)
     tag.deleted_at = datetime.now(UTC)
@@ -109,24 +107,23 @@ async def test_a_tag_assignment_is_an_edge_the_tagged_thing_owns(
         )
         == []
     )
-    # The edge itself is still there: trashing is reversible, and a restore has
-    # to bring the assignments back with it.
-    assert len(await _edges(session, a.guild.id, SearchEntityType.task, task.id)) == 1
+    # The row itself is still there: trashing is reversible, and a restore has
+    # to bring the tag back onto what carried it.
+    assert len(await _values(session, a.guild.id, "task", task.id)) == 1
 
-    # Nothing carries an edge out by foreign key, so the purge names it.
     await set_rls_context(session, SystemGuild(a.guild.id))
     await hard_purge_entity(session, tag)
     await session.commit()
-    assert await _edges(session, a.guild.id, SearchEntityType.task, task.id) == []
+    assert await _values(session, a.guild.id, "task", task.id) == []
 
 
-async def test_a_tag_edge_asks_the_gate_of_the_thing_it_tags(
+async def test_a_tags_row_asks_the_gate_of_the_thing_it_is_on(
     client: AsyncClient, session: AsyncSession, acting_user, role_session
 ):
-    """The tag end admits every member, so the tagged end decides: an outsider
-    to its initiative sees no assignment, the gate answers in the schema the
-    request is routed to, and tagging a collection takes the role that makes
-    files."""
+    """The thing a tag is on decides: an outsider to its initiative sees
+    neither it nor the tag, which is only on that; the gate answers in the
+    schema the request is routed to; and tagging a collection takes the role
+    that makes files."""
     from sqlalchemy import text
 
     owner = await acting_user(
@@ -144,13 +141,11 @@ async def test_a_tag_edge_asks_the_gate_of_the_thing_it_tags(
         headers=outsider.headers,
         params={"kind": "file"},
     )
-    assert response.status_code == 200, response.text
-    assert response.json()["items"] == []
+    assert response.status_code == 404, response.text
     counts = await client.get(
         outsider.g(f"/tags/{tag.id}/counts"), headers=outsider.headers
     )
-    assert counts.status_code == 200, counts.text
-    assert counts.json()["counts"] == {}
+    assert counts.status_code == 404, counts.text
 
     # Asked on the same connection, twice, with only the routing changed: the
     # second guild has no task by that id, and the answer has to be no.
@@ -196,11 +191,11 @@ async def test_a_tag_edge_asks_the_gate_of_the_thing_it_tags(
     spec = tags_service.TAG_LINKS["collection"]
 
     await route_as(db, user_id=reader.user.id, guild_id=guild_id)
-    db.add(tags_service.tag_edge(spec, collection_id, tag_id))
+    db.add(tags_service.tag_value(spec, collection_id, tag_id))
     with pytest.raises(DBAPIError, match="row-level security"):
         await db.flush()
     await db.rollback()
 
     await route_as(db, user_id=owner.user.id, guild_id=guild_id)
-    db.add(tags_service.tag_edge(spec, collection_id, tag_id))
+    db.add(tags_service.tag_value(spec, collection_id, tag_id))
     await db.flush()

@@ -19,13 +19,13 @@ from app.services.tenant.soft_delete import trash
 from app.testing import (
     TOOL_FACTORIES,
     add_counter,
+    assign_tag,
     create_guild,
     create_guild_membership,
     create_initiative,
     create_initiative_member,
-    create_property_definition,
-    create_property_value,
     create_resource_grant,
+    create_tag,
     create_user,
     install_tool_plugin,
     route_session_to_guild,
@@ -75,12 +75,13 @@ async def test_departure_releases_ownership_and_keeps_authorship(session):
     rows = await _one_of_every_tool(session, initiative, leaver)
     authors = {tool: row.created_by for tool, row in rows.items()}
     signed, named = [
-        await create_property_value(
+        await assign_tag(
             session,
             rows[Tool.project],
-            await create_property_definition(
-                session, initiative, name=kind.value, type=kind
+            await create_tag(
+                session, guild, name=kind.value, initiative=initiative, type=kind
             ),
+            commit=True,
             value_user_id=leaver.id,
             value_text="L.",
             value_datetime=datetime.now(UTC),

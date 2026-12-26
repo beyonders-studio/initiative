@@ -172,6 +172,21 @@ describe("PropertyFilter", () => {
     expect(onChange).toHaveBeenLastCalledWith([{ property_id: 1, op: "eq", value: "x" }], []);
   });
 
+  it("emits a tag's filter as the tag's, apart from a property of its id", async () => {
+    const onChange = vi.fn();
+    const tagDef = { ...textDef, name: "Reviewer", tag: true };
+    renderWithProviders(
+      <PropertyFilter
+        {...INPUT}
+        definitions={[textDef, tagDef]}
+        value={[{ tag_id: 1, op: "eq", value: "" }]}
+        onChange={onChange}
+      />
+    );
+    await userEvent.type(await screen.findByPlaceholderText(/Empty/i), "x");
+    expect(onChange).toHaveBeenLastCalledWith([{ tag_id: 1, op: "eq", value: "x" }], []);
+  });
+
   it("removes a row, and disables a property another row already uses", async () => {
     const onChange = vi.fn();
     const existing: PropertyFilterCondition[] = [

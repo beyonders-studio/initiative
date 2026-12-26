@@ -466,13 +466,11 @@ async def restore_shared_layouts(
             continue
     props = PropertyRestore(session, initiative_id=initiative_id, context=context)
     await props.declare(declared)
-    placed = {
-        place: props.bound_id(definition.name, definition.type)
-        for place, definition in enumerate(declared, start=1)
-    }
+    placed, promoted = props.placed(declared)
     remap = tool_layouts.Remap(
         statuses=lambda _: None,
         properties=placed.get,
+        promoted=promoted,
         community=False,
         people=frozenset(
             place
@@ -482,6 +480,7 @@ async def restore_shared_layouts(
         **await placed_community(
             session,
             CommunityNames.of(payload),
+            initiative_id=initiative_id,
             people=context.people,
             member_handles=await load_guild_member_handles(
                 session, guild_id=routed_guild_id(session)

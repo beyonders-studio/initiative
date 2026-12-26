@@ -60,6 +60,7 @@ from sqlalchemy import (
     cast,
     column,
     exists,
+    false,
     func,
     insert,
     literal,
@@ -75,6 +76,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased, joinedload, selectinload
+from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import SQLModel, col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -85,6 +87,7 @@ from app.core.messages import (
     PluginChannelMessages,
     PluginMessages,
     PropertyMessages,
+    TagMessages,
 )
 from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import BUILTIN_TOOLS, ToolRecord, ToolSet
@@ -127,6 +130,7 @@ from app.models.tenant.metadata import (
 )
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.project import Project
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import Task
 from app.schemas.query import FilterOp
 from app.schemas.tenant.property import (
@@ -138,6 +142,7 @@ from app.schemas.tenant.property import (
     PropertySummary,
     PropertyValueInput,
 )
+from app.schemas.tenant.tag import TagOptionsChange, TagStep
 from app.services import audit as audit_service
 from app.services.marketplace import contract
 from app.services.marketplace.expressions import UNDEFINED
@@ -256,6 +261,22 @@ def link_for(entity: Any, tools: ToolSet = BUILTIN_TOOLS) -> PropertyLinkSpec:
         raise KeyError(f"{model.__name__} carries no properties") from None
 
 
+@dataclass(frozen=True)
+class ValueTable:
+    """A table values are kept in by type (:class:`TypedValues`), and the
+    column naming what each value is of: a field's, or a tag's."""
+
+    model: Any
+    key: str
+
+    def column(self, name: str) -> Any:
+        return getattr(self.model, name)
+
+
+#: A field's values, by property.
+FIELD_VALUES = ValueTable(MetadataValue, "property_id")
+
+
 def _of(target: str, entity_ids: Iterable[int]) -> Any:
     """The value rows on these ``target`` rows."""
     return (MetadataValue.entity_type == target) & ids_in(
@@ -263,31 +284,35 @@ def _of(target: str, entity_ids: Iterable[int]) -> Any:
     )
 
 
-def _carried(
-    row: Any, collection_id: int | None, form_version_id: int | None = None
-) -> Any:
-    """The definitions people write on ``row`` together: the initiative's
-    properties and, on a task, its project's metadata; with
-    ``collection_id`` that collection's metadata, on a file in it; or with
-    ``form_version_id`` that version's questions, on a response to it."""
-    if collection_id is not None:
-        return MetadataDefinition.collection_id == collection_id
+def _carried(owner: tuple[str, int] | None, form_version_id: int | None) -> Any:
+    """The definitions people write on a row together: its ``owner``'s
+    properties (:func:`owner_of`), or with ``form_version_id`` that version's
+    questions, on a response to it. Anything else holds none people write."""
     if form_version_id is not None:
         return MetadataDefinition.form_version_id == form_version_id
-    project = col(MetadataDefinition.project_id).is_(None)
-    if (project_id := _project_of(row)) is not None:
-        project = project | (MetadataDefinition.project_id == project_id)
-    return and_(
-        col(MetadataDefinition.collection_id).is_(None),
-        col(MetadataDefinition.install_id).is_(None),
-        col(MetadataDefinition.form_version_id).is_(None),
-        project,
+    if owner is not None:
+        return owned_by(*owner)
+    return false()
+
+
+def owned_by(owner: str, owner_id: Any) -> Any:
+    """The properties of the tool or collection ``(owner, owner_id)``."""
+    return (col(MetadataDefinition.owner) == owner) & (
+        MetadataDefinition.owner_id == owner_id
     )
 
 
-def _project_of(row: Any) -> int | None:
-    """The project whose metadata ``row`` carries: a task's own."""
-    return row.project_id if isinstance(row, Task) else None
+def owner_of(
+    row: Any, collection_id: int | None = None, tools: ToolSet = BUILTIN_TOOLS
+) -> tuple[str, int] | None:
+    """Whose properties ``row`` carries: with ``collection_id`` that
+    collection's, on a file in it; otherwise the tool it is inside, for a kind
+    of :attr:`~app.core.tool_set.ToolSet.property_items` (a task its
+    project's). Anything else carries none."""
+    if collection_id is not None:
+        return "collection", collection_id
+    held = tools.property_items.get(link_for(row, tools).target)
+    return None if held is None else (held[0], getattr(row, held[2]))
 
 
 def _values_of(definitions: Any) -> Any:
@@ -355,7 +380,7 @@ def _coerce_scale(raw: Any) -> Decimal:
     return Decimal(raw)
 
 
-def _within(defn: MetadataDefinition, number: Decimal) -> Decimal:
+def _within(defn: MetadataDefinition | Tag, number: Decimal) -> Decimal:
     """``number`` held to a counter's bounds."""
     settings = CounterSettings.model_validate(defn.counter or {})
     if settings.min is not None:
@@ -408,7 +433,7 @@ def _coerce_url(raw: Any) -> str:
     return candidate
 
 
-def _option_slugs(defn: MetadataDefinition) -> set[str]:
+def _option_slugs(defn: MetadataDefinition | Tag) -> set[str]:
     options = defn.options or []
     slugs: set[str] = set()
     for opt in options:
@@ -573,7 +598,7 @@ async def write_values(
     initiative's that the writer reads. A signature's value is the name its
     signer types: the writer signs it, now, and only a person writing as
     themselves may, which a plug-in, an import or a sweep is not. The values
-    are the initiative's properties and, on a task, its project's metadata;
+    are the properties of the tool ``row`` is inside (a task's project's);
     with ``collection_id`` that collection's metadata on ``row``, a file in
     it; or with ``form_version_id`` that version's questions on ``row``, a
     response to it, whose form may belong to no initiative. No write touches
@@ -583,17 +608,17 @@ async def write_values(
     Answers whether the write changes ``row`` beyond its signatures, which a
     replace of every value always does.
     """
-    spec = link_for(row, routed_tools(session))
-    held = _of(spec.target, [row.id]) & _values_of(
-        _carried(row, collection_id, form_version_id)
-    )
+    tools = routed_tools(session)
+    spec = link_for(row, tools)
+    owner = None if form_version_id else owner_of(row, collection_id, tools)
+    held = _of(spec.target, [row.id]) & _values_of(_carried(owner, form_version_id))
     named_ids = [
         *(removed or ()),
         *(entry.property_id for entry in values),
         *(change.property_id for change in options),
         *(step.property_id for step in steps),
     ]
-    stored = await _in_turn(
+    stored = await in_turn(
         session,
         spec.target,
         row.id,
@@ -639,13 +664,10 @@ async def write_values(
         defn = definitions.get(property_id)
         if (
             defn is None
-            or defn.collection_id != collection_id
+            or defn.install_id is not None
             or defn.form_version_id != form_version_id
-            or defn.project_id not in (None, _project_of(row))
-            or (
-                form_version_id is None
-                and (initiative_id is None or defn.initiative_id != initiative_id)
-            )
+            or (defn.owner, defn.owner_id) != (owner or (None, None))
+            or (form_version_id is None and defn.initiative_id != initiative_id)
         ):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -653,14 +675,12 @@ async def write_values(
             )
         return defn
 
-    named: set[int] = set()
-    files: set[int] = set()
     rows = [
         MetadataValue(
             entity_type=spec.target,
             entity_id=row.id,
             property_id=change.property_id,
-            **_options_changed(
+            **options_changed(
                 definition(change.property_id),
                 list(held.value_json or [])
                 if (held := stored.get(change.property_id))
@@ -675,7 +695,7 @@ async def write_values(
             entity_type=spec.target,
             entity_id=row.id,
             property_id=step.property_id,
-            **_stepped(
+            **stepped(
                 definition(step.property_id),
                 held.value_number if (held := stored.get(step.property_id)) else None,
                 step,
@@ -683,10 +703,46 @@ async def write_values(
         )
         for step in steps
     ]
+    stored, wrote = await stored_columns(
+        session,
+        row,
+        [(definition(entry.property_id), entry.value) for entry in values],
+        initiative_id=initiative_id,
+    )
+    rows += [
+        MetadataValue(
+            entity_type=spec.target, entity_id=row.id, property_id=defn.id, **cols
+        )
+        for defn, cols in stored
+    ]
+    session.add_all(rows)
+    return changed or wrote
+
+
+async def stored_columns(
+    session: AsyncSession,
+    row: Any,
+    entries: Sequence[tuple[Any, Any]],
+    *,
+    initiative_id: int | None,
+    named_by: str = "property_id",
+) -> tuple[list[tuple[Any, dict[str, Any]]], bool]:
+    """Each ``(definition, raw value)`` of ``entries`` as the typed columns it
+    keeps on ``row``, a field's or a tag's alike: held to its type
+    (:func:`_validate_value_for_type`), each person it names one who can open
+    what governs ``row``, each file one of ``initiative_id``'s that the
+    writer reads, and a signature signed by the writer, now, which only a
+    person writing as themselves may, which a plug-in, an import or a sweep
+    is not. Answers too whether any of them but a signature changes ``row``.
+    ``named_by`` is what the signing's audit names the definition by."""
+    spec = link_for(row, routed_tools(session))
+    named: set[int] = set()
+    files: set[int] = set()
+    stored: list[tuple[Any, dict[str, Any]]] = []
+    changed = False
     signer = guild_context(session)
-    for entry in values:
-        defn = definition(entry.property_id)
-        cols = _validate_value_for_type(defn, entry.value)
+    for defn, raw in entries:
+        cols = _validate_value_for_type(defn, raw)
         if cols["value_user_id"] is not None:
             named.add(cols["value_user_id"])
         if cols["value_file_id"] is not None:
@@ -708,18 +764,12 @@ async def write_values(
                 guild_id=signer.guild_id,
                 target_type=spec.target,
                 target_id=row.id,
-                detail={"property_id": defn.id},
+                detail={named_by: defn.id},
             )
-        rows.append(
-            MetadataValue(
-                entity_type=spec.target,
-                entity_id=row.id,
-                property_id=defn.id,
-                **cols,
-            )
-        )
-    governing = spec.governing(row, initiative_id)
-    await named_people.require_readers(session, governing, named)
+        stored.append((defn, cols))
+    await named_people.require_readers(
+        session, spec.governing(row, initiative_id), named
+    )
     if files:
         readable = await session.exec(
             select(File.id).where(
@@ -728,44 +778,51 @@ async def write_values(
         )
         if files - set(readable.all()):
             raise _bad_value()
-    session.add_all(rows)
-    return changed
+    return stored, changed
 
 
-async def _in_turn(
+async def in_turn(
     session: AsyncSession,
     target: str,
     entity_id: int,
     named: Sequence[int],
     changed: Sequence[int],
+    *,
+    model: type[MetadataValue | TagValue] = MetadataValue,
 ) -> dict[int, Any]:
     """Take this write's turn at every value it names, then read the values
     ``changed`` names, which a change or a step is applied to: a write of the
     same value made meanwhile is the one it is applied to, and none lands
-    between the read and this write's own."""
-    for property_id in sorted(set(named)):
+    between the read and this write's own. ``model`` is the values' table, a
+    field's or a tag's."""
+    named_by = (
+        col(MetadataValue.property_id)
+        if model is MetadataValue
+        else col(TagValue.tag_id)
+    )
+    place = "" if model is MetadataValue else "tag:"
+    for named_id in sorted(set(named)):
         await advisory_lock(
             session,
             LockNamespace.PROPERTY_VALUE,
-            f"{routed_guild_id(session)}:{target}:{entity_id}:{property_id}",
+            f"{routed_guild_id(session)}:{target}:{entity_id}:{place}{named_id}",
         )
     if not changed:
         return {}
     held = await session.exec(
-        select(
-            MetadataValue.property_id,
-            MetadataValue.value_json,
-            MetadataValue.value_number,
-        ).where(
-            _of(target, [entity_id]),
-            ids_in(MetadataValue.property_id, changed),
+        select(named_by.label("id"), model.value_json, model.value_number).where(
+            model.entity_type == target,
+            model.entity_id == entity_id,
+            ids_in(named_by, changed),
         )
     )
-    return {value.property_id: value for value in held.all()}
+    return {value.id: value for value in held.all()}
 
 
-def _options_changed(
-    defn: MetadataDefinition, stored: list[str], change: PropertyOptionsChange
+def options_changed(
+    defn: MetadataDefinition | Tag,
+    stored: list[str],
+    change: PropertyOptionsChange | TagOptionsChange,
 ) -> dict[str, Any]:
     """The typed columns of a multi-select value once ``change`` is applied to
     the options it holds. What it holds stays, in its order, an option the
@@ -787,8 +844,8 @@ def _options_changed(
     return cols
 
 
-def _stepped(
-    defn: MetadataDefinition, stored: Decimal | None, step: PropertyStep
+def stepped(
+    defn: MetadataDefinition | Tag, stored: Decimal | None, step: PropertyStep | TagStep
 ) -> dict[str, Any]:
     """The typed columns of a counter once ``step`` is taken from what it
     holds, or from its initial value where it holds none, within its
@@ -902,24 +959,23 @@ async def _write_in_place(
 async def copy_values(
     session: AsyncSession, entity: Any, copies: Mapping[int, int]
 ) -> None:
-    """Give each copy the values its source holds (``{source_id: copy_id}``,
-    rows of ``entity``'s kind: a model, or a row), replacing its own. Two statements however many rows,
-    and two more for tasks.
-
-    For a duplicate or an occurrence: the same properties apply, so each pair
-    must share an initiative — a caller copying across initiatives copies
-    nothing instead. A task's project metadata goes onto the metadata of the
-    copy's project with the same name and type (its own, for a copy beside
-    it), and the rest is not copied. A collection's metadata stays with the
-    files in it, since a copy is in no collection; a plug-in's stays with the
-    source, since only the plug-in writes it. A signature stays too, on both:
-    the copy was never signed.
+    """Give each copy of an item the values of its source's tool's properties
+    (``{source_id: copy_id}``), on the properties of the copy's tool with the
+    same name and type (its own, for a copy beside it), replacing its own.
+    Two statements however many rows; a copy of anything else carries none,
+    since only a tool defines its items' values. A signature stays: the copy
+    was never signed. ``entity`` is the rows' kind: a model, or a row.
     """
     if not copies:
         return
-    target = link_for(entity, routed_tools(session)).target
-    # The copies' pending changes first (a series' override takes its calendar
-    # just before), so their values are held to where they now sit.
+    tools = routed_tools(session)
+    target = link_for(entity, tools).target
+    if (inside := tools.property_items.get(target)) is None:
+        return
+    owner, table_name, tool_column = inside
+    item = tools.tables[table_name]
+    # The copies' pending changes first, so their values are held to where
+    # they now sit.
     await session.flush()
     pairs = values(
         column("source_id", Integer), column("copy_id", Integer), name="pairs"
@@ -928,30 +984,9 @@ async def copy_values(
     names = ["entity_type", "entity_id", "property_id", *VALUE_COLUMNS]
     held = [getattr(MetadataValue, c) for c in VALUE_COLUMNS]
     unsigned = MetadataDefinition.type != MetadataType.signature
-    properties = _values_of(and_(_properties(), unsigned))
+    tools_own = (col(MetadataDefinition.owner) == owner) & unsigned
     await session.exec(
-        delete(MetadataValue).where(_of(target, copies.values()), properties)
-    )
-    await session.exec(
-        insert(MetadataValue).from_select(
-            [*names, "created_at", "updated_at"],
-            select(
-                literal(target),
-                pairs.c.copy_id,
-                MetadataValue.property_id,
-                *held,
-                literal(now),
-                literal(now),
-            )
-            .join(pairs, MetadataValue.entity_id == pairs.c.source_id)
-            .where(_of(target, copies.keys()), properties),
-        )
-    )
-    if target != "task":
-        return
-    projects = col(MetadataDefinition.project_id).is_not(None) & unsigned
-    await session.exec(
-        delete(MetadataValue).where(_of(target, copies.values()), _values_of(projects))
+        delete(MetadataValue).where(_of(target, copies.values()), _values_of(tools_own))
     )
     source, there = aliased(MetadataDefinition), aliased(MetadataDefinition)
     await session.exec(
@@ -967,18 +1002,19 @@ async def copy_values(
             )
             .join(pairs, MetadataValue.entity_id == pairs.c.source_id)
             .join(source, source.id == MetadataValue.property_id)
-            .join(Task, Task.id == pairs.c.copy_id)
+            .join(item, item.c.id == pairs.c.copy_id)
             .join(
                 there,
                 and_(
-                    there.project_id == Task.project_id,
+                    col(there.owner) == owner,
+                    there.owner_id == item.c[tool_column],
                     func.lower(there.name) == func.lower(source.name),
                     there.type == source.type,
                 ),
             )
             .where(
                 _of(target, copies.keys()),
-                col(source.project_id).is_not(None),
+                col(source.owner) == owner,
                 source.type != MetadataType.signature,
             ),
         )
@@ -989,18 +1025,18 @@ async def copy_definitions(
     session: AsyncSession,
     definitions: Sequence[MetadataDefinition],
     *,
-    initiative_id: int,
-    project_id: int | None = None,
-    collection_id: int | None = None,
+    initiative_id: int | None,
+    owner: str,
+    owner_id: int,
 ) -> dict[int, int]:
-    """Give a project or a collection made in this transaction copies of
+    """Give a tool or a collection made in this transaction copies of
     ``definitions``, none of their values. Answers the copy of each, by the
     id of the one it copies, for the layouts that place them."""
     made = [
         MetadataDefinition(
             initiative_id=initiative_id,
-            project_id=project_id,
-            collection_id=collection_id,
+            owner=owner,
+            owner_id=owner_id,
             name=defn.name,
             type=defn.type,
             position=defn.position,
@@ -1018,35 +1054,79 @@ async def copy_definitions(
     }
 
 
-def _properties() -> Any:
-    """The initiative's properties, which no project, collection, plug-in or
-    form version owns."""
-    return and_(
-        col(MetadataDefinition.project_id).is_(None),
-        col(MetadataDefinition.collection_id).is_(None),
-        col(MetadataDefinition.install_id).is_(None),
-        col(MetadataDefinition.form_version_id).is_(None),
+async def copy_owned(
+    session: AsyncSession, owner: str, source_id: int, copy: Any
+) -> dict[int, int]:
+    """Give ``copy``, a tool or a collection made in this transaction from
+    ``source_id``, copies of its properties, none of their values, for the
+    items copied into it to carry theirs on (:func:`copy_values`). Answers
+    the copy of each, by the id of the one it copies."""
+    return await copy_definitions(
+        session,
+        (
+            await session.exec(
+                select(MetadataDefinition)
+                .where(owned_by(owner, source_id))
+                .order_by(col(MetadataDefinition.position), col(MetadataDefinition.id))
+            )
+        ).all(),
+        initiative_id=copy.initiative_id,
+        owner=owner,
+        owner_id=int(copy.id),
     )
+
+
+async def every_value_editable(
+    session: AsyncSession,
+    model: type[MetadataValue | TagValue],
+    condition: ColumnElement[bool],
+) -> bool:
+    """Whether the request may edit every thing holding one of the values of
+    ``model`` that ``condition`` picks, so a merge moves every value or none
+    and none is lost with what it leaves behind. Those it may edit are
+    counted under its own policies, and all of them by the community's
+    system session: a number and nothing else."""
+    movable = (
+        await session.exec(
+            select(func.count())
+            .select_from(model)
+            .where(
+                condition,
+                func.entity_access(
+                    model.entity_type, model.entity_id, True, True, standing_arg()
+                ),
+            )
+        )
+    ).one()
+    guild_id = routed_guild_id(session)
+    async with cohorts.system_session(guild_id) as system:
+        await set_rls_context(system, SystemGuild(int(guild_id or 0), read_only=True))
+        held = (
+            await system.exec(select(func.count()).select_from(model).where(condition))
+        ).one()
+    return held == movable
 
 
 async def promote(
     session: AsyncSession, sources: Sequence[MetadataDefinition], *, name: str
-) -> MetadataDefinition:
-    """Merge ``sources``, properties of one initiative's projects and
-    collections, into one of the initiative's metadata named ``name``: the one
-    of that name and type if there is one, otherwise a new one.
+) -> Tag:
+    """Make ``sources``, properties of one initiative's projects and
+    collections, one of the initiative's tags named ``name``: its tag of that
+    name and type if there is one, otherwise a new one.
 
     Its options gain theirs, by value. Their values move to it, and where an
     item holds several (a file in two of the collections, or a value of the
-    one it merges into already), the most recently updated stands. Every
-    layout of theirs shows it in their place, every saved filter on one of
-    them filters on it (``saved_filters.follow``), and they are deleted. The
-    caller commits, so all of it happens or none does, and then settles
+    tag already), the most recently updated stands. Every layout of theirs
+    shows the tag in their place, every saved filter on one of them filters on
+    it (``saved_filters.follow``), and they are deleted. The caller commits,
+    so all of it happens or none does, and then settles
     (``post_commit.settle``) for the filters it could not write itself.
 
     Every statement runs under the request's own policies: a value moves only
     onto an item the request may edit. Any value the request may not move,
     on an item it may not edit or not see, refuses the whole merge first."""
+    from app.services.tenant.tags import flush_named
+
     first = sources[0]
     shape = (first.type, first.currency)
     if any((source.type, source.currency) != shape for source in sources):
@@ -1055,70 +1135,42 @@ async def promote(
             detail=PropertyMessages.PROMOTE_TYPES_DIFFER,
         )
     ids = [int(source.id or 0) for source in sources]
-    of_sources = ids_in(col(MetadataValue.property_id), ids)
-    movable = (
-        await session.exec(
-            select(func.count())
-            .select_from(MetadataValue)
-            .where(
-                of_sources,
-                func.entity_access(
-                    MetadataValue.entity_type,
-                    MetadataValue.entity_id,
-                    True,
-                    True,
-                    standing_arg(),
-                ),
-            )
-        )
-    ).one()
-    # How many values the sources hold in all, counted by the community's
-    # system session: a number and nothing else, so a merge moves every value
-    # or none, and none is lost with the sources it leaves behind.
-    guild_id = routed_guild_id(session)
-    async with cohorts.system_session(guild_id) as system:
-        await set_rls_context(system, SystemGuild(int(guild_id or 0), read_only=True))
-        held = (
-            await system.exec(
-                select(func.count()).select_from(MetadataValue).where(of_sources)
-            )
-        ).one()
-    if held != movable:
+    if not await every_value_editable(
+        session, MetadataValue, ids_in(col(MetadataValue.property_id), ids)
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=PropertyMessages.PROMOTE_VALUE_NOT_EDITABLE,
         )
 
     initiative_id = first.initiative_id
-    of_initiative = (MetadataDefinition.initiative_id == initiative_id, _properties())
+    of_initiative = Tag.initiative_id == initiative_id
     target = (
         await session.exec(
-            select(MetadataDefinition)
-            .where(*of_initiative, func.lower(MetadataDefinition.name) == name.lower())
+            select(Tag)
+            .where(of_initiative, func.lower(Tag.name) == name.lower())
             .with_for_update()
         )
     ).one_or_none()
     if target is None:
         last = (
-            await session.exec(
-                select(func.max(MetadataDefinition.position)).where(*of_initiative)
-            )
+            await session.exec(select(func.max(Tag.position)).where(of_initiative))
         ).one()
-        target = MetadataDefinition(
+        target = Tag(
             initiative_id=initiative_id,
             name=name,
             type=first.type,
             position=0 if last is None else last + 1,
-            color=first.color,
             currency=first.currency,
             counter=first.counter,
+            **({"color": first.color} if first.color else {}),
         )
     elif (target.type, target.currency) != shape:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=PropertyMessages.NAME_ALREADY_EXISTS,
+            detail=TagMessages.NAME_ALREADY_EXISTS,
         )
-    if target.type in {MetadataType.select, MetadataType.multi_select}:
+    if target.type in CHOICE_TYPES:
         options = list(target.options or [])
         offered = {option.get("value") for option in options}
         for source in sources:
@@ -1129,28 +1181,23 @@ async def promote(
         target.options = options
     target.updated_at = datetime.now(UTC)
     session.add(target)
-    await session.flush()
+    await flush_named(session)
 
-    table = MetadataValue.__table__
-    key = ["entity_type", "entity_id", "property_id", "ref"]
-    kept = [*VALUE_COLUMNS, "state", "updated_at"]
+    source = MetadataValue.__table__
+    table = TagValue.__table__
+    key = ["entity_type", "entity_id", "tag_id"]
+    kept = [*VALUE_COLUMNS, "updated_at"]
     newest = (
         select(
-            table.c.entity_type,
-            table.c.entity_id,
+            source.c.entity_type,
+            source.c.entity_id,
             literal(target.id),
-            table.c.ref,
-            *(table.c[column_name] for column_name in kept),
-            table.c.created_at,
+            *(source.c[column_name] for column_name in kept),
+            source.c.created_at,
         )
-        .where(ids_in(table.c.property_id, ids))
-        .ext(distinct_on(table.c.entity_type, table.c.entity_id, table.c.ref))
-        .order_by(
-            table.c.entity_type,
-            table.c.entity_id,
-            table.c.ref,
-            table.c.updated_at.desc(),
-        )
+        .where(ids_in(source.c.property_id, ids))
+        .ext(distinct_on(source.c.entity_type, source.c.entity_id))
+        .order_by(source.c.entity_type, source.c.entity_id, source.c.updated_at.desc())
     )
     moved = pg_insert(table).from_select([*key, *kept, "created_at"], newest)
     await session.exec(
@@ -1169,6 +1216,10 @@ async def promote(
     return target
 
 
+#: Any project's properties.
+_PROJECTS_OWN = col(MetadataDefinition.owner) == Tool.project.value
+
+
 async def lift_project_values(
     session: AsyncSession, task: Task, project_id: int
 ) -> list[MetadataValue]:
@@ -1185,9 +1236,7 @@ async def lift_project_values(
                 MetadataDefinition,
                 MetadataDefinition.id == MetadataValue.property_id,
             )
-            .where(
-                _of("task", [task.id]), col(MetadataDefinition.project_id).is_not(None)
-            )
+            .where(_of("task", [task.id]), _PROJECTS_OWN)
         )
     ).all()
     if not held:
@@ -1195,15 +1244,13 @@ async def lift_project_values(
     there = {
         (defn.name.lower(), defn.type): defn.id
         for defn in await session.exec(
-            select(MetadataDefinition).where(
-                MetadataDefinition.project_id == project_id
-            )
+            select(MetadataDefinition).where(owned_by(Tool.project.value, project_id))
         )
     }
     await session.exec(
         delete(MetadataValue).where(
             _of("task", [task.id]),
-            _values_of(col(MetadataDefinition.project_id).is_not(None)),
+            _values_of(_PROJECTS_OWN),
         )
     )
     return [
@@ -1250,7 +1297,7 @@ async def drop_collection_values(
         await session.exec(
             delete(MetadataValue).where(
                 _of(Tool.file.value, ids),
-                _values_of(MetadataDefinition.collection_id == collection_id),
+                _values_of(owned_by("collection", collection_id)),
             )
         )
 
@@ -1306,10 +1353,12 @@ def _number_to_json(v: Decimal | None) -> float | None:
     return float(v)
 
 
-def _rehydrate_value(
-    defn: MetadataDefinition, row: Any, user: MemberProfile | None
-) -> Any:
+def rehydrate_value(defn: Any, row: Any, user: MemberProfile | None) -> Any:
+    """A field's or a tag's value as a reader is shown it, by its type; none
+    for a tag that holds none."""
     ptype = defn.type
+    if ptype is None:
+        return None
     if ptype in {MetadataType.text, MetadataType.url, MetadataType.select}:
         return row.value_text
     if ptype in {MetadataType.number, MetadataType.currency, MetadataType.counter}:
@@ -1384,12 +1433,12 @@ def summaries_from_rows(rows: Iterable[MetadataValue]) -> list[PropertySummary]:
                 property_id=defn.id,
                 name=defn.name,
                 type=defn.type,
-                project_id=defn.project_id,
-                collection_id=defn.collection_id,
+                owner=defn.owner,
+                owner_id=defn.owner_id,
                 options=_parsed_options(defn) or None,
                 currency=defn.currency,
                 counter=defn.counter,
-                value=_rehydrate_value(defn, row, row.value_user),
+                value=rehydrate_value(defn, row, row.value_user),
             )
         )
     summaries.sort(key=lambda s: s.name.lower())
@@ -1414,7 +1463,7 @@ async def summaries_by_id(
     if not ids:
         return {}
     if collection_id is not None:
-        owned = MetadataDefinition.collection_id == collection_id
+        owned = owned_by("collection", collection_id)
     elif answers:
         owned = col(MetadataDefinition.form_version_id).is_not(None)
     else:
@@ -1504,8 +1553,11 @@ async def count_orphaned_values(
 # ---------------------------------------------------------------------------
 
 
-def typed_column_for_property(property_type: MetadataType) -> Any:
-    """The value column a property of this type is stored in."""
+def typed_column_for_property(
+    property_type: MetadataType | None, values: ValueTable = FIELD_VALUES
+) -> Any:
+    """The value column a property or a tag of this type is stored in, of
+    ``values``; a tag that holds no value is ``value_boolean``."""
     if property_type in {
         MetadataType.text,
         MetadataType.url,
@@ -1513,21 +1565,21 @@ def typed_column_for_property(property_type: MetadataType) -> Any:
         MetadataType.link,
         MetadataType.badge,
     }:
-        return MetadataValue.value_text
+        return values.column("value_text")
     if property_type in _NUMBER_TYPES:
-        return MetadataValue.value_number
-    if property_type is MetadataType.checkbox:
-        return MetadataValue.value_boolean
+        return values.column("value_number")
+    if property_type is MetadataType.checkbox or property_type is None:
+        return values.column("value_boolean")
     if property_type is MetadataType.date:
-        return MetadataValue.value_date
+        return values.column("value_date")
     if property_type is MetadataType.datetime:
-        return MetadataValue.value_datetime
+        return values.column("value_datetime")
     if property_type in PERSON_TYPES:
-        return MetadataValue.value_user_id
+        return values.column("value_user_id")
     if property_type is MetadataType.file:
-        return MetadataValue.value_file_id
+        return values.column("value_file_id")
     if property_type is MetadataType.multi_select:
-        return MetadataValue.value_json
+        return values.column("value_json")
     raise ValueError(f"Unsupported property type: {property_type!r}")
 
 
@@ -1678,9 +1730,15 @@ def build_property_value_predicate(
     return None
 
 
-def _value_on(target: str, parent_id: Any, property_id: int, predicate: Any) -> Any:
-    """Whether the row ``parent_id`` names holds a value for ``property_id``
-    that ``predicate`` accepts.
+def _value_on(
+    target: str,
+    parent_id: Any,
+    property_id: int,
+    predicate: Any,
+    values: ValueTable = FIELD_VALUES,
+) -> Any:
+    """Whether the row ``parent_id`` names holds a value for ``property_id``,
+    a field's or with ``values`` a tag's, that ``predicate`` accepts.
 
     Correlated to the row rather than ``parent.id IN (…)``: the planner can
     start from the rows the list has already narrowed to, and the negation is
@@ -1689,9 +1747,9 @@ def _value_on(target: str, parent_id: Any, property_id: int, predicate: Any) -> 
     return (
         exists()
         .where(
-            MetadataValue.entity_type == target,
-            MetadataValue.entity_id == parent_id,
-            MetadataValue.property_id == property_id,
+            values.column("entity_type") == target,
+            values.column("entity_id") == parent_id,
+            values.column(values.key) == property_id,
             predicate,
         )
         # Named, so a query that does not select the row's table fails
@@ -1704,8 +1762,9 @@ def property_value_presence_predicate(
     target: str,
     parent_id_column: Any,
     property_id: int,
-    property_type: MetadataType,
+    property_type: MetadataType | None,
     is_empty: bool,
+    values: ValueTable = FIELD_VALUES,
 ) -> Any:
     """Match rows by whether they hold a value for the property.
 
@@ -1716,16 +1775,22 @@ def property_value_presence_predicate(
     ``parent_id_column`` is the target's own id column (``Task.id``, …).
     """
     held = _value_on(
-        target, parent_id_column, property_id, value_present(property_type)
+        target,
+        parent_id_column,
+        property_id,
+        value_present(property_type, values),
+        values,
     )
     return ~held if is_empty else held
 
 
-def value_present(property_type: MetadataType) -> Any:
-    """A value row of a property of this type that holds a value: its typed
-    column set, and for a multi-select at least one pick, as the UI reads an
-    empty one."""
-    typed = typed_column_for_property(property_type)
+def value_present(
+    property_type: MetadataType | None, values: ValueTable = FIELD_VALUES
+) -> Any:
+    """A value row of a property or a tag of this type that holds a value:
+    its typed column set, and for a multi-select at least one pick, as the UI
+    reads an empty one."""
+    typed = typed_column_for_property(property_type, values)
     if property_type is MetadataType.multi_select:
         return typed.is_not(None) & (func.jsonb_array_length(typed) > 0)
     return typed.is_not(None)
@@ -1736,17 +1801,21 @@ def build_single_property_clause(
     property_id: int,
     op: Any,
     value: Any,
-    defn: MetadataDefinition,
+    defn: Any,
+    values: ValueTable = FIELD_VALUES,
+    parent_id: Any = None,
 ) -> Any:
     """Compile one property filter condition on ``target`` rows into a single
-    WHERE clause: ``EXISTS (SELECT 1 FROM property_values …)`` on the row.
+    WHERE clause: ``EXISTS (SELECT 1 FROM property_values …)`` on the row,
+    whose id column is ``parent_id``, or the target's model's.
 
     Returns ``None`` when the condition is unsupported (unknown type,
     malformed value) — callers skip it.
     """
     from app.schemas.query import FilterOp  # noqa: WPS433 - local to avoid cycles
 
-    parent_id = PROPERTY_LINKS[target].model.id
+    if parent_id is None:
+        parent_id = PROPERTY_LINKS[target].model.id
 
     if op == FilterOp.is_null:
         # Callers using the parsed-filter API have already normalized
@@ -1759,17 +1828,17 @@ def build_single_property_clause(
         except ValueError:
             return None
         return property_value_presence_predicate(
-            target, parent_id, property_id, defn.type, is_empty=is_empty
+            target, parent_id, property_id, defn.type, is_empty=is_empty, values=values
         )
 
     try:
-        column = typed_column_for_property(defn.type)
+        column = typed_column_for_property(defn.type, values)
     except ValueError:
         return None
     predicate = build_property_value_predicate(column, defn.type, op, value)
     if predicate is None:
         return None
-    return _value_on(target, parent_id, property_id, predicate)
+    return _value_on(target, parent_id, property_id, predicate, values)
 
 
 def unknown_property_clause() -> Any:
@@ -1811,12 +1880,13 @@ def condition_values(conditions: list) -> tuple[list[int], list[str]]:
     (``plugin_values``) a list's ``conditions`` filter by, wherever they sit,
     a linked or named_in condition's included, for
     :func:`load_definitions_by_ids` and :func:`filter_fields` to read once.
-    Raises ``ValueError`` past :data:`MAX_PROPERTY_FILTERS`, as each compiles
-    to a lookup of its own, and on an ``is_null`` whose value says neither."""
+    Raises ``ValueError`` past :data:`MAX_PROPERTY_FILTERS` of them and of
+    tags' values (``tag_values``) together, as each compiles to a lookup of
+    its own, and on an ``is_null`` whose value says neither."""
     leaves = [
         cond
         for cond in iter_leaf_conditions(conditions, joined=True)
-        if cond.field in ("property_values", "plugin_values")
+        if cond.field in ("property_values", "plugin_values", "tag_values")
     ]
     if len(leaves) > MAX_PROPERTY_FILTERS:
         raise ValueError("too many property filters")
@@ -1829,6 +1899,8 @@ def condition_values(conditions: list) -> tuple[list[int], list[str]]:
             normalize_is_null_value(cond.value.get("value"))
         if cond.field == "plugin_values":
             plugin_fields.append(str(cond.value.get("field")))
+            continue
+        if cond.field == "tag_values":
             continue
         try:
             properties.append(int(cond.value.get("property_id")))

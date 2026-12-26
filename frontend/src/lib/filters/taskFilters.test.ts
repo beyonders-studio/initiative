@@ -89,6 +89,29 @@ describe("buildTaskConditions", () => {
     expect(conditions).toContainEqual({ field: "assignee_ids", op: "is_null", value: true });
   });
 
+  it("compares a tag's value as a tag, apart from a property of its id", () => {
+    const conditions = buildTaskConditions(
+      spec({
+        properties: [
+          { property_id: 4, op: "eq", value: "a" },
+          { tag_id: 4, op: "eq", value: "b" },
+        ],
+      }),
+      { projectId: 1 }
+    );
+
+    expect(conditions).toContainEqual({
+      field: "property_values",
+      op: "eq",
+      value: { property_id: 4, value: "a" },
+    });
+    expect(conditions).toContainEqual({
+      field: "tag_values",
+      op: "eq",
+      value: { tag_id: 4, value: "b" },
+    });
+  });
+
   it("compiles unassigned alongside real people as one OR group", () => {
     const conditions = buildTaskConditions(spec({ assignees: [ASSIGNEE_NONE, "me", "4"] }), {
       projectId: 1,

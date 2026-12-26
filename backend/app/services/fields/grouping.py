@@ -36,7 +36,7 @@ from app.core.user_input_validators import resolve_zone
 from app.db.query import ids_in
 from app.models.tenant.metadata import MetadataType
 from app.schemas.query import DateBucket
-from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX
+from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX
 from app.services.fields.derive import FK_CONTROLS
 from app.services.fields.registry import dataset, dataset_names
 from app.services.fields.spec import (
@@ -217,6 +217,8 @@ async def group_rows(
     ds = dataset(dataset_name)
     if field.startswith(PROPERTY_FIELD_PREFIX):
         return await _by_property(session, ds, field, ids, bucket, tz)
+    if field.startswith(TAG_FIELD_PREFIX):
+        return await _by_tag_value(session, ds, field, ids, bucket, tz)
     spec = ds.by_name.get(field)
     how = _how(ds, spec) if spec is not None else None
     if spec is None or how is None or (bucket is not None) != (how is _How.date):
@@ -472,29 +474,74 @@ async def _by_property(
         if property_id is not None
         else {}
     ).get(property_id)
-    if (
-        definition is None
-        or not property_groups(definition.type)
-        or (bucket is not None) != property_needs_bucket(definition.type)
-    ):
+    if definition is None:
         raise GroupingError(field)
-    options = [option.get("value") for option in definition.options or []]
-    labels = {
-        option.get("value"): option.get("label") for option in definition.options or []
-    }
     summaries = await metadata_service.summaries_by_id(
         session, metadata_service.link_for(ds.model).target, ids
     )
-
-    def held(row_id: int) -> Any:
-        return next(
+    return _valued(
+        field,
+        definition,
+        ids,
+        lambda row_id: next(
             (
                 summary.value
                 for summary in summaries.get(row_id, [])
                 if summary.property_id == property_id
             ),
             None,
-        )
+        ),
+        bucket,
+        tz,
+    )
+
+
+async def _by_tag_value(
+    session: AsyncSession,
+    ds: Dataset,
+    field: str,
+    ids: list[int],
+    bucket: DateBucket | None,
+    tz: str | None,
+) -> Grouping:
+    from app.models.tenant.tag import Tag
+    from app.services.tenant import tags as tags_service
+
+    raw = field.removeprefix(TAG_FIELD_PREFIX)
+    tag = await session.get(Tag, int(raw)) if raw.isdigit() else None
+    if tag is None or tag.type is None:
+        raise GroupingError(field)
+    held = await tags_service.tags_for(session, tags_service.spec_for(ds.model), ids)
+    return _valued(
+        field,
+        tag,
+        ids,
+        lambda row_id: next(
+            (each.value for each in held.get(row_id, []) if each.id == tag.id), None
+        ),
+        bucket,
+        tz,
+    )
+
+
+def _valued(
+    field: str,
+    definition: Any,
+    ids: list[int],
+    held: Callable[[int], Any],
+    bucket: DateBucket | None,
+    tz: str | None,
+) -> Grouping:
+    """The groups of ``ids`` by the value each holds of ``definition``, a
+    property or a tag that holds one, as ``held`` reads it."""
+    if not property_groups(definition.type) or (
+        bucket is not None
+    ) != property_needs_bucket(definition.type):
+        raise GroupingError(field)
+    options = [option.get("value") for option in definition.options or []]
+    labels = {
+        option.get("value"): option.get("label") for option in definition.options or []
+    }
 
     def option(value: str) -> Group:
         rank = options.index(value) if value in options else len(options)

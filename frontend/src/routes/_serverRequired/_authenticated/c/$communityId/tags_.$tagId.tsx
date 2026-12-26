@@ -6,11 +6,14 @@ import { TagPage } from "@/pages/community/tags/TagPage";
 export const Route = createFileRoute("/_serverRequired/_authenticated/c/$communityId/tags_/$tagId")(
   {
     // The tab open, as the tool's route segment (`?tool=wikis`), so a tab is a
-    // link and the back button returns to it.
-    validateSearch: (search: Record<string, unknown>): { tool?: string } => ({
+    // link and the back button returns to it; and for a choice tag, the
+    // choice it is narrowed to (`?choice=draft`).
+    validateSearch: (search: Record<string, unknown>): { tool?: string; choice?: string } => ({
       tool: typeof search.tool === "string" ? search.tool : undefined,
+      choice: typeof search.choice === "string" ? search.choice : undefined,
     }),
-    loader: ({ context, params }) => {
+    loaderDeps: ({ search }) => ({ choice: search.choice }),
+    loader: ({ context, params, deps }) => {
       const communityId = Number(params.communityId);
       const tagId = Number(params.tagId);
       const { queryClient } = context;
@@ -22,7 +25,13 @@ export const Route = createFileRoute("/_serverRequired/_authenticated/c/$communi
         queryClient.ensureQueryData(
           getGetTagQueryOptions(communityId, tagId, undefined, { query: { staleTime: 60_000 } })
         ),
-        queryClient.ensureQueryData(getGetTagCountsQueryOptions(communityId, tagId)),
+        queryClient.ensureQueryData(
+          getGetTagCountsQueryOptions(
+            communityId,
+            tagId,
+            deps.choice ? { choice: deps.choice } : undefined
+          )
+        ),
       ]).catch(() => {});
     },
     component: TagPage,

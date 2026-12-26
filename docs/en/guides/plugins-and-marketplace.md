@@ -112,7 +112,7 @@ Adding a plug-in asks up to four things, and every answer can be changed later f
 
 Some plug-ins work through another one, the way a plug-in that files bug reports might open them through a code-hosting plug-in. You're asked about that when the second plug-in arrives, so a community without the code-hosting plug-in is never asked whether anything may use it. Remove that plug-in and the permission goes with it; add it back and you're asked again.
 
-A plug-in allowed to change something, a task say, can fill in that thing's [metadata](initiatives.md#metadata) too. Ticking **Metadata** itself lets it read the initiative's list of metadata fields, and with change allowed, add to that list and edit it.
+A plug-in allowed to change something, a task say, can fill in that thing's [properties](tools.md#properties) too, and its tags' values when it may also change **Tags**. One allowed to change a tool, a project say, can also add to and edit that tool's properties.
 
 However you answer, a plug-in never reaches past what you allowed. One that may read projects in the Garden initiative reads projects in the Garden initiative, and not files, and not the Kitchen.
 

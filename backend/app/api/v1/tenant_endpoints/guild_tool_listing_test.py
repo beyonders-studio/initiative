@@ -235,7 +235,7 @@ async def test_a_link_narrows_by_the_far_kinds_custom_fields(
     loaded for it."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     idea = await create_property_definition(
-        session, a.initiative, name="Idea", type=MetadataType.number
+        session, a.initiative, name="Idea", type=MetadataType.number, project=a.project
     )
     shipped = await create_task(session, a.project, title="Shipped")
     await create_property_value(session, shipped, idea, value_number=7)

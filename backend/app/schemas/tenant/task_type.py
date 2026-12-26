@@ -69,9 +69,10 @@ class TaskTypeRead(SanitizedBaseModel):
 
 class TaskTypeCreated(TaskTypeRead):
     """A type just added, and the fields it brought from the gallery (the
-    initiative's properties it created or reused), for its page to place."""
+    initiative's tags it created or reused), for its page to place."""
 
-    field_ids: list[int] = Field(default_factory=list)
+    tag_ids: list[int] = Field(default_factory=list)
+    """The initiative's tags it created or reused."""
 
 
 class TaskTypeCreate(SanitizedBaseModel):

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlmodel import col, delete, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -21,7 +22,8 @@ from app.core.task_type_gallery import (
     GalleryType,
 )
 from app.core.task_types import DEFAULT_TASK_TYPES, MAX_TASK_TYPES
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
+from app.models.tenant.metadata import MetadataType
+from app.models.tenant.tag import Tag
 from app.models.tenant.task import TaskType
 from app.schemas.tenant.task_type import (
     TaskTypeGalleryEntry,
@@ -112,37 +114,38 @@ def gallery(locale: str) -> list[TaskTypeGalleryGroup]:
     ]
 
 
-async def gallery_fields(
+async def gallery_tags(
     session: AsyncSession, initiative_id: int, entry: GalleryType, *, locale: str
 ) -> list[int]:
-    """The initiative's properties for a gallery type's fields, in order: one
-    of the same name and kind where it has one, a new one where it has none.
-    A field whose name another kind of property already has is left out."""
+    """The initiative's tags for a gallery type's fields, in order: one of the
+    same name and type where it has one, a new one where it has none. A field
+    whose name another kind of tag already has, or one the reader does not
+    see, is left out."""
+    from app.services.tenant.tags import flush_named
+
     existing = list(
-        (
-            await session.exec(
-                select(MetadataDefinition).where(
-                    MetadataDefinition.of_initiative(initiative_id)
-                )
-            )
-        ).all()
+        await session.exec(select(Tag).where(Tag.initiative_id == initiative_id))
     )
-    by_name = {definition.name.lower(): definition for definition in existing}
-    position = max((d.position for d in existing), default=0.0)
+    by_name = {tag.name.lower(): tag for tag in existing}
+    position = max((tag.position for tag in existing), default=0.0)
     ids: list[int] = []
     for field in entry.fields:
         name = _gallery_word(f"fields.{field.key}", locale)
         found = by_name.get(name.lower())
         if found is None:
             position += 1
-            found = MetadataDefinition(
+            found = Tag(
                 initiative_id=initiative_id,
                 name=name,
                 type=MetadataType(field.type),
                 position=position,
             )
             session.add(found)
-            await session.flush()
+            try:
+                await flush_named(session)
+            except HTTPException:
+                session.expunge(found)
+                continue
             by_name[name.lower()] = found
         elif found.type != MetadataType(field.type):
             continue

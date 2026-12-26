@@ -33,10 +33,11 @@ async def test_bulk_applies_each_item_on_its_own(
     A tool plug-in's row is shared as a built-in tool's is. An item inside it,
     and a kind the community lacks, are not things sharing is set on. Unshared
     from the row, a person is let go from the people inside it: a declared
-    person field on its item, and a person property on the row and its item."""
-    from app.models.tenant.metadata import MetadataType, MetadataValue
+    person field on its item, and a person tag on the row and its item."""
+    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.tag import TagValue
     from app.testing import counters_tool_manifest
-    from app.testing.factories import create_property_definition
+    from app.testing.factories import create_tag
     from app.testing.schema_harness import route_session_to_guild
 
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
@@ -160,16 +161,19 @@ async def test_bulk_applies_each_item_on_its_own(
     )
     await reading.rollback()
 
-    definition = await create_property_definition(
-        session, owner.initiative, type=MetadataType.user_reference
+    tag = await create_tag(
+        session,
+        owner.guild,
+        initiative=owner.initiative,
+        type=MetadataType.user_reference,
     )
     await route_session_to_guild(session, owner.guild.id)
     for entity_type, entity_id in ((kind, group), (item_kind, counter)):
         session.add(
-            MetadataValue(
+            TagValue(
                 entity_type=entity_type,
                 entity_id=entity_id,
-                property_id=definition.id,
+                tag_id=tag.id,
                 value_user_id=member.user.id,
             )
         )
@@ -181,9 +185,7 @@ async def test_bulk_applies_each_item_on_its_own(
         values = (
             (
                 await session.exec(
-                    sa.select(MetadataValue.value_user_id).where(
-                        MetadataValue.property_id == definition.id
-                    )
+                    sa.select(TagValue.value_user_id).where(TagValue.tag_id == tag.id)
                 )
             )
             .scalars()

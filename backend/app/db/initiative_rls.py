@@ -50,6 +50,7 @@ from app.core.tools import (
     LAYOUT_INSTANCE_TABLES,
     OWNED_METADATA_TARGETS,
     PROPERTY_TARGETS,
+    TAG_TARGETS,
     Tool,
 )
 from app.db import gucs
@@ -66,6 +67,7 @@ from app.db.authorization import (
 )
 from app.db.blocking import UNSTARTED_WHEN
 from app.db.presence import present, present_to_member
+from app.db.registry_checks import listed
 from app.models.platform.guild import AdminSurface, community_surface
 from app.models.tenant.batched_notice import BatchedNoticeKind
 from app.models.tenant.comment import CommentAudience
@@ -1043,9 +1045,10 @@ def _entity_arm(table: str, paths: Mapping[str, InitiativePath]) -> str:
     """
     path = paths.get(table)
     if path is None:
-        # Guild-level, and stated rather than defaulted. A tag is the guild's
-        # own vocabulary: every member already sees every tag, so existence
-        # inside the routed schema IS the gate. A kind with no entry and no
+        # Guild-level, and stated rather than defaulted. A tag's own read
+        # policy is the gate (``guild_ddl._TAGS_SECTION``): the row lookup
+        # above finds it only for a reader its place reaches who sees it on
+        # something, or sees it on nothing yet. A kind with no entry and no
         # statement here is not an endpoint at all — ENDPOINT_KINDS refuses it,
         # because the permissive reading of a missing initiative admits any
         # member rather than nobody.
@@ -1184,10 +1187,10 @@ DEFINITION_VALUES_FIRST_FN = "fn_definition_values_first"
 
 def render_value_facet_fn() -> str:
     """The label a change to a value of definition ``p_property_id`` reports
-    under: ``plugin_values`` for one an installed plug-in keeps and shows,
-    ``metadata`` for a project's, a collection's or a form version's, and
-    ``properties`` for the initiative's, as for one the reader cannot see. A
-    value's change capture asks it of every value written, so it is a
+    under: ``plugin_values`` for one an installed plug-in keeps and shows, and
+    ``metadata`` for a tool's or a form version's, as for one the reader
+    cannot see. A value's change capture asks it of every value written, so
+    it is a
     ``plpgsql`` function, which keeps its plan for the session, run as the
     caller like :func:`render_plugin_field_shown_on_fn`.
 
@@ -1203,14 +1206,11 @@ CREATE OR REPLACE FUNCTION {VALUE_FACET_FN}(p_property_id integer)
     AS $value_facet$
 BEGIN
     RETURN COALESCE((
-        SELECT CASE
-            WHEN md.install_id IS NOT NULL AND md.shown_on IS NOT NULL
-                THEN 'plugin_values'
-            WHEN num_nonnulls(md.project_id, md.collection_id, md.form_version_id) > 0
-                THEN 'metadata'
-        END
-        FROM metadata_definitions md WHERE md.id = p_property_id
-    ), 'properties');
+        SELECT 'plugin_values'
+        FROM metadata_definitions md
+        WHERE md.id = p_property_id
+            AND md.install_id IS NOT NULL AND md.shown_on IS NOT NULL
+    ), 'metadata');
 END;
 $value_facet$;
 
@@ -1379,10 +1379,9 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
     asks one :data:`ENTITY_ACCESS_FN` call, since a write touches a row at a
     time. Then, by the definition's owner:
 
-    * the initiative (a property): a write edits the thing, and the definition
-      belongs to the thing's own initiative, so a value from another
-      initiative's definition, or on a thing that belongs to none, is refused;
-    * a project: as a property, on a task in that project;
+    * a tool (a property): a write edits the thing, and the thing is an item
+      inside that tool (:attr:`~app.core.tool_set.ToolSet.property_items`),
+      so a value on anything else is refused;
     * a collection: its value is on a file in the collection, and written by
       whoever may change the collection, with no edit on the file asked;
     * a plug-in: written by the install that keeps it, on an item it can read,
@@ -1425,17 +1424,20 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
                 f" AND (md.install_id IS NULL OR {own} OR (NOT {on_install}"
                 f" AND ({_P.admin} OR {t}.entity_type = ANY (md.shown_on))))))"
             )
-        held = f"{ENTITY_INITIATIVE_FN}({t}.entity_type, {t}.entity_id)"
         field = (
             f"{t}.entity_type = '{Tool.file.value}' AND EXISTS (SELECT 1 "
-            f"FROM collection_files cf WHERE cf.collection_id = md.collection_id "
+            f"FROM collection_files cf WHERE cf.collection_id = md.owner_id "
             f"AND cf.file_id = {t}.entity_id) AND {_access('md.initiative_id', True)}"
             f" AND {_collection_writer('md.initiative_id')}"
         )
-        on_task = (
-            f"{t}.entity_type = 'task' AND EXISTS (SELECT 1 FROM tasks tk "
-            f"WHERE tk.id = {t}.entity_id AND tk.project_id = md.project_id)"
+        # A tool's property is on an item inside that tool.
+        inside = " ".join(
+            f"WHEN md.owner = '{owner}' AND {t}.entity_type = '{kind}' THEN EXISTS"
+            f" (SELECT 1 FROM {table} it WHERE it.id = {t}.entity_id"
+            f" AND it.{column} = md.owner_id)"
+            for kind, (owner, table, column) in tools.property_items.items()
         )
+        on_item = f"CASE {inside} ELSE false END"
         answer = (
             f"{t}.entity_type = 'form_response'"
             f" AND {FORM_ANSWER_OPEN_FN}({t}.entity_id, md.form_version_id)"
@@ -1452,11 +1454,10 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f"({_P.system} OR EXISTS (SELECT 1 FROM metadata_definitions md "
             f"WHERE md.id = {t}.property_id AND ({unowned} OR {own}"
             f" OR ({_P.admin} AND NOT {on_install})) AND (CASE"
-            f" WHEN md.collection_id IS NOT NULL THEN ({field})"
+            f" WHEN md.owner = 'collection' THEN ({field})"
             f" WHEN md.form_version_id IS NOT NULL THEN ({answer})"
             f" WHEN {on_install} THEN NOT {unowned} AND {t}.entity_id = md.install_id"
-            f" ELSE {item} AND (NOT {unowned} OR (CASE WHEN md.project_id IS NOT NULL"
-            f" THEN {on_task} ELSE md.initiative_id = {held} END)) END)))"
+            f" ELSE {item} AND (NOT {unowned} OR ({on_item})) END)))"
         )
 
     return InitiativePath(
@@ -1464,6 +1465,60 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
         initiative_expr=lambda r: (
             f"{ENTITY_INITIATIVE_FN}({r}.entity_type, {r}.entity_id)"
         ),
+    )
+
+
+#: Whether a tag reaches a thing in an initiative: it is the community's,
+#: or that initiative's. A function, run as the caller, so the tag's own read
+#: policy decides whether it is there to reach anything.
+TAG_REACHES_FN = "tag_reaches"
+
+
+def render_tag_reaches_fn() -> str:
+    """:data:`TAG_REACHES_FN`. A tag's read policy asks for its values
+    (``guild_ddl._TAGS_SECTION``), so a value's policies may not read the
+    tag: Postgres refuses a policy that comes back to the table it is on. A
+    function's query is planned apart from the policy that calls it, and
+    reads the tag under its own policy, which reads the values under theirs,
+    which read only the thing."""
+    return f"""
+CREATE OR REPLACE FUNCTION {TAG_REACHES_FN}(p_tag_id integer, p_initiative_id integer)
+    RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $tag_reaches$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1 FROM tags t WHERE t.id = p_tag_id
+        AND (t.initiative_id IS NULL OR t.initiative_id = p_initiative_id)
+    );
+END;
+$tag_reaches$;
+"""
+
+
+def tag_values_path(tools: ToolSet) -> InitiativePath:
+    """A tag on a thing is reached through the thing, by ``(entity_type,
+    entity_id)``: read by whoever reads it, and written by whoever may edit
+    it with a tag that reaches it (:data:`TAG_REACHES_FN`), the community's
+    or the thing's initiative's. ``initiative_id`` is the thing's, stamped
+    by a trigger from :data:`ENTITY_INITIATIVE_FN`. Never through the tag,
+    whose read policy reads these. The system engine reaches every one."""
+    tables = entity_tables(tools)
+    content = [(kind, tables[kind]) for kind in tools.content_kinds]
+
+    def build(t: str, w: WriteFlag) -> str:
+        if w is False:
+            readable = _entity_readable(f"{t}.entity_type", f"{t}.entity_id", content)
+            return f"({_P.system} OR {readable})"
+        edit = _sql_bool(w)
+        return (
+            f"({_P.system} OR ({ENTITY_ACCESS_FN}({t}.entity_type, {t}.entity_id,"
+            f" {edit}, {edit}, {STANDING})"
+            f" AND {TAG_REACHES_FN}({t}.tag_id, {t}.initiative_id)))"
+        )
+
+    return InitiativePath(
+        predicate=build, initiative_expr=lambda r: f"{r}.initiative_id"
     )
 
 
@@ -1592,7 +1647,7 @@ def relationships_path(tools: ToolSet) -> InitiativePath:
     chosen so the source is the end an edge describes, which makes this
     derivable rather than declared:
 
-    * asymmetric (``depends_on``, ``part_of``, ``tagged_with``) — the edge is
+    * asymmetric (``depends_on``, ``part_of``) — the edge is
       part of the source's own description, so making one is editing that thing:
       WRITE on the source, read on the target.
     * symmetric (``attached``, ``related_to``) — the edge describes neither end,
@@ -2016,49 +2071,54 @@ def _collection_writer(initiative: str) -> str:
 def metadata_definitions_path() -> InitiativePath:
     """Who may read and define metadata, by the definition's owner.
 
-    * The initiative's property: read and written by its members.
-    * A collection's: also read only by whoever sees the collection — one
+    * A tool's property: read by whoever reads the tool, and written, as the
+      items inside it are, by whoever may write the tool: one
+      :data:`ENTITY_ACCESS_FN` call, which reads the tool as the writer does,
+      its sharing included. No key ties the tool to the definition, so a
+      write also asks that the tool is in the definition's initiative
+      (:data:`ENTITY_INITIATIVE_FN`), none for a community's own row.
+    * A collection's: read only by whoever sees the collection — one
       ``EXISTS`` into it, whose own policy answers — and written only by
       whoever may change it (:func:`_collection_writer`).
-    * A project's: read by whoever reads the project, and written, as the
-      project's tasks are, by whoever may write the project: its sharing at
-      write, the same leg every write of a project's content takes.
     * A plug-in's: declared by its manifest and kept by its install, which
       alone writes it besides the system engine. It belongs to no
       initiative, and anybody in the community reads it, as they read which
       plug-ins are installed.
     * A form version's (a question): read by whoever reads the version, and
       written as the version is, by whoever may write the form.
-
-    The owner's sharing is asked of :data:`ENTITY_ACCESS_FN`, which reads the
-    project or the form as the writer does: one call each, where the leg
-    written out would be parsed into every write policy of the table.
     """
-    project = via(_PROJECTS, "project_id")
     question = via_item(_FORMS, "form_versions", "form_version_id")
 
     def owner_sharing(t: str, c: str, w: bool) -> str | None:
-        # Reading is the project's or the version's own SELECT policy, reached
-        # by the walk above; only a write asks the owner's sharing.
+        # Reading is the version's own SELECT policy, reached by the walk
+        # above; only a write asks the form's sharing.
         if c == "SELECT":
             return None
-
-        def shared(kind: str, owner: str) -> str:
-            return f"{ENTITY_ACCESS_FN}('{kind}', {owner}, false, {_sql_bool(w)}, {STANDING})"
-
         form = (
             f"(SELECT fv.form_id FROM form_versions fv"
             f" WHERE fv.id = {t}.form_version_id)"
         )
         return (
-            f"({t}.project_id IS NULL OR {shared(_PROJECTS.kind, f'{t}.project_id')})"
-            f" AND ({t}.form_version_id IS NULL OR {shared(_FORMS.kind, form)})"
+            f"({t}.form_version_id IS NULL OR {ENTITY_ACCESS_FN}('{_FORMS.kind}',"
+            f" {form}, false, {_sql_bool(w)}, {STANDING}))"
         )
 
     def predicate(t: str, w: bool) -> str:
-        seen = f"EXISTS (SELECT 1 FROM collections c WHERE c.id = {t}.collection_id)"
+        seen = (
+            f"{_access(f'{t}.initiative_id', w)}"
+            f" AND EXISTS (SELECT 1 FROM collections c WHERE c.id = {t}.owner_id)"
+        )
         if w:
-            seen = f"({seen} AND {_collection_writer(f'{t}.initiative_id')})"
+            seen += f" AND {_collection_writer(f'{t}.initiative_id')}"
+        tool = (
+            f"{ENTITY_ACCESS_FN}({t}.owner, {t}.owner_id, {_sql_bool(w)},"
+            f" {_sql_bool(w)}, {STANDING})"
+        )
+        if w:
+            tool = (
+                f"({tool} AND {ENTITY_INITIATIVE_FN}({t}.owner, {t}.owner_id)"
+                f" IS NOT DISTINCT FROM {t}.initiative_id)"
+            )
         plugin = (
             f"({_P.system} OR ({t}.install_id = {_P.install_id} AND {_P.this_guild}"
             f" AND {_P.auth_ok}))"
@@ -2067,10 +2127,9 @@ def metadata_definitions_path() -> InitiativePath:
         )
         return (
             f"(CASE WHEN {t}.install_id IS NOT NULL THEN {plugin}"
-            f" WHEN {t}.project_id IS NOT NULL THEN {project.predicate(t, w)}"
             f" WHEN {t}.form_version_id IS NOT NULL THEN {question.predicate(t, w)}"
-            f" ELSE ({_access(f'{t}.initiative_id', w)}"
-            f" AND ({t}.collection_id IS NULL OR {seen})) END)"
+            f" WHEN {t}.owner = 'collection' THEN ({seen})"
+            f" ELSE {tool} END)"
         )
 
     return InitiativePath(
@@ -2286,6 +2345,8 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         # Every metadata value, properties included, on any tool and sub-tool and
         # on an install, by (entity_type, entity_id).
         "metadata_values": metadata_values_path(tools),
+        # A tag on any tool and sub-tool, by (entity_type, entity_id).
+        "tag_values": tag_values_path(tools),
         # An initiative's views of one tool instance, or of a shared page.
         "tool_layouts": tool_layouts_path(tools),
         "initiative_pins": initiative_pins_path(tools),
@@ -2344,6 +2405,14 @@ NAMED_PEOPLE: tuple[NamedPerson, ...] = (
         clear=True,
         kept="t.property_id IN (SELECT d.id FROM %1$I.metadata_definitions d"
         " WHERE d.type::text = 'signature')",
+        subscribes=False,
+    ),
+    NamedPerson(
+        "tag_values",
+        "value_user_id",
+        clear=True,
+        kept="t.tag_id IN (SELECT g.id FROM %1$I.tags g"
+        " WHERE g.type::text = 'signature')",
         subscribes=False,
     ),
     # What somebody asked for goes with them: nobody is left to answer for.
@@ -2663,10 +2732,9 @@ def relationships_report_on_both_ends() -> tuple[ReportsAs, ...]:
     still reports, so the change is heard once, by the initiative it happened
     in.
 
-    **The label comes from the primitive**, read per row: a ``tagged_with`` edge
-    reports ``changed = ['tags']`` whatever the two things are, which is what a
-    junction named ``task_tags`` derived from its own name. Storage moves; a
-    subscriber's field filter does not.
+    **The label comes from the primitive**, read per row: a ``part_of`` edge
+    reports ``changed = ['parts']`` whatever the two things are. Storage
+    moves; a subscriber's field filter does not.
     """
     facet_arms = " ".join(
         f"WHEN '{t.value}' THEN '{FACETS[t]}'" for t in RelationshipType
@@ -2836,6 +2904,12 @@ class Emit:
     history: bool | RowLocator = True
 
 
+#: The table of each built-in owner of properties.
+_PROPERTY_OWNER_TABLES = {
+    owner: entity_tables(BUILTIN_TOOLS)[owner]
+    for owner in BUILTIN_TOOLS.property_owners
+}
+
 #: table -> how it deviates. Anything absent takes the derived default.
 EVENT_SOURCES: dict[str, Emit | Silent] = {
     # -- Silent ------------------------------------------------------------
@@ -2934,32 +3008,27 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     "task_approvals": Emit(
         reports_as=reports_as("tasks", "task_id", "approvals"), history=False
     ),
-    # A property definition is read in its initiative's list, not at an
-    # address of its own, so a change to one reports as that initiative's
-    # ``properties``; a project's or a collection's metadata is read with its
-    # owner, and reports as its ``metadata``. A plug-in's is its manifest's,
-    # and reports as nothing.
+    # A tool's or a collection's properties are read with their owner, not at
+    # an address of their own, and a change to one reports as its
+    # ``metadata``. A plug-in's is its manifest's, a form version's is its
+    # form's questions, and a tool plug-in's tool is no built-in resource:
+    # each reports as nothing.
     "metadata_definitions": Emit(
         reports_as=ReportsAs(
-            resource_types=frozenset({"initiatives", "projects", "collections"}),
+            resource_types=frozenset(_PROPERTY_OWNER_TABLES.values()),
             id_expr=lambda r: (
-                f"COALESCE({r}.project_id, {r}.collection_id, {r}.initiative_id)"
+                f"(CASE WHEN {r}.owner IN ({listed(_PROPERTY_OWNER_TABLES)})"
+                f" THEN {r}.owner_id END)"
             ),
-            facet="properties",
+            facet="metadata",
             type_expr=lambda r: (
-                f"(CASE WHEN {r}.project_id IS NOT NULL THEN 'projects'"
-                f" WHEN {r}.collection_id IS NOT NULL THEN 'collections'"
-                " ELSE 'initiatives' END)"
+                f"(CASE {r}.owner "
+                + " ".join(
+                    f"WHEN '{owner}' THEN '{table}'"
+                    for owner, table in _PROPERTY_OWNER_TABLES.items()
+                )
+                + " END)"
             ),
-            facet_expr=lambda r: (
-                f"(CASE WHEN num_nonnulls({r}.project_id, {r}.collection_id) > 0"
-                " THEN 'metadata' ELSE 'properties' END)"
-            ),
-            facet_values=frozenset({"properties", "metadata"}),
-            facet_resources={
-                "properties": frozenset({"initiatives"}),
-                "metadata": frozenset({"projects", "collections"}),
-            },
         )
     ),
     # A layout is read in its instance's set, or its initiative's for a shared
@@ -3070,20 +3139,20 @@ EVENT_SOURCES["relationships"] = Emit(
 )
 # The same, for whatever a metadata value is on; an install's values on itself
 # name no item, and are skipped. A value reports by who owns its definition
-# (:func:`render_value_facet_fn`): the initiative's as ``properties``, a
-# project's, a collection's or a form version's as ``metadata``, on the kinds
-# that carry those, and a plug-in's as ``plugin_values``, which is no news
-# about the item (``activity_feed.QUIET_FACETS``); one no reader is shown is
-# the plug-in's own and changes nothing a reader sees.
+# (:func:`render_value_facet_fn`): a tool's or a form version's as
+# ``metadata``, on the kinds that carry those, and a plug-in's as
+# ``plugin_values``, which is no news about the item
+# (``activity_feed.QUIET_FACETS``); one no reader is shown is the plug-in's
+# own and changes nothing a reader sees.
 EVENT_SOURCES["metadata_values"] = Emit(
     quiet_when=lambda r: (
         f"COALESCE(NOT {r}.entity_type = ANY "
         f"({PLUGIN_FIELD_SHOWN_ON_FN}({r}.property_id)), false)"
     ),
     reports_as=replace(
-        values_report_on_their_target(PROPERTY_TARGETS, "properties"),
+        values_report_on_their_target(PROPERTY_TARGETS, "metadata"),
         facet_expr=lambda r: f"{VALUE_FACET_FN}({r}.property_id)",
-        facet_values=frozenset({"properties", "metadata", "plugin_values"}),
+        facet_values=frozenset({"metadata", "plugin_values"}),
         facet_resources={
             "metadata": frozenset(
                 entity_tables(BUILTIN_TOOLS)[target]
@@ -3091,6 +3160,12 @@ EVENT_SOURCES["metadata_values"] = Emit(
             )
         },
     ),
+)
+
+
+# A tag on a thing is the thing's ``tags``, whether it holds a value or not.
+EVENT_SOURCES["tag_values"] = Emit(
+    reports_as=values_report_on_their_target(TAG_TARGETS, "tags"),
 )
 
 

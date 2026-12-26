@@ -1,8 +1,8 @@
 /**
  * What a tag offers, the same from a right click or a long press on it in the
  * sidebar, on its page and on its chips: Open, Copy link, then Edit and Delete.
- * Anyone may edit or delete a tag, as the sidebar's edit mode and the tag's
- * page already let them; the server decides each change.
+ * Edit and Delete are for whoever may change the tag: a community admin any
+ * tag, an initiative's manager the initiative's own.
  */
 import { Capacitor } from "@capacitor/core";
 import { Link, useRouter } from "@tanstack/react-router";
@@ -13,7 +13,9 @@ import { useTranslation } from "react-i18next";
 import { SearchEntityType, type TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { useSentLink } from "@/components/access/SendTo";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useCanManageTag } from "@/hooks/useCanManageTag";
 import { useCopyLink } from "@/hooks/useCopyLink";
+import { useInitiatives } from "@/hooks/useInitiatives";
 import { useDeleteTag, useUpdateTag } from "@/hooks/useTags";
 import { communityIdFromPath } from "@/lib/communityUrl";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
@@ -34,7 +36,7 @@ export const TagMenuItems = ({
   onEdit,
   onDelete,
 }: {
-  tag: TagSummary;
+  tag: Pick<TagSummary, "id" | "initiative_id">;
   to?: string;
   onEdit: () => void;
   onDelete: () => void;
@@ -45,9 +47,11 @@ export const TagMenuItems = ({
   // A tag has no `/go/` address: on its page, the page is its link.
   const here = useSentLink(SearchEntityType.tag, tag.id);
   const communityId = useActiveCommunityId();
+  const { data: initiatives = [] } = useInitiatives();
+  const canManage = useCanManageTag(initiatives);
   // Edit and Delete act in the community the app is in, so a list spanning
   // communities offers them only on that community's tags.
-  const ours = !to || communityIdFromPath(to) === communityId;
+  const ours = (!to || communityIdFromPath(to) === communityId) && canManage(tag);
   return (
     <>
       {to ? (

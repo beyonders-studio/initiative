@@ -128,15 +128,14 @@ async def create_contact(
             grants=contact_in.grants,
             actor_user_id=current_user.id,
         )
-    if contact_in.tag_ids:
+    if contact_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.contact],
             guild_id=guild_context.guild_id,
             entity_id=contact.id,
-            tag_ids=contact_in.tag_ids,
+            tags=contact_in.tags,
         )
-    await metadata_service.write_on_create(session, contact, contact_in.properties)
     await folders_service.write_on_create(session, contact, contact_in.folder_id)
     await session.commit()
     return await read_after_write(session, contact.id, current_user, guild_context)
@@ -208,7 +207,7 @@ async def move_contact(
     contact.initiative_id = None
     contact.updated_at = datetime.now(UTC)
     session.add(contact)
-    await session.flush()
+    await tags_service.moved(session, Tool.contact.value, [contact.id])
     await ownership_service.give_to_install(
         session,
         Tool.contact,

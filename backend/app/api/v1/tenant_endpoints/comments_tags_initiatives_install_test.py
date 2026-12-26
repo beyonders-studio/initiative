@@ -21,11 +21,13 @@ from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import Notification
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment
+from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
-from app.models.tenant.tag import Tag
+from app.models.tenant.tag import Tag, TagValue
 from app.testing import (
     create_comment,
     create_file,
+    create_project,
     create_property_definition,
     create_tag,
     drain_notices,
@@ -199,13 +201,16 @@ async def test_lists_makes_and_applies_tags_under_the_scopes_it_holds(
 ):
     """Listing tags needs ``tags:read`` and names the community by reference.
     Making one needs ``tags:write`` and records the plug-in as its author; a
-    name the community already has is 409. Bulk tagging needs ``tags:write``,
-    ``files:write`` and ``relationships:write``, and write access to the
-    file."""
+    name the community already has is 409. Bulk tagging needs ``tags:write``
+    and ``files:write``, as setting a value does, and write access to the
+    file; ``relationships:write`` is not asked."""
     await lift_person_and_guild_ids(session)
-    full = ["tags:write", "files:write", "relationships:write"]
+    full = ["tags:write", "files:write"]
     installed = await install_plugin(
-        session, acting_user, role_session, granted=["tags:read", *full]
+        session,
+        acting_user,
+        role_session,
+        granted=["tags:read", "relationships:write", *full],
     )
     guild_id = installed.guild.id
     url = guild_url(guild_id, "/tags")
@@ -244,14 +249,13 @@ async def test_lists_makes_and_applies_tags_under_the_scopes_it_holds(
             json={
                 "target_type": "file",
                 "target_ids": [file_id],
-                "add_tag_ids": [triaged.id],
+                "add_tags": [{"tag_id": triaged.id}],
             },
         )
 
     for scopes in (
         ["tags:read"],
         ["tags:write"],
-        ["tags:write", "files:write"],
         ["tags:write", "relationships:write"],
     ):
         tagged = await bulk(scopes, in_a.id)
@@ -276,17 +280,13 @@ async def test_lists_makes_and_applies_tags_under_the_scopes_it_holds(
     assert tagged.json() == {"updated_count": 1}
 
     await route_session_to_guild(session, guild_id)
-    edges = (
-        await session.exec(
-            select(EntityRelationship).where(
-                EntityRelationship.source_type == SearchEntityType.file.value,
-                EntityRelationship.source_id == file_id,
-                EntityRelationship.relationship_type
-                == RelationshipType.tagged_with.value,
-            )
+    on_file = await session.exec(
+        select(TagValue.tag_id).where(
+            TagValue.entity_type == SearchEntityType.file.value,
+            TagValue.entity_id == file_id,
         )
-    ).all()
-    assert [edge.target_id for edge in edges] == [triaged.id]
+    )
+    assert on_file.all() == [triaged.id]
 
 
 # ---------------------------------------------------------------------------
@@ -388,14 +388,28 @@ async def test_reads_the_initiatives_it_is_placed_in_and_their_properties(
             "initiatives:read",
             "members:read",
             "comments:read",
-            "properties:read",
+            "projects:read",
+            "projects:write",
         ],
     )
-    await create_property_definition(session, installed.placed, name="Estimate")
-    await create_property_definition(session, installed.unplaced, name="Hidden")
     headers = install_headers(installed, ["initiatives:read"])
     guild_id = installed.guild.id
     seat_id = installed.seat.user.id
+    made = await client.post(
+        guild_url(guild_id, "/projects"),
+        headers=install_headers(installed, ["projects:write"]),
+        json={"name": "Its work", "initiative_id": installed.placed.id},
+    )
+    assert made.status_code == 201, made.text
+    await route_session_to_guild(session, guild_id)
+    its_own = await session.get(Project, made.json()["id"])
+    await create_property_definition(
+        session, installed.placed, name="Estimate", project=its_own
+    )
+    elsewhere = await create_project(session, installed.unplaced, installed.seat.user)
+    await create_property_definition(
+        session, installed.unplaced, name="Hidden", project=elsewhere
+    )
 
     listed = await client.get(guild_url(guild_id, "/initiatives"), headers=headers)
     assert listed.status_code == 200, listed.text
@@ -447,9 +461,12 @@ async def test_reads_the_initiatives_it_is_placed_in_and_their_properties(
     assert unscoped.status_code == 403, unscoped.text
     assert unscoped.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
-    properties = install_headers(installed, ["properties:read"])
+    reading = install_headers(installed, ["projects:read"])
     defined = await client.get(
-        guild_url(guild_id, "/property-definitions"), headers=properties
+        guild_url(
+            guild_id, f"/property-definitions?initiative_id={installed.placed.id}"
+        ),
+        headers=reading,
     )
     assert defined.status_code == 200, defined.text
     assert [d["name"] for d in defined.json()["items"]] == ["Estimate"]
@@ -457,7 +474,7 @@ async def test_reads_the_initiatives_it_is_placed_in_and_their_properties(
         guild_url(
             guild_id, f"/property-definitions?initiative_id={installed.unplaced.id}"
         ),
-        headers=properties,
+        headers=reading,
     )
     assert narrowed.status_code == 200, narrowed.text
     assert narrowed.json()["items"] == []

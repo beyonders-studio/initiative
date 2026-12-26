@@ -1,15 +1,16 @@
-"""The filters a community keeps that name a property, and how they follow it
-when it is merged into another or deleted.
+"""The filters a community keeps that name a property or a tag, and how they
+follow it when a property is made a tag or deleted, or a tag is merged into
+another.
 
-A filter names a property by its id, and a condition on one that no longer
-exists matches nothing (``metadata.unknown_property_clause``), so a view that
-kept one would show an empty list. When properties go, every condition naming
-one is pointed at the property it was merged into or, for one deleted, left
-out, and the rest of each filter stays as it was. A community keeps them in
-three places:
+A filter names a property or a tag by its id, and a condition on one that no
+longer exists matches nothing (``metadata.unknown_property_clause``), so a
+view that kept one would show an empty list. When properties go, every
+condition naming one is pointed at the tag it became or, for one deleted, left
+out; when a tag is merged, at the tag it was merged into. The rest of each
+filter stays as it was. A community keeps them in three places:
 
 - the initiative's layouts: its lists' presets, and the fields its lists and
-  pages show (``tool_layouts.repoint_properties``);
+  pages show (``tool_layouts.repoint_layouts``);
 - each person's views of the community's lists (``view_preferences``): the
   filters of every part of each;
 - the task lists embedded in the initiative's documents: each
@@ -21,14 +22,14 @@ one is told and rewritten the same way wherever it is kept. Each of those
 filters is all-of, so leaving a condition out leaves the others as they were;
 a filter left with none asks nothing of a property, as one that never had any.
 
-**Two passes.** In the transaction that merges or deletes the properties, the
+**Two passes.** In the transaction that promotes or deletes the properties, the
 request rewrites what its policies let its person write: their own views, and
 the layouts and documents they may change (a community's admin, all of them).
 The rest is rewritten on the system engine once that transaction commits:
 other people's views, and what the person could not change. It is routed into
 the one community, so no other community's rows are in reach; it acts only on
-properties it finds gone; and it only points a condition at the property it
-was merged into or leaves it out, never adding one. Content the platform holds
+properties it finds gone; and it only points a condition at the tag it
+became or leaves it out, never adding one. Content the platform holds
 is left as it is held. An installed plug-in reaches no layouts or views, and a
 platform grantee is not a member, so for either the system pass does it all.
 
@@ -37,12 +38,13 @@ their calendar) are not rewritten: they name no community, a property id is
 the same number in each, so nothing here knows which one such a filter means,
 and the system engine has no grant on that table.
 
-**What is read.** Rows whose text names one of the properties
-(``tool_layouts.naming_properties``): the initiative's layouts, the
-community's views, and the initiative's documents. Nothing indexes a body by
-what it embeds, so finding the embeds reads the initiative's own bodies,
-reached by its indexes, and parses only those naming a property; a document
-in another initiative showing this one's tasks is not looked at.
+**What is read.** Rows whose text names one of them
+(``tool_layouts.naming_properties``, ``naming_tags``): the initiative's
+layouts, the community's views, and the initiative's documents, or every
+initiative's for a community tag. Nothing indexes a body by what it embeds, so
+finding the embeds reads the initiative's own bodies, reached by its indexes,
+and parses only those naming one; a document in another initiative showing
+this one's tasks is not looked at.
 """
 
 from __future__ import annotations
@@ -69,24 +71,24 @@ from app.db.session import (
 )
 from app.db.soft_delete_filter import select_including_deleted
 from app.models.tenant.file import File
-from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.post import Post
+from app.models.tenant.tag import Tag
 from app.models.tenant.tool_layout import ToolLayout
 from app.models.tenant.view_preference import ViewPreference
 from app.models.tenant.wiki import Wiki, WikiPage
 from app.services.tenant import body_states, tool_layouts
 from app.services.tenant.tool_layouts import (
+    PROPERTIES,
+    Followed,
     Remap,
-    naming_properties,
-    property_remap,
     remapped_property_filters,
 )
 
 #: The editor node a task list is embedded in a document as.
 EMBED_NODE = "reference-embed"
 
-#: Where a property moves to, by its id: another property's id, or ``None``
-#: where it is deleted.
+#: Where a property or a tag moves to, by its id: the id of the tag it now
+#: is, or ``None`` where it is deleted.
 Moves = Mapping[int, int | None]
 
 
@@ -184,29 +186,36 @@ def _presets_filtering(definition: Any, remap: Remap) -> int:
 
 
 async def _documents(
-    session: AsyncSession, initiative_id: int, moves: Moves, *, write: bool
+    session: AsyncSession,
+    followed: Followed,
+    initiative_id: int | None,
+    moves: Moves,
+    *,
+    write: bool,
 ) -> int:
-    """How many task lists embedded in the initiative's documents filter on
-    a property ``moves`` names; with ``write``, rewritten as it has them, and
-    each collaborative body's stored state with them, which an open session
-    merges in when it next saves. Trashed documents are among them, so one
-    brought back shows what is left of its filters."""
+    """How many task lists embedded in the initiative's documents, or the
+    community's for none, filter on one of what ``moves`` names; with
+    ``write``, rewritten as it has them, and each collaborative body's stored
+    state with them, which an open session merges in when it next saves.
+    Trashed documents are among them, so one brought back shows what is left
+    of its filters."""
     from app.services.tenant.collaboration import written_into
 
-    remap = property_remap(moves)
+    remap = followed.remap(moves)
     found = 0
     for bodies in _BODIES:
         body = getattr(bodies.model, bodies.column)
         stmt = (
             select_including_deleted(bodies.model)
             .where(
-                bodies.of_initiative(initiative_id),
                 col(bodies.model.held_at).is_(None),
                 *bodies.only,
-                naming_properties(body, moves),
+                followed.naming(body, moves),
             )
             .options(*(undefer(column) for column in bodies.deferred))
         )
+        if initiative_id is not None:
+            stmt = stmt.where(bodies.of_initiative(initiative_id))
         rows = await session.exec(stmt.with_for_update() if write else stmt)
         for row in rows.all():
             rewritten, embeds = _moved_body(getattr(row, bodies.column), remap)
@@ -225,11 +234,13 @@ async def _documents(
     return found
 
 
-async def _views(session: AsyncSession, moves: Moves, *, write: bool) -> int:
-    """How many of the community's views in ``session``'s reach filter on a
-    property ``moves`` names; with ``write``, rewritten as it has them."""
-    remap = property_remap(moves)
-    stmt = select(ViewPreference).where(naming_properties(ViewPreference.value, moves))
+async def _views(
+    session: AsyncSession, followed: Followed, moves: Moves, *, write: bool
+) -> int:
+    """How many of the community's views in ``session``'s reach filter on
+    one of what ``moves`` names; with ``write``, rewritten as it has them."""
+    remap = followed.remap(moves)
+    stmt = select(ViewPreference).where(followed.naming(ViewPreference.value, moves))
     rows = await session.exec(stmt.with_for_update() if write else stmt)
     found = 0
     now = datetime.now(UTC)
@@ -248,21 +259,30 @@ async def _views(session: AsyncSession, moves: Moves, *, write: bool) -> int:
     return found
 
 
-async def _rewrite(session: AsyncSession, initiative_id: int, moves: Moves) -> None:
-    """Every saved filter in ``session``'s reach naming a property ``moves``
+async def _rewrite(
+    session: AsyncSession, followed: Followed, initiative_id: int | None, moves: Moves
+) -> None:
+    """Every saved filter in ``session``'s reach naming one of what ``moves``
     names, as it has them."""
-    await tool_layouts.repoint_properties(session, initiative_id, moves)
-    await _views(session, moves, write=True)
-    await _documents(session, initiative_id, moves, write=True)
+    await tool_layouts.repoint_layouts(session, followed, initiative_id, moves)
+    await _views(session, followed, moves, write=True)
+    await _documents(session, followed, initiative_id, moves, write=True)
 
 
-async def follow(session: AsyncSession, initiative_id: int, moves: Moves) -> None:
+async def follow(
+    session: AsyncSession,
+    initiative_id: int | None,
+    moves: Moves,
+    followed: Followed = PROPERTIES,
+) -> None:
     """Point every saved filter naming one of these properties of the
-    initiative at what it moved to, or leave the condition out where it was
-    deleted: called in the transaction that merges or deletes them, once
-    every check is behind it. What its person may write is rewritten here;
-    the rest once it commits (:func:`_rewrite_the_rest`), which the caller
-    waits for with ``post_commit.settle`` before it answers.
+    initiative, or with ``tool_layouts.TAGS`` these tags of the initiative or
+    of the community for none, at the tag each now is, or leave the condition
+    out where it was deleted: called in the transaction that promotes,
+    merges or deletes them, once every check is behind it. What its person
+    may write is rewritten here; the rest once it commits
+    (:func:`_rewrite_the_rest`), which the caller waits for with
+    ``post_commit.settle`` before it answers.
 
     A filter on an archived or trashed list or document is rewritten too, so
     one brought back shows what is left of it: the ground moving under frozen
@@ -275,45 +295,59 @@ async def follow(session: AsyncSession, initiative_id: int, moves: Moves) -> Non
     await raise_flag(session, gucs.RESTRUCTURING)
     person = guild_context(session)
     if person is not None and not person.is_pam:
-        await _rewrite(session, initiative_id, moves)
+        await _rewrite(session, followed, initiative_id, moves)
     rest = post_commit.after_commit(session, _TheRest(guild_id), key=_TheRest)
-    rest.add(initiative_id, moves)
+    rest.add((followed, initiative_id), moves)
+
+
+#: What moved and where its filters are kept: properties or tags, of an
+#: initiative or, for ``None``, of the community.
+_Place = tuple[Followed, int | None]
 
 
 @dataclass
 class _TheRest:
-    """What one transaction moved, by initiative, rewritten together on the
-    system engine once it commits."""
+    """What one transaction moved, by what it is and where, rewritten
+    together on the system engine once it commits."""
 
     guild_id: int
-    moves: dict[int, dict[int, int | None]] = field(default_factory=dict)
+    moves: dict[_Place, dict[int, int | None]] = field(default_factory=dict)
 
-    def add(self, initiative_id: int, moves: Moves) -> None:
-        self.moves.setdefault(initiative_id, {}).update(moves)
+    def add(self, place: _Place, moves: Moves) -> None:
+        self.moves.setdefault(place, {}).update(moves)
 
     def join(self, other: _TheRest) -> None:
-        for initiative_id, moves in other.moves.items():
-            self.add(initiative_id, moves)
+        for place, moves in other.moves.items():
+            self.add(place, moves)
 
     def __call__(self) -> Any:
         return _rewrite_the_rest(self)
 
 
-async def _gone(session: AsyncSession, moves: Moves) -> dict[int, int | None]:
-    """Of ``moves``, the properties that no longer exist, each to what it
-    moved to where that still does, and to nothing where it does not."""
-    named = {*moves, *(to for to in moves.values() if to is not None)}
+async def _gone(
+    session: AsyncSession, followed: Followed, moves: Moves
+) -> dict[int, int | None]:
+    """Of ``moves``, the ones that no longer exist, each to the tag it now is
+    where that still does, and to nothing where it does not."""
     present = set(
         (
             await session.exec(
-                select(MetadataDefinition.id).where(
-                    ids_in(col(MetadataDefinition.id), named)
-                )
+                select(followed.model.id).where(ids_in(followed.model.id, moves))
             )
         ).all()
     )
+    tagged = {to for to in moves.values() if to is not None}
+    tags = (
+        set(
+            (
+                await session.exec(select(Tag.id).where(ids_in(col(Tag.id), tagged)))
+            ).all()
+        )
+        if tagged
+        else set()
+    )
     return {
-        moved: to if to in present else None
+        moved: to if to in tags else None
         for moved, to in moves.items()
         if moved not in present
     }
@@ -321,14 +355,14 @@ async def _gone(session: AsyncSession, moves: Moves) -> dict[int, int | None]:
 
 async def _rewrite_the_rest(rest: _TheRest) -> None:
     """The saved filters the request could not write, on a system session
-    routed into its community, for the properties that are gone."""
+    routed into its community, for the properties and tags that are gone."""
     async with cohorts.system_session(rest.guild_id) as system:
         await set_rls_context(system, SystemGuild(rest.guild_id))
         await raise_flag(system, gucs.RESTRUCTURING)
-        for initiative_id, moves in rest.moves.items():
-            gone = await _gone(system, moves)
+        for (followed, initiative_id), moves in rest.moves.items():
+            gone = await _gone(system, followed, moves)
             if gone:
-                await _rewrite(system, initiative_id, gone)
+                await _rewrite(system, followed, initiative_id, gone)
         await system.commit()
 
 
@@ -341,15 +375,15 @@ async def count_filtering(
     keeps of one of its lists. Other people's views are counted on the system
     engine and only counted: nothing of them, not their names, is read out."""
     moves: Moves = dict.fromkeys(ids)
-    remap = property_remap(moves)
+    remap = PROPERTIES.remap(moves)
     layouts = await session.exec(
         select(ToolLayout.definition).where(
             ToolLayout.initiative_id == initiative_id,
-            naming_properties(ToolLayout.definition, moves),
+            PROPERTIES.naming(ToolLayout.definition, moves),
         )
     )
     presets = sum(_presets_filtering(definition, remap) for definition in layouts)
-    embeds = await _documents(session, initiative_id, moves, write=False)
+    embeds = await _documents(session, PROPERTIES, initiative_id, moves, write=False)
     return presets + embeds + await _counted_views(session, moves)
 
 
@@ -361,6 +395,6 @@ async def _counted_views(session: AsyncSession, moves: Moves) -> int:
         return 0
     async with cohorts.system_session(guild_id) as system:
         await set_rls_context(system, SystemGuild(guild_id, read_only=True))
-        counted = await _views(system, moves, write=False)
+        counted = await _views(system, PROPERTIES, moves, write=False)
         await system.rollback()
     return counted

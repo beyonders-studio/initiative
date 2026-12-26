@@ -58,7 +58,7 @@ describe("QuickAddTask", () => {
       title: "Pay the invoice",
       project_id: 5,
       priority: "high",
-      tag_ids: [21],
+      tags: [{ tag_id: 21 }],
       assignee_ids: [7],
     });
     expect(typeof sent[0].due_date).toBe("string");

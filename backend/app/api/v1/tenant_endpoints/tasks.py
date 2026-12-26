@@ -86,6 +86,7 @@ from app.services.tenant import (
 )
 from app.services.tenant import comments as comments_service
 from app.services.tenant import metadata as metadata_service
+from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_creation as task_creation_service
 from app.services.tenant import task_statuses as task_statuses_service
@@ -696,6 +697,7 @@ async def move_task(
     # the new one.
     if source_project.initiative_id != target_project.initiative_id:
         await metadata_service.drop_values(session, "task", [task.id], moved=True)
+        await tags_service.moved(session, "task", [task.id])
     await session.flush()
     session.add_all(carried)
     # Only those who can open the destination stay assigned.

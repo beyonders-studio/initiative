@@ -924,7 +924,8 @@ def _reactions_leg(alias: str, trashed_ok: str, tools: ToolSet) -> str:
 
 
 def _metadata_values_leg(alias: str, trashed_ok: str, tools: ToolSet) -> str:
-    """A metadata value freezes with the thing it is on."""
+    """A metadata value, or a tag on a thing, freezes with the thing it is
+    on."""
     tables = entity_tables(tools)
     arms = " ".join(
         f"WHEN '{target}' THEN resource_frozen("
@@ -1004,6 +1005,7 @@ _FREEZE_DEVIATIONS: dict[str, Callable[[str, str, ToolSet], str]] = {
     "comments": _comments_leg,
     "reactions": _reactions_leg,
     "metadata_values": _metadata_values_leg,
+    "tag_values": _metadata_values_leg,
     "relationships": _edge_leg,
     "resource_grants": _resource_grants_leg,
     "tool_layouts": _tool_layouts_leg,

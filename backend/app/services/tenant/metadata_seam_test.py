@@ -21,10 +21,9 @@ pytestmark = pytest.mark.always
 
 def test_every_target_is_known_to_the_gates_and_its_read():
     """``entity_access`` and ``entity_initiative`` answer for it, a value on it
-    freezes with it, its read schema carries ``properties``, and so does its
-    create — every JSON create; a picture is created by uploading its file,
-    and takes its values once it exists. An update that carries its row's
-    tags carries its properties the same way."""
+    freezes with it, and its read schema carries ``properties``. An item
+    that carries its tool's properties takes them on its create and its
+    update; a tool itself carries none."""
     tables = entity_tables(BUILTIN_TOOLS)
     initiative_of = render_entity_initiative_fn(BUILTIN_TOOLS)
     frozen = render_resource_frozen_fn(BUILTIN_TOOLS)
@@ -37,9 +36,11 @@ def test_every_target_is_known_to_the_gates_and_its_read():
         )
         read = getattr(schemas, f"{spec.model.__name__}Read")
         assert "properties" in read.model_fields, read.__name__
+        if target not in BUILTIN_TOOLS.property_items:
+            continue
         create = getattr(schemas, f"{spec.model.__name__}Create", None)
         if create is not None:
             assert issubclass(create, PropertiesOnCreate), create.__name__
         update = getattr(schemas, f"{spec.model.__name__}Update", None)
-        if update is not None and "tag_ids" in update.model_fields:
+        if update is not None:
             assert issubclass(update, PropertiesOnUpdate), update.__name__

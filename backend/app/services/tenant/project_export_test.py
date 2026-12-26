@@ -18,6 +18,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.user_display import handle_of
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.comment import Comment, said_on
+from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import (
     MetadataDefinition,
     MetadataType,
@@ -25,7 +26,7 @@ from app.models.tenant.metadata import (
 )
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.project import Project
-from app.models.tenant.tag import Tag
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import (
     Task,
     TaskAssignee,
@@ -59,6 +60,7 @@ from app.testing import (
     create_project,
     create_property_definition,
     create_property_value,
+    create_tag,
     create_user,
     route_as,
     route_session_to_guild,
@@ -66,8 +68,9 @@ from app.testing import (
 
 
 async def _seed_populated_project(session: AsyncSession):
-    """Build a project with statuses, tags, a property definition, and a
-    task that exercises a checklist, assignees, tags, and property values."""
+    """Build a project with statuses, tags, one of the initiative's tags
+    holding a value, and a task that exercises a checklist, assignees, tags,
+    and that tag's value."""
     owner = await create_user(session, email="owner@example.com")
     assignee = await create_user(session, email="alice@example.com")
     guild = await create_guild(session)
@@ -99,10 +102,11 @@ async def _seed_populated_project(session: AsyncSession):
     await session.refresh(tag)
     await assign_tag(session, project, tag)
 
-    # Property definition (select)
-    severity = await create_property_definition(
+    # The initiative's tag holding a value (select)
+    severity = await create_tag(
         session,
-        initiative,
+        guild,
+        initiative=initiative,
         name="Severity",
         type=MetadataType.select,
         options=[{"value": "low", "label": "Low"}, {"value": "high", "label": "High"}],
@@ -146,8 +150,7 @@ async def _seed_populated_project(session: AsyncSession):
             user_id=assignee.id,
         )
     )
-    await session.commit()
-    await create_property_value(session, task, severity, value_text="high")
+    await assign_tag(session, task, severity, commit=True, value_text="high")
 
     return owner, assignee, guild, initiative, project
 
@@ -271,7 +274,7 @@ async def test_round_trip_into_different_initiative(session: AsyncSession):
     await tags_service.annotate_tags(session, [new_task])
     assert new_task.recurrence_carry == {
         "title": "Fix it once",
-        "tag_ids": [tag.id for tag in new_task.tags],
+        "tag_ids": [tag.id for tag in new_task.tags if tag.type is None],
         "assignee_ids": [assignee.id],
         "task_type_id": next(
             t.id
@@ -282,20 +285,12 @@ async def test_round_trip_into_different_initiative(session: AsyncSession):
     assert {i["text"] for i in new_task.checklist} == {"step 1", "step 2"}
     assert [handle_of(u) for u in new_task.assignees] == [handle_of(assignee)]
     await tags_service.annotate_tags(session, [new_task])
-    assert {t.name for t in new_task.tags} == {"blocker"}
-    pv = (
-        await session.exec(
-            select(MetadataValue)
-            .where(
-                MetadataValue.entity_type == "task",
-                MetadataValue.entity_id == new_task.id,
-            )
-            .options(selectinload(MetadataValue.definition))
-        )
-    ).one()
-    assert pv.value_text == "high"
-    assert pv.definition.name == "Severity"
-    assert pv.definition.initiative_id == target_initiative.id
+    assert {(t.name, t.value) for t in new_task.tags} == {
+        ("blocker", None),
+        ("Severity", "high"),
+    }
+    severity = next(t for t in new_task.tags if t.name == "Severity")
+    assert severity.initiative_id == target_initiative.id
     restored_comments = {
         c.content: c
         for c in (
@@ -355,19 +350,23 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
         for t in await task_types_service.list_types(session, project.id)
         if t.name == "Bug"
     )
-    severity = (
-        await session.exec(
-            select(MetadataDefinition).where(MetadataDefinition.name == "Severity")
-        )
-    ).one()
-    # Named by a layout and by no value.
-    stage = await create_property_definition(
-        session, source_initiative, name="Stage", type=MetadataType.text
+    severity = (await session.exec(select(Tag).where(Tag.name == "Severity"))).one()
+    # The initiative's, named by a layout and by no value.
+    stage = await create_tag(
+        session,
+        guild,
+        initiative=source_initiative,
+        name="Stage",
+        type=MetadataType.text,
     )
     lead = await create_property_definition(
-        session, source_initiative, name="Lead", type=MetadataType.user_reference
+        session,
+        source_initiative,
+        project=project,
+        name="Lead",
+        type=MetadataType.user_reference,
     )
-    tag = (await session.exec(select(Tag))).one()
+    tag = (await session.exec(select(Tag).where(Tag.name == "blocker"))).one()
     plugin = await create_guild_plugin(
         session,
         guild,
@@ -396,7 +395,7 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
                 "type": "card",
                 "children": [
                     title,
-                    {"type": "field", "props": {"field": f"property:{stage.id}"}},
+                    {"type": "field", "props": {"field": f"tag:{stage.id}"}},
                     build,
                 ],
             },
@@ -417,19 +416,19 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
             "limits": [{"status_id": todo.id, "limit": 3}],
         },
         "table": {
-            "columns": ["title", f"property:{stage.id}"],
+            "columns": ["title", f"tag:{stage.id}"],
             "groupings": [
                 {"field": "task_status_id", "hidden": [str(done.id)]},
-                {"field": f"property:{severity.id}", "hidden": ["low"]},
+                {"field": f"tag:{severity.id}", "hidden": ["low"]},
                 {"field": "assignee_ids", "hidden": [str(assignee.id)]},
                 {"field": f"property:{lead.id}", "hidden": [str(assignee.id)]},
                 {"field": "task_type_id", "hidden": [str(bug.id)]},
             ],
-            "group_by": f"property:{severity.id}",
+            "group_by": f"tag:{severity.id}",
         },
         "task": {
             "side": [
-                {"type": "field", "props": {"field": f"property:{severity.id}"}},
+                {"type": "field", "props": {"field": f"tag:{severity.id}"}},
                 panel,
             ]
         },
@@ -451,26 +450,29 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
         session, await get_project_hydrated(session, project.id)
     )
 
-    # Statuses and properties by their place in the envelope; the community's
-    # people, tags and plug-ins by their place in its lists of their names.
+    # Statuses and properties by their place in the envelope; tags, the
+    # community's people and plug-ins by their place in its lists of their
+    # names. The tag holding a value on a task is declared beside the
+    # project's properties, so an import makes it.
     exported = {layout.kind: layout.definition for layout in envelope.layouts}
     place = {p.name: n for n, p in enumerate(envelope.property_definitions, start=1)}
+    tag_place = {name: n for n, name in enumerate(envelope.layout_tags, start=1)}
     todo_place = 1 + [s.name for s in envelope.task_statuses].index(todo.name)
     bug_place = 1 + [t.name for t in envelope.task_types].index("Bug")
-    assert set(place) == {"Severity", "Stage", "Lead"}
+    assert set(place) == {"Severity", "Lead"}
     assert envelope.layout_people == [handle_of(assignee)]
-    assert envelope.layout_tags == [tag.name]
+    assert set(tag_place) == {"blocker", "Stage", "Severity"}
     assert envelope.layout_plugins == [plugin.listing_uid]
     assert exported["board"]["card"]["children"] == [
         title,
-        {"type": "field", "props": {"field": f"property:{place['Stage']}"}},
+        {"type": "field", "props": {"field": f"tag:{tag_place['Stage']}"}},
         {"type": "field", "props": {"field": "plugin:1:build"}},
     ]
     assert exported["board"]["presets"][0]["filters"] == {
         "status_ids": [todo_place],
         "type_ids": [bug_place],
         "assignees": ["me", "1"],
-        "tag_ids": [1],
+        "tag_ids": [tag_place["blocker"]],
         "properties": [{"property_id": place["Lead"], "op": "eq", "value": 1}],
     }
     assert exported["board"]["limits"] == [{"status_id": todo_place, "limit": 3}]
@@ -485,7 +487,7 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
         layout.task_type for layout in envelope.layouts if layout.kind == "task"
     ] == [bug_place]
     assert exported["task"]["side"] == [
-        {"type": "field", "props": {"field": f"property:{place['Severity']}"}},
+        {"type": "field", "props": {"field": f"tag:{tag_place['Severity']}"}},
         {"type": "plugin", "props": {"plugin": 1, "part": "panel"}},
     ]
 
@@ -520,24 +522,20 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
             session, result.entity_id, locale="en"
         )
     }
-    new_properties = {
-        p.name: p.id
-        for p in (
+    new_tags = {
+        t.name: t.id
+        for t in (
             await session.exec(
-                select(MetadataDefinition).where(
-                    MetadataDefinition.initiative_id == target_initiative.id
-                )
+                select(Tag).where(Tag.initiative_id == target_initiative.id)
             )
         ).all()
     }
+    assert set(new_tags) == {"Severity"}
     new_build = {"type": "field", "props": {"field": f"plugin:{plugin.id}:build"}}
-    # The new project's own statuses and the initiative's own properties, and
-    # the plug-in placed there shown as it would be on any saved layout.
-    assert imported["board"]["card"]["children"] == [
-        title,
-        {"type": "field", "props": {"field": f"property:{new_properties['Stage']}"}},
-        new_build,
-    ]
+    # The new project's own statuses and the tags the initiative now has, and
+    # the plug-in placed there shown as it would be on any saved layout. A tag
+    # that held nothing was not made, so the field naming it is left out.
+    assert imported["board"]["card"]["children"] == [title, new_build]
     assert imported["board"]["presets"][0]["filters"]["status_ids"] == [
         new_statuses[todo.name]
     ]
@@ -556,11 +554,11 @@ async def test_a_project_brings_its_layouts(session: AsyncSession):
         "field": "task_status_id",
         "hidden": [str(new_statuses[done.name])],
     }
-    assert imported["table"]["group_by"] == f"property:{new_properties['Severity']}"
+    assert imported["table"]["group_by"] == f"tag:{new_tags['Severity']}"
     # The plug-in's part where the layout put it, and its field beside it as
     # every saved layout shows a placed plug-in's.
     assert imported["task"]["side"] == [
-        {"type": "field", "props": {"field": f"property:{new_properties['Severity']}"}},
+        {"type": "field", "props": {"field": f"tag:{new_tags['Severity']}"}},
         panel,
         new_build,
     ]
@@ -576,11 +574,11 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
     """The project's metadata goes with it, held or not, marked as its own; a
     task's value of it says so; and an import makes it again on the new
     project, with the values and the layouts that place it, beside the
-    initiative's properties rather than among them.
+    initiative's tags rather than among them.
 
-    The review lists the initiative's properties: unticking ``Severity``
-    leaves out that property and its values, and keeps the project's own
-    ``Severity`` and its value."""
+    The review lists the initiative's tags: unticking ``Severity`` leaves out
+    that tag and its values, and keeps the project's own ``Severity`` and its
+    value."""
     owner, _assignee, guild, initiative, project = await _seed_populated_project(
         session
     )
@@ -655,7 +653,8 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
         defn.name: defn
         for defn in await session.exec(
             select(MetadataDefinition).where(
-                MetadataDefinition.project_id == result.entity_id
+                MetadataDefinition.owner == "project",
+                MetadataDefinition.owner_id == result.entity_id,
             )
         )
     }
@@ -692,9 +691,10 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
         )
     ).one()
     kept = await session.exec(
-        select(MetadataDefinition.project_id, MetadataValue.value_number)
+        select(MetadataDefinition.owner_id, MetadataValue.value_number)
         .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
         .where(
+            MetadataDefinition.owner == "project",
             MetadataValue.entity_type == "task",
             MetadataValue.entity_id == unticked_task.id,
             MetadataDefinition.name == "Severity",
@@ -703,10 +703,7 @@ async def test_a_project_brings_its_metadata_and_its_values(session: AsyncSessio
     assert kept.all() == [(without_severity.entity_id, 3)]
     assert (
         await session.exec(
-            select(MetadataDefinition).where(
-                MetadataDefinition.of_initiative(unticked.id),
-                MetadataDefinition.name == "Severity",
-            )
+            select(Tag).where(Tag.initiative_id == unticked.id, Tag.name == "Severity")
         )
     ).first() is None
 
@@ -790,17 +787,18 @@ async def test_a_property_matches_only_one_of_its_type_options_and_settings(
     session: AsyncSession,
 ):
     """Same name but another type, other option values, or a counter that steps
-    or stops otherwise is another property: the import makes its own beside it,
-    renamed, and keeps its values. Reusing the existing definition would store
-    values that aren't valid on the target side. Labels are cosmetic, and so is
-    how a counter is drawn: those still match (no rename, no new definition)."""
+    or stops otherwise is another tag: the import makes its own beside it,
+    renamed, and keeps its values. Reusing the existing tag would store values
+    that aren't valid on the target side. Labels are cosmetic, and so is how a
+    counter is drawn: those still match (no rename, no new tag)."""
     owner, _, guild, source_initiative, source_project = await _seed_populated_project(
         session
     )
     settings = {"step": 1, "min": 0, "max": 100, "initial": 0}
-    seats = await create_property_definition(
+    seats = await create_tag(
         session,
-        source_initiative,
+        guild,
+        initiative=source_initiative,
         name="Seats",
         type=MetadataType.counter,
         counter=settings,
@@ -808,47 +806,47 @@ async def test_a_property_matches_only_one_of_its_type_options_and_settings(
     task = (
         await session.exec(select(Task).where(Task.project_id == source_project.id))
     ).first()
-    await create_property_value(session, task, seats, value_number=Decimal(50))
+    await assign_tag(session, task, seats, commit=True, value_number=Decimal(50))
     envelope = await export_service.build_project_export(
         session, await get_project_hydrated(session, source_project.id)
     )
 
-    other_type = await create_initiative(session, guild, owner, name="Other type")
-    text_severity = await create_property_definition(
-        session, other_type, name="Severity", type=MetadataType.text
+    async def initiative_with(name: str, **tags: dict) -> Initiative:
+        initiative = await create_initiative(session, guild, owner, name=name)
+        for tag_name, shape in tags.items():
+            await create_tag(
+                session, guild, initiative=initiative, name=tag_name, **shape
+            )
+        return initiative
+
+    other_type = await initiative_with(
+        "Other type", Severity={"type": MetadataType.text}
     )
-    other_options = await create_initiative(session, guild, owner, name="Options")
     critical = [
         {"value": "critical", "label": "Critical"},
         {"value": "minor", "label": "Minor"},
     ]
-    other_severity = await create_property_definition(
-        session,
-        other_options,
-        name="Severity",
-        type=MetadataType.select,
-        options=critical,
+    other_options = await initiative_with(
+        "Options", Severity={"type": MetadataType.select, "options": critical}
     )
-    labels = await create_initiative(session, guild, owner, name="Labels")
-    await create_property_definition(
-        session,
-        labels,
-        name="Severity",
-        type=MetadataType.select,
-        options=[
-            {"value": "low", "label": "LOW PRIORITY"},
-            {"value": "high", "label": "HIGH PRIORITY"},
-        ],
+    labels = await initiative_with(
+        "Labels",
+        Severity={
+            "type": MetadataType.select,
+            "options": [
+                {"value": "low", "label": "LOW PRIORITY"},
+                {"value": "high", "label": "HIGH PRIORITY"},
+            ],
+        },
     )
-    tight = await create_initiative(session, guild, owner, name="Tight")
-    same = await create_initiative(session, guild, owner, name="Same")
-    for target, counter in (
-        (tight, {**settings, "max": 5}),
-        (same, {**settings, "look": "clock"}),
-    ):
-        await create_property_definition(
-            session, target, name="Seats", type=MetadataType.counter, counter=counter
-        )
+    tight = await initiative_with(
+        "Tight",
+        Seats={"type": MetadataType.counter, "counter": {**settings, "max": 5}},
+    )
+    same = await initiative_with(
+        "Same",
+        Seats={"type": MetadataType.counter, "counter": {**settings, "look": "clock"}},
+    )
 
     results = {
         target.name: await import_service.import_project(
@@ -862,35 +860,25 @@ async def test_a_property_matches_only_one_of_its_type_options_and_settings(
     } == {"Other type": 1, "Options": 1, "Labels": 0, "Tight": 1, "Same": 0}
     assert results["Labels"].matched["properties"] == 1
 
-    # The existing definitions are unchanged, and the renamed ones beside them
-    # keep the source's type and options.
-    assert (await session.get(MetadataDefinition, text_severity.id)).type == (
-        MetadataType.text
-    )
-    assert (await session.get(MetadataDefinition, other_severity.id)).options == (
-        critical
-    )
+    # The existing tags are unchanged, and the renamed ones beside them keep
+    # the source's type and options.
+    standing = {
+        (tag.initiative_id, tag.name): tag
+        for tag in (await session.exec(select(Tag))).all()
+    }
+    assert standing[(other_type.id, "Severity")].type == MetadataType.text
+    assert standing[(other_options.id, "Severity")].options == critical
     renamed = {
-        target.name: (
-            await session.exec(
-                select(MetadataDefinition).where(
-                    MetadataDefinition.initiative_id == target.id,
-                    MetadataDefinition.name == "Severity_select",
-                )
-            )
-        ).one()
+        target.name: standing[(target.id, "Severity_select")]
         for target in (other_type, other_options)
     }
     assert renamed["Other type"].type == MetadataType.select
     assert {o["value"] for o in (renamed["Options"].options or [])} == {"low", "high"}
 
     kept = await session.exec(
-        select(MetadataDefinition.counter, MetadataValue.value_number)
-        .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
-        .where(
-            MetadataDefinition.initiative_id == tight.id,
-            MetadataDefinition.name == "Seats_counter",
-        )
+        select(Tag.counter, TagValue.value_number)
+        .join(TagValue, TagValue.tag_id == Tag.id)
+        .where(Tag.initiative_id == tight.id, Tag.name == "Seats_counter")
     )
     assert kept.one() == ({**settings, "look": "number"}, Decimal(50))
 

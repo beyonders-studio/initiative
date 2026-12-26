@@ -82,6 +82,7 @@ import {
   updateForm,
 } from "@/api/generated/forms/forms";
 import type {
+  FilterCondition,
   ListFilesParams,
   ResourceGrantSchema,
   ToolCan,
@@ -174,6 +175,8 @@ export interface ToolListParams {
   is_template?: boolean | null;
   /** Rows carrying any of these tags. */
   tag_ids?: number[] | null;
+  /** Rows matching these conditions as well. */
+  conditions?: FilterCondition[];
 }
 
 /**

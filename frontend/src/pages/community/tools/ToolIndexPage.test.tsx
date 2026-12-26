@@ -321,12 +321,12 @@ describe("the tool index page", () => {
   });
 });
 
-describe("the tool index page's property filter", () => {
-  it("offers only the properties of the initiative the list is in", async () => {
+describe("the tool index page's value filter", () => {
+  it("offers only the tags of the initiative the list is in", async () => {
     stubList(Tool.wiki, [row(Tool.wiki, { id: 1, name: "Running" })]);
     const asked: URLSearchParams[] = [];
     server.use(
-      communityHttp.get("/property-definitions", ({ request }) => {
+      communityHttp.get("/tags", ({ request }) => {
         asked.push(new URL(request.url).searchParams);
         return HttpResponse.json({ items: [] });
       })
@@ -336,10 +336,10 @@ describe("the tool index page's property filter", () => {
     await screen.findByText("Running");
     await userEvent.click(screen.getByRole("button", { name: shared("toolbar.filters") }));
 
-    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
-    expect(asked.map((params) => params.get("initiative_id"))).toEqual(
-      asked.map(() => String(INITIATIVE_ID))
-    );
+    const initiatives = () => asked.map((params) => params.get("initiative_id"));
+    await waitFor(() => expect(initiatives()).toContain(String(INITIATIVE_ID)));
+    // The community's alone, or with this initiative's: never another's.
+    expect(initiatives().filter((id) => id !== null && id !== String(INITIATIVE_ID))).toEqual([]);
   });
 });
 

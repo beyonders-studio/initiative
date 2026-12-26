@@ -12,6 +12,7 @@ from app.schemas.query import DateBucket, PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.folder import FolderOnCreate, FolderSummaryBase
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
+from app.schemas.tenant.tag import TagsIn
 from app.services.fields.spec import FieldType
 from app.services.tenant.dashboard_definition import (
     BUILTIN_SOURCES,
@@ -47,7 +48,7 @@ class DashboardCreate(DashboardBase, FolderOnCreate):
     initiative_id: int | None = None
     """The initiative it belongs to, or ``null`` for a dashboard of the whole community,
     which reads across its initiatives as each viewer reaches them."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
     listing_uid: str | None = Field(default=None, max_length=14)
     """Make it from a marketplace listing, named by its uid. ``definition`` is then
     ignored."""

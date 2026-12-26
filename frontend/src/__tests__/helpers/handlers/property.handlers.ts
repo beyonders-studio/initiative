@@ -6,18 +6,17 @@ import type { PropertyDefinitionRead } from "@/api/generated/initiativeAPI.schem
 import { communityHttp } from "../communityHttp";
 
 /**
- * The definitions list as the server answers it: the initiative's
- * properties, or, asked with `project_id` or `collection_id`, that project's
- * or collection's metadata.
+ * The definitions list as the server answers it: `properties`, or, asked for
+ * an `owner`, that owner's own.
  */
 export const definitionsHandler = (
   properties: PropertyDefinitionRead[],
-  metadata: { project?: PropertyDefinitionRead[]; collection?: PropertyDefinitionRead[] } = {}
+  /** Each owner's, by its kind: a project's, a collection's, a calendar's. */
+  owned: Partial<Record<string, PropertyDefinitionRead[]>> = {}
 ) =>
   communityHttp.get("/property-definitions", ({ request }) => {
-    const asked = new URL(request.url).searchParams;
-    if (asked.has("project_id")) return HttpResponse.json({ items: metadata.project ?? [] });
-    if (asked.has("collection_id")) return HttpResponse.json({ items: metadata.collection ?? [] });
+    const owner = new URL(request.url).searchParams.get("owner");
+    if (owner !== null) return HttpResponse.json({ items: owned[owner] ?? [] });
     return HttpResponse.json({ items: properties });
   });
 

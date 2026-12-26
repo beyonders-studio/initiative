@@ -7,11 +7,13 @@ import { HttpResponse } from "msw";
 import { useMemo } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildProject, buildPropertyDefinition } from "@/__tests__/factories";
+import { buildProject, buildPropertyDefinition, buildTag } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { definitionsHandler } from "@/__tests__/helpers/handlers/property.handlers";
+import { tagsHandler } from "@/__tests__/helpers/handlers/tag.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
 import { EditorInitiativeContext } from "@/components/editor/context/editor-initiative-context";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import { $isReferenceEmbedNode } from "@/components/editor/nodes/reference-embed-node";
@@ -81,9 +83,14 @@ describe("choosing what an embed shows", () => {
           has_prev: false,
         })
       ),
-      definitionsHandler([buildPropertyDefinition({ id: 12, name: "Budget" })], {
-        project: [buildPropertyDefinition({ id: 14, name: "Sprint", project_id: 3 })],
-      })
+      definitionsHandler([], {
+        project: [
+          buildPropertyDefinition({ id: 14, name: "Sprint", owner: "project", owner_id: 3 }),
+        ],
+      }),
+      tagsHandler([
+        buildTag({ id: 12, name: "Budget", type: MetadataType.number, initiative_id: 7 }),
+      ])
     );
     const onClose = vi.fn();
     renderPage(() => <Harness onClose={onClose} />);
@@ -94,10 +101,10 @@ describe("choosing what an embed shows", () => {
     await user.click(await screen.findByRole("option", { name: "Launch" }));
     await user.click(screen.getByRole("radio", { name: "Table" }));
 
-    const properties = await screen.findByRole("group", { name: "This project's properties" });
+    const properties = await screen.findByRole("group", { name: "Properties" });
     await user.click(within(properties).getByRole("checkbox", { name: "Sprint" }));
     expect(
-      within(screen.getByRole("group", { name: "Initiative metadata" })).getByRole("checkbox", {
+      within(screen.getByRole("group", { name: "Tags" })).getByRole("checkbox", {
         name: "Budget",
       })
     ).toBeInTheDocument();

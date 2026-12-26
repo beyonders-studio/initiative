@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildInitiative,
   buildPost,
-  buildPropertySummary,
   buildShareRequest,
   buildTagSummary,
   buildToolPlugin,
@@ -22,7 +21,7 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { MetadataType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { describingField, selectInstalledTools, toolOfKind } from "@/lib/toolPlugins";
 import { PostReactionsField } from "@/pages/community/tools/posts/PostReactionsField";
 
@@ -40,7 +39,7 @@ const ADDED_TAG = buildTagSummary({ id: 99, name: "Added tag" });
 
 // The picker's own UI is not what these tests are about — this stub reports the
 // selection it was handed and offers one way to change it.
-vi.mock("@/components/tags", () => ({
+vi.mock("@/components/tags/TagPicker", () => ({
   TagPicker: ({
     selectedTags,
     onChange,
@@ -99,7 +98,7 @@ describe("DetailsPage tags", () => {
   it("keeps the new selection when the write succeeds", async () => {
     resetFactories();
     server.use(
-      communityHttp.put("/tools/:tool/:toolId/tags", () =>
+      communityHttp.put("/tags/values/:target/:entityId", () =>
         HttpResponse.json({ items: [ADDED_TAG] })
       )
     );
@@ -114,7 +113,7 @@ describe("DetailsPage tags", () => {
     resetFactories();
     const existing = buildTagSummary({ id: 1, name: "Existing tag" });
     server.use(
-      communityHttp.put("/tools/:tool/:toolId/tags", () =>
+      communityHttp.put("/tags/values/:target/:entityId", () =>
         HttpResponse.json({ code: "NOPE" }, { status: 500 })
       )
     );
@@ -191,27 +190,23 @@ describe("DetailsPage during a background refetch", () => {
   });
 });
 
-describe("DetailsPage properties", () => {
-  it("shows what a tool in an initiative carries", async () => {
+describe("DetailsPage tags with a value", () => {
+  it("draws a tag holding a value as its own row, apart from the picker", async () => {
     resetFactories();
-    renderSection(
-      DetailsPage,
-      buildEntity({ properties: [buildPropertySummary({ name: "Budget" })] })
-    );
+    const budget = buildTagSummary({
+      name: "Budget",
+      type: MetadataType.text,
+      value: "Small",
+      initiative_id: 3,
+    });
+    const news = buildTagSummary({ name: "News" });
+    renderSection(DetailsPage, buildEntity({ tags: [news, budget] }));
 
-    expect(await screen.findByText("Budget")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Metadata" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Budget" })).toBeInTheDocument();
+    expect(screen.getByTestId("selected-tags")).toHaveTextContent(/^News$/);
   });
 
-  it("offers none on a community-level tool, which has no definitions to add", async () => {
-    resetFactories();
-    renderSection(DetailsPage, buildEntity({ initiative_id: null }));
-
-    await screen.findByRole("switch", { name: "Enable comments" });
-    expect(screen.queryByText("Metadata")).not.toBeInTheDocument();
-  });
-
-  it("describes a tool plug-in's row by the text field its page places, beside its metadata", async () => {
+  it("describes a tool plug-in's row by the text field its page places", async () => {
     resetFactories();
     const shelf = `shelf.${TOOL_PLUGIN_UID.toLowerCase()}`;
     const definition = shelfDefinition();
@@ -237,7 +232,6 @@ describe("DetailsPage properties", () => {
     expect(await screen.findByDisplayValue("Long ones")).toBeInTheDocument();
     expect(screen.getByText("About")).toBeInTheDocument();
     expect(screen.queryByText("Description")).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Metadata" })).toBeInTheDocument();
   });
 });
 

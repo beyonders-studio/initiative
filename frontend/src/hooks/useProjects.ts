@@ -284,7 +284,7 @@ export const usePlaceTaskTypeFields = (projectId: number) => {
       {
         kind: "task",
         task_type_id: created.id,
-        definition: taskPageWithFields(created.layout_preset, created.field_ids),
+        definition: taskPageWithFields(created.layout_preset, created.tag_ids),
       },
       target
     );

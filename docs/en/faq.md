@@ -154,7 +154,7 @@ Make an initiative when the work has its own people, and a project when the same
 
 That's expected. Each project can have its own statuses, so a moved task lands on the new project's default one. Set the status you want and carry on.
 
-A move also takes off anybody assigned who can't open the new project, and a task moved into another initiative leaves its custom fields behind.
+A move also takes off anybody assigned who can't open the new project, and keeps a property's value only where the new project has a property of the same name and type. A task moved into another initiative leaves the old initiative's own tags behind.
 
 ### How do I clear out finished tasks without deleting them?
 

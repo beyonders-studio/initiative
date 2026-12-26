@@ -150,7 +150,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "list_task_groups": (
         "The groups the tasks `conditions` match fall into, grouped by one "
-        "field (`group_by`, or `property:<id>` for a property or metadata), in the "
+        "field (`group_by`, `property:<id>` for a property or `tag:<id>` for a "
+        "tag's value), in the "
         "order a grouped list shows them, and the groups each task id is in. "
         "A date groups by `bucket`."
     ),
@@ -161,10 +162,10 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "choose. A `guild_ids` condition narrows to some communities."
     ),
     "read_task": (
-        "Read one task by id: its status, people, dates, checklist, tags and "
-        "custom values. `properties` lists them all: the initiative's "
-        "properties, its project's metadata (`project_id` set) and what "
-        "installed plug-ins show on it (`install_id` and `key` set)."
+        "Read one task by id: its status, people, dates, checklist, and tags "
+        "with their values. `properties` lists its project's properties "
+        "(`project_id` set) and what installed plug-ins show on it "
+        "(`install_id` and `key` set)."
     ),
     "create_task": (
         "Create a task in a project (`project_id`). Left without "
@@ -176,7 +177,7 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "Change a task. Only the fields sent change. `status_category` (e.g. "
         "`done`) moves it to that category's column without knowing the column "
         "id. `add_assignee_ids`/`remove_assignee_ids` change people without "
-        "replacing the list; `assignee_ids` and `tag_ids` replace it. "
+        "replacing the list; `assignee_ids` and `tags` replace it. "
         "`checklist` rewrites the lines but never their ticks — use "
         "`toggle_checklist_item`. `task_type_id` changes its type (see "
         "`list_task_types`) and keeps everything it holds. To move it to "

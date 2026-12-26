@@ -1,11 +1,11 @@
 import type { RowData } from "@tanstack/react-table";
 import type { LucideIcon } from "lucide-react";
 
-import type { PropertySummary } from "@/api/generated/initiativeAPI.schemas";
+import type { PropertySummary, TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import type { AppColumnDef } from "@/ui/lib/table";
 
 import { PropertyValueCell } from "./PropertyValueCell";
-import type { PropertyDefinition } from "./propertyHelpers";
+import { type PropertyDefinition, valueOn } from "./propertyHelpers";
 import { iconForPropertyType } from "./propertyTypeIcons";
 
 /**
@@ -26,6 +26,9 @@ const PROPERTY_COLUMN_CAP = 100;
  * guarantees no collision regardless of what property names users pick.
  */
 const PROPERTY_COLUMN_ID_PREFIX = "property:";
+/** A tag that holds a value is a column as a property is, under its own
+ *  prefix, so a tag and a property of one name are two columns. */
+const TAG_COLUMN_ID_PREFIX = "tag:";
 
 /**
  * Column id for a property. Always prefixed with ``property:`` so it can
@@ -41,13 +44,13 @@ const PROPERTY_COLUMN_ID_PREFIX = "property:";
  * across multiple initiatives), the id + label get a ``(#<id>)`` suffix.
  */
 export const propertyColumnId = (
-  definition: Pick<PropertyDefinition, "id" | "name">,
+  definition: Pick<PropertyDefinition, "id" | "name" | "tag">,
   isAmbiguous = false
 ): string => {
   const trimmed = definition.name?.trim();
   const base = trimmed && trimmed.length > 0 ? trimmed : `#${definition.id}`;
   const suffix = isAmbiguous ? ` (#${definition.id})` : "";
-  return `${PROPERTY_COLUMN_ID_PREFIX}${base}${suffix}`;
+  return `${definition.tag ? TAG_COLUMN_ID_PREFIX : PROPERTY_COLUMN_ID_PREFIX}${base}${suffix}`;
 };
 
 /** Human-readable label used by the column-visibility dropdown. */
@@ -129,7 +132,9 @@ export const PropertyColumnHeader = ({
  */
 export function buildPropertyColumns<T extends RowData>(
   definitions: PropertyDefinition[],
-  getProperties: (row: T) => PropertySummary[] | undefined | null
+  getProperties: (row: T) => PropertySummary[] | undefined | null,
+  /** A row's tags, which a tag's column reads its value from. */
+  getTags?: (row: T) => TagSummary[] | undefined | null
 ): AppColumnDef<T>[] {
   if (definitions.length > PROPERTY_COLUMN_CAP) {
     console.warn(
@@ -152,8 +157,10 @@ export function buildPropertyColumns<T extends RowData>(
       ),
       cell: ({ row }) => {
         const rowValue = row.original as T;
-        const summaries = getProperties(rowValue) ?? [];
-        const summary = summaries.find((s) => s.property_id === definition.id);
+        const summary = valueOn(
+          { properties: getProperties(rowValue), tags: getTags?.(rowValue) },
+          definition
+        );
         return <PropertyValueCell summary={summary} variant="cell" />;
       },
       enableHiding: true,

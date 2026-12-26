@@ -204,7 +204,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     one = await client.get(maker.g(path), headers=maker.headers)
     assert {v["name"] for v in one.json()["items"]} == {"Price", "Rating"}
     opened = await client.get(maker.g(f"/files/{shared.id}"), headers=maker.headers)
-    assert {(v["name"], v["collection_id"]) for v in opened.json()["properties"]} == {
+    assert {(v["name"], v["owner_id"]) for v in opened.json()["properties"]} == {
         ("Price", catalog.id),
         ("Rating", catalog.id),
     }
@@ -650,14 +650,10 @@ async def test_changing_a_collection_takes_the_role_that_makes_files(
 
     async def tag_it() -> int:
         tag = await create_tag(session, owner.guild)
-        response = await client.post(
-            maker.g("/relationships"),
+        response = await client.put(
+            maker.g(f"/tags/values/collection/{renamed_one.id}"),
             headers=maker.headers,
-            json={
-                "source": {"type": "collection", "id": renamed_one.id},
-                "relationship_type": "tagged_with",
-                "target": {"type": "tag", "id": tag.id},
-            },
+            json={"tags": [{"tag_id": tag.id}]},
         )
         return response.status_code
 
@@ -668,7 +664,7 @@ async def test_changing_a_collection_takes_the_role_that_makes_files(
     )
     assert renamed.status_code == 200
     assert renamed.json()["name"] == "Renamed by a file maker"
-    assert await tag_it() == 201
+    assert await tag_it() == 200
 
     archived_one = await create_collection(
         session, owner.initiative, owner.user, files=[shared]

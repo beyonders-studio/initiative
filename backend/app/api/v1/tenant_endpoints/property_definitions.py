@@ -1,20 +1,23 @@
-"""CRUD endpoints for metadata definitions: an initiative's properties, and a
-project's or a collection's metadata.
+"""CRUD endpoints for a tool's properties, on the items inside it
+(``ToolSet.property_items``: a project's on its tasks, a calendar's on its
+events, a tool plug-in's on its rows), and a collection's, on its files.
 
-A project's metadata is made, changed and removed by whoever may write the
-project's tasks, as its task types are, and an installed plug-in does so with
-the projects scope. A collection's is by whoever may change the collection
+A tool's properties are made, changed and removed by whoever may write the
+tool, and an installed plug-in does so with the tool's write scope. A
+collection's are by whoever may change the collection
 (``resource_access.require_may_change``), and an installed plug-in does so
 with the files scope, since a collection is part of Files. A plug-in's own
-metadata is declared by its manifest, and never made here."""
+metadata is declared by its manifest, and never made here. What applies to a
+whole initiative is a tag (``tags``), which a property can be made."""
 
+from collections import defaultdict
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import joinedload, selectinload, undefer
-from sqlmodel import col, delete, or_, select
+from sqlalchemy.orm import selectinload
+from sqlmodel import col, delete, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
@@ -29,25 +32,22 @@ from app.api.deps import (
     RLSSessionDep,
     plugin_scope_checked,
 )
-from app.core.errors import CodedError
-from app.core.messages import InitiativeMessages, PluginMessages, PropertyMessages
+from app.core.messages import KindMessages, PluginMessages, PropertyMessages
 from app.core.plugin_scopes import tool_resource
-from app.core.tools import KINDS, Tool
-from app.db import post_commit
+from app.core.tool_set import BUILTIN_TOOLS, ToolSet
+from app.core.tools import PROPERTY_OWNERS, Tool, kind_refusal
+from app.db import post_commit, reference_targets
+from app.db.authorization import standing_arg
 from app.db.frozen import row_is_frozen
 from app.db.query import ids_in
+from app.db.session import routed_tools
 from app.models.platform.user import User
 from app.models.tenant.collection import Collection
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import (
-    MetadataDefinition,
-    MetadataType,
-)
-from app.models.tenant.project import Project
+from app.models.tenant.metadata import CHOICE_TYPES, MetadataDefinition, MetadataType
 from app.schemas.query import ItemList
 from app.schemas.tenant.property import (
     MAX_BULK_DEFINITIONS,
-    MetadataOwnerKind,
     PropertyDefinitionBulkDelete,
     PropertyDefinitionCreate,
     PropertyDefinitionGroup,
@@ -58,33 +58,41 @@ from app.schemas.tenant.property import (
     PropertyDefinitionUpdateResponse,
     PropertyDeletePreview,
 )
+from app.schemas.tenant.tag import TagRead, serialize_tag
 from app.services.tenant import metadata as metadata_service
+from app.services.tenant import plugin_tool_rows as rows_service
 from app.services.tenant import saved_filters
 from app.services.tenant.names import ensure_name_free
 
 router = APIRouter(route_class=ActorRoute)
 
-#: An installed plug-in reads definitions with ``properties:read``, or with any
-#: tool's scope: a value is set with the scope of the tool its item belongs to,
-#: and it is chosen from these.
-_DEFINITION_READ_SCOPES: tuple[str, ...] = (
-    "properties:read",
-    *(f"{tool_resource(tool).value}:read" for tool in Tool),
+#: An installed plug-in reads definitions with any tool's scope: a value is
+#: set with the scope of the tool its item belongs to, and it is chosen from
+#: these.
+_DEFINITION_READ_SCOPES: tuple[str, ...] = tuple(
+    f"{tool_resource(tool).value}:read" for tool in Tool
 )
 PropertyDefinitionsRead = Annotated[
     ActorContext, Depends(plugin_scope_checked(_DEFINITION_READ_SCOPES, per="tool"))
 ]
-_PROPERTIES_WRITE = "properties:write"
-_PROJECTS_WRITE = f"{tool_resource(Tool.project).value}:write"
-_FILES_WRITE = f"{tool_resource(Tool.file).value}:write"
-#: An installed plug-in writes an initiative's properties with
-#: ``properties:write``, a project's metadata with ``projects:write``, and a
-#: collection's with ``files:write``.
+_TAGS_WRITE = "tags:write"
+
+
+def _write_scope(owner: str, tools: ToolSet) -> str:
+    """The scope an installed plug-in writes ``owner``'s properties with: its
+    tool's (Files' for a collection)."""
+    return f"{tools.tool_of[owner].scope}:write"
+
+
+#: An installed plug-in writes a tool's properties with the tool's write scope
+#: (``projects:write``, a tool plug-in's own), and a collection's with
+#: ``files:write``.
 PropertyDefinitionsWrite = Annotated[
     ActorContext,
     Depends(
         plugin_scope_checked(
-            (_PROPERTIES_WRITE, _PROJECTS_WRITE, _FILES_WRITE), per="owner's scope"
+            {_write_scope(owner, BUILTIN_TOOLS) for owner in PROPERTY_OWNERS},
+            per="owner's scope",
         )
     ),
 ]
@@ -99,75 +107,46 @@ def _require_scope(guild_context: ActorContext, scope: str) -> None:
         )
 
 
-def _require_write_scope(
-    guild_context: ActorContext,
-    defn: MetadataDefinition | PropertyDefinitionCreate,
-) -> None:
-    """A 403 for an installed plug-in without the scope this definition's
-    writes take."""
-    _require_scope(
-        guild_context,
-        _PROJECTS_WRITE
-        if defn.project_id is not None
-        else _FILES_WRITE
-        if defn.collection_id is not None
-        else _PROPERTIES_WRITE,
-    )
-
-
-async def _changed_collection(
-    session: AsyncSession, collection_id: int, initiative_id: int
-) -> Collection:
-    """The collection a field belongs to, once the request may change it, in
-    ``initiative_id``."""
-    collection = await resource_access.load_child(
-        session, Collection, collection_id, access="write"
-    )
-    if collection.initiative_id != initiative_id:
-        raise KINDS["collection"].not_found()
-    return collection
-
-
-async def _configured_project(
-    session: AsyncSession,
-    project_id: int,
-    initiative_id: int,
-    user: User,
-    guild_context: ActorContext,
-) -> Project:
-    """The project a definition belongs to, once the request may write its
-    tasks, as its task types ask, in ``initiative_id``."""
-    project = await resource_access.load_authorized(
-        session,
-        resource_access.governing_tool("tasks"),
-        project_id,
-        user,
-        guild_context,
-        access="write",
-    )
-    if project.initiative_id != initiative_id:
-        raise Tool.project.not_found()
-    return project
-
-
 async def _require_owner_writable(
     session: AsyncSession,
-    defn: MetadataDefinition | PropertyDefinitionCreate,
+    owner: str,
+    owner_id: int,
     user: User,
     guild_context: ActorContext,
-) -> bool:
-    """Raise unless the request may define a project's or a collection's
-    metadata, answering whether ``defn`` is one; an initiative's property is
-    the caller's to decide."""
-    if defn.project_id is not None:
-        await _configured_project(
-            session, defn.project_id, defn.initiative_id or 0, user, guild_context
+) -> int:
+    """Raise unless the request may define the properties of ``owner``
+    ``owner_id``, with the scope that takes; answer its initiative. A tool is
+    asked as writing it is (a tool plug-in's as editing its row), and a
+    collection as changing it is. A tool that is the community's own holds
+    none."""
+    tools = routed_tools(session)
+    if owner not in tools.property_owners:
+        raise kind_refusal(owner, KindMessages.NOT_FOUND, 404)
+    _require_scope(guild_context, _write_scope(owner, tools))
+    if owner == "collection":
+        row: Any = await resource_access.load_child(
+            session, Collection, owner_id, access="write"
         )
-    elif defn.collection_id is not None:
-        await _changed_collection(session, defn.collection_id, defn.initiative_id or 0)
+    elif not tools.tool_of[owner].installed:
+        row = await resource_access.load_authorized(
+            session, Tool(owner), owner_id, user, guild_context, access="write"
+        )
     else:
-        return False
-    return True
+        located = rows_service.located_kind(tools, owner)
+        row = await rows_service.load_authorized(
+            session,
+            guild_context,
+            located,
+            tools,
+            owner_id,
+            action=rows_service.writing(located),
+        )
+    if row.initiative_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=PropertyMessages.COMMUNITY_TOOL,
+        )
+    return row.initiative_id
 
 
 async def _require_removable(
@@ -177,44 +156,34 @@ async def _require_removable(
     guild_context: ActorContext,
 ) -> None:
     """Raise unless the request may remove every one of ``definitions``, as
-    removing each alone asks: its project or collection writable, or for the
-    initiative's metadata, a manager. Each owner is asked once."""
-    asked: set[tuple[int | None, int | None]] = set()
+    removing each alone asks: its project or collection writable. Each owner
+    is asked once."""
+    asked: set[tuple[str | None, int | None]] = set()
     for defn in definitions:
-        _require_write_scope(guild_context, defn)
-        owner = (defn.project_id, defn.collection_id)
+        owner = (defn.owner, defn.owner_id)
         if owner in asked:
             continue
         asked.add(owner)
-        if not await _require_owner_writable(
-            session, defn, user, guild_context
-        ) and not _manages(guild_context, defn.initiative_id):
-            raise _manager_required()
+        await _require_owner_writable(
+            session, str(defn.owner), int(defn.owner_id or 0), user, guild_context
+        )
 
 
-async def _editable_projects(
-    session: AsyncSession, project_ids: set[int], guild_context: ActorContext
+async def _editable_tools(
+    session: AsyncSession, owner: str, ids: set[int]
 ) -> dict[int, str]:
-    """The name of each of these projects whose properties the request may
-    edit, by id: the projects it may write the tasks of, as defining a
-    project's property asks (:func:`_configured_project`)."""
-    if not project_ids:
-        return {}
+    """The name of each of these ``owner`` tools whose properties the request
+    may edit, by id: the ones it may write, as the definition's own policy
+    asks (``entity_access``), in one statement."""
+    tools = routed_tools(session)
+    key = reference_targets.id_column(owner, tools=tools)
     rows = await session.exec(
-        select(Project)
-        .where(ids_in(col(Project.id), project_ids))
-        .options(joinedload(Project.initiative), undefer(Project.actions))
+        select(key, reference_targets.title_column(owner, tools=tools)).where(
+            ids_in(key, ids),
+            func.entity_access(owner, key, True, True, standing_arg()),
+        )
     )
-    editable: dict[int, str] = {}
-    for project in rows.unique().all():
-        try:
-            resource_access.authorize(
-                Tool.project, project, context=guild_context, access="write"
-            )
-        except HTTPException, CodedError:
-            continue
-        editable[int(project.id or 0)] = project.name
-    return editable
+    return {int(row_id): name for row_id, name in rows.all()}
 
 
 async def _editable_collections(
@@ -246,29 +215,18 @@ async def _editable_collections(
 
 
 async def _definitions_or_404(
-    session: AsyncSession,
-    initiative_id: int,
-    ids: Sequence[int],
-    *,
-    owned: bool = False,
+    session: AsyncSession, initiative_id: int, ids: Sequence[int]
 ) -> list[MetadataDefinition]:
-    """``ids``, each a definition of the initiative's that people define, in
-    the order named; with ``owned``, each a project's or a collection's
-    property. One that is not answers 404 for them all. Read, not locked: a
-    definition the request may read but not change is refused by name once
-    asked (:func:`_require_removable`), and then locked (:func:`_lock`)."""
+    """``ids``, each a property of one of the initiative's projects or
+    collections, in the order named. One that is not answers 404 for them all.
+    Read, not locked: a definition the request may read but not change is
+    refused by name once asked (:func:`_require_removable`), and then locked
+    (:func:`_lock`)."""
     stmt = select(MetadataDefinition).where(
         ids_in(col(MetadataDefinition.id), ids),
         MetadataDefinition.initiative_id == initiative_id,
         col(MetadataDefinition.install_id).is_(None),
     )
-    if owned:
-        stmt = stmt.where(
-            or_(
-                col(MetadataDefinition.project_id).is_not(None),
-                col(MetadataDefinition.collection_id).is_not(None),
-            )
-        )
     found = {defn.id: defn for defn in (await session.exec(stmt)).all()}
     if set(found) != set(ids):
         raise HTTPException(
@@ -300,13 +258,8 @@ async def _lock(
 
 
 def _same_scope(defn: MetadataDefinition | PropertyDefinitionCreate) -> list:
-    """What a definition's name is unique among: the initiative's properties,
-    the project's metadata, or the collection's."""
-    return [
-        MetadataDefinition.initiative_id == defn.initiative_id,
-        col(MetadataDefinition.project_id).is_not_distinct_from(defn.project_id),
-        col(MetadataDefinition.collection_id).is_not_distinct_from(defn.collection_id),
-    ]
+    """What a definition's name is unique among: its owner's properties."""
+    return [metadata_service.owned_by(defn.owner, defn.owner_id)]
 
 
 async def _get_definition_or_404(
@@ -357,29 +310,6 @@ async def _ensure_initiative_member(
         )
 
 
-def _manages(guild_context: ActorContext, initiative_id: int) -> bool:
-    """Reshaping or removing a definition is how the initiative is set up, so it
-    takes a manager of the initiative or an admin of the community."""
-    return guild_context.is_admin or initiative_id in guild_context.manager_initiatives
-
-
-def _manager_required() -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail=InitiativeMessages.MANAGER_REQUIRED,
-    )
-
-
-def _added_options(defn: MetadataDefinition, options: list) -> list[dict]:
-    """The options among ``options`` that ``defn`` does not have yet — what a
-    member adds picking a value nobody has offered. One it already has stays
-    as it is."""
-    existing = {opt.get("value") for opt in defn.options or []}
-    return [
-        opt for opt in _serialize_options(options) or [] if opt["value"] not in existing
-    ]
-
-
 def _serialize_options(options: list | None) -> list[dict] | None:
     """Coerce PropertyOption models into plain dicts for JSONB storage."""
     if options is None:
@@ -398,21 +328,17 @@ async def list_property_definitions(
     session: ActorSessionDep,
     guild_context: PropertyDefinitionsRead,
     initiative_id: int | None = Query(default=None),
-    project_id: int | None = Query(
+    owner: str | None = Query(
         default=None,
-        description="List this project's metadata instead of properties.",
+        max_length=64,
+        description="With ``owner_id``, list this tool's or collection's"
+        " properties alone: its kind (``project``, ``collection``).",
     ),
-    collection_id: int | None = Query(
-        default=None,
-        description="List this collection's metadata instead of properties.",
-    ),
+    owner_id: int | None = Query(default=None),
 ) -> ItemList[Any]:
-    """List the custom properties of one initiative, or of every initiative the caller
-    can see.
-
-    With ``project_id`` or ``collection_id`` it lists that project's or collection's own
-    metadata instead, which takes being able to open it.
-    """
+    """List the properties of the tools and collections the caller can open,
+    in one initiative with ``initiative_id``, or with ``owner`` and
+    ``owner_id`` that one's alone."""
     if isinstance(guild_context, InstallContext) and not any(
         guild_context.holds(scope) for scope in _DEFINITION_READ_SCOPES
     ):
@@ -421,13 +347,13 @@ async def list_property_definitions(
             detail=PluginMessages.SCOPE_REQUIRED,
         )
     stmt = select(MetadataDefinition).where(
-        col(MetadataDefinition.project_id).is_not_distinct_from(project_id),
-        col(MetadataDefinition.collection_id).is_not_distinct_from(collection_id),
         col(MetadataDefinition.install_id).is_(None),
         col(MetadataDefinition.form_version_id).is_(None),
     )
     if initiative_id is not None:
         stmt = stmt.where(MetadataDefinition.initiative_id == initiative_id)
+    if owner is not None or owner_id is not None:
+        stmt = stmt.where(metadata_service.owned_by(owner, owner_id))
     stmt = stmt.order_by(
         MetadataDefinition.position.asc(), MetadataDefinition.name.asc()
     )
@@ -441,15 +367,12 @@ async def list_property_definitions_by_owner(
     guild_context: PropertyDefinitionsRead,
     initiative_id: int = Query(),
 ) -> PropertyDefinitionGroups:
-    """The initiative's metadata, then the properties of each of its projects
-    and each of its collections, under the owner's name.
+    """The properties of each of the initiative's tools and each of its
+    collections, under the owner's name.
 
-    A project's or a collection's are listed only to whoever may edit them,
-    as making, changing and removing one asks; a role that reaches every
-    project and collection (the community's admin, a live grant) is listed
-    them all. ``can_edit`` says whether the reader may rename, reorder and
-    delete a group's: a project's and a collection's always, as listed, and
-    the initiative's for its managers and the community's admin.
+    They are listed only to whoever may edit them, as making, changing and
+    removing one asks; a role that reaches every project and collection (the
+    community's admin, a live grant) is listed them all.
     """
     if isinstance(guild_context, InstallContext) and not any(
         guild_context.holds(scope) for scope in _DEFINITION_READ_SCOPES
@@ -469,44 +392,30 @@ async def list_property_definitions_by_owner(
             .order_by(MetadataDefinition.position.asc(), MetadataDefinition.name.asc())
         )
     ).all()
-    projects = await _editable_projects(
-        session,
-        {defn.project_id for defn in definitions if defn.project_id is not None},
-        guild_context,
-    )
-    collections = await _editable_collections(
-        session,
-        {defn.collection_id for defn in definitions if defn.collection_id is not None},
-        guild_context,
-    )
-    groups = [
-        PropertyDefinitionGroup(
-            owner=MetadataOwnerKind.initiative,
-            can_edit=_manages(guild_context, initiative_id),
-            definitions=[
-                PropertyDefinitionRead.model_validate(defn)
-                for defn in definitions
-                if defn.project_id is None and defn.collection_id is None
-            ],
+    owned: dict[str, set[int]] = defaultdict(set)
+    for defn in definitions:
+        owned[str(defn.owner)].add(int(defn.owner_id or 0))
+    groups: list[PropertyDefinitionGroup] = []
+    for owner in routed_tools(session).property_owners:
+        if not (ids := owned.get(owner)):
+            continue
+        names = (
+            await _editable_collections(session, ids, guild_context)
+            if owner == "collection"
+            else await _editable_tools(session, owner, ids)
         )
-    ]
-    for kind, names, column in (
-        (MetadataOwnerKind.project, projects, "project_id"),
-        (MetadataOwnerKind.collection, collections, "collection_id"),
-    ):
         for owner_id, name in sorted(
             names.items(), key=lambda item: (item[1].casefold(), item[0])
         ):
             groups.append(
                 PropertyDefinitionGroup(
-                    owner=kind,
+                    owner=owner,
                     owner_id=owner_id,
                     name=name,
-                    can_edit=True,
                     definitions=[
                         PropertyDefinitionRead.model_validate(defn)
                         for defn in definitions
-                        if getattr(defn, column) == owner_id
+                        if (defn.owner, defn.owner_id) == (owner, owner_id)
                     ],
                 )
             )
@@ -558,35 +467,33 @@ async def preview_property_deletion(
     )
 
 
-@router.post("/promote", response_model=PropertyDefinitionRead)
+@router.post("/promote", response_model=TagRead)
 async def promote_property_definitions(
     payload: PropertyDefinitionPromote,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
-) -> MetadataDefinition:
-    """Merge properties of one type, from the initiative's projects and collections,
-    into one of its metadata named ``name``, and answer it.
+) -> TagRead:
+    """Make properties of one type, from the initiative's projects and
+    collections, one of its tags named ``name``, and answer it.
 
-    It is the initiative's metadata of that name and type if there is one, or a new one.
-    Its options gain theirs, their values move to it, every layout and saved filter that
+    It is the initiative's tag of that name and type if there is one, or a new one. Its
+    options gain theirs, their values move to it, every layout and saved filter that
     names one of them names it instead, and they are deleted.
 
-    It takes what deleting each of them takes, and what adding to the initiative's
-    metadata does. An installed plug-in also needs ``properties:write``.
+    It takes what deleting each of them takes, and what adding a tag to the initiative
+    does. An installed plug-in also needs ``tags:write``.
     """
-    sources = await _definitions_or_404(
-        session, payload.initiative_id, payload.ids, owned=True
-    )
+    sources = await _definitions_or_404(session, payload.initiative_id, payload.ids)
     await _require_removable(session, sources, current_user, guild_context)
-    _require_scope(guild_context, _PROPERTIES_WRITE)
+    _require_scope(guild_context, _TAGS_WRITE)
     await _ensure_initiative_member(session, guild_context, payload.initiative_id)
     await _lock(session, sources)
     target = await metadata_service.promote(session, sources, name=payload.name)
     await session.commit()
     await post_commit.settle(session)
     await session.refresh(target)
-    return target
+    return serialize_tag(target, guild_id=guild_context.guild_id)
 
 
 @router.post(
@@ -598,19 +505,16 @@ async def create_property_definition(
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
 ) -> MetadataDefinition:
-    """Create a new property definition on an initiative, or with
-    ``project_id`` or ``collection_id`` that project's or collection's
-    metadata.
+    """Create a property of a tool, on the items inside it, or of a collection,
+    on its files (``owner`` and ``owner_id``).
 
-    A property requires the caller to be in the target initiative (or a community
-    admin); an installed plug-in also needs ``properties:write``. A project's
-    metadata requires the right to write the project's tasks (and
-    ``projects:write`` of a plug-in); a collection's the right to change the
-    collection (and ``files:write`` of a plug-in).
+    A tool's requires the right to write the tool (and its write scope of a plug-in);
+    a collection's the right to change the collection (and ``files:write`` of a
+    plug-in).
     """
-    _require_write_scope(guild_context, payload)
-    if not await _require_owner_writable(session, payload, current_user, guild_context):
-        await _ensure_initiative_member(session, guild_context, payload.initiative_id)
+    initiative_id = await _require_owner_writable(
+        session, payload.owner, payload.owner_id, current_user, guild_context
+    )
     await ensure_name_free(
         session,
         MetadataDefinition.name,
@@ -620,9 +524,9 @@ async def create_property_definition(
     )
 
     defn = MetadataDefinition(
-        initiative_id=payload.initiative_id,
-        project_id=payload.project_id,
-        collection_id=payload.collection_id,
+        initiative_id=initiative_id,
+        owner=payload.owner,
+        owner_id=payload.owner_id,
         name=payload.name.strip(),
         type=payload.type,
         position=payload.position,
@@ -645,41 +549,18 @@ async def update_property_definition(
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
 ) -> PropertyDefinitionUpdateResponse:
-    """Change a property definition. Its type can't change.
+    """Change a property. Its type can't change.
 
     Taking an option off a select or multi-select leaves the values that hold it:
-    ``orphaned_value_count`` says how many. A project's or a collection's metadata is
-    changed by whoever may define it.
+    ``orphaned_value_count`` says how many. A property is changed by whoever may
+    define it.
     """
     defn = await _get_definition_or_404(session, definition_id)
-    _require_write_scope(guild_context, defn)
-
     data = payload.model_dump(exclude_unset=True)
-    reshapes = await _require_owner_writable(
-        session, defn, current_user, guild_context
-    ) or _manages(guild_context, defn.initiative_id)
-    if not reshapes:
-        # A member adds options and nothing else: the ones sent that are new
-        # join the list as it stands, so two members adding at once both land,
-        # and the options already there are left as they are.
-        if set(data) != {"options"} or defn.type not in {
-            MetadataType.select,
-            MetadataType.multi_select,
-        }:
-            raise _manager_required()
-        await _ensure_initiative_member(session, guild_context, defn.initiative_id)
+    await _require_owner_writable(
+        session, str(defn.owner), int(defn.owner_id or 0), current_user, guild_context
+    )
     await _lock(session, [defn])
-    if not reshapes:
-        added = _added_options(defn, payload.options or [])
-        defn.options = [*(defn.options or []), *added]
-        defn.updated_at = datetime.now(UTC)
-        session.add(defn)
-        await session.commit()
-        await session.refresh(defn)
-        return PropertyDefinitionUpdateResponse(
-            definition=PropertyDefinitionRead.model_validate(defn),
-            orphaned_value_count=0,
-        )
 
     if "name" in data and data["name"] is not None:
         await ensure_name_free(
@@ -706,7 +587,7 @@ async def update_property_definition(
 
     orphaned_value_count = 0
     if "options" in data:
-        if defn.type not in {MetadataType.select, MetadataType.multi_select}:
+        if defn.type not in CHOICE_TYPES:
             # Silently ignore options for non-select types to stay consistent
             # with the create-side behavior.
             defn.options = None
@@ -740,11 +621,10 @@ async def delete_property_definition(
     current_user: CurrentUser,
     guild_context: GuildContextDep,
 ) -> None:
-    """Delete a property definition. Cascades to remove all attached values,
-    and every saved filter's conditions on it go with it
-    (``saved_filters.follow``). A project's or a collection's metadata is
-    removed by whoever may define it. A person's to do: an installed plug-in
-    deletes nothing."""
+    """Delete a property. Cascades to remove all attached values, and every
+    saved filter's conditions on it go with it (``saved_filters.follow``). It
+    is removed by whoever may define it. A person's to do: an installed
+    plug-in deletes nothing."""
     defn = await _get_definition_or_404(session, definition_id)
     await _require_removable(session, [defn], current_user, guild_context)
     initiative_id = int(defn.initiative_id or 0)

@@ -11,8 +11,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.services.tenant.saved_filters import _moved_body, _moved_view
 from app.services.tenant.tool_layouts import (
     naming_properties,
+    naming_tags,
     property_remap,
     remapped_property_filters,
+    tag_remap,
 )
 
 DEVICE, SERVICE, SIZE = 5, 7, 55
@@ -25,7 +27,8 @@ DELETED = property_remap({SERVICE: None})
 
 
 def test_a_deleted_or_merged_propertys_conditions_leave_a_filter():
-    """A merged property's conditions name what it was merged into."""
+    """A deleted property's conditions leave a filter, and one made a tag's
+    become conditions on the tag."""
     cases: list[tuple[dict[str, Any], dict[str, Any]]] = [
         # The other conditions stay, in their order, with the rest of it.
         (
@@ -52,8 +55,10 @@ def test_a_deleted_or_merged_propertys_conditions_leave_a_filter():
         assert got == left, (kept, got)
 
     merged = property_remap({SERVICE: 9})
+    due = {key: value for key, value in DUE.items() if key != "property_id"}
     assert remapped_property_filters({"properties": [LASER, DUE]}, merged) == {
-        "properties": [LASER, {**DUE, "property_id": 9}]
+        "properties": [LASER],
+        "tag_values": [{"tag_id": 9, **due}],
     }
 
 
@@ -120,6 +125,46 @@ async def test_a_column_names_a_property(session: AsyncSession):
         column = cast(literal(json.dumps(stored)), JSONB)
         answer = await session.scalar(
             select(naming_properties(column, ids, as_fields=as_fields))
+        )
+        if answer is not names:
+            wrong.append((stored, ids, as_fields, answer))
+    assert not wrong, wrong
+
+
+def test_a_merged_tags_filters_name_what_it_was_merged_into():
+    merged = tag_remap({3: 9})
+    assert remapped_property_filters(
+        {
+            "tag_ids": [3, 4],
+            "tag_values": [{"tag_id": 3, "op": "eq", "value": "draft"}],
+            "properties": [LASER],
+        },
+        merged,
+    ) == {
+        "tag_ids": [9, 4],
+        "tag_values": [{"tag_id": 9, "op": "eq", "value": "draft"}],
+        "properties": [LASER],
+    }
+
+
+async def test_a_column_names_a_tag(session: AsyncSession):
+    cases: list[tuple[Any, list[int], bool, bool]] = [
+        ({"tag_ids": [3, 7]}, [7], False, True),
+        ({"tag_ids": [37]}, [7], False, False),
+        ({"tag_values": [{"tag_id": 7, "op": "eq"}]}, [7], False, True),
+        ({"tag_values": [{"tag_id": 8, "op": "eq"}]}, [7], False, False),
+        ({"grouping": {"field": "tag_ids", "hidden": ["7"]}}, [7], False, True),
+        # A list keeps its filters as text inside the JSON.
+        (json.dumps({"tag_ids": [7]}), [7], False, True),
+        ({"columns": ["tag:7"]}, [7], False, False),
+        ({"columns": ["tag:7"]}, [7], True, True),
+        ({"columns": ["tag:17"]}, [7], True, False),
+    ]
+    wrong = []
+    for stored, ids, as_fields, names in cases:
+        column = cast(literal(json.dumps(stored)), JSONB)
+        answer = await session.scalar(
+            select(naming_tags(column, ids, as_fields=as_fields))
         )
         if answer is not names:
             wrong.append((stored, ids, as_fields, answer))

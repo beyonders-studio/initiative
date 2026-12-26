@@ -262,62 +262,62 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
     client, acting_user, session, monkeypatch, tmp_path
 ):
     """For each tool, the tool row's tag comes back on the row the import
-    makes, and so do a value on the tool row and one on a row inside it:
-    matched by name into the target initiative, and a person value placed on
-    the member its handle names."""
+    makes, and so do an initiative tag's value on the tool row and one on a
+    row inside it: matched by name into the target initiative, and a person
+    value placed on the member its handle names."""
     from sqlmodel import select
 
     from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
     from app.core.config import settings
-    from app.models.tenant.metadata import (
-        MetadataDefinition,
-        MetadataType,
-        MetadataValue,
-    )
+    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.tag import Tag, TagValue
     from app.services.tenant.metadata import PROPERTY_LINKS, link_for
-    from app.testing.factories import create_property_definition, create_property_value
 
     monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     await _all_tools_enabled(session, a.initiative)
     target = await _second_initiative(session, a)
     await _all_tools_enabled(session, target)
-    stage = await create_property_definition(session, a.initiative, name="Stage")
-    owner = await create_property_definition(
-        session, a.initiative, name="Owner", type=MetadataType.user_reference
+    stage = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Stage", type=MetadataType.text
+    )
+    owner = await create_tag(
+        session,
+        a.guild,
+        initiative=a.initiative,
+        name="Owner",
+        type=MetadataType.user_reference,
     )
     flagship = await create_tag(session, a.guild, name="Flagship")
     inner_tag = await create_tag(session, a.guild, name="Inner")
 
-    async def values(target_name, entity_id):
+    async def tags(target_name, entity_id):
         return (
             await session.exec(
                 select(
-                    MetadataDefinition.name,
-                    MetadataDefinition.initiative_id,
-                    MetadataValue.value_text,
-                    MetadataValue.value_user_id,
+                    Tag.name,
+                    Tag.initiative_id,
+                    TagValue.value_text,
+                    TagValue.value_user_id,
                 )
-                .join(MetadataDefinition)
+                .join(TagValue, TagValue.tag_id == Tag.id)
                 .where(
-                    MetadataValue.entity_type == target_name,
-                    MetadataValue.entity_id == entity_id,
+                    TagValue.entity_type == target_name,
+                    TagValue.entity_id == entity_id,
                 )
+                .order_by(Tag.name)
             )
         ).all()
 
     for tool in ("project", "calendar", "wiki", "dashboard", "post", "form"):
         row, inner = await _tool_with_a_row(session, a, tool)
         await assign_tag(session, row, flagship)
-        await create_property_value(session, row, stage, value_text="Draft")
-        # A row inside the tool keeps its own tag too, where its kind takes tags.
-        inner_tagged = inner is not None and any(
-            spec.entity is type(inner) for spec in tags_service.TAG_LINKS.values()
-        )
+        await assign_tag(session, row, stage, value_text="Draft")
+        # A row inside the tool keeps its own tags too.
         if inner is not None:
-            await create_property_value(session, inner, owner, value_user_id=a.user.id)
-        if inner_tagged:
+            await assign_tag(session, inner, owner, value_user_id=a.user.id)
             await assign_tag(session, inner, inner_tag)
+        await session.commit()
 
         exported = await client.get(
             a.g(f"/exports/{tool}"),
@@ -337,11 +337,11 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
                 select(spec.model).where(spec.model.initiative_id == target.id)
             )
         ).one()
-        await tags_service.annotate_tags(session, [restored])
-        got = [tag.name for tag in annotated_tags(restored)]
-        assert got == ["Flagship"], (tool, got)
-        got = await values(tool, restored.id)
-        assert got == [("Stage", target.id, "Draft", None)], (tool, got)
+        got = await tags(tool, restored.id)
+        assert got == [
+            ("Flagship", None, None, None),
+            ("Stage", target.id, "Draft", None),
+        ], (tool, got)
         if inner is not None:
             inner_spec = link_for(inner)
             restored_inner = (
@@ -351,36 +351,27 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
                     )
                 )
             ).one()
-            got = await values(inner_spec.target, restored_inner.id)
-            assert got == [("Owner", target.id, None, a.user.id)], (tool, got)
-            if inner_tagged:
-                await tags_service.annotate_tags(session, [restored_inner])
-                got = [tag.name for tag in annotated_tags(restored_inner)]
-                assert got == ["Inner"], (tool, got)
+            got = await tags(inner_spec.target, restored_inner.id)
+            assert got == [
+                ("Inner", None, None, None),
+                ("Owner", target.id, None, a.user.id),
+            ], (tool, got)
 
 
 async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     client, acting_user, session
 ):
-    """A property whose name the target already uses for another type is
-    renamed once, every imported row naming it shares that one, and importing
-    again lands on it rather than renaming it again. A ``Priority`` renamed
-    onto the target's own ``Priority_select`` leaves the envelope's
-    ``Priority_select`` a definition of its own, so a task keeps both
-    values."""
+    """An initiative tag whose name the target already uses for another type
+    is renamed once, every imported row naming it shares that one, and
+    importing again lands on it rather than renaming it again. A ``Priority``
+    renamed onto the target's own ``Priority_select`` leaves the envelope's
+    ``Priority_select`` a tag of its own, so a task keeps both values."""
     from sqlmodel import select
 
     from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
-    from app.models.tenant.metadata import (
-        MetadataDefinition,
-        MetadataType,
-        MetadataValue,
-    )
+    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.tag import Tag, TagValue
     from app.models.tenant.task import Task
-    from app.testing.factories import (
-        create_property_definition,
-        create_property_value,
-    )
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -388,13 +379,15 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     await _all_tools_enabled(session, a.initiative)
     target = await _second_initiative(session, a)
     await _all_tools_enabled(session, target)
-    status = await create_property_definition(session, a.initiative, name="Status")
-    await create_property_definition(
-        session, target, name="Status", type=MetadataType.number
+    status = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Status", type=MetadataType.text
+    )
+    await create_tag(
+        session, a.guild, initiative=target, name="Status", type=MetadataType.number
     )
     for name in ("First", "Second"):
         task = await create_task(session, a.project, title=name)
-        await create_property_value(session, task, status, value_text=name)
+        await assign_tag(session, task, status, commit=True, value_text=name)
 
     envelope = await _export_json(
         client, a, "/exports/project", {"ids": [a.project.id]}
@@ -404,34 +397,32 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
 
     names = (
         await session.exec(
-            select(MetadataDefinition.name)
-            .join(MetadataValue)
-            .where(
-                MetadataValue.entity_type == "task",
-                MetadataDefinition.initiative_id == target.id,
-            )
+            select(Tag.name)
+            .join(TagValue, TagValue.tag_id == Tag.id)
+            .where(TagValue.entity_type == "task", Tag.initiative_id == target.id)
         )
     ).all()
     assert names == ["Status_text", "Status_text"]
 
     again = await _import_envelope(client, a, envelope, target.id)
     assert again.status_code == 201, again.text
-    definitions = (
-        await session.exec(
-            select(MetadataDefinition.name).where(
-                MetadataDefinition.initiative_id == target.id
-            )
-        )
+    tags = (
+        await session.exec(select(Tag.name).where(Tag.initiative_id == target.id))
     ).all()
-    assert sorted(definitions) == ["Status", "Status_text"]
+    assert sorted(tags) == ["Status", "Status_text"]
 
     high = [{"value": "high", "label": "High"}]
-    await create_property_definition(
-        session, a.initiative, name="Priority", type=MetadataType.number
-    )
-    await create_property_definition(
+    await create_tag(
         session,
-        a.initiative,
+        a.guild,
+        initiative=a.initiative,
+        name="Priority",
+        type=MetadataType.number,
+    )
+    await create_tag(
+        session,
+        a.guild,
+        initiative=a.initiative,
         name="Priority_select",
         type=MetadataType.select,
         options=high,
@@ -454,11 +445,9 @@ async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     task = (await session.exec(select(Task).where(Task.title == "Fit the door"))).one()
     names = (
         await session.exec(
-            select(MetadataDefinition.name)
-            .join(MetadataValue)
-            .where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
-            )
+            select(Tag.name)
+            .join(TagValue, TagValue.tag_id == Tag.id)
+            .where(TagValue.entity_type == "task", TagValue.entity_id == task.id)
         )
     ).all()
     assert sorted(names) == ["Priority_select", "Priority_select_select"]
@@ -1370,8 +1359,8 @@ async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
     from sqlmodel import select
 
     from app.models.tenant.collection import Collection
-    from app.models.tenant.metadata import MetadataValue
     from app.models.tenant.resource_grant import ResourceGrant
+    from app.models.tenant.tag import TagValue
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
@@ -1459,9 +1448,9 @@ async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
     assert shelf.id == secret.id
     assert (
         await session.exec(
-            select(MetadataValue.value_user_id).where(
-                MetadataValue.entity_type == "collection",
-                MetadataValue.entity_id == shelf.id,
+            select(TagValue.value_user_id).where(
+                TagValue.entity_type == "collection",
+                TagValue.entity_id == shelf.id,
             )
         )
     ).all() == [None]
@@ -2176,7 +2165,8 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
     """A bundle naming ``target_initiative_id`` lands in an initiative
     somebody already runs, creating none and touching nothing about it; one
     naming an initiative the importer cannot reach fails the job. The
-    initiative's own shape arrives as it was: property definitions in full,
+    initiative's own shape arrives as it was: its tags that hold a value in
+    full,
     roles the target lacks, and people already in the community placed at the
     role the archive names. Applying is additive: a role of the same name is
     the target's answer."""
@@ -2188,7 +2178,7 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
         InitiativeMember,
         InitiativeRoleModel,
     )
-    from app.models.tenant.metadata import MetadataDefinition
+    from app.models.tenant.tag import Tag
     from app.models.tenant.wiki import Wiki
 
     a = await acting_user(
@@ -2313,12 +2303,14 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
     job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
     assert job["status"] == DataJobStatus.done.value, job.get("error")
 
-    definitions = {
-        d.name: d
-        for d in await session.exec(select(MetadataDefinition))
-        if d.name == "Region"
-    }
-    region = definitions["Region"]
+    region = (
+        await session.exec(
+            select(Tag).where(
+                Tag.initiative_id == job["result"]["initiatives"][0]["initiative_id"],
+                Tag.name == "Region",
+            )
+        )
+    ).one()
     assert [o["label"] for o in region.options] == ["North", "South"]
     assert region.color == "#abcdef"
 
@@ -2426,8 +2418,8 @@ async def test_the_people_step_asks_about_everyone_an_envelope_names(
     from sqlmodel import select
 
     from app.models.tenant.comment import Comment
-    from app.models.tenant.metadata import MetadataValue
     from app.models.tenant.project import Project
+    from app.models.tenant.tag import TagValue
     from app.models.tenant.task import Task
 
     a = await acting_user(
@@ -2619,8 +2611,8 @@ async def test_the_people_step_asks_about_everyone_an_envelope_names(
     ).one()
     values = (
         await session.exec(
-            select(MetadataValue).where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
+            select(TagValue).where(
+                TagValue.entity_type == "task", TagValue.entity_id == task.id
             )
         )
     ).all()
@@ -3248,17 +3240,18 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     from app.core.search import SearchEntityType
     from app.models.tenant.collection import Collection, CollectionFile
     from app.models.tenant.file import File
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+    from app.models.tenant.metadata import (
+        MetadataDefinition,
+        MetadataType,
+        MetadataValue,
+    )
     from app.models.tenant.relationship import EntityRelationship
+    from app.models.tenant.tag import Tag
     from app.models.tenant.tool_layout import ToolLayout
     from app.services.import_engine.references import SOURCE_REF
     from app.services.tenant import collections as collections_service
     from app.services.tenant.relationships import Endpoint
-    from app.testing import (
-        create_collection,
-        create_property_definition,
-        create_property_value,
-    )
+    from app.testing import create_collection, create_property_value
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
@@ -3292,8 +3285,10 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
         shop.id
     ]
     await create_property_value(session, sunset, price, value_number=Decimal("12.50"))
-    # Its table shows one of the initiative's properties too.
-    shelf = await create_property_definition(session, a.initiative, name="Shelf")
+    # Its table shows one of the initiative's tags too.
+    shelf = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Shelf", type=MetadataType.text
+    )
     table = (
         await session.exec(
             select(ToolLayout).where(
@@ -3305,7 +3300,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     ).one()
     table.definition = {
         **table.definition,
-        "columns": [*table.definition["columns"], f"property:{shelf.id}"],
+        "columns": [*table.definition["columns"], f"tag:{shelf.id}"],
     }
     session.add(table)
     await session.commit()
@@ -3416,7 +3411,8 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
                 MetadataValue.value_number,
             )
             .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
-            .where(MetadataDefinition.collection_id == collections[0].id)
+            .where(MetadataDefinition.owner == "collection")
+            .where(MetadataDefinition.owner_id == collections[0].id)
         )
     ).all()
     assert [(n, c, names[f], v) for n, c, f, v in values] == [
@@ -3440,10 +3436,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     ).all()
     restored_shelf = (
         await session.exec(
-            select(MetadataDefinition.id).where(
-                MetadataDefinition.of_initiative(restored_id),
-                MetadataDefinition.name == "Shelf",
-            )
+            select(Tag.id).where(Tag.initiative_id == restored_id, Tag.name == "Shelf")
         )
     ).one()
     assert [table["columns"] for table in tables] == [
@@ -3452,7 +3445,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
             f"property:{restored['Price']}",
             f"property:{restored['Rating']}",
             "added",
-            f"property:{restored_shelf}",
+            f"tag:{restored_shelf}",
         ]
     ]
 
@@ -4152,14 +4145,14 @@ async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
 async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """The review lists every property the import would add; one unticked
-    there is not created and no task carries a value for it, and the issue
-    type becomes the task's type. Filled-in fields arrive as properties, and a
-    person field is asked about in the people step and lands on whoever it
-    was mapped to."""
+    """The review lists every field the import would add; one unticked there
+    is not created and no task carries a value for it, and the issue type
+    becomes the task's type. Filled-in fields arrive as the initiative's tags,
+    and a person field is asked about in the people step and lands on
+    whoever it was mapped to."""
     from sqlmodel import select
 
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+    from app.models.tenant.tag import Tag, TagValue
     from app.models.tenant.task import Task, TaskType
     from app.services.import_engine import atlassian as atlassian_service
 
@@ -4187,35 +4180,23 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     assert done["status"] == DataJobStatus.done.value, done.get("error")
 
     session.expunge_all()
-    names = {
-        d.name
-        for d in (
-            await session.exec(
-                select(MetadataDefinition).where(
-                    MetadataDefinition.initiative_id == a.initiative.id
-                )
-            )
-        ).all()
-    }
+    names = set(
+        await session.exec(select(Tag.name).where(Tag.initiative_id == a.initiative.id))
+    )
     assert "Priority" not in names
     assert "Jira key" in names
-    # The issue type is the task's own type rather than a property.
+    # The issue type is the task's own type rather than a tag.
     assert "Issue type" not in names
 
     task = (await session.exec(select(Task).where(Task.title == "Fit the frame"))).one()
     values = (
         await session.exec(
-            select(MetadataValue, MetadataDefinition)
-            .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
-            )
-            .where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
-            )
+            select(TagValue, Tag)
+            .join(Tag, Tag.id == TagValue.tag_id)
+            .where(TagValue.entity_type == "task", TagValue.entity_id == task.id)
         )
     ).all()
-    assert {definition.name for _value, definition in values} == {"Jira key"}
+    assert {tag.name for _value, tag in values} == {"Jira key"}
     task_type = await session.get(TaskType, task.task_type_id)
     assert task_type is not None and task_type.name == "Story"
 
@@ -4254,17 +4235,12 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     ).one()
     rows = (
         await session.exec(
-            select(MetadataValue, MetadataDefinition)
-            .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
-            )
-            .where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
-            )
+            select(TagValue, Tag)
+            .join(Tag, Tag.id == TagValue.tag_id)
+            .where(TagValue.entity_type == "task", TagValue.entity_id == task.id)
         )
     ).all()
-    by_name = {definition.name: value for value, definition in rows}
+    by_name = {tag.name: value for value, tag in rows}
     assert by_name["Priority"].value_text == "Highest"
     assert by_name["Jira key"].value_text == "ACME-1"
     assert by_name["Reporter"].value_user_id == a.user.id
@@ -5203,22 +5179,22 @@ async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became
     its link to Jira, and a status lozenge is a status in its colour."""
     from sqlmodel import select
 
+    from app.models.tenant.metadata import MetadataType
     from app.models.tenant.wiki import Wiki, WikiPage
     from app.services.import_engine import atlassian as atlassian_service
-    from app.testing import (
-        create_property_definition,
-        create_property_value,
-        create_task,
-    )
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    key_property = await create_property_definition(
-        session, a.initiative, name="Jira key"
+    key_tag = await create_tag(
+        session,
+        a.guild,
+        initiative=a.initiative,
+        name="Jira key",
+        type=MetadataType.text,
     )
     task = await create_task(session, a.project, title="Task 1")
-    await create_property_value(session, task, key_property, value_text="SCRUM-1")
+    await assign_tag(session, task, key_tag, commit=True, value_text="SCRUM-1")
 
     site = _confluence_site(
         pages=[

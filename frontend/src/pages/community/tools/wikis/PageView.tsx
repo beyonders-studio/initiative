@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import type { SerializedEditorState } from "lexical";
-import { SlidersHorizontal, Sparkles } from "lucide-react";
+import { Sparkles, Tag } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -20,6 +20,7 @@ import { useExportAsMenu } from "@/components/exports/ItemExportButton";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
+import { TagsField } from "@/components/tags/TagsField";
 import { CollaborationStatusBadge } from "@/components/tools/CollaborationStatusBadge";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { useThemeMenu } from "@/components/tools/ThemeMenu";
@@ -27,7 +28,7 @@ import { WikiPageMenu } from "@/components/tools/wikis/WikiPageActions";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useCollaboration } from "@/hooks/useCollaboration";
-import { itemSaves } from "@/hooks/useFieldSave";
+import { itemSaves, useHeldItem } from "@/hooks/useFieldSave";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useReadOnOpen } from "@/hooks/useNotifications";
@@ -35,6 +36,7 @@ import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { propertySaves } from "@/hooks/useProperties";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useRouteId } from "@/hooks/useRouteId";
+import { tagSaves } from "@/hooks/useToolTags";
 import {
   useAddWikiPage,
   useCopyWikiPage,
@@ -279,6 +281,10 @@ export const PageView = () => {
 
   const wiki = wikiQuery.data;
   const page = pageQuery.data;
+  // What was saved shows until the page is read again.
+  const tagHolder = useMemo(() => ({ tags: page?.tags ?? [] }), [page?.tags]);
+  const pageTags =
+    useHeldItem(tagSaves[ContentKind.wiki_page], page?.id ?? 0, tagHolder).tags ?? [];
   const theme = useThemeMenu(Tool.wiki, wiki);
   // A report draws the widgets on screen, which in a live room are ahead of
   // the cached page; each change renders, so the newest body is read here.
@@ -396,12 +402,15 @@ export const PageView = () => {
   const [summaryOpen, setSummaryOpen] = useState(false);
   // One page's summary; reading another page starts afresh.
   const [summary, setSummary] = useState<{ pageId: number; written: AISummary } | null>(null);
-  // A page's properties are about the page rather than part of reading it, so
-  // they wait in a drawer of their own too.
-  const [propertiesOpen, setPropertiesOpen] = useState(false);
+  // A page's tags are about the page rather than part of reading it, so they
+  // wait in a drawer of their own too. Its wiki's properties are facts about
+  // it, which sit under its title, as a document's do.
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const owner = wikiId === null ? undefined : { kind: Tool.wiki, id: wikiId };
   const propertyEnv = usePropertyEnv({
     initiativeId: wikiQuery.data?.initiative_id ?? null,
-    enabled: canWrite && propertiesOpen,
+    owner,
+    enabled: isEditing,
   });
   // Reading or writing. Kept in the address, because the bar over the page and
   // the page's row in the tree both offer it from different React trees, and
@@ -463,13 +472,8 @@ export const PageView = () => {
   // What the toggle shows is what is on screen: beside the words the rail is
   // there from the start, while a drawer is shut until it is asked for.
   const connectionsShown = railFitsBeside ? showConnections : sheetOpen;
-  // Definitions belong to an initiative, so a community-level wiki's pages have
-  // none; and a reader has nothing to open on a page that carries none.
-  const propertiesInitiativeId = wiki.initiative_id;
-  const offersProperties =
-    propertiesInitiativeId !== null &&
-    Boolean(page) &&
-    (canWrite || Boolean(page?.properties.length));
+  // A reader has nothing to open on a page that carries none.
+  const offersTags = Boolean(page) && (canWrite || Boolean(page?.tags.length));
 
   return (
     <>
@@ -502,20 +506,20 @@ export const PageView = () => {
           connectionsOpen={connectionsShown}
           trailing={
             <>
-              {offersProperties ? (
+              {offersTags ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
                       variant="ghost"
                       size="icon"
                       className="size-8"
-                      onClick={() => setPropertiesOpen(true)}
-                      aria-label={t("properties:title")}
+                      onClick={() => setTagsOpen(true)}
+                      aria-label={t("common:toolSettings.tags")}
                     >
-                      <SlidersHorizontal className="size-4" aria-hidden />
+                      <Tag className="size-4" aria-hidden />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{t("properties:title")}</TooltipContent>
+                  <TooltipContent>{t("common:toolSettings.tags")}</TooltipContent>
                 </Tooltip>
               ) : null}
               {page && page.id === pageId && page.kind === WikiPageKind.page ? (
@@ -617,6 +621,19 @@ export const PageView = () => {
                       {history.notice}
                       {history.view}
                       <div hidden={Boolean(history.view)} className="contents">
+                        <div className={cn("shrink-0 empty:hidden", isEditing ? "mb-3" : "mb-6")}>
+                          <PropertiesField
+                            saves={itemSaves(propertySaves[ContentKind.wiki_page], page.id)}
+                            env={propertyEnv}
+                            id={page.id}
+                            properties={page.properties ?? []}
+                            readOnly={!isEditing}
+                            initiativeId={wiki.initiative_id}
+                            owner={owner}
+                            canOpen={{ tool: Tool.wiki, id: wikiId }}
+                            updatedAt={page.updated_at}
+                          />
+                        </div>
                         <Editor
                           // Rebuilt rather than switched: the editor captures
                           // whether it is collaborative at first mount and never
@@ -724,20 +741,20 @@ export const PageView = () => {
         onOpenChange={(open) => !open && setShowConnections(false)}
       />
 
-      <Sheet open={propertiesOpen && offersProperties} onOpenChange={setPropertiesOpen}>
+      <Sheet open={tagsOpen && offersTags} onOpenChange={setTagsOpen}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
           <SheetHeader className="border-b px-5 py-4">
-            <SheetTitle>{t("properties:title")}</SheetTitle>
+            <SheetTitle>{t("common:toolSettings.tags")}</SheetTitle>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            {page && propertiesInitiativeId !== null ? (
-              <PropertiesField
-                saves={itemSaves(propertySaves[ContentKind.wiki_page], page.id)}
-                env={propertyEnv}
+          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
+            {page ? (
+              <TagsField
                 id={page.id}
-                properties={page.properties ?? []}
+                label={t("common:toolSettings.tags")}
+                tags={pageTags}
+                saves={itemSaves(tagSaves[ContentKind.wiki_page], page.id)}
                 readOnly={!canWrite}
-                initiativeId={propertiesInitiativeId}
+                initiativeId={wiki.initiative_id}
                 canOpen={{ tool: Tool.wiki, id: wikiId }}
                 updatedAt={page.updated_at}
                 hideLabel

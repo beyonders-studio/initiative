@@ -51,7 +51,6 @@ from app.services.export.engine import count_within_bound, get_adapter
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import calendars as calendars_service
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.ical_service import ical_from_export_dicts
@@ -217,17 +216,16 @@ async def create_calendar(
             actor_user_id=guild_context.user_id,
         )
 
-    if calendar_in.tag_ids:
+    if calendar_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.calendar],
             guild_id=guild_context.guild_id,
             entity_id=calendar.id,
-            tag_ids=calendar_in.tag_ids,
+            tags=calendar_in.tags,
         )
 
     await attachments_service.claim_uploads(session, calendar)
-    await metadata_service.write_on_create(session, calendar, calendar_in.properties)
     await session.commit()
     return await read_after_write(session, calendar.id, current_user, guild_context)
 

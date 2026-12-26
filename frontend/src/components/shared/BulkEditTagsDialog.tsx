@@ -10,6 +10,7 @@ import { bulkEditTags } from "@/api/generated/tags/tags";
 import { TagPicker } from "@/components/tags/TagPicker";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { toast } from "@/lib/mascotToast";
+import { tagsAdded } from "@/lib/tags";
 import type { DialogWithSuccessProps } from "@/types/dialog";
 import {
   Dialog,
@@ -90,10 +91,10 @@ export function BulkEditTagsDialog<T extends TaggableItem>({
       errorKey: "common:bulkTags.updateError",
     },
     {
-      onSuccess: (_data, { target_ids, add_tag_ids }) => {
+      onSuccess: (_data, { target_ids, remove_tag_ids }) => {
         const edited = target_ids.length;
         toast.success(
-          add_tag_ids?.length
+          !remove_tag_ids?.length
             ? t("bulkTags.tagsAdded", { count: edited })
             : t("bulkTags.tagsRemoved", { count: edited })
         );
@@ -110,8 +111,9 @@ export function BulkEditTagsDialog<T extends TaggableItem>({
     apply.mutate({
       target_type: targetType,
       target_ids: items.map((item) => item.id),
-      add_tag_ids: mode === "add" ? tagsToAdd.map((tag) => tag.id) : [],
-      remove_tag_ids: mode === "remove" ? tagsToRemove.map((tag) => tag.id) : [],
+      ...(mode === "add"
+        ? tagsAdded(tagsToAdd)
+        : { remove_tag_ids: tagsToRemove.map((tag) => tag.id) }),
     });
   };
 
@@ -153,6 +155,7 @@ export function BulkEditTagsDialog<T extends TaggableItem>({
                   setTagsToRemove(tags.filter((tag) => existingTags.some((e) => e.id === tag.id)))
                 }
                 placeholder={t("bulkTags.removePlaceholder")}
+                choices={false}
               />
             )}
           </TabsContent>

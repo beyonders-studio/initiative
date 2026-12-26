@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
-import type { TagRead } from "@/api/generated/initiativeAPI.schemas";
 import { useTags } from "@/hooks/useTags";
+import { onThing } from "@/lib/tags";
 
 import { TagPicker } from "./TagPicker";
 
@@ -18,7 +18,10 @@ export function TagFilterPicker({ id, tagIds, onChange, placeholder }: TagFilter
   const { data: allTags = [] } = useTags();
   const selectedTags = useMemo(() => {
     const byId = new Map(allTags.map((tag) => [tag.id, tag]));
-    return tagIds.map((tagId) => byId.get(tagId)).filter((tag): tag is TagRead => tag != null);
+    return tagIds.flatMap((tagId) => {
+      const tag = byId.get(tagId);
+      return tag ? [onThing(tag)] : [];
+    });
   }, [allTags, tagIds]);
 
   return (

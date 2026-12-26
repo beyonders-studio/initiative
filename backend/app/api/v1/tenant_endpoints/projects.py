@@ -358,7 +358,6 @@ async def create_project(
             session, project.id, locale=locale
         )
         await attachments_service.claim_uploads(session, project)
-    await metadata_service.write_on_create(session, project, project_in.properties)
     await folders_service.write_on_create(session, project, project_in.folder_id)
     settled = named_people.Governing.of(Tool.project, project)
     await session.commit()

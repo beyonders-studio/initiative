@@ -79,11 +79,13 @@ describe("a tool's settings route", () => {
       buildProject({ id: 7, name: "Cake stall", initiative_id: 1 })
     );
 
-    for (const key of ["tabTaskStatuses", "tabTaskTypes", "tabProperties"]) {
-      expect(
-        await screen.findByRole("tab", { name: translate(`projects:settings.${key}`) })
-      ).toBeInTheDocument();
+    for (const key of ["projects:settings.tabTaskStatuses", "projects:settings.tabTaskTypes"]) {
+      expect(await screen.findByRole("tab", { name: translate(key) })).toBeInTheDocument();
     }
+    // Every tool holding items has its properties, a project's among them.
+    expect(
+      await screen.findByRole("tab", { name: translate("common:toolSettings.tabProperties") })
+    ).toBeInTheDocument();
   });
 
   it("opens a wiki on Details, each section a tab at its own address, its reading one too", async () => {
@@ -128,5 +130,9 @@ describe("a tool's settings route", () => {
     );
 
     expect(await tab("Details")).toHaveAttribute("aria-selected", "true");
+    // A community's own calendar holds no properties.
+    expect(
+      screen.queryByRole("tab", { name: translate("common:toolSettings.tabProperties") })
+    ).not.toBeInTheDocument();
   });
 });

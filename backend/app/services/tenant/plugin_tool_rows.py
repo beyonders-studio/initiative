@@ -68,7 +68,7 @@ from app.schemas.tenant.plugin_tool import (
     PluginToolRowUpdate,
     PluginToolValues,
 )
-from app.schemas.tenant.tag import tag_summaries
+from app.schemas.tenant.tag import TagValueInput
 from app.schemas.tenant.tool_layout import MAX_PREVIEW_ITEMS
 from app.services.content_sockets import sockets
 from app.services.export import values as export_values
@@ -489,7 +489,6 @@ def listed(
                 tags_service.tagged_entity_ids(
                     tags_service.tag_links(tools)[located.kind],
                     tuple(tag_ids),
-                    guild_id=context.guild_id,
                 )
             )
         )
@@ -550,15 +549,15 @@ async def set_tags(
     context: ActorContext,
     kind: str,
     row_id: int,
-    tag_ids: list[int],
+    tags: Sequence[TagValueInput],
 ) -> None:
-    """Give a row exactly ``tag_ids``, as a built-in item's change does."""
+    """Give a row exactly ``tags``, as a built-in item's change does."""
     await tags_service.set_entity_tags(
         session,
         tags_service.tag_links(routed_tools(session))[kind],
         guild_id=context.guild_id,
         entity_id=row_id,
-        tag_ids=tag_ids,
+        tags=tags,
     )
 
 
@@ -596,8 +595,8 @@ async def update_row(
         name=changes.name,
         position=changes.position,
     )
-    if changes.tag_ids is not None:
-        await set_tags(session, context, located.kind, row.id, changes.tag_ids)
+    if changes.tags is not None:
+        await set_tags(session, context, located.kind, row.id, changes.tags)
     _signal(session, located, row, "updated")
     return row
 
@@ -657,7 +656,7 @@ async def serialize(
                 },
                 comments_enabled=bool(row.tool.get("comments_enabled", True)),
                 grants=serialize_grants(grants.get(row.id, []), context=context),
-                tags=tag_summaries(tags.get(row.id, [])),
+                tags=tags.get(row.id, []),
                 properties=properties.get(row.id, []),
                 created_by=row.created_by,
                 created_by_kind=row.created_by_kind,

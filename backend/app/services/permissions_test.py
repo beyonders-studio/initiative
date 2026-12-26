@@ -33,10 +33,11 @@ from app.models.platform.user import UserRole
 from app.models.tenant.calendar_event import CalendarEventAttendee
 from app.models.tenant.file import File
 from app.models.tenant.initiative import InitiativeMember
-from app.models.tenant.metadata import MetadataType, MetadataValue
+from app.models.tenant.metadata import MetadataType
 from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.project import Project
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
+from app.models.tenant.tag import TagValue
 from app.models.tenant.task import Task, TaskAssignee
 from app.services import sweep_timers
 from app.services.permissions import (
@@ -54,16 +55,17 @@ from app.services.platform import guilds as guilds_service
 from app.services.tenant import named_people
 from app.services.tenant.archive import archive_entity
 from app.testing import (
+    assign_tag,
     create_access_grant,
     create_calendar,
     create_calendar_event,
     create_file,
     create_project,
-    create_property_definition,
-    create_property_value,
     create_resource_grant,
+    create_tag,
     create_task,
     create_user,
+    guild_of,
     route_as,
     strip_non_owner_grants,
     switch_tools,
@@ -674,7 +676,7 @@ async def test_only_the_owner_changes_who_it_is_shared_with(
 
 
 async def _named_on(session, initiative, owner, person, **calendar) -> dict:
-    """``person`` named on a task, an event and a person field of
+    """``person`` named on a task, an event and a person tag of
     ``initiative`` (the event on a calendar of the community itself with
     ``initiative_id=None``)."""
     project = await create_project(session, initiative, owner)
@@ -683,10 +685,13 @@ async def _named_on(session, initiative, owner, person, **calendar) -> dict:
     event = await create_calendar_event(session, calendar_, owner)
     session.add(CalendarEventAttendee(calendar_event_id=event.id, user_id=person.id))
     file = await create_file(session, initiative, owner)
-    field = await create_property_definition(
-        session, initiative, type=MetadataType.user_reference
+    tag = await create_tag(
+        session,
+        await session.get(Guild, guild_of(initiative)),
+        initiative=initiative,
+        type=MetadataType.user_reference,
     )
-    await create_property_value(session, file, field, value_user_id=person.id)
+    await assign_tag(session, file, tag, value_user_id=person.id)
     await session.commit()
     return {
         "project": project,
@@ -708,7 +713,7 @@ async def _still_named(session, person_id: int, named: dict) -> list[str]:
             CalendarEventAttendee.calendar_event_id == named["event"],
             CalendarEventAttendee.user_id == person_id,
         ),
-        "field": select(MetadataValue).where(MetadataValue.value_user_id == person_id),
+        "tag": select(TagValue).where(TagValue.value_user_id == person_id),
         "grant": select(ResourceGrant).where(ResourceGrant.user_id == person_id),
     }
     return [name for name, q in checks.items() if (await session.exec(q)).first()]
@@ -769,12 +774,12 @@ async def test_leaving_an_initiative_takes_you_off_its_content(
 
     assert await _still_named(session, member_id, named) == []
     assert await _assigned(session, held) == [member_id]
-    # A person field stays, with the person cleared.
+    # A person tag stays, with the person cleared.
     value = (
         await session.exec(
-            select(MetadataValue).where(
-                MetadataValue.entity_type == "file",
-                MetadataValue.entity_id == named["file"],
+            select(TagValue).where(
+                TagValue.entity_type == "file",
+                TagValue.entity_id == named["file"],
             )
         )
     ).one()

@@ -17,7 +17,9 @@ from app.core.messages import CalendarEventMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.metadata import MetadataType
 from app.testing import (
+    assign_tag,
     create_calendar,
     create_calendar_event,
     create_guild_calendar,
@@ -32,9 +34,8 @@ from app.testing.factories import (
     create_guild,
     create_guild_membership,
     create_initiative,
-    create_property_definition,
-    create_property_value,
     create_relationship,
+    create_tag,
     create_user,
 )
 
@@ -49,25 +50,27 @@ async def _enable_events(session: AsyncSession, initiative, creator):
     return await create_calendar(session, initiative, creator)
 
 
-async def test_a_group_on_properties_narrows_the_events_too(
+async def test_a_group_on_tags_narrows_the_events_too(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Either of two values, as a group. One that also asks about a field only
     a task has is the tasks' alone."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     calendar = await _enable_events(session, a.initiative, a.user)
-    table = await create_property_definition(session, a.initiative, name="Table")
+    table = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Table", type=MetadataType.text
+    )
     events = {}
     for value in ("3", "4", "5"):
         event = await create_calendar_event(session, calendar, a.user, start_at=NOW)
-        await create_property_value(session, event, table, value_text=value)
+        await assign_tag(session, event, table, commit=True, value_text=value)
         events[value] = event.id
 
     def on_table(value: str) -> dict:
         return {
-            "field": "property_values",
+            "field": "tag_values",
             "op": "eq",
-            "value": {"property_id": table.id, "value": value},
+            "value": {"tag_id": table.id, "value": value},
         }
 
     urgent = {"field": "priority", "op": "eq", "value": "urgent"}

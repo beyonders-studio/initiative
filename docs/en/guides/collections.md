@@ -120,9 +120,9 @@ Where a new property appears is the bit that surprises people. The file panel sh
 
 To fill a property in, open a file in the collection and type the value in its panel.
 
-In the layout editor, select the layout's name at the top of the outline and the collection's properties are listed beside it, each with the layouts that show it. That's where they're renamed, reordered or deleted. Deleting one takes every file's value of it in this collection, so it asks first. **Initiative settings** › **Metadata** lists every collection's properties too, for tidying several at once (see [Working with initiatives](initiatives.md)).
+In the layout editor, select the layout's name at the top of the outline and the collection's properties are listed beside it, each with the layouts that show it. That's where they're renamed, reordered or deleted. Deleting one takes every file's value of it in this collection, so it asks first. **Initiative settings** › **Tags** lists every collection's properties too, under **Tool properties**, for tidying several at once (see [Tools](tools.md#everything-in-one-place)).
 
-An initiative's own [metadata](initiatives.md) travels with a file wherever it goes and can show here too. Properties are for what only makes sense in this collection.
+A [tag that holds a value](tags.md#tags-that-hold-a-value) travels with a file wherever it goes and can show here too. Properties are for what only makes sense in this collection.
 
 ### Make a property required
 
@@ -131,7 +131,7 @@ The file panel's layout can make a property [required](layouts.md#required-field
 ## Rename, tag, archive or delete a collection
 
 - Click the collection's name to rename it.
-- Add tags and metadata in the box at the top.
+- Add tags in the box at the top.
 - **Status** › **Archived** archives it, which makes it read-only until you set it back to **Active**.
 - **More actions** › **Move to trash** deletes it, after asking. Its files stay where they are, and the collection can be restored from the trash until your community's retention period ends.
 

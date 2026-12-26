@@ -22,9 +22,7 @@ import type {
 
 import type {
   GetToolCountsParams,
-  ItemListTagSummary,
   Problem,
-  TagSetRequest,
   ToolCommentSettings,
   ToolCountsByInitiativeResponse,
   ToolCountsResponse,
@@ -436,101 +434,6 @@ export const useReorderTool = <TError = ErrorType<Problem>, TContext = unknown>(
   TContext
 > => {
   return useMutation(getReorderToolMutationOptions(options), queryClient);
-};
-/**
- * Set tags on any tool entity. Replaces all existing tags with the
- * provided list and returns the entity's new tags. Requires write access.
- * @summary Set tool tags
- */
-export const setToolTags = (
-  communityId: number,
-  tool: string,
-  toolId: number,
-  tagSetRequest: BodyType<TagSetRequest>,
-  options?: SecondParameter<typeof apiMutator>,
-  signal?: AbortSignal
-) => {
-  return apiMutator<ItemListTagSummary>(
-    {
-      url: `/api/v1/c/${communityId}/tools/${tool}/${toolId}/tags`,
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      data: tagSetRequest,
-      signal,
-    },
-    options
-  );
-};
-
-export const getSetToolTagsMutationKey = () => ["setToolTags"] as const;
-
-export const getSetToolTagsMutationOptions = <
-  TError = ErrorType<Problem>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof setToolTags>>,
-    TError,
-    SetToolTagsMutationVariables,
-    TContext
-  >;
-  request?: SecondParameter<typeof apiMutator>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof setToolTags>>,
-  TError,
-  SetToolTagsMutationVariables,
-  TContext
-> => {
-  const mutationKey = getSetToolTagsMutationKey();
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof setToolTags>>,
-    SetToolTagsMutationVariables
-  > = (props) => {
-    const { communityId, tool, toolId, data } = props ?? {};
-
-    return setToolTags(communityId, tool, toolId, data, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type SetToolTagsMutationResult = NonNullable<Awaited<ReturnType<typeof setToolTags>>>;
-export type SetToolTagsMutationBody = BodyType<TagSetRequest>;
-export type SetToolTagsMutationError = ErrorType<Problem>;
-export type SetToolTagsMutationVariables = {
-  communityId: number;
-  tool: string;
-  toolId: number;
-  data: BodyType<TagSetRequest>;
-};
-
-/**
- * @summary Set tool tags
- */
-export const useSetToolTags = <TError = ErrorType<Problem>, TContext = unknown>(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof setToolTags>>,
-      TError,
-      SetToolTagsMutationVariables,
-      TContext
-    >;
-    request?: SecondParameter<typeof apiMutator>;
-  },
-  queryClient?: QueryClient
-): UseMutationResult<
-  Awaited<ReturnType<typeof setToolTags>>,
-  TError,
-  SetToolTagsMutationVariables,
-  TContext
-> => {
-  return useMutation(getSetToolTagsMutationOptions(options), queryClient);
 };
 /**
  * Turn the comment thread on any tool entity on or off. Requires write

@@ -2,10 +2,10 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import Table, Text, cast, func, literal, union_all
+from sqlalchemy import Table, Text, cast, func, literal, or_, union_all
 from sqlalchemy import update as sa_update
 from sqlalchemy.orm import selectinload, undefer
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
@@ -21,10 +21,11 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, view_conditions
-from app.core.messages import PluginMessages, TagMessages
+from app.core.messages import GuildMessages, InitiativeMessages, PluginMessages
 from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import ToolSet
 from app.core.tools import KINDS, TAG_TARGETS, Tool
+from app.db import post_commit
 from app.db.guild_standing import GuildContext, InstallContext
 from app.db.initiative_rls import governing_path
 from app.db.query import build_paginated_response, ids_in, paginated_query
@@ -33,7 +34,8 @@ from app.db.tool_rows import joined_up, locate
 from app.models.platform.user import User
 from app.models.tenant._mixins import ArchiveMixin
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.tag import Tag
+from app.models.tenant.metadata import CHOICE_TYPES
+from app.models.tenant.tag import Tag, TagUse
 from app.schemas.kinds import require_kind
 from app.schemas.query import ItemList
 from app.schemas.tenant.tag import (
@@ -43,23 +45,28 @@ from app.schemas.tenant.tag import (
     TagEntityCountsResponse,
     TaggedEntitiesResponse,
     TaggedEntity,
+    TagMerge,
+    TagMovePreview,
     TagRead,
+    TagSetRequest,
+    TagSummary,
     TagUpdate,
     serialize_tag,
 )
+from app.services.content_sockets import sockets
+from app.services.tenant import required_fields
 from app.services.tenant import tags as tags_service
 from app.services.tenant.archive import archive_filter_clause
 from app.services.tenant.initiative_tools import tool_on_sql
-from app.services.tenant.names import ensure_name_free
+from app.services.tenant.lifecycle_tree import set_columns
 from app.services.tenant.soft_delete import trash
 
-# The tag dictionary is a guild-wide folksonomy BY DESIGN: every guild member
-# (initiative membership not required) may list, create, rename, recolor, and
-# trash tags, so the only gate here is guild membership. Hard purge alone is
-# admin-gated (the RESTRICTIVE RLS policy on ``tags``). Pinned by
-# ``test_any_guild_member_can_manage_the_tag_dictionary``.
+# A tag is the community's or one initiative's. A member of its place creates
+# one there; only whoever sets the place up reshapes, moves, merges or trashes it: a
+# community admin, and for an initiative's, its managers too. Anyone else may
+# add options while picking a value. The database holds them to it
+# (``guild_ddl._TAGS_SECTION``); the routes ask first, to say why.
 router = APIRouter(route_class=ActorRoute)
-
 #: The routes an installed plug-in may call, under the tags scopes.
 TagsRead = Annotated[ActorContext, Depends(plugin_scope("tags:read"))]
 TagsWrite = Annotated[ActorContext, Depends(plugin_scope("tags:write"))]
@@ -78,18 +85,105 @@ def _governing(
 
 
 def _require_install_tagging_scopes(actor: ActorContext, target: str) -> None:
-    """Raise 403 unless an installed plug-in's standing also holds what tagging
-    ``target`` writes beside the tag: the write scope of the tool that governs
-    the tagged thing, and ``relationships:write`` for the assignment itself,
-    which is stored as a relationship. A person passes."""
+    """Raise 403 unless an installed plug-in's standing also holds the write
+    scope of the tool that governs the tagged thing, as setting a value
+    there takes. A person passes."""
     if not isinstance(actor, InstallContext):
         return
-    tool = KINDS[target].tool
-    needed = ["relationships:write", f"{tool_resource(tool).value}:write"]
-    if not all(actor.holds(scope) for scope in needed):
+    if not actor.holds(f"{tool_resource(KINDS[target].tool).value}:write"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=PluginMessages.SCOPE_REQUIRED,
+        )
+
+
+def _sets_up(context: ActorContext, initiative_id: int | None) -> bool:
+    """Whether the caller sets up the tags of ``initiative_id``, or the
+    community's for none."""
+    return context.is_admin or initiative_id in context.manager_initiatives
+
+
+def _require_sets_up(context: ActorContext, initiative_id: int | None) -> None:
+    """Raise 403 unless the caller sets up the tags of ``initiative_id``, or
+    the community's for none."""
+    if _sets_up(context, initiative_id):
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=GuildMessages.COMMUNITY_ADMIN_REQUIRED
+        if initiative_id is None
+        else InitiativeMessages.MANAGER_REQUIRED,
+    )
+
+
+async def _authorize(
+    session: AsyncSession,
+    target: str,
+    target_ids: list[int],
+    current_user: User,
+    guild_context: ActorContext,
+) -> None:
+    """Raise unless the caller may change every one of ``target_ids``, of
+    kind ``target``: as it answers for itself, or as the tool it sits in does.
+    A sub-resource's tool rows are marked changed."""
+    tools = routed_tools(session)
+    spec = tags_service.tag_links(tools)[target]
+    if locate(tools, target) is not None or KINDS[target].standalone:
+        # Answers for itself, by its own rule, or to its tool's sharing.
+        for entity_id in target_ids:
+            await resource_access.load_kind(
+                session, target, entity_id, current_user, guild_context, access="write"
+            )
+        return
+    tool, chain = _governing(spec)
+    parent_ids = target_ids
+    if chain:
+        ((parent_fk, _parent_table),) = chain
+        rows = (
+            await session.exec(
+                select(spec.entity.id, getattr(spec.entity, parent_fk)).where(
+                    ids_in(spec.entity.id, target_ids)
+                )
+            )
+        ).all()
+        if len(rows) != len(target_ids):
+            raise KINDS[target].not_found()
+        parent_ids = list(dict.fromkeys(parent_id for _, parent_id in rows))
+    # One load for every governing row, with what the decision reads: the
+    # actions the database answered and the initiative's switches.
+    parent = tags_service.TOOL_TAG_LINKS[tool].entity
+    loaded = {
+        row.id: row
+        for row in (
+            await session.exec(
+                select(parent)
+                .where(ids_in(parent.id, parent_ids))
+                .options(selectinload(parent.initiative), undefer(parent.actions))
+            )
+        ).all()
+    }
+    for parent_id in parent_ids:
+        row = loaded.get(parent_id)
+        if row is None:
+            # Out of sight: the single loader names the refusal — 404, or 403
+            # to a reader in the initiative whom sharing refused.
+            await resource_access.load_authorized(
+                session,
+                tool,
+                parent_id,
+                current_user,
+                guild_context,
+                access="write",
+            )
+        else:
+            resource_access.authorize(
+                tool, row, current_user, context=guild_context, access="write"
+            )
+    if chain:
+        await session.exec(
+            sa_update(parent)
+            .where(ids_in(parent.id, parent_ids))
+            .values(updated_at=datetime.now(UTC))
         )
 
 
@@ -98,13 +192,29 @@ async def list_tags(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: TagsRead,
+    initiative_id: Annotated[
+        int | None,
+        Query(description="Only the tags that reach things in this initiative"),
+    ] = None,
 ) -> ItemList[TagRead]:
-    """List all tags in the current community."""
-    stmt = select(Tag).order_by(Tag.name.asc())
+    """The tags the caller sees: the community's and each initiative's, or
+    with ``initiative_id`` those that reach things there, the community's and
+    its own. Each says how many things carry it, which the ledger every
+    reader reads keeps (``tag_uses``)."""
+    stmt = (
+        select(Tag, func.coalesce(TagUse.uses, 0))
+        .outerjoin(TagUse, col(TagUse.tag_id) == Tag.id)
+        .order_by(Tag.name.asc())
+    )
+    if initiative_id is not None:
+        stmt = stmt.where(
+            or_(Tag.initiative_id.is_(None), Tag.initiative_id == initiative_id)
+        )
     result = await session.exec(stmt)
     return ItemList(
         items=[
-            serialize_tag(tag, guild_id=guild_context.guild_id) for tag in result.all()
+            serialize_tag(tag, guild_id=guild_context.guild_id, uses=uses)
+            for tag, uses in result.all()
         ]
     )
 
@@ -116,17 +226,17 @@ async def create_tag(
     current_user: ActorUserDep,
     guild_context: TagsWrite,
 ) -> TagRead:
-    """Create a new tag in the current community. Its name is the community's
-    alone: one already taken is refused, whatever its case."""
-    await ensure_name_free(
-        session, Tag.name, tag_in.name, detail=TagMessages.NAME_ALREADY_EXISTS
-    )
-
+    """Create a tag of the community, or of ``initiative_id``, which a member
+    of it may. Its name is its place's alone: one already taken there is
+    refused, whatever its case."""
     tag = Tag(
-        name=tag_in.name.strip(),
-        color=tag_in.color,
+        **tag_in.model_dump(exclude={"options", "currency", "counter"}),
+        options=[option.model_dump() for option in tag_in.options or ()],
+        currency=tag_in.currency.value if tag_in.currency else None,
+        counter=tag_in.counter.model_dump(mode="json") if tag_in.counter else None,
     )
     session.add(tag)
+    await tags_service.flush_named(session)
     await session.commit()
     await session.refresh(tag)
     return serialize_tag(tag, guild_id=guild_context.guild_id)
@@ -147,81 +257,61 @@ async def bulk_edit_tags(
     tools = routed_tools(session)
     target = require_kind(tools, payload.target_type, TAG_TARGETS)
     _require_install_tagging_scopes(guild_context, target)
-    spec = tags_service.tag_links(tools)[target]
-    add_ids = await tags_service.validate_guild_tag_ids(
-        session, guild_context.guild_id, payload.add_tag_ids
-    )
-    remove_ids = list(dict.fromkeys(payload.remove_tag_ids))
     target_ids = list(dict.fromkeys(payload.target_ids))
-
-    if locate(tools, target) is not None or KINDS[target].standalone:
-        # Answers for itself, by its own rule, or to its tool's sharing.
-        for entity_id in target_ids:
-            await resource_access.load_kind(
-                session, target, entity_id, current_user, guild_context, access="write"
-            )
-    else:
-        tool, chain = _governing(spec)
-        parent_ids = target_ids
-        if chain:
-            ((parent_fk, _parent_table),) = chain
-            rows = (
-                await session.exec(
-                    select(spec.entity.id, getattr(spec.entity, parent_fk)).where(
-                        ids_in(spec.entity.id, target_ids)
-                    )
-                )
-            ).all()
-            if len(rows) != len(target_ids):
-                raise KINDS[target].not_found()
-            parent_ids = list(dict.fromkeys(parent_id for _, parent_id in rows))
-        # One load for every governing row, with what the decision reads: the
-        # actions the database answered and the initiative's switches.
-        parent = tags_service.TOOL_TAG_LINKS[tool].entity
-        loaded = {
-            row.id: row
-            for row in (
-                await session.exec(
-                    select(parent)
-                    .where(ids_in(parent.id, parent_ids))
-                    .options(selectinload(parent.initiative), undefer(parent.actions))
-                )
-            ).all()
-        }
-        for parent_id in parent_ids:
-            row = loaded.get(parent_id)
-            if row is None:
-                # Out of sight: the single loader names the refusal — 404, or 403
-                # to a reader in the initiative whom sharing refused.
-                await resource_access.load_authorized(
-                    session,
-                    tool,
-                    parent_id,
-                    current_user,
-                    guild_context,
-                    access="write",
-                )
-            else:
-                resource_access.authorize(
-                    tool, row, current_user, context=guild_context, access="write"
-                )
-        if chain:
-            await session.exec(
-                sa_update(parent)
-                .where(ids_in(parent.id, parent_ids))
-                .values(updated_at=datetime.now(UTC))
-            )
-
+    await _authorize(session, target, target_ids, current_user, guild_context)
     await tags_service.bulk_edit_tags(
         session,
-        spec,
+        tags_service.tag_links(tools)[target],
         entity_ids=target_ids,
-        add_tag_ids=add_ids,
-        remove_tag_ids=remove_ids,
+        add=payload.add_tags,
+        remove_tag_ids=list(dict.fromkeys(payload.remove_tag_ids)),
+        options=payload.options,
+        steps=payload.steps,
     )
     await session.commit()
 
     return TagBulkEditResponse(updated_count=len(target_ids))
+
+
+@router.put("/values/{target}/{entity_id}", response_model=ItemList[TagSummary])
+async def set_tags(
+    target: str,
+    entity_id: int,
+    tags_in: TagSetRequest,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: TagsWrite,
+) -> ItemList[TagSummary]:
+    """Give one thing of any kind exactly these tags, each with its value,
+    and answer them. Takes what changing the thing takes; a person may not
+    empty a tag its page requires."""
+    tools = routed_tools(session)
+    target = require_kind(tools, target, TAG_TARGETS)
+    _require_install_tagging_scopes(guild_context, target)
+    await _authorize(session, target, [entity_id], current_user, guild_context)
+    spec = tags_service.tag_links(tools)[target]
+    row = await tags_service.tagged_row(session, spec, entity_id)
+    required = await required_fields.required_of(session, guild_context, row)
+    await tags_service.set_entity_tags(
+        session,
+        spec,
+        guild_id=guild_context.guild_id,
+        entity_id=entity_id,
+        tags=tags_in.tags,
+        row=row,
+    )
+    if "updated_at" in spec.table.c:
+        await set_columns(
+            session, spec.table, [entity_id], {"updated_at": datetime.now(UTC)}
+        )
+    await required_fields.refuse_emptied(session, required)
+    await session.commit()
+    if target in tools.by_kind:
+        sockets.signal(
+            guild_context.guild_id, tools.by_kind[target], entity_id, "updated"
+        )
+    found = await tags_service.tags_for(session, spec, [entity_id])
+    return ItemList(items=found[entity_id])
 
 
 @router.get("/{tag_id}", response_model=TagRead)
@@ -245,15 +335,77 @@ async def update_tag(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> TagRead:
-    """Update a tag's name or color."""
+    """Change a tag: its name, color, place, position and what its type
+    takes, which whoever sets up its place may, and at both ends of a move.
+    Anyone else who sees it may add options to a select or multi-select and
+    nothing else; the ones sent that are new join the list as it stands. Its
+    type never changes."""
     tag = await tags_service.get_tag(session, tag_id)
-
-    await tags_service.update_tag(
-        session, tag, tag_in, user=current_user, context=guild_context
-    )
+    if (
+        not _sets_up(guild_context, tag.initiative_id)
+        and tag_in.model_fields_set == {"options"}
+        and tag.type in CHOICE_TYPES
+    ):
+        # Locked and read again, so two people adding at once both land.
+        await session.refresh(tag, with_for_update=True)
+        have = {option.get("value") for option in tag.options or ()}
+        tag.options = [
+            *(tag.options or ()),
+            *(o.model_dump() for o in tag_in.options or () if o.value not in have),
+        ]
+        tag.updated_at = datetime.now(UTC)
+        session.add(tag)
+    else:
+        _require_sets_up(guild_context, tag.initiative_id)
+        _require_sets_up(guild_context, tags_service.place_of(tag, tag_in))
+        await tags_service.update_tag(session, tag, tag_in)
     await session.commit()
     await session.refresh(tag)
     return serialize_tag(tag, guild_id=guild_context.guild_id)
+
+
+@router.get("/{tag_id}/move-preview", response_model=TagMovePreview)
+async def preview_tag_move(
+    tag_id: int,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+    initiative_id: Annotated[int, Query(description="The initiative to move it to")],
+) -> TagMovePreview:
+    """How many things moving the tag to ``initiative_id`` takes it off,
+    being outside it. Asked as the move is, so only whoever may make it is
+    told; moving to the community takes it off nothing."""
+    tag = await tags_service.get_tag(session, tag_id)
+    _require_sets_up(guild_context, tag.initiative_id)
+    _require_sets_up(guild_context, initiative_id)
+    return TagMovePreview(
+        leaving=await tags_service.leaving_count(session, tag, initiative_id)
+    )
+
+
+@router.post("/{tag_id}/merge", response_model=TagRead)
+async def merge_tag(
+    tag_id: int,
+    merge_in: TagMerge,
+    session: RLSSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    guild_context: GuildContextDep,
+) -> TagRead:
+    """Merge a tag into another, which whoever sets up both their places may:
+    the other takes its options, its values on what it reaches and every
+    saved filter and layout naming it, and it goes to the trash. What it
+    would come off is what moving it to the other's place would take it off
+    (``/move-preview``). The other tag is answered."""
+    source = await tags_service.get_tag(session, tag_id)
+    target = await tags_service.get_tag(session, merge_in.tag_id)
+    _require_sets_up(guild_context, source.initiative_id)
+    _require_sets_up(guild_context, target.initiative_id)
+    await tags_service.merge(session, source, target)
+    await trash(session, source, deleted_by_user_id=current_user.id)
+    await session.commit()
+    await post_commit.settle(session)
+    await session.refresh(target)
+    return serialize_tag(target, guild_id=guild_context.guild_id)
 
 
 @router.delete("/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -263,10 +415,11 @@ async def delete_tag(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> None:
-    """Soft-delete a tag. The tag moves to the community's trash; junction rows
-    stay in place (reads hide them via the soft-delete filter) and fall with
-    the tag's ORM relationship cascade on hard purge."""
+    """Put a tag in the community's trash, which whoever sets up its place
+    may. Its values stay in place, hidden while it is there, and go when it
+    is purged."""
     tag = await tags_service.get_tag(session, tag_id)
+    _require_sets_up(guild_context, tag.initiative_id)
     await trash(
         session,
         tag,
@@ -296,9 +449,10 @@ async def _tagged_conditions(
     session: AsyncSession,
     current_user: User,
     guild_context: GuildContext,
+    choice: str | None,
 ) -> list:
-    """The WHERE for the things of one kind carrying ``tag_id``, as the tag's
-    page lists them.
+    """The WHERE for the things of one kind carrying ``tag_id``, or with
+    ``choice`` a value holding that option, as the tag's page lists them.
 
     A tool's row is narrowed exactly as the tool's own community-wide list
     narrows its ``active`` view, so a tab's count and the table under it agree.
@@ -308,33 +462,35 @@ async def _tagged_conditions(
     read it, and neither it nor its tool's row is archived or in the trash.
     """
     spec = tags_service.tag_links(guild_context.tools)[kind]
+    carrying = spec.table.c.id.in_(
+        tags_service.tagged_entity_ids(spec, [tag_id], choice)
+    )
     located = locate(guild_context.tools, kind)
     if located is not None:
-        return [
-            spec.table.c.id.in_(tags_service.tagged_entity_ids(spec, [tag_id])),
-            *_live_up(located.table, located.hops, guild_context.tools),
-        ]
+        return [carrying, *_live_up(located.table, located.hops, guild_context.tools)]
     model = spec.entity
     if KINDS[kind].standalone:
         # No tool row to pass a list: the reader's policies on the row decide
         # whether it is listed, beside its tool's switch.
         tool = KINDS[kind].tool
         return [
-            model.id.in_(tags_service.tagged_entity_ids(spec, [tag_id])),
+            carrying,
             archive_filter_clause(model, None),
             model.initiative_id.in_(select(Initiative.id).where(tool_on_sql(tool))),
         ]
     tool, chain = _governing(spec)
     tool_list = TOOL_LISTS[tool]
     if not chain:
-        return await view_conditions(
-            tool_list,
-            session,
-            current_user,
-            guild_context,
-            **tool_list.views["active"],
-            tag_ids=[tag_id],
-        )
+        return [
+            carrying,
+            *await view_conditions(
+                tool_list,
+                session,
+                current_user,
+                guild_context,
+                **tool_list.views["active"],
+            ),
+        ]
     parents = select(tool_list.model.id).where(
         *await view_conditions(
             tool_list,
@@ -344,10 +500,7 @@ async def _tagged_conditions(
             **tool_list.views["active"],
         )
     )
-    conditions = [
-        model.id.in_(tags_service.tagged_entity_ids(spec, [tag_id])),
-        getattr(model, chain[0][0]).in_(parents),
-    ]
+    conditions = [carrying, getattr(model, chain[0][0]).in_(parents)]
     if issubclass(model, ArchiveMixin):
         conditions.append(archive_filter_clause(model, None))
     return conditions
@@ -359,6 +512,9 @@ async def get_tag_counts(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
+    choice: Annotated[
+        str | None, Query(description="Only the things whose value holds this option")
+    ] = None,
 ) -> TagEntityCountsResponse:
     """How many things of each taggable kind carry this tag, in one statement.
 
@@ -375,7 +531,7 @@ async def get_tag_counts(
         .select_from(spec.table)
         .where(
             *await _tagged_conditions(
-                kind, tag.id, session, current_user, guild_context
+                kind, tag.id, session, current_user, guild_context, choice
             )
         )
         for kind, spec in tags_service.tag_links(guild_context.tools).items()
@@ -395,6 +551,9 @@ async def get_tag_entities(
     kind: Annotated[str, Query(description="The taggable kind to list")],
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    choice: Annotated[
+        str | None, Query(description="Only the things whose value holds this option")
+    ] = None,
 ) -> TaggedEntitiesResponse:
     """One page of the things of one kind carrying this tag, by name.
 
@@ -408,7 +567,7 @@ async def get_tag_entities(
     tag = await tags_service.get_tag(session, tag_id)
     spec = tags_service.tag_links(tools)[kind]
     conditions = await _tagged_conditions(
-        kind, tag.id, session, current_user, guild_context
+        kind, tag.id, session, current_user, guild_context, choice
     )
     located = locate(tools, kind)
     if located is not None:

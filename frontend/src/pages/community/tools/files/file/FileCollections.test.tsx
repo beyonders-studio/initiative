@@ -25,7 +25,14 @@ describe("FileCollections", () => {
             buildCollection({
               id: 5,
               name: "Shop",
-              metadata: [buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 })],
+              metadata: [
+                buildPropertyDefinition({
+                  id: 21,
+                  name: "Caption",
+                  owner: "collection",
+                  owner_id: 5,
+                }),
+              ],
             }),
             buildCollection({ id: 6, name: "Plain" }),
           ],
@@ -50,7 +57,8 @@ describe("FileCollections", () => {
               buildPropertySummary({
                 property_id: 21,
                 name: "Caption",
-                collection_id: 5,
+                owner: "collection",
+                owner_id: 5,
                 value: "Brass lamp",
               }),
             ],
@@ -99,8 +107,18 @@ describe("FileCollections", () => {
             initiative_id: 1,
             collection_ids: [5, 6, 7],
             properties: [
-              buildPropertySummary({ property_id: 21, collection_id: 5, value: "Brass lamp" }),
-              buildPropertySummary({ property_id: 22, collection_id: 6, value: null }),
+              buildPropertySummary({
+                property_id: 21,
+                owner: "collection",
+                owner_id: 5,
+                value: "Brass lamp",
+              }),
+              buildPropertySummary({
+                property_id: 22,
+                owner: "collection",
+                owner_id: 6,
+                value: null,
+              }),
             ],
           }}
         />
@@ -125,7 +143,8 @@ describe("FileCollections", () => {
     const empty = buildPropertySummary({
       property_id: 21,
       name: "Caption",
-      collection_id: 5,
+      owner: "collection",
+      owner_id: 5,
       value: null,
     });
     let removed = false;
@@ -136,7 +155,14 @@ describe("FileCollections", () => {
             buildCollection({
               id: 5,
               name: "Shop",
-              metadata: [buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 })],
+              metadata: [
+                buildPropertyDefinition({
+                  id: 21,
+                  name: "Caption",
+                  owner: "collection",
+                  owner_id: 5,
+                }),
+              ],
             }),
           ],
         })

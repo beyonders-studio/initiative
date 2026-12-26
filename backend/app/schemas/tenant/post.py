@@ -13,9 +13,9 @@ from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.comment import CommentAuthor
 from app.schemas.tenant.post_poll import PollRead, PollWrite, serialize_poll
-from app.schemas.tenant.property import PropertiesOnCreate
 from app.schemas.tenant.reaction import ReactionGroup
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
+from app.schemas.tenant.tag import TagsIn
 from app.schemas.tenant.tool import ToolSummaryBase
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -44,12 +44,12 @@ class PostBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=255)
 
 
-class PostCreate(PostBase, PropertiesOnCreate):
+class PostCreate(PostBase):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     initiative_id: int
     body: LexicalState = Field(default_factory=dict)
     """The notice's text, as the editor stores it (Lexical JSON). It may be empty."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
     """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
     initiative can read it."""

@@ -42,7 +42,7 @@ from app.models.tenant.initiative import (
     InitiativeRoleModel,
     InitiativeRule,
 )
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
+from app.models.tenant.metadata import MetadataType
 from app.models.tenant.post import Post
 from app.models.tenant.project import Project
 from app.models.tenant.reaction import Reaction
@@ -75,7 +75,6 @@ from app.testing.factories import (
     create_initiative_member,
     create_post,
     create_project,
-    create_property_definition,
     create_reaction,
     create_relationship,
     create_resource_grant,
@@ -236,9 +235,9 @@ async def kitchen(client, acting_user, session, tmp_path):
     )
     await session.commit()
     # The initiative's calendar, laid out once for it, with a saved filter on
-    # one of its properties.
-    station = await create_property_definition(
-        session, initiative, name="Station", type=MetadataType.text
+    # the value of one of its tags.
+    station = await create_tag(
+        session, guild, initiative=initiative, name="Station", type=MetadataType.text
     )
     await route_session_to_guild(session, guild.id)
     session.add(
@@ -253,8 +252,8 @@ async def kitchen(client, acting_user, session, tmp_path):
                         "name": "Ovens",
                         "slug": "ovens",
                         "filters": {
-                            "properties": [
-                                {"property_id": station.id, "op": "eq", "value": "oven"}
+                            "tag_values": [
+                                {"tag_id": station.id, "op": "eq", "value": "oven"}
                             ]
                         },
                     }
@@ -862,13 +861,10 @@ async def test_a_restore_elsewhere_names_what_is_here_and_never_widens_sharing(
         "tag_ids": [bread.id],
         "assignees": [str(cook)],
     }
-    # The calendar, laid out once for the initiative, names the property
-    # its filter was saved on as it is here.
+    # The calendar, laid out once for the initiative, names the tag its
+    # filter was saved on as it is here.
     station = await _one(
-        session,
-        MetadataDefinition,
-        MetadataDefinition.initiative_id == initiative.id,
-        MetadataDefinition.name == "Station",
+        session, Tag, Tag.initiative_id == initiative.id, Tag.name == "Station"
     )
     shared = await _one(
         session,
@@ -877,8 +873,8 @@ async def test_a_restore_elsewhere_names_what_is_here_and_never_widens_sharing(
         ToolLayout.tool == "calendar",
         col(ToolLayout.tool_id).is_(None),
     )
-    assert shared.definition["presets"][0]["filters"]["properties"] == [
-        {"property_id": station.id, "op": "eq", "value": "oven"}
+    assert shared.definition["presets"][0]["filters"]["tag_values"] == [
+        {"tag_id": station.id, "op": "eq", "value": "oven"}
     ]
 
     planners = await _one(

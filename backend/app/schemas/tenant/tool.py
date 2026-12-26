@@ -40,7 +40,8 @@ class ToolSummaryBase[CanT: ToolCan](ToolState[CanT], CreatedByRead):
     """Whether its comment thread is on. A task's thread is the task's own."""
     tags: list[TagSummary] = Field(default_factory=list)
     properties: list[PropertySummary] = Field(default_factory=list)
-    """The values it holds of the initiative's properties."""
+    """The values it holds of properties: a file's, of each collection it is
+    in."""
     grants: list[ResourceGrantSchema] = Field(default_factory=list)
     """Who it is shared with."""
 

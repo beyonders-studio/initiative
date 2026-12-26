@@ -10,8 +10,7 @@ import type { PropertyDefinition } from "./propertyHelpers";
 import { iconForPropertyType } from "./propertyTypeIcons";
 
 export interface AddPropertyButtonProps {
-  /** What can be added: the initiative's properties, and the owner's
-   *  metadata where there is an owner. */
+  /** What can be added: the owner's properties. */
   definitions: PropertyDefinition[];
   /** While the definitions are being read. */
   loading?: boolean;
@@ -28,11 +27,6 @@ export interface AddPropertyButtonProps {
   disabled?: boolean;
 }
 
-/** Whether a definition is a project's or a collection's metadata rather than
- *  one of the initiative's properties. */
-const isOwned = (definition: PropertyDefinition) =>
-  definition.project_id != null || definition.collection_id != null;
-
 export const AddPropertyButton = ({
   definitions,
   loading = false,
@@ -48,12 +42,10 @@ export const AddPropertyButton = ({
   // The new property's name while it is being made, in place of the list.
   const [newName, setNewName] = useState<string | null>(null);
 
-  // The owner's metadata, then the initiative's properties, each under its
-  // own heading where there are both.
-  const candidates = useMemo(() => {
-    const all = definitions.filter((definition) => !currentPropertyIds.includes(definition.id));
-    return [...all.filter(isOwned), ...all.filter((definition) => !isOwned(definition))];
-  }, [definitions, currentPropertyIds]);
+  const candidates = useMemo(
+    () => definitions.filter((definition) => !currentPropertyIds.includes(definition.id)),
+    [definitions, currentPropertyIds]
+  );
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
@@ -67,9 +59,6 @@ export const AddPropertyButton = ({
         label: definition.name,
         icon: iconForPropertyType(definition.type),
         sublabel: t(`types.${definition.type}`),
-        group: owner
-          ? t(isOwned(definition) ? `picker.owner.${owner.kind}` : "picker.owner.initiative")
-          : undefined,
       }))}
       onValueChange={(value) => {
         const definition = candidates.find((each) => String(each.id) === value);
@@ -78,7 +67,7 @@ export const AddPropertyButton = ({
       open={open}
       onOpenChange={handleOpenChange}
       // Offered whatever was typed: a new property starts from the search.
-      typedLabel={() => t("picker.createHeading")}
+      typedLabel={() => t("picker.createPropertyHeading")}
       onCreate={setNewName}
       loading={loading}
       searchPlaceholder={t("picker.placeholder")}
@@ -93,7 +82,7 @@ export const AddPropertyButton = ({
           disabled={disabled}
         >
           <Plus className="h-4 w-4" />
-          {t(owner ? "addPropertyOrMetadata" : "addMetadata")}
+          {t("addProperty")}
         </Button>
       }
     >

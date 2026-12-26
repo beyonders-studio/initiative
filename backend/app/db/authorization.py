@@ -1873,6 +1873,8 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "value_facet": "(integer)",
     "fn_definition_values_first": "()",
     "form_answer_open": "(integer, integer)",
+    "tag_reaches": "(integer, integer)",
+    "tag_sets_up": "(integer)",
     "content_item_of": "(text, integer, jsonb)",
     "revision_readable": "(text, integer, integer, text, integer, text, jsonb, public.standing)",
     # What ``guild_ddl`` renders from the community's tools: a comment's trash

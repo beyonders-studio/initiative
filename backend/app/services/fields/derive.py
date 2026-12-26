@@ -78,6 +78,8 @@ _NEVER_NAMED: frozenset[str] = frozenset({"guilds"})
 #: The field every dataset whose items hold custom properties is filtered on
 #: them by.
 PROPERTY_VALUES = "property_values"
+#: The same for the values of the tags its items carry.
+TAG_VALUES = "tag_values"
 
 #: Types that carry no filterable value. Structured blobs and binary: there is
 #: nothing a comparison operator would mean against them.
@@ -219,32 +221,72 @@ def derive_fields(
                 descending=col.name in descending,
             )
         )
-    held = (_tag_field(model, tags), _property_field(model))
+    link = _tag_link(model, tags)
+    held = (
+        *((_tag_field(link), _tag_value_field(link)) if link is not None else ()),
+        _property_field(model),
+    )
     return (*specs, *(spec for spec in held if spec is not None))
 
 
-def _tag_field(model: type[DeclarativeBase] | Table, link: Any) -> FieldSpec | None:
-    """The ``tag_ids`` filter, for a model that has tags.
+def _tag_link(model: type[DeclarativeBase] | Table, link: Any) -> Any:
+    """How ``model`` carries tags, or None for one that carries none.
 
     Nearly everything is taggable and everything taggable binds the same way,
     so no dataset says it has tags: the model's entry in ``TAG_LINKS`` is the
     whole of the difference between one of these and the next. A model with no
-    entry gets no tag field, which is the same answer it would have given by
+    entry gets no tag fields, which is the same answer it would have given by
     hand.
     """
-    from app.services.tenant.tags import TAG_LINKS, tagged_entity_ids
+    from app.services.tenant.tags import TAG_LINKS
 
     if link is None:
         link = next((spec for spec in TAG_LINKS.values() if spec.entity is model), None)
-    if link is None:
-        return None
+    return link
+
+
+def _tag_value_field(link: Any) -> FieldSpec:
+    """The ``tag_values`` filter: ``{"tag_id": int, "value": <any>}``, one
+    tag and what to compare its value with, as ``property_values`` takes a
+    property's. A condition naming no tag the reader is shown matches
+    nothing."""
+    from app.services.tenant import metadata as metadata_service
+    from app.services.tenant.tags import TAG_VALUES as VALUES
+
+    def resolve_tag_values(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
+        try:
+            tag_id = int(value["tag_id"])
+            tag = ctx.tags[tag_id]
+        except KeyError, TypeError, ValueError:
+            return metadata_service.unknown_property_clause()
+        return metadata_service.build_single_property_clause(
+            link.kind,
+            tag_id,
+            op,
+            value.get("value"),
+            tag,
+            values=VALUES,
+            parent_id=link.table.c.id,
+        )
+
+    return computed(
+        TAG_VALUES,
+        resolve_tag_values,
+        kind=ControlKind.property_value,
+        ops=ANY_OP,
+        nullable=True,
+        offer=False,
+    )
+
+
+def _tag_field(link: Any) -> FieldSpec:
+    """The ``tag_ids`` filter: the items carrying any of these tags."""
+    from app.services.tenant.tags import tagged_entity_ids
 
     def resolve_tag_ids(op: Any, value: Any, ctx: Any) -> Any:
         if not value:
             return None
-        return link.table.c.id.in_(
-            tagged_entity_ids(link, tuple(value), guild_id=ctx.guild_id)
-        )
+        return link.table.c.id.in_(tagged_entity_ids(link, tuple(value)))
 
     return computed(
         "tag_ids",

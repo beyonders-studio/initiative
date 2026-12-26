@@ -21,6 +21,7 @@ import { InitiativeMark } from "@/components/icons/InitiativeMark";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { useAuth } from "@/hooks/useAuth";
 import { useAutoCloseSidebar } from "@/hooks/useAutoCloseSidebar";
+import { useCanManageTag } from "@/hooks/useCanManageTag";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
 import { useHeldSurfaces } from "@/hooks/useCustomRoles";
@@ -28,6 +29,7 @@ import { liveInitiatives } from "@/hooks/useInitiativeAccess";
 import { usePinsByInitiative } from "@/hooks/useInitiativePins";
 import { useInitiativeDirectory, useInitiatives } from "@/hooks/useInitiatives";
 import { useCommunityBookmarks } from "@/hooks/usePersonalItems";
+import { storedOpen } from "@/hooks/useStoredOpen";
 import { useTags } from "@/hooks/useTags";
 import { useToolCountsByInitiative } from "@/hooks/useToolCounts";
 import { communityPath } from "@/lib/communityUrl";
@@ -61,7 +63,7 @@ import {
   SidebarMenuItem,
   SidebarSeparator,
 } from "./sidebar";
-import { TagBrowser } from "./TagBrowser";
+import { TAG_GROUPS_KEY, TAG_LEVELS_KEY, TagBrowser, tagGroupKey } from "./TagBrowser";
 import { WikiSidebarContent } from "./WikiSidebarContent";
 
 /** An initiative that pins nothing, the same array every render, so its
@@ -242,43 +244,48 @@ export const AppSidebar = () => {
     }
   }, [visibleInitiatives, initiativeCollapseKey]);
 
-  // Collapse/expand all for tags
+  // Collapse/expand all for tags: the "a/b" groups, and the initiatives
+  // holding tags, which start open.
   const [tagCollapseKey, setTagCollapseKey] = useState(0);
   const [tagEditMode, setTagEditMode] = useState(false);
-  const collapseAllTags = useCallback(() => {
-    setItem("tag-group-collapsed-states", JSON.stringify({}));
-    setTagCollapseKey((k) => k + 1);
-  }, []);
-  const expandAllTags = useCallback(() => {
-    const tags = tagsQuery.data ?? [];
-    const states: Record<string, boolean> = {};
-    for (const tag of tags) {
-      if (tag.name.includes("/")) {
-        // Expand all parent segments
+  const canManageTag = useCanManageTag(visibleInitiatives);
+  const tagLevels = useMemo(() => {
+    const held = new Set((tagsQuery.data ?? []).map((tag) => tag.initiative_id));
+    return visibleInitiatives.filter((initiative) => held.has(initiative.id));
+  }, [tagsQuery.data, visibleInitiatives]);
+  const foldAllTags = useCallback(
+    (open: boolean) => {
+      const groups: Record<string, boolean> = {};
+      for (const tag of open ? (tagsQuery.data ?? []) : []) {
+        // Every group above the tag
         const parts = tag.name.split("/");
         let path = "";
         for (const part of parts.slice(0, -1)) {
           path = path ? `${path}/${part}` : part;
-          states[path] = true;
+          groups[tagGroupKey(tag.initiative_id, path)] = true;
         }
       }
-    }
-    setItem("tag-group-collapsed-states", JSON.stringify(states));
-    setTagCollapseKey((k) => k + 1);
-  }, [tagsQuery.data]);
+      setItem(TAG_GROUPS_KEY, JSON.stringify(groups));
+      setItem(
+        TAG_LEVELS_KEY,
+        JSON.stringify(Object.fromEntries(tagLevels.map((initiative) => [initiative.id, open])))
+      );
+      setTagCollapseKey((k) => k + 1);
+    },
+    [tagsQuery.data, tagLevels]
+  );
+  const collapseAllTags = useCallback(() => foldAllTags(false), [foldAllTags]);
+  const expandAllTags = useCallback(() => foldAllTags(true), [foldAllTags]);
   // Mirrors allInitiativesCollapsed: groups default collapsed, so the header
   // toggle shows "expand all" until some group path is stored open.
   const allTagsCollapsed = useMemo(() => {
-    try {
-      const stored = getItem("tag-group-collapsed-states");
-      if (!stored) return true;
-      const states = JSON.parse(stored) as Record<string, boolean>;
-      return !Object.values(states).some(Boolean);
-    } catch {
-      return true;
-    }
+    const levels = storedOpen(TAG_LEVELS_KEY);
+    return (
+      !Object.values(storedOpen(TAG_GROUPS_KEY)).some(Boolean) &&
+      tagLevels.every((initiative) => levels[initiative.id] === false)
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- storage-backed, re-read per collapse action
-  }, [tagCollapseKey]);
+  }, [tagCollapseKey, tagLevels]);
 
   return (
     <Sidebar
@@ -505,31 +512,38 @@ export const AppSidebar = () => {
                             <span className="flex-1">{t("tags")}</span>
                             {(tagsQuery.data ?? []).length > 0 && (
                               <>
-                                <Tooltip delayDuration={300}>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-5 w-5 shrink-0"
-                                      onClick={() => setTagEditMode((v) => !v)}
-                                      aria-pressed={tagEditMode}
-                                      aria-label={
-                                        tagEditMode ? t("tags:manage.done") : t("tags:manage.edit")
-                                      }
-                                    >
-                                      {tagEditMode ? (
-                                        <Check className="h-3.5 w-3.5" />
-                                      ) : (
-                                        <Pencil className="h-3.5 w-3.5" />
-                                      )}
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="bottom">
-                                    <p>
-                                      {tagEditMode ? t("tags:manage.done") : t("tags:manage.edit")}
-                                    </p>
-                                  </TooltipContent>
-                                </Tooltip>
+                                {/* Edit mode, for whoever may change a tag here. */}
+                                {(tagsQuery.data ?? []).some(canManageTag) && (
+                                  <Tooltip delayDuration={300}>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-5 w-5 shrink-0"
+                                        onClick={() => setTagEditMode((v) => !v)}
+                                        aria-pressed={tagEditMode}
+                                        aria-label={
+                                          tagEditMode
+                                            ? t("tags:manage.done")
+                                            : t("tags:manage.edit")
+                                        }
+                                      >
+                                        {tagEditMode ? (
+                                          <Check className="h-3.5 w-3.5" />
+                                        ) : (
+                                          <Pencil className="h-3.5 w-3.5" />
+                                        )}
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom">
+                                      <p>
+                                        {tagEditMode
+                                          ? t("tags:manage.done")
+                                          : t("tags:manage.edit")}
+                                      </p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
                                 <Tooltip delayDuration={300}>
                                   <TooltipTrigger asChild>
                                     <Button
@@ -558,6 +572,7 @@ export const AppSidebar = () => {
                           <SidebarGroupContent>
                             <TagBrowser
                               tags={tagsQuery.data ?? []}
+                              initiatives={visibleInitiatives}
                               isLoading={tagsQuery.isLoading}
                               activeCommunityId={activeCommunityId}
                               collapseKey={tagCollapseKey}

@@ -59,7 +59,7 @@ from app.services.export.adapters._common import (
 from app.services.export.contract import RenderItem
 from app.services.export.engine import ExportError
 from app.services.export.i18n import et, export_locale
-from app.services.export.property_values import exported_properties
+from app.services.export.property_values import exported_properties, plain_tags
 from app.services.import_engine.mentions import (
     detach_markdown_mentions,
     load_mention_handles,
@@ -97,15 +97,13 @@ class Prepared:
     handles: Mapping[int, str]
     carried: Mapping[tuple[str, int], Mapping[str, Any]]
     #: The layouts each item table keeps under a row, by the table's kind
-    #: and the row's id, naming the properties they show by place in
-    #: ``layout_properties`` and the community's rows by place in its lists.
+    #: and the row's id, naming the community's rows by place in its lists.
     layouts: Mapping[tuple[str, int], list[dict[str, Any]]]
     #: A text with each mention in it named as the person reads now
     #: (``mention_namer``), for a table's cells.
     named: Callable[[Any], Any]
-    #: What the layouts name beside the item tables' own fields: the
-    #: initiative's properties, by place, and the community's tags, people
-    #: and plug-ins (``layout_community``), as an envelope carries them.
+    #: What the layouts name beside the item tables' own fields: the tags,
+    #: people and plug-ins (``layout_community``), as an envelope carries them.
     layout_names: Mapping[str, Any] = field(default_factory=dict)
 
 
@@ -158,11 +156,12 @@ async def _carried(
         summaries = await metadata_service.summaries_by_id(session, kind, entity_ids)
         links = await load_links(session, kind, entity_ids)
         for entity_id in entity_ids:
+            row = SimpleNamespace(
+                properties=summaries.get(entity_id, []), tags=tags.get(entity_id, [])
+            )
             carried[(kind, entity_id)] = {
-                "tags": sorted(tag.name for tag in tags.get(entity_id, [])),
-                "properties": exported_properties(
-                    SimpleNamespace(properties=summaries.get(entity_id, []))
-                ),
+                "tags": sorted(tag.name for tag in plain_tags(row)),
+                "properties": exported_properties(row),
                 "links": [
                     link.model_dump(mode="json") for link in links.get(entity_id, [])
                 ],
@@ -171,63 +170,22 @@ async def _carried(
 
 
 async def _portable_layouts(
-    session: AsyncSession, rows: list[ToolRow], definitions: list[dict[str, Any]]
+    session: AsyncSession, definitions: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Item-table layouts as an envelope carries them: each property of the
-    rows' initiatives they name by its place in ``layout_properties``, and
-    the community's tags, people and plug-ins by place in their lists."""
-    from app.models.tenant.metadata import MetadataDefinition, MetadataType
+    """Item-table layouts as an envelope carries them: the community's and
+    the initiatives' tags, people and plug-ins they name by place in their
+    lists."""
     from app.services.tenant import tool_layouts as tool_layouts_service
     from app.services.tenant.layout_community import carry_community
-
-    initiatives = {row.values.get("initiative_id") for row in rows} - {None}
-    properties = {
-        definition.id: definition
-        for definition in await session.exec(
-            select(MetadataDefinition).where(
-                ids_in(col(MetadataDefinition.initiative_id), initiatives),
-                col(MetadataDefinition.project_id).is_(None),
-                col(MetadataDefinition.collection_id).is_(None),
-                col(MetadataDefinition.install_id).is_(None),
-            )
-        )
-    }
-    places: dict[int, int] = {}
-
-    def place(property_id: int) -> int | None:
-        if property_id not in properties:
-            return None
-        return places.setdefault(property_id, len(places) + 1)
 
     carried, community = await carry_community(
         session,
         definitions,
         tool_layouts_service.Remap(
-            statuses=lambda _: None,
-            properties=place,
-            community=False,
-            people=frozenset(
-                property_id
-                for property_id, definition in properties.items()
-                if definition.type == MetadataType.user_reference
-            ),
+            statuses=lambda _: None, properties=lambda _: None, community=False
         ),
     )
-    return carried, {
-        "layout_properties": [
-            {
-                "name": properties[property_id].name,
-                "type": properties[property_id].type.value,
-                "position": float(properties[property_id].position),
-                "color": properties[property_id].color,
-                "options": list(properties[property_id].options or []),
-                "currency": properties[property_id].currency,
-                "counter": properties[property_id].counter,
-            }
-            for property_id in places
-        ],
-        **community.as_fields(),
-    }
+    return carried, community.as_fields()
 
 
 class InstalledToolAdapter(ToolExportAdapter):
@@ -393,7 +351,7 @@ class InstalledToolAdapter(ToolExportAdapter):
         layout_names: dict[str, Any] = {}
         if stored:
             definitions, layout_names = await _portable_layouts(
-                session, rows, [layout.definition for layout in stored]
+                session, [layout.definition for layout in stored]
             )
             for layout, definition in zip(stored, definitions):
                 assert layout.tool_id is not None

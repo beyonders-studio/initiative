@@ -131,7 +131,7 @@ A task can hold:
 | **Repeat** | Brings the task back on a schedule. See [Make a task repeat](#make-a-task-repeat). |
 | **Checklist** | The smaller steps. See [Break a task into steps](#break-a-task-into-steps). |
 | **Tags** | Labels for finding things later. See [Tags](tags.md). |
-| Properties and metadata | Fields your project or initiative added, such as "Cost" or "Which van". See [Add a field to a project's tasks](project-setup.md#project-properties). |
+| Properties, and tags that hold a value | Fields your project or initiative added, such as "Cost" or "Which van". See [Add a field to a project's tasks](project-setup.md#project-properties) and [Tags](tags.md#tags-that-hold-a-value). |
 
 Below those sit **Connections** (what this task is linked to) and the task's comments. Everything else you can do to a task is in its **More actions** menu, the **…** at the top right.
 
@@ -289,7 +289,7 @@ The one thing that catches people out: every project has its own statuses, so a 
 
 - Its type comes along if the new project has a type with the same name, and becomes that project's default type if not.
 - Each of its properties keeps its value where the new project has a property with the same name and type. The rest are dropped.
-- Moving it into another initiative drops the old initiative's metadata from it, and anyone assigned who can't open the new project comes off it.
+- Moving it into another initiative drops the old initiative's own tags from it, and anyone assigned who can't open the new project comes off it.
 - If the new project's page for this type requires something the task doesn't have, a small box asks for just those fields before the move goes through.
 - A task waiting on an [approval](#ask-somebody-to-approve-a-task) stays where it is until everybody has approved.
 

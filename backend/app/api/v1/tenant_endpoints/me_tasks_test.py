@@ -22,15 +22,15 @@ from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant.task_types import get_default_type
 from app.testing import guild_of, route_as
 from app.testing.factories import (
+    assign_tag,
     create_comment,
     create_guild,
     create_guild_membership,
     create_initiative,
     create_initiative_member,
     create_project,
-    create_property_definition,
-    create_property_value,
     create_resource_grant,
+    create_tag,
     create_task,
     create_user,
     get_auth_headers,
@@ -154,14 +154,14 @@ async def test_my_tasks_span_guilds_with_their_filters_sorts_and_pages(
         session, member_initiative, member, name="Member Project"
     )
 
-    def1 = await create_property_definition(
-        session, initiative1, name="Note", type=MetadataType.text
+    def1 = await create_tag(
+        session, guild1, initiative=initiative1, name="Note", type=MetadataType.text
     )
-    def2 = await create_property_definition(
-        session, initiative2, name="Note", type=MetadataType.text
+    def2 = await create_tag(
+        session, guild2, initiative=initiative2, name="Note", type=MetadataType.text
     )
-    # Per-schema sequences: the first definition in each guild shares an id. The
-    # filter carries one property_id, so this collision is what makes a single
+    # Per-schema sequences: the first tag in each guild shares an id. The
+    # filter carries one tag_id, so this collision is what makes a single
     # cross-guild filter meaningful (and exercises the first-id-wins merge).
     assert def1.id == def2.id
 
@@ -458,28 +458,28 @@ async def test_my_tasks_span_guilds_with_their_filters_sorts_and_pages(
     assert response.status_code == 200, response.text
     assert [t["id"] for t in response.json()["items"]] == [later_high.id]
 
-    # A property_values filter resolves its definition in every guild. Each
+    # A tag_values filter resolves its tag in every guild. Each
     # guild's rows are built in full before the next: the assign and value
     # writes route the session's role into that guild.
     g1_has = await _create_task(session, holder1, "g1 has", created_by=holder.id)
     g1_empty = await _create_task(session, holder1, "g1 empty", created_by=holder.id)
     await _assign(session, g1_has, holder.id)
     await _assign(session, g1_empty, holder.id)
-    await create_property_value(session, g1_has, def1, value_text="x")
+    await assign_tag(session, g1_has, def1, commit=True, value_text="x")
     g2_has = await _create_task(session, holder2, "g2 has", created_by=holder.id)
     g2_empty = await _create_task(session, holder2, "g2 empty", created_by=holder.id)
     await _assign(session, g2_has, holder.id)
     await _assign(session, g2_empty, holder.id)
-    await create_property_value(session, g2_has, def2, value_text="y")
+    await assign_tag(session, g2_has, def2, commit=True, value_text="y")
     response = await client.get(
         "/api/v1/me/tasks",
         params={
             "conditions": json.dumps(
                 [
                     {
-                        "field": "property_values",
+                        "field": "tag_values",
                         "op": "is_null",
-                        "value": {"property_id": def1.id, "value": True},
+                        "value": {"tag_id": def1.id, "value": True},
                     }
                 ]
             )

@@ -30,11 +30,13 @@ from app.core.user_display import display_name
 from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.guild_plugin import GuildPlugin
+from app.models.tenant.tag import Tag
 from app.models.tenant.task import ApprovalAnswer, TaskStatusCategory
 from app.schemas.tenant.task import TaskListRead
 from app.schemas.tenant.tool_layout import (
     PLUGIN_FIELD_PREFIX,
     PROPERTY_FIELD_PREFIX,
+    TAG_FIELD_PREFIX,
     TaskFieldId,
 )
 from app.services.export import limits as export_limits
@@ -57,6 +59,21 @@ from app.services.tenant import task_queries
 # comment prints through its Markdown blocks, which read it as ``@Display
 # Name`` and a thing's as its name; the description column holds the list's
 # plain-text excerpt, where only the person's markup is left to flatten.
+
+
+def _tags(task: TaskListRead, locale: str) -> str:
+    """The task's tags, a tag with a value as ``Name: value``."""
+    return ", ".join(
+        sorted(
+            (
+                tag.name
+                if tag.type is None
+                else f"{tag.name}: {values.property_value(tag, locale, None) or ''}"
+                for tag in task.tags
+            ),
+            key=str.casefold,
+        )
+    )
 
 
 def _approved(task: TaskListRead) -> str:
@@ -103,12 +120,7 @@ TASK_EXPORT_FIELDS: dict[str, tuple[str, Callable[[TaskListRead, str], Any]] | N
     ),
     TaskFieldId.comments: ("comments", lambda t, loc: t.comment_count),
     TaskFieldId.blockers: ("blockers", lambda t, loc: t.blocked_by_open_count),
-    TaskFieldId.tags: (
-        "tag_ids",
-        lambda t, loc: ", ".join(
-            sorted((tag.name for tag in t.tags), key=str.casefold)
-        ),
-    ),
+    TaskFieldId.tags: ("tag_ids", lambda t, loc: _tags(t, loc)),
     TaskFieldId.approvals: ("approvals", lambda t, loc: _approved(t)),
 }
 
@@ -369,15 +381,31 @@ async def task_columns(
         missing=et("fallback.formerMember", locale),
     )
     # A row id is a Postgres ``integer``; a longer one names no row.
-    property_ids = {
-        name: int(name.removeprefix(PROPERTY_FIELD_PREFIX))
-        for name in names
-        if name.startswith(PROPERTY_FIELD_PREFIX)
-        and name.removeprefix(PROPERTY_FIELD_PREFIX).isdigit()
-        and int(name.removeprefix(PROPERTY_FIELD_PREFIX)) <= _MAX_ROW_ID
-    }
+    property_ids, tag_ids = (
+        {
+            name: int(name.removeprefix(prefix))
+            for name in names
+            if name.startswith(prefix)
+            and name.removeprefix(prefix).isdigit()
+            and int(name.removeprefix(prefix)) <= _MAX_ROW_ID
+        }
+        for prefix in (PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX)
+    )
     definitions = await metadata_service.load_definitions_by_ids(
         session, list(property_ids.values())
+    )
+    tag_names = (
+        dict(
+            (
+                await session.exec(
+                    select(Tag.id, Tag.name).where(
+                        ids_in(Tag.id, list(tag_ids.values()))
+                    )
+                )
+            ).all()
+        )
+        if tag_ids
+        else {}
     )
     plugin_keys = {
         name: (int(install), key)
@@ -417,6 +445,12 @@ async def task_columns(
                 next((p for p in t.properties if p.property_id == pid), None),
                 locale,
                 tz,
+            )
+        elif tag_ids.get(name) in tag_names:
+            tag_id = tag_ids[name]
+            title = tag_names[tag_id]
+            cell = lambda t, tag_id=tag_id: values.property_value(
+                next((tag for tag in t.tags if tag.id == tag_id), None), locale, tz
             )
         elif name in plugin_keys:
             install, key = plugin_keys[name]

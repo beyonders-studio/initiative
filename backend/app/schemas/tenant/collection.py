@@ -17,8 +17,6 @@ from app.schemas.tenant.created_by import CreatedByRead
 from app.schemas.tenant.file import FileSummary
 from app.schemas.tenant.property import (
     CurrencyCode,
-    PropertiesOnCreate,
-    PropertiesOnUpdate,
     PropertyDefinitionRead,
     PropertySummary,
     PropertyValueInput,
@@ -26,7 +24,7 @@ from app.schemas.tenant.property import (
     annotated_properties,
 )
 from app.schemas.tenant.share_request import HiddenFiles
-from app.schemas.tenant.tag import TagSummary, annotated_tags
+from app.schemas.tenant.tag import TagsIn, TagSummary, annotated_tags
 from app.schemas.tenant.tool import from_row
 from app.schemas.tenant.tool_layout import ListLayoutKind
 
@@ -86,7 +84,7 @@ CollectionShapeKey = Enum(
 CollectionShapeKey.__doc__ = "A ready-made shape a collection can start as."
 
 
-class CollectionCreate(CollectionFiles, PropertiesOnCreate):
+class CollectionCreate(CollectionFiles):
     """A new collection, made with the files it starts with: a collection is
     never empty. It starts blank (its grid and table, and no metadata of its
     own), as a ready-made ``shape``, or with the metadata and lists of another
@@ -95,7 +93,7 @@ class CollectionCreate(CollectionFiles, PropertiesOnCreate):
     initiative_id: int
     name: TitleStr = Field(..., min_length=1, max_length=255)
     description: MentionStr | None = Field(default=None, max_length=2000)
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
     shape: CollectionShapeKey | None = None
     """A ready-made shape to start from."""
     shape_from: int | None = None
@@ -108,13 +106,13 @@ class CollectionCreate(CollectionFiles, PropertiesOnCreate):
         return self
 
 
-class CollectionUpdate(PropertiesOnUpdate):
+class CollectionUpdate(SanitizedBaseModel):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     description: MentionStr | None = Field(default=None, max_length=2000)
     cover_file_id: int | None = None
     """The file that stands for it on a card, one of its own. ``null`` clears the
     choice, and a card shows the file added most recently."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
     comments_enabled: bool | None = None
     """Whether its comments are on."""
 

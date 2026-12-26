@@ -14,13 +14,16 @@ from httpx2 import AsyncClient
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.metadata import MetadataType
+from app.schemas.tenant.tag import TagValueInput
 from app.services.tenant import tags as tags_service
 from app.testing import TOOL_FACTORIES, create_initiative, create_tag
 
 
 async def _one_of_each(session, actor, tool: Tool):
     """An initiative holding one row in each of the tool's views, the live
-    one tagged, beside a second live row with no tag. A tool with templates
+    one tagged with a dropdown tag's choice, beside a second live row with no
+    tag. A tool with templates
     also has an archived template, which belongs to the archive."""
     home = await create_initiative(session, actor.guild, actor.user)
     factory = TOOL_FACTORIES[tool]
@@ -36,13 +39,18 @@ async def _one_of_each(session, actor, tool: Tool):
             is_template=True,
             archived_at=datetime.now(UTC),
         )
-    tag = await create_tag(session, actor.guild)
+    tag = await create_tag(
+        session,
+        actor.guild,
+        type=MetadataType.select,
+        options=[{"value": "draft", "label": "Draft"}],
+    )
     await tags_service.set_entity_tags(
         session,
         tags_service.TOOL_TAG_LINKS[tool],
         guild_id=actor.guild.id,
         entity_id=tagged.id,
-        tag_ids=[tag.id],
+        tags=[TagValueInput(tag_id=tag.id, value="draft")],
     )
     await session.commit()
     return home, tag
@@ -96,12 +104,17 @@ async def test_every_tools_counts_are_counts_of_its_own_list(
         else:
             assert counts["views"]["archived"] == 1, tool
         # A page with no tag tree does not pay for one.
-        assert (counts["tag_counts"], counts["untagged_count"]) == (None, None)
+        assert (
+            counts["tag_counts"],
+            counts["choice_counts"],
+            counts["untagged_count"],
+        ) == (None, None, None)
 
         live = await _counts(
             client, actor, tool, initiative_id=home.id, include_tags=True
         )
         assert live["tag_counts"] == {str(tag.id): 1}, tool
+        assert live["choice_counts"] == {str(tag.id): {"draft": 1}}, tool
         assert live["untagged_count"] == 1, tool
         assert live["tag_counts"][str(tag.id)] == await _listed(
             client, actor, tool, initiative_id=home.id, tag_ids=[tag.id]
@@ -114,7 +127,7 @@ async def test_every_tools_counts_are_counts_of_its_own_list(
             view="archived",
             include_tags=True,
         )
-        assert archived["tag_counts"] == {}, tool
+        assert (archived["tag_counts"], archived["choice_counts"]) == ({}, {}), tool
         # The archived row, and the archived template where the tool has them.
         assert archived["untagged_count"] == (2 if has_templates else 1), tool
         # The tree counts what the list shows under the list's own filters.

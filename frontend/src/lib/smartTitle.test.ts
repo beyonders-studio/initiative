@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { buildTaskType } from "@/__tests__/factories";
+import { buildTagSummary, buildTaskType } from "@/__tests__/factories";
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { HINTS } from "@/components/tasks/SmartTitleHints";
 import { fromStored, isValidTaskRecurrence, shiftFor, toRRule } from "@/ui/recurrence/recurrence";
@@ -31,7 +31,8 @@ const EN = wordsFor("en");
 // Thursday 22 October 2026, ten in the morning.
 const NOW = new Date(2026, 9, 22, 10, 0);
 
-const tag = (id: number, name: string): TagSummary => ({ id, name, color: "#6366F1" });
+const tag = (id: number, name: string): TagSummary =>
+  buildTagSummary({ id, name, color: "#6366F1" });
 const person = (id: number, username: string, discriminator = 1): TitlePerson => ({
   id,
   username,

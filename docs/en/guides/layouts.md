@@ -70,23 +70,23 @@ A table holds fields and nothing else, since a column is a column. A card can al
 
 - **Layout**: the blocks that group other parts, such as a **Row**.
 - **Built-in**: the dates, assignees, checklist, priority and the rest.
-- **This project's properties** (or **This collection's properties**) and **Initiative metadata**, each field by name.
-- **Panels**: bigger pieces, like **All metadata** (**All properties and metadata** on a task), which shows every value a thing has in one go.
+- **Properties** (or **This collection's properties**): the tool's own [properties](tools.md#properties), each by name.
+- **Tags**: each [tag that holds a value](tags.md#tags-that-hold-a-value), by name.
+- **Panels**: bigger pieces, like **All tags with a value** (**All properties and tags with a value** where the tool has properties), which shows every value a thing has in one go.
 - The fields and parts of installed plug-ins, under each plug-in's name.
 
 Type in the search box at the top to find one. To make a brand-new field without leaving the editor:
 
 1. Select **Add**.
-2. Under **New property** (or **New metadata**), pick a type.
+2. Under **New property** (in a project or a collection) or **New tag** (on the event and notice pages), pick a type.
 3. Type its **Name**.
-4. In a project or a collection, choose under **Belongs to** whether it's this project's or collection's own, or **The initiative's metadata**.
-5. Select **Create**.
+4. Select **Create**.
 
-The new field goes straight onto the layout. A page that shows all properties picks it up everywhere at once; cards and tables show only what you add to them.
+In a project or a collection, the new field is that project's or collection's own property. On the event and notice pages, which every calendar and board in the initiative shares, it's a tag of the initiative's that holds a value. Either way it goes straight onto the layout. A page that shows all properties picks it up everywhere at once; cards and tables show only what you add to them.
 
 ### Manage properties from the editor
 
-Select the layout's name at the top of the outline. In a project or a collection, its properties are listed on the right, each saying which layouts show it. Reorder, edit or delete them there, or make a **New property**. Deleting one deletes every value of it, so it asks first. The initiative's metadata is changed in [its settings](initiatives.md#metadata); select a metadata field and its settings link there.
+Select the layout's name at the top of the outline. In a project or a collection, its properties are listed on the right, each saying which layouts show it. Reorder, edit or delete them there, or make a **New property**. Deleting one deletes every value of it, so it asks first. A tag is set up in settings (see [Who looks after the tags](tags.md#who-looks-after-tags)); select a tag's field and **Open initiative settings** goes there.
 
 ## Lay out a page
 
@@ -114,7 +114,7 @@ Some things are no use half filled in: a bug report with no steps, a booking wit
 
 Select the asterisk again to make it optional.
 
-- **What can be required:** anything somebody fills in, such as a description, a checklist, people, tags, dates, the repeat, or a property. A task's start and due dates count as one, and either date satisfies it. On a file page, only the collection's own properties can be.
+- **What can be required:** anything somebody fills in, such as a description, a checklist, people, tags, dates, the repeat, a property, or a tag that holds a value. A task's start and due dates count as one, and either date satisfies it. On a file page, only the collection's own properties can be.
 - **What can't:** the title, because it always is (its asterisk stays pressed and won't budge). Also anything that's never empty, like a task's type, status and priority; anything nobody fills in, like who made it; a checkbox; and a plug-in's fields, which the plug-in fills. None of those has an asterisk.
 - **What it does:** the add dialog puts required fields up top, never under **More options**, and waits until they're filled. Once filled, nobody can empty one. A required checklist needs one item, and one will do.
 - **What it leaves alone:** everything that already exists. A task made last Tuesday without a description keeps going without one, and its page marks the gap so the next person to open it can fill it in. Imports, plug-ins and the next copy of a repeating task go through too, with the same mark.

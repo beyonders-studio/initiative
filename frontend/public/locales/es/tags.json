@@ -38,7 +38,9 @@
     "bulkDeleteDescription_other": "{{count}} etiquetas se enviarán a la papelera y se ocultarán de todas las tareas, proyectos y archivos que las usen. Puedes restaurarlas desde Configuración → Papelera antes de que finalice el período de retención.",
     "bulkDeleted_one": "{{count}} etiqueta eliminada.",
     "bulkDeleted_other": "{{count}} etiquetas eliminadas.",
-    "selectAll": "Seleccionar todas las etiquetas"
+    "selectAll": "Seleccionar todas las etiquetas",
+    "merged": "Etiquetas combinadas.",
+    "mergeError": "No se pudieron combinar las etiquetas."
   },
   "picker": {
     "defaultPlaceholder": "Agregar etiquetas...",
@@ -49,7 +51,9 @@
     "searchPlaceholder": "Buscar o crear etiquetas...",
     "createTag": "Crear \"{{name}}\"",
     "filterLabel": "Etiquetas",
-    "anyTag": "Cualquier etiqueta"
+    "anyTag": "Cualquier etiqueta",
+    "community": "Comunidad",
+    "level": "Nivel"
   },
   "tree": {
     "notTagged": "Sin etiquetar",
@@ -65,5 +69,38 @@
   "createError": "No se pudo crear la etiqueta.",
   "updateError": "No se pudo actualizar la etiqueta.",
   "deleteError": "No se pudo eliminar la etiqueta.",
-  "toolTagsError": "No se pudieron actualizar las etiquetas."
+  "toolTagsError": "No se pudieron actualizar las etiquetas.",
+  "settings": {
+    "title": "Etiquetas",
+    "description": "Todas las etiquetas de la comunidad: las suyas, que van en cualquier cosa, y las de cada iniciativa, que van en lo que hay en ella.",
+    "initiativeDescription": "Las etiquetas propias de esta iniciativa, que van en cualquier cosa dentro de ella. Las etiquetas de la comunidad se configuran en sus ajustes.",
+    "none": "Aún no hay etiquetas.",
+    "initiativeNone": "Esta iniciativa aún no tiene etiquetas propias.",
+    "uses": "Elementos",
+    "actions": "Acciones para {{name}}",
+    "move": "Mover…",
+    "moveTitle": "Mover {{name}}",
+    "moveTo": "Mover a",
+    "pickPlace": "Elige dónde",
+    "moveSubmit": "Mover",
+    "toCommunity": "Como etiqueta de la comunidad, puede ir en cualquier cosa de cada iniciativa.",
+    "leaving_one": "{{count}} elemento fuera de {{place}} la lleva y la perderá.",
+    "leaving_other": "{{count}} elementos fuera de {{place}} la llevan y la perderán.",
+    "nothingLeaving": "Nada fuera de {{place}} la lleva.",
+    "previewError": "No pudimos comprobar de qué se quitaría.",
+    "merge": "Combinar con…",
+    "mergeTitle": "Combinar {{name}}",
+    "mergeInto": "Con",
+    "pickTag": "Elige una etiqueta",
+    "mergeBody": "«{{into}}» toma sus valores, sus opciones y los filtros que la nombran, y «{{name}}» va a la papelera.",
+    "mergeNone": "Ninguna otra etiqueta aquí guarda el mismo tipo de valor.",
+    "mergeSubmit": "Combinar",
+    "promote": "Convertir en etiqueta",
+    "promoteBody_one": "Se convierte en una de las etiquetas de esta iniciativa, en cualquier cosa dentro de ella. Sus valores pasan con ella, cada diseño que la muestra muestra la etiqueta en su lugar, y se elimina.",
+    "promoteBody_other": "Se convierten en una de las etiquetas de esta iniciativa, en cualquier cosa dentro de ella. Sus valores pasan con ella, cada diseño que muestra una muestra la etiqueta en su lugar, y se eliminan. Donde algo guarda valores de varias, se conserva el cambiado más recientemente.",
+    "promoteInto": "Se combina con la etiqueta «{{name}}», que guarda el mismo tipo.",
+    "promoteTaken": "Esta iniciativa ya tiene una etiqueta con este nombre que guarda otro tipo.",
+    "promoteHint": "Selecciona propiedades de un tipo para convertirlas en etiqueta.",
+    "promoted": "«{{name}}» ya es una etiqueta"
+  }
 }

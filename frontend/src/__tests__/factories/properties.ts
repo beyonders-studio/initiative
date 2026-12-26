@@ -26,24 +26,23 @@ export function buildPropertyDefinition(
     options: null,
     currency: null,
     counter: null,
-    project_id: null,
-    collection_id: null,
+    owner: "project",
+    owner_id: 1,
     created_at: "2026-04-22T00:00:00.000Z",
     updated_at: "2026-04-22T00:00:00.000Z",
     ...overrides,
   };
 }
 
-/** One owner's definitions, as the initiative's settings list them: the
- *  initiative's metadata unless an owner is given. */
+/** One owner's definitions, as the initiative's settings list them: a
+ *  project's unless another owner is given. */
 export function buildPropertyGroup(
   overrides: Partial<PropertyDefinitionGroup> = {}
 ): PropertyDefinitionGroup {
   return {
-    owner: "initiative",
-    owner_id: null,
-    name: null,
-    can_edit: true,
+    owner: "project",
+    owner_id: 1,
+    name: "Launch",
     definitions: [],
     ...overrides,
   };
@@ -64,8 +63,8 @@ export function buildPropertySummary(overrides: Partial<PropertySummary> = {}): 
     property_id: counter,
     name: `Property ${counter}`,
     type: MetadataType.text,
-    project_id: null,
-    collection_id: null,
+    owner: null,
+    owner_id: null,
     install_id: null,
     key: null,
     options: null,

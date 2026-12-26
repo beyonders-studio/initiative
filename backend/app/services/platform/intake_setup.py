@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException
 from fastapi import status as http_status
 from sqlalchemy import and_, or_
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.intake import (
@@ -381,7 +381,10 @@ async def _ideas_roles(
         (
             await session.exec(
                 select(MetadataDefinition.name, MetadataDefinition.id)
-                .where(MetadataDefinition.project_id == project_id)
+                .where(
+                    col(MetadataDefinition.owner) == Tool.project.value,
+                    MetadataDefinition.owner_id == project_id,
+                )
                 .where(
                     or_(
                         and_(

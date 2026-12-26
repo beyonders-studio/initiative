@@ -1,10 +1,6 @@
 {
-  "title": "Metadata",
-  "titleWithMetadata": "Properties and metadata",
-  "addMetadata": "Add metadata",
-  "addPropertyOrMetadata": "Add property or metadata",
-  "noMetadata": "No metadata",
-  "noPropertiesOrMetadata": "No properties or metadata",
+  "title": "Properties",
+  "addProperty": "Add property",
   "saving": "Saving…",
   "saved": "Saved",
   "remove": "Remove",
@@ -26,19 +22,14 @@
     "signature": "Signature",
     "link": "Link",
     "badge": "Badge",
-    "json": "Data"
+    "json": "Data",
+    "none": "No value"
   },
   "picker": {
     "placeholder": "Search…",
     "empty": "Nothing matches",
-    "createHeading": "New metadata",
     "createPropertyHeading": "New property",
-    "ownerLabel": "Belongs to",
-    "owner": {
-      "project": "This project's properties",
-      "collection": "This collection's properties",
-      "initiative": "The initiative's metadata"
-    },
+    "createTagHeading": "New tag",
     "namePlaceholder": "Name",
     "typeLabel": "Type",
     "createButton": "Create",
@@ -85,17 +76,10 @@
     "updatedAfterSigning": "Updated after signing"
   },
   "manager": {
-    "title": "Metadata",
-    "description": "Metadata holds values on anything in this initiative: its tasks, files, events and the rest.",
-    "newDefinition": "New metadata",
-    "editDefinition": "Edit metadata",
     "nameLabel": "Name",
     "typeLabel": "Type",
     "optionsLabel": "Options",
     "colorLabel": "Color",
-    "delete": "Delete metadata",
-    "deleteConfirmTitle": "Delete this metadata?",
-    "deleteConfirmBody": "This removes it and every value set for it in this initiative.",
     "deleteSavedViews_one": "{{count}} saved view filters on this field; its filter on it will be removed.",
     "deleteSavedViews_other": "{{count}} saved views filter on this field; their filters on it will be removed.",
     "orphanedWarning": "{{count}} existing values reference removed options. They'll show as 'Unknown option' until updated.",
@@ -105,23 +89,12 @@
     "setValuesError": "Couldn't save the value",
     "moveUp": "Move {{name}} up",
     "moveDown": "Move {{name}} down",
-    "toolsTitle": "Project and collection properties",
-    "toolsDescription": "Each project's and collection's own properties that you may edit. They're also made, edited and deleted in its layout editor.",
+    "toolsTitle": "Tool properties",
+    "toolsDescription": "Each tool's and collection's own properties that you may edit. A tool's are also made, edited and deleted in its settings, a collection's in its layout editor.",
     "noTools": "No properties you can edit",
-    "owner": {
-      "project": "Project",
-      "collection": "Collection"
-    },
     "select": "Select {{name}}",
     "selected_one": "{{count}} selected",
     "selected_other": "{{count}} selected",
-    "promote": "Promote to metadata",
-    "promoteBody_one": "It becomes metadata of this initiative, on everything in it. Its values move across, every layout that shows it shows the metadata instead, and it is deleted.",
-    "promoteBody_other": "They become one metadata field of this initiative, on everything in it. Their values move across, every layout that shows one shows the metadata instead, and they are deleted. Where something holds values of several, the most recently changed one is kept.",
-    "promoteInto": "Merges into the metadata “{{name}}”, which is of the same type.",
-    "promoteTaken": "This initiative already has metadata of this name, of another type.",
-    "promoteHint": "Select properties of one type to promote them to metadata.",
-    "promoted": "Promoted to “{{name}}”",
     "promoteError": "Couldn't promote them",
     "bulkDeleteTitle_one": "Delete {{count}} field?",
     "bulkDeleteTitle_other": "Delete {{count}} fields?",
@@ -131,7 +104,20 @@
     "deletePreviewError": "We couldn't check which saved views filter on this.",
     "bulkDeleted_one": "Deleted {{count}} field",
     "bulkDeleted_other": "Deleted {{count}} fields",
-    "bulkDeleteError": "Couldn't delete them"
+    "bulkDeleteError": "Couldn't delete them",
+    "create": "New property",
+    "edit": "Edit property",
+    "delete": "Delete property",
+    "deleteTitle": "Delete this property?",
+    "none": "No properties yet",
+    "ofTool": {
+      "description": "What the {{kinds}} in {{thisKind}} can hold beside their tags.",
+      "deleteBody": "This removes the property and every value of it in {{thisKind}}."
+    },
+    "ofPlugin": {
+      "description": "What its items can hold beside their tags.",
+      "deleteBody": "This removes the property and every value of it here."
+    }
   },
   "filter": {
     "addFilter": "Add filter",

@@ -617,6 +617,11 @@ class TagMessages:
     # Shared by every set-tags / bulk-tags surface: one or more of the
     # submitted tag ids does not resolve to an active tag in this guild.
     INVALID_TAG_IDS = "INVALID_TAG_IDS"
+    MERGE_INTO_ITSELF = "TAG_MERGE_INTO_ITSELF"
+    #: Tags merged are of one type, and money in one currency.
+    MERGE_TYPES_DIFFER = "TAG_MERGE_TYPES_DIFFER"
+    #: The tag to merge is on something the request may not edit.
+    MERGE_VALUE_NOT_EDITABLE = "TAG_MERGE_VALUE_NOT_EDITABLE"
 
 
 class PropertyMessages:
@@ -631,13 +636,14 @@ class PropertyMessages:
     CURRENCY_REQUIRED = "PROPERTY_CURRENCY_REQUIRED"
     #: A counter's minimum is at most its maximum.
     COUNTER_MIN_GREATER_THAN_MAX = "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX"
-    #: Properties merged into one metadata field are of one type, and money in
-    #: one currency.
+    #: Properties made one tag are of one type, and money in one currency.
     PROMOTE_TYPES_DIFFER = "PROPERTY_PROMOTE_TYPES_DIFFER"
     #: A value to move sits on something the request may not edit.
     PROMOTE_VALUE_NOT_EDITABLE = "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
     #: A signature is written only by a person signing as themselves.
     SIGNER_ONLY = "PROPERTY_SIGNER_ONLY"
+    #: A community's own tool, in no initiative, holds no properties.
+    COMMUNITY_TOOL = "PROPERTY_COMMUNITY_TOOL"
 
 
 class AttachmentMessages:

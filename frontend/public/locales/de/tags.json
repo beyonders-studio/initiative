@@ -38,7 +38,9 @@
     "bulkDeleteDescription_other": "{{count}} Tags werden in den Papierkorb verschoben und in allen Aufgaben, Projekten und Dateien ausgeblendet, die sie verwenden. Du kannst sie unter Einstellungen → Papierkorb wiederherstellen, bevor die Aufbewahrungsfrist endet.",
     "bulkDeleted_one": "{{count}} Tag gelöscht.",
     "bulkDeleted_other": "{{count}} Tags gelöscht.",
-    "selectAll": "Alle Tags auswählen"
+    "selectAll": "Alle Tags auswählen",
+    "merged": "Tags zusammengeführt.",
+    "mergeError": "Die Tags konnten nicht zusammengeführt werden."
   },
   "picker": {
     "defaultPlaceholder": "Tags hinzufügen...",
@@ -49,7 +51,9 @@
     "searchPlaceholder": "Tags suchen oder erstellen...",
     "createTag": "\"{{name}}\" erstellen",
     "filterLabel": "Tags",
-    "anyTag": "Beliebiges Tag"
+    "anyTag": "Beliebiges Tag",
+    "community": "Community",
+    "level": "Ebene"
   },
   "tree": {
     "notTagged": "Nicht getaggt",
@@ -65,5 +69,38 @@
   "createError": "Tag kann nicht erstellt werden.",
   "updateError": "Tag kann nicht aktualisiert werden.",
   "deleteError": "Tag kann nicht gelöscht werden.",
-  "toolTagsError": "Tags können nicht aktualisiert werden."
+  "toolTagsError": "Tags können nicht aktualisiert werden.",
+  "settings": {
+    "title": "Tags",
+    "description": "Alle Tags der Community: ihre eigenen, die an alles kommen, und die jeder Initiative, die an das kommen, was in ihr ist.",
+    "initiativeDescription": "Die eigenen Tags dieser Initiative, die an alles in ihr kommen. Die Tags der Community werden in deren Einstellungen eingerichtet.",
+    "none": "Noch keine Tags.",
+    "initiativeNone": "Diese Initiative hat noch keine eigenen Tags.",
+    "uses": "Elemente",
+    "actions": "Aktionen für {{name}}",
+    "move": "Verschieben…",
+    "moveTitle": "{{name}} verschieben",
+    "moveTo": "Verschieben nach",
+    "pickPlace": "Ziel wählen",
+    "moveSubmit": "Verschieben",
+    "toCommunity": "Als Tag der Community kann es an alles in jeder Initiative.",
+    "leaving_one": "{{count}} Element außerhalb von {{place}} trägt es und verliert es.",
+    "leaving_other": "{{count}} Elemente außerhalb von {{place}} tragen es und verlieren es.",
+    "nothingLeaving": "Nichts außerhalb von {{place}} trägt es.",
+    "previewError": "Wir konnten nicht prüfen, wovon es entfernt würde.",
+    "merge": "Zusammenführen mit…",
+    "mergeTitle": "{{name}} zusammenführen",
+    "mergeInto": "Mit",
+    "pickTag": "Tag wählen",
+    "mergeBody": "„{{into}}“ übernimmt seine Werte, seine Optionen und die Filter, die es nennen, und „{{name}}“ kommt in den Papierkorb.",
+    "mergeNone": "Kein anderes Tag hier hält dieselbe Art von Wert.",
+    "mergeSubmit": "Zusammenführen",
+    "promote": "Zum Tag machen",
+    "promoteBody_one": "Sie wird zu einem Tag dieser Initiative, an allem in ihr. Ihre Werte ziehen mit um, jedes Layout, das sie zeigt, zeigt stattdessen das Tag, und sie wird gelöscht.",
+    "promoteBody_other": "Sie werden zu einem Tag dieser Initiative, an allem in ihr. Ihre Werte ziehen mit um, jedes Layout, das eine davon zeigt, zeigt stattdessen das Tag, und sie werden gelöscht. Wo etwas Werte mehrerer hält, bleibt der zuletzt geänderte.",
+    "promoteInto": "Wird mit dem Tag „{{name}}“ zusammengeführt, das denselben Typ hält.",
+    "promoteTaken": "Diese Initiative hat schon ein Tag dieses Namens mit einem anderen Typ.",
+    "promoteHint": "Wähle Eigenschaften eines Typs, um sie zu einem Tag zu machen.",
+    "promoted": "„{{name}}“ ist jetzt ein Tag"
+  }
 }

@@ -342,8 +342,5 @@ export const POST_DETAIL: InitiativeDetail<PostRead, PostLayoutContext, PostUpda
   }),
   useExtension: useInitiativeExtension,
   Shell: PostShell,
-  filled: filledBy<PostRead, PostUpdate>(
-    { tags: (post) => post.tags.length > 0 },
-    (post) => post.properties
-  ),
+  filled: filledBy<PostRead, PostUpdate>({ tags: (post) => post.tags.length > 0 }, (post) => post),
 };

@@ -259,8 +259,8 @@ async def create_plugin_tool_row(
             grants=body.grants,
         )
         await session.flush()
-    if body.tag_ids:
-        await rows_service.set_tags(session, context, kind, row_id, body.tag_ids)
+    if body.tags:
+        await rows_service.set_tags(session, context, kind, row_id, body.tags)
     await rows_service.text_saved(
         session,
         located,

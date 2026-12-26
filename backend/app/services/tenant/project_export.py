@@ -60,11 +60,12 @@ from app.schemas.tenant.project_export import (
     ProjectExportTaskStatus,
     ProjectExportTaskType,
 )
+from app.schemas.tenant.tag import annotated_tags
 from app.services.export.property_values import (
     exported_properties,
+    plain_tags,
     portable_summaries,
 )
-from app.services.import_engine.common import load_initiative_properties
 from app.services.import_engine.mentions import (
     detach_markdown_mentions,
     load_mention_handles,
@@ -136,7 +137,7 @@ async def build_project_export(
     # Project-level tag set
     project_tags: list[ProjectExportTag] = []
     seen_tag_names: set[str] = set()
-    for tag in project.tags or []:
+    for tag in plain_tags(project):
         if tag.name in seen_tag_names:
             continue
         seen_tag_names.add(tag.name)
@@ -183,7 +184,7 @@ async def build_project_export(
 
         task_tags: list[ProjectExportTag] = []
         seen_task_tags: set[str] = set()
-        for tag in task.tags or []:
+        for tag in plain_tags(task):
             if tag.name not in seen_task_tags:
                 seen_task_tags.add(tag.name)
                 task_tags.append(ProjectExportTag(name=tag.name, color=tag.color))
@@ -240,23 +241,15 @@ async def build_project_export(
             )
         )
 
-    # The initiative's properties and the project's own metadata are what a
-    # layout can name besides those a value names. Each one exported is
-    # written at its place in the envelope, which is how a layout names it.
+    # The project's own properties are what a layout can name besides those
+    # a value names. Each one exported is written at its place in the
+    # envelope, which is how a layout names it.
     definitions = {
-        **{
-            definition.id: definition
-            for definition in (
-                await load_initiative_properties(
-                    session, initiative_id=project.initiative_id
-                )
-            ).values()
-        },
         **{
             definition.id: definition
             for definition in await session.exec(
                 select(MetadataDefinition)
-                .where(MetadataDefinition.project_id == project.id)
+                .where(metadata_service.owned_by(Tool.project.value, project.id))
                 .order_by(MetadataDefinition.position, MetadataDefinition.id)
             )
         },
@@ -275,7 +268,7 @@ async def build_project_export(
         property_place(property_id)
     # The project's metadata goes with it whether or not anything holds it.
     for property_id, definition in definitions.items():
-        if definition.project_id is not None:
+        if definition.owner == Tool.project.value:
             property_place(property_id)
     status_places = {s.id: place for place, s in enumerate(statuses_sorted, start=1)}
     type_places = {t.id: place for place, t in enumerate(project_types, start=1)}
@@ -326,9 +319,31 @@ async def build_project_export(
             options=definitions[property_id].options,
             currency=definitions[property_id].currency,
             counter=definitions[property_id].counter,
-            project=definitions[property_id].project_id is not None,
+            project=definitions[property_id].owner == Tool.project.value,
         )
         for property_id in property_places
+    ]
+    # The tags whose values it carries, after them, so an import makes each
+    # with its options; a layout names a tag by name (``layout_community``).
+    valued = {
+        tag.id: tag
+        for row in (project, *project_tasks)
+        for tag in annotated_tags(row)
+        if tag.type is not None
+    }
+    property_definitions += [
+        ProjectExportPropertyDefinition(
+            name=tag.name,
+            type=tag.type,
+            color=tag.color,
+            options=[option.model_dump() for option in tag.options]
+            if tag.options is not None
+            else None,
+            currency=tag.currency.value if tag.currency is not None else None,
+            counter=tag.counter,
+        )
+        for tag in valued.values()
+        if tag.type is not None
     ]
 
     return ProjectExportEnvelope(
@@ -371,9 +386,8 @@ async def build_project_export(
 
 
 #: Edge kinds a task envelope carries, and a tool plug-in's row's.
-#: ``tagged_with`` is already the row's ``tags`` and ``references`` is derived
-#: from bodies on save rather than asserted, so neither is something a restore
-#: should re-assert from here.
+#: ``references`` is derived from bodies on save rather than asserted, so it is
+#: not something a restore should re-assert from here.
 EXPORTED_LINK_TYPES: tuple[RelationshipType, ...] = (
     *DEPENDENCIES,
     RelationshipType.part_of,

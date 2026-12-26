@@ -37,6 +37,8 @@ import {
 import { useTranslation } from "react-i18next";
 
 import {
+  type FilterCondition,
+  type FilterGroup,
   type FolderRead,
   type PropertySummary,
   type TagSummary,
@@ -204,7 +206,8 @@ export type ToolIndexFilters = {
    * after a beat's pause, so a keystroke is not a request, and nothing for a
    * field left empty. `untagged` only for a tool whose entry says it has it.
    */
-  list: ReturnType<typeof toolListParams> & {
+  list: Omit<ReturnType<typeof toolListParams>, "conditions"> & {
+    conditions?: (FilterCondition | FilterGroup)[];
     untagged?: true;
     /** The folder the list is open on, in an initiative's own list. */
     folder_id?: number;
@@ -676,8 +679,16 @@ const toolSegment = (tool: string): string => (isBuiltInTool(tool) ? toolRouteSe
 
 /** The list's own narrowing, as the counts endpoint takes it for the tag tree:
  *  tags aside, since the tree counts every one, unless there are folders,
- *  which the picked tags do narrow. */
-const countFilters = ({ tag_ids, ...narrowing }: ToolIndexFilters["list"], withTags: boolean) => {
+ *  which the picked tags do narrow. A choice picked narrows the list as a
+ *  condition, which the counts cannot tell from the list's own, so it is left
+ *  out: the tree goes on counting every choice. */
+const countFilters = (
+  {
+    tag_ids,
+    ...narrowing
+  }: ReturnType<typeof toolListParams> & { untagged?: true; folder_id?: number; unfiled?: true },
+  withTags: boolean
+) => {
   const text = toolListFilterText(narrowing);
   const set = Object.entries(withTags ? { ...text, tag_ids } : text).filter(
     ([, value]) => value != null && value !== "" && !(Array.isArray(value) && value.length === 0)
@@ -760,7 +771,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     layout: layout === "list" ? "table" : "grid",
   });
   const pluginTable = plugin && layout === "list" && laid.list?.kind === "table" ? laid.list : null;
-  const tagTree = useTagTreeSelection(tagsShown);
+  const tagTree = useTagTreeSelection(tagsShown, fixedInitiativeId);
 
   // The order a reader picks in a tool's table outlives the visit, and is the
   // list's order in every layout. A tool that keeps the reader's own order
@@ -778,13 +789,33 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     : undefined;
 
   const knownTagIds = useKnownTagIds(filters.tag_ids ?? NO_TAGS);
-  const listFilters: ToolIndexFilters["list"] = {
+  // A tag picked in the tree narrows by it; with none picked, the filter
+  // panel's tags still apply.
+  const tagIds = tagTree.tagIds.length
+    ? tagTree.tagIds
+    : knownTagIds.length
+      ? knownTagIds
+      : undefined;
+  const narrowing = {
     ...toolListParams(filters),
     search: search || undefined,
-    // A tag picked in the tree narrows by it; with none picked, the
-    // filter panel's tags still apply.
-    tag_ids: tagTree.tagIds.length ? tagTree.tagIds : knownTagIds.length ? knownTagIds : undefined,
     ...(entry.untagged && tagTree.wantsUntagged ? { untagged: true as const } : {}),
+  };
+  // What a choice picked in the tree matches beside its tags: any of them.
+  const picked: FilterCondition[] = tagTree.choiceConditions.length
+    ? [
+        ...(tagTree.tagIds.length
+          ? [{ field: "tag_ids", op: "in_" as const, value: tagTree.tagIds }]
+          : []),
+        ...tagTree.choiceConditions,
+      ]
+    : [];
+  const listFilters: ToolIndexFilters["list"] = {
+    ...narrowing,
+    tag_ids: picked.length ? undefined : tagIds,
+    ...(picked.length
+      ? { conditions: [...(narrowing.conditions ?? []), { logic: "or", conditions: picked }] }
+      : {}),
     ...browse.params,
   };
   const list = entry.useList(fixedInitiativeId, {
@@ -800,7 +831,9 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   // filters, so they and the list beside them agree.
   const foldersShown = browse.folders.length > 0;
   const besideShown = tagsShown || foldersShown;
-  const besideFilters = besideShown ? countFilters(listFilters, foldersShown) : undefined;
+  const besideFilters = besideShown
+    ? countFilters({ ...narrowing, tag_ids: tagIds, ...browse.params }, foldersShown)
+    : undefined;
   const countsQuery = useToolCounts(
     builtIn,
     {
@@ -1372,6 +1405,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
               }
               allTags={tagTree.allTags}
               tagCounts={countsQuery.data?.tag_counts ?? {}}
+              choiceCounts={countsQuery.data?.choice_counts ?? {}}
               untaggedCount={entry.untagged ? (countsQuery.data?.untagged_count ?? 0) : undefined}
               selectedPaths={tagTree.selectedPaths}
               onToggleTag={(path, ctrlKey) => {

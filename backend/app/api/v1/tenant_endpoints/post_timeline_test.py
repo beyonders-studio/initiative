@@ -14,11 +14,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.metadata import MetadataType
 from app.testing import (
     assign_tag,
     create_post,
-    create_property_definition,
-    create_property_value,
     create_tag,
     switch_tools,
 )
@@ -124,10 +123,12 @@ async def test_the_rail_and_the_anchored_feed_agree(
     tag = await create_tag(session, a.guild, name="raid")
     await assign_tag(session, made["feb"], tag, commit=True)
     assert await periods(tag_ids=[tag.id]) == ["2026-02"]
-    stage = await create_property_definition(session, a.initiative, name="Stage")
-    await create_property_value(session, made["jan"], stage, value_text="live")
-    live = {"property_id": stage.id, "value": "live"}
-    filters = [{"field": "property_values", "op": "eq", "value": live}]
+    stage = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Stage", type=MetadataType.text
+    )
+    await assign_tag(session, made["jan"], stage, commit=True, value_text="live")
+    live = {"tag_id": stage.id, "value": "live"}
+    filters = [{"field": "tag_values", "op": "eq", "value": live}]
     assert await periods(conditions=json.dumps(filters)) == ["2026-01"]
 
     made["jan"].archived_at = datetime.now(UTC)

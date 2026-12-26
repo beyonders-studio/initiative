@@ -279,7 +279,7 @@ const SERIES_FIELDS: (keyof TaskUpdate)[] = [
   "assignee_ids",
   "start_date",
   "due_date",
-  "tag_ids",
+  "tags",
 ];
 
 /** How a task is saved field by field. */
@@ -288,6 +288,7 @@ export const TASK_SAVES: FieldSaveKind<TaskRead, TaskUpdate> = {
   readKey: (communityId, id) => getReadTaskQueryKey(communityId, id),
   patch: (communityId, id, patch) => updateTask(communityId, id, withZone(patch)),
   properties: ContentKind.task,
+  tags: ContentKind.task,
   lists: (edit) =>
     "patch" in edit ? taskListsFor(edit.patch) : q.propertyHolder(ContentKind.task),
   itself: (id) => q.task(id),
@@ -487,8 +488,7 @@ export const useMoveTaskToGroup = () =>
         return bulkEditTags(communityId, {
           target_type: ContentKind.task,
           target_ids: [taskId],
-          add_tag_ids: move.tags.add,
-          remove_tag_ids: move.tags.remove,
+          ...move.tags,
         });
       }
       return setProperties(communityId, ContentKind.task, taskId, move.properties);

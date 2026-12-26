@@ -564,8 +564,7 @@ async def test_a_person_is_named_to_a_plugin_only_under_members_read(
     client, session, acting_user, role_session
 ):
     await lift_person_and_guild_ids(session)
-    # A property's definition is read under initiatives:read.
-    reads = ["projects:read", "comments:read", "initiatives:read"]
+    reads = ["projects:read", "comments:read"]
     installed = await install_plugin(
         session, acting_user, role_session, granted=[*reads, "members:read"]
     )
@@ -578,7 +577,11 @@ async def test_a_person_is_named_to_a_plugin_only_under_members_read(
     task = await create_task(session, project, assignees=[seat.user])
     await create_comment(session, seat.user, task=task)
     owner = await create_property_definition(
-        session, installed.placed, name="Owner", type=MetadataType.user_reference
+        session,
+        installed.placed,
+        name="Owner",
+        type=MetadataType.user_reference,
+        project=project,
     )
     await create_property_value(session, task, owner, value_user_id=seat.user.id)
     guild_id = installed.guild.id

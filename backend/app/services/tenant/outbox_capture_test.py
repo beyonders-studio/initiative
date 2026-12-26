@@ -24,6 +24,7 @@ from app.models.platform.guild import CommunityRole
 from app.models.tenant.collection import CollectionFile
 from app.models.tenant.event_outbox import EventOutbox
 from app.models.tenant.metadata import MetadataDefinition
+from app.schemas.tenant.tag import TagValueInput
 from app.testing import (
     create_collection,
     create_comment,
@@ -104,7 +105,7 @@ async def test_a_tasks_life_is_captured(session, acting_user):
         tags_service.TAG_LINKS["task"],
         guild_id=a.guild.id,
         entity_id=task.id,
-        tag_ids=[tag.id],
+        tags=[TagValueInput(tag_id=tag.id)],
     )
     await session.commit()
     new_rows = (await _outbox(session, a.guild.id))[before:]
@@ -285,9 +286,9 @@ async def test_a_change_is_read_only_where_its_tool_can_be_opened(
 async def test_values_definitions_and_collection_files_report_by_who_owns_them(
     session, acting_user
 ):
-    """The initiative's are its ``properties``; a project's or a collection's
-    are its ``metadata``, on the task or the file a value is on, and on the
-    project or the collection a definition belongs to. A file going into a
+    """A project's or a collection's are its ``metadata``, on the task or the
+    file a value is on, and on the project or the collection a definition
+    belongs to. A file going into a
     collection and out is reported as added to or removed from it, the
     collection in its chain, while the collection hears its list changed."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
@@ -297,14 +298,12 @@ async def test_values_definitions_and_collection_files_report_by_who_owns_them(
     collection = await create_collection(session, a.initiative, a.user, files=[file])
 
     before = len(await _outbox(session, a.guild.id))
-    client = await create_property_definition(session, a.initiative, name="Client")
     release = await create_property_definition(
         session, a.initiative, name="Release", project=a.project
     )
     caption = await create_property_definition(
         session, a.initiative, name="Caption", collection=collection
     )
-    await create_property_value(session, task, client, value_text="Acme")
     await create_property_value(session, task, release, value_text="v2")
     await create_property_value(session, file, caption, value_text="Cover")
 
@@ -313,10 +312,8 @@ async def test_values_definitions_and_collection_files_report_by_who_owns_them(
         for r in (await _outbox(session, a.guild.id))[before:]
     ]
     assert reported == [
-        ("initiatives", a.initiative.id, ["properties"]),
         ("projects", a.project.id, ["metadata"]),
         ("collections", collection.id, ["metadata"]),
-        ("tasks", task.id, ["properties"]),
         ("tasks", task.id, ["metadata"]),
         ("files", file.id, ["metadata"]),
     ]

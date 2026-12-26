@@ -534,6 +534,14 @@ export interface ToolRelationEntity {
 export const FINISHING_KINDS: ReadonlySet<string> = new Set(records.finishing_kinds);
 export const STARTING_KINDS: ReadonlySet<string> = new Set(records.starting_kinds);
 
+/** The built-in tools whose items carry the tool's own properties, each with
+ *  the kind of those items: a project's tasks, a calendar's events. */
+export const PROPERTY_ITEMS: Readonly<Record<string, string | undefined>> = Object.fromEntries(
+  Object.entries(records.child_kinds).flatMap(([kind, { parent, properties }]) =>
+    properties ? [[parent, kind]] : []
+  )
+);
+
 /** An entity kind a tool holds: a task, an event, a page. */
 export type ChildKind = keyof typeof records.child_kinds;
 

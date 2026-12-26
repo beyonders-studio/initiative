@@ -20,7 +20,6 @@ import type {
   LayoutGrouping,
   ListLayoutDefinitionInputDisplays,
   ListTasksParams,
-  PropertyDefinitionRead,
   TaskListRead,
   TaskStatusRead,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -47,6 +46,7 @@ import { type LayoutContext, type LayoutNode, namesField } from "@/ui/layouts/tr
 import { formatDateTime } from "@/ui/lib/formatDate";
 import { useMoveTransition } from "@/ui/lib/useMoveTransition";
 import { cn } from "@/ui/lib/utils";
+import type { PropertyDefinition } from "@/ui/properties/propertyHelpers";
 
 import { KanbanBands } from "./KanbanBands";
 import { type ColumnFill, KanbanColumn } from "./KanbanColumn";
@@ -85,7 +85,7 @@ type ProjectTasksKanbanViewProps = {
   isArchivingDoneTasks?: boolean;
   /** The properties the cards can show. When given, the board asks for none,
    *  nor for plug-ins: a listing's preview has no initiative to ask. */
-  propertyDefinitions?: PropertyDefinitionRead[];
+  propertyDefinitions?: PropertyDefinition[];
   /** The view's card, where it has its own. */
   /** The project's own card; none draws the shipped one. */
   card?: LayoutNode | null;

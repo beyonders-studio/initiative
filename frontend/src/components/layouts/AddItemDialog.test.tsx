@@ -165,7 +165,7 @@ describe("adding a task", () => {
 
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ fields: expect.objectContaining({ tag_ids: [7] }) })
+        expect.objectContaining({ fields: expect.objectContaining({ tags: [{ tag_id: 7 }] }) })
       )
     );
   });

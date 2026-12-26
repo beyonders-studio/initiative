@@ -374,7 +374,7 @@ describe("tool history", () => {
 });
 
 describe("tool properties", () => {
-  it("every tool and sub-tool has somewhere its properties are set", () => {
+  it("every sub-tool has somewhere its properties are set", () => {
     const set = new Set<string>();
     for (const source of Object.values(componentSources)) {
       for (const [, target] of source.matchAll(/propertySaves\[ContentKind\.(\w+)\]/g)) {
@@ -387,15 +387,13 @@ describe("tool properties", () => {
         set.add(target);
       }
     }
-    // A tool's are on its settings page, which every tool shares.
-    if (
-      componentSources["../pages/community/tools/settings/DetailsPage.tsx"].includes(
-        "propertySaves[ContentKind[tool]]"
-      )
-    ) {
-      for (const tool of TOOLS) set.add(tool);
-    }
-    const missing = Object.values(ContentKind).filter((target) => !set.has(target));
+    // A tool holds none, nor a collection: theirs go on the items in them.
+    const missing = Object.values(ContentKind).filter(
+      (target) =>
+        !(TOOLS as string[]).includes(target) &&
+        target !== ContentKind.collection &&
+        !set.has(target)
+    );
     expect(missing, `nowhere sets the properties of ${missing.join(", ")}`).toEqual([]);
   });
 });

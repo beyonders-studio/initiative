@@ -147,6 +147,8 @@ const TableLayoutEditor = ({
         words: PAGE_WORDS,
         typeName: toolText(table.name, language),
         fields: detail.fields,
+        // A row right under the tool's own carries the tool's properties.
+        properties: table.parent === table.tool,
         preview: (tree) =>
           first ? (
             <DetailLayoutView

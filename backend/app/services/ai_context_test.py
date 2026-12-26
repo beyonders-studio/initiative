@@ -54,6 +54,7 @@ async def test_a_task_is_told_with_its_links_and_newest_comments(
         name="Sign-off",
         type=MetadataType.select,
         options=[{"value": "legal", "label": "Requires legal approval"}],
+        project=a.project,
     )
     await create_property_value(session, task, sign_off, value_text="legal")
     first = None

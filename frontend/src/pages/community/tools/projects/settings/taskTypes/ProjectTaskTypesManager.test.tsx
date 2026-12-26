@@ -158,7 +158,7 @@ describe("ProjectTaskTypesManager", () => {
     const creates = capture("post", "/projects/:projectId/task-types", () =>
       HttpResponse.json({
         ...buildTaskType({ id: 9, name: "Gig", layout_preset: "dates" }),
-        field_ids: [7],
+        tag_ids: [7],
       })
     );
     const pages = capture("put", "/layouts", () =>
@@ -186,12 +186,12 @@ describe("ProjectTaskTypesManager", () => {
       definition: { side: { children?: { props?: { field?: string } }[] }[] };
     };
     expect([page.kind, page.task_type_id]).toEqual(["task", 9]);
-    expect(page.definition.side[0].children?.at(-1)?.props?.field).toBe("property:7");
+    expect(page.definition.side[0].children?.at(-1)?.props?.field).toBe("tag:7");
   });
 
   it("adds a blank type, with no page of its own, under a name the project hasn't", async () => {
     const creates = capture("post", "/projects/:projectId/task-types", () =>
-      HttpResponse.json({ ...buildTaskType({ id: 9, name: "Errand" }), field_ids: [] })
+      HttpResponse.json({ ...buildTaskType({ id: 9, name: "Errand" }), tag_ids: [] })
     );
     const pages = capture("put", "/layouts", () => HttpResponse.json({ layouts: [] }));
     renderManager();

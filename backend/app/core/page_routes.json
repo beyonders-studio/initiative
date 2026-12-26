@@ -134,6 +134,7 @@
   "/c/$communityId/settings/integrations",
   "/c/$communityId/settings/roles",
   "/c/$communityId/settings/security",
+  "/c/$communityId/settings/tags",
   "/c/$communityId/settings/trash",
   "/c/$communityId/settings/usage",
   "/c/$communityId/settings/users",

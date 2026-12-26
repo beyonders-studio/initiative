@@ -36,7 +36,7 @@ import {
 } from "./propertyHelpers";
 import { SignatureFieldInput } from "./SignatureFieldInput";
 
-type PropertyDefinitionLike = PropertyDefinition | PropertySummary;
+type PropertyDefinitionLike = PropertyDefinition | (PropertySummary & { tag?: boolean });
 
 export interface PropertyInputProps {
   definition: PropertyDefinitionLike;
@@ -58,7 +58,7 @@ export interface PropertyInputProps {
    *  rejects. Left out, its options are fixed and none is made from what is
    *  typed. */
   appendOption?: (
-    definition: { id: number; options: PropertyOption[] },
+    definition: { id: number; options: PropertyOption[]; tag?: boolean },
     label: string
   ) => Promise<PropertyOption>;
   /** Finds the people a `user_reference` value may name. */
@@ -675,7 +675,7 @@ const PropertyOptionPicker = ({
     setAdding(true);
     try {
       const id = "id" in definition ? definition.id : definition.property_id;
-      const slug = (await appendOption({ id, options }, label)).value;
+      const slug = (await appendOption({ id, options, tag: definition.tag }, label)).value;
       if (isMulti) {
         if (!selectedArr.includes(slug)) onChangeMulti([...selectedArr, slug]);
       } else {

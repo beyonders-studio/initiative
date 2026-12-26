@@ -18,8 +18,8 @@ import { useTranslation } from "react-i18next";
 
 import {
   MetadataType,
-  type PropertyDefinitionRead,
   type PropertySummary,
+  type TagSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
@@ -39,6 +39,7 @@ import {
   type PropertyDefinition,
   propertyStubFromDefinition,
   steppedCount,
+  tagAsProperty,
   userReferenceValue,
 } from "@/ui/properties/propertyHelpers";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
@@ -61,7 +62,7 @@ import {
  * and reading files. Its definitions (`D`) are an initiative's unless a
  * plug-in's own are named.
  */
-export interface PropertyEnv<D extends PropertyDefinition = PropertyDefinitionRead> {
+export interface PropertyEnv<D extends PropertyDefinition = PropertyDefinition> {
   /** What an item may hold: its initiative's properties, and its owner's
    *  metadata where it has an owner. No data until they are read. */
   definitions: {
@@ -302,10 +303,12 @@ export const TitleField = <I, P>({
 /** What the properties of an item take: how its fields are saved, the item,
  *  who a person-valued property may name, and what they read and change
  *  through. */
-type PropertiesProps<I extends { properties: PropertySummary[] }, P> = {
+type PropertiesProps<I extends { properties?: PropertySummary[] }, P> = {
   saves: ItemSaves<I, P>;
   id: number;
   properties: PropertySummary[];
+  /** Its tags, which a tag placed on its own reads its value from. */
+  tags?: TagSummary[];
   readOnly: boolean;
   /** The initiative its properties are made in; null where none can be, and
    *  left out for a plug-in's own item, whose properties are the plug-in's. */
@@ -341,9 +344,78 @@ const showing = (property: PropertySummary, value: unknown): PropertySummary => 
   value: value === normalizePropertyValue(property) ? property.value : value,
 });
 
-/** One custom property, saved on its own as its kind says. Only it is sent,
- *  so a change to another property meanwhile still stands. */
-const PropertyField = <I extends { properties: PropertySummary[] }, P>({
+/** How one value's changes are sent, and how the item reads at once: a
+ *  property's, or a tag's ({@link tagWrites}). */
+export interface ValueWrites<I, P> {
+  /** Gives it `value`. */
+  set: (value: unknown) => ItemEdit<I, P>;
+  /** Steps a counter up or down. */
+  step: (up: boolean) => ItemEdit<I, P>;
+  /** Takes it off the item. */
+  remove: () => ItemEdit<I, P>;
+  /** Puts it back as it was, once taken off. */
+  restore: () => ItemEdit<I, P>;
+}
+
+const propertyWrites = <I extends { properties?: PropertySummary[] }, P>(
+  properties: PropertySummary[],
+  property: PropertySummary,
+  saved: unknown
+): ValueWrites<I, P> => {
+  const set = (value: unknown): ItemEdit<I, P> => ({
+    properties: { values: [{ property_id: property.property_id, value }] },
+    shows: { properties: withValue(properties, property, value) } as Partial<I>,
+  });
+  return {
+    set,
+    step: (up) => ({
+      properties: { values: [], steps: [{ property_id: property.property_id, up }] },
+      shows: {
+        properties: withValue(properties, property, steppedCount(property.counter, saved, up)),
+      } as Partial<I>,
+    }),
+    remove: () => ({ properties: { values: [], removed: [property.property_id] }, shows: {} }),
+    restore: () => ({ ...set(saved), shows: { properties } as Partial<I> }),
+  };
+};
+
+/** How a tag that holds a value is changed on an item carrying `tags`: its
+ *  value on its own, so another's change to another tag stands; taken off
+ *  and put back with the rest of its tags, as adding or removing a tag is. */
+export const tagWrites = <I extends { tags?: TagSummary[] | null }, P>(
+  tags: TagSummary[],
+  tag: TagSummary,
+  saved: unknown
+): ValueWrites<I, P> => {
+  const shown = (value: unknown) =>
+    ({
+      tags: tags.some((each) => each.id === tag.id)
+        ? tags.map((each) => (each.id === tag.id ? { ...each, value } : each))
+        : [...tags, { ...tag, value }],
+    }) as Partial<I>;
+  const whole = (list: TagSummary[]): ItemEdit<I, P> => ({
+    patch: {
+      tags: list.map((each) =>
+        each.type ? { tag_id: each.id, value: each.value } : { tag_id: each.id }
+      ),
+    } as P,
+    shows: { tags: list } as Partial<I>,
+  });
+  return {
+    set: (value) => ({ tags: { add_tags: [{ tag_id: tag.id, value }] }, shows: shown(value) }),
+    step: (up) => ({
+      tags: { steps: [{ tag_id: tag.id, up }] },
+      shows: shown(steppedCount(tag.counter, saved, up)),
+    }),
+    remove: () => whole(tags.filter((each) => each.id !== tag.id)),
+    restore: () => whole(tags),
+  };
+};
+
+/** One value, saved on its own as its kind says: a property's, or with
+ *  `writes` a tag's. Only it is sent, so a change to another value meanwhile
+ *  still stands. */
+export const PropertyField = <I extends { properties?: PropertySummary[] }, P>({
   saves,
   properties,
   readOnly,
@@ -353,6 +425,7 @@ const PropertyField = <I extends { properties: PropertySummary[] }, P>({
   env,
   property,
   placed = false,
+  writes: given,
 }: PropertiesProps<I, P> & {
   env: PropertyEnv<PropertyDefinition>;
   property: PropertySummary;
@@ -360,16 +433,16 @@ const PropertyField = <I extends { properties: PropertySummary[] }, P>({
    *  clears its value (a checkbox has no empty to click back to) rather than
    *  taking it off the item. */
   placed?: boolean;
+  /** How it is changed, where it is not one of the item's properties. */
+  writes?: ValueWrites<I, P>;
 }) => {
   const { t } = useTranslation(["properties", "ui"]);
   const save = saves.useSave(property.name);
   const adding = useContext(ItemDraftContext) !== null;
   const saved = normalizePropertyValue(property);
   const person = userReferenceValue(property);
-  const edit = (value: unknown): ItemEdit<I, P> => ({
-    properties: { values: [{ property_id: property.property_id, value }] },
-    shows: { properties: withValue(properties, property, value) } as Partial<I>,
-  });
+  const writes = given ?? propertyWrites<I, P>(properties, property, saved);
+  const edit = writes.set;
   // A signature cleared can't be put back: writing it again signs it anew,
   // as whoever writes it.
   const restorable = property.type !== MetadataType.signature;
@@ -388,20 +461,12 @@ const PropertyField = <I extends { properties: PropertySummary[] }, P>({
   // once as it reads from here.
   const step = (up: boolean) => {
     draft.restore();
-    void save.save({
-      properties: { values: [], steps: [{ property_id: property.property_id, up }] },
-      shows: {
-        properties: withValue(properties, property, steppedCount(property.counter, saved, up)),
-      } as Partial<I>,
-    });
+    void save.save(writes.step(up));
   };
   // The property stays until it is gone, so a failed removal says so here.
   const remove = () => {
     draft.restore();
-    void save.save(
-      { properties: { values: [], removed: [property.property_id] }, shows: {} },
-      restorable ? { ...edit(saved), shows: { properties } as Partial<I> } : undefined
-    );
+    void save.save(writes.remove(), restorable ? writes.restore() : undefined);
   };
   return (
     <FieldFrame
@@ -492,12 +557,18 @@ export const ColorField = <
  * has a value for it yet, and saved on its own. A reader sees it only where it
  * holds a value; a property since deleted draws nothing.
  */
-export const PlacedPropertyField = <I extends { properties: PropertySummary[] }, P>({
+export const PlacedPropertyField = <
+  I extends { properties: PropertySummary[]; tags?: TagSummary[] | null },
+  P,
+>({
   propertyId,
+  tag = false,
   definitions: given,
   ...props
 }: PropertiesProps<I, P> & {
   propertyId: number;
+  /** A tag that holds a value, by its id, rather than a property. */
+  tag?: boolean;
   /** Where its definition is, where not among the initiative's properties
    *  and the owner's metadata: a collection's metadata. */
   definitions?: PropertyDefinition[];
@@ -505,8 +576,14 @@ export const PlacedPropertyField = <I extends { properties: PropertySummary[] },
   const { t } = useTranslation(["properties", "ui"]);
   const { env } = props;
   const properties = props.saves.useShown(props.properties);
-  const definition = (given ?? env?.definitions.data)?.find((each) => each.id === propertyId);
-  const held = properties.find((each) => each.property_id === propertyId);
+  const tags = props.tags ?? [];
+  const definition = (given ?? env?.definitions.data)?.find(
+    (each) => each.id === propertyId && !!each.tag === tag
+  );
+  const carried = tag ? tags.find((each) => each.id === propertyId) : undefined;
+  const held = tag
+    ? carried && tagAsProperty(carried)
+    : properties.find((each) => each.property_id === propertyId);
   const property = held ?? (definition ? propertyStubFromDefinition(definition) : undefined);
   // Not loaded is not deleted: an editor is told, and can ask again.
   if (!property && !given && env?.definitions.isError && !props.readOnly) {
@@ -533,19 +610,35 @@ export const PlacedPropertyField = <I extends { properties: PropertySummary[] },
       </ReadField>
     );
   }
-  return <PropertyField {...props} env={env} properties={properties} property={property} placed />;
+  return (
+    <PropertyField
+      {...props}
+      env={env}
+      properties={properties}
+      property={property}
+      placed
+      writes={
+        tag
+          ? tagWrites<I, P>(
+              tags,
+              carried ?? { ...property, id: propertyId, color: "", initiative_id: null },
+              normalizePropertyValue(property)
+            )
+          : undefined
+      }
+    />
+  );
 };
 
-/** An item's custom properties, each saved on its own, and adding one. */
+/** An item's custom properties, each saved on its own, and adding one. Each
+ *  row says its own name, so the list carries no heading of its own; a reader
+ *  of an item that holds none sees nothing. */
 export const PropertiesField = <I extends { properties: PropertySummary[] }, P>({
   except,
-  hideLabel = false,
   ...props
 }: PropertiesProps<I, P> & {
   /** Properties the layout places on their own, which are not repeated here. */
   except?: ReadonlySet<number>;
-  /** Under a heading the host draws. */
-  hideLabel?: boolean;
 }) => {
   const { t } = useTranslation("properties");
   const { saves, id, initiativeId, env } = props;
@@ -553,9 +646,7 @@ export const PropertiesField = <I extends { properties: PropertySummary[] }, P>(
   // Its own values: a collection's metadata is the collection's, and a
   // plug-in's values are drawn as its fields.
   const listed = ownProperties(properties).filter((each) => !except?.has(each.property_id));
-  // Where the item also holds its project's metadata, the panel says so.
-  const label = t(props.owner ? "titleWithMetadata" : "title");
-  const none = t(props.owner ? "noPropertiesOrMetadata" : "noMetadata");
+  const label = t("title");
   const save = saves.useSave(label);
   const add = (definition: PropertyDefinition) => {
     if (properties.some((p) => p.property_id === definition.id)) return;
@@ -567,66 +658,57 @@ export const PropertiesField = <I extends { properties: PropertySummary[] }, P>(
     });
   };
   const sorted = [...listed].sort((a, b) => a.name.localeCompare(b.name));
+  const reading = props.readOnly || !env;
+  // Nothing to show, and nothing to add without a tool whose properties these
+  // are: what an initiative keeps on anything is its tags.
+  if (sorted.length === 0 && (reading || !props.owner)) return null;
   // A reader sees each value as it reads anywhere else: a link opens.
-  if (props.readOnly || !env) {
+  if (reading) {
     return (
-      <div className="space-y-2">
-        {hideLabel ? null : <p className="font-medium text-sm">{label}</p>}
-        {sorted.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{none}</p>
-        ) : (
-          <ul className="space-y-2">
-            {sorted.map((property) => {
-              const Icon = iconForPropertyType(property.type);
-              return (
-                <li
-                  key={property.property_id}
-                  className="grid grid-cols-[minmax(0,8rem)_1fr] items-center gap-2"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5 font-normal text-muted-foreground text-xs">
-                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                    <span className="truncate">{property.name}</span>
-                  </span>
-                  <PropertyValueCell
-                    summary={property}
-                    variant="cell"
-                    updatedAt={props.updatedAt}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      <ul aria-label={label} className="space-y-2">
+        {sorted.map((property) => {
+          const Icon = iconForPropertyType(property.type);
+          return (
+            <li
+              key={property.property_id}
+              className="grid grid-cols-[minmax(0,8rem)_1fr] items-center gap-2"
+            >
+              <span className="flex min-w-0 items-center gap-1.5 font-normal text-muted-foreground text-xs">
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{property.name}</span>
+              </span>
+              <PropertyValueCell summary={property} variant="cell" updatedAt={props.updatedAt} />
+            </li>
+          );
+        })}
+      </ul>
     );
   }
   return (
-    <FieldFrame label={label} save={save} hideLabel={hideLabel}>
-      {sorted.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{none}</p>
-      ) : (
-        sorted.map((property) => (
-          // Keyed by the row too: a host that moves to another row starts
-          // its edits afresh.
-          <PropertyField
-            key={`${id}:${property.property_id}`}
-            {...props}
-            env={env}
-            properties={properties}
-            property={property}
-          />
-        ))
-      )}
-      <AddPropertyButton
-        definitions={env.definitions.data ?? NO_DEFINITIONS}
-        loading={env.definitions.isLoading}
-        initiativeId={initiativeId ?? undefined}
-        owner={props.owner}
-        create={env.createProperty}
-        currentPropertyIds={[...listed.map((p) => p.property_id), ...(except ?? [])]}
-        onAdd={add}
-        disabled={initiativeId === null}
-      />
+    <FieldFrame label={label} save={save} hideLabel>
+      {sorted.map((property) => (
+        // Keyed by the row too: a host that moves to another row starts
+        // its edits afresh.
+        <PropertyField
+          key={`${id}:${property.property_id}`}
+          {...props}
+          env={env}
+          properties={properties}
+          property={property}
+        />
+      ))}
+      {props.owner ? (
+        <AddPropertyButton
+          definitions={(env.definitions.data ?? NO_DEFINITIONS).filter((each) => !each.tag)}
+          loading={env.definitions.isLoading}
+          initiativeId={initiativeId ?? undefined}
+          owner={props.owner}
+          create={env.createProperty}
+          currentPropertyIds={[...listed.map((p) => p.property_id), ...(except ?? [])]}
+          onAdd={add}
+          disabled={initiativeId === null}
+        />
+      ) : null}
     </FieldFrame>
   );
 };

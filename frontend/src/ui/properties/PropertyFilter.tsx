@@ -12,11 +12,11 @@ import { PropertyInput, type PropertyInputProps } from "./PropertyInput";
 import type { PropertyDefinition } from "./propertyHelpers";
 import { iconForPropertyType } from "./propertyTypeIcons";
 
-export interface PropertyFilterCondition {
-  property_id: number;
+/** A filter on a property's value, or a tag's. */
+export type PropertyFilterCondition = ({ property_id: number } | { tag_id: number }) & {
   op: string;
   value: unknown;
-}
+};
 
 /** A filter on a plug-in's field, by its id (`plugin:<install>:<key>`). */
 export interface PluginFilterCondition {
@@ -149,6 +149,22 @@ type FilterOption = {
 type FilterRow = { key: string; op: string; value: unknown };
 
 const PROPERTY_KEY = "property:";
+const TAG_KEY = "tag:";
+
+/** The row a condition is, by its property's or tag's key. */
+const keyOf = (condition: PropertyFilterCondition) =>
+  "tag_id" in condition
+    ? `${TAG_KEY}${condition.tag_id}`
+    : `${PROPERTY_KEY}${condition.property_id}`;
+
+/** The condition a row is, where it is a property's or a tag's. */
+const conditionOf = ({ key, op, value }: FilterRow): PropertyFilterCondition | null => {
+  if (key.startsWith(PROPERTY_KEY)) {
+    return { property_id: Number(key.slice(PROPERTY_KEY.length)), op, value };
+  }
+  if (key.startsWith(TAG_KEY)) return { tag_id: Number(key.slice(TAG_KEY.length)), op, value };
+  return null;
+};
 
 export const PropertyFilter = ({
   value,
@@ -166,7 +182,7 @@ export const PropertyFilter = ({
   const options = useMemo<FilterOption[]>(
     () => [
       ...definitions.map((definition) => ({
-        key: `${PROPERTY_KEY}${definition.id}`,
+        key: `${definition.tag ? TAG_KEY : PROPERTY_KEY}${definition.id}`,
         name: definition.name,
         type: definition.type,
         input: { ...definition, type: FILTERED_AS[definition.type] ?? definition.type },
@@ -180,8 +196,8 @@ export const PropertyFilter = ({
           property_id: 0,
           name: field.name,
           type: field.type,
-          project_id: null,
-          collection_id: null,
+          owner: null,
+          owner_id: null,
           install_id: null,
           key: null,
           options: null,
@@ -202,10 +218,10 @@ export const PropertyFilter = ({
 
   const rows = useMemo<FilterRow[]>(
     () => [
-      ...value.map(({ property_id, op, value: entry }) => ({
-        key: `${PROPERTY_KEY}${property_id}`,
-        op,
-        value: entry,
+      ...value.map((condition) => ({
+        key: keyOf(condition),
+        op: condition.op,
+        value: condition.value,
       })),
       ...(plugins?.value ?? []).map(({ field, op, value: entry }) => ({
         key: field,
@@ -219,15 +235,9 @@ export const PropertyFilter = ({
   const emit = useCallback(
     (next: FilterRow[]) =>
       onChange(
+        next.flatMap((row) => conditionOf(row) ?? []),
         next
-          .filter((row) => row.key.startsWith(PROPERTY_KEY))
-          .map(({ key, op, value: entry }) => ({
-            property_id: Number(key.slice(PROPERTY_KEY.length)),
-            op,
-            value: entry,
-          })),
-        next
-          .filter((row) => !row.key.startsWith(PROPERTY_KEY))
+          .filter((row) => conditionOf(row) === null)
           .map(({ key, op, value: entry }) => ({ field: key, op, value: entry }))
       ),
     [onChange]

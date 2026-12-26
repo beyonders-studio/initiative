@@ -19,7 +19,7 @@ If you've used another project tool, you already know most of this under differe
 | Column, list on a board, section, stage | A **status** |
 | Epic, parent item | A **task** with subtasks under it |
 | Label | A **tag** |
-| Custom field | A **property**, for one project, or **metadata**, for a whole initiative |
+| Custom field | A **tag** that holds a value, for anything in an initiative or the community, or a **property**, for one tool's items |
 | Watcher, follower | Somebody who **subscribes** |
 
 The one to look out for is "project". Elsewhere it can mean the whole big effort, which here is the initiative.

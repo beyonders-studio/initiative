@@ -10,12 +10,11 @@ import {
   buildFormSection,
   buildFormVersion,
   buildPost,
-  buildPropertyDefinition,
   buildTag,
   buildToolLayoutSet,
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
-import { definitionsHandler } from "@/__tests__/helpers/handlers/property.handlers";
+import { tagsHandler } from "@/__tests__/helpers/handlers/tag.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import { type FormResponseWrite, MetadataType } from "@/api/generated/initiativeAPI.schemas";
@@ -41,17 +40,17 @@ describe("CreatePostDialog", () => {
                 kind: "post",
                 task_type_id: null,
                 task_type_name: null,
-                definition: { main: [required("tags"), required("property:12")] },
+                definition: { main: [required("tags"), required("tag:12")] },
                 updated_at: "2026-10-01T12:00:00.000Z",
               },
             ],
           })
         )
       ),
-      definitionsHandler([buildPropertyDefinition({ id: 12, name: "Audience", type: "text" })]),
-      communityHttp.get("/tags", () =>
-        HttpResponse.json({ items: [buildTag({ id: 7, name: "News" })] })
-      ),
+      tagsHandler([
+        buildTag({ id: 7, name: "News" }),
+        buildTag({ id: 12, name: "Audience", type: MetadataType.text, initiative_id: 1 }),
+      ]),
       communityHttp.post("/posts", async ({ request }) => {
         sent = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(buildPost({ id: 3 }), { status: 201 });
@@ -77,8 +76,7 @@ describe("CreatePostDialog", () => {
       expect(sent).toEqual(
         expect.objectContaining({
           name: "Market day",
-          tag_ids: [7],
-          properties: [{ property_id: 12, value: "Everyone" }],
+          tags: [{ tag_id: 7 }, { tag_id: 12, value: "Everyone" }],
         })
       )
     );

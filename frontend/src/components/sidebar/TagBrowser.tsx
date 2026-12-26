@@ -1,19 +1,24 @@
 import { Link } from "@tanstack/react-router";
 import { CircleChevronRight, Pencil, Trash2 } from "lucide-react";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, memo, useCallback, useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
+  type InitiativeRead,
   SearchEntityType,
+  type TagRead,
   type TagSummary,
-  type TagRead as TagType,
 } from "@/api/generated/initiativeAPI.schemas";
+import { InitiativeHeader } from "@/components/sidebar/InitiativeHeader";
 import { TagEditDialog, TagMenuItems } from "@/components/tags/TagMenu";
 import { doneBefore, useDeleteMany } from "@/hooks/useBulk";
+import { useCanManageTag } from "@/hooks/useCanManageTag";
+import { useStoredOpen } from "@/hooks/useStoredOpen";
 import { useDeleteTag } from "@/hooks/useTags";
 import { communityPath, useCommunityPath } from "@/lib/communityUrl";
+import { resolveInitiativeColor } from "@/lib/initiativeColors";
 import { toast } from "@/lib/mascotToast";
-import { getItem, setItem } from "@/lib/storage";
+import { onThing, tagRows } from "@/lib/tags";
 import { buildTagTree, type TagTreeNode } from "@/lib/tagTree";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -23,10 +28,21 @@ import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
+import { holdsChoices } from "@/ui/properties/propertyHelpers";
 import { Skeleton } from "@/ui/skeleton";
 
 // Maximum visual indentation depth (children still render, just don't indent further)
 const MAX_TAG_INDENT = 3;
+
+/** Where the open "a/b" groups are kept, by `tagGroupKey`. */
+export const TAG_GROUPS_KEY = "tag-group-collapsed-states";
+/** Where the open initiatives of the tags tree are kept, by id. */
+export const TAG_LEVELS_KEY = "tag-initiative-collapsed-states";
+
+/** A group's key in `TAG_GROUPS_KEY`: its path, under its initiative's id for
+ *  an initiative's tags, so two levels' "a" fold apart. */
+export const tagGroupKey = (initiativeId: number | null, path: string) =>
+  initiativeId === null ? path : `${initiativeId}:${path}`;
 
 /**
  * When present, the tag tree renders in edit mode: each tag row exposes a
@@ -34,6 +50,8 @@ const MAX_TAG_INDENT = 3;
  * link. A `null` value means normal, navigable mode.
  */
 interface TagEditContextValue {
+  /** Whether the reader may change this tag; one they may not is only shown. */
+  canManage: (tag: TagSummary) => boolean;
   selectedIds: Set<number>;
   toggleSelect: (id: number) => void;
   onEditTag: (tag: TagSummary) => void;
@@ -43,7 +61,10 @@ interface TagEditContextValue {
 const TagEditContext = createContext<TagEditContextValue | null>(null);
 
 export interface TagBrowserProps {
-  tags: TagType[];
+  tags: TagRead[];
+  /** The reader's initiatives: each holding a tag they see folds its own under
+   *  the community's. */
+  initiatives: InitiativeRead[];
   isLoading: boolean;
   activeCommunityId: number | null;
   /** Changing this value re-syncs the open/closed state from storage. */
@@ -56,6 +77,7 @@ export interface TagBrowserProps {
 
 export const TagBrowser = ({
   tags,
+  initiatives,
   isLoading,
   activeCommunityId,
   collapseKey,
@@ -63,7 +85,29 @@ export const TagBrowser = ({
   onExpandAll,
 }: TagBrowserProps) => {
   const { t } = useTranslation(["tags", "nav", "common"]);
-  const tagTree = useMemo(() => buildTagTree(tags), [tags]);
+  const canManage = useCanManageTag(initiatives);
+  // The community's tags, then each initiative's under it, each its own tree.
+  const { communityTree, levels, shown } = useMemo(() => {
+    const byLevel = new Map<number | null, TagSummary[]>();
+    for (const tag of tags) {
+      const level = byLevel.get(tag.initiative_id) ?? [];
+      level.push(onThing(tag));
+      byLevel.set(tag.initiative_id, level);
+    }
+    const held = initiatives.filter((initiative) => byLevel.has(initiative.id));
+    return {
+      communityTree: buildTagTree(byLevel.get(null) ?? []),
+      levels: held.map((initiative) => ({
+        initiative,
+        tree: buildTagTree(byLevel.get(initiative.id) ?? []),
+      })),
+      shown: [null, ...held.map((initiative) => initiative.id)].flatMap(
+        (level) => byLevel.get(level) ?? []
+      ),
+    };
+  }, [tags, initiatives]);
+  // What select-all takes: the tags shown that the reader may change.
+  const selectable = useMemo(() => shown.filter(canManage), [shown, canManage]);
 
   const deleteTag = useDeleteTag();
   const gp = useCommunityPath();
@@ -102,17 +146,17 @@ export const TagBrowser = ({
     });
   }, []);
 
-  const allSelected = tags.length > 0 && selectedIds.size === tags.length;
+  const allSelected = selectable.length > 0 && selectedIds.size === selectable.length;
 
   const toggleSelectAll = useCallback(() => {
     if (allSelected) {
       setSelectedIds(new Set());
       return;
     }
-    setSelectedIds(new Set(tags.map((tag) => tag.id)));
+    setSelectedIds(new Set(selectable.map((tag) => tag.id)));
     // Expand every group so the nested selections are visible.
     onExpandAll?.();
-  }, [allSelected, tags, onExpandAll]);
+  }, [allSelected, selectable, onExpandAll]);
 
   const handleSingleDelete = useCallback(async () => {
     if (!deleteTarget) return;
@@ -144,13 +188,14 @@ export const TagBrowser = ({
     () =>
       editMode
         ? {
+            canManage,
             selectedIds,
             toggleSelect,
             onEditTag: setRenameTag,
             onDeleteTag: setDeleteTarget,
           }
         : null,
-    [editMode, selectedIds, toggleSelect]
+    [editMode, canManage, selectedIds, toggleSelect]
   );
 
   if (isLoading) {
@@ -163,7 +208,7 @@ export const TagBrowser = ({
     );
   }
 
-  if (tags.length === 0) {
+  if (shown.length === 0) {
     return <div className="px-4 py-2 text-muted-foreground text-sm">{t("nav:noTagsCreated")}</div>;
   }
 
@@ -197,7 +242,7 @@ export const TagBrowser = ({
             Delete open the dialogs below; a picked one, the selection's. */}
         <ContextMenuArea
           menu={(key) => {
-            const tag = tags.find((each) => String(each.id) === key);
+            const tag = shown.find((each) => String(each.id) === key);
             if (tag && editMode && selectedIds.has(tag.id)) {
               return (
                 <ContextMenuContent>
@@ -224,11 +269,21 @@ export const TagBrowser = ({
           }}
         >
           <div className="space-y-1">
-            {tagTree.map((node) => (
+            {communityTree.map((node) => (
               <TagTreeNodeComponent
                 key={node.fullPath}
                 node={node}
+                level={null}
                 depth={0}
+                activeCommunityId={activeCommunityId}
+                collapseKey={collapseKey}
+              />
+            ))}
+            {levels.map(({ initiative, tree }) => (
+              <TagLevel
+                key={initiative.id}
+                initiative={initiative}
+                tree={tree}
                 activeCommunityId={activeCommunityId}
                 collapseKey={collapseKey}
               />
@@ -272,22 +327,26 @@ interface EditableTagRowProps {
   edit: TagEditContextValue;
 }
 
-/** A tag row in edit mode: select checkbox, color dot, rename + delete. */
+/** A tag row in edit mode: select checkbox, color dot, rename + delete, for a
+ *  tag the reader may change; its dot and name for one they may not. */
 const EditableTagRow = ({ tag, label, count, bold, edit }: EditableTagRowProps) => {
   const { t } = useTranslation("tags");
   const checked = edit.selectedIds.has(tag.id);
+  const manages = edit.canManage(tag);
 
   return (
     <div
       className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1.5 text-sm"
       data-menu-item={tag.id}
     >
-      <Checkbox
-        checked={checked}
-        onCheckedChange={() => edit.toggleSelect(tag.id)}
-        aria-label={t("manage.selectTag", { name: tag.name })}
-        className="shrink-0"
-      />
+      {manages && (
+        <Checkbox
+          checked={checked}
+          onCheckedChange={() => edit.toggleSelect(tag.id)}
+          aria-label={t("manage.selectTag", { name: tag.name })}
+          className="shrink-0"
+        />
+      )}
       <span
         className="h-3 w-3 shrink-0 rounded-full"
         style={{ backgroundColor: colorCss(tag.color) ?? "var(--muted-foreground)" }}
@@ -296,84 +355,126 @@ const EditableTagRow = ({ tag, label, count, bold, edit }: EditableTagRowProps) 
       {count !== undefined && (
         <span className="shrink-0 text-muted-foreground text-xs">{count}</span>
       )}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-6 w-6 shrink-0"
-        onClick={() => edit.onEditTag(tag)}
-        aria-label={t("manage.editTag", { name: tag.name })}
-      >
-        <Pencil className="h-3.5 w-3.5" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-6 w-6 shrink-0 text-muted-foreground hover:text-destructive"
-        onClick={() => edit.onDeleteTag(tag)}
-        aria-label={t("manage.deleteTag", { name: tag.name })}
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-      </Button>
+      {manages && (
+        <>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 shrink-0"
+            onClick={() => edit.onEditTag(tag)}
+            aria-label={t("manage.editTag", { name: tag.name })}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 shrink-0 text-muted-foreground hover:text-destructive"
+            onClick={() => edit.onDeleteTag(tag)}
+            aria-label={t("manage.deleteTag", { name: tag.name })}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </>
+      )}
     </div>
   );
 };
 
+interface TagLevelProps {
+  initiative: InitiativeRead;
+  tree: TagTreeNode[];
+  activeCommunityId: number | null;
+  collapseKey?: number;
+}
+
+/** An initiative's tags, under its row as the initiatives tab draws it. */
+const TagLevel = ({ initiative, tree, activeCommunityId, collapseKey }: TagLevelProps) => {
+  const [isOpen, setIsOpen] = useStoredOpen(TAG_LEVELS_KEY, initiative.id, true, collapseKey);
+  return (
+    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+      <InitiativeHeader
+        initiative={initiative}
+        isOpen={isOpen}
+        activeCommunityId={activeCommunityId}
+      />
+      {isOpen && (
+        <CollapsibleContent
+          className="ml-3 space-y-0.5 border-l pl-2"
+          style={{ borderColor: resolveInitiativeColor(initiative.color) }}
+          forceMount
+        >
+          {tree.map((node) => (
+            <TagTreeNodeComponent
+              key={node.fullPath}
+              node={node}
+              level={initiative.id}
+              depth={0}
+              activeCommunityId={activeCommunityId}
+              collapseKey={collapseKey}
+            />
+          ))}
+        </CollapsibleContent>
+      )}
+    </Collapsible>
+  );
+};
+
+/** A choice tag's rows, one per choice ("Approval: Draft"), each opening the
+ *  tag's page narrowed to it. */
+const ChoiceRows = ({ node, gp }: { node: TagTreeNode; gp: (path: string) => string }) => {
+  const { tag } = node;
+  if (!tag) return null;
+  return tagRows([tag]).map((row) => (
+    <Link
+      key={row.key}
+      to={gp(`/tags/${tag.id}`)}
+      search={{ choice: row.option }}
+      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent"
+      data-menu-item={tag.id}
+    >
+      <span
+        className="h-3 w-3 shrink-0 rounded-full"
+        style={{ backgroundColor: colorCss(tag.color) ?? "var(--muted-foreground)" }}
+      />
+      {/* The name as the tree has it, "a/Approval" as "Approval". */}
+      <span className="min-w-0 flex-1 truncate">
+        {node.segment}
+        {row.label.slice(tag.name.length)}
+      </span>
+    </Link>
+  ));
+};
+
 interface TagTreeNodeComponentProps {
   node: TagTreeNode;
+  /** The initiative whose tags these are; null for the community's. */
+  level: number | null;
   depth: number;
   activeCommunityId: number | null;
   collapseKey?: number;
 }
 
 const TagTreeNodeComponent = memo(
-  ({ node, depth, activeCommunityId, collapseKey }: TagTreeNodeComponentProps) => {
+  ({ node, level, depth, activeCommunityId, collapseKey }: TagTreeNodeComponentProps) => {
     const { t } = useTranslation("nav");
     const edit = useContext(TagEditContext);
     // Helper to create community-scoped paths
     const gp = (path: string) =>
       activeCommunityId ? communityPath(activeCommunityId, path) : path;
-    const [isOpen, setIsOpen] = useState(() => {
-      try {
-        const stored = getItem("tag-group-collapsed-states");
-        if (stored) {
-          const states = JSON.parse(stored) as Record<string, boolean>;
-          return states[node.fullPath] ?? false;
-        }
-      } catch {
-        // Ignore parsing errors
-      }
-      return false;
-    });
-
-    useEffect(() => {
-      try {
-        const stored = getItem("tag-group-collapsed-states");
-        const states = stored ? (JSON.parse(stored) as Record<string, boolean>) : {};
-        states[node.fullPath] = isOpen;
-        setItem("tag-group-collapsed-states", JSON.stringify(states));
-      } catch {
-        // Ignore storage errors
-      }
-    }, [isOpen, node.fullPath]);
-
-    // Re-sync from storage when collapseKey changes (collapse/expand all)
-    useEffect(() => {
-      if (collapseKey === undefined) return;
-      try {
-        const stored = getItem("tag-group-collapsed-states");
-        if (stored) {
-          const states = JSON.parse(stored) as Record<string, boolean>;
-          setIsOpen(states[node.fullPath] ?? false);
-        } else {
-          setIsOpen(false);
-        }
-      } catch {
-        // Ignore parsing errors
-      }
-    }, [collapseKey, node.fullPath]);
+    const [isOpen, setIsOpen] = useStoredOpen(
+      TAG_GROUPS_KEY,
+      tagGroupKey(level, node.fullPath),
+      false,
+      collapseKey
+    );
 
     const hasChildren = node.children.length > 0;
     const canExpand = hasChildren;
+    // Outside edit mode a choice tag is a row per choice.
+    const choices = Boolean(
+      !edit && node.tag && holdsChoices(node.tag) && node.tag.options?.length
+    );
 
     // Get color from this node's tag, or first descendant with a tag
     const getNodeColor = (n: TagTreeNode): string | undefined => {
@@ -403,6 +504,7 @@ const TagTreeNodeComponent = memo(
       if (edit) {
         return <EditableTagRow tag={node.tag} label={node.segment} edit={edit} />;
       }
+      if (choices) return <ChoiceRows node={node} gp={gp} />;
       return (
         <Link
           to={gp(`/tags/${node.tag.id}`)}
@@ -475,10 +577,12 @@ const TagTreeNodeComponent = memo(
             style={{ borderColor: colorCss(nodeColor) }}
             forceMount
           >
+            {choices ? <ChoiceRows node={node} gp={gp} /> : null}
             {node.children.map((child) => (
               <TagTreeNodeComponent
                 key={child.fullPath}
                 node={child}
+                level={level}
                 depth={depth + 1}
                 activeCommunityId={activeCommunityId}
                 collapseKey={collapseKey}
