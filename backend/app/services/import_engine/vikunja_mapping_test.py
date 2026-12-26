@@ -216,6 +216,84 @@ def test_buckets_become_statuses():
     assert vm.NO_BUCKET in [s["name"] for s in mapped.envelope["task_statuses"]]
 
 
+def test_a_board_places_its_tasks_and_its_done_bucket_is_done():
+    """An export since Vikunja gave a project several views: buckets, the
+    tasks in them and their order are listed by view, and ``bucket_id`` on a
+    task is always 0."""
+    mapped = _build(
+        _doc(
+            _project(
+                views=[
+                    {"id": 1, "view_kind": "list", "position": 100},
+                    {"id": 3, "view_kind": "kanban", "position": 300},
+                    {
+                        "id": 2,
+                        "view_kind": "kanban",
+                        "position": 200,
+                        "done_bucket_id": 21,
+                    },
+                ],
+                buckets=[
+                    {"id": 21, "title": "Fertig", "project_view_id": 2, "position": 9},
+                    {"id": 20, "title": "Offen", "project_view_id": 2, "position": 1},
+                    {"id": 30, "title": "Other board", "project_view_id": 3},
+                ],
+                task_buckets=[
+                    {"task_id": 1, "bucket_id": 20, "project_view_id": 2},
+                    {"task_id": 1, "bucket_id": 30, "project_view_id": 3},
+                    {"task_id": 2, "bucket_id": 21, "project_view_id": 2},
+                ],
+                positions=[
+                    {"task_id": 1, "project_view_id": 2, "position": 64.0},
+                    {"task_id": 1, "project_view_id": 3, "position": 8.0},
+                ],
+                tasks=[
+                    _task(id=1, bucket_id=0, position=0),
+                    _task(id=2, bucket_id=0, done=True),
+                    # Finished, and on no board.
+                    _task(id=3, bucket_id=0, done=True),
+                ],
+            )
+        )
+    )
+    statuses = [(s["name"], s["category"]) for s in mapped.envelope["task_statuses"]]
+    assert statuses == [("Offen", "todo"), ("Fertig", "done"), (vm.NO_BUCKET, "todo")]
+    tasks = mapped.envelope["tasks"]
+    assert [t["status_name"] for t in tasks] == ["Offen", "Fertig", "Fertig"]
+    assert tasks[0]["position"] == 64.0
+
+
+def test_comments_come_across_oldest_first():
+    mapped = _build(
+        _doc(
+            _project(
+                tasks=[
+                    _task(
+                        comments=[
+                            {
+                                "comment": "<p>Second</p>",
+                                "author": {"username": "sam", "name": "Sam Reed"},
+                                "created": "2026-03-02T08:00:00Z",
+                            },
+                            {
+                                "comment": "<p>A <strong>first</strong></p>",
+                                "author": {"username": "bo", "name": ""},
+                                "created": "2026-03-01T08:00:00Z",
+                            },
+                            {"comment": "<p></p>", "author": None},
+                        ]
+                    )
+                ]
+            )
+        )
+    )
+    (task,) = ProjectExportEnvelope.model_validate(mapped.envelope).tasks
+    assert [(c.author_handle, c.author_name, c.body) for c in task.comments] == [
+        ("bo", "bo", "A **first**"),
+        ("sam", "Sam Reed", "Second"),
+    ]
+
+
 # --- relations ------------------------------------------------------------
 
 

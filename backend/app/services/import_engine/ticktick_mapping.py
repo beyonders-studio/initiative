@@ -33,8 +33,8 @@ from app.services.import_engine.mapping import (
     build_envelope,
     dedupe_names,
     iso_from_timestamp,
+    place_tasks,
     repeat_fields,
-    statuses_from_names,
 )
 
 #: TickTick's scale skips values, so this is a lookup rather than a range.
@@ -122,6 +122,7 @@ def build_project_envelope(
     tasks: list[dict[str, Any]] = []
     by_id: dict[str, dict[str, Any]] = {}
     children: list[tuple[str, str, bool]] = []
+    finished: list[dict[str, Any]] = []
     skipped = 0
 
     for row in rows:
@@ -186,6 +187,8 @@ def build_project_envelope(
             task["external_ref"] = f"ticktick:{task_id}"
             by_id[task_id] = task
         tasks.append(task)
+        if done:
+            finished.append(task)
 
     for parent_id, text, done in children:
         parent_task = by_id.get(parent_id)
@@ -194,15 +197,7 @@ def build_project_envelope(
             continue
         parent_task["checklist"].append({"text": text, "done": done})
 
-    statuses = statuses_from_names(column_names)
-    known = {status["name"] for status in statuses}
-    default_name = next(
-        (status["name"] for status in statuses if status["is_default"]),
-        statuses[0]["name"],
-    )
-    for task in tasks:
-        if task["status_name"] not in known:
-            task["status_name"] = default_name
+    statuses = place_tasks(tasks, column_names, finished=finished)
 
     return MappedProject(
         envelope=build_envelope(

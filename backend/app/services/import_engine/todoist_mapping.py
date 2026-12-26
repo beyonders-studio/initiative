@@ -42,9 +42,10 @@ from app.services.import_engine.mapping import (
     MappedProject,
     SourceOption,
     build_envelope,
+    dedupe_names,
     iso_from_date,
+    place_tasks,
     repeat_fields,
-    statuses_from_names,
 )
 
 #: Todoist counts down — 1 is the urgent one — which is the opposite of how
@@ -265,6 +266,18 @@ def _repeating(
     return {"due_date": due.isoformat(), **fields} if due else {}
 
 
+def _labels(content: str) -> tuple[str, list[str]]:
+    """A task's name without the labels ending it, where Todoist writes them
+    as ``@label``, and those labels."""
+    words = content.split()
+    end = len(words)
+    while end > 1 and words[end - 1].rfind("@") == 0 and words[end - 1] != "@":
+        end -= 1
+    if end == len(words):
+        return content, []
+    return " ".join(words[:end]), dedupe_names(word[1:] for word in words[end:])
+
+
 def _person(raw: str) -> str:
     """Todoist writes a person as ``name (12345)``; the name is the part that
     means anything anywhere else."""
@@ -361,6 +374,7 @@ def build_project_envelope(
         due = deadline or scheduled
         start = scheduled if deadline else None
 
+        title, labels = _labels(title)
         task: dict[str, Any] = {
             "title": title,
             "description": _cell(row, "DESCRIPTION") or None,
@@ -369,7 +383,7 @@ def build_project_envelope(
                 _int(_cell(row, "PRIORITY"), 4), TaskPriority.low
             ).value,
             "position": (len(tasks) + 1) * POSITION_STEP,
-            "tags": [],
+            "tags": [{"name": label, "color": DEFAULT_TAG_COLOR} for label in labels],
             "assignee_handles": [],
             "checklist": [],
             "properties": [],
@@ -399,15 +413,7 @@ def build_project_envelope(
     if any(task["status_name"] == UNSECTIONED for task in tasks):
         section_names.insert(0, UNSECTIONED)
 
-    statuses = statuses_from_names(section_names)
-    known = {status["name"] for status in statuses}
-    default_name = next(
-        (status["name"] for status in statuses if status["is_default"]),
-        statuses[0]["name"],
-    )
-    for task in tasks:
-        if task["status_name"] not in known:
-            task["status_name"] = default_name
+    statuses = place_tasks(tasks, section_names)
 
     warnings: list[str] = []
     if tasks:
