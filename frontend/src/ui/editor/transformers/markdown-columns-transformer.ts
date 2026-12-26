@@ -1,5 +1,4 @@
 import {
-  $convertFromMarkdownString,
   $convertToMarkdownString,
   type MultilineElementTransformer,
   type Transformer,
@@ -16,6 +15,7 @@ import {
   $isLayoutItemNode,
   LayoutItemNode,
 } from "@/ui/editor/nodes/layout-item-node";
+import { $importMarkdown } from "@/ui/editor/transformers/markdown-list-transformer";
 
 /*
  * Columns have no markdown of their own, so they are written the way Pandoc
@@ -132,7 +132,7 @@ export function createColumnsTransformer(
       );
       for (const column of columns) {
         const item = $createLayoutItemNode();
-        $convertFromMarkdownString(column.body.join("\n"), transformers(), item);
+        $importMarkdown(column.body.join("\n"), transformers(), item);
         if (item.getChildrenSize() === 0) {
           item.append($createParagraphNode());
         }
