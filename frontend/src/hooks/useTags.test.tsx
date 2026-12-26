@@ -15,8 +15,17 @@ vi.mock("@/api/generated/tags/tags", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   deleteTag: () => Promise.reject(new Error("refused")),
 }));
+vi.mock("@/api/mutator", () => ({
+  apiMutator: () =>
+    Promise.resolve({
+      items: [
+        { id: 1, name: "Urgent", initiative_id: null },
+        { id: 2, name: "Stage", initiative_id: 7 },
+      ],
+    }),
+}));
 
-import { useDeleteTag } from "./useTags";
+import { useDeleteTag, useTags } from "./useTags";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
@@ -31,5 +40,13 @@ describe("useDeleteTag", () => {
     result.current.mutate(5);
 
     await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("useTags", () => {
+  it("lists the community's tags alone for what is in no initiative", async () => {
+    const { result } = renderHook(() => useTags({ initiativeId: null }), { wrapper });
+
+    await waitFor(() => expect(result.current.data?.map((tag) => tag.id)).toEqual([1]));
   });
 });

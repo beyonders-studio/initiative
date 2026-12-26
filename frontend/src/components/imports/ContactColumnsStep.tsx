@@ -31,8 +31,8 @@ const DETAILS = new Set<ContactCsvTarget>([
 export interface ContactColumnsStepProps {
   /** The sheet as the server read it, with what it says each column holds. */
   sheet: ContactCsvPreview;
-  /** Where the contacts go; the values of the tags that reach it are
-   *  columns' targets too, and the community's contacts have none. */
+  /** Where the contacts go, none for the community's own; the values of
+   *  the tags that reach it are columns' targets too. */
   initiativeId: number | null;
   value: ContactCsvColumn[];
   onChange: (next: ContactCsvColumn[]) => void;
@@ -49,10 +49,7 @@ export function ContactColumnsStep({
   onChange,
 }: ContactColumnsStepProps) {
   const { t } = useTranslation("imports");
-  const valued = useTagDefinitions({
-    initiativeId: initiativeId ?? undefined,
-    enabled: initiativeId !== null,
-  });
+  const valued = useTagDefinitions({ initiativeId });
   const byColumn = new Map(value.map((column) => [column.column, column]));
   const put = (index: number, next: ContactCsvColumn | null) =>
     onChange(

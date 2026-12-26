@@ -84,8 +84,9 @@ export const usePropertyGroups = (initiativeId: number) => {
 export const NO_DEFINITIONS: PropertyDefinitionRead[] = [];
 
 /** The tags that hold a value and reach things in `initiativeId` (every one
- *  the reader sees, without it), as the definitions lists and editors take. */
-export const useTagDefinitions = (options: { initiativeId?: number; enabled?: boolean }) => {
+ *  the reader sees, without it; the community's, with it null), as the
+ *  definitions lists and editors take. */
+export const useTagDefinitions = (options: { initiativeId?: number | null; enabled?: boolean }) => {
   const tags = useTags({ initiativeId: options.initiativeId, enabled: options.enabled });
   const data = useMemo(
     () =>

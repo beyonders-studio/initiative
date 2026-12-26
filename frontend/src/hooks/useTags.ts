@@ -41,13 +41,22 @@ const invalidateTagBearers = () => {
   void invalidate(...tagBearers());
 };
 
+/** The community's tags alone, as reach what is in no initiative. */
+const communityTags = (page: { items: TagRead[] }): TagRead[] =>
+  page.items.filter((tag) => tag.initiative_id === null);
+
 /** The tags the reader sees: the community's and each initiative's, or with
- *  `initiativeId` those that reach things there, the community's and its own. */
+ *  `initiativeId` those that reach things there, the community's and its own;
+ *  with it null, the community's alone. */
 export const useTags = (options?: { initiativeId?: number | null; enabled?: boolean }) => {
   const communityId = useActiveCommunityId();
   const initiativeId = options?.initiativeId;
   return useListTags(communityId, initiativeId ? { initiative_id: initiativeId } : undefined, {
-    query: { staleTime: 60 * 1000, enabled: options?.enabled ?? true, select: itemsOf },
+    query: {
+      staleTime: 60 * 1000,
+      enabled: options?.enabled ?? true,
+      select: initiativeId === null ? communityTags : itemsOf,
+    },
   });
 };
 

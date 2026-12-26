@@ -299,10 +299,10 @@ export const useVersionRestore = ({
       const carried = new Map(
         (Array.isArray(held) ? (held as TagSummary[]) : []).map((tag) => [tag.id, tag])
       );
-      const given = tagIds.map((id) => {
-        const tag = carried.get(id);
-        return tag ? tagsIn([tag])[0] : { tag_id: id };
-      });
+      const given = [
+        ...tagsIn(tagIds.flatMap((id) => carried.get(id) ?? [])),
+        ...tagIds.filter((id) => !carried.has(id)).map((id) => ({ tag_id: id })),
+      ];
       // A tool's tags are set on the tags route; anything inside one sets
       // them with its own update.
       parts.push([

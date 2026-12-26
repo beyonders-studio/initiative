@@ -4,7 +4,12 @@ import {
   type TagRead,
   type TagSummary,
 } from "@/api/generated/initiativeAPI.schemas";
-import { holdsChoices } from "@/ui/properties/propertyHelpers";
+import {
+  holdsChoices,
+  normalizePropertyValue,
+  signatureValue,
+  tagAsProperty,
+} from "@/ui/properties/propertyHelpers";
 
 /** A tag as it is listed, without a value on any one thing. */
 export type ListedTag = Omit<TagSummary, "value">;
@@ -136,7 +141,7 @@ export const tagChange = (
       const remove = had.filter((option) => !has.includes(option));
       if (add.length || remove.length) change.options.push({ tag_id: tag.id, add, remove });
     } else if (!was || JSON.stringify(was.value) !== JSON.stringify(tag.value)) {
-      change.add_tags.push(tag.type ? { tag_id: tag.id, value: tag.value } : { tag_id: tag.id });
+      change.add_tags.push(...tagsIn([tag]));
     }
   }
   change.remove_tag_ids = before.filter((tag) => !kept.has(tag.id)).map((tag) => tag.id);
@@ -163,9 +168,17 @@ export const tagsAdded = (tags: readonly TagSummary[]): TagChange => ({
 export const unchanged = (change: TagChange): boolean =>
   !change.add_tags?.length && !change.remove_tag_ids?.length && !change.options?.length;
 
-/** How a thing's tags are given in a create or update body. */
+/** How a thing's tags are given in a create or update body: a person's or a
+ *  file's value by its id, and a signature only as the name just typed or
+ *  cleared, since the server keeps one a write doesn't name. */
 export const tagsIn = (tags: readonly TagSummary[]) =>
-  tags.map((tag) => (tag.type ? { tag_id: tag.id, value: tag.value } : { tag_id: tag.id }));
+  tags
+    .filter((tag) => tag.type !== MetadataType.signature || !signatureValue(tag.value))
+    .map((tag) =>
+      tag.type
+        ? { tag_id: tag.id, value: normalizePropertyValue(tagAsProperty(tag)) }
+        : { tag_id: tag.id }
+    );
 
 /** How a tag on a thing is named in a chip: a choice tag with what it holds
  *  ("Approval: Draft"), any other by its name. */
