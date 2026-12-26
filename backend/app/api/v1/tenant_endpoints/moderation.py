@@ -23,7 +23,8 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.core.messages import ModerationMessages
+from app.api.refusals import refuses
+from app.core.messages import HoldMessages, ModerationMessages
 from app.core.moderation import LegalBasis, ModerationAct, RemovalReason
 from app.db.query import build_paginated_response, ids_in
 from app.models.platform.user import User
@@ -147,7 +148,31 @@ async def list_reports(
     )
 
 
-@router.post("/reports/{report_id}/settle", response_model=ModerationReportRead)
+@router.post(
+    "/reports/{report_id}/settle",
+    response_model=ModerationReportRead,
+    responses=refuses(
+        {
+            400: [
+                HoldMessages.CASE_OTHER_COMMUNITY,
+                HoldMessages.LEGAL_BASIS_REQUIRED,
+                ModerationMessages.ACT_NOT_TAKEN,
+                ModerationMessages.MESSAGE_REQUIRED,
+                ModerationMessages.NOBODY_TO_WARN,
+                ModerationMessages.REPORT_ALREADY_SETTLED,
+            ],
+            403: [HoldMessages.NOT_ALLOWED, ModerationMessages.NOT_A_MODERATOR],
+            404: [
+                HoldMessages.CASE_NOT_FOUND,
+                HoldMessages.COMMUNITY_GONE,
+                ModerationMessages.REPORT_NOT_FOUND,
+                ModerationMessages.TARGET_NOT_FOUND,
+            ],
+            409: [HoldMessages.ALREADY_HELD, ModerationMessages.ALREADY_REMOVED],
+            503: [HoldMessages.NOWHERE_TO_SEND, ModerationMessages.NOWHERE_TO_SEND],
+        }
+    ),
+)
 async def settle_report(
     report_id: int,
     payload: ReportSettle,
@@ -209,7 +234,9 @@ async def settle_report(
 
 
 @router.get(
-    "/initiatives/{initiative_id}/sharing", response_model=InitiativeSharingRead
+    "/initiatives/{initiative_id}/sharing",
+    response_model=InitiativeSharingRead,
+    responses=refuses({404: [ModerationMessages.NOT_A_MODERATOR]}),
 )
 async def read_initiative_sharing(
     initiative_id: int,
@@ -301,6 +328,23 @@ async def _one(session: AsyncSession, action: ModerationAction) -> ModerationAct
     "/moderation/acts",
     response_model=ModerationActionRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                ModerationMessages.ACT_NOT_TAKEN,
+                ModerationMessages.MESSAGE_REQUIRED,
+                ModerationMessages.NOBODY_TO_WARN,
+            ],
+            403: [ModerationMessages.NOT_A_MODERATOR],
+            404: [ModerationMessages.TARGET_NOT_FOUND],
+            409: [
+                HoldMessages.ALREADY_HELD,
+                ModerationMessages.ALREADY_LOCKED,
+                ModerationMessages.ALREADY_REMOVED,
+                ModerationMessages.NOT_LOCKED,
+            ],
+        }
+    ),
 )
 async def moderate(
     payload: ModerationActCreate,
@@ -336,7 +380,19 @@ async def moderate(
 
 
 @router.post(
-    "/moderation/acts/{action_id}/restore", response_model=ModerationActionRead
+    "/moderation/acts/{action_id}/restore",
+    response_model=ModerationActionRead,
+    responses=refuses(
+        {
+            400: [ModerationMessages.NOT_A_REMOVAL],
+            403: [ModerationMessages.NOT_A_MODERATOR],
+            404: [
+                ModerationMessages.ACTION_NOT_FOUND,
+                ModerationMessages.TARGET_NOT_FOUND,
+            ],
+            409: [HoldMessages.ALREADY_HELD, ModerationMessages.NOT_REMOVED],
+        }
+    ),
 )
 async def restore_removal(
     action_id: int,
@@ -366,7 +422,9 @@ async def restore_removal(
 
 
 @router.get(
-    "/initiatives/{initiative_id}/moderation/log", response_model=ModerationLogList
+    "/initiatives/{initiative_id}/moderation/log",
+    response_model=ModerationLogList,
+    responses=refuses({403: [ModerationMessages.NOT_A_MODERATOR]}),
 )
 async def read_moderation_log(
     initiative_id: int,

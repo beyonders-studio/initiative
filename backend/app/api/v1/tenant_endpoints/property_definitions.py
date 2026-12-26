@@ -29,8 +29,15 @@ from app.api.deps import (
     RLSSessionDep,
     plugin_scope_checked,
 )
+from app.api.refusals import refuses
 from app.core.errors import CodedError
-from app.core.messages import InitiativeMessages, PluginMessages, PropertyMessages
+from app.core.messages import (
+    CommonMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+)
 from app.core.plugin_scopes import tool_resource
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
@@ -63,6 +70,7 @@ from app.services.tenant import saved_filters
 from app.services.tenant.names import ensure_name_free
 
 router = APIRouter(route_class=ActorRoute)
+
 
 #: An installed plug-in reads definitions with ``properties:read``, or with any
 #: tool's scope: a value is set with the scope of the tool its item belongs to,
@@ -435,7 +443,11 @@ async def list_property_definitions(
     return ItemList(items=result.all())
 
 
-@router.get("/by-owner", response_model=PropertyDefinitionGroups)
+@router.get(
+    "/by-owner",
+    response_model=PropertyDefinitionGroups,
+    responses=refuses({403: [PropertyMessages.NOT_INITIATIVE_MEMBER]}),
+)
 async def list_property_definitions_by_owner(
     session: ActorSessionDep,
     guild_context: PropertyDefinitionsRead,
@@ -513,7 +525,23 @@ async def list_property_definitions_by_owner(
     return PropertyDefinitionGroups(groups=groups)
 
 
-@router.post("/bulk-delete", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/bulk-delete",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PluginMessages.SCOPE_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+        }
+    ),
+)
 async def delete_property_definitions(
     payload: PropertyDefinitionBulkDelete,
     session: RLSSessionDep,
@@ -539,7 +567,24 @@ async def delete_property_definitions(
     await post_commit.settle(session)
 
 
-@router.get("/delete-preview", response_model=PropertyDeletePreview)
+@router.get(
+    "/delete-preview",
+    response_model=PropertyDeletePreview,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PluginMessages.SCOPE_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+            409: [CommonMessages.CONTENT_IS_FROZEN],
+        }
+    ),
+)
 async def preview_property_deletion(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -558,7 +603,26 @@ async def preview_property_deletion(
     )
 
 
-@router.post("/promote", response_model=PropertyDefinitionRead)
+@router.post(
+    "/promote",
+    response_model=PropertyDefinitionRead,
+    responses=refuses(
+        {
+            400: [PropertyMessages.PROMOTE_TYPES_DIFFER],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.NOT_INITIATIVE_MEMBER,
+                PropertyMessages.PROMOTE_VALUE_NOT_EDITABLE,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+            409: [PropertyMessages.NAME_ALREADY_EXISTS],
+        }
+    ),
+)
 async def promote_property_definitions(
     payload: PropertyDefinitionPromote,
     session: ActorSessionDep,
@@ -590,7 +654,28 @@ async def promote_property_definitions(
 
 
 @router.post(
-    "", response_model=PropertyDefinitionRead, status_code=status.HTTP_201_CREATED
+    "",
+    response_model=PropertyDefinitionRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.NOT_INITIATIVE_MEMBER,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            409: [PropertyMessages.NAME_ALREADY_EXISTS],
+            422: [
+                PropertyMessages.COUNTER_MIN_GREATER_THAN_MAX,
+                PropertyMessages.CURRENCY_REQUIRED,
+                PropertyMessages.DUPLICATE_OPTION_VALUE,
+                PropertyMessages.OPTIONS_REQUIRED,
+            ],
+        }
+    ),
 )
 async def create_property_definition(
     payload: PropertyDefinitionCreate,
@@ -637,7 +722,29 @@ async def create_property_definition(
     return defn
 
 
-@router.patch("/{definition_id}", response_model=PropertyDefinitionUpdateResponse)
+@router.patch(
+    "/{definition_id}",
+    response_model=PropertyDefinitionUpdateResponse,
+    responses=refuses(
+        {
+            400: [PropertyMessages.OPTIONS_REQUIRED],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.NOT_INITIATIVE_MEMBER,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+            409: [PropertyMessages.NAME_ALREADY_EXISTS],
+            422: [
+                PropertyMessages.COUNTER_MIN_GREATER_THAN_MAX,
+                PropertyMessages.DUPLICATE_OPTION_VALUE,
+            ],
+        }
+    ),
+)
 async def update_property_definition(
     definition_id: int,
     payload: PropertyDefinitionUpdate,
@@ -733,7 +840,23 @@ async def update_property_definition(
     )
 
 
-@router.delete("/{definition_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{definition_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PluginMessages.SCOPE_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
+        }
+    ),
+)
 async def delete_property_definition(
     definition_id: int,
     session: RLSSessionDep,

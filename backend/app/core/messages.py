@@ -34,6 +34,12 @@ class CommonMessages:
     #: transport (``app.core.body_limit``) before any handler runs.
     REQUEST_TOO_LARGE = "REQUEST_TOO_LARGE"
 
+    #: An update set a field that always holds something to ``null``.
+    FIELD_CANNOT_BE_NULL = "FIELD_CANNOT_BE_NULL"
+
+    #: A name holds a character that starts a mention or a tag.
+    RESERVED_SIGIL_IN_NAME = "RESERVED_SIGIL_IN_NAME"
+
     #: An update named a description that is no longer the stored one.
     DESCRIPTION_CHANGED = "DESCRIPTION_CHANGED"
     #: A write named a version of the content that is no longer current.
@@ -504,6 +510,7 @@ class TaskMessages:
 class ChecklistMessages:
     ITEM_NOT_FOUND = "CHECKLIST_ITEM_NOT_FOUND"
     DUPLICATE_ITEM_ID = "CHECKLIST_DUPLICATE_ITEM_ID"
+    INVALID_ITEM_ID = "INVALID_CHECKLIST_ITEM_ID"
     TEXT_EMPTY = "CHECKLIST_TEXT_EMPTY"
     TOO_LONG = "CHECKLIST_TOO_LONG"
     #: The line names only people or things, which leaves no title for a task.

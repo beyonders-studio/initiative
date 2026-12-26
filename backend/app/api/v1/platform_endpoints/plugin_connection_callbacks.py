@@ -53,7 +53,13 @@ from app.api.deps import (
     get_current_user,
     require_first_party_session,
 )
+from app.api.refusals import refuses
 from app.core.identify import presented_credential
+from app.core.messages import (
+    GuildPluginMessages,
+    PluginDataMessages,
+    PluginServiceMessages,
+)
 from app.core.rate_limit import limiter
 from app.schemas.platform.plugin_service import (
     PluginConnectionChoose,
@@ -154,6 +160,16 @@ async def connection_handback(
 @app_router.post(
     "/finish",
     response_model=PluginConnectionFinished,
+    responses=refuses(
+        {
+            404: [PluginServiceMessages.NOT_FOUND],
+            409: [
+                GuildPluginMessages.CONNECTION_SETTING_EMPTY,
+                GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED,
+            ],
+            502: [PluginDataMessages.RESPONSE_TOO_LARGE],
+        }
+    ),
 )
 @limiter.limit("30/minute")
 async def finish_plugin_connection(
@@ -196,6 +212,7 @@ async def read_plugin_connection_choices(
 @app_router.post(
     "/choose",
     response_model=PluginConnectionFinished,
+    responses=refuses({404: [PluginServiceMessages.NOT_FOUND]}),
 )
 @limiter.limit("30/minute")
 async def choose_plugin_connection(

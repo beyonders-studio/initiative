@@ -33,7 +33,21 @@ from app.api.deps import (
     raise_for_guild_access,
     unchanged,
 )
-from app.core.messages import CalendarMessages
+from app.api.refusals import (
+    refuses,
+)
+from app.core.messages import (
+    AttachmentMessages,
+    CalendarMessages,
+    CommonMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    SharingMessages,
+    TagMessages,
+)
 from app.core.rate_limit import limiter
 from app.core.tools import Tool
 from app.core.user_input_validators import resolve_zone
@@ -68,7 +82,16 @@ CalendarsWrite = Annotated[ActorContext, Depends(plugin_scope("calendars:write")
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{calendar_id}", response_model=CalendarRead)
+@router.get(
+    "/{calendar_id}",
+    response_model=CalendarRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_calendar(
     calendar_id: int,
     session: ActorSessionDep,
@@ -150,7 +173,45 @@ async def calendar_feed(
     return Response(body, media_type="text/calendar; charset=utf-8", headers=headers)
 
 
-@router.post("", response_model=CalendarRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CalendarRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                CalendarMessages.PLUGIN_INITIATIVE_REQUIRED,
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def create_calendar(
     calendar_in: CalendarCreate,
     session: ActorSessionDep,
@@ -232,7 +293,29 @@ async def create_calendar(
     return await read_after_write(session, calendar.id, current_user, guild_context)
 
 
-@router.patch("/{calendar_id}", response_model=CalendarRead)
+@router.patch(
+    "/{calendar_id}",
+    response_model=CalendarRead,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def update_calendar(
     calendar_id: int,
     calendar_in: CalendarUpdate,

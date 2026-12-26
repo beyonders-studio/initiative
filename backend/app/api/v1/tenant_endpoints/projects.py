@@ -18,7 +18,22 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import ProjectMessages
+from app.api.refusals import (
+    refuses,
+)
+from app.core.messages import (
+    AttachmentMessages,
+    CommonMessages,
+    FolderMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    ProjectMessages,
+    PropertyMessages,
+    SharingMessages,
+    ToolPluginMessages,
+)
 from app.core.tools import Tool
 from app.db.query import ids_in
 from app.db.session import require_actor_context
@@ -272,7 +287,50 @@ async def _project_read_for_user(
     return (await _project_reads(session, user_id, [project]))[0]
 
 
-@router.post("", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ProjectRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                ProjectMessages.INITIATIVE_REQUIRED,
+                ProjectMessages.INVALID_TEMPLATE,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+            ],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+                ToolPluginMessages.FIELD_INVALID,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def create_project(
     project_in: ProjectCreate,
     session: ActorSessionDep,
@@ -379,7 +437,16 @@ async def create_project(
     return await _project_read_for_user(session, guild_context.user_id, project)
 
 
-@router.get("/{project_id}", response_model=ProjectRead)
+@router.get(
+    "/{project_id}",
+    response_model=ProjectRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_project(
     project_id: int,
     session: ActorSessionDep,
@@ -394,7 +461,31 @@ async def read_project(
     return await _project_read_for_user(session, guild_context.user_id, project)
 
 
-@router.patch("/{project_id}", response_model=ProjectRead)
+@router.patch(
+    "/{project_id}",
+    response_model=ProjectRead,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def update_project(
     project_id: int,
     project_in: ProjectUpdate,

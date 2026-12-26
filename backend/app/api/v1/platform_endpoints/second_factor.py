@@ -20,6 +20,7 @@ from app.api.deps import (
     SystemSessionDep,
     require_first_party_session,
 )
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.change_assessment import is_risky
 from app.api.v1.platform_endpoints.held_changes import (
     HELD_OUTCOME,
@@ -106,7 +107,16 @@ async def read_second_factor(
     )
 
 
-@router.post("/totp/enroll", response_model=SecondFactorEnrolment)
+@router.post(
+    "/totp/enroll",
+    response_model=SecondFactorEnrolment,
+    responses=refuses(
+        {
+            403: [AuthMessages.RECENT_PROOF_REQUIRED, AuthMessages.TOTP_NOT_PERMITTED],
+            409: [AuthMessages.TOTP_ALREADY_ENROLLED],
+        }
+    ),
+)
 @limiter.limit("10/hour")
 async def begin_second_factor(
     request: Request,
@@ -148,7 +158,16 @@ async def begin_second_factor(
     return SecondFactorEnrolment(secret=enrolment.secret, otpauth_uri=enrolment.uri)
 
 
-@router.post("/totp/confirm", response_model=RecoveryCodes)
+@router.post(
+    "/totp/confirm",
+    response_model=RecoveryCodes,
+    responses=refuses(
+        {
+            400: [AuthMessages.TOTP_INVALID, AuthMessages.TOTP_NOT_ENROLLED],
+            409: [AuthMessages.TOTP_ALREADY_ENROLLED],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def confirm_second_factor(
     request: Request,
@@ -207,7 +226,21 @@ async def confirm_second_factor(
 @router.post(
     "/totp/disable",
     response_model=HeldChangeOutcome,
-    responses=HELD_OUTCOME,
+    responses={
+        **HELD_OUTCOME,
+        **refuses(
+            {
+                400: [
+                    AuthMessages.RECOVERY_CODE_INVALID,
+                    AuthMessages.TOTP_INVALID,
+                    AuthMessages.TOTP_NOT_ENROLLED,
+                ],
+                403: [AuthMessages.RECENT_PROOF_REQUIRED],
+                409: [AuthMessages.ACCOUNT_CHANGE_PENDING],
+                429: [AuthMessages.SIGN_IN_LOCKED],
+            }
+        ),
+    },
 )
 @limiter.limit("10/15minutes")
 async def disable_second_factor(
@@ -257,7 +290,22 @@ async def disable_second_factor(
     return HeldChangeOutcome()
 
 
-@router.post("/step-up/totp", response_model=Token)
+@router.post(
+    "/step-up/totp",
+    response_model=Token,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.RECOVERY_CODE_INVALID,
+                AuthMessages.TOTP_INVALID,
+                AuthMessages.TOTP_NOT_ENROLLED,
+            ],
+            403: [AuthMessages.ACCOUNT_LIMIT_REACHED],
+            429: [AuthMessages.SIGN_IN_LOCKED],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def step_up_with_factor(
     request: Request,
@@ -300,7 +348,16 @@ async def step_up_with_factor(
     )
 
 
-@router.post("/recovery-codes/regenerate", response_model=RecoveryCodes)
+@router.post(
+    "/recovery-codes/regenerate",
+    response_model=RecoveryCodes,
+    responses=refuses(
+        {
+            400: [AuthMessages.TOTP_NOT_ENROLLED],
+            403: [AuthMessages.RECENT_PROOF_REQUIRED],
+        }
+    ),
+)
 @limiter.limit("5/hour")
 async def regenerate_recovery_codes(
     request: Request,

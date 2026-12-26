@@ -41,9 +41,10 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 
 from app.api.deps import SystemSessionDep, oauth2_scheme
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.assistant_oauth import issue_assistant_token
 from app.core.identify import bearer_plugin_token
-from app.core.messages import AuthMessages
+from app.core.messages import AuthMessages, PluginDataMessages
 from app.core.plugin_access_token import PluginAccessToken
 from app.core.plugin_scopes import InstallLevel
 from app.core.rate_limit import client_address_key, limiter
@@ -182,6 +183,13 @@ async def _read_form(request: Request) -> dict[str, str | None]:
     responses={
         400: {"model": PluginOAuthErrorResponse},
         401: {"model": PluginOAuthErrorResponse},
+        **refuses(
+            {
+                403: [AuthMessages.ACCOUNT_LIMIT_REACHED],
+                502: [PluginDataMessages.RESPONSE_TOO_LARGE],
+                503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+            }
+        ),
     },
     openapi_extra=_TOKEN_REQUEST_BODY,
 )
@@ -267,7 +275,11 @@ def _plugin_token(request: Request) -> PluginAccessToken:
     return unsealed
 
 
-@router.get("/installations", response_model=ItemList[PluginInstallationRead])
+@router.get(
+    "/installations",
+    response_model=ItemList[PluginInstallationRead],
+    responses=refuses({401: [AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS]}),
+)
 async def list_plugin_installations(
     request: Request,
     response: Response,

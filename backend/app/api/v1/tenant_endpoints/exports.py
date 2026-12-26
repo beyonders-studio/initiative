@@ -31,10 +31,21 @@ from app.api.deps import (
     get_current_active_user,
     require_seat,
 )
+from app.api.refusals import (
+    EXPORT_CODES,
+    refuses,
+)
 from app.core import auth_context
 from app.core.audit_events import AuditEventType
 from app.core.config import settings
-from app.core.messages import ExportMessages, InitiativeMessages
+from app.core.messages import (
+    ExportMessages,
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    QueryMessages,
+)
 from app.core.tools import Tool, tool_export_source
 from app.core.user_display import display_name
 from app.db.query import ids_in
@@ -71,6 +82,7 @@ from app.services.storage import (
 from app.services.tenant.initiatives import keeps_content_in
 
 router = APIRouter()
+
 
 CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
 
@@ -144,7 +156,26 @@ def _export_response(
     )
 
 
-@router.get("/tasks", response_model=None)
+@router.get(
+    "/tasks",
+    response_model=None,
+    responses=refuses(
+        {
+            400: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                ExportMessages.EXPORT_TOO_LARGE,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            403: [
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+            ],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
+    ),
+)
 async def export_tasks(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -231,7 +262,26 @@ async def export_tasks(
     return _export_response(result, guild_context)
 
 
-@router.get("/events", response_model=None)
+@router.get(
+    "/events",
+    response_model=None,
+    responses=refuses(
+        {
+            400: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                ExportMessages.EXPORT_TOO_LARGE,
+                QueryMessages.INVALID_CONDITIONS,
+            ],
+            403: [
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
+    ),
+)
 async def export_events(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -366,7 +416,30 @@ async def _require_guild_cooldown_elapsed(session) -> None:
 
 # NOTE: literal paths below must stay declared before the parametric
 # ``/{job_id}`` routes, or "estimate" would be parsed as a job id.
-@router.get("/estimate", response_model=BackupEstimate)
+@router.get(
+    "/estimate",
+    response_model=BackupEstimate,
+    responses=refuses(
+        {
+            400: [
+                ExportMessages.EXPORT_INVALID_FORMAT,
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            403: [
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                FolderMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def estimate_aggregate_export(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -398,7 +471,35 @@ async def estimate_aggregate_export(
     )
 
 
-@router.get("/initiative", response_model=None)
+@router.get(
+    "/initiative",
+    response_model=None,
+    responses=refuses(
+        {
+            400: [
+                *EXPORT_CODES,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
+    ),
+)
 async def export_initiative(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -471,7 +572,38 @@ async def export_initiative(
     return _export_response(result, guild_context)
 
 
-@router.get("/community", response_model=None)
+@router.get(
+    "/community",
+    response_model=None,
+    responses=refuses(
+        {
+            400: [
+                *EXPORT_CODES,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                ExportMessages.EXPORT_OUT_OF_REACH,
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [
+                ExportMessages.EXPORT_COOLDOWN_ACTIVE,
+                ExportMessages.EXPORT_JOB_LIMIT_REACHED,
+            ],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
+    ),
+)
 async def export_community(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -535,7 +667,11 @@ async def export_community(
     return _export_response(result, guild_context)
 
 
-@router.get("/community/status", response_model=CommunityExportStatus)
+@router.get(
+    "/community/status",
+    response_model=CommunityExportStatus,
+    responses=refuses({403: [ExportMessages.EXPORT_SUPERADMIN_REQUIRED]}),
+)
 async def read_community_export_status(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -612,7 +748,22 @@ async def _require_reach(
         )
 
 
-@router.get("/jobs/{job_id}/download")
+@router.get(
+    "/jobs/{job_id}/download",
+    responses=refuses(
+        {
+            403: [
+                ExportMessages.EXPORT_OUT_OF_REACH,
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [ExportMessages.EXPORT_JOB_NOT_FOUND],
+            409: [ExportMessages.EXPORT_DELIVERED, ExportMessages.EXPORT_NOT_READY],
+            410: [ExportMessages.EXPORT_EXPIRED],
+        }
+    ),
+)
 async def download_export_artifact(
     job_id: int,
     session: RLSSessionDep,
@@ -754,7 +905,39 @@ _FORMAT_DESCRIPTION = (
 )
 
 
-@router.get("/{tool}", response_model=None)
+@router.get(
+    "/{tool}",
+    response_model=None,
+    responses=refuses(
+        {
+            400: [
+                *EXPORT_CODES,
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                ExportMessages.EXPORT_OWNER_REQUIRED,
+                ExportMessages.EXPORT_SUPERADMIN_REQUIRED,
+                ExportMessages.EXPORT_WRITE_REQUIRED,
+                InitiativeMessages.CONTENT_KEPT_IN,
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NOT_FOUND,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                ExportMessages.EXPORT_INVALID_PARAMS,
+                ExportMessages.EXPORT_UNKNOWN_SOURCE,
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            429: [ExportMessages.EXPORT_JOB_LIMIT_REACHED],
+            503: [ExportMessages.EXPORT_RENDER_FAILED],
+        }
+    ),
+)
 async def export_tool(
     tool: str,
     session: RLSSessionDep,

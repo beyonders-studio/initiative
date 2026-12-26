@@ -43,6 +43,7 @@ from app.api.deps import (
     UserSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import refuses
 from app.core.audit_events import AuditEventType
 from app.core.intake import APPEAL, EvidencePolicy, IntakeStream, meta
 from app.core.messages import (
@@ -50,6 +51,7 @@ from app.core.messages import (
     AuthMessages,
     EvidenceMessages,
     FeedbackMessages,
+    FileMessages,
     ModerationMessages,
     SecurityMessages,
     SupportMessages,
@@ -85,6 +87,16 @@ from app.services.tenant import moderation as moderation_service
 from app.services.tenant import support as support_service
 
 me_router = APIRouter(prefix="/tickets")
+
+#: Files sent with a ticket.
+_EVIDENCE_CODES = [
+    EvidenceMessages.EMPTY,
+    EvidenceMessages.NOT_TAKEN,
+    EvidenceMessages.TOO_LARGE,
+    EvidenceMessages.TOO_MANY,
+    EvidenceMessages.TYPE_NOT_ALLOWED,
+    EvidenceMessages.UNREADABLE,
+]
 
 CurrentUser = Annotated[User, Depends(get_current_active_user)]
 
@@ -181,7 +193,36 @@ def _refuse_suspended() -> HTTPException:
     )
 
 
-@me_router.post("", response_model=TicketAccepted, status_code=status.HTTP_202_ACCEPTED)
+@me_router.post(
+    "",
+    response_model=TicketAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=refuses(
+        {
+            400: [
+                *_EVIDENCE_CODES,
+                FileMessages.REFUSED_BY_SCAN,
+                ModerationMessages.DETAIL_REQUIRED,
+                ModerationMessages.LEGAL_BASIS_NOT_TAKEN,
+                ModerationMessages.LEGAL_BASIS_REQUIRED,
+                ModerationMessages.NO_ATTACHMENTS,
+                ModerationMessages.UNKNOWN_TARGET_TYPE,
+            ],
+            403: [SupportMessages.NOT_AVAILABLE],
+            404: [ModerationMessages.TARGET_NOT_FOUND],
+            409: [AppealMessages.NOT_SUSPENDED, TicketMessages.TOO_MANY_OPEN],
+            429: [TicketMessages.FILING_TOO_FAST],
+            503: [
+                AppealMessages.NOWHERE_TO_SEND,
+                FeedbackMessages.NOWHERE_TO_SEND,
+                FileMessages.SCANNER_UNAVAILABLE,
+                ModerationMessages.NOWHERE_TO_SEND,
+                SecurityMessages.NOWHERE_TO_SEND,
+                SupportMessages.NOWHERE_TO_SEND,
+            ],
+        }
+    ),
+)
 async def file_ticket(
     session: TicketHolderSessionDep,
     current_user: TicketHolder,
@@ -401,7 +442,11 @@ async def list_filed_tickets(current_user: TicketHolder) -> FiledTicketList:
     return FiledTicketList(items=[_filed(ticket) for ticket in filed])
 
 
-@me_router.get("/{task_id}", response_model=FiledTicketDetailRead)
+@me_router.get(
+    "/{task_id}",
+    response_model=FiledTicketDetailRead,
+    responses=refuses({404: [TicketMessages.NOT_FOUND]}),
+)
 async def read_filed_ticket(
     task_id: int, current_user: TicketHolder
 ) -> FiledTicketDetailRead:
@@ -443,6 +488,15 @@ async def read_filed_ticket(
     "/{task_id}/replies",
     response_model=FiledTicketDetailRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [*_EVIDENCE_CODES, FileMessages.REFUSED_BY_SCAN],
+            404: [TicketMessages.NOT_FOUND],
+            409: [TicketMessages.REPLY_NOT_TAKEN],
+            429: [TicketMessages.FILING_TOO_FAST],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+        }
+    ),
 )
 async def reply_to_filed_ticket(
     task_id: int,

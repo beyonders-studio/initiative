@@ -64,12 +64,19 @@ from app.api.deps import (
     require_seat,
     require_surface_open,
 )
+from app.api.refusals import LISTING_CODES, refuses
 from app.core.audit_events import AuditEventType
 from app.core.messages import (
+    AccessGrantMessages,
     EmailMessages,
+    GuildMessages,
     GuildPluginMessages,
     InitiativeMessages,
     MarketplaceMessages,
+    NativeMessages,
+    PluginDataMessages,
+    PluginServiceMessages,
+    SharingMessages,
 )
 from app.core.plugin_scopes import plugin_scope
 from app.core.rate_limit import limiter
@@ -536,7 +543,11 @@ async def list_community_plugins(
     )
 
 
-@router.get("/{plugin_id}", response_model=CommunityPluginDetail)
+@router.get(
+    "/{plugin_id}",
+    response_model=CommunityPluginDetail,
+    responses=refuses({404: [GuildPluginMessages.NOT_FOUND]}),
+)
 async def get_community_plugin(
     plugin_id: int,
     session: RLSSessionDep,
@@ -560,6 +571,26 @@ async def get_community_plugin(
     response_model=CommunityPluginRead,
     status_code=status.HTTP_201_CREATED,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            404: [MarketplaceMessages.LISTING_NOT_FOUND],
+            409: [
+                *LISTING_CODES,
+                GuildPluginMessages.ALREADY_INSTALLED,
+                GuildPluginMessages.ENTITLEMENT_REQUIRED,
+                GuildPluginMessages.ERASE_PENDING,
+                GuildPluginMessages.KIND_NOT_INSTALLABLE,
+                GuildPluginMessages.NOT_A_PLUGIN,
+            ],
+            422: [
+                GuildPluginMessages.PLACEMENT_INVALID,
+                GuildPluginMessages.SCOPE_ABOVE_CEILING,
+                GuildPluginMessages.SCOPE_NOT_REQUESTED,
+                GuildPluginMessages.SCOPE_TARGET_NOT_INSTALLED,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+        }
+    ),
 )
 async def install_community_plugin(
     payload: CommunityPluginInstall,
@@ -602,6 +633,24 @@ async def install_community_plugin(
     "/{plugin_id}/upgrade",
     response_model=CommunityPluginDetail,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            404: [MarketplaceMessages.LISTING_NOT_FOUND, GuildPluginMessages.NOT_FOUND],
+            409: [
+                *LISTING_CODES,
+                GuildPluginMessages.KIND_NOT_INSTALLABLE,
+                GuildPluginMessages.NOT_A_PLUGIN,
+                GuildPluginMessages.UPGRADE_NEEDS_CONSENT,
+                GuildPluginMessages.UPGRADE_VERSION_MOVED,
+                MarketplaceMessages.ALREADY_LATEST_VERSION,
+            ],
+            422: [
+                GuildPluginMessages.SCOPE_ABOVE_CEILING,
+                GuildPluginMessages.SCOPE_NOT_REQUESTED,
+                GuildPluginMessages.SCOPE_TARGET_NOT_INSTALLED,
+            ],
+        }
+    ),
 )
 async def upgrade_community_plugin(
     plugin_id: int,
@@ -757,6 +806,15 @@ async def upgrade_community_plugin(
     "/{plugin_id}/upgrade/decline",
     response_model=CommunityPluginDetail,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            404: [GuildPluginMessages.NOT_FOUND],
+            409: [
+                GuildPluginMessages.UPGRADE_VERSION_MOVED,
+                MarketplaceMessages.ALREADY_LATEST_VERSION,
+            ],
+        }
+    ),
 )
 async def decline_community_plugin_upgrade(
     plugin_id: int,
@@ -804,7 +862,16 @@ async def decline_community_plugin_upgrade(
 
 
 @router.patch(
-    "/{plugin_id}", response_model=CommunityPluginRead, dependencies=[_SURFACE_OPEN]
+    "/{plugin_id}",
+    response_model=CommunityPluginRead,
+    dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            404: [GuildPluginMessages.NOT_FOUND],
+            409: [GuildPluginMessages.MANDATORY],
+            422: [GuildPluginMessages.PLACEMENT_INVALID],
+        }
+    ),
 )
 async def update_community_plugin(
     plugin_id: int,
@@ -877,7 +944,9 @@ async def update_community_plugin(
 
 
 @router.get(
-    "/{plugin_id}/uninstall-notice", response_model=CommunityPluginUninstallNotice
+    "/{plugin_id}/uninstall-notice",
+    response_model=CommunityPluginUninstallNotice,
+    responses=refuses({404: [GuildPluginMessages.NOT_FOUND]}),
 )
 @limiter.limit("30/minute")
 async def read_uninstall_notice(
@@ -917,7 +986,22 @@ async def read_uninstall_notice(
 
 
 @router.delete(
-    "/{plugin_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_SURFACE_OPEN]
+    "/{plugin_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            403: [GuildPluginMessages.ERASE_ADMIN_ONLY],
+            404: [
+                GuildPluginMessages.NOT_FOUND,
+                PluginServiceMessages.INSTALL_NOT_FOUND,
+            ],
+            409: [
+                GuildPluginMessages.MANDATORY,
+                GuildPluginMessages.TOOL_DELETION_UNCONFIRMED,
+            ],
+        }
+    ),
 )
 async def uninstall_community_plugin(
     plugin_id: int,
@@ -988,6 +1072,27 @@ async def uninstall_community_plugin(
     "/{plugin_id}/config",
     response_model=CommunityPluginDetail,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            400: [
+                GuildPluginMessages.CONFIG_INVALID_VALUE,
+                GuildPluginMessages.CONFIG_MANAGED_FIELD,
+                GuildPluginMessages.CONFIG_REQUIRED_FIELD,
+                GuildPluginMessages.CONFIG_UNKNOWN_CONNECTION,
+                GuildPluginMessages.CONFIG_UNKNOWN_FIELD,
+                GuildPluginMessages.CONFIG_VALUE_TOO_LONG,
+                GuildPluginMessages.CONNECTION_CHECKED_ALONE,
+                GuildPluginMessages.CONNECTION_NOT_STATIC,
+            ],
+            404: [GuildPluginMessages.NOT_FOUND],
+            409: [GuildPluginMessages.CONNECTION_NOT_CHECKED],
+            422: [GuildPluginMessages.CONNECTION_REFUSED],
+            502: [
+                GuildPluginMessages.CONNECTION_NOT_CHECKED,
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+            ],
+        }
+    ),
 )
 async def update_community_plugin_config(
     plugin_id: int,
@@ -1034,6 +1139,17 @@ async def update_community_plugin_config(
     "/{plugin_id}/settings/{key}",
     response_model=CommunityPluginDetail,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            400: [
+                GuildPluginMessages.CONFIG_INVALID_VALUE,
+                GuildPluginMessages.CONFIG_VALUE_TOO_LONG,
+                GuildPluginMessages.SETTING_INVALID,
+            ],
+            404: [GuildPluginMessages.NOT_FOUND, GuildPluginMessages.SETTING_NOT_FOUND],
+            409: [GuildPluginMessages.SETTING_UNAVAILABLE],
+        }
+    ),
 )
 async def update_community_plugin_setting(
     plugin_id: int,
@@ -1076,6 +1192,18 @@ async def update_community_plugin_setting(
     "/{plugin_id}/email-address",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            403: [EmailMessages.EMAIL_NOT_ENTITLED],
+            404: [EmailMessages.EMAIL_NOT_RECEIVED, GuildPluginMessages.NOT_FOUND],
+            409: [
+                EmailMessages.EMAIL_ADDRESS_TAKEN,
+                EmailMessages.MAIL_NAME_REQUIRED,
+                EmailMessages.PLUGIN_TAKES_NO_EMAIL,
+            ],
+            422: [EmailMessages.MAIL_LABEL_INVALID],
+        }
+    ),
 )
 async def set_community_plugin_email_address(
     plugin_id: int,
@@ -1103,6 +1231,16 @@ async def set_community_plugin_email_address(
     "/{plugin_id}/scopes",
     response_model=CommunityPluginRead,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            404: [GuildPluginMessages.NOT_FOUND],
+            422: [
+                GuildPluginMessages.SCOPE_ABOVE_CEILING,
+                GuildPluginMessages.SCOPE_NOT_REQUESTED,
+                GuildPluginMessages.SCOPE_TARGET_NOT_INSTALLED,
+            ],
+        }
+    ),
 )
 async def put_community_plugin_scopes(
     plugin_id: int,
@@ -1141,7 +1279,25 @@ async def put_community_plugin_scopes(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{plugin_id}/handoff/{surface_id}", response_model=CommunityPluginHandoff)
+@router.post(
+    "/{plugin_id}/handoff/{surface_id}",
+    response_model=CommunityPluginHandoff,
+    responses=refuses(
+        {
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.SURFACE_PERMISSION_REQUIRED,
+            ],
+            404: [GuildPluginMessages.NOT_FOUND, GuildPluginMessages.SURFACE_NOT_FOUND],
+            409: [
+                GuildPluginMessages.DISABLED,
+                GuildPluginMessages.ERASE_PENDING,
+                GuildPluginMessages.SERVICE_NOT_REGISTERED,
+            ],
+            503: [PluginServiceMessages.SIGNING_NOT_CONFIGURED],
+        }
+    ),
+)
 async def create_community_plugin_handoff(
     plugin_id: int,
     surface_id: str,
@@ -1181,6 +1337,25 @@ async def create_community_plugin_handoff(
     "/initiatives/{initiative_id}/plugins/{plugin_id}/handoff/{surface_id}",
     response_model=CommunityPluginHandoff,
     tags=["plugins"],
+    responses=refuses(
+        {
+            403: [
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.SURFACE_PERMISSION_REQUIRED,
+            ],
+            404: [
+                GuildPluginMessages.NOT_FOUND,
+                GuildPluginMessages.SURFACE_NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+            ],
+            409: [
+                GuildPluginMessages.DISABLED,
+                GuildPluginMessages.ERASE_PENDING,
+                GuildPluginMessages.SERVICE_NOT_REGISTERED,
+            ],
+            503: [PluginServiceMessages.SIGNING_NOT_CONFIGURED],
+        }
+    ),
 )
 async def create_initiative_plugin_handoff(
     initiative_id: int,
@@ -1245,6 +1420,25 @@ def _handoff_response(handoff: handoff_service.PageHandoff) -> CommunityPluginHa
     "/{plugin_id}/connections/{connection_id}/borrow",
     response_model=CommunityPluginDetail,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            403: [GuildPluginMessages.AGE_RESTRICTED],
+            404: [
+                GuildPluginMessages.CONNECTION_NOT_FOUND,
+                GuildPluginMessages.NOT_FOUND,
+            ],
+            409: [
+                GuildPluginMessages.CONNECTION_NOT_CHECKED,
+                GuildPluginMessages.CONNECTION_NOT_LENT,
+                GuildPluginMessages.DISABLED,
+            ],
+            422: [GuildPluginMessages.CONNECTION_REFUSED],
+            502: [
+                GuildPluginMessages.CONNECTION_NOT_CHECKED,
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+            ],
+        }
+    ),
 )
 async def borrow_community_plugin_connection(
     plugin_id: int,
@@ -1286,6 +1480,30 @@ async def borrow_community_plugin_connection(
 @router.post(
     "/{plugin_id}/connections/{connection_id}/connect",
     response_model=CommunityPluginConnectStart,
+    responses=refuses(
+        {
+            400: [NativeMessages.APP_CHALLENGE_INVALID],
+            403: [
+                AccessGrantMessages.WRITE_GRANT_REQUIRED,
+                GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED,
+                GuildMessages.COMMUNITY_SURFACE_CLOSED,
+                GuildPluginMessages.AGE_RESTRICTED,
+                GuildPluginMessages.CONNECTION_BLOCKED,
+            ],
+            404: [
+                GuildPluginMessages.CONNECTION_NOT_FOUND,
+                GuildPluginMessages.NOT_FOUND,
+            ],
+            409: [
+                GuildPluginMessages.CONNECTION_HELD_BY_PLATFORM,
+                GuildPluginMessages.CONNECTION_NOT_INTERACTIVE,
+                GuildPluginMessages.CONNECTION_SETTING_EMPTY,
+                GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED,
+                GuildPluginMessages.DISABLED,
+                GuildPluginMessages.SERVICE_NOT_REGISTERED,
+            ],
+        }
+    ),
 )
 async def connect_community_plugin(
     plugin_id: int,
@@ -1387,6 +1605,20 @@ async def connect_community_plugin(
 @router.delete(
     "/{plugin_id}/connections/{connection_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                AccessGrantMessages.WRITE_GRANT_REQUIRED,
+                GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED,
+                GuildMessages.COMMUNITY_SURFACE_CLOSED,
+            ],
+            404: [
+                GuildPluginMessages.CONNECTION_NOT_FOUND,
+                GuildPluginMessages.NOT_FOUND,
+            ],
+            409: [GuildPluginMessages.CONNECTION_HELD_BY_PLATFORM],
+        }
+    ),
 )
 async def disconnect_community_plugin(
     plugin_id: int,
@@ -1452,6 +1684,25 @@ async def _for_setup(
     "/{plugin_id}/connections/{connection_id}/setup",
     response_model=CommunityPluginSetupRead,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            403: [GuildPluginMessages.AGE_RESTRICTED],
+            404: [
+                GuildPluginMessages.CONNECTION_NOT_FOUND,
+                GuildPluginMessages.NOT_FOUND,
+                GuildPluginMessages.SETUP_NOT_FOUND,
+            ],
+            409: [
+                GuildPluginMessages.CONNECTION_HELD_BY_PLATFORM,
+                GuildPluginMessages.DISABLED,
+                GuildPluginMessages.SETUP_NOT_CONNECTED,
+            ],
+            502: [
+                GuildPluginMessages.SETUP_NOT_ANSWERED,
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+            ],
+        }
+    ),
 )
 async def read_community_plugin_setup(
     plugin_id: int,
@@ -1477,6 +1728,29 @@ async def read_community_plugin_setup(
     "/{plugin_id}/connections/{connection_id}/setup",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[_SURFACE_OPEN],
+    responses=refuses(
+        {
+            403: [GuildPluginMessages.AGE_RESTRICTED],
+            404: [
+                GuildPluginMessages.CONNECTION_NOT_FOUND,
+                GuildPluginMessages.NOT_FOUND,
+                GuildPluginMessages.SETUP_NOT_FOUND,
+            ],
+            409: [
+                GuildPluginMessages.CONNECTION_HELD_BY_PLATFORM,
+                GuildPluginMessages.DISABLED,
+                GuildPluginMessages.SETUP_NOT_CONNECTED,
+            ],
+            422: [
+                GuildPluginMessages.SETUP_ANSWERS_INVALID,
+                GuildPluginMessages.SETUP_REFUSED,
+            ],
+            502: [
+                GuildPluginMessages.SETUP_NOT_ANSWERED,
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+            ],
+        }
+    ),
 )
 async def submit_community_plugin_setup(
     plugin_id: int,
@@ -1516,7 +1790,15 @@ async def _own_consent(
 
 
 @router.put(
-    "/{plugin_id}/consents/{consent_id}", response_model=CommunityPluginConsentRead
+    "/{plugin_id}/consents/{consent_id}",
+    response_model=CommunityPluginConsentRead,
+    responses=refuses(
+        {
+            400: [GuildPluginMessages.CONSENT_EXCEEDS_REQUEST],
+            403: [GuildPluginMessages.AGE_RESTRICTED],
+            404: [GuildPluginMessages.CONSENT_NOT_FOUND, GuildPluginMessages.NOT_FOUND],
+        }
+    ),
 )
 async def grant_my_consent(
     plugin_id: int,
@@ -1558,7 +1840,11 @@ async def grant_my_consent(
 
 
 @router.delete(
-    "/{plugin_id}/consents/{consent_id}", status_code=status.HTTP_204_NO_CONTENT
+    "/{plugin_id}/consents/{consent_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {404: [GuildPluginMessages.CONSENT_NOT_FOUND, GuildPluginMessages.NOT_FOUND]}
+    ),
 )
 async def revoke_my_consent(
     plugin_id: int,
@@ -1587,7 +1873,11 @@ async def revoke_my_consent(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{plugin_id}/members", response_model=CommunityPluginMembersResponse)
+@router.get(
+    "/{plugin_id}/members",
+    response_model=CommunityPluginMembersResponse,
+    responses=refuses({404: [GuildPluginMessages.NOT_FOUND]}),
+)
 async def list_community_plugin_members(
     plugin_id: int,
     session: SeatSessionDep,
@@ -1677,6 +1967,9 @@ async def list_community_plugin_members(
 @router.delete(
     "/{plugin_id}/members/{user_id}/connections/{connection_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {404: [GuildPluginMessages.CONNECTION_NOT_FOUND, GuildPluginMessages.NOT_FOUND]}
+    ),
 )
 async def revoke_member_connection(
     plugin_id: int,
@@ -1703,6 +1996,9 @@ async def revoke_member_connection(
 @router.post(
     "/{plugin_id}/members/{user_id}/connections/{connection_id}/block",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {404: [GuildPluginMessages.CONNECTION_NOT_FOUND, GuildPluginMessages.NOT_FOUND]}
+    ),
 )
 async def block_member_connection(
     plugin_id: int,
@@ -1733,6 +2029,9 @@ async def block_member_connection(
 @router.delete(
     "/{plugin_id}/members/{user_id}/connections/{connection_id}/block",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {404: [GuildPluginMessages.CONNECTION_NOT_FOUND, GuildPluginMessages.NOT_FOUND]}
+    ),
 )
 async def unblock_member_connection(
     plugin_id: int,
@@ -1755,6 +2054,7 @@ async def unblock_member_connection(
 @router.delete(
     "/{plugin_id}/members/{user_id}/consents",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [GuildPluginMessages.NOT_FOUND]}),
 )
 async def revoke_member_consents(
     plugin_id: int,
@@ -1782,7 +2082,11 @@ async def revoke_member_consents(
     await session.commit()
 
 
-@router.post("/{plugin_id}/consents/revoke-all", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{plugin_id}/consents/revoke-all",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [GuildPluginMessages.NOT_FOUND]}),
+)
 async def revoke_all_member_consents(
     plugin_id: int,
     session: SeatWriteSessionDep,
@@ -1808,7 +2112,11 @@ async def revoke_all_member_consents(
     await session.commit()
 
 
-@router.post("/{plugin_id}/revoke-all", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{plugin_id}/revoke-all",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [GuildPluginMessages.NOT_FOUND]}),
+)
 async def revoke_all_member_connections(
     plugin_id: int,
     session: SeatWriteSessionDep,

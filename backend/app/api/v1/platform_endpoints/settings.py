@@ -15,6 +15,7 @@ from app.api.deps import (
     UserSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import JOIN_CODES, PLUGIN_DATA_CODES, refuses
 from app.api.v1.platform_endpoints.access_grants import require_grant_factor
 from app.api.v1.platform_endpoints.operator import (
     CommunitiesReadDep,
@@ -37,10 +38,15 @@ from app.core.login_methods import (
     SecondFactorRequirement,
 )
 from app.core.messages import (
+    AccessGrantMessages,
     AuthMessages,
+    AuthProviderMessages,
     BillingMessages,
     GuildMessages,
+    PluginChannelMessages,
+    PluginDataMessages,
     PluginServiceMessages,
+    QueryMessages,
     SettingsMessages,
 )
 from app.core.rules import (
@@ -267,7 +273,27 @@ async def get_platform_auth_settings(
     return await _platform_auth_payload(session)
 
 
-@router.patch("/auth/platform", response_model=PlatformAuthSettingsResponse)
+@router.patch(
+    "/auth/platform",
+    response_model=PlatformAuthSettingsResponse,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.AUTH_RULE_SELF_UNSATISFIED,
+                SettingsMessages.LOGIN_METHODS_EMPTY,
+                SettingsMessages.LOGIN_METHODS_NO_PRIMARY,
+            ],
+            409: [
+                AuthMessages.AUTH_RULE_NOT_OFFERED,
+                SettingsMessages.LOGIN_METHODS_FACTOR_REQUIRED,
+                SettingsMessages.LOGIN_METHODS_GUILD_POLICIES,
+                SettingsMessages.LOGIN_METHODS_STALE_ACKNOWLEDGEMENT,
+                SettingsMessages.LOGIN_METHODS_WOULD_STRAND,
+                SettingsMessages.LOGIN_METHODS_WOULD_STRAND_SELF,
+            ],
+        }
+    ),
+)
 async def update_platform_auth_settings(
     payload: PlatformAuthSettingsUpdate,
     session: SystemSessionDep,
@@ -559,7 +585,18 @@ async def update_email_settings(
     return _email_settings_payload(updated, secrets)
 
 
-@router.post("/email/test")
+@router.post(
+    "/email/test",
+    responses=refuses(
+        {
+            400: [
+                SettingsMessages.PROVIDE_TEST_EMAIL,
+                SettingsMessages.SMTP_INCOMPLETE,
+            ],
+            502: [SettingsMessages.EMAIL_SEND_FAILED],
+        }
+    ),
+)
 async def send_test_email(
     payload: EmailTestRequest,
     session: UserSessionDep,
@@ -701,7 +738,16 @@ def _backfill_payload(row: dict) -> StorageBackfillStatusResponse:
     )
 
 
-@router.post("/storage/backfill", response_model=StorageBackfillStatusResponse)
+@router.post(
+    "/storage/backfill",
+    response_model=StorageBackfillStatusResponse,
+    responses=refuses(
+        {
+            400: [SettingsMessages.STORAGE_BACKFILL_NOT_CONFIGURED],
+            409: [SettingsMessages.STORAGE_BACKFILL_RUNNING],
+        }
+    ),
+)
 async def start_storage_backfill(
     session: SystemSessionDep,
     _owner: ConfigManageDep,
@@ -1124,7 +1170,11 @@ async def _member_tallies(
 _GUILD_SORT_FIELDS = {"id": Guild.id, "name": Guild.name}
 
 
-@router.get("/communities", response_model=PlatformCommunityStorageListResponse)
+@router.get(
+    "/communities",
+    response_model=PlatformCommunityStorageListResponse,
+    responses=refuses({400: [QueryMessages.INVALID_SORT_FIELDS]}),
+)
 async def list_platform_community_storage(
     session: UserSessionDep,
     reader: CommunitiesReadDep,
@@ -1199,7 +1249,27 @@ async def list_platform_community_storage(
 
 
 @router.patch(
-    "/communities/{community_id}", response_model=PlatformCommunityStorageRead
+    "/communities/{community_id}",
+    response_model=PlatformCommunityStorageRead,
+    responses=refuses(
+        {
+            400: [
+                GuildMessages.COMMUNITY_COMMUNITY_ADULT_CONTENT,
+                GuildMessages.COMMUNITY_COMMUNITY_CONTENT_NOT_DECLARED,
+                GuildMessages.COMMUNITY_COMMUNITY_REQUIRES_CAPACITY,
+                GuildMessages.COMMUNITY_COMMUNITY_REQUIRES_CATEGORY,
+                GuildMessages.SUPPORT_INTAKE_NOT_CONFIGURED,
+            ],
+            404: [GuildMessages.COMMUNITY_NOT_FOUND],
+            409: [
+                GuildMessages.COMMUNITY_PLAN_SET_BY_BILLING,
+                GuildMessages.COMMUNITY_PURGE_STARTED,
+                GuildMessages.COMMUNITY_STATUS_NOT_SETTABLE,
+                GuildMessages.COMMUNITY_STATUS_SET_BY_BILLING,
+            ],
+            422: [GuildMessages.COMMUNITY_STATUS_NOT_SETTABLE],
+        }
+    ),
 )
 async def update_platform_community_storage(
     guild_id: CommunityIdPath,
@@ -1362,6 +1432,17 @@ async def update_platform_community_storage(
 @router.post(
     "/communities/{community_id}/suspension",
     response_model=PlatformCommunityStorageRead,
+    responses=refuses(
+        {
+            403: [GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT],
+            404: [GuildMessages.COMMUNITY_NOT_FOUND],
+            409: [
+                GuildMessages.COMMUNITY_NOT_SUSPENDABLE,
+                GuildMessages.COMMUNITY_NOT_SUSPENDED,
+                GuildMessages.COMMUNITY_PURGE_STARTED,
+            ],
+        }
+    ),
 )
 async def set_platform_community_suspension(
     guild_id: CommunityIdPath,
@@ -1545,6 +1626,12 @@ async def _one_plugin(
 @router.get(
     "/communities/{community_id}/plugins",
     response_model=ItemList[CommunityPluginStateRead],
+    responses=refuses(
+        {
+            403: [GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT],
+            404: [GuildMessages.COMMUNITY_NOT_FOUND],
+        }
+    ),
 )
 async def list_community_plugin_states(
     guild_id: CommunityIdPath,
@@ -1573,6 +1660,15 @@ async def list_community_plugin_states(
 @router.post(
     "/communities/{community_id}/plugins/{install_id}/suspension",
     response_model=CommunityPluginStateRead,
+    responses=refuses(
+        {
+            403: [GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT],
+            404: [
+                GuildMessages.COMMUNITY_NOT_FOUND,
+                PluginServiceMessages.INSTALL_NOT_FOUND,
+            ],
+        }
+    ),
 )
 async def set_community_plugin_suspension(
     guild_id: CommunityIdPath,
@@ -1619,6 +1715,15 @@ async def set_community_plugin_suspension(
 @router.put(
     "/communities/{community_id}/plugins/{install_id}/status",
     response_model=CommunityPluginStateRead,
+    responses=refuses(
+        {
+            404: [
+                GuildMessages.COMMUNITY_NOT_FOUND,
+                PluginServiceMessages.INSTALL_NOT_FOUND,
+            ],
+            409: [PluginServiceMessages.STATUS_IS_BILLINGS],
+        }
+    ),
 )
 async def set_community_plugin_status(
     guild_id: CommunityIdPath,
@@ -1674,6 +1779,7 @@ async def read_community_narrowings(
 @router.put(
     "/communities/{community_id}/narrowings/{connection_id}",
     response_model=CommunityNarrowingPending,
+    responses=refuses({404: [AuthProviderMessages.CONNECTION_NOT_FOUND]}),
 )
 async def agree_community_narrowing(
     guild_id: CommunityIdPath,
@@ -1716,6 +1822,7 @@ async def _routed_to_community(
 @router.get(
     "/communities/{community_id}/plugin-summaries",
     response_model=PluginSummaryListResponse,
+    responses=refuses({404: [GuildMessages.COMMUNITY_NOT_FOUND]}),
 )
 async def list_community_plugin_summaries(
     guild_id: CommunityIdPath,
@@ -1735,6 +1842,26 @@ async def list_community_plugin_summaries(
 @router.get(
     "/communities/{community_id}/plugin-summaries/{plugin_id}",
     response_model=PluginDataResponse,
+    responses=refuses(
+        {
+            400: [PluginDataMessages.INVALID_PARAMS],
+            404: [
+                PluginChannelMessages.INSTALL_NOT_FOUND,
+                PluginDataMessages.ENDPOINT_NOT_FOUND,
+                PluginDataMessages.SERVICE_NOT_REGISTERED,
+                GuildMessages.COMMUNITY_NOT_FOUND,
+            ],
+            409: PLUGIN_DATA_CODES,
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginDataMessages.SERVICE_UNAVAILABLE,
+            ],
+            503: [
+                PluginDataMessages.BUSY,
+                PluginServiceMessages.SIGNING_NOT_CONFIGURED,
+            ],
+        }
+    ),
 )
 async def read_community_plugin_summary(
     guild_id: CommunityIdPath,
@@ -1752,7 +1879,25 @@ async def read_community_plugin_summary(
 
 
 @router.post(
-    "/communities/{community_id}/restore", response_model=PlatformCommunityStorageRead
+    "/communities/{community_id}/restore",
+    response_model=PlatformCommunityStorageRead,
+    responses=refuses(
+        {
+            400: [
+                GuildMessages.COMMUNITY_OWNER_NOT_FOUND,
+                GuildMessages.COMMUNITY_RESTORE_SEAT_REQUIRED,
+                GuildMessages.COMMUNITY_RESTORE_STATUS_INVALID,
+            ],
+            403: JOIN_CODES,
+            404: [GuildMessages.COMMUNITY_NOT_FOUND],
+            409: [
+                GuildMessages.COMMUNITY_NOT_DELETED,
+                GuildMessages.COMMUNITY_PURGE_STARTED,
+                GuildMessages.COMMUNITY_RESTORE_STATUS_SET_BY_BILLING,
+            ],
+            422: [GuildMessages.COMMUNITY_RESTORE_STATUS_INVALID],
+        }
+    ),
 )
 async def restore_platform_community(
     guild_id: CommunityIdPath,
@@ -1824,6 +1969,22 @@ async def restore_platform_community(
 @router.post(
     "/communities/{community_id}/billing/service-handoff",
     response_model=BillingPortalHandoffResponse,
+    responses=refuses(
+        {
+            403: [
+                AccessGrantMessages.SECOND_FACTOR_ENROLMENT_REQUIRED,
+                AuthMessages.INSUFFICIENT_PRIVILEGES,
+                AuthMessages.PROOF_FACTOR_REQUIRED,
+                AuthMessages.SESSION_REQUIRED,
+            ],
+            404: [
+                BillingMessages.PORTAL_NOT_CONFIGURED,
+                GuildMessages.COMMUNITY_NOT_FOUND,
+            ],
+            409: [BillingMessages.PORTAL_GRANT_UNAVAILABLE],
+            503: [BillingMessages.PORTAL_SIGNING_NOT_CONFIGURED],
+        }
+    ),
 )
 async def create_platform_community_billing_service_handoff(
     request: Request,

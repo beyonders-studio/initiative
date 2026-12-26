@@ -21,14 +21,17 @@ from app.api.deps import (
     plugin_scope,
     require_surface,
 )
+from app.api.refusals import refuses
 from app.core.audit_events import AuditEventType
 from app.core.guild_auth_options import CommunityAuthOption
 from app.core.messages import (
     AuthMessages,
+    CommonMessages,
     FormMessages,
     GuildMessages,
     GuildPluginMessages,
     InitiativeMessages,
+    PluginMessages,
     UserMessages,
 )
 from app.db.query import (
@@ -298,7 +301,11 @@ async def _guard_full_access_role(
 # ============================================================================
 
 
-@router.get("", response_model=ItemList[InitiativeRead])
+@router.get(
+    "",
+    response_model=ItemList[InitiativeRead],
+    responses=refuses({403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED]}),
+)
 async def list_initiatives(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -404,7 +411,19 @@ async def get_initiative_defaults(
     )
 
 
-@router.patch("/defaults", response_model=InitiativeDefaultsRead)
+@router.patch(
+    "/defaults",
+    response_model=InitiativeDefaultsRead,
+    responses=refuses(
+        {
+            403: [InitiativeMessages.DEFAULTS_ADMIN_ONLY],
+            422: [
+                GuildPluginMessages.PERMISSION_UNKNOWN,
+                InitiativeMessages.TOOL_UNKNOWN,
+            ],
+        }
+    ),
+)
 async def update_initiative_defaults(
     changes: InitiativeDefaultsUpdate,
     session: RLSSessionDep,
@@ -432,7 +451,20 @@ async def update_initiative_defaults(
     return defaults
 
 
-@router.post("/{initiative_id}/join", response_model=InitiativeRead)
+@router.post(
+    "/{initiative_id}/join",
+    response_model=InitiativeRead,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.GRANT_CANNOT_MANAGE_MEMBERS,
+                InitiativeMessages.NOT_JOINABLE,
+            ],
+            404: [InitiativeMessages.NOT_FOUND],
+            409: [FormMessages.JOIN_FORM_UNANSWERED],
+        }
+    ),
+)
 async def join_initiative(
     initiative_id: int,
     session: RLSSessionDep,
@@ -618,6 +650,21 @@ async def _resolve_join_request(
     "/{initiative_id}/join-requests",
     response_model=InitiativeJoinRequestRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.GRANT_CANNOT_MANAGE_MEMBERS,
+                InitiativeMessages.NOT_REQUESTABLE,
+            ],
+            404: [InitiativeMessages.NOT_FOUND],
+            409: [
+                FormMessages.JOIN_FORM_UNANSWERED,
+                InitiativeMessages.ALREADY_A_MEMBER,
+                InitiativeMessages.GUILD_ADMIN_NEED_NOT_REQUEST,
+                InitiativeMessages.JOIN_REQUEST_ALREADY_PENDING,
+            ],
+        }
+    ),
 )
 async def create_join_request(
     initiative_id: int,
@@ -719,6 +766,12 @@ async def create_join_request(
 @router.get(
     "/{initiative_id}/join-requests",
     response_model=ItemList[InitiativeJoinRequestRead],
+    responses=refuses(
+        {
+            403: [InitiativeMessages.MANAGER_REQUIRED],
+            404: [InitiativeMessages.NOT_FOUND],
+        }
+    ),
 )
 async def list_join_requests(
     initiative_id: int,
@@ -759,6 +812,19 @@ async def list_join_requests(
 @router.post(
     "/{initiative_id}/join-requests/{request_id}/approve",
     response_model=InitiativeJoinRequestRead,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.GRANT_CANNOT_MANAGE_MEMBERS,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [
+                InitiativeMessages.JOIN_REQUEST_NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+            ],
+            409: [InitiativeMessages.JOIN_REQUEST_ALREADY_RESOLVED],
+        }
+    ),
 )
 async def approve_join_request(
     initiative_id: int,
@@ -787,6 +853,19 @@ async def approve_join_request(
 @router.post(
     "/{initiative_id}/join-requests/{request_id}/deny",
     response_model=InitiativeJoinRequestRead,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.GRANT_CANNOT_MANAGE_MEMBERS,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [
+                InitiativeMessages.JOIN_REQUEST_NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+            ],
+            409: [InitiativeMessages.JOIN_REQUEST_ALREADY_RESOLVED],
+        }
+    ),
 )
 async def deny_join_request(
     initiative_id: int,
@@ -808,7 +887,13 @@ async def deny_join_request(
     )
 
 
-@router.get("/{initiative_id}", response_model=InitiativeRead)
+@router.get(
+    "/{initiative_id}",
+    response_model=InitiativeRead,
+    responses=refuses(
+        {403: [InitiativeMessages.NOT_A_MEMBER], 404: [InitiativeMessages.NOT_FOUND]}
+    ),
+)
 async def get_initiative(
     initiative_id: int,
     session: ActorSessionDep,
@@ -853,7 +938,22 @@ async def get_initiative(
     return serialize_initiative(initiative, context=guild_context)
 
 
-@router.post("", response_model=InitiativeRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=InitiativeRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            404: [InitiativeMessages.NOT_FOUND],
+            409: [InitiativeMessages.NAME_EXISTS],
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                InitiativeMessages.TOOL_UNKNOWN,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+        }
+    ),
+)
 async def create_initiative(
     initiative_in: InitiativeCreate,
     session: RLSSessionDep,
@@ -919,7 +1019,34 @@ async def create_initiative(
     return await _read_initiative(initiative.id, session, guild_context)
 
 
-@router.patch("/{initiative_id}", response_model=InitiativeRead)
+@router.patch(
+    "/{initiative_id}",
+    response_model=InitiativeRead,
+    responses=refuses(
+        {
+            400: [
+                FormMessages.AUTO_JOIN_WITH_FORM,
+                InitiativeMessages.AUTO_JOIN_REQUIRES_OPEN,
+            ],
+            403: [
+                InitiativeMessages.AUTO_JOIN_ADMIN_ONLY,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [
+                GuildMessages.COMMUNITY_AUTH_NOT_ENABLED,
+                InitiativeMessages.NOT_FOUND,
+            ],
+            409: [InitiativeMessages.NAME_EXISTS, InitiativeMessages.SET_BY_COMMUNITY],
+            422: [
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                FormMessages.ASKED_FORM_INVALID,
+                InitiativeMessages.TOOL_UNKNOWN,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+        }
+    ),
+)
 async def update_initiative(
     initiative_id: int,
     initiative_in: InitiativeUpdate,
@@ -1032,7 +1159,11 @@ async def update_initiative(
     return await _read_initiative(initiative_id, session, guild_context)
 
 
-@router.delete("/{initiative_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{initiative_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [InitiativeMessages.NOT_FOUND]}),
+)
 async def delete_initiative(
     initiative_id: int,
     session: RLSSessionDep,
@@ -1070,7 +1201,13 @@ async def delete_initiative(
 # ============================================================================
 
 
-@router.get("/{initiative_id}/roles", response_model=ItemList[InitiativeRoleRead])
+@router.get(
+    "/{initiative_id}/roles",
+    response_model=ItemList[InitiativeRoleRead],
+    responses=refuses(
+        {403: [InitiativeMessages.NOT_A_MEMBER], 404: [InitiativeMessages.NOT_FOUND]}
+    ),
+)
 async def list_initiative_roles(
     initiative_id: int,
     session: RLSSessionDep,
@@ -1117,6 +1254,17 @@ async def list_initiative_roles(
     "/{initiative_id}/roles",
     response_model=InitiativeRoleRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.CUSTOM_ROLES_OFF,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND],
+            409: [InitiativeMessages.ROLE_NAME_EXISTS],
+            422: [InitiativeMessages.TOOL_UNKNOWN],
+        }
+    ),
 )
 async def create_initiative_role(
     initiative_id: int,
@@ -1180,7 +1328,26 @@ async def create_initiative_role(
     )
 
 
-@router.patch("/{initiative_id}/roles/{role_id}", response_model=InitiativeRoleRead)
+@router.patch(
+    "/{initiative_id}/roles/{role_id}",
+    response_model=InitiativeRoleRead,
+    responses=refuses(
+        {
+            400: [
+                InitiativeMessages.CANNOT_CHANGE_BUILTIN_MANAGER,
+                InitiativeMessages.CANNOT_MODIFY_BUILTIN_PERMISSIONS,
+                InitiativeMessages.MUST_HAVE_MANAGER,
+            ],
+            403: [InitiativeMessages.MANAGER_REQUIRED],
+            404: [InitiativeMessages.NOT_FOUND, InitiativeMessages.ROLE_NOT_FOUND],
+            409: [InitiativeMessages.SET_BY_COMMUNITY],
+            422: [
+                GuildPluginMessages.PERMISSION_UNKNOWN,
+                InitiativeMessages.TOOL_UNKNOWN,
+            ],
+        }
+    ),
+)
 async def update_initiative_role(
     initiative_id: int,
     role_id: int,
@@ -1365,7 +1532,18 @@ async def update_initiative_role(
 
 
 @router.delete(
-    "/{initiative_id}/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT
+    "/{initiative_id}/roles/{role_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [
+                InitiativeMessages.CANNOT_DELETE_BUILTIN,
+                InitiativeMessages.ROLE_HAS_MEMBERS,
+            ],
+            403: [InitiativeMessages.MANAGER_REQUIRED],
+            404: [InitiativeMessages.NOT_FOUND, InitiativeMessages.ROLE_NOT_FOUND],
+        }
+    ),
 )
 async def delete_initiative_role(
     initiative_id: int,
@@ -1457,7 +1635,13 @@ def _roster_where[S: Select](
     return statement, order
 
 
-@router.get("/{initiative_id}/members", response_model=InitiativeMemberListResponse)
+@router.get(
+    "/{initiative_id}/members",
+    response_model=InitiativeMemberListResponse,
+    responses=refuses(
+        {403: [InitiativeMessages.NOT_A_MEMBER], 404: [InitiativeMessages.NOT_FOUND]}
+    ),
+)
 async def get_initiative_members(
     initiative_id: int,
     session: RLSSessionDep,
@@ -1530,7 +1714,13 @@ async def get_initiative_members(
     )
 
 
-@router.get("/{initiative_id}/members/search", response_model=UserSummaryListResponse)
+@router.get(
+    "/{initiative_id}/members/search",
+    response_model=UserSummaryListResponse,
+    responses=refuses(
+        {403: [InitiativeMessages.NOT_A_MEMBER], 404: [InitiativeMessages.NOT_FOUND]}
+    ),
+)
 async def search_initiative_members(
     initiative_id: int,
     session: RLSSessionDep,
@@ -1600,6 +1790,16 @@ async def search_initiative_members(
     "/{initiative_id}/members",
     response_model=InitiativeRead,
     status_code=status.HTTP_200_OK,
+    responses=refuses(
+        {
+            400: [InitiativeMessages.MUST_HAVE_PM, UserMessages.NOT_IN_GUILD],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                InitiativeMessages.OVERRIDE_REQUIRES_GUILD_ADMIN,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, InitiativeMessages.ROLE_NOT_FOUND],
+        }
+    ),
 )
 async def add_initiative_member(
     initiative_id: int,
@@ -1775,7 +1975,17 @@ async def add_initiative_member(
 
 
 @router.delete(
-    "/{initiative_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT
+    "/{initiative_id}/members/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                InitiativeMessages.OVERRIDE_REQUIRES_GUILD_ADMIN,
+            ],
+            404: [InitiativeMessages.NOT_FOUND],
+        }
+    ),
 )
 async def remove_initiative_member(
     initiative_id: int,
@@ -1838,7 +2048,27 @@ async def remove_initiative_member(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.patch("/{initiative_id}/members/{user_id}", response_model=InitiativeRead)
+@router.patch(
+    "/{initiative_id}/members/{user_id}",
+    response_model=InitiativeRead,
+    responses=refuses(
+        {
+            400: [
+                InitiativeMessages.GUILD_ADMIN_ROLE_RESTRICTED,
+                InitiativeMessages.MUST_HAVE_PM,
+            ],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                InitiativeMessages.OVERRIDE_REQUIRES_GUILD_ADMIN,
+            ],
+            404: [
+                InitiativeMessages.MEMBER_NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                InitiativeMessages.ROLE_NOT_FOUND,
+            ],
+        }
+    ),
+)
 async def update_initiative_member(
     initiative_id: int,
     user_id: int,
