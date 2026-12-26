@@ -1,4 +1,5 @@
 import { Archive, Pencil, Tags, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TaskListRead } from "@/api/generated/initiativeAPI.schemas";
@@ -74,8 +75,14 @@ export const TaskBulkEditPanel = ({
 };
 
 /** The menu a right click on a selected task opens: the bar's actions, for
- *  every task selected, Archive and Delete last. */
-export const TaskSelectionMenu = (selection: TaskSelectionActions) => {
+ *  every task selected, its export first and Archive and Delete last. */
+export const TaskSelectionMenu = ({
+  exporting,
+  ...selection
+}: TaskSelectionActions & {
+  /** The selection's export (`useExportSelectedEntry`), which the page holds. */
+  exporting?: ReactNode;
+}) => {
   const { t } = useTranslation("tasks");
   const [tags, edit, ...last] = useSelectionActions(selection);
   return (
@@ -83,6 +90,7 @@ export const TaskSelectionMenu = (selection: TaskSelectionActions) => {
       <DropdownMenuLabel>
         {t("bulkEdit.selected", { count: selection.selectedTasks.length })}
       </DropdownMenuLabel>
+      {exporting}
       {[tags, edit].map(({ key, icon, label, run }) => (
         <DropdownMenuItem key={key} onSelect={run}>
           {icon}
