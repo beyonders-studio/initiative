@@ -416,13 +416,18 @@ def test_a_workbooks_formulas_read_as_the_grid_shows_them():
                     "0:1": "=A1*3",
                     "0:2": "=1/0",
                     "0:3": "=Data!A1+A1",
-                    "0:4": "=XLOOKUP(1,A1:A2,B1:B2)",
+                    "0:4": "=NOSUCHLOOKUP(1)",
                     "0:5": "=NOSUCHTHING()",
                     "0:6": "'=A1",
+                    "2:0": "=SORT(Data!A3:A4)",
                 },
                 "cached": {"0:4": "found"},
             },
-            {"id": "s2", "name": "Data", "cells": {"0:0": 5, "1:0": "=A1"}},
+            {
+                "id": "s2",
+                "name": "Data",
+                "cells": {"0:0": 5, "1:0": "=A1", "2:0": 9, "3:0": 8},
+            },
         ],
     }
 
@@ -433,10 +438,25 @@ def test_a_workbooks_formulas_read_as_the_grid_shows_them():
             "0:3": {"value": 7},
             "0:4": {"value": "found"},
             "0:5": {"error": "#NAME?"},
+            "2:0": {"value": 8, "fills": [2, 1]},
+            "3:0": {"value": 9},
         },
         {"1:0": {"value": 5}},
     ]
     assert editor_engine.sheet_values(content, only=1) == [{}, {"1:0": {"value": 5}}]
+
+
+def test_a_formula_that_fills_the_memory_costs_one_answer():
+    """The engine is held to its share, and the next spreadsheet gets a fresh
+    one."""
+    greedy = '=REPT("x",32767)&SEQUENCE(100000)'
+    try:
+        editor_engine.sheet_values({"sheets": [{"cells": {"0:0": greedy}}]})
+    except editor_engine.EditorError:
+        pass
+    assert editor_engine.sheet_values({"sheets": [{"cells": {"0:0": "=1+1"}}]}) == [
+        {"0:0": {"value": 2}}
+    ]
 
 
 def test_shapes_are_drawn_as_the_page_draws_them():

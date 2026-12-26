@@ -32,6 +32,7 @@ export default defineConfig({
     // reads both at module scope.
     __PDFJS_WORKER_URL__: JSON.stringify("/assets/workers/pdf.worker-test.mjs"),
     __PDFJS_WASM_URL__: JSON.stringify("/assets/pdfjs-wasm/test/"),
+    __FORMULA_ENGINE_URL__: JSON.stringify("/assets/formualizer-test.bin"),
   },
   test: {
     globals: true,

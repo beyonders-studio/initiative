@@ -155,7 +155,7 @@ export const useSpreadsheetClipboard = ({
       display: (row, col) => {
         const v = cells.get(keyOf(row, col)) ?? null;
         const format = resolveCellFormat(row, col, formatting);
-        if (!isFormula(v)) return v == null ? null : formatStoredValue(v, format);
+        if (v !== null && !isFormula(v)) return formatStoredValue(v, format);
         const { value, error } = evaluator.evaluate(row, col);
         if (error) return error;
         return value == null ? null : formatCellValue(value, format);

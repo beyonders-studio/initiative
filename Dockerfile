@@ -144,7 +144,7 @@ ARG IMAGE_CHANNEL=release
 RUN echo "$IMAGE_CHANNEL" > ./IMAGE_CHANNEL
 COPY CHANGELOG.md ./CHANGELOG.md
 COPY --from=frontend-build /frontend/dist ./static
-COPY --from=frontend-build /frontend/dist-editor/editor.js ./editor/editor.js
+COPY --from=frontend-build /frontend/dist-editor/editor.js /frontend/dist-editor/formulas.wasm ./editor/
 COPY --from=frontend-build /frontend/dist-prerender/pages.json ./prerender/pages.json
 COPY --from=frontend-build /ota/ ./ota/
 COPY backend/entrypoint.sh /entrypoint.sh

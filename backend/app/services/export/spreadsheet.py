@@ -48,6 +48,7 @@ from openpyxl.styles import Alignment, Border, Font, NamedStyle, PatternFill, Si
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.utils.datetime import from_excel, to_excel
 from openpyxl.worksheet.cell_range import CellRange
+from openpyxl.worksheet.formula import ArrayFormula
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.core.cell_styles import CELL_STYLES, CellStyleSpec
@@ -257,7 +258,9 @@ def render_csv(content: dict) -> bytes:
         except editor_engine.EditorError:
             # Each formula is written as its text.
             pass
-    filled = [coords for key in cells if (coords := _cell_coords(key)) is not None]
+    filled = [
+        coords for key in (*cells, *shown) if (coords := _cell_coords(key)) is not None
+    ]
     rows = max((r for r, _ in filled), default=-1) + 1
     cols = max((c for _, c in filled), default=-1) + 1
     buffer = io.StringIO()
@@ -271,7 +274,8 @@ def render_csv(content: dict) -> bytes:
 
 def _csv_value(sheet: dict, shown: dict, r: int, c: int, value: Any) -> object:
     """What a cell shows, as CSV holds it."""
-    if isinstance(value, str) and value.startswith("="):
+    if value is None or (isinstance(value, str) and value.startswith("=")):
+        # An empty cell shows what a formula's results fill it with.
         result = _layer(shown, f"{r}:{c}")
         if not result:
             return neutralize_cell(value)
@@ -488,6 +492,14 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
         if c <= last_col
     ]
 
+    # What a formula's results fill, as Excel saves it: the value alone.
+    for key, result in results.items():
+        if cells.get(key) is None and (coords := _cell_coords(key)) is not None:
+            filled = sheet.cell(row=coords[0] + 1, column=coords[1] + 1)
+            filled.value = result.get("error", result.get("value"))
+            if isinstance(filled.value, str) and "error" not in result:
+                filled.data_type = "s"
+
     for r, c in dict.fromkeys(own + crossings):
         cell = sheet.cell(row=r + 1, column=c + 1)
         value = cells.get(f"{r}:{c}")
@@ -508,6 +520,9 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
             cell.quotePrefix = True
         elif isinstance(value, str) and value.startswith("="):
             cell.value = _excel_formula(value)
+            if fills := _layer(results, f"{r}:{c}").get("fills"):
+                corner = f"{get_column_letter(c + fills[1])}{r + fills[0]}"
+                cell.value = ArrayFormula(f"{cell.coordinate}:{corner}", cell.value)
         elif value is not None:
             cell.value = value
         look = _effective_style(columns, lines, cell_styles, r, c)

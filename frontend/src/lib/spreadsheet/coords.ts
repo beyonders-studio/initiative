@@ -125,7 +125,7 @@ export const parseA1Range = (text: string): CellRange | null => {
  * map. Returns ``{ rows: 0, cols: 0 }`` for an empty map.
  */
 export const boundingBox = (
-  cells: ReadonlyMap<string, CellValue> | Record<string, CellValue>
+  cells: ReadonlyMap<string, unknown> | Record<string, unknown>
 ): { rows: number; cols: number } => {
   let maxRow = -1;
   let maxCol = -1;

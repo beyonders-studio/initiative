@@ -17,6 +17,7 @@ from app.core.palette import PRESET_HEX
 from app.schemas.color import theme_hex
 from app.services import editor_engine
 from app.services.export.spreadsheet import render_csv, render_xlsx, sheets_of
+from app.services.tenant.spreadsheet_import import parse_spreadsheet_file
 
 
 def _sheet(name: str, cells: dict, **extra: Any) -> dict:
@@ -330,6 +331,23 @@ def test_xlsx_keeps_each_formula_with_the_value_the_grid_shows_for_it() -> None:
     assert formulas["F1"].quotePrefix is True
     assert formulas["G1"].value == "quoted"
     assert [str(block) for block in formulas.merged_cells.ranges] == ["A3:C4"]
+
+
+def test_results_that_fill_several_cells_survive_both_formats() -> None:
+    content = _workbook(
+        _sheet("S", {"0:0": 3, "1:0": 1, "2:0": 2, "0:1": "=SORT(A1:A3)"})
+    )
+    rendered = render_xlsx(content, title="B")
+    values = load_workbook(io.BytesIO(rendered), data_only=True).active
+    assert [values.cell(row=r, column=2).value for r in (1, 2, 3)] == [1, 2, 3]
+    formula = load_workbook(io.BytesIO(rendered)).active["B1"].value
+    assert (formula.ref, formula.text) == ("B1:B3", "=_xlfn._xlws.SORT(A1:A3)")
+    # Read back, the formula has nothing in its way.
+    (read,) = parse_spreadsheet_file("b.xlsx", rendered)
+    assert read["cells"] == content["sheets"][0]["cells"]
+
+    rows = list(csv.reader(io.StringIO(render_csv(content).decode("utf-8-sig"))))
+    assert rows == [["3", "1"], ["1", "2"], ["2", "3"]]
 
 
 def test_csv_holds_what_each_cell_of_the_first_sheet_on_show_shows() -> None:

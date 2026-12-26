@@ -70,6 +70,7 @@ export const APP_BUNDLE = {
     __EMOJIBASE_URL__: '""',
     __PDFJS_WORKER_URL__: '""',
     __PDFJS_WASM_URL__: '""',
+    __FORMULA_ENGINE_URL__: '""',
   },
   logLevel: "error",
 };

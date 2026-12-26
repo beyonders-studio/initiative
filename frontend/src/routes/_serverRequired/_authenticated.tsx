@@ -8,7 +8,7 @@ import {
   useMatches,
 } from "@tanstack/react-router";
 import { CloudOff, Loader2, LogOut, Settings, UserCog } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type PersonalItemRead, Tool } from "@/api/generated/initiativeAPI.schemas";
@@ -58,6 +58,7 @@ import { chooseNoCommunityLayout } from "@/lib/noCommunityLayout";
 import { canAccessPlatformAreas } from "@/lib/permissions";
 import { activityScope, getActiveRecentKey } from "@/lib/recentRoute";
 import { returnPath } from "@/lib/returnPath";
+import { preloadFormulaEngine } from "@/lib/spreadsheet/preloadFormulaEngine";
 import { Button } from "@/ui/button";
 import { DocumentOutlineScope } from "@/ui/editor/DocumentOutline";
 import {
@@ -151,6 +152,7 @@ function AppLayout() {
   usePushNotifications();
   usePushTray();
   usePhoneWidgets();
+  useEffect(preloadFormulaEngine, []);
   useDesktopApp();
   useBackButton();
   // A share that arrived signed out is waiting at the end of signing in.

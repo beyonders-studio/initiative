@@ -185,7 +185,11 @@ Spreadsheets cover the everyday essentials. One holds up to 64 sheets, each up t
 2. Type `=` and the formula, like `=SUM(B2:B20)`.
 3. Press ++enter++.
 
-Click other cells while you type to point at them, and a formula can read another sheet: `=SUM(Data!A1:A20)`. **Insert** › **Insert function** adds the common ones (**SUM**, **AVERAGE**, **MIN**, **MAX**, **COUNT**, **IF**, **ROUND** and a few more). Select a range first and an aggregate like **SUM** fills it in for you. The usual spreadsheet functions all work when typed.
+Click other cells while you type to point at them, and a formula can read another sheet: `=SUM(Data!A1:A20)`. **Insert** › **Insert function** adds the common ones (**SUM**, **AVERAGE**, **MIN**, **MAX**, **COUNT**, **IF**, **ROUND** and a few more). Select a range first and an aggregate like **SUM** fills it in for you. Type any other function by name: more than 400 work, `SUMIFS`, `XLOOKUP`, `FILTER` and `PMT` among them.
+
+`FILTER`, `SORT` and `UNIQUE` can give several results, which fill the empty cells below and beside the formula. If one of those cells holds something, the formula shows `#SPILL!` until you clear it.
+
+A cell with an orange corner uses a function Initiative doesn't have. It shows the value its file was saved with, and that value doesn't update.
 
 ### Add, rename, move or hide a sheet
 

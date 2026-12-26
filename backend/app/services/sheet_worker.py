@@ -564,6 +564,9 @@ def _xlsx_sheet(
     found: dict[str, Any] = {}
     styles: dict[str, Any] = {}
     cached: dict[str, Any] = {}
+    #: The last row a formula's results fill, by column: the file saves them as
+    #: values, which would stand in the formula's way here.
+    filled_to: dict[int, int] = {}
     bottom = right = -1
     with ws._get_source() as source:
         parser = _Cells(source, ws._shared_strings)
@@ -579,7 +582,12 @@ def _xlsx_sheet(
                 value, kind = cell["value"], cell["data_type"]
                 key = f"{r}:{c}"
                 if kind == "f":
-                    formula = value.text if isinstance(value, ArrayFormula) else value
+                    formula = value
+                    if isinstance(value, ArrayFormula):
+                        formula = value.text
+                        _, _, last_col, last_row = range_boundaries(value.ref)
+                        for col in range(c, min(last_col, cols)):
+                            filled_to[col] = last_row - 1
                     result = cell["cached"]
                     if shows == "date" and type(result) in (int, float):
                         result += days_behind
@@ -590,6 +598,8 @@ def _xlsx_sheet(
                     else:
                         # A data table's cells keep the results they showed.
                         value = result
+                elif r <= filled_to.get(c, -1):
+                    value = None
                 elif isinstance(value, (date, time, timedelta)):
                     value = _serial(value)
                 elif isinstance(value, str):
