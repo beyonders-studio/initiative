@@ -22,11 +22,34 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    AI,
+    ASSIGNED,
+    CHANGED,
+    CHECKLIST,
+    COMMENTS,
+    FILTERED,
+    LINKED,
+    NAMED,
+    PEOPLE,
+    PROPERTIES,
+    READ,
+    REPEATS,
+    STORES_FILES,
+    TAGGED,
+    WRITE,
+    WRITE_TOOL,
+    Codes,
+    refuses,
+)
 from app.core.messages import (
     ChecklistMessages,
+    CommonMessages,
     IdeaMessages,
+    InitiativeMessages,
     QueryMessages,
     TaskMessages,
+    ToolLayoutMessages,
 )
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
@@ -95,6 +118,40 @@ from app.services.tenant import tasks as tasks_service
 from app.services.tenant.task_completion import sync_completed_at
 
 router = APIRouter(route_class=ActorRoute)
+
+#: A task entering a column, or leaving the one it is in.
+_COLUMN: Codes = {
+    409: [TaskMessages.AWAITING_APPROVAL, TaskMessages.STATUS_AT_LIMIT],
+}
+
+#: What a task is written with.
+_WRITTEN: tuple[Codes, ...] = (
+    ASSIGNED,
+    CHECKLIST,
+    LINKED,
+    NAMED,
+    PROPERTIES,
+    REPEATS,
+    STORES_FILES,
+    TAGGED,
+    _COLUMN,
+    {
+        400: [
+            TaskMessages.PARENT_IS_PART,
+            TaskMessages.STATUS_NOT_FOUND,
+            TaskMessages.TYPE_NOT_FOUND,
+            ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+        ],
+        422: [TaskMessages.INVALID_RECURRENCE_LIMIT],
+    },
+)
+
+#: A change to a task, made of what it holds and what it was read as.
+_CHANGE: tuple[Codes, ...] = (
+    *_WRITTEN,
+    CHANGED,
+    {409: [CommonMessages.DESCRIPTION_CHANGED]},
+)
 
 #: The routes an installed plug-in may call. A task is the project's, so it
 #: answers to the projects scopes.
@@ -188,7 +245,7 @@ async def _response(session: SessionDep, task_id: int) -> Task:
     return task
 
 
-@me_router.get("/tasks", response_model=TaskListResponse)
+@me_router.get("/tasks", response_model=TaskListResponse, responses=refuses(FILTERED))
 async def list_my_tasks(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -239,7 +296,7 @@ async def list_my_tasks(
     )
 
 
-@router.get("", response_model=TaskListResponse)
+@router.get("", response_model=TaskListResponse, responses=refuses(FILTERED, PEOPLE))
 async def list_tasks(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -308,7 +365,12 @@ async def list_tasks(
     )
 
 
-@router.post("", response_model=TaskRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TaskRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(WRITE_TOOL, *_WRITTEN),
+)
 async def create_task(
     task_in: TaskCreate,
     session: ActorSessionDep,
@@ -324,7 +386,11 @@ async def create_task(
     return await _response(session, task.id)
 
 
-@router.get("/groups", response_model=GroupsResponse)
+@router.get(
+    "/groups",
+    response_model=GroupsResponse,
+    responses=refuses(FILTERED, PEOPLE, {400: [QueryMessages.INVALID_GROUPING]}),
+)
 async def list_task_groups(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -386,7 +452,7 @@ async def list_column_limits(
     return ItemList(items=await column_limits.fills(session, project_id))
 
 
-@router.get("/{task_id}", response_model=TaskRead)
+@router.get("/{task_id}", response_model=TaskRead, responses=refuses(READ))
 async def read_task(
     task_id: int,
     session: ActorSessionDep,
@@ -404,7 +470,11 @@ async def read_task(
     return task
 
 
-@router.get("/{task_id}/case", response_model=TaskCaseRead)
+@router.get(
+    "/{task_id}/case",
+    response_model=TaskCaseRead,
+    responses=refuses(READ, {404: [TaskMessages.NOT_A_CASE]}),
+)
 async def read_task_case(
     task_id: int,
     session: RLSSessionDep,
@@ -479,7 +549,14 @@ async def read_task_case(
     )
 
 
-@router.post("/{task_id}/case/take", response_model=TaskRead)
+@router.post(
+    "/{task_id}/case/take",
+    response_model=TaskRead,
+    responses=refuses(
+        WRITE,
+        {404: [TaskMessages.NOT_A_CASE], 422: [CommonMessages.PERSON_CANNOT_READ]},
+    ),
+)
 async def take_task_case(
     task_id: int,
     session: RLSSessionDep,
@@ -505,7 +582,11 @@ def _not_an_idea() -> HTTPException:
     )
 
 
-@router.put("/{task_id}/idea", status_code=status.HTTP_204_NO_CONTENT)
+@router.put(
+    "/{task_id}/idea",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE, {404: [IdeaMessages.NOT_FOUND]}),
+)
 async def join_case_to_idea(
     task_id: int,
     body: IdeaJoin,
@@ -525,7 +606,11 @@ async def join_case_to_idea(
     await session.commit()
 
 
-@router.delete("/{task_id}/idea", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{task_id}/idea",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE, {404: [IdeaMessages.NOT_FOUND]}),
+)
 async def unjoin_case_from_idea(
     task_id: int,
     session: RLSSessionDep,
@@ -542,7 +627,11 @@ async def unjoin_case_from_idea(
     await session.commit()
 
 
-@router.post("/{task_id}/idea/join-into", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{task_id}/idea/join-into",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE, {404: [IdeaMessages.NOT_FOUND]}),
+)
 async def join_idea_into_another(
     task_id: int,
     body: IdeaJoin,
@@ -602,7 +691,7 @@ async def _case_grants(guild_id: int, task_id: int) -> list[AccessGrantRead]:
         return await access_grants_service.to_read(list(grants), system_session=system)
 
 
-@router.patch("/{task_id}", response_model=TaskRead)
+@router.patch("/{task_id}", response_model=TaskRead, responses=refuses(WRITE, *_CHANGE))
 async def update_task(
     task_id: int,
     task_in: TaskUpdate,
@@ -621,7 +710,21 @@ async def update_task(
     return await _response(session, task.id)
 
 
-@router.post("/{task_id}/move", response_model=TaskRead)
+@router.post(
+    "/{task_id}/move",
+    response_model=TaskRead,
+    responses=refuses(
+        WRITE_TOOL,
+        *_CHANGE,
+        {
+            400: [
+                TaskMessages.ALREADY_IN_PROJECT,
+                TaskMessages.CANNOT_MOVE_TO_TEMPLATE,
+            ],
+            403: [InitiativeMessages.CONTENT_KEPT_IN],
+        },
+    ),
+)
 async def move_task(
     task_id: int,
     move_in: TaskMoveRequest,
@@ -726,7 +829,10 @@ async def move_task(
 
 
 @router.post(
-    "/{task_id}/duplicate", response_model=TaskRead, status_code=status.HTTP_201_CREATED
+    "/{task_id}/duplicate",
+    response_model=TaskRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(WRITE, _COLUMN),
 )
 async def duplicate_task(
     task_id: int,
@@ -767,7 +873,11 @@ async def duplicate_task(
     return await _response(session, copy.id)
 
 
-@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{task_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(WRITE, {409: [TaskMessages.AWAITING_APPROVAL]}),
+)
 async def delete_task(
     task_id: int,
     session: RLSSessionDep,
@@ -786,7 +896,11 @@ async def delete_task(
     await session.commit()
 
 
-@router.put("/{task_id}/approval", response_model=TaskRead)
+@router.put(
+    "/{task_id}/approval",
+    response_model=TaskRead,
+    responses=refuses(READ, COMMENTS, PEOPLE),
+)
 async def answer_approval(
     task_id: int,
     answer_in: TaskApprovalAnswer,
@@ -812,7 +926,17 @@ async def answer_approval(
     return await _response(session, task.id)
 
 
-@router.post("/{task_id}/skip", response_model=TaskRead)
+@router.post(
+    "/{task_id}/skip",
+    response_model=TaskRead,
+    responses=refuses(
+        WRITE,
+        {
+            409: [TaskMessages.AWAITING_APPROVAL],
+            422: [TaskMessages.NOT_REPEATING, TaskMessages.NO_LATER_OCCURRENCE],
+        },
+    ),
+)
 async def skip_task(
     task_id: int,
     session: ActorSessionDep,
@@ -844,7 +968,15 @@ async def skip_task(
     return await _response(session, task.id)
 
 
-@router.post("/reorder", response_model=ItemList[TaskRead])
+@router.post(
+    "/reorder",
+    response_model=ItemList[TaskRead],
+    responses=refuses(
+        WRITE_TOOL,
+        _COLUMN,
+        {400: [TaskMessages.PROJECT_MISMATCH, TaskMessages.STATUS_NOT_FOUND]},
+    ),
+)
 async def reorder_tasks(
     reorder_in: TaskReorderRequest,
     session: RLSSessionDep,
@@ -956,7 +1088,9 @@ class ArchiveDoneResponse(BaseModel):
     archived_count: int
 
 
-@router.post("/archive-done", response_model=ArchiveDoneResponse)
+@router.post(
+    "/archive-done", response_model=ArchiveDoneResponse, responses=refuses(WRITE_TOOL)
+)
 async def archive_done_tasks(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -1001,6 +1135,7 @@ async def archive_done_tasks(
 @router.patch(
     "/{task_id}/checklist/{item_id}",
     response_model=ItemList[ChecklistItem],
+    responses=refuses(WRITE, {404: [ChecklistMessages.ITEM_NOT_FOUND]}),
 )
 async def toggle_checklist_item(
     task_id: int,
@@ -1046,6 +1181,15 @@ async def toggle_checklist_item(
     "/{task_id}/checklist/{item_id}/promote",
     response_model=TaskRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        WRITE_TOOL,
+        *_WRITTEN,
+        {
+            400: [ChecklistMessages.ITEM_UNTITLED],
+            404: [ChecklistMessages.ITEM_NOT_FOUND],
+            409: [ChecklistMessages.ITEM_CHANGED],
+        },
+    ),
 )
 async def promote_checklist_item(
     task_id: int,
@@ -1122,6 +1266,7 @@ async def promote_checklist_item(
     "/{task_id}/ai/checklist",
     response_model=GenerateChecklistResponse,
     dependencies=[AIRequestDep],
+    responses=refuses(WRITE, AI),
 )
 async def generate_task_checklist(
     task_id: int,
@@ -1157,6 +1302,7 @@ async def generate_task_checklist(
     "/{task_id}/ai/description",
     response_model=GenerateDescriptionResponse,
     dependencies=[AIRequestDep],
+    responses=refuses(WRITE, AI),
 )
 async def generate_task_description(
     task_id: int,

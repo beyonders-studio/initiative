@@ -23,7 +23,7 @@ Every refusal is answered with the standard body (RFC 9457), which `app/core/err
 
 1. Raise `HTTPException(status_code=…, detail=AuthMessages.INCORRECT_CREDENTIALS)`, or a `CodedError` from a service. The code is a constant in `backend/app/core/messages.py`; a class there holds one area's.
 2. Word each code in `errors.json`, in every locale.
-3. Run `scripts/ci/check codegen` after adding a refusal: `scripts/build_refusals.py` reads the code for what each route can refuse with and writes `app/api/refusals.json`, which the API's document lists per route. A test fails when a route answers a code its list doesn't have.
+3. Declare it on the route: `responses=refuses(WRITE, {409: [TaskMessages.STATUS_AT_LIMIT]})`. The groups several routes share are in [`app/api/refusals.py`](app/api/refusals.py). A test fails when a route answers a code it doesn't declare.
 4. Tests read the code: `assert response.json()["code"] == "EMAIL_ALREADY_REGISTERED"`.
 
 ## API conventions

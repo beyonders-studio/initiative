@@ -8,17 +8,31 @@ the refusals it can answer with, and whether an API key opens it.
 import json
 import re
 from collections.abc import Iterable, Iterator
-from functools import cache
-from pathlib import Path
 from typing import Any
 
+from fastapi.dependencies.utils import get_flat_params
 from fastapi.routing import APIRoute, iter_route_contexts
 
-from app.api.deps import require_first_party_session, route_dependencies
+from app.api.deps import (
+    get_actor_user,
+    get_current_active_user,
+    get_current_user,
+    get_guild_membership,
+    require_first_party_session,
+    route_dependencies,
+    route_plugin_scope,
+)
+from app.api.refusals import Codes, declared, refuses
 from app.core.body_limit import body_code
 from app.core.csrf import CSRF_ERROR_CODE, SAFE_METHODS
-from app.core.errors import PROBLEM_JSON, Problem, english, problem
-from app.core.messages import AuthMessages, CommonMessages, GuildMessages
+from app.core.errors import Problem, english, problem
+from app.core.messages import (
+    AuthMessages,
+    CommonMessages,
+    GuildMessages,
+    PluginMessages,
+    UserMessages,
+)
 
 #: Words an operation's name spells in lower case.
 _SPELLED = {
@@ -36,28 +50,6 @@ _SPELLED = {
     "plugins": "plug-ins",
     "rsvp": "RSVP",
 }
-
-#: What a refusal means, by status.
-_REFUSALS = {
-    "400": "The request can't be carried out as it is.",
-    "401": "No credential, or one that isn't valid.",
-    "402": "The community's plan doesn't cover this.",
-    "403": "The caller may not do this.",
-    "404": "No such thing, or not one the caller can see.",
-    "409": "Something about it as it is now stands in the way.",
-    "410": "It is gone.",
-    "413": "The request is too large.",
-    "422": "The request doesn't fit. `errors` lists each field.",
-    "429": "Too many requests. `Retry-After` says how many seconds to wait.",
-    "500": "Something failed here.",
-    "502": "Another service gave an answer that can't be used.",
-    "503": "Not available now.",
-    "504": "Another service took too long.",
-    "507": "No storage left for it.",
-}
-
-#: Each route's codes, read from the code (``scripts/build_refusals.py``).
-_READ = Path(__file__).with_name("refusals.json")
 
 #: What an example fills the names in its wording in with.
 _EXAMPLE_PARAMS = {
@@ -156,50 +148,72 @@ def _parameter(parameter: dict[str, Any]) -> str | None:
     return _PATH_PARTS.get(name)
 
 
-@cache
-def listed_refusals() -> dict[str, dict[str, list[str]]]:
-    read = json.loads(_READ.read_text(encoding="utf-8"))
-    refusals: dict[str, dict[str, list[str]]] = {}
-    for where, route in read["routes"].items():
-        codes: dict[str, set[str]] = {}
-        for part in (
-            route["codes"],
-            *(read["dependencies"][name] for name in route["uses"]),
-        ):
-            for status, names in part.items():
-                codes.setdefault(status, set()).update(names)
-        refusals[where] = {status: sorted(names) for status, names in codes.items()}
-    return refusals
+#: Who may ask at all.
+_SIGNED_IN: Codes = {
+    401: [
+        AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS,
+        AuthMessages.INVALID_TOKEN,
+        AuthMessages.NOT_AUTHENTICATED,
+    ],
+    403: [UserMessages.API_KEY_READ_ONLY, UserMessages.API_KEY_RESOURCE_ONLY],
+    404: [AuthMessages.USER_NOT_FOUND],
+}
+_ACTIVE: Codes = {
+    400: [AuthMessages.INACTIVE_USER],
+    401: [GuildMessages.PLATFORM_AUTH_FACTOR_REQUIRED],
+    403: [AuthMessages.ACCOUNT_SUSPENDED],
+}
+_IN_COMMUNITY: Codes = {
+    401: [
+        GuildMessages.COMMUNITY_AUTH_FACTOR_REQUIRED,
+        GuildMessages.COMMUNITY_AUTH_PASSKEY_REQUIRED,
+        GuildMessages.COMMUNITY_AUTH_STEP_UP_REQUIRED,
+    ],
+    403: [
+        GuildMessages.COMMUNITY_ACCESS_DENIED,
+        GuildMessages.AGE_BELOW_MINIMUM,
+        GuildMessages.AGE_CONFIRMATION_REQUIRED,
+        GuildMessages.COMMUNITY_AI_REFUSED,
+        GuildMessages.COMMUNITY_API_KEYS_REFUSED,
+    ],
+}
+
+#: What a dependency refuses with, for every route that takes it.
+_DEPENDENCIES: dict[Any, tuple[Codes, ...]] = {
+    get_current_user: (_SIGNED_IN,),
+    get_current_active_user: (_ACTIVE,),
+    get_actor_user: (_SIGNED_IN, _ACTIVE),
+    get_guild_membership: (_IN_COMMUNITY,),
+}
 
 
-def refusals_of(
-    method: str, path: str, endpoint: object, *, checked: bool
-) -> dict[str, list[str]]:
-    """The codes a route can refuse with, by status: what its own code raises,
-    and what middleware and the database's handler (``app.main``) answer for
-    it. ``checked`` is a route whose request is held to a shape."""
-    codes = {
-        status: set(names)
-        for status, names in listed_refusals().get(f"{method} {path}", {}).items()
-    }
-
-    def add(status: str, *names: str) -> None:
-        codes.setdefault(status, set()).update(names)
-
-    add("429", AuthMessages.RATE_LIMITED)
-    if checked:
-        add("422", CommonMessages.REQUEST_INVALID)
+def refusals_of(route: Any, method: str) -> dict[int | str, dict[str, Any]]:
+    """What a route can refuse with: what it declares, and what its
+    dependencies, the middleware and the database's handler (``app.main``)
+    answer for it."""
+    groups = [declared(route.original_route.responses)]
+    for dependency in route_dependencies(route):
+        groups += _DEPENDENCIES.get(dependency, ())
+    if route_plugin_scope(route) is not None:
+        groups += [_IN_COMMUNITY, {403: [PluginMessages.SCOPE_REQUIRED]}]
+    groups.append({429: [AuthMessages.RATE_LIMITED]})
+    if get_flat_params(route.dependant) or route.body_field:
+        groups.append({422: [CommonMessages.REQUEST_INVALID]})
     if method not in SAFE_METHODS:
-        add("403", CSRF_ERROR_CODE)
-        add("413", body_code(endpoint))
-        if "{community_id}" in path:
-            add("403", GuildMessages.COMMUNITY_ACCESS_DENIED)
-            add(
-                "409",
-                CommonMessages.CONTENT_IS_FROZEN,
-                CommonMessages.PARENT_IS_FROZEN,
+        groups.append(
+            {403: [CSRF_ERROR_CODE], 413: [body_code(route.original_route.endpoint)]}
+        )
+        if "{community_id}" in route.path_format:
+            groups.append(
+                {
+                    403: [GuildMessages.COMMUNITY_ACCESS_DENIED],
+                    409: [
+                        CommonMessages.CONTENT_IS_FROZEN,
+                        CommonMessages.PARENT_IS_FROZEN,
+                    ],
+                }
             )
-    return {status: sorted(codes[status]) for status in sorted(codes)}
+    return refuses(*groups)
 
 
 def _never_null(schema: dict[str, Any]) -> None:
@@ -215,7 +229,7 @@ def _describe(node: dict[str, Any], description: str | None) -> None:
         node.setdefault("description", description)
 
 
-def _example(status: str, code: str) -> dict[str, Any]:
+def _example(status: int, code: str) -> dict[str, Any]:
     words = english("errors").get(code, "")
     names = {
         # Three spellings of the one param (``app.core.errors.wording``).
@@ -223,7 +237,7 @@ def _example(status: str, code: str) -> dict[str, Any]:
         for name in re.findall(r"{{(\w+)}}", words)
     }
     params = {name: _EXAMPLE_PARAMS[name] for name in sorted(names)}
-    return {"value": json.loads(problem(int(status), code, params=params).body)}
+    return {"value": json.loads(problem(status, code, params=params).body)}
 
 
 def describe_operations(openapi_schema: dict[str, Any], routes: Iterable[Any]) -> None:
@@ -251,23 +265,13 @@ def describe_operations(openapi_schema: dict[str, Any], routes: Iterable[Any]) -
         security = operation.get("security")
         if security and require_first_party_session not in route_dependencies(route):
             security.append({"ApiKeyAuth": []})
-        # What FastAPI wrote for a request that doesn't fit, in its own shape.
-        checked = responses.pop("422", None) is not None
-        refusals = refusals_of(
-            method.upper(), path, route.original_route.endpoint, checked=checked
-        )
-        for status, codes in refusals.items():
-            for code in codes:
+        # What FastAPI wrote for a request that doesn't fit is in its own shape.
+        if "HTTPValidationError" in json.dumps(responses.get("422", {})):
+            del responses["422"]
+        own = declared(route.original_route.responses)
+        for status, refusal in refusals_of(route, method.upper()).items():
+            if str(status) in responses and status not in own:
+                continue  # Answered in another shape, as the OAuth endpoints do.
+            responses[str(status)] = refusal
+            for code in declared({status: refusal})[status]:
                 examples.setdefault(f"{status}-{code}", _example(status, code))
-            content = {
-                "schema": {"$ref": "#/components/schemas/Problem"},
-                "examples": {
-                    code: {"$ref": f"#/components/examples/{status}-{code}"}
-                    for code in codes
-                },
-            }
-            refusal = {
-                "description": _REFUSALS[status],
-                "content": {PROBLEM_JSON: content},
-            }
-            responses.setdefault(status, refusal)

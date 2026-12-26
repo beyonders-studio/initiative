@@ -6,12 +6,15 @@ import asyncio
 import contextvars
 import gzip
 import json
+from functools import cache
 from typing import Any
 
-from app.api.openapi import listed_refusals, refusals_of
+from fastapi.routing import APIRoute, iter_route_contexts
+
+from app.api.openapi import refusals_of
+from app.api.refusals import Codes, declared
 from app.core import audit_context
-from app.core.errors import PROBLEM_JSON, is_code
-from app.core.routing import route_endpoint
+from app.core.errors import PROBLEM_JSON
 
 
 def in_request_tasks(app: Any) -> Any:
@@ -31,9 +34,21 @@ def in_request_tasks(app: Any) -> Any:
     return serve
 
 
-def refusals_listed(app: Any) -> Any:
-    """``app``, failing the test when a route refuses with a code its entry in
-    the API's document doesn't list (``app/api/refusals.json``)."""
+@cache
+def _declared(app: Any) -> dict[tuple[str, str | None], Codes]:
+    """What each route that declares its refusals can refuse with."""
+    return {
+        (method, route.path_format): declared(refusals_of(route, method))
+        for route in iter_route_contexts(list(app.routes))
+        if isinstance(route.original_route, APIRoute)
+        and declared(route.original_route.responses)
+        for method in route.methods or ()
+    }
+
+
+def refusals_declared(app: Any) -> Any:
+    """The app, failing the test when a route that declares its refusals
+    (``app/api/refusals.py``) answers a code it doesn't declare."""
 
     async def serve(scope: dict, receive: Any, send: Any) -> None:
         status, media, body = 0, "", b""
@@ -47,21 +62,17 @@ def refusals_listed(app: Any) -> Any:
                 body += message.get("body", b"")
             await send(message)
 
-        await app(scope, receive, heard)
-        path = audit_context.route_of(scope) if body else None
+        await in_request_tasks(app)(scope, receive, heard)
+        where = scope.get("method"), audit_context.route_of(scope)
+        codes = _declared(app).get(where) if body else None
+        if codes is None:
+            return
         if body.startswith(b"\x1f\x8b"):
             body = gzip.decompress(body)
-        code = json.loads(body).get("code") if path else None
-        endpoint = route_endpoint(scope) if is_code(code) else None
-        method = scope["method"]
-        if not endpoint or f"{method} {path}" not in listed_refusals():
-            return
-        listed = refusals_of(method, path, endpoint, checked=True)
-        assert code in listed.get(str(status), ()), (
-            f"{method} {path} answered {status} {code}, which its entry in "
-            "app/api/refusals.json doesn't list. Run scripts/ci/check codegen; "
-            "if it still doesn't, scripts/build_refusals.py can't see where the "
-            "code is raised."
+        code = json.loads(body).get("code")
+        assert code is None or status >= 500 or code in codes.get(status, ()), (
+            f"{where[0]} {where[1]} answered {status} {code}, which its "
+            "responses=refuses(...) doesn't declare."
         )
 
     return serve

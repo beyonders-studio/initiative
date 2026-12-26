@@ -56,7 +56,7 @@ from app.db.tenancy import SHARED_TABLES
 from app.main import app
 from app.models.platform.plugin_kind_code import FIRST_PLUGIN_KIND_CODE, PluginKindCode
 from app.testing import guild_pool
-from app.testing.server import in_request_tasks, refusals_listed
+from app.testing.server import refusals_declared
 
 # Quarantined tests and a shuffled order (the nightly run).
 pytest_plugins = ["app.testing.run_options", "pytester"]
@@ -1215,7 +1215,7 @@ async def client(session: AsyncSession) -> AsyncGenerator[AsyncClient]:
 
     try:
         async with AsyncClient(
-            transport=ASGITransport(app=refusals_listed(in_request_tasks(app))),
+            transport=ASGITransport(app=refusals_declared(app)),
             base_url="http://test",
             # What a browser on this origin actually sends. Every unsafe method
             # from a page carries it, and CsrfOriginMiddleware requires it (or
