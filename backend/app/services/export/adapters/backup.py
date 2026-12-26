@@ -641,6 +641,7 @@ class _ScopeBuilder:
         await self._add_initiative_structure(initiative, folder)
         await self._add_initiative_properties(initiative, folder)
         await self._add_initiative_collections(initiative, folder)
+        await self._add_initiative_folders(initiative, folder)
         await self._add_shared_layouts(initiative, folder)
         await self._link_wiki_files(initiative)
         await self._record_pins(initiative)
@@ -1540,6 +1541,57 @@ class _ScopeBuilder:
             path=path,
             tool=_STRUCTURAL_TOOL,
             type="initiative-collections",
+            schema_version=1,
+            entity_id=initiative.id,
+            title=initiative.name,
+            initiative_id=initiative.id,
+        )
+
+    async def _add_initiative_folders(self, initiative, folder: str) -> None:
+        """The initiative's folders the creator is shown, those above first,
+        each holding the files in it the creator can open by the ids they
+        have here."""
+        if self.mode != "backup" or not _included(self.params, Tool.file.value):
+            return
+        from sqlmodel import col, select
+
+        from app.models.tenant.file import File
+        from app.models.tenant.folder import FolderFile
+        from app.services.tenant import folders as folders_service
+
+        rows = {
+            row.id: row
+            for row in await folders_service.list_folders(self.session, initiative.id)
+        }
+        if not rows:
+            return
+        held: dict[int, list[int]] = {}
+        for folder_id, file_id in await self.session.exec(
+            select(FolderFile.folder_id, FolderFile.file_id)
+            .join(File, col(File.id) == FolderFile.file_id)
+            .where(FolderFile.initiative_id == initiative.id)
+        ):
+            held.setdefault(folder_id, []).append(file_id)
+        payload = {
+            "type": "initiative-folders",
+            "schema_version": 1,
+            "initiative_id": initiative.id,
+            "folders": [
+                {
+                    "id": row.id,
+                    "parent_id": row.parent_id,
+                    "name": row.name,
+                    "file_ids": held.get(row.id, []),
+                }
+                for row in folders_service.parents_first(rows)
+            ],
+        }
+        path = f"{folder}/folders.json"
+        await self._append_backup(
+            RenderItem(key=path, data=payload, filename=path, format="json"),
+            path=path,
+            tool=_STRUCTURAL_TOOL,
+            type="initiative-folders",
             schema_version=1,
             entity_id=initiative.id,
             title=initiative.name,

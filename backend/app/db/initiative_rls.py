@@ -1789,11 +1789,12 @@ def plugin_entry_written(t: str, tools: ToolSet) -> str:
 
 def _unstamped_leg(t: str, kind_column: str, id_column: str, tools: ToolSet) -> str:
     """An entry that stamps no sharing, about a kind no sharing governs (a
-    collection), a comment on one or a tool plug-in's row, is reached as the
+    collection, a folder), a comment on one or a tool plug-in's row, is reached as the
     row it describes is. A comment is asked of :data:`ENTITY_ACCESS_FN`, which
     reads it the same way and plans the comment's read rule inside itself,
     rather than every kind a comment is said on into each search."""
     tables = {k.value: k.table for k in tools.child_kinds if k.standalone}
+    tables["folder"] = "folders"
     tables |= plugin_row_tables(tools)
     kind, entity = f"{t}.{kind_column}", f"{t}.{id_column}"
     otherwise = f"({kind} <> 'comment' OR {_entity_call(kind, entity, False, False)})"
@@ -2127,6 +2128,25 @@ def collection_files_path() -> InitiativePath:
     )
 
 
+def folders_path() -> InitiativePath:
+    """A folder, and which folder a file is in: read by every member of the
+    initiative who has Files, and changed by its file makers
+    (:func:`_collection_writer`). Neither write asks after the files: deleting
+    a folder moves out of it what its deleter can't open.
+
+    Which folders a person is shown depends on the files anywhere under them,
+    which a policy on the table that holds the tree cannot ask of itself:
+    ``app.services.tenant.folders.visible_ids`` answers it for every read.
+    """
+
+    def sharing(t: str, c: str, w: bool) -> str:
+        if c != "SELECT":
+            return _collection_writer(f"{t}.initiative_id")
+        return tool_switched_on(f"':{_FILES.kind}'", f"{t}.initiative_id", _P)
+
+    return replace(direct(), dac=DacPath(predicate=sharing))
+
+
 @lru_cache(KEPT_TOOL_SETS)
 def _paths(tools: ToolSet) -> dict[str, InitiativePath]:
     """:func:`paths_for`, once per tool set, for a path that walks to
@@ -2222,6 +2242,8 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         # Seen through their files, changed by the initiative's file makers.
         "collections": collections_path(),
         "collection_files": collection_files_path(),
+        "folders": folders_path(),
+        "folder_files": folders_path(),
         # The operations community's own tables, kept out of the Projects record:
         # they point at a project or a task for the work they route, not as part of
         # it. Where a stream of operations work lands is reached by whoever can
@@ -2941,6 +2963,19 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
                 parents=lambda r: _one_parent("collections", f"{r}.collection_id"),
                 label="file",
             ),
+        )
+    ),
+    # Folders are read as their initiative's one list, like its pins.
+    "folders": Emit(
+        reports_as=reports_as("initiatives", "initiative_id", "folders"),
+        history=False,
+    ),
+    # Where a file is kept is news about the file, and part of its history.
+    "folder_files": Emit(
+        reports_as=ReportsAs(
+            resource_types=frozenset({"files"}),
+            id_expr=lambda r: f"{r}.file_id",
+            facet="folder",
         )
     ),
     # A draft page is read only by the wiki's writers, so like an unpublished

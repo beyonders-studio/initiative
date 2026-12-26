@@ -193,6 +193,12 @@ def removal_reason_for(reason: ReportReason) -> RemovalReason:
     return RemovalReason(reason.value)
 
 
+#: The kinds of thing in a community a report can name.
+REPORTABLE_KINDS: frozenset[SearchEntityType] = frozenset(SearchEntityType) - {
+    SearchEntityType.folder
+}
+
+
 def target_table(target: SearchEntityType) -> str:
     """The guild-schema table a community target's ids point at."""
     return plural_of(target.value)
@@ -219,8 +225,8 @@ def venue_for(target: SearchEntityType | PlatformReportTarget) -> ReportVenue:
 
 
 def parse_target(raw: str) -> SearchEntityType | PlatformReportTarget:
-    """The target type a client named, or ``ValueError``."""
-    try:
+    """The target type a client named, or ``ValueError``. A folder is not one:
+    what is reported is a file in it."""
+    if raw in REPORTABLE_KINDS:
         return SearchEntityType(raw)
-    except ValueError:
-        return PlatformReportTarget(raw)
+    return PlatformReportTarget(raw)

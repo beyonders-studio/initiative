@@ -237,6 +237,11 @@ class ToolCountsResponse(SanitizedBaseModel):
     tag_counts: dict[int, int] | None = None
     """How many rows each tag is on; ``null`` unless it was asked for."""
     untagged_count: int | None = None
+    folder_counts: dict[int, int] | None = None
+    """How many files each folder holds itself, not counting the folders in it;
+    ``null`` unless it was asked for."""
+    unfiled_count: int | None = None
+    """How many files are in no folder; ``null`` unless it was asked for."""
 
 
 # Member schemas - updated to work with role_id

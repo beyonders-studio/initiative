@@ -351,6 +351,8 @@ CREATED_BY_EXEMPT_TABLES: frozenset[str] = frozenset(
     {
         # A file in a collection: ``added_by`` already names who put it there.
         "collection_files",
+        # Which folder a file is in: the change log says who put it there.
+        "folder_files",
         # Roster rows: the membership IS the fact, and ``user_id`` already names
         # whose it is.
         "calendar_event_attendees",

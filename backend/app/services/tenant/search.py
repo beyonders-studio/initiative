@@ -34,6 +34,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.core.errors import CodedError
 from app.core.messages import KindMessages, PluginMessages
 from app.core.plugin_scopes import tool_resource
+from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, ToolRecord, ToolSet
 from app.core.tools import Kind, Tool, kind_refusal
 from app.db.authorization import standing_arg
@@ -47,6 +48,7 @@ from app.models.tenant.engagement_level import EngagementLevel
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.search_entry import SearchEntry
 from app.schemas.tenant.search import SearchHit, SearchResults, SearchSuggestion
+from app.services.tenant import folders as folders_service
 from app.services.tenant.engagement_levels import boosted, level_of
 
 
@@ -361,6 +363,11 @@ class Filters:
             clause = clause & (SearchEntry.initiative_id == self.initiative_id)
         if not self.include_archived:
             clause = clause & SearchEntry.archived.is_(False)
+        # Which folders a reader is shown is not the index's to know.
+        clause = clause & (
+            (SearchEntry.entity_type != SearchEntityType.folder.value)
+            | SearchEntry.entity_id.in_(folders_service.visible_ids(self.initiative_id))
+        )
         if self.template is not None:
             clause = clause & SearchEntry.template.is_(self.template)
         if self.subject is not None:

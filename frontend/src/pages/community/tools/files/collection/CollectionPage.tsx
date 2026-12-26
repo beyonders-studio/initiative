@@ -445,34 +445,37 @@ export function CollectionPage() {
     selection,
     tool: Tool.file,
     invalidate: () => void feed.refetch(),
-    actions: canEdit
-      ? {
-          button: (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={selection.selectedItems.length === 0}
-              pending={remove.isPending}
-              onClick={removePicked}
-            >
-              <Trash2 className="h-4 w-4" />
-              {t("collections.removeFrom")}
-            </Button>
-          ),
-          item: (
-            <DropdownMenuItem
-              key="remove"
-              className="text-destructive"
-              disabled={remove.isPending}
-              onSelect={removePicked}
-            >
-              <Trash2 />
-              {t("collections.removeFrom")}
-            </DropdownMenuItem>
-          ),
-          destructive: true,
-        }
-      : null,
+    actions: [
+      canEdit
+        ? {
+            button: (
+              <Button
+                key="remove"
+                variant="outline"
+                size="sm"
+                disabled={selection.selectedItems.length === 0}
+                pending={remove.isPending}
+                onClick={removePicked}
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("collections.removeFrom")}
+              </Button>
+            ),
+            item: (
+              <DropdownMenuItem
+                key="remove"
+                className="text-destructive"
+                disabled={remove.isPending}
+                onSelect={removePicked}
+              >
+                <Trash2 />
+                {t("collections.removeFrom")}
+              </DropdownMenuItem>
+            ),
+            destructive: true,
+          }
+        : null,
+    ],
   });
 
   // Pictures open in the lightbox over the wall, by id rather than by index,

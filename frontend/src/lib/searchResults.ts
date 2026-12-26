@@ -23,9 +23,11 @@ import {
 import type { SearchHit } from "@/api/generated/initiativeAPI.schemas";
 import { SearchEntityType, Tool, ViewSource } from "@/api/generated/initiativeAPI.schemas";
 import { COLLECTION_ICON } from "@/lib/collections";
+import { FOLDER_ICON } from "@/lib/folders";
 import {
   collectionRoute,
   eventRoute,
+  folderRoute,
   formResponseRoute,
   TOOL_ICONS,
   taskRoute,
@@ -64,6 +66,11 @@ const TOOL_CHILDREN: Partial<Record<SearchEntityType, ToolChild>> = {
   [SearchEntityType.collection]: {
     icon: COLLECTION_ICON,
     path: (initiativeId, _parentId, collectionId) => collectionRoute(initiativeId, collectionId),
+    standalone: true,
+  },
+  [SearchEntityType.folder]: {
+    icon: FOLDER_ICON,
+    path: (initiativeId, _parentId, folderId) => folderRoute(initiativeId, folderId),
     standalone: true,
   },
   // A wiki page IS read on a page of its own, inside its wiki — so unlike the

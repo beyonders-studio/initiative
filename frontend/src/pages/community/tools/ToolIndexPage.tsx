@@ -19,11 +19,12 @@
  * spelling rules.
  */
 
+import { arrayMove } from "@dnd-kit/sortable";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import type { SortingState } from "@tanstack/react-table";
 import type { FlatNamespace } from "i18next";
-import { FileSpreadsheet, LayoutGrid, List, Plus, Tags } from "lucide-react";
+import { FileSpreadsheet, FolderPlus, LayoutGrid, List, Plus, Tags } from "lucide-react";
 import {
   type ComponentType,
   type ReactNode,
@@ -35,7 +36,12 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type PropertySummary, type TagSummary, Tool } from "@/api/generated/initiativeAPI.schemas";
+import {
+  type FolderRead,
+  type PropertySummary,
+  type TagSummary,
+  Tool,
+} from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
 import { type PageBulkAction, useBulkAccess } from "@/components/access/BulkAccessSection";
 import type { BulkAccessItem } from "@/components/access/BulkEditAccessDialog";
@@ -57,6 +63,8 @@ import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
 import { useAddToCollection } from "@/components/tools/files/collections/AddToCollectionButton";
 import { CollectionFilterField } from "@/components/tools/files/collections/CollectionFilterField";
 import { useFileColumns } from "@/components/tools/files/fileColumns";
+import { useMoveToFolder } from "@/components/tools/files/folders/MoveToFolderButton";
+import { useMoveFiles } from "@/components/tools/files/folders/MoveToFolderDialog";
 import { PinButton } from "@/components/tools/PinButton";
 import {
   readToolListFilters,
@@ -92,6 +100,8 @@ import { useReorderTool } from "@/hooks/useToolOrder";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { sortParam } from "@/lib/filters/listParams";
+import { FOLDER_ICON } from "@/lib/folders";
+import { everyCan } from "@/lib/permissions";
 import {
   type InstalledTool,
   selectInstalledTools,
@@ -118,6 +128,15 @@ import {
 import { useContactColumns } from "@/pages/community/tools/contacts/contactColumns";
 import { DashboardCard } from "@/pages/community/tools/dashboards/DashboardCard";
 import { FileCard } from "@/pages/community/tools/files/FileCard";
+import {
+  DraggableFile,
+  DraggableFileRow,
+  FolderDragArea,
+  FolderDropPanel,
+} from "@/pages/community/tools/files/folders/FolderDragArea";
+import { FolderTrail, FolderTreeView } from "@/pages/community/tools/files/folders/FolderTreeView";
+import { useFolderActions } from "@/pages/community/tools/files/folders/useFolderActions";
+import { useOpenFolder } from "@/pages/community/tools/files/folders/useOpenFolder";
 import { FormCard } from "@/pages/community/tools/forms/FormCard";
 import { CreateProjectDialog } from "@/pages/community/tools/projects/CreateProjectDialog";
 import { ProjectCard } from "@/pages/community/tools/projects/ProjectCard";
@@ -132,6 +151,7 @@ import type { TranslateFn } from "@/types/i18n";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
+import type { DataTableRowWrapperProps } from "@/ui/data-table";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
@@ -184,7 +204,12 @@ export type ToolIndexFilters = {
    * after a beat's pause, so a keystroke is not a request, and nothing for a
    * field left empty. `untagged` only for a tool whose entry says it has it.
    */
-  list: ReturnType<typeof toolListParams> & { untagged?: true };
+  list: ReturnType<typeof toolListParams> & {
+    untagged?: true;
+    /** The folder the list is open on, for a tool that has them. */
+    folder_id?: number;
+    unfiled?: true;
+  };
   /** What the view being shown asks the list for (`toolViewParams`). */
   view: ToolViewParams;
   /** The order the reader picked in a tool's table; none for the others. */
@@ -268,18 +293,20 @@ export type ToolIndexEntry = {
   table?: { useColumns: () => AppColumnDef<ToolIndexRow>[] };
   /** The list can be narrowed to rows with no tag, which the tag tree offers. */
   untagged?: true;
+  /** Its rows are kept in folders, which can be shown beside the list. */
+  folders?: true;
   /** A filter of the tool's own, beside its filter fields. */
   FilterField?: ComponentType<{
     value: ToolListFilters;
     onChange: (next: ToolListFilters) => void;
     initiativeId: number;
   }>;
-  /** The tool's own bulk action, before the shared ones. */
-  useBulkAction?: (
+  /** The tool's own bulk actions, before the shared ones. */
+  useBulkActions?: (
     initiativeId: number | null,
     rows: ToolIndexRow[],
     onDone: () => void
-  ) => PageBulkAction | null;
+  ) => (PageBulkAction | null)[];
   /**
    * The reader keeps an order of their own, which is the list's order until
    * they pick one in the table, and drag the cards to change it. The mutation
@@ -301,8 +328,8 @@ type ReorderOptions = { onError?: () => void };
 /** The hook a tool without an order of its own calls in its place. */
 const useNoReorder = () => null;
 
-/** The hook a tool without a bulk action of its own calls in its place. */
-const useNoBulkAction = () => null;
+/** The hook a tool without bulk actions of its own calls in its place. */
+const useNoBulkActions = () => [];
 
 /** What a tool's own create dialog is handed. */
 export type ToolIndexCreateDialogProps = DialogProps & {
@@ -310,6 +337,8 @@ export type ToolIndexCreateDialogProps = DialogProps & {
   onSuccess: (created: { id: number }) => void;
   /** A file dropped on the list; the dialog opens holding it. */
   initialFile: File | null;
+  /** The folder the list is open on, which the new row goes in. */
+  folder?: FolderRead | null;
 };
 
 /** A tool that is not browsed as a grid of cards, and what it is instead. */
@@ -442,9 +471,15 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     table: { useColumns: useFileColumns as unknown as () => AppColumnDef<ToolIndexRow>[] },
     reorder: { useReorder: () => useReorderTool(Tool.file) },
     untagged: true,
+    folders: true,
     FilterField: CollectionFilterField,
-    useBulkAction: (initiativeId, rows, onDone) =>
-      useAddToCollection({ initiativeId, fileIds: rows.map((row) => row.id), onDone }),
+    useBulkActions: (initiativeId, rows, onDone) => {
+      const fileIds = rows.map((row) => row.id);
+      return [
+        useMoveToFolder({ initiativeId, fileIds, onDone, allowed: everyCan(rows, "edit") }),
+        useAddToCollection({ initiativeId, fileIds, onDone }),
+      ];
+    },
   },
 
   [Tool.dashboard]: {
@@ -512,6 +547,10 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyBody: "noWikisDescription",
     },
     reorder: { useReorder: () => useReorderTool(Tool.wiki) },
+    // A wiki opens on its first page, whose history is that page's.
+    ItemMenu: ({ item, to }) => (
+      <ToolItemContextMenu tool={Tool.wiki} item={item} to={to} history={null} />
+    ),
   },
 };
 
@@ -578,6 +617,10 @@ const useListPage = (tool: string) => {
   return { view, setView, page, pageSize, setPage, setPageSize };
 };
 
+const draggableRow = (props: DataTableRowWrapperProps<ToolIndexRow>) => (
+  <DraggableFileRow {...props} />
+);
+
 const NO_TAGS: number[] = [];
 
 /** Newest first, the way a table opens until its reader picks an order. */
@@ -639,9 +682,11 @@ const toolListViewSpec = (
 const toolSegment = (tool: string): string => (isBuiltInTool(tool) ? toolRouteSegment(tool) : tool);
 
 /** The list's own narrowing, as the counts endpoint takes it for the tag tree:
- *  tags aside, since the tree counts every one. */
-const countFilters = ({ tag_ids: _tags, ...narrowing }: ToolIndexFilters["list"]) => {
-  const set = Object.entries(toolListFilterText(narrowing)).filter(
+ *  tags aside, since the tree counts every one, unless there are folders,
+ *  which the picked tags do narrow. */
+const countFilters = ({ tag_ids, ...narrowing }: ToolIndexFilters["list"], withTags: boolean) => {
+  const text = toolListFilterText(narrowing);
+  const set = Object.entries(withTags ? { ...text, tag_ids } : text).filter(
     ([, value]) => value != null && value !== "" && !(Array.isArray(value) && value.length === 0)
   );
   return set.length > 0 ? JSON.stringify(Object.fromEntries(set)) : undefined;
@@ -711,6 +756,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   const community = fixedInitiativeId === null;
   const tagsShown = !community && (listView.tags ?? entry.opensWithTags ?? false);
   const setLayout = listView.rememberLayout;
+  const browse = useOpenFolder(entry.folders ? fixedInitiativeId : null, listView.folders ?? true);
   // A tool plug-in's lists, as its initiative laid them out: its cards are
   // drawn as every tool's, and a table it declares is its list view.
   const laid = useToolLists(plugin?.table ?? null, fixedInitiativeId ?? 0, null, {
@@ -743,6 +789,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     // filter panel's tags still apply.
     tag_ids: tagTree.tagIds.length ? tagTree.tagIds : knownTagIds.length ? knownTagIds : undefined,
     ...(entry.untagged && tagTree.wantsUntagged ? { untagged: true as const } : {}),
+    ...browse.params,
   };
   const list = entry.useList(fixedInitiativeId, {
     list: listFilters,
@@ -753,15 +800,22 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   });
 
   // How much sits in each view, whatever the filters say; and with the tag
-  // tree shown, how much carries each tag under the list's own filters, so the tree
-  // and the list beside it agree.
-  const tagCountFilters = tagsShown ? countFilters(listFilters) : undefined;
+  // tree or the folders shown, how much each holds under the list's own
+  // filters, so they and the list beside them agree.
+  const foldersShown = browse.folders.length > 0;
+  const besideShown = tagsShown || foldersShown;
+  const besideFilters = besideShown ? countFilters(listFilters, foldersShown) : undefined;
   const countsQuery = useToolCounts(
     builtIn,
     {
       initiative_id: fixedInitiativeId,
-      ...(tagsShown
-        ? { view, include_tags: true, ...(tagCountFilters ? { filters: tagCountFilters } : {}) }
+      ...(besideShown
+        ? {
+            view,
+            ...(tagsShown ? { include_tags: true } : {}),
+            ...(foldersShown ? { include_folders: true } : {}),
+            ...(besideFilters ? { filters: besideFilters } : {}),
+          }
         : {}),
     },
     // Counted across the community's initiatives, which the community's own
@@ -801,12 +855,12 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   );
 
   const selection = useGridSelection<ToolIndexRow>(list.rows);
-  const useBulkAction = entry.useBulkAction ?? useNoBulkAction;
+  const useBulkActions = entry.useBulkActions ?? useNoBulkActions;
   const bulk = useBulkAccess({
     selection,
     tool,
     invalidate: () => invalidate(plugin ? q.pluginToolRows() : q.toolList(builtIn)),
-    actions: useBulkAction(fixedInitiativeId, selection.selectedItems, selection.exit),
+    actions: useBulkActions(fixedInitiativeId, selection.selectedItems, selection.exit),
   });
 
   const useReorder = entry.reorder?.useReorder ?? useNoReorder;
@@ -890,11 +944,33 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     !search &&
     !list.isPlaceholderData &&
     tagTree.selectedPaths.size === 0 &&
+    browse.place === null &&
     !selection.active;
+
+  // Files are dragged into the folders beside them by whoever may change both.
+  const movable = foldersShown && canCreateHere;
+  const moveFiles = useMoveFiles(fixedInitiativeId, selection.exit);
+  const folderActions = useFolderActions({
+    initiativeId: fixedInitiativeId ?? 0,
+    onCreated: () => listView.setFolders(true),
+    // What was in it is in the trash or in the folder it was in.
+    onTrashed: (folder) => {
+      if (folder.id === browse.place) browse.open(folder.parent_id);
+    },
+  });
+  const folderProps = {
+    folders: browse.folders,
+    counts: countsQuery.data?.folder_counts ?? {},
+    unfiledCount: countsQuery.data?.unfiled_count ?? 0,
+    place: browse.place,
+    onOpen: browse.open,
+    items: canCreateHere ? folderActions.items : null,
+  };
+  const newFolder = () => folderActions.startNew(browse.folder?.id ?? null);
 
   const ToolIcon = plugin ? plugin.tool.icon : TOOL_ICONS[builtIn];
   const cardGrid = entry.tiles
-    ? tagsShown
+    ? besideShown
       ? "grid grid-cols-fill-36/4 gap-4"
       : "grid grid-cols-fill-36/5 gap-4"
     : "grid grid-cols-fill-60/3 gap-4";
@@ -928,8 +1004,16 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   const toolbarMenu = {
     menuItems: plugin ? (
       laid.menuItem
-    ) : (canCreateHere && toolListingKind(builtIn)) || importAction.menuItem || csvImport ? (
+    ) : (canCreateHere && (toolListingKind(builtIn) || entry.folders)) ||
+      importAction.menuItem ||
+      csvImport ? (
       <>
+        {canCreateHere && entry.folders ? (
+          <DropdownMenuItem onSelect={newFolder}>
+            <FolderPlus className="h-4 w-4" />
+            {t("files:folders.new")}
+          </DropdownMenuItem>
+        ) : null}
         {canCreateHere ? <BrowseMarketplaceMenuItem tool={builtIn} /> : null}
         {importAction.menuItem}
         {csvImport ? (
@@ -993,13 +1077,13 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     <SortableCards
       items={orderedRows.map((row) => ({ id: row.id, card: cardOf(row) }))}
       onReorder={reorderRows}
+      shared={movable}
       className={cardGrid}
     />
   ) : (
     <div className={cardGrid}>
-      {orderedRows.map((row) => (
-        // Marked around the card's selection overlay too, which covers the card.
-        <div key={row.id} className="contents" data-menu-item={row.id}>
+      {orderedRows.map((row) => {
+        const card = (
           <SelectableGridItem
             active={selection.active}
             selected={selection.selectedIds.has(row.id)}
@@ -1008,8 +1092,20 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
           >
             {cardOf(row)}
           </SelectableGridItem>
-        </div>
-      ))}
+        );
+        // Marked around the card's selection overlay too, which covers the card.
+        return (
+          <div key={row.id} className="contents" data-menu-item={row.id}>
+            {movable ? (
+              <DraggableFile id={row.id} disabled={!row.can.edit}>
+                {card}
+              </DraggableFile>
+            ) : (
+              card
+            )}
+          </div>
+        );
+      })}
     </div>
   );
   const cards = (
@@ -1047,6 +1143,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             rows={list.rows}
             useColumns={entry.table.useColumns}
             pinnable={view !== "templates"}
+            rowWrapper={movable ? draggableRow : undefined}
             rowMenu={rowMenu}
             selection={selection}
             sorting={tableState.sorting}
@@ -1110,7 +1207,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     if (page !== 1) setPage(1);
   };
 
-  return (
+  const wholePage = (
     <div className="relative space-y-6" {...drop.handlers}>
       {drop.dragging && entry.fileDrop ? (
         <DropOverlay label={t(entry.fileDrop.label)} tall />
@@ -1152,16 +1249,30 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             { value: "list", label: t("common:toolbar.viewList"), icon: List },
           ],
           items: community ? null : (
-            <DropdownMenuCheckboxItem
-              checked={tagsShown}
-              onCheckedChange={(shown) => {
-                listView.setTags(shown);
-                setPage(1);
-              }}
-            >
-              <Tags className="h-4 w-4" />
-              {t("common:toolbar.viewTags")}
-            </DropdownMenuCheckboxItem>
+            <>
+              {entry.folders ? (
+                <DropdownMenuCheckboxItem
+                  checked={browse.shown}
+                  onCheckedChange={(shown) => {
+                    listView.setFolders(shown);
+                    if (!shown && browse.place !== null) browse.open(null);
+                  }}
+                >
+                  <FOLDER_ICON className="h-4 w-4" />
+                  {t("common:toolbar.viewFolders")}
+                </DropdownMenuCheckboxItem>
+              ) : null}
+              <DropdownMenuCheckboxItem
+                checked={tagsShown}
+                onCheckedChange={(shown) => {
+                  listView.setTags(shown);
+                  setPage(1);
+                }}
+              >
+                <Tags className="h-4 w-4" />
+                {t("common:toolbar.viewTags")}
+              </DropdownMenuCheckboxItem>
+            </>
           ),
         }}
         {...toolbarMenu}
@@ -1207,21 +1318,48 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         )}
       </ToolFilterPanel>
 
-      {list.isLoading ? (
+      {list.isLoading || browse.settling ? (
         <SkeletonRegion>
           <CardGridSkeleton />
         </SkeletonRegion>
       ) : list.isError ? (
         <StatusMessage onRetry={list.refetch} />
       ) : list.rows.length > 0 ||
+        foldersShown ||
         (tagsShown && (tagTree.selectedPaths.size > 0 || activeFilterCount > 0)) ? (
         // Beside the tag tree a narrowed list that matches nothing keeps the tree
-        // on screen, so another tag can be picked or the pick undone.
+        // on screen, so another tag can be picked or the pick undone; folders
+        // stay as well, and one can be empty.
         <>
           {bulk.bar}
           {bulk.dialogs}
-          {tagsShown ? (
+          {besideShown ? (
             <TagBrowseLayout
+              showTags={tagsShown}
+              folders={
+                foldersShown
+                  ? {
+                      tree: (
+                        <FolderDropPanel>
+                          <FolderTreeView {...folderProps} />
+                        </FolderDropPanel>
+                      ),
+                      action: canCreateHere ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          onClick={newFolder}
+                          aria-label={t("files:folders.new")}
+                          title={t("files:folders.new")}
+                        >
+                          <FolderPlus className="h-4 w-4" />
+                        </Button>
+                      ) : null,
+                      trail: <FolderTrail {...folderProps} />,
+                    }
+                  : null
+              }
               allTags={tagTree.allTags}
               tagCounts={countsQuery.data?.tag_counts ?? {}}
               untaggedCount={entry.untagged ? (countsQuery.data?.untagged_count ?? 0) : undefined}
@@ -1235,7 +1373,11 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
                 drawnRows
               ) : (
                 <p className="py-8 text-center text-muted-foreground text-sm">
-                  {tx(entry.text.noMatches)}
+                  {browse.place !== null &&
+                  activeFilterCount === 0 &&
+                  tagTree.selectedPaths.size === 0
+                    ? t("files:folders.empty")
+                    : tx(entry.text.noMatches)}
                 </p>
               )}
             </TagBrowseLayout>
@@ -1328,6 +1470,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
           initiativeId={fixedInitiativeId}
           onSuccess={openCreated}
           initialFile={droppedFile}
+          folder={browse.folder}
         />
       ) : (
         <CreateToolDialog
@@ -1340,7 +1483,27 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         />
       )}
       {laid.dialog}
+      {entry.folders ? folderActions.dialogs : null}
     </div>
+  );
+
+  return foldersShown ? (
+    <FolderDragArea
+      selectedIds={selection.selectedIds}
+      nameOf={(id, isFolder) =>
+        (isFolder ? browse.folders : orderedRows).find((each) => each.id === id)?.name
+      }
+      onMoveFiles={(file_ids, folder_id) => moveFiles.mutate({ file_ids, folder_id })}
+      onMoveFolder={folderActions.move}
+      onSort={(id, overId) => {
+        const ids = orderedRows.map((row) => row.id);
+        if (draggable) reorderRows(arrayMove(ids, ids.indexOf(id), ids.indexOf(overId)));
+      }}
+    >
+      {wholePage}
+    </FolderDragArea>
+  ) : (
+    wholePage
   );
 };
 

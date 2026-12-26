@@ -43,8 +43,9 @@ interface BulkAccessSectionProps<T extends BulkItem> {
   tool: string;
   /** Invalidate the tool's list caches after a successful change. */
   invalidate: () => void;
-  /** The page's own action, before the shared ones. */
-  actions?: PageBulkAction | null;
+  /** The page's own actions, before the shared ones; null where the viewer
+   *  may not take one. */
+  actions?: (PageBulkAction | null)[];
 }
 
 /** A page's own action on its selection: its bar's button and its menu's
@@ -84,9 +85,10 @@ export function useBulkAccess<T extends BulkItem>({
   selection,
   tool,
   invalidate,
-  actions,
+  actions: given = [],
 }: BulkAccessSectionProps<T>): { bar: ReactNode; menu: ReactNode; dialogs: ReactNode } {
   const { t } = useTranslation(["access", "common"]);
+  const own = given.filter((action): action is PageBulkAction => action !== null);
   const communityId = useActiveCommunityId();
   const [accessOpen, setAccessOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
@@ -161,7 +163,7 @@ export function useBulkAccess<T extends BulkItem>({
 
   const bar = selection.active ? (
     <SelectionBar label={t("bulkBar.selected", { count })}>
-      {actions?.button}
+      {own.map((action) => action.button)}
       {exporting.button}
       {bulkActions.map((action) => (
         <Button
@@ -197,12 +199,12 @@ export function useBulkAccess<T extends BulkItem>({
   // Delete last, apart from the rest.
   const groups = menuGroups([
     [
-      actions?.destructive ? null : actions?.item,
+      ...own.filter((action) => !action.destructive).map((action) => action.item),
       exporting.item,
       ...bulkActions.filter((action) => action.can && !action.destructive).map(entry),
     ],
     [
-      actions?.destructive ? actions.item : null,
+      ...own.filter((action) => action.destructive).map((action) => action.item),
       ...bulkActions.filter((action) => action.can && action.destructive).map(entry),
     ],
   ]);
@@ -210,7 +212,7 @@ export function useBulkAccess<T extends BulkItem>({
 
   const dialogs = (
     <>
-      {actions?.dialog}
+      {own.map((action) => action.dialog)}
       {exporting.wizard}
       <ConfirmDialog
         open={deleteOpen}

@@ -17,6 +17,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import {
   buildContact,
+  buildFolder,
   buildNotificationPlace,
   buildProject,
   buildToolPlugin,
@@ -421,6 +422,10 @@ describe("the tool index page's bulk actions", () => {
     expect(
       await screen.findByRole("menuitem", { name: shared("itemMenu.open") })
     ).toBeInTheDocument();
+    // A wiki opens on its first page, which shows that page's history.
+    expect(
+      screen.queryByRole("menuitem", { name: translate("history:open") })
+    ).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "Standup", pressed: true })).toBeInTheDocument();
 
@@ -659,6 +664,61 @@ describe("the file index page", () => {
         expect.objectContaining({ layout: "list", tags: true })
       )
     );
+  });
+
+  it("opens a folder, makes a file in it, and hides the folders until asked again", async () => {
+    const requests = stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    const kept = keepViewPreferences(1);
+    const plans = buildFolder({ name: "Plans" });
+    server.use(
+      communityHttp.get("/folders", () =>
+        HttpResponse.json({ items: [plans, buildFolder({ name: "2026", parent_id: plans.id })] })
+      )
+    );
+
+    renderIn("list", true, kept);
+    const tree = await screen.findAllByRole("button", { name: /^Plans/ });
+    await userEvent.click(tree[0]);
+    await waitFor(() => expect(requests.at(-1)?.get("folder_id")).toBe(String(plans.id)));
+
+    await userEvent.click(await screen.findByRole("button", { name: copy(Tool.file, "create") }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Plans")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    await userEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: shared("toolbar.viewFolders") })
+    );
+    await waitFor(() => expect(screen.queryByText("Plans")).not.toBeInTheDocument());
+    expect(requests.at(-1)?.get("folder_id")).toBeNull();
+    await waitFor(() =>
+      expect(Object.values(kept)).toContainEqual(expect.objectContaining({ folders: false }))
+    );
+  });
+
+  it("opens a folder's menu from a right click on it, in the tree and on a phone", async () => {
+    stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    server.use(
+      communityHttp.get("/folders", () =>
+        HttpResponse.json({ items: [buildFolder({ name: "Plans" })] })
+      )
+    );
+
+    renderIn("list", true, keepViewPreferences(1));
+    const folders = await screen.findAllByRole("button", { name: /^Plans/ });
+    expect(folders).toHaveLength(2);
+    for (const plans of folders) {
+      fireEvent.contextMenu(plans);
+      const items = await screen.findAllByRole("menuitem");
+      expect(items.map((item) => item.textContent)).toEqual(
+        ["folders.newInside", "folders.rename", "folders.move", "folders.trash"].map((key) =>
+          translate(key, { ns: "files" })
+        )
+      );
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menuitem")).not.toBeInTheDocument());
+    }
   });
 
   describe("file drop", () => {
