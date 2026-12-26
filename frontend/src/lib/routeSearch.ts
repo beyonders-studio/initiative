@@ -4,6 +4,7 @@
  */
 
 import { parsePreset } from "@/lib/filters/layoutSearch";
+import { type FolderPlace, UNFILED } from "@/lib/folders";
 
 /** Search shape for routes whose only param is a page number. Keep the key
  * OPTIONAL — a required-but-undefined key would force `search` onto every
@@ -41,6 +42,7 @@ export function validateInitiativeToolSearch(search: Record<string, unknown>): {
   page?: number;
   status?: string;
   preset?: string;
+  folder?: FolderPlace;
 } {
   return {
     create: typeof search.create === "string" ? search.create : undefined,
@@ -48,5 +50,7 @@ export function validateInitiativeToolSearch(search: Record<string, unknown>): {
     status: typeof search.status === "string" ? search.status : undefined,
     // A preset of the tool's list to start from, while nothing else is changed.
     preset: parsePreset(search.preset),
+    // The folder Files is open on.
+    folder: search.folder === UNFILED ? UNFILED : validateId(search.folder),
   };
 }

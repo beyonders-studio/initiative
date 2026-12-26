@@ -9,6 +9,16 @@ matter and can be deleted.
 
 ## After 0.85.0
 
+### Files are kept in folders
+
+Search and the trash name a folder as a `folder`, so the list of kinds these
+share has it too. None of the three sends one: a folder has no activity of its
+own and can't be reported.
+
+- GET /api/v1/c/{community_id}/activity added the new `folder` enum value to the `items/items/entity_type` response property for the response status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/reports added the new `folder` enum value to the `items/items/target_link/anyOf[subschema #1: ReportTargetLink]/entity_type` response property for the response status `200`
+- POST /api/v1/c/{community_id}/reports/{report_id}/settle added the new `folder` enum value to the `target_link/anyOf[subschema #1: ReportTargetLink]/entity_type` response property for the response status `200`
+
 ### A task asks for approval
 
 Layouts can place a task's `approvals` field, and a person asked to approve a

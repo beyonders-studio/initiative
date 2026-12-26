@@ -99,12 +99,12 @@ def unique_name(existing: set[str], desired: str, *, suffix: str = "imported") -
 
 
 async def unique_name_in_initiative(
-    session: AsyncSession, model: Any, initiative_id: int, desired: str
+    session: AsyncSession, model: Any, initiative_id: int, desired: str, *where: Any
 ) -> str:
     """``desired``, made free (:func:`unique_name`) among the names the
-    initiative's ``model`` rows already have."""
+    initiative's ``model`` rows already have, or those of them ``where`` says."""
     taken = await session.exec(
-        select(model.name).where(model.initiative_id == initiative_id)
+        select(model.name).where(model.initiative_id == initiative_id, *where)
     )
     return unique_name(set(taken.all()), desired)
 

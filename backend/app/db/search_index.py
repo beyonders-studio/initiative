@@ -598,6 +598,9 @@ def search_sources(tools: ToolSet) -> dict[str, SearchSource]:
         # Reaching the query at all means being in the guild, which is the
         # whole gate for a tag.
         "tags": SearchSource(SearchEntityType.tag.value, title="name"),
+        # Found by name and reached as its own row is; which of them a reader
+        # is shown is ``services.tenant.folders.visible_ids``'s to say.
+        "folders": SearchSource(SearchEntityType.folder.value, title="name"),
         # What people said on the content above. Out of the default scope: it
         # is the highest-volume table in a busy guild, and a caller that wants
         # it says so — which is what the results page's own tab does.

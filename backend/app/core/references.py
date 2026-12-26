@@ -32,8 +32,11 @@ REF_SEPARATOR = ":"
 #:
 #: A comment is a remark ON something — the thing it is on is what a reader
 #: wants — and it has an opening line rather than a name. A decision about what
-#: a reference means, rather than a fact about the database.
-NOT_REFERENCEABLE: frozenset[SearchEntityType] = frozenset({SearchEntityType.comment})
+#: a reference means, rather than a fact about the database. A folder is a
+#: place files are kept, which takes no links.
+NOT_REFERENCEABLE: frozenset[SearchEntityType] = frozenset(
+    {SearchEntityType.comment, SearchEntityType.folder}
+)
 
 #: Everything a reference can name. Derived, so a tool added to ``Tool`` can be
 #: linked, mentioned and chipped without an edit here.

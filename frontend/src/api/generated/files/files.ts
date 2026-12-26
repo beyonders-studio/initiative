@@ -41,13 +41,19 @@ import type {
   FileRead,
   FileUpdate,
   FileVersionRead,
+  FolderCreate,
+  FolderFilesMove,
+  FolderRead,
+  FolderUpdate,
   GetCollectionFilesTimelineParams,
   ItemListCollectionShapeGroup,
   ItemListFileVersionRead,
+  ItemListFolderRead,
   ItemListPropertySummary,
   ListCollectionFilesParams,
   ListCollectionsParams,
   ListFilesParams,
+  ListFoldersParams,
   Problem,
   PropertyValuesSetRequest,
   ReadFileParams,
@@ -3155,6 +3161,495 @@ export const useSetCollectionMetadataInBulk = <TError = ErrorType<Problem>, TCon
   TContext
 > => {
   return useMutation(getSetCollectionMetadataInBulkMutationOptions(options), queryClient);
+};
+/**
+ * The initiative's folders the caller is shown, by name: those with a
+ * file they can open in them or in a folder under them, and the empty ones.
+ * One flat list, each naming the folder it is in.
+ * @summary List folders
+ */
+export const listFolders = (
+  communityId: number,
+  params: ListFoldersParams,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<ItemListFolderRead>(
+    { url: `/api/v1/c/${communityId}/folders`, method: "GET", params, signal },
+    options
+  );
+};
+
+export const getListFoldersQueryKey = (communityId: number, params?: ListFoldersParams) => {
+  return [`/api/v1/c/${communityId}/folders`, ...(params ? [params] : [])] as const;
+};
+
+export const getListFoldersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  params: ListFoldersParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListFoldersQueryKey(communityId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listFolders>>> = ({ signal }) =>
+    listFolders(communityId, params, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: communityId !== null && communityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListFoldersQueryResult = NonNullable<Awaited<ReturnType<typeof listFolders>>>;
+export type ListFoldersQueryError = ErrorType<Problem>;
+
+export function useListFolders<
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  params: ListFoldersParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listFolders>>,
+          TError,
+          Awaited<ReturnType<typeof listFolders>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListFolders<
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  params: ListFoldersParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listFolders>>,
+          TError,
+          Awaited<ReturnType<typeof listFolders>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListFolders<
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  params: ListFoldersParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List folders
+ */
+
+export function useListFolders<
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<Problem>,
+>(
+  communityId: number,
+  params: ListFoldersParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListFoldersQueryOptions(communityId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Make an empty folder. Takes the initiative role's right to create
+ * files.
+ * @summary Create folder
+ */
+export const createFolder = (
+  communityId: number,
+  folderCreate: BodyType<FolderCreate>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<FolderRead>(
+    {
+      url: `/api/v1/c/${communityId}/folders`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: folderCreate,
+      signal,
+    },
+    options
+  );
+};
+
+export const getCreateFolderMutationKey = () => ["createFolder"] as const;
+
+export const getCreateFolderMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createFolder>>,
+    TError,
+    CreateFolderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createFolder>>,
+  TError,
+  CreateFolderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateFolderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createFolder>>,
+    CreateFolderMutationVariables
+  > = (props) => {
+    const { communityId, data } = props ?? {};
+
+    return createFolder(communityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateFolderMutationResult = NonNullable<Awaited<ReturnType<typeof createFolder>>>;
+export type CreateFolderMutationBody = BodyType<FolderCreate>;
+export type CreateFolderMutationError = ErrorType<Problem>;
+export type CreateFolderMutationVariables = { communityId: number; data: BodyType<FolderCreate> };
+
+/**
+ * @summary Create folder
+ */
+export const useCreateFolder = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createFolder>>,
+      TError,
+      CreateFolderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof createFolder>>,
+  TError,
+  CreateFolderMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateFolderMutationOptions(options), queryClient);
+};
+/**
+ * Put files in a folder of their initiative, or in none. A file is in one
+ * folder at most, so it leaves the one it was in. One moved beside a file of
+ * the same name is numbered: ``Notes (1)``.
+ * @summary Move files to folder
+ */
+export const moveFilesToFolder = (
+  communityId: number,
+  folderFilesMove: BodyType<FolderFilesMove>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<BulkResponse>(
+    {
+      url: `/api/v1/c/${communityId}/folders/files`,
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      data: folderFilesMove,
+      signal,
+    },
+    options
+  );
+};
+
+export const getMoveFilesToFolderMutationKey = () => ["moveFilesToFolder"] as const;
+
+export const getMoveFilesToFolderMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof moveFilesToFolder>>,
+    TError,
+    MoveFilesToFolderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof moveFilesToFolder>>,
+  TError,
+  MoveFilesToFolderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getMoveFilesToFolderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof moveFilesToFolder>>,
+    MoveFilesToFolderMutationVariables
+  > = (props) => {
+    const { communityId, data } = props ?? {};
+
+    return moveFilesToFolder(communityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MoveFilesToFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof moveFilesToFolder>>
+>;
+export type MoveFilesToFolderMutationBody = BodyType<FolderFilesMove>;
+export type MoveFilesToFolderMutationError = ErrorType<Problem>;
+export type MoveFilesToFolderMutationVariables = {
+  communityId: number;
+  data: BodyType<FolderFilesMove>;
+};
+
+/**
+ * @summary Move files to folder
+ */
+export const useMoveFilesToFolder = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof moveFilesToFolder>>,
+      TError,
+      MoveFilesToFolderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof moveFilesToFolder>>,
+  TError,
+  MoveFilesToFolderMutationVariables,
+  TContext
+> => {
+  return useMutation(getMoveFilesToFolderMutationOptions(options), queryClient);
+};
+/**
+ * Rename a folder, or move it with everything in it. A folder goes
+ * neither into itself nor into one under it.
+ * @summary Update folder
+ */
+export const updateFolder = (
+  communityId: number,
+  folderId: number,
+  folderUpdate: BodyType<FolderUpdate>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<FolderRead>(
+    {
+      url: `/api/v1/c/${communityId}/folders/${folderId}`,
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      data: folderUpdate,
+      signal,
+    },
+    options
+  );
+};
+
+export const getUpdateFolderMutationKey = () => ["updateFolder"] as const;
+
+export const getUpdateFolderMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateFolder>>,
+    TError,
+    UpdateFolderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateFolder>>,
+  TError,
+  UpdateFolderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateFolderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateFolder>>,
+    UpdateFolderMutationVariables
+  > = (props) => {
+    const { communityId, folderId, data } = props ?? {};
+
+    return updateFolder(communityId, folderId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateFolderMutationResult = NonNullable<Awaited<ReturnType<typeof updateFolder>>>;
+export type UpdateFolderMutationBody = BodyType<FolderUpdate>;
+export type UpdateFolderMutationError = ErrorType<Problem>;
+export type UpdateFolderMutationVariables = {
+  communityId: number;
+  folderId: number;
+  data: BodyType<FolderUpdate>;
+};
+
+/**
+ * @summary Update folder
+ */
+export const useUpdateFolder = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateFolder>>,
+      TError,
+      UpdateFolderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateFolder>>,
+  TError,
+  UpdateFolderMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateFolderMutationOptions(options), queryClient);
+};
+/**
+ * Send a folder to the trash with the folders and files in it. A file the
+ * caller may not delete stays in Files, in the folder this one was in.
+ * Restoring the folder brings back what went with it. A person's to do, not
+ * an installed plug-in's.
+ * @summary Delete folder
+ */
+export const deleteFolder = (
+  communityId: number,
+  folderId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<void>(
+    { url: `/api/v1/c/${communityId}/folders/${folderId}`, method: "DELETE", signal },
+    options
+  );
+};
+
+export const getDeleteFolderMutationKey = () => ["deleteFolder"] as const;
+
+export const getDeleteFolderMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolder>>,
+    TError,
+    DeleteFolderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteFolder>>,
+  TError,
+  DeleteFolderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteFolderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteFolder>>,
+    DeleteFolderMutationVariables
+  > = (props) => {
+    const { communityId, folderId } = props ?? {};
+
+    return deleteFolder(communityId, folderId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteFolderMutationResult = NonNullable<Awaited<ReturnType<typeof deleteFolder>>>;
+
+export type DeleteFolderMutationError = ErrorType<Problem>;
+export type DeleteFolderMutationVariables = { communityId: number; folderId: number };
+
+/**
+ * @summary Delete folder
+ */
+export const useDeleteFolder = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteFolder>>,
+      TError,
+      DeleteFolderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteFolder>>,
+  TError,
+  DeleteFolderMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteFolderMutationOptions(options), queryClient);
 };
 /**
  * Replace the file's entire sharing state in one call — the body is the

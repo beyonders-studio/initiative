@@ -6,13 +6,16 @@ derives one (a wiki page, a view, an import) spells it the same way.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections import Counter
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import String, func, or_
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.db.query import ids_in
 
 #: Slugs are addresses, so they are bounded by what stays readable in a URL
 #: rather than by the column, which is wider.
@@ -64,6 +67,53 @@ def copy_name(name: str, max_length: int | None = None) -> str:
     if max_length is not None:
         name = name[: max_length - len(suffix)].rstrip()
     return f"{name}{suffix}".lstrip()
+
+
+async def numbered_names(
+    session: AsyncSession, column: Any, names: Sequence[str], *where: Any
+) -> list[str]:
+    """What rows called ``names`` are called once moved beside the rows
+    matching ``where``: each its own name, or with `` (1)``, `` (2)``, … after
+    it where one there or before it has that already, whatever its case."""
+    lowered = [name.lower() for name in names]
+    taken = set(
+        (
+            await session.exec(
+                select(func.lower(column)).where(
+                    ids_in(func.lower(column, type_=String), lowered), *where
+                )
+            )
+        ).all()
+    )
+    limit = column.type.length
+    # A long name is cut short to make room for its number.
+    longest = limit - len(" (999999)") if limit else None
+    clashing = {n for n, times in Counter(lowered).items() if n in taken or times > 1}
+    if clashing:
+        numbered = or_(
+            *(
+                func.lower(column).startswith(
+                    n[:longest] if longest and len(n) > longest else f"{n} (",
+                    autoescape=True,
+                )
+                for n in clashing
+            )
+        )
+        taken |= set(
+            (
+                await session.exec(select(func.lower(column)).where(numbered, *where))
+            ).all()
+        )
+    out: list[str] = []
+    for name in names:
+        candidate, number = name, 1
+        while candidate.lower() in taken:
+            suffix = f" ({number})"
+            candidate = f"{name[: limit - len(suffix)] if limit else name}{suffix}"
+            number += 1
+        taken.add(candidate.lower())
+        out.append(candidate)
+    return out
 
 
 async def ensure_name_free(

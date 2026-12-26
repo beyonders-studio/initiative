@@ -51,6 +51,8 @@ class FileCreate(FileBase, PropertiesOnCreate):
         FileType.sheet,
     ] = FileType.lexical
     """The kind of file. An uploaded one is made with ``POST /files/upload``."""
+    folder_id: int | None = None
+    """The folder of the initiative to make it in; left out, none."""
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
     """Who it is shared with, as ``PUT …/grants`` takes it."""
 
@@ -88,6 +90,8 @@ class FileSummary(FileBase, ToolSummaryBase[ToolCan]):
 
     initiative: InitiativeSummary | None = None
     """The initiative it is in."""
+    folder_id: int | None = None
+    """The folder it is in; ``null`` in none."""
     owner: UserPublic | None = Field(default=None, validation_alias="owner_source")
     """The person who owns the file; ``null`` when a plug-in owns it, or nobody does."""
     owner_plugin: OwnerPluginSummary | None = Field(

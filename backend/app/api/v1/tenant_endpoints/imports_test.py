@@ -1472,6 +1472,80 @@ async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
     ).all() == []
 
 
+async def test_a_backup_restores_its_folders_with_the_files_in_them(
+    client, acting_user, session, monkeypatch, role_session
+):
+    """Each folder comes back inside the one it was in, holding its own
+    files, and two files of one name stay apart in their folders."""
+    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    folder = "initiatives/1-restored"
+
+    def entry(path: str, kind: str, tool: str, id: int) -> dict:
+        return {
+            "path": f"{folder}/{path}",
+            "tool": tool,
+            "type": kind,
+            "schema_version": 1,
+            "entity_id": id,
+            "title": "Notes",
+            "initiative_id": 1,
+            "asset": None,
+        }
+
+    notes = {
+        "type": "initiative-file",
+        "schema_version": 1,
+        "file_type": "lexical",
+        "name": "Notes",
+        "content": _editor_state(),
+    }
+    folders_file = {
+        "type": "initiative-folders",
+        "schema_version": 1,
+        "folders": [
+            {"id": 3, "parent_id": None, "name": "Plans", "file_ids": [5]},
+            {"id": 4, "parent_id": 3, "name": "2026", "file_ids": [6, 99]},
+        ],
+    }
+    contents = [
+        (entry("files/5-notes.json", "initiative-file", "file", 5), notes),
+        (entry("files/6-notes.json", "initiative-file", "file", 6), notes),
+        (entry("folders.json", "initiative-folders", "initiative", 1), folders_file),
+    ]
+    resp = await _upload_backup(
+        client,
+        a,
+        _make_backup_zip(
+            _minimal_manifest(entries=[e for e, _ in contents]),
+            {e["path"]: json.dumps(payload).encode() for e, payload in contents},
+        ),
+    )
+    assert resp.status_code == 201, resp.text
+    job_id = resp.json()["id"]
+    confirmed = await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    await _run_import_worker(monkeypatch, role_session)
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
+
+    listed = await client.get(a.g("/files"), headers=a.headers)
+    files = listed.json()["items"]
+    assert [f["name"] for f in files] == ["Notes", "Notes"]
+    folders = await client.get(
+        a.g("/folders"),
+        headers=a.headers,
+        params={"initiative_id": files[0]["initiative_id"]},
+    )
+    placed = {f["name"]: f for f in folders.json()["items"]}
+    assert placed["Plans"]["parent_id"] is None
+    assert placed["2026"]["parent_id"] == placed["Plans"]["id"]
+    assert sorted(f["folder_id"] for f in files) == sorted(
+        f["id"] for f in placed.values()
+    )
+
+
 async def test_a_backup_sent_in_pieces_needs_no_room_and_is_restored(
     client, acting_user, session, monkeypatch, role_session
 ):

@@ -12,13 +12,18 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { FileRead, ResourceGrantSchema } from "@/api/generated/initiativeAPI.schemas";
+import type {
+  FileRead,
+  FolderRead,
+  ResourceGrantSchema,
+} from "@/api/generated/initiativeAPI.schemas";
 import { FileType, SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
 import { CreateAccessSection } from "@/components/access/CreateAccessSection";
 import { DEFAULT_GRANTS } from "@/components/access/grants";
 import { useCreateFile, useUploadFile } from "@/hooks/useFiles";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useCommunityPickerSuggestions } from "@/hooks/useSearch";
+import { FOLDER_ICON } from "@/lib/folders";
 import { toast } from "@/lib/mascotToast";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
@@ -47,6 +52,8 @@ import { Tabs, TabsBar, TabsContent, TabsTrigger } from "@/ui/tabs";
 type CreateFileDialogProps = DialogProps & {
   /** The initiative the file is made in. */
   initiativeId: number;
+  /** The folder it is made in, which the dialog names; none without one. */
+  folder?: Pick<FolderRead, "id" | "name"> | null;
   /** If provided, the created file will be auto-attached to this project */
   projectId?: number;
   /** Called after successful creation/upload */
@@ -63,6 +70,7 @@ export const CreateFileDialog = ({
   open,
   onOpenChange,
   initiativeId,
+  folder = null,
   projectId,
   onSuccess,
   initialFile = null,
@@ -234,6 +242,15 @@ export const CreateFileDialog = ({
                 {initiative?.name ?? t("common:loading")}
               </div>
             </div>
+            {folder ? (
+              <div className="space-y-2">
+                <Label>{t("folders.creatingIn")}</Label>
+                <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                  <FOLDER_ICON className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 truncate">{folder.name}</span>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {/* New file tab content */}
@@ -438,6 +455,7 @@ export const CreateFileDialog = ({
                   is_template: isTemplateFile,
                   template_id: selectedTemplateId ? Number(selectedTemplateId) : undefined,
                   project_id: projectId,
+                  folder_id: folder?.id,
                   file_type: newFileType,
                   grants,
                 });
@@ -460,6 +478,7 @@ export const CreateFileDialog = ({
                   name: trimmedTitle,
                   initiative_id: initiativeId,
                   project_id: projectId,
+                  folder_id: folder?.id,
                   grants,
                   signal: sending.current.signal,
                   onProgress: (arrived, total) => setSent(total ? arrived / total : 1),
@@ -482,6 +501,7 @@ export const CreateFileDialog = ({
                   name: trimmedTitle,
                   initiative_id: initiativeId,
                   project_id: projectId,
+                  folder_id: folder?.id,
                   file_type: FileType.url,
                   content: { url: trimmedSmartLinkUrl },
                   grants,
