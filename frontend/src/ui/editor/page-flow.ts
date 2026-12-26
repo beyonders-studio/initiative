@@ -138,6 +138,8 @@ interface Block extends Piece {
   /** What moves when it is pushed: itself, or the list or table it opens. */
   pushes: HTMLElement;
   row?: HTMLTableRowElement;
+  /** How far inside `pushes` it starts. */
+  inner: number;
   /** Where its own box ends, above a picture it holds that runs on. */
   end: number;
   /** How far down it a picture an earlier one holds runs beside it. */
@@ -189,6 +191,14 @@ function drawnLines(element: HTMLElement, y: (at: number) => number): [number, n
   return lines;
 }
 
+/** How tall a table's row is without the space between pages, which a row
+ *  that starts one shares, half each, with the row above it. */
+export function rowHeight(row: HTMLElement): number {
+  const pushed = (each: Element | null) =>
+    each instanceof HTMLElement ? (drawn.get(each)?.push ?? 0) / 2 : 0;
+  return row.offsetHeight - Math.round(pushed(row) + pushed(row.nextElementSibling));
+}
+
 /** Read the document as it would run without pages. */
 function readBlocks(root: HTMLElement): Block[] {
   const zoom = calculateZoomLevel(root, true);
@@ -232,6 +242,7 @@ function readBlocks(root: HTMLElement): Block[] {
       element,
       pushes,
       top: start,
+      inner: pushes === element ? 0 : top - y(pushes.getBoundingClientRect().top),
       bottom: Math.max(bottomDrawn, own) - moved,
       end: bottomDrawn - moved,
       beside: Math.max(0, beside - start),
@@ -268,7 +279,12 @@ function readBlocks(root: HTMLElement): Block[] {
       }
     } else if (table instanceof HTMLTableElement && table.rows.length) {
       const first = blocks.length;
-      for (const [index, [row]] of rowGroups(table).entries()) {
+      const groups = rowGroups(table);
+      // One since merged into the rows above it no longer starts a page.
+      for (const row of groups.flatMap(([, ...rest]) => rest)) {
+        if (drawn.has(row)) drawOn(row, { push: 0, cuts: [] }, 0, 0);
+      }
+      for (const [index, [row]] of groups.entries()) {
         add(row, index ? row : child, {
           row,
           keepNext: [...row.cells].every((cell) => cell.tagName === "TH"),
@@ -279,7 +295,9 @@ function readBlocks(root: HTMLElement): Block[] {
       for (let index = first; index < last; index++) {
         blocks[index].bottom = blocks[index].end = blocks[index + 1].top;
       }
-      blocks[last].bottom = blocks[last].end = y(child.getBoundingClientRect().bottom) - moved;
+      // The space under the table is no part of its last row.
+      blocks[last].bottom = y(table.getBoundingClientRect().bottom) - moved;
+      blocks[last].end = y(child.getBoundingClientRect().bottom) - moved;
     } else {
       add(child, child, {
         keepNext: HEADING.test(child.tagName),
@@ -356,7 +374,7 @@ function layOnce(root: HTMLElement, room: { height: number; between: number }) {
       const line = lineUnder(blocks[index - 1].row ?? row);
       pages[page].table = { top: bottom, line, ...tableSpan(row, root) };
     }
-    const margin = row && pushes === row ? push + 1 : top + shift + push - bottom;
+    const margin = row && pushes === row ? push + 1 : top + shift + push - bottom - block.inner;
     shift += push;
     const at = top + shift;
     const lines = cuts.length ? (block.lines?.() ?? []) : [];
