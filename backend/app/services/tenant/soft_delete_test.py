@@ -523,6 +523,49 @@ async def test_a_trashed_tag_or_initiative_lets_go_of_its_name(
     assert restored.one() == "Ops-2"
 
 
+async def test_a_private_initiative_keeps_its_name_from_whoever_cant_see_it(
+    session: AsyncSession, client
+):
+    """An initiative's name is unique across the community, a private one's
+    too, though it reads as absent to anybody not in it: a manager who is not
+    in it gets theirs back from the trash under its name numbered, and can't
+    rename one onto it."""
+    from app.core.messages import InitiativeMessages
+    from app.models.platform.guild import CommunityRole
+    from app.testing.factories import create_guild_membership, get_auth_headers
+
+    admin = await create_user(session)
+    guild = await create_guild(session, creator=admin)
+    await create_guild_membership(
+        session, user=admin, guild=guild, role=CommunityRole.admin
+    )
+    manager = await create_user(session)
+    await create_guild_membership(session, user=manager, guild=guild)
+    trashed = await create_initiative(session, guild, manager, name="Hidden")
+    await soft_delete_entity(
+        session, trashed, deleted_by_user_id=manager.id, retention_days=30
+    )
+    await session.commit()
+    await create_initiative(session, guild, admin, name="Hidden")
+    live = await create_initiative(session, guild, manager, name="Ops")
+
+    base = f"/api/v1/c/{guild.id}"
+    headers = get_auth_headers(manager)
+    renamed = await client.patch(
+        f"{base}/initiatives/{live.id}", headers=headers, json={"name": "HIDDEN"}
+    )
+    assert renamed.status_code == 409, renamed.text
+    assert renamed.json()["code"] == InitiativeMessages.NAME_EXISTS
+    restored = await client.post(
+        f"{base}/trash/initiative/{trashed.id}/restore", headers=headers
+    )
+    assert restored.status_code == 200, restored.text
+    name = await session.exec(
+        select_including_deleted(Initiative.name).where(Initiative.id == trashed.id)
+    )
+    assert name.one() == "Hidden-2"
+
+
 async def test_trash_listings_page_newest_first(session: AsyncSession, client):
     """Both trash listings are windows over one order, newest first, and walking
     their pages meets every row once. ``/me/trash`` cuts its pages from the

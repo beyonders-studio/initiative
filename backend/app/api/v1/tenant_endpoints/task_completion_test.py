@@ -284,3 +284,43 @@ async def test_a_task_waiting_on_an_approval_stays_out_of_done(
     )
     assert done_copy.status_code == 201, done_copy.text
     assert done_copy.json()["approvals"] == []
+
+
+async def test_an_archived_task_waiting_on_an_approval_moves_with_its_column(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """An archived task holds its column back from done no more than a trashed
+    one does: frozen, it moves with the column, waiting on an approval or not."""
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    approver = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    await create_resource_grant(session, a.project, user=approver.user)
+    todo = (await _statuses(session, a.project))[TaskStatusCategory.todo]
+    created = await client.post(
+        a.g("/tasks"),
+        headers=a.headers,
+        json={
+            "project_id": a.project.id,
+            "title": "Shelved",
+            "task_status_id": todo.id,
+            "approver_ids": [approver.user.id],
+        },
+    )
+    assert created.status_code == 201, created.text
+    archived = await client.post(
+        a.g(f"/archive/task/{created.json()['id']}"), headers=a.headers
+    )
+    assert archived.status_code == 200, archived.text
+
+    turned = await client.patch(
+        a.g(f"/projects/{a.project.id}/task-statuses/{todo.id}"),
+        headers=a.headers,
+        json={"category": "done"},
+    )
+    assert turned.status_code == 200, turned.text

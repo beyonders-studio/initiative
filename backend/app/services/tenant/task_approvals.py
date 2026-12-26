@@ -163,15 +163,13 @@ async def answer(
 
 
 async def copy(
-    session: AsyncSession,
-    copies: Mapping[int, int],
-    *,
-    asked_by: User | notifications_service.PluginAuthor | None,
+    session: AsyncSession, copies: Mapping[int, int], *, keep_asker: bool = False
 ) -> None:
     """Ask the people asked to approve each task (``{source: copy}``) to
     approve its copy too, unanswered, and tell them: the copy waits on them.
-    ``asked_by``, who makes the copy, asks; ``None`` keeps who asked before,
-    for the next task of a series."""
+    Whoever makes the copy asks; ``keep_asker`` keeps who asked before, for
+    the next task of a series. Each notice names who the database recorded
+    as asking."""
     if not copies:
         return
     sources = (
@@ -192,7 +190,7 @@ async def copy(
                     "created_by": source.created_by,
                     "created_by_kind": source.created_by_kind,
                 }
-                if asked_by is None
+                if keep_asker
                 else {}
             ),
         )
@@ -206,14 +204,22 @@ async def copy(
         if approval.user_id is not None:
             key = (approval.task_id, approval.created_by, approval.created_by_kind)
             asking.setdefault(key, []).append(approval)
-    for approvals in asking.values():
-        first = approvals[0]
-        task = await session.get(Task, first.task_id)
+    # A project's copy asks of many tasks, and each asker is looked up once.
+    askers: dict[
+        tuple[int | None, ActorKind | None],
+        User | notifications_service.PluginAuthor | None,
+    ] = {}
+    for (task_id, created_by, kind), approvals in asking.items():
+        task = await session.get(Task, task_id)
         if task is None:
             continue
+        if (created_by, kind) not in askers:
+            askers[created_by, kind] = await notifications_service.recorded_author(
+                session, approvals[0]
+            )
         await _tell(
             session,
             task,
             [approval.user_id for approval in approvals if approval.user_id],
-            asked_by or await notifications_service.recorded_author(session, first),
+            askers[created_by, kind],
         )
