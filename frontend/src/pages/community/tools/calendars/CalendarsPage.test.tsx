@@ -444,6 +444,38 @@ describe("CalendarsView on a community calendar", () => {
   });
 });
 
+describe("CalendarsView on one calendar's page", () => {
+  beforeEach(() => {
+    keepViewPreferences(1);
+  });
+
+  it("draws the calendar's menu beside its name only while it is the one in view", async () => {
+    stubEntries({}, [calendarOf(1, "Plans"), calendarOf(2, "Shifts")]);
+    const user = userEvent.setup();
+    renderPage(
+      () => (
+        <CalendarsView
+          focusCalendarId={1}
+          titleExtras={<button type="button">Plans' menu</button>}
+        />
+      ),
+      {
+        queryClient: withViews("list"),
+        initialRoute: "/c/$communityId/i/$initiativeId/calendars/$calendarId",
+        routeParams: { communityId: "1", initiativeId: String(INITIATIVE_ID), calendarId: "1" },
+      }
+    );
+
+    await user.click(await screen.findByRole("button", { name: "All calendars" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Shifts" }));
+    expect(await screen.findByRole("button", { name: "Plans' menu" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Shifts" }));
+    await user.click(screen.getByRole("checkbox", { name: "Plans" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Plans' menu" })).toBeNull());
+  });
+});
+
 describe("CalendarsView on the calendar plug-in's own surface", () => {
   const communityCalendar = (id: number, name: string) =>
     calendarOf(id, name, { initiative_id: null });
