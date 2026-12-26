@@ -219,6 +219,9 @@
     "rtf": {
       "export_formats": ["file"]
     },
+    "pages": {
+      "export_formats": ["file"]
+    },
     "md": {
       "export_formats": ["file"]
     },
@@ -229,6 +232,9 @@
       "export_formats": ["file"]
     },
     "ods": {
+      "export_formats": ["file"]
+    },
+    "numbers": {
       "export_formats": ["file"]
     },
     "csv": {
@@ -244,6 +250,9 @@
       "export_formats": ["file"]
     },
     "odp": {
+      "export_formats": ["file"]
+    },
+    "key": {
       "export_formats": ["file"]
     },
     "png": {

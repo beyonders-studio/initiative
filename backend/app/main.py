@@ -275,16 +275,21 @@ async def lifespan(app: FastAPI):
 
         await post_commit.settle_all()
         # The expression evaluators of declarative plug-ins, the document
-        # editor, the image, workbook and PDF workers, if any started.
+        # editor, the image, workbook, Pages and PDF workers, if any started.
         from app.services import editor_engine
         from app.services.export import typst_pool
         from app.services.marketplace import expressions
-        from app.services.tenant import spreadsheet_import, thumbnails
+        from app.services.tenant import (
+            document_import,
+            spreadsheet_import,
+            thumbnails,
+        )
 
         expressions.shutdown()
         editor_engine.shutdown()
         thumbnails.shutdown()
         spreadsheet_import.shutdown()
+        document_import.shutdown()
         typst_pool.shutdown()
 
 
