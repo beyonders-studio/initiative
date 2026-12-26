@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 
 ### Added
 
-- **Folders in Files.** Keep files in folders, inside other folders if you like: drag them in, or select them and pick **Move to folder**. You see a folder when you can open something in it, and **View** shows or hides folders and tags separately.
+- **Folders.** Keep projects, files, dashboards, wikis, contacts and forms in folders, inside other folders if you like: drag them in, or select them and pick **Move to folder**. You see a folder when you can open something in it, and **View** shows or hides folders and tags separately.
 
   ![An initiative's files with the Folders and Tags panel beside them, open on Maps and the Castle Ravenloft folder inside it](docs/images/releases/file-folders.webp)
 
