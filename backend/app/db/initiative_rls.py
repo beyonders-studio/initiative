@@ -61,6 +61,7 @@ from app.db.authorization import (
     managed_write,
     scope_name,
     seat_write,
+    shared_to_read,
     sql_values,
     tool_switched_on,
 )
@@ -1739,7 +1740,23 @@ def webhook_subscription_path() -> InitiativePath:
     )
 
 
-def _named_tool_gate(t: str, write: bool, tools: ToolSet) -> str:
+def _entry_sharing(t: str) -> str:
+    """Gate 4 for reading the search index, where one search passes over
+    thousands of entries: the reader's shares, read once.
+
+    The index's own trigger deletes an entry by its key as the content is
+    saved, and that reads under this policy too. It asks of the one entry
+    rather than reading every share for each row saved."""
+    named = f"{t}.dac_tool", f"{t}.dac_id", f"{t}.initiative_id"
+    return (
+        f"(CASE WHEN pg_trigger_depth() > 0 THEN {_resource_call(*named, False)}"
+        f" ELSE {shared_to_read(*named)} END)"
+    )
+
+
+def _named_tool_gate(
+    t: str, write: bool, tools: ToolSet, sharing: str | None = None
+) -> str:
     """Gates 3 and 4 for a row that names its governing tool: a search entry,
     a change in the change log.
 
@@ -1776,11 +1793,10 @@ def _named_tool_gate(t: str, write: bool, tools: ToolSet) -> str:
         f"({key} IS NULL OR initiative_role_permits({t}.initiative_id, "
         f"{gucs.USER_ID}, {key}, {t}.dac_tool IN ({defaults}), {STANDING}))"
     )
-    return (
-        f"({switch}"
-        f" AND {role}"
-        f" AND {_resource_call(f'{t}.dac_tool', f'{t}.dac_id', f'{t}.initiative_id', write)})"
+    sharing = sharing or _resource_call(
+        f"{t}.dac_tool", f"{t}.dac_id", f"{t}.initiative_id", write
     )
+    return f"({switch} AND {role} AND {sharing})"
 
 
 def plugin_kinds(tools: ToolSet) -> tuple[str, ...]:
@@ -1884,7 +1900,14 @@ def named_tool_path(
         # The index stores the governing pair, so the legs need no join. Which
         # tool governs an entry differs per row, so the two that name a tool are
         # a CASE over it rather than a rendered constant.
-        dac=DacPath(predicate=lambda t, c, w: _named_tool_gate(t, w, tools)),
+        dac=DacPath(
+            predicate=lambda t, c, w: _named_tool_gate(
+                t,
+                w,
+                tools,
+                _entry_sharing(t) if entity is not None and c == "SELECT" else None,
+            )
+        ),
     )
 
 

@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, stays open while the table finishes loading.
-- **Pickers open quickly in large communities.** What a picker offers before you type, such as when linking a task, no longer takes seconds to appear.
+- **Search and pickers are quick in large communities.** Common words and what a picker offers before you type, such as when linking a task, no longer take seconds to appear.
 
 ## [0.85.0] - 2026-12-23
 
