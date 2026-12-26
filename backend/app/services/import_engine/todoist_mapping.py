@@ -13,9 +13,8 @@ apply path knows Todoist exists.
     sections become the project's statuses and the rows between them are
     placed by position in the file rather than by any field.
 ``task``
-    A task at ``INDENT`` 1. Deeper indents are that task's checklist —
-    Todoist nests tasks arbitrarily, this app nests them once, so every
-    descendant lands on the nearest top-level task's list.
+    A task. One indented deeper than a row above it is that row's subtask,
+    at any depth, and becomes a task of its own that is part of it.
 ``note``
     A comment on the row above it. Todoist writes no id anywhere in this
     file, so "the row above" is the only association there is.
@@ -46,6 +45,7 @@ from app.services.import_engine.mapping import (
     iso_from_date,
     place_tasks,
     repeat_fields,
+    subtask_of,
 )
 
 #: Todoist counts down — 1 is the urgent one — which is the opposite of how
@@ -297,9 +297,7 @@ def preview(content: str) -> list[SourceOption]:
     tasks = sum(
         1
         for row in _rows(content)
-        if _cell(row, "TYPE").lower() == "task"
-        and _cell(row, "CONTENT")
-        and _int(_cell(row, "INDENT"), 1) == 1
+        if _cell(row, "TYPE").lower() == "task" and _cell(row, "CONTENT")
     )
     return [SourceOption(key=SINGLE_KEY, name="Todoist project", task_count=tasks)]
 
@@ -324,6 +322,9 @@ def build_project_envelope(
     current_section: str | None = None
     tasks: list[dict[str, Any]] = []
     last_task: dict[str, Any] | None = None
+    #: The tasks the next row could be under, outermost first, each with its
+    #: indent. The file gives a task no id, so its place in it is its ref.
+    above: list[tuple[int, str]] = []
     skipped = 0
 
     for row in rows:
@@ -333,6 +334,7 @@ def build_project_envelope(
         if kind == "section":
             heading = _cell(row, "CONTENT")
             if heading:
+                above.clear()
                 current_section = heading
                 if heading not in section_names:
                     section_names.append(heading)
@@ -357,12 +359,10 @@ def build_project_envelope(
             skipped += 1
             continue
 
-        if _int(_cell(row, "INDENT"), 1) > 1:
-            if last_task is None:
-                skipped += 1
-                continue
-            last_task["checklist"].append({"text": title, "done": False})
-            continue
+        indent = _int(_cell(row, "INDENT"), 1)
+        while above and above[-1][0] >= indent:
+            above.pop()
+        ref = f"todoist:{len(tasks) + 1}"
 
         # Todoist's two dates mean different things: DATE is when the work is
         # scheduled, DEADLINE is when it is actually due. With both, they map
@@ -387,9 +387,11 @@ def build_project_envelope(
             "assignee_handles": [],
             "checklist": [],
             "properties": [],
-            "links": [],
+            "links": [subtask_of(above[-1][1])] if above else [],
             "comments": [],
+            "external_ref": ref,
         }
+        above.append((indent, ref))
         if due:
             task["due_date"] = due
         if start:

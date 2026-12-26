@@ -77,12 +77,12 @@ def test_preview_finds_the_header_and_lists_each_list_largest_first():
     options = tm.preview(content)
     assert [(o.name, o.task_count) for o in options] == [("Work", 2), ("Home", 1)]
 
-    # Subtasks are not counted as tasks.
+    # A subtask is a task too.
     content = _csv(
         _row(taskId="1", Title="Parent"),
         _row(taskId="2", Title="Child", parentId="1"),
     )
-    assert tm.preview(content)[0].task_count == 1
+    assert tm.preview(content)[0].task_count == 2
 
     # Two lists can share a name in different folders; merging them would be
     # an import nobody asked for.
@@ -180,7 +180,7 @@ def test_a_repeat_is_read_in_the_tasks_zone():
         assert ("recurrence" in task) == bool(fields), case
 
 
-def test_columns_become_statuses_and_subtasks_checklist_lines():
+def test_columns_become_statuses():
     mapped = _build(
         _csv(
             _row(Title="a", **{"Column Name": "Backlog"}),
@@ -211,23 +211,42 @@ def test_columns_become_statuses_and_subtasks_checklist_lines():
     mapped = _build(_csv(_row()))
     assert mapped.envelope["tasks"][0]["status_name"] == tm.NO_COLUMN
 
-    mapped = _build(
-        _csv(
-            _row(taskId="1", Title="Parent"),
-            _row(taskId="2", Title="Step", parentId="1", Status="2"),
-        )
-    )
-    (task,) = mapped.envelope["tasks"]
-    assert task["checklist"] == [{"text": "Step", "done": True}]
 
-    # A subtask whose parent is in another list is counted, not lost.
+def test_a_subtask_is_a_task_that_is_part_of_its_parent():
+    # Before its parent in the file, and in no column of its own.
     mapped = _build(
         _csv(
-            _row(taskId="1", Title="Here"),
-            _row(taskId="2", Title="Stray", parentId="elsewhere"),
+            _row(taskId="2", Title="Step", parentId="1", Tags="home"),
+            _row(taskId="1", Title="Parent", **{"Column Name": "Doing"}),
+            _row(taskId="3", Title="Stray", parentId="elsewhere"),
+            _row(taskId="4", Title="Loop", parentId="5"),
+            _row(taskId="5", Title="Loop back", parentId="4"),
         )
     )
-    assert mapped.skipped_rows == 1
+    step, _parent, stray, loop, _back = mapped.envelope["tasks"]
+    assert step["links"] == [{"type": "part_of", "target_external_ref": "ticktick:1"}]
+    assert step["status_name"] == "Doing"
+    assert [tag["name"] for tag in step["tags"]] == ["home"]
+    # One whose parent is in another list comes on its own.
+    assert stray["links"] == []
+    assert loop["status_name"] == tm.NO_COLUMN
+    assert mapped.skipped_rows == 0
+
+
+def test_a_checklist_is_read_out_of_the_content():
+    for flag, content, description, checklist in (
+        (
+            "Y",
+            "For the trip\n▫Tent\n▪Stove\n▫",
+            "For the trip",
+            [{"text": "Tent", "done": False}, {"text": "Stove", "done": True}],
+        ),
+        ("Y", "No items", "No items", []),
+        ("N", "▫ as typed", "▫ as typed", []),
+    ):
+        row = _row(Content=content, **{"Is Check list": flag})
+        (task,) = _build(_csv(row)).envelope["tasks"]
+        assert (task["description"], task["checklist"]) == (description, checklist)
 
 
 # --- the one that matters --------------------------------------------------
@@ -253,9 +272,11 @@ def test_the_envelope_validates_as_a_real_project_export():
     )
     envelope = ProjectExportEnvelope.model_validate(mapped.envelope)
     assert envelope.project.name == "Work"
-    (task,) = envelope.tasks
+    task, step = envelope.tasks
     assert task.title == "Ship it"
     assert task.priority == TaskPriority.high
     assert task.status_name == "In Progress"
-    assert task.checklist[0].done is True
+    assert step.links[0].target_external_ref == task.external_ref
+    # Finished, in a list with no done column.
+    assert step.status_name == "Done"
     assert task.tags[0].name == "release"

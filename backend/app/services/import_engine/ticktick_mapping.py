@@ -13,15 +13,16 @@ project, so the import takes one at a time and the wizard asks which. Within
 a list, ``Column Name`` is the board column a task sits in, and those become
 the project's statuses.
 
-A row with a ``parentId`` is a subtask. This app nests once, so those land on
-their parent's checklist rather than becoming tasks — which is also how they
-read, since TickTick's own checklist items arrive the same way.
+A row with a ``parentId`` is a subtask, and becomes a task that is part of its
+parent. A task's own checklist is written into ``Content``, each item after a
+``▫``, or a ``▪`` once it is ticked.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import re
 from typing import Any
 
 from app.models.tenant.task import TaskPriority
@@ -35,6 +36,7 @@ from app.services.import_engine.mapping import (
     iso_from_timestamp,
     place_tasks,
     repeat_fields,
+    subtask_of,
 )
 
 #: TickTick's scale skips values, so this is a lookup rather than a range.
@@ -85,6 +87,40 @@ def _int(value: str, default: int) -> int:
         return default
 
 
+#: One checklist item in ``Content``, after its mark.
+_CHECKLIST_ITEM = re.compile(r"([▫▪])([^▫▪]*)")
+
+
+def _content(row: dict[str, str]) -> tuple[str, list[dict[str, Any]]]:
+    """A task's description, and its checklist when it is written as one."""
+    content = _cell(row, "Content")
+    if _cell(row, "Is Check list").upper() != "Y":
+        return content, []
+    items = [
+        {"text": text.strip(), "done": mark == "▪"}
+        for mark, text in _CHECKLIST_ITEM.findall(content)
+        if text.strip()
+    ]
+    return re.split("[▫▪]", content, maxsplit=1)[0].strip(), items
+
+
+def _column(row: dict[str, str], by_id: dict[str, dict[str, str]]) -> str:
+    """The board column a task is in: a subtask with none is in its parent's."""
+    above: set[str] = set()
+    here = row
+    while not (column := _cell(here, "Column Name")):
+        parent = _cell(here, "parentId")
+        if parent in above or parent not in by_id:
+            column = NO_COLUMN
+            break
+        above.add(parent)
+        here = by_id[parent]
+    # Kept on each row passed, so a long chain is walked once.
+    for task_id in above:
+        by_id[task_id]["Column Name"] = column
+    return column
+
+
 def _list_name(row: dict[str, str]) -> str:
     """A list, qualified by its folder when it has one — two lists can share
     a name in different folders, and the import would otherwise merge them."""
@@ -98,7 +134,7 @@ def preview(content: str) -> list[SourceOption]:
     counts: dict[str, int] = {}
     for row in _rows(content):
         name = _list_name(row)
-        if not name or not _cell(row, "Title") or _cell(row, "parentId"):
+        if not name or not _cell(row, "Title"):
             continue
         counts[name] = counts.get(name, 0) + 1
     return sorted(
@@ -120,8 +156,11 @@ def build_project_envelope(
     rows = [row for row in _rows(content) if _list_name(row) == selection]
     column_names: list[str] = []
     tasks: list[dict[str, Any]] = []
-    by_id: dict[str, dict[str, Any]] = {}
-    children: list[tuple[str, str, bool]] = []
+    by_id = {
+        task_id: row
+        for row in rows
+        if (task_id := _cell(row, "taskId")) and _cell(row, "Title")
+    }
     finished: list[dict[str, Any]] = []
     skipped = 0
 
@@ -134,17 +173,14 @@ def build_project_envelope(
         status_value = _int(_cell(row, "Status"), 0)
         done = status_value in COMPLETED_STATUSES
         parent = _cell(row, "parentId")
-        if parent:
-            children.append((parent, title, done))
-            continue
-
-        column = _cell(row, "Column Name") or NO_COLUMN
+        column = _column(row, by_id)
         if column not in column_names:
             column_names.append(column)
 
+        description, checklist = _content(row)
         task: dict[str, Any] = {
             "title": title,
-            "description": _cell(row, "Content") or None,
+            "description": description or None,
             "status_name": column,
             "priority": PRIORITY_BY_TICKTICK.get(
                 _int(_cell(row, "Priority"), 0), TaskPriority.low
@@ -158,9 +194,10 @@ def build_project_envelope(
                 for tag in dedupe_names(_cell(row, "Tags").split(","))
             ],
             "assignee_handles": [],
-            "checklist": [],
+            "checklist": checklist,
             "properties": [],
-            "links": [],
+            # One whose parent is in another list is a task on its own.
+            "links": [subtask_of(f"ticktick:{parent}")] if parent in by_id else [],
             "comments": [],
         }
         for field, column_name in (
@@ -185,17 +222,9 @@ def build_project_envelope(
         task_id = _cell(row, "taskId")
         if task_id:
             task["external_ref"] = f"ticktick:{task_id}"
-            by_id[task_id] = task
         tasks.append(task)
         if done:
             finished.append(task)
-
-    for parent_id, text, done in children:
-        parent_task = by_id.get(parent_id)
-        if parent_task is None:
-            skipped += 1
-            continue
-        parent_task["checklist"].append({"text": text, "done": done})
 
     statuses = place_tasks(tasks, column_names, finished=finished)
 

@@ -308,6 +308,7 @@ def test_relations_this_task_can_assert_become_links():
                             "parenttask": [{"id": 2}],
                             "blocked": [{"id": 3}],
                             "related": [{"id": 4}],
+                            "follows": [{"id": 5}],
                         },
                     )
                 ]
@@ -318,6 +319,10 @@ def test_relations_this_task_can_assert_become_links():
         {"type": RelationshipType.part_of.value, "target_external_ref": "vikunja:2"},
         {"type": RelationshipType.depends_on.value, "target_external_ref": "vikunja:3"},
         {"type": RelationshipType.related_to.value, "target_external_ref": "vikunja:4"},
+        {
+            "type": RelationshipType.starts_after_finish.value,
+            "target_external_ref": "vikunja:5",
+        },
     ]
 
     # "This task has subtask X" is a claim about X, and X makes it itself
