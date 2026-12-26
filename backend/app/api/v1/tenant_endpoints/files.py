@@ -705,6 +705,7 @@ async def upload_file_version(
             400: [
                 FileMessages.INVALID_FILE,
                 FileMessages.NOT_CONVERTIBLE,
+                FileMessages.PASSWORD_PROTECTED,
                 FileMessages.REFUSED_BY_SCAN,
                 FileMessages.SPREADSHEET_FILE_TOO_LARGE,
                 FileMessages.SPREADSHEET_INVALID_PAYLOAD,
