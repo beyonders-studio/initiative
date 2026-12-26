@@ -959,8 +959,10 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
             words.strip(), tm[4] * cm[0] + cm[4]
         )
     )
-    # Columns nobody resized share the page evenly, as the editor draws them.
-    assert left["RIGHTCELL"] == pytest.approx(float(page.mediabox.width) / 2, abs=10)
+    # Columns nobody resized share the page evenly, as the editor draws them,
+    # their words 16.5px in.
+    middle = float(page.mediabox.width) / 2
+    assert left["RIGHTCELL"] == pytest.approx(middle + 16.5 * 11 / 16, abs=0.1)
     for word in (
         "CALLOUTBODY",
         "INNERTIP",
