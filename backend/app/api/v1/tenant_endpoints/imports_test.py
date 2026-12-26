@@ -1472,11 +1472,11 @@ async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
     ).all() == []
 
 
-async def test_a_backup_restores_its_folders_with_the_files_in_them(
+async def test_a_backup_restores_its_folders_with_what_is_in_them(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """Each folder comes back inside the one it was in, holding its own
-    files, and two files of one name stay apart in their folders."""
+    """Each folder comes back inside the one it was in, holding what was in it
+    by its tool and id, and two files of one name stay apart in their folders."""
     a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     folder = "initiatives/1-restored"
 
@@ -1499,17 +1499,26 @@ async def test_a_backup_restores_its_folders_with_the_files_in_them(
         "name": "Notes",
         "content": _editor_state(),
     }
+    wiki = {
+        "type": "initiative-wiki",
+        "schema_version": 1,
+        "name": "Notes",
+        "pages": [],
+    }
+    top = {"parent_id": None}
     folders_file = {
         "type": "initiative-folders",
         "schema_version": 1,
         "folders": [
-            {"id": 3, "parent_id": None, "name": "Plans", "file_ids": [5]},
-            {"id": 4, "parent_id": 3, "name": "2026", "file_ids": [6, 99]},
+            {**top, "id": 3, "tool": "file", "name": "Plans", "item_ids": [5]},
+            {"id": 4, "tool": "file", "parent_id": 3, "name": "2026", "item_ids": [6]},
+            {**top, "id": 7, "tool": "wiki", "name": "Guides", "item_ids": [5, 99]},
         ],
     }
     contents = [
         (entry("files/5-notes.json", "initiative-file", "file", 5), notes),
         (entry("files/6-notes.json", "initiative-file", "file", 6), notes),
+        (entry("wikis/5-notes.json", "initiative-wiki", "wiki", 5), wiki),
         (entry("folders.json", "initiative-folders", "initiative", 1), folders_file),
     ]
     resp = await _upload_backup(
@@ -1541,9 +1550,12 @@ async def test_a_backup_restores_its_folders_with_the_files_in_them(
     placed = {f["name"]: f for f in folders.json()["items"]}
     assert placed["Plans"]["parent_id"] is None
     assert placed["2026"]["parent_id"] == placed["Plans"]["id"]
+    guides = placed.pop("Guides")
     assert sorted(f["folder_id"] for f in files) == sorted(
         f["id"] for f in placed.values()
     )
+    wikis = await client.get(a.g("/wikis"), headers=a.headers)
+    assert [w["folder_id"] for w in wikis.json()["items"]] == [guides["id"]]
 
 
 async def test_a_backup_sent_in_pieces_needs_no_room_and_is_restored(

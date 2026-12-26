@@ -11,8 +11,12 @@
   <link rel="stylesheet" href="../stylesheets/viewer.css">
 </head>
 <body>
+  <button type="button" id="open-menu" aria-controls="menu" aria-expanded="false">Menu</button>
+  <nav id="menu" aria-label="Routes">
+    <input type="search" placeholder="Search" aria-label="Search routes">
+  </nav>
   <div id="reference"></div>
-  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.88.1/dist/browser/standalone.js"
+  <script id="scalar" async src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.88.1/dist/browser/standalone.js"
           integrity="sha384-/+P8jAh6vXrxoFm7hw4aezGHEyd1vRk5Q6zlQPwIkx+pM359uX7HyU9Js/ZnaqQb"
           crossorigin="anonymous"></script>
   <script type="module">
@@ -44,14 +48,19 @@
     // their path after /api/v1. The plug-in API is one community's throughout.
     const groups = { c: "Community", communities: "Community", me: "Account", users: "Account", auth: "Account" };
     const counts = {};
+    // What each address shows: a tag's routes, or one route.
+    const routes = {};
     for (const [path, item] of Object.entries(spec.paths)) {
       const group = groups[path.split("/")[3]] ?? "Server";
-      for (const operation of Object.values(item)) {
+      for (const [method, operation] of Object.entries(item)) {
         // The browser's session cookie, which an API caller never sends.
         operation.parameters = operation.parameters?.filter((p) => p.in !== "cookie");
         for (const tag of operation.tags) {
           counts[tag] ??= {};
           counts[tag][group] = (counts[tag][group] ?? 0) + 1;
+          const route = { id: `tag/${tag}/${method.toUpperCase()}${path}`, tag, method, path, operation };
+          (routes[`tag/${tag}`] ??= []).push(route);
+          routes[route.id] = [route];
         }
       }
     }
@@ -63,46 +72,144 @@
         .replace("plugin", "plug-in")
         .replace(/^ai\b|^./, (start) => start.toUpperCase()),
     }));
-    if (file === specs.rest.file) {
-      const groupOf = (tag) => Object.entries(counts[tag]).sort((a, b) => b[1] - a[1])[0][0];
-      spec["x-tagGroups"] = ["Community", "Account", "Server"].map((name) => ({
-        name,
-        tags: tags.filter((tag) => groupOf(tag) === name),
-      }));
+    const groupOf = (tag) => Object.entries(counts[tag]).sort((a, b) => b[1] - a[1])[0][0];
+    const menuGroups = file === specs.rest.file ? ["Community", "Account", "Server"] : [""];
+
+    const element = (name, properties, ...children) => {
+      const node = Object.assign(document.createElement(name), properties);
+      node.append(...children);
+      return node;
+    };
+    const link = (id, ...children) => element("a", { href: `#${id}`, target: "_self" }, ...children);
+    const menu = document.getElementById("menu");
+    const links = { "description/introduction": link("description/introduction", "Introduction") };
+    menu.append(links["description/introduction"]);
+    for (const group of menuGroups) {
+      if (group) menu.append(element("h2", { textContent: group }));
+      for (const tag of spec.tags) {
+        if (group && groupOf(tag.name) !== group) continue;
+        const id = `tag/${tag.name}`;
+        const summary = element("summary", { textContent: tag["x-displayName"] });
+        // Opening a tag shows its list of routes, once the click has opened it.
+        summary.addEventListener("click", () => {
+          if (!summary.parentElement.open) setTimeout(() => (location.hash = id));
+        });
+        links[id] = summary;
+        const items = routes[id].map((route) => {
+          const method = element("span", { className: `method ${route.method}`, textContent: route.method });
+          links[route.id] = link(route.id, route.operation.summary, method);
+          links[route.id].dataset.search = `${route.operation.summary} ${route.method} ${route.path}`.toLowerCase();
+          return element("li", {}, links[route.id]);
+        });
+        menu.append(element("details", {}, summary, element("ul", {}, ...items)));
+      }
     }
 
-    // Scalar draws every route in one long page. This shows the one the
-    // address names, or a tag's list of routes, and leaves out the rest.
+    const search = menu.querySelector("input");
+    search.addEventListener("input", () => {
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      for (const heading of menu.querySelectorAll("h2")) heading.hidden = words.length > 0;
+      for (const tag of menu.querySelectorAll("details")) {
+        const items = [...tag.querySelectorAll("li")];
+        for (const item of items) item.hidden = !words.every((word) => item.firstChild.dataset.search.includes(word));
+        tag.hidden = items.every((item) => item.hidden);
+        tag.open = words.length ? !tag.hidden : tag.contains(links[shown]);
+      }
+    });
+
+    const openMenu = document.getElementById("open-menu");
+    const toggleMenu = (open) => {
+      menu.classList.toggle("open", open);
+      openMenu.setAttribute("aria-expanded", open);
+      if (open) links[shown].scrollIntoView({ block: "center" });
+    };
+    openMenu.addEventListener("click", () => toggleMenu(!menu.classList.contains("open")));
+    // The route already shown changes no address, so the click closes the menu.
+    menu.addEventListener("click", ({ target }) => {
+      if (target.closest("a")) toggleMenu(false);
+    });
+
+    // Scalar prepares all it is given before it draws any of it, which takes
+    // seconds for the whole spec. It is given what the address names: one
+    // route with the components it refers to, or the names of a tag's routes.
+    const specFor = (id) => {
+      const paths = {};
+      const components = { securitySchemes: spec.components.securitySchemes };
+      const addComponents = (part) => {
+        if (typeof part !== "object" || part === null) return;
+        const [, , kind, name] = typeof part.$ref === "string" ? part.$ref.split("/") : [];
+        if (name && !components[kind]?.[name]) {
+          (components[kind] ??= {})[name] = spec.components[kind][name];
+          addComponents(components[kind][name]);
+        }
+        Object.values(part).forEach(addComponents);
+      };
+      const named = routes[id] ?? [];
+      for (const { tag, method, path, operation } of named) {
+        const { summary, operationId } = operation;
+        const whole = id !== `tag/${tag}`;
+        if (whole) addComponents(operation);
+        (paths[path] ??= {})[method] = whole
+          ? { ...operation, tags: [tag] }
+          : { summary, operationId, tags: [tag], responses: {} };
+      }
+      const tags = spec.tags.filter(({ name }) => name === named[0]?.tag);
+      return structuredClone({ ...spec, tags, paths, components });
+    };
+
+    // Beside the route, Scalar draws its tag and the introduction. This leaves
+    // out all but what the address names.
     const only = document.head.appendChild(document.createElement("style"));
-    let shown = "description/introduction";
+    let shown;
+    let reference;
     const show = () => {
       // A field's address is its route's, then ".body.title" or the like.
-      const [id] = decodeURIComponent(location.hash.slice(1)).split(/\.(?:body|path|query|header|responses)\./);
-      // A group only opens in the menu: it has no page of its own.
-      if (id && !id.startsWith("tag-group/")) shown = id;
-      const target = `[id="${CSS.escape(`api-1/${shown}`)}"]`;
+      const [named] = decodeURIComponent(location.hash.slice(1)).split(/\.(?:body|path|query|header|responses)\./);
+      // Nothing named, or a group, which has no page of its own.
+      const id = links[named] ? named : (shown ?? "description/introduction");
+      if (id === shown) return;
+      const first = !shown;
+      links[shown]?.removeAttribute("aria-current");
+      shown = id;
+      links[id].setAttribute("aria-current", "page");
+      const tag = links[id].closest("details");
+      if (tag) tag.open = true;
+      links[id].scrollIntoView({ block: first ? "center" : "nearest" });
+      toggleMenu(false);
+      const target = `[id="${CSS.escape(`api-1/${id}`)}"]`;
       only.textContent = `main :is(section, [data-testid="lazy-container"]):not(${target}, :has(${target})) { display: none; }`;
+      reference?.updateConfiguration(configuration());
+      scrollTo(0, 0);
     };
 
     // The framing page's address and color scheme are this one's.
     const page = window.parent;
     const isDark = () => page.document.body.dataset.mdColorScheme === "slate";
     if (page.location.hash) history.replaceState(null, "", page.location.hash);
-    // A browser without this event keeps the long page.
-    if (window.navigation) {
+    const follow = () => {
+      if (page.location.hash !== location.hash) page.history.replaceState(null, "", location.hash);
       show();
-      window.navigation.addEventListener("currententrychange", () => {
-        if (page.location.hash !== location.hash) page.history.replaceState(null, "", location.hash);
-        show();
-      });
+    };
+    window.addEventListener("hashchange", follow);
+    // Scalar's own links change the address without a hashchange.
+    for (const name of ["pushState", "replaceState"]) {
+      const change = history[name].bind(history);
+      history[name] = (...entry) => {
+        change(...entry);
+        follow();
+      };
     }
-    new MutationObserver(() => {
+    const setMode = () => {
       document.body.classList.toggle("dark-mode", isDark());
       document.body.classList.toggle("light-mode", !isDark());
-    }).observe(page.document.body, { attributeFilter: ["data-md-color-scheme"] });
+    };
+    setMode();
+    new MutationObserver(setMode).observe(page.document.body, { attributeFilter: ["data-md-color-scheme"] });
 
-    Scalar.createApiReference("#reference", {
-      content: spec,
+    const configuration = () => ({
+      content: specFor(shown),
+      showSidebar: false,
+      hideSearch: true,
       baseServerURL: "https://initiative.example.com",
       darkMode: isDark(),
       hideDarkModeToggle: true,
@@ -120,9 +227,12 @@
       hideClientButton: true,
       showDeveloperTools: "never",
       telemetry: false,
-      // An address from outside may name a route far down the menu.
-      onLoaded: () => document.querySelector(`aside a[href="${CSS.escape(`#${shown}`)}"]`)?.scrollIntoView({ block: "center" }),
     });
+    show();
+    if (!window.Scalar) {
+      await new Promise((resolve) => document.getElementById("scalar").addEventListener("load", resolve));
+    }
+    reference = Scalar.createApiReference("#reference", configuration());
   </script>
 </body>
 </html>

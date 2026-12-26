@@ -35,6 +35,7 @@ export function buildForm(overrides: Partial<FormRead> = {}): FormRead {
     can: ownerCan(),
     comments_enabled: true,
     tags: [],
+    folder_id: null,
     properties: [],
     grants: [],
     one_per_person: true,

@@ -111,7 +111,6 @@ class FileImporter(NamesPeopleInPassing):
         )
         session.add(file)
         await session.flush()
-        await folders_service.place_new(session, file, folder_id)
         # What its references name is placed once the rest of the job exists.
         file.content = note_or_settle(
             context, SearchEntityType.file, file.id, file.content

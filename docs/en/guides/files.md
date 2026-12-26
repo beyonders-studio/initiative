@@ -259,42 +259,7 @@ Search, filters, tags and the **Grid** and **List** views work as they do for ev
 
 ## Keep files in folders
 
-Folders work the way they do on your computer. A file sits in one folder or in none, and a folder can hold other folders, so **2026** can live inside **Invoices** and the 2019 ones can stay where nobody has to look at them.
-
-Changing folders takes a role that can create files in the initiative, and moving a file also takes edit access to that file. Moving one never changes who can open it.
-
-### Make a folder
-
-1. On the **Files** tab, open **More actions** (the **⋯**).
-2. Select **New folder**.
-3. Type its **Name** and select **Create folder**.
-
-The folders then show beside your files, in the same panel as the tags. Select one to see what's in it, folders inside it included. A file you make or upload while a folder is open goes into that folder, and the dialog names it.
-
-### Move files into a folder
-
-Drag a file onto the folder. On a phone, or with a lot of files:
-
-1. Open **More actions** (the **⋯**) and select **Select items**.
-2. Tick the files.
-3. Select **Move to folder** and pick the folder.
-
-From one file's own page, use **Folder** in the strip at the top. If the folder already has a file of that name, the one arriving becomes **Budget (1)**, the way your desktop does it.
-
-### Rename, move or delete a folder
-
-1. Point at the folder and open its menu (the **⋯**).
-2. Pick **New folder inside**, **Rename**, **Move** or **Move to trash**. You can also drag a folder onto another one.
-
-A folder in the trash takes the files in it along, and restoring it brings them back. Any file you aren't allowed to delete stays in **Files** instead of going with it.
-
-### Who sees a folder
-
-A folder has no sharing of its own. You see it when you can open at least one file in it, or in a folder inside it, so a folder called "Layoffs" stays out of sight for everybody who can't open what's in there. An empty folder shows to everyone who can open **Files**, so put the file in before you give a folder an interesting name.
-
-### Hide the folders
-
-Open **View** and untick **Folders**. **Tags** sits beside it and works on its own, so you can show both, either or neither. With both showing, picking a tag narrows the folder you have open. Initiative remembers your choice, and nobody else's list changes.
+Files go in [folders](tools.md#folders), the way every tool's list does. One thing is Files' own: two files in the same folder can't share a name, so a **Budget** moved in beside another **Budget** becomes **Budget (1)**, the way your desktop does it.
 
 ## Put files in a collection
 

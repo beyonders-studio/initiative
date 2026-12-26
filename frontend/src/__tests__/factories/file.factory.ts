@@ -3,6 +3,7 @@ import {
   type FileSummary,
   FileType,
   type FolderRead,
+  Tool,
 } from "@/api/generated/initiativeAPI.schemas";
 import { FILE_TYPE_KINDS } from "@/ui/lib/fileTypes";
 
@@ -62,6 +63,7 @@ export function buildFolder(overrides: Partial<FolderRead> = {}): FolderRead {
     id: folders,
     initiative_id: 1,
     parent_id: null,
+    tool: Tool.file,
     name: `Folder ${folders}`,
     created_at: "2026-01-15T00:00:00.000Z",
     updated_at: "2026-01-15T00:00:00.000Z",

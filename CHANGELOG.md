@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Right-click menus everywhere.** Right-click a task, a file and more, or press and hold it on a phone, for what its **⋯** offers, or for everything you've picked. The desktop app adds a browser's menu for text, links and pictures.
-- **Folders in Files.** Keep files in folders, inside other folders if you like: drag them in, or select them and pick **Move to folder**. You see a folder when you can open something in it, and **View** shows or hides folders and tags separately.
+- **Keep things in folders.** Drag projects, files, dashboards, wikis, contacts and forms into folders, or select them and pick **Move to folder**. You see a folder when you can open something in it.
 
   ![An initiative's files with the Folders and Tags panel beside them, open on Maps and the Castle Ravenloft folder inside it](docs/images/releases/file-folders.webp)
 

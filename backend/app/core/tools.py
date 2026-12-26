@@ -456,7 +456,7 @@ TAG_TARGETS: tuple[str, ...] = tuple(t.value for t in Tool) + TAGGABLE_EXTRAS
 
 
 # Trash surfaces: EVERY tool is trashable, plus everything that lives inside
-# one, the comments on them, the folders files are kept in, the initiative
+# one, the comments on them, the folders a tool's rows are kept in, the initiative
 # itself, and the guild-level content
 # that isn't a tool (tags). Same shape as TAG_TARGETS above, for the same
 # reason: the trash EntityType and its registry derive from this, so a new Tool
@@ -514,6 +514,9 @@ LAYOUTS_SHARED: tuple[Tool, ...] = tuple(
     t for t in Tool if t.spec.layouts is not None and not t.spec.layouts.per_instance
 )
 LAYOUT_TOOLS: tuple[Tool, ...] = LAYOUTS_PER_INSTANCE + LAYOUTS_SHARED
+#: The tools whose rows are kept in folders: every one that lists them, which
+#: is every one an initiative has more than one page of.
+FOLDER_TOOLS: tuple[Tool, ...] = tuple(t for t in Tool if t not in LAYOUTS_SHARED)
 #: Kinds inside a tool that lay out what they hold themselves, as an instance
 #: does: a collection's files. ``tool_id`` is the row's own id.
 LAYOUT_KIND_TARGETS: tuple[str, ...] = ("collection",)

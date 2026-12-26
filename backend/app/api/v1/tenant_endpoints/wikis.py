@@ -65,6 +65,7 @@ from app.schemas.tenant.wiki import (
 from app.services import ai_generation
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import content_references
+from app.services.tenant import folders as folders_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import relationships as relationships_service
 from app.services.tenant import share_requests as share_requests_service
@@ -181,6 +182,7 @@ async def create_wiki(
         )
     await attachments_service.claim_uploads(session, wiki)
     await metadata_service.write_on_create(session, wiki, wiki_in.properties)
+    await folders_service.write_on_create(session, wiki, wiki_in.folder_id)
     await session.commit()
     return await read_after_write(session, wiki.id, current_user, guild_context)
 

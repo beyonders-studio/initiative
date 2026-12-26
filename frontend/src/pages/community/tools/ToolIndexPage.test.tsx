@@ -220,6 +220,24 @@ describe("the tool index page", () => {
     }
   );
 
+  it.each(CASES)("$tool opens its own folders, and makes one in them", async ({ tool }) => {
+    const requests = stubList(tool, [row(tool, { id: 1, name: "Kept" })]);
+    const plans = buildFolder({ tool, name: "Plans" });
+    server.use(
+      communityHttp.get("/folders", ({ request }) => {
+        expect(new URL(request.url).searchParams.get("tool")).toBe(tool);
+        return HttpResponse.json({ items: [plans] });
+      })
+    );
+
+    renderIndex(tool);
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Plans/ }))[0]);
+    await waitFor(() => expect(requests.at(-1)?.get("folder_id")).toBe(String(plans.id)));
+
+    await userEvent.click(await screen.findByRole("button", { name: copy(tool, "create") }));
+    expect(within(await screen.findByRole("dialog")).getByText("Plans")).toBeInTheDocument();
+  });
+
   it.each(CASES.filter(({ entry }) => !entry.CreateDialog))(
     "$tool is created from the shared dialog",
     async ({ tool }) => {
@@ -666,7 +684,7 @@ describe("the file index page", () => {
     );
   });
 
-  it("opens a folder, makes a file in it, and hides the folders until asked again", async () => {
+  it("opens a folder, and hides the folders until asked again", async () => {
     const requests = stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
     const kept = keepViewPreferences(1);
     const plans = buildFolder({ name: "Plans" });
@@ -680,11 +698,6 @@ describe("the file index page", () => {
     const tree = await screen.findAllByRole("button", { name: /^Plans/ });
     await userEvent.click(tree[0]);
     await waitFor(() => expect(requests.at(-1)?.get("folder_id")).toBe(String(plans.id)));
-
-    await userEvent.click(await screen.findByRole("button", { name: copy(Tool.file, "create") }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Plans")).toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
 
     await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
     await userEvent.click(

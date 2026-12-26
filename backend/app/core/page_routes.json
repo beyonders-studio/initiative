@@ -63,7 +63,7 @@
   "/c/$communityId/i/$initiativeId/files/$fileId/settings/advanced",
   "/c/$communityId/i/$initiativeId/files/collections/$collectionId/",
   "/c/$communityId/i/$initiativeId/files/collections/$collectionId/layouts",
-  "/c/$communityId/i/$initiativeId/files/folders/$folderId",
+  "/c/$communityId/i/$initiativeId/folders/$folderId",
   "/c/$communityId/i/$initiativeId/forms/",
   "/c/$communityId/i/$initiativeId/forms/$formId/",
   "/c/$communityId/i/$initiativeId/forms/$formId/responses/$responseId",

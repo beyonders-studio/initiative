@@ -34,6 +34,7 @@ from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
 from app.testing import (
     create_contact,
+    create_folder,
     create_guest,
     create_guild_plugin,
     create_initiative,
@@ -488,6 +489,15 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     )
     order = await create_property_definition(session, admin.initiative, name="Order")
     await create_property_value(session, moving, order, value_text="Peonies")
+    folder = await create_folder(
+        session, admin.initiative, admin.user, tool=Tool.contact
+    )
+    filed = await client.put(
+        admin.g("/folders/items"),
+        headers=admin.headers,
+        json={"tool": "contact", "item_ids": [moving.id], "folder_id": folder.id},
+    )
+    assert filed.status_code < 300, filed.text
 
     admin.initiative.keep_content_in = True
     session.add(admin.initiative)
@@ -507,6 +517,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     assert moved.status_code == 200, moved.text
     assert moved.json()["initiative_id"] is None
     assert moved.json()["properties"] == []
+    assert moved.json()["folder_id"] is None
     assert await _sharing(session, admin.guild.id, moving.id) == {
         (plugin.id, None, "owner", False, None),
         (None, None, "read", True, None),

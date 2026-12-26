@@ -47,9 +47,9 @@ class ImportContext:
     #: ``(file ref, wiki ref, page slug)``: the wiki's own importer knows
     #: its pages by slug, and the file is applied before the wiki is.
     placements: list[tuple[str, str, str]] = field(default_factory=list)
-    #: The folder made here for each file that was in one, by the id the file
-    #: had where it was exported; and the folder of the file being applied.
-    folders: dict[int, int | None] = field(default_factory=dict)
+    #: The folder made here for each thing that was in one, by its tool and the
+    #: id it had where it was exported; and the folder of the one being applied.
+    folders: dict[tuple[str, int], int | None] = field(default_factory=dict)
     folder_id: int | None = None
     #: The initiatives the job wrote into, by the id each had where it was
     #: exported: what a plug-in's placements and rules name.

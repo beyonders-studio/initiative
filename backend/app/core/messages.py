@@ -1481,7 +1481,7 @@ class FolderMessages:
     NAME_ALREADY_EXISTS = "FOLDER_NAME_ALREADY_EXISTS"
     INSIDE_ITSELF = "FOLDER_INSIDE_ITSELF"
     TOO_DEEP = "FOLDER_TOO_DEEP"
-    #: Files are moved within one initiative at a time.
+    #: Things are moved within one initiative at a time.
     ONE_INITIATIVE = "FOLDER_ONE_INITIATIVE"
 
 

@@ -72,6 +72,7 @@ def list_loader_options() -> list:
         selectinload(Wiki.grants),
         selectinload(Wiki.initiative),
         undefer(Wiki.actions),
+        undefer(Wiki.folder_id),
         selectinload(Wiki.home_page),
     ]
 

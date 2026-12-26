@@ -16,6 +16,7 @@ from app.core.file_types import FileType, is_stored
 from app.core.messages import CommonMessages, FileMessages
 from app.core.references import unlink_references
 from app.core.search import SearchEntityType
+from app.core.tools import Tool
 from app.db import post_commit
 from app.db.session import routed_guild_id
 from app.models.platform.user import User
@@ -339,7 +340,8 @@ async def update_file(
             File.name,
             name,
             *folders_service.beside(
-                file.initiative_id, await folders_service.folder_of(session, file.id)
+                file.initiative_id,
+                await folders_service.folder_of(session, Tool.file, file.id),
             ),
             File.id != file.id,
             detail=FileMessages.NAME_ALREADY_EXISTS,
