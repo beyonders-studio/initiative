@@ -50,6 +50,8 @@ export const doneBefore = (error: unknown): Set<number> =>
 /** What a change to many of `kind` makes stale. */
 const staleAfter = (kind: string): Spec[] => {
   if (kind === ContentKind.task) return [q.allTasks()];
+  // A file shows in its collections and folders too.
+  if (kind === ContentKind.file) return [q.allFiles()];
   if (kind === SearchEntityType.tag) return [q.allTags(), ...tagBearers()];
   return [listsOf(kind)];
 };

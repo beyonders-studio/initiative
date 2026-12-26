@@ -131,14 +131,20 @@ describe("what keeps the platform's own menu", () => {
   /** A comment: its words with a link, and a reaction picker's search box,
    *  which a portal draws outside it. */
   const Comment = ({ onCard }: { onCard?: () => void }) => (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a card's link, as the test needs one.
-    // biome-ignore lint/a11y/useKeyWithClickEvents: as above.
     <div onClick={onCard}>
       <ContextMenu>
         <ContextMenuTrigger>
           <div>
             <p data-written="">
-              Words and <a href="https://example.com">the bakery's site</a>
+              Words and <a href="https://example.com">the bakery's site</a>, for{" "}
+              <ContextMenu>
+                <ContextMenuTrigger asChild>
+                  <a href="/u/priya">Priya</a>
+                </ContextMenuTrigger>
+                <ContextMenuContent>
+                  <DropdownMenuItem>Message</DropdownMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
             </p>
             {createPortal(<input aria-label="Search emoji" />, document.body)}
           </div>
@@ -164,6 +170,12 @@ describe("what keeps the platform's own menu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
     expect(fireEvent.contextMenu(words)).toBe(false);
+  });
+
+  it("opens a written link's own menu, as a mention has", async () => {
+    render(<Comment />);
+    expect(fireEvent.contextMenu(screen.getByRole("link", { name: "Priya" }))).toBe(false);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Message"]);
   });
 
   it("keeps a click in the menu from the card around it", async () => {
@@ -304,6 +316,25 @@ describe("one menu for a whole list", () => {
     expect(fireEvent.contextMenu(screen.getByRole("textbox", { name: "Note" }))).toBe(true);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
+    expect(fireEvent.contextMenu(screen.getByText("Gap"))).toBe(false);
+    expect(await screen.findByRole("menuitem", { name: "New" })).toBeInTheDocument();
+  });
+
+  it("opens the menu around on a gap in a list inside it, as a table's rows are", async () => {
+    render(
+      <ContextMenuArea
+        menu={() => null}
+        emptySpace={
+          <ContextMenuContent>
+            <DropdownMenuItem>New</DropdownMenuItem>
+          </ContextMenuContent>
+        }
+      >
+        <div>
+          <List />
+        </div>
+      </ContextMenuArea>
+    );
     expect(fireEvent.contextMenu(screen.getByText("Gap"))).toBe(false);
     expect(await screen.findByRole("menuitem", { name: "New" })).toBeInTheDocument();
   });

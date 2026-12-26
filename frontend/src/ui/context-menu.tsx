@@ -28,7 +28,9 @@ const TRIGGER = "[data-menu-trigger]:not([data-disabled])";
  *  that opens no menu of its own, such as a comment's reaction picker, whose
  *  events React hands to the comment around it. */
 const keepsPlatformMenu = (target: Element, trigger: Element) => {
-  if (target.closest(PLATFORM)) return true;
+  // A written link with a menu of its own, such as a mention, opens that.
+  const platform = target.closest(PLATFORM);
+  if (platform && !platform.matches(TRIGGER)) return true;
   const selection = window.getSelection();
   if (selection && !selection.isCollapsed) {
     for (let i = 0; i < selection.rangeCount; i++) {
@@ -152,19 +154,23 @@ const itemKey = (target: Element) =>
 /** Opened on the space between the items rather than on one of them. */
 const EMPTY_SPACE = Symbol("empty space");
 
+/** The empty space's menu of the area around, for one inside it without its
+ *  own: a table's rows in a list. */
+const AroundSpace = React.createContext<React.ReactNode>(null);
+
 /**
  * One right-click menu for everything in a list, a table or a board. Each
  * item carries `data-menu-item` with its key, and `menu` draws the menu of
  * the one opened on: a long list mounts no menu and runs no item's hooks
  * until somebody opens one. What `menu` drew stays mounted until another
  * item's menu opens, so a dialog its entry opened outlives the menu closing.
- * Off an item, or on one `menu` draws nothing for, `emptySpace` shows, the
- * platform's own menu without one; where the trigger keeps the platform's
- * (a field, selected text), that always.
+ * Off an item, or on one `menu` draws nothing for, `emptySpace` shows, or
+ * the area around's, the platform's own menu without one; where the trigger
+ * keeps the platform's (a field, selected text), that always.
  */
 const ContextMenuArea = ({
   menu,
-  emptySpace,
+  emptySpace: own,
   children,
 }: {
   menu: (key: string) => React.ReactNode;
@@ -172,6 +178,8 @@ const ContextMenuArea = ({
   emptySpace?: React.ReactNode;
   children: React.ReactElement;
 }) => {
+  const around = React.useContext(AroundSpace);
+  const emptySpace = own ?? around;
   const hit = React.useRef<string | typeof EMPTY_SPACE | null>(null);
   const [opened, setOpened] = React.useState<string | typeof EMPTY_SPACE | null>(null);
   // What a click on the event's target opens; null opens nothing. An item
@@ -185,34 +193,36 @@ const ContextMenuArea = ({
     return emptySpace ? EMPTY_SPACE : null;
   };
   return (
-    <ContextMenu
-      refuse={() => hit.current === null}
-      onOpenChange={(open) => {
-        if (open) setOpened(hit.current);
-      }}
-    >
-      <ContextMenuTrigger
-        asChild
-        // Off an item, the platform's own menu; on another menu's trigger
-        // that a portal drew, that menu.
-        onContextMenuCapture={(event) => {
-          hit.current = hitOf(event);
-          if (hit.current === null && event.currentTarget.contains(event.target as Node)) {
-            event.stopPropagation();
-          }
-        }}
-        onPointerDownCapture={(event) => {
-          hit.current = hitOf(event);
+    <AroundSpace.Provider value={emptySpace}>
+      <ContextMenu
+        refuse={() => hit.current === null}
+        onOpenChange={(open) => {
+          if (open) setOpened(hit.current);
         }}
       >
-        {children}
-      </ContextMenuTrigger>
-      {opened === EMPTY_SPACE ? (
-        emptySpace
-      ) : opened === null ? null : (
-        <React.Fragment key={opened}>{menu(opened)}</React.Fragment>
-      )}
-    </ContextMenu>
+        <ContextMenuTrigger
+          asChild
+          // Off an item, the platform's own menu; on another menu's trigger
+          // that a portal drew, that menu.
+          onContextMenuCapture={(event) => {
+            hit.current = hitOf(event);
+            if (hit.current === null && event.currentTarget.contains(event.target as Node)) {
+              event.stopPropagation();
+            }
+          }}
+          onPointerDownCapture={(event) => {
+            hit.current = hitOf(event);
+          }}
+        >
+          {children}
+        </ContextMenuTrigger>
+        {opened === EMPTY_SPACE ? (
+          emptySpace
+        ) : opened === null ? null : (
+          <React.Fragment key={opened}>{menu(opened)}</React.Fragment>
+        )}
+      </ContextMenu>
+    </AroundSpace.Provider>
   );
 };
 
