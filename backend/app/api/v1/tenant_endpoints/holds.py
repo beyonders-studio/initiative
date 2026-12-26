@@ -17,7 +17,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
-from app.core.messages import HoldMessages
+from app.api.refusals import refuses
+from app.core.messages import HoldMessages, ModerationMessages
 from app.core.moderation import HoldReason, HoldRelease, HoldVia, LegalBasis
 from app.models.platform.user import User
 from app.schemas.query import ItemList
@@ -52,7 +53,24 @@ def _read(view: holds_service.HoldView) -> ContentHoldRead:
     )
 
 
-@router.post("", response_model=HoldPlaced, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=HoldPlaced,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [HoldMessages.CASE_OTHER_COMMUNITY, HoldMessages.LEGAL_BASIS_REQUIRED],
+            403: [HoldMessages.NOT_ALLOWED],
+            404: [
+                HoldMessages.CASE_NOT_FOUND,
+                HoldMessages.COMMUNITY_GONE,
+                HoldMessages.TARGET_NOT_FOUND,
+            ],
+            409: [HoldMessages.ALREADY_HELD],
+            503: [HoldMessages.NOWHERE_TO_SEND],
+        }
+    ),
+)
 async def place_hold(
     payload: HoldCreate,
     session: RLSSessionDep,
@@ -78,7 +96,11 @@ async def place_hold(
     return HoldPlaced()
 
 
-@router.get("", response_model=ItemList[ContentHoldRead])
+@router.get(
+    "",
+    response_model=ItemList[ContentHoldRead],
+    responses=refuses({403: [HoldMessages.NOT_ALLOWED]}),
+)
 async def list_holds(
     session: RLSSessionDep,
     guild_context: GuildContextDep,
@@ -98,7 +120,21 @@ async def list_holds(
     return ItemList(items=[_read(view) for view in views])
 
 
-@router.post("/{hold_id}/release", response_model=ContentHoldRead)
+@router.post(
+    "/{hold_id}/release",
+    response_model=ContentHoldRead,
+    responses=refuses(
+        {
+            404: [HoldMessages.COMMUNITY_GONE, HoldMessages.NOT_FOUND],
+            409: [
+                HoldMessages.ALREADY_HELD,
+                HoldMessages.ALREADY_RELEASED,
+                HoldMessages.COVERED_BY_ANOTHER,
+                ModerationMessages.ALREADY_REMOVED,
+            ],
+        }
+    ),
+)
 async def release_hold(
     hold_id: int,
     payload: HoldReleaseCreate,

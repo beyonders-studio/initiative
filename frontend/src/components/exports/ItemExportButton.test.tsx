@@ -148,7 +148,7 @@ describe("a file's export", () => {
       widgets: { pictures: { w1: "/uploads/1/widget.png" } },
     });
     // Its copy, drawn as wide as a PDF's text prints its words the page's size.
-    expect(vi.mocked(domToBlob).mock.calls[0][0]).toHaveAttribute("data-picture-width", "690");
+    expect(vi.mocked(domToBlob).mock.calls[0][0]).toHaveAttribute("data-picture-width", "717");
   });
 
   it("renders whiteboard PNG client-side without touching the engine", async () => {

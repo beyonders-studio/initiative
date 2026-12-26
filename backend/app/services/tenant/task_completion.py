@@ -112,15 +112,18 @@ async def resync_status_tasks(
     Recategorising a column moves its tasks across the done boundary without
     any task row being written, so the set is fixed up in one statement. Tasks
     that already agree are left untouched, which preserves the completion time
-    of anything that was already done. Into ``done``, a task in it waiting on
-    an approval holds the change back.
+    of anything that was already done. Into ``done``, a live task in it waiting
+    on an approval holds the change back; an archived or trashed one moves with
+    the column, as frozen content does (``app.db.frozen``).
     """
     if category == TaskStatusCategory.done:
         await refuse_waiting(
             session,
             col(TaskApproval.task_id).in_(
                 select(Task.id).where(
-                    Task.task_status_id == status_id, col(Task.completed_at).is_(None)
+                    Task.task_status_id == status_id,
+                    col(Task.completed_at).is_(None),
+                    col(Task.archived_at).is_(None),
                 )
             ),
         )

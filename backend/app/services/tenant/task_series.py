@@ -629,7 +629,7 @@ async def _next_task(
         # them, and the approvals it asks for, unanswered and asked by whoever
         # asked them before; a skipped task already holds its own.
         await metadata_service.copy_values(session, Task, {task.id: following.id})
-        await task_approvals.copy(session, {task.id: following.id}, asked_by=None)
+        await task_approvals.copy(session, {task.id: following.id}, keep_asker=True)
     if "description" in values or (not in_place and following.description):
         await descriptions_service.record_references(
             session, following, author_id=task.created_by

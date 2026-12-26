@@ -74,6 +74,12 @@
     "upper-roman": "I. II. III.",
     "label": "Number style"
   },
+  "listStart": {
+    "label": "Start at…",
+    "title": "Start numbering at",
+    "number": "Number",
+    "apply": "Apply"
+  },
   "diagram": "Diagram",
   "diagramError": "This diagram has a mistake in it: {{message}}",
   "dismiss": "Dismiss",

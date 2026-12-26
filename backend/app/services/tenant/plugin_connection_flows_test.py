@@ -38,6 +38,7 @@ from app.core.encryption import SALT_PLUGIN_CONFIG, decrypt_field, encrypt_field
 from app.core.messages import (
     AccessGrantMessages,
     AuthMessages,
+    CommonMessages,
     GuildPluginMessages,
     NativeMessages,
     PluginChannelMessages,
@@ -2381,7 +2382,7 @@ class TestCheckedTypedConnection:
         second = await self._save(client, seat, plugin, {"key": "ck_2"})
 
         assert second.status_code == 409
-        assert second.json()["code"] == GuildPluginMessages.CONNECTION_NOT_CHECKED
+        assert second.json()["code"] == CommonMessages.CONTENT_CHANGED
         stored = await _reload(session, seat.guild.id, plugin.id)
         assert not stored.config and not stored.secret_fields
         await post_commit.settle_all()

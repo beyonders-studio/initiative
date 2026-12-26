@@ -1,9 +1,11 @@
-"""The spreadsheet worker's reading of OpenDocument formulas and of xlsx number
-formats."""
+"""The spreadsheet worker's reading of OpenDocument formulas, Numbers references
+and xlsx number formats."""
+
+from types import SimpleNamespace
 
 import pytest
 
-from app.services.sheet_worker import _format_of, grid_formula
+from app.services.sheet_worker import _format_of, _numbers_reference, grid_formula
 
 
 @pytest.mark.parametrize(
@@ -101,3 +103,42 @@ def test_a_repeated_cell_moves_its_references_as_a_filled_one_does():
 )
 def test_a_number_format_reads_as_the_grids_own(number_format, read):
     assert _format_of(number_format) == read
+
+
+@pytest.mark.parametrize(
+    ("reference", "read"),
+    [
+        ({"row_start": 1, "col_start": 1}, "B2"),
+        ({"row_start": 1, "col_start": 1, "col_start_is_abs": True}, "$B2"),
+        ({"row_start": 1, "col_start": 1, "row_end": 2, "col_end": 3}, "B2:D3"),
+        ({"col_start": 1}, "B$2:B$9"),
+        ({"row_start": 3}, "$B4:$E4"),
+        ({"row_start": 0, "col_start": 0, "to_table_id": 2}, "'Q1-Costs'!A1"),
+    ],
+)
+def test_a_numbers_reference_is_written_as_the_grid_writes_one(reference, read):
+    """A whole column or row is the cells between its headers and footers."""
+    table = SimpleNamespace(
+        number_of_header_rows=1,
+        number_of_footer_rows=1,
+        number_of_rows=10,
+        number_of_header_columns=1,
+        number_of_columns=5,
+    )
+    given = {
+        "from_table_id": 1,
+        "to_table_id": 1,
+        **dict.fromkeys(("row_start", "row_end", "col_start", "col_end")),
+        **dict.fromkeys(
+            (
+                "row_start_is_abs",
+                "row_end_is_abs",
+                "col_start_is_abs",
+                "col_end_is_abs",
+            ),
+            False,
+        ),
+        **reference,
+    }
+    tables = {1: ("Budget", table), 2: ("Q1-Costs", table)}
+    assert _numbers_reference(SimpleNamespace(**given), tables) == read

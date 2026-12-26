@@ -11,7 +11,7 @@ file back out.
 A spreadsheet is read by the importer a workbook's own import uses
 (:mod:`app.services.tenant.spreadsheet_import`); Markdown and plain text by
 the server's copy of the editor (:func:`app.services.editor_engine.from_markdown`);
-and a Word or OpenDocument text file by :mod:`app.services.tenant.document_import`,
+and a Word, OpenDocument text or Pages file by :mod:`app.services.tenant.document_import`,
 whose XHTML the wiki importer's walker makes a document, its pictures
 stored as the editor stores one. So a converted file is the same kind of object
 as one made in the app.
@@ -20,7 +20,9 @@ as one made in the app.
 from __future__ import annotations
 
 import asyncio
+import io
 import json
+import zipfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -91,6 +93,9 @@ async def convert(
     if data is None:
         raise _refuse(status.HTTP_400_BAD_REQUEST, FileMessages.INVALID_FILE)
 
+    if file.file_type in (FileType.pages, FileType.numbers) and _locked(data):
+        raise _refuse(status.HTTP_400_BAD_REQUEST, FileMessages.PASSWORD_PROTECTED)
+
     stem = Path(version.original_filename or file.name).stem or file.name
     content, pictures = await _content(
         spec.converts_to, file.file_type, data, stem, guild_id
@@ -140,6 +145,20 @@ async def convert(
     return versions, stored
 
 
+def _locked(data: bytes) -> bool:
+    """Whether a Pages or Numbers file needs a password: one since 2013 holds
+    its verifier, and an older one's parts are in no compression a zip has."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as package:
+            return any(
+                info.filename == ".iwpv2"
+                or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                for info in package.infolist()
+            )
+    except zipfile.BadZipFile:
+        return False
+
+
 async def _content(
     target: FileType, source: FileType, data: bytes, stem: str, guild_id: int
 ) -> tuple[dict[str, Any], list[_Picture]]:
@@ -158,7 +177,7 @@ async def _content(
             {"schema_version": 3, "kind": "spreadsheet", "sheets": sheets},
             file_type=FileType.sheet,
         ), []
-    if source in (FileType.docx, FileType.odt):
+    if source in (FileType.docx, FileType.odt, FileType.pages):
         content, pictures = await asyncio.to_thread(_document, source, data, guild_id)
         return normalize_file_content(content, file_type=FileType.lexical), pictures
     # Read whole or not at all: the original goes once this converts.
@@ -175,7 +194,7 @@ async def _content(
 def _document(
     source: FileType, data: bytes, guild_id: int
 ) -> tuple[dict[str, Any], list[_Picture]]:
-    """A Word or OpenDocument text file as the editor's document, and the
+    """A Word, OpenDocument text or Pages file as the editor's document, and the
     pictures it shows, each named as the editor names an image it stores. A
     picture that isn't an image the editor shows keeps its description."""
     read = document_import.read_document(source, data)

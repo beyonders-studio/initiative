@@ -90,7 +90,7 @@ async def test_a_member_reads_the_vocabulary_and_a_datasets_fields_where_they_ar
     assert {field["name"] for field in body["fields"]} >= {"title", "priority"}
     response = await client.get(member.g("/fields/pg_shadow"), headers=member.headers)
     assert response.status_code == 404
-    assert response.json()["code"] == "QUERY_UNKNOWN_RELATION"
+    assert response.json()["code"] == "NOT_FOUND"
 
     for path in ("/query/vocabulary", "/fields/tasks"):
         response = await client.get(member.g(path), headers=elsewhere.headers)

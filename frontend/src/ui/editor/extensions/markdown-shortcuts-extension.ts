@@ -20,6 +20,7 @@ import {
 } from "@/ui/editor/transformers/markdown-excalidraw-transformer";
 import { HR } from "@/ui/editor/transformers/markdown-hr-transformer";
 import { IMAGE } from "@/ui/editor/transformers/markdown-image-transformer";
+import { NUMBERED_LISTS } from "@/ui/editor/transformers/markdown-list-transformer";
 import { STATUS } from "@/ui/editor/transformers/markdown-status-transformer";
 import { createTableTransformer } from "@/ui/editor/transformers/markdown-table-transformer";
 import { TITLE } from "@/ui/editor/transformers/markdown-title-transformer";
@@ -43,6 +44,7 @@ export function markdownTransformers(host: readonly Transformer[]): Transformer[
     EMOJI,
     TWEET,
     CHECK_LIST,
+    ...NUMBERED_LISTS,
     STATUS,
     TITLE,
     ...ELEMENT_TRANSFORMERS,

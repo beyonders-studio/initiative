@@ -1,5 +1,4 @@
 import {
-  $convertFromMarkdownString,
   $convertToMarkdownString,
   type MultilineElementTransformer,
   type Transformer,
@@ -11,6 +10,7 @@ import {
   CalloutNode,
   calloutVariantFrom,
 } from "@/ui/editor/nodes/callout-node";
+import { $importMarkdown } from "@/ui/editor/transformers/markdown-list-transformer";
 
 /** `> [!info] Optional title` — Obsidian's callout, which GitHub's alerts
  * share. The `+`/`-` after the kind is Obsidian's fold marker: `-` is folded,
@@ -56,7 +56,7 @@ export function createCalloutTransformer(
       // The title is a line of its own, not the start of the body's first.
       const markdown = [...(title ? [`**${title}**`, ""] : []), ...body].join("\n");
       const callout = $createCalloutNode(calloutVariantFrom(startMatch[1]), startMatch[2] === "-");
-      $convertFromMarkdownString(markdown, transformers(), callout);
+      $importMarkdown(markdown, transformers(), callout);
       rootNode.append(callout);
       return [true, end];
     },

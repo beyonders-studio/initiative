@@ -23,8 +23,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import SystemSessionDep, require_capability
+from app.api.refusals import PLUGIN_SERVICE_CODES, refuses
 from app.core.capabilities import Capability
-from app.core.messages import PluginServiceMessages
+from app.core.messages import (
+    GuildMessages,
+    GuildPluginMessages,
+    NativeMessages,
+    PluginDataMessages,
+    PluginServiceMessages,
+)
 from app.db.query import build_paginated_response
 from app.models.platform.plugin_service_registration import PluginAvailability
 from app.models.platform.publisher import Publisher
@@ -61,6 +68,16 @@ from app.services.tenant.connection_flow_state import ConnectingApp
 
 router = APIRouter()
 publishers_router = APIRouter()
+
+#: What the service's vendor gave the deployment.
+_VENDOR_CODES = [
+    PluginServiceMessages.DECLARATIVE_NOT_PLACED,
+    PluginServiceMessages.INVALID_VENDOR_VALUE,
+    PluginServiceMessages.UNKNOWN_VENDOR_FIELD,
+    PluginServiceMessages.VENDOR_CHECK_REFUSED,
+    PluginServiceMessages.VENDOR_KEY_UNUSABLE,
+]
+
 
 #: Wiring plug-in services is deployment configuration — owner tier, like the rest
 #: of the platform settings wall.
@@ -180,7 +197,11 @@ async def list_plugin_services(
     )
 
 
-@router.get("/{registration_id}", response_model=PluginServiceRegistrationRead)
+@router.get(
+    "/{registration_id}",
+    response_model=PluginServiceRegistrationRead,
+    responses=refuses({404: [PluginServiceMessages.NOT_FOUND]}),
+)
 async def read_plugin_service(
     registration_id: int,
     session: SystemSessionDep,
@@ -194,6 +215,21 @@ async def read_plugin_service(
     "",
     response_model=PluginServiceRegistrationRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                *PLUGIN_SERVICE_CODES,
+                PluginServiceMessages.INVALID_PUBLIC_ID,
+                PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
+                PluginServiceMessages.INVALID_VENDOR_VALUE,
+                PluginServiceMessages.UNKNOWN_VENDOR_FIELD,
+            ],
+            404: [PluginServiceMessages.NOT_FOUND],
+            409: [PluginServiceMessages.DUPLICATE_PUBLIC_ID],
+            422: [PluginServiceMessages.STATED_BY_LISTING],
+            503: [PluginServiceMessages.SIGNING_NOT_CONFIGURED],
+        }
+    ),
 )
 async def create_plugin_service(
     payload: PluginServiceRegistrationCreate,
@@ -218,7 +254,21 @@ async def create_plugin_service(
     return await _read_one(session, row.id)
 
 
-@router.patch("/{registration_id}", response_model=PluginServiceRegistrationRead)
+@router.patch(
+    "/{registration_id}",
+    response_model=PluginServiceRegistrationRead,
+    responses=refuses(
+        {
+            400: [*PLUGIN_SERVICE_CODES, *_VENDOR_CODES],
+            404: [GuildMessages.COMMUNITY_NOT_FOUND, PluginServiceMessages.NOT_FOUND],
+            409: [
+                PluginServiceMessages.NOT_BETA,
+                PluginServiceMessages.VENDOR_VALUES_CHANGED,
+            ],
+            422: [PluginServiceMessages.STATED_BY_LISTING],
+        }
+    ),
+)
 async def update_plugin_service(
     registration_id: int,
     payload: PluginServiceRegistrationUpdate,
@@ -272,7 +322,19 @@ async def update_plugin_service(
 
 
 @router.get(
-    "/{registration_id}/connect", response_model=ItemList[PluginServicePublishedKey]
+    "/{registration_id}/connect",
+    response_model=ItemList[PluginServicePublishedKey],
+    responses=refuses(
+        {
+            400: [PluginServiceMessages.INVALID_JWKS],
+            404: [PluginServiceMessages.NOT_FOUND],
+            409: [PluginServiceMessages.CONNECT_NEEDS_BASE_URL],
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginServiceMessages.KEYS_UNREADABLE,
+            ],
+        }
+    ),
 )
 async def read_plugin_service_keys(
     registration_id: int,
@@ -290,7 +352,29 @@ async def read_plugin_service_keys(
     )
 
 
-@router.post("/{registration_id}/connect", response_model=PluginServiceRegistrationRead)
+@router.post(
+    "/{registration_id}/connect",
+    response_model=PluginServiceRegistrationRead,
+    responses=refuses(
+        {
+            400: [
+                PluginServiceMessages.DECLARATIVE_NOT_PLACED,
+                PluginServiceMessages.INVALID_JWKS,
+                PluginServiceMessages.INVALID_JWKS_URI,
+                PluginServiceMessages.INVALID_ORIGIN,
+            ],
+            404: [PluginServiceMessages.NOT_FOUND],
+            409: [
+                PluginServiceMessages.CONNECT_NEEDS_BASE_URL,
+                PluginServiceMessages.KEYS_CHANGED,
+            ],
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginServiceMessages.KEYS_UNREADABLE,
+            ],
+        }
+    ),
+)
 async def connect_plugin_service(
     registration_id: int,
     payload: PluginServiceConnect,
@@ -312,7 +396,17 @@ async def connect_plugin_service(
     return await _read_one(session, row.id)
 
 
-@router.post("/{registration_id}/vendor-setup", response_model=PluginServiceVendorSetup)
+@router.post(
+    "/{registration_id}/vendor-setup",
+    response_model=PluginServiceVendorSetup,
+    responses=refuses(
+        {
+            400: [PluginServiceMessages.VENDOR_SETUP_INVALID_ORGANIZATION],
+            404: [PluginServiceMessages.NOT_FOUND],
+            409: [PluginServiceMessages.VENDOR_SETUP_UNAVAILABLE],
+        }
+    ),
+)
 async def start_plugin_service_vendor_setup(
     registration_id: int,
     payload: PluginServiceVendorSetupStart,
@@ -336,6 +430,22 @@ async def start_plugin_service_vendor_setup(
 @router.post(
     "/{registration_id}/vendor-setup/complete",
     response_model=PluginServiceRegistrationRead,
+    responses=refuses(
+        {
+            400: [
+                *_VENDOR_CODES,
+                PluginServiceMessages.INVALID_JWKS_URI,
+                PluginServiceMessages.INVALID_ORIGIN,
+                PluginServiceMessages.VENDOR_SETUP_EXPIRED,
+            ],
+            404: [PluginServiceMessages.NOT_FOUND],
+            409: [PluginServiceMessages.VENDOR_VALUES_CHANGED],
+            502: [
+                PluginDataMessages.RESPONSE_TOO_LARGE,
+                PluginServiceMessages.VENDOR_SETUP_FAILED,
+            ],
+        }
+    ),
 )
 async def complete_plugin_service_vendor_setup(
     registration_id: int,
@@ -359,6 +469,17 @@ async def complete_plugin_service_vendor_setup(
 @router.post(
     "/{registration_id}/connections/{connection_id}/connect",
     response_model=PluginPlatformConnectStart,
+    responses=refuses(
+        {
+            400: [NativeMessages.APP_CHALLENGE_INVALID],
+            404: [PluginServiceMessages.NOT_FOUND],
+            409: [
+                GuildPluginMessages.CONNECTION_SETTING_EMPTY,
+                GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED,
+                PluginServiceMessages.CONNECTION_NOT_FOR_PLATFORM,
+            ],
+        }
+    ),
 )
 async def connect_plugin_service_for_every_community(
     registration_id: int,
@@ -387,6 +508,7 @@ async def connect_plugin_service_for_every_community(
 @router.delete(
     "/{registration_id}/connections/{connection_id}",
     response_model=PluginServiceRegistrationRead,
+    responses=refuses({404: [PluginServiceMessages.NOT_FOUND]}),
 )
 async def disconnect_plugin_service_for_every_community(
     registration_id: int,
@@ -402,7 +524,16 @@ async def disconnect_plugin_service_for_every_community(
     return await _read_one(session, row.id)
 
 
-@router.delete("/{registration_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{registration_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            404: [PluginServiceMessages.NOT_FOUND],
+            409: [PluginServiceMessages.REGISTRY_MANAGED],
+        }
+    ),
+)
 async def delete_plugin_service(
     registration_id: int,
     session: SystemSessionDep,
@@ -439,7 +570,18 @@ async def list_plugin_publishers(
 
 
 @publishers_router.post(
-    "", response_model=PluginPublisherRead, status_code=status.HTTP_201_CREATED
+    "",
+    response_model=PluginPublisherRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                PluginServiceMessages.INVALID_PUBLISHER_NAME,
+                PluginServiceMessages.INVALID_PUBLISHER_PREFIX,
+            ],
+            409: [PluginServiceMessages.DUPLICATE_PUBLISHER],
+        }
+    ),
 )
 async def create_plugin_publisher(
     payload: PluginPublisherCreate,
@@ -458,7 +600,16 @@ async def create_plugin_publisher(
     return _publisher_read(row)
 
 
-@publishers_router.patch("/{publisher_id}", response_model=PluginPublisherRead)
+@publishers_router.patch(
+    "/{publisher_id}",
+    response_model=PluginPublisherRead,
+    responses=refuses(
+        {
+            400: [PluginServiceMessages.INVALID_PUBLISHER_NAME],
+            404: [PluginServiceMessages.PUBLISHER_NOT_FOUND],
+        }
+    ),
+)
 async def update_plugin_publisher(
     publisher_id: int,
     payload: PluginPublisherUpdate,

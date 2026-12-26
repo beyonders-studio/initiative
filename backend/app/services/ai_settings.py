@@ -859,7 +859,7 @@ async def update_guild_connection(
             and not row.enabled
             and not await community_allows_ai(session, routed_guild_id(session))
         ):
-            raise HTTPException(status_code=409, detail=AIMessages.NOT_ENABLED)
+            raise HTTPException(status_code=400, detail=AIMessages.NOT_ENABLED)
         row.enabled = payload.enabled
     if "is_default" in data and payload.is_default is not None:
         if payload.is_default:

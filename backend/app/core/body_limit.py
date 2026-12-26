@@ -151,6 +151,14 @@ class BodySizeLimitMiddleware:
                 await _send_413(scope, receive, send, code)
 
 
+def body_code(endpoint: object) -> str:
+    """The code ``endpoint`` answers a body over its limit with."""
+    bound = getattr(endpoint, _ATTRIBUTE, None)
+    return (
+        bound.code if isinstance(bound, BodyBound) else CommonMessages.REQUEST_TOO_LARGE
+    )
+
+
 def _bound_for(scope, headers: Headers) -> tuple[int, str]:
     """The limit and error code for this request: its route's own bound if
     it declares one, otherwise the default for its kind of body."""

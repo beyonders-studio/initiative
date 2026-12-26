@@ -45,7 +45,19 @@ from app.api.deps import (
     get_guild_membership,
     plugin_scope,
 )
+from app.api.refusals import refuses
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, ToolListSpec
+from app.core.messages import (
+    AttachmentMessages,
+    CommonMessages,
+    FileMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    SharingMessages,
+    ToolPluginMessages,
+)
 from app.core.tools import KIND_BY_TABLE, Tool
 from app.db import post_commit
 from app.models.platform.user import User
@@ -106,6 +118,17 @@ def _mount(tool: Tool, cfg: resource_access.ResourceAccessConfig) -> None:
         methods=["DELETE"],
         status_code=status.HTTP_204_NO_CONTENT,
         name=f"delete_{tool.value}",
+        responses=refuses(
+            {
+                403: [
+                    KindMessages.NO_ACCESS,
+                    KindMessages.OWNER_REQUIRED,
+                    KindMessages.TOOL_NOT_ENABLED,
+                    KindMessages.WRITE_ACCESS_REQUIRED,
+                ],
+                404: [KindMessages.NOT_FOUND],
+            }
+        ),
         tags=tags,
     )
 
@@ -195,6 +218,39 @@ def _mount_duplicate(
         status_code=status.HTTP_201_CREATED,
         response_model=spec.read_model,
         name=f"duplicate_{tool.value}",
+        responses=refuses(
+            {
+                400: [
+                    FileMessages.SMART_LINK_URL_INVALID,
+                    FileMessages.SMART_LINK_URL_REQUIRED,
+                    FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                ]
+                if tool is Tool.file
+                else [],
+                403: [
+                    GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                    InitiativeMessages.CONTENT_KEPT_IN,
+                    KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                    KindMessages.CREATE_PERMISSION_REQUIRED,
+                    KindMessages.NO_ACCESS,
+                    KindMessages.TOOL_NOT_ENABLED,
+                    KindMessages.WRITE_ACCESS_REQUIRED,
+                    PluginMessages.SHARING_NOT_AVAILABLE,
+                ],
+                404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+                409: [FileMessages.NAME_ALREADY_EXISTS] if tool is Tool.file else [],
+                422: [
+                    CommonMessages.RESERVED_SIGIL_IN_NAME,
+                    KindMessages.GRANTEE_LACKS_ACCESS,
+                    SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+                    ToolPluginMessages.FIELD_INVALID,
+                ],
+                507: [
+                    AttachmentMessages.POOL_STORAGE_FULL,
+                    AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+                ],
+            }
+        ),
         description=_DUPLICATE_DOC,
         tags=tags,
     )

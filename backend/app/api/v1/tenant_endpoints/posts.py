@@ -47,7 +47,22 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import PostMessages
+from app.api.refusals import (
+    refuses,
+)
+from app.core.messages import (
+    AttachmentMessages,
+    CommonMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PostMessages,
+    PropertyMessages,
+    QueryMessages,
+    SharingMessages,
+    TagMessages,
+    ToolLayoutMessages,
+)
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.models.platform.user import User
@@ -251,7 +266,16 @@ def board_conditions(
 
 
 # Declared before /{post_id} so the literal path wins the match.
-@router.get("/timeline", response_model=TimelineResponse)
+@router.get(
+    "/timeline",
+    response_model=TimelineResponse,
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def get_post_timeline(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -309,7 +333,16 @@ async def get_post_timeline(
     )
 
 
-@router.get("/{post_id}", response_model=PostRead)
+@router.get(
+    "/{post_id}",
+    response_model=PostRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_post(
     post_id: int,
     session: ActorSessionDep,
@@ -325,7 +358,46 @@ async def read_post(
     return await _post_read(session, post, guild_context)
 
 
-@router.post("", response_model=PostRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=PostRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                PostMessages.BODY_TOO_LONG,
+                PostMessages.POLL_CLOSES_IN_PAST,
+                PostMessages.POLL_DUPLICATE_CHOICE,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def create_post(
     post_in: PostCreate,
     session: ActorSessionDep,
@@ -405,7 +477,30 @@ async def create_post(
     return await read_after_write(session, post.id, current_user, guild_context)
 
 
-@router.patch("/{post_id}", response_model=PostRead)
+@router.patch(
+    "/{post_id}",
+    response_model=PostRead,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            409: [PostMessages.ALREADY_PUBLISHED],
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+                PostMessages.BODY_TOO_LONG,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def update_post(
     post_id: int,
     post_in: PostUpdate,
@@ -439,7 +534,22 @@ async def update_post(
     return await read_after_write(session, post.id, current_user, guild_context)
 
 
-@router.put("/{post_id}/pin", response_model=PostRead)
+@router.put(
+    "/{post_id}/pin",
+    response_model=PostRead,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PostMessages.PIN_MANAGER_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [PostMessages.PIN_EXPIRY_IN_PAST],
+        }
+    ),
+)
 async def set_post_pin(
     post_id: int,
     pin_in: PostPinUpdate,
@@ -505,7 +615,20 @@ async def set_post_pin(
 # ---------------------------------------------------------------------------
 
 
-@router.put("/{post_id}/reactions", response_model=PostReactionSettings)
+@router.put(
+    "/{post_id}/reactions",
+    response_model=PostReactionSettings,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def set_post_reaction_settings(
     post_id: int,
     settings_in: PostReactionSettings,
@@ -567,7 +690,16 @@ async def mark_posts_read(
     return PostReadReceipt(marked=marked)
 
 
-@router.delete("/{post_id}/read", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{post_id}/read",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def mark_post_unread(
     post_id: int,
     session: RLSSessionDep,
@@ -587,7 +719,16 @@ async def mark_post_unread(
     await session.commit()
 
 
-@router.get("/{post_id}/reads", response_model=PostReaders)
+@router.get(
+    "/{post_id}/reads",
+    response_model=PostReaders,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def list_post_readers(
     post_id: int,
     session: RLSSessionDep,
@@ -622,7 +763,26 @@ async def list_post_readers(
 # ---------------------------------------------------------------------------
 
 
-@router.put("/{post_id}/poll", response_model=PostRead)
+@router.put(
+    "/{post_id}/poll",
+    response_model=PostRead,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            409: [
+                PostMessages.POLL_ANONYMITY_LOCKED,
+                PostMessages.POLL_HAS_VOTES,
+                PostMessages.POLL_MULTIPLE_LOCKED,
+            ],
+            422: [PostMessages.POLL_CLOSES_IN_PAST, PostMessages.POLL_DUPLICATE_CHOICE],
+        }
+    ),
+)
 async def set_post_poll(
     post_id: int,
     poll_in: PollWrite,
@@ -688,7 +848,20 @@ async def set_post_poll(
     return await read_after_write(session, post_id, current_user, guild_context)
 
 
-@router.delete("/{post_id}/poll", response_model=PostRead)
+@router.delete(
+    "/{post_id}/poll",
+    response_model=PostRead,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, PostMessages.POLL_NOT_FOUND],
+        }
+    ),
+)
 async def delete_post_poll(
     post_id: int,
     session: RLSSessionDep,
@@ -713,7 +886,18 @@ async def delete_post_poll(
     return await read_after_write(session, post_id, current_user, guild_context)
 
 
-@router.put("/{post_id}/poll/vote", response_model=PostRead)
+@router.put(
+    "/{post_id}/poll/vote",
+    response_model=PostRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND, PostMessages.POLL_NOT_FOUND],
+            409: [PostMessages.POLL_CLOSED, PostMessages.POLL_NOT_PUBLISHED],
+            422: [PostMessages.POLL_OPTION_UNKNOWN, PostMessages.POLL_SINGLE_CHOICE],
+        }
+    ),
+)
 async def vote_on_post_poll(
     post_id: int,
     vote_in: PollVoteWrite,
@@ -771,7 +955,17 @@ async def vote_on_post_poll(
     return await read_after_write(session, post_id, current_user, guild_context)
 
 
-@router.delete("/{post_id}/poll/vote", response_model=PostRead)
+@router.delete(
+    "/{post_id}/poll/vote",
+    response_model=PostRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND, PostMessages.POLL_NOT_FOUND],
+            409: [PostMessages.POLL_CLOSED],
+        }
+    ),
+)
 async def retract_post_poll_vote(
     post_id: int,
     session: RLSSessionDep,
@@ -800,7 +994,21 @@ async def retract_post_poll_vote(
     return await read_after_write(session, post_id, current_user, guild_context)
 
 
-@router.get("/{post_id}/poll/voters", response_model=PollVoters)
+@router.get(
+    "/{post_id}/poll/voters",
+    response_model=PollVoters,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                PostMessages.POLL_IS_ANONYMOUS,
+                PostMessages.POLL_RESULTS_HIDDEN,
+            ],
+            404: [KindMessages.NOT_FOUND, PostMessages.POLL_NOT_FOUND],
+        }
+    ),
+)
 async def list_post_poll_voters(
     post_id: int,
     session: RLSSessionDep,

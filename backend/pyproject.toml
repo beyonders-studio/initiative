@@ -56,6 +56,10 @@ dependencies = [
     "openai>=2,<4",                      # OpenAI and OpenAI-compatible connections
     "defusedxml>=0.7.1",                # openpyxl parses uploaded workbooks through it when installed
     "python-calamine>=0.9.0",           # reads .xls and .ods for Convert; run in a worker process
+    # Pages and Numbers files, for Convert; each run only in a worker process.
+    # Pinned: both are read below their documented surface.
+    "docling-slim[format-iwork]==2.159.2",  # .pages, and .numbers from iWork '09 (app/services/pages_worker.py)
+    "numbers-parser==4.23.2",            # .numbers since 2013 (app/services/sheet_worker.py)
     "aiosmtpd>=1.4.6,<2",                # the inbound mail listener (app/services/inbound_email.py)
     "authheaders>=0.16,<1",              # DKIM, SPF and DMARC of received mail
     "pyspf>=2.0.14,<3",                  # SPF, for authheaders

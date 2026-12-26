@@ -86,7 +86,7 @@ class PickError(CodedError):
     """A pick none of the spellings above say."""
 
     def __init__(self, spelled: str) -> None:
-        super().__init__(QueryMessages.CONTROL_PICK_INVALID, detail=spelled)
+        super().__init__(QueryMessages.CONTROL_PICK_INVALID, 422, detail=spelled)
 
 
 @dataclass(frozen=True)

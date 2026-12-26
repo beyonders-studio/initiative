@@ -1670,7 +1670,7 @@ async def create_guild_invite(
     if guest_role is not CommunityRole.guest and not (
         settings.DEMO_MODE and guest_role in DEMO_GUEST_ROLES
     ):
-        raise GuildInviteError(GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE)
+        raise GuildInviteError(GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE, 403)
     # A full guild mints no new invites: every seat is taken, so any code handed
     # out now could only fail at redemption. Raises ``GuildCapacityError``.
     if guest_days is None:

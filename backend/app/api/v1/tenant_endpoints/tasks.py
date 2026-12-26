@@ -22,11 +22,29 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    AI_PROVIDER_CODES,
+    AI_SETUP_CODES,
+    LINK_CODES,
+    refuses,
+)
 from app.core.messages import (
+    AIMessages,
+    AttachmentMessages,
+    CalendarEventMessages,
     ChecklistMessages,
+    CommentMessages,
+    CommonMessages,
     IdeaMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
     QueryMessages,
+    RelationshipMessages,
+    TagMessages,
     TaskMessages,
+    ToolLayoutMessages,
 )
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
@@ -69,7 +87,6 @@ from app.schemas.tenant.task import (
 )
 from app.services import ai_generation as ai_generation_service
 from app.services import fields as fields_registry
-from app.services import notifications as notifications_service
 from app.services.fields.grouping import GroupingError, group_rows
 from app.services.platform import ideas as ideas_service
 from app.services.tenant import archive as archive_service
@@ -95,6 +112,7 @@ from app.services.tenant import tasks as tasks_service
 from app.services.tenant.task_completion import sync_completed_at
 
 router = APIRouter(route_class=ActorRoute)
+
 
 #: The routes an installed plug-in may call. A task is the project's, so it
 #: answers to the projects scopes.
@@ -184,11 +202,17 @@ async def _response(session: SessionDep, task_id: int) -> Task:
     """The task as a ``TaskRead`` reads it, after a change has committed."""
     task = await task_queries.load_task(session, task_id)
     if task is None:
-        raise KINDS["task"].not_found(status.HTTP_500_INTERNAL_SERVER_ERROR)
+        raise KINDS["task"].not_found()
     return task
 
 
-@me_router.get("/tasks", response_model=TaskListResponse)
+@me_router.get(
+    "/tasks",
+    response_model=TaskListResponse,
+    responses=refuses(
+        {400: [QueryMessages.INVALID_CONDITIONS, QueryMessages.INVALID_SORT_FIELDS]}
+    ),
+)
 async def list_my_tasks(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -239,7 +263,16 @@ async def list_my_tasks(
     )
 
 
-@router.get("", response_model=TaskListResponse)
+@router.get(
+    "",
+    response_model=TaskListResponse,
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS, QueryMessages.INVALID_SORT_FIELDS],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def list_tasks(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -308,7 +341,54 @@ async def list_tasks(
     )
 
 
-@router.post("", response_model=TaskRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TaskRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                *LINK_CODES,
+                ChecklistMessages.DUPLICATE_ITEM_ID,
+                ChecklistMessages.TEXT_EMPTY,
+                ChecklistMessages.TOO_LONG,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+                TaskMessages.PARENT_IS_PART,
+                TaskMessages.STATUS_NOT_FOUND,
+                TaskMessages.TYPE_NOT_FOUND,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
+            ],
+            404: [
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+                RelationshipMessages.ENDPOINT_NOT_FOUND,
+            ],
+            409: [TaskMessages.AWAITING_APPROVAL, TaskMessages.STATUS_AT_LIMIT],
+            422: [
+                CalendarEventMessages.RECURRENCE_INVALID,
+                ChecklistMessages.INVALID_ITEM_ID,
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+                TaskMessages.INVALID_RECURRENCE_LIMIT,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def create_task(
     task_in: TaskCreate,
     session: ActorSessionDep,
@@ -324,7 +404,20 @@ async def create_task(
     return await _response(session, task.id)
 
 
-@router.get("/groups", response_model=GroupsResponse)
+@router.get(
+    "/groups",
+    response_model=GroupsResponse,
+    responses=refuses(
+        {
+            400: [
+                QueryMessages.INVALID_CONDITIONS,
+                QueryMessages.INVALID_GROUPING,
+                QueryMessages.INVALID_SORT_FIELDS,
+            ],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def list_task_groups(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -386,7 +479,13 @@ async def list_column_limits(
     return ItemList(items=await column_limits.fills(session, project_id))
 
 
-@router.get("/{task_id}", response_model=TaskRead)
+@router.get(
+    "/{task_id}",
+    response_model=TaskRead,
+    responses=refuses(
+        {403: [KindMessages.TOOL_NOT_ENABLED], 404: [KindMessages.NOT_FOUND]}
+    ),
+)
 async def read_task(
     task_id: int,
     session: ActorSessionDep,
@@ -404,7 +503,16 @@ async def read_task(
     return task
 
 
-@router.get("/{task_id}/case", response_model=TaskCaseRead)
+@router.get(
+    "/{task_id}/case",
+    response_model=TaskCaseRead,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND, TaskMessages.NOT_A_CASE],
+        }
+    ),
+)
 async def read_task_case(
     task_id: int,
     session: RLSSessionDep,
@@ -479,7 +587,17 @@ async def read_task_case(
     )
 
 
-@router.post("/{task_id}/case/take", response_model=TaskRead)
+@router.post(
+    "/{task_id}/case/take",
+    response_model=TaskRead,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND, TaskMessages.NOT_A_CASE],
+            422: [CommonMessages.PERSON_CANNOT_READ],
+        }
+    ),
+)
 async def take_task_case(
     task_id: int,
     session: RLSSessionDep,
@@ -505,7 +623,16 @@ def _not_an_idea() -> HTTPException:
     )
 
 
-@router.put("/{task_id}/idea", status_code=status.HTTP_204_NO_CONTENT)
+@router.put(
+    "/{task_id}/idea",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [IdeaMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def join_case_to_idea(
     task_id: int,
     body: IdeaJoin,
@@ -525,7 +652,16 @@ async def join_case_to_idea(
     await session.commit()
 
 
-@router.delete("/{task_id}/idea", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{task_id}/idea",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [IdeaMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def unjoin_case_from_idea(
     task_id: int,
     session: RLSSessionDep,
@@ -542,7 +678,16 @@ async def unjoin_case_from_idea(
     await session.commit()
 
 
-@router.post("/{task_id}/idea/join-into", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{task_id}/idea/join-into",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [IdeaMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def join_idea_into_another(
     task_id: int,
     body: IdeaJoin,
@@ -602,7 +747,57 @@ async def _case_grants(guild_id: int, task_id: int) -> list[AccessGrantRead]:
         return await access_grants_service.to_read(list(grants), system_session=system)
 
 
-@router.patch("/{task_id}", response_model=TaskRead)
+@router.patch(
+    "/{task_id}",
+    response_model=TaskRead,
+    responses=refuses(
+        {
+            400: [
+                *LINK_CODES,
+                ChecklistMessages.DUPLICATE_ITEM_ID,
+                ChecklistMessages.TEXT_EMPTY,
+                ChecklistMessages.TOO_LONG,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+                TaskMessages.PARENT_IS_PART,
+                TaskMessages.STATUS_NOT_FOUND,
+                TaskMessages.TYPE_NOT_FOUND,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                RelationshipMessages.ENDPOINT_NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            409: [
+                CommonMessages.DESCRIPTION_CHANGED,
+                TaskMessages.AWAITING_APPROVAL,
+                TaskMessages.STATUS_AT_LIMIT,
+            ],
+            422: [
+                CalendarEventMessages.RECURRENCE_INVALID,
+                ChecklistMessages.INVALID_ITEM_ID,
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+                TaskMessages.INVALID_RECURRENCE_LIMIT,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def update_task(
     task_id: int,
     task_in: TaskUpdate,
@@ -621,7 +816,61 @@ async def update_task(
     return await _response(session, task.id)
 
 
-@router.post("/{task_id}/move", response_model=TaskRead)
+@router.post(
+    "/{task_id}/move",
+    response_model=TaskRead,
+    responses=refuses(
+        {
+            400: [
+                *LINK_CODES,
+                ChecklistMessages.DUPLICATE_ITEM_ID,
+                ChecklistMessages.TEXT_EMPTY,
+                ChecklistMessages.TOO_LONG,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+                TaskMessages.ALREADY_IN_PROJECT,
+                TaskMessages.CANNOT_MOVE_TO_TEMPLATE,
+                TaskMessages.PARENT_IS_PART,
+                TaskMessages.STATUS_NOT_FOUND,
+                TaskMessages.TYPE_NOT_FOUND,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                InitiativeMessages.CONTENT_KEPT_IN,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
+            ],
+            404: [
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+                RelationshipMessages.ENDPOINT_NOT_FOUND,
+            ],
+            409: [
+                CommonMessages.DESCRIPTION_CHANGED,
+                TaskMessages.AWAITING_APPROVAL,
+                TaskMessages.STATUS_AT_LIMIT,
+            ],
+            422: [
+                CalendarEventMessages.RECURRENCE_INVALID,
+                ChecklistMessages.INVALID_ITEM_ID,
+                CommonMessages.FIELD_CANNOT_BE_NULL,
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+                TaskMessages.INVALID_RECURRENCE_LIMIT,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def move_task(
     task_id: int,
     move_in: TaskMoveRequest,
@@ -632,8 +881,9 @@ async def move_task(
     """Move a task to another project, where it starts in the default status.
     People who can't open that project are taken off it, and property values stay
     behind when it changes initiative. ``changes`` is applied once it is there.
-    A task waiting on an approval stays where it is. Requires write access to
-    both projects."""
+    A task waiting on an approval stays where it is, and so does one asking
+    somebody who can't open that project. Requires write access to both
+    projects."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     if task.project_id == move_in.target_project_id:
         raise HTTPException(
@@ -656,6 +906,16 @@ async def move_task(
             detail=TaskMessages.CANNOT_MOVE_TO_TEMPLATE,
         )
     await resource_access.require_may_move(session, task, target_project)
+    # Edit access alone takes no approver off: whoever asked, or whoever may
+    # share the project, does that first.
+    asked = await session.exec(
+        select(TaskApproval.user_id).where(TaskApproval.task_id == task.id)
+    )
+    await named_people.require_readers(
+        session,
+        named_people.Governing.of(Tool.project, target_project),
+        {user_id for user_id in asked.all() if user_id is not None},
+    )
 
     default_status = await task_statuses_service.get_default_status(
         session, target_project.id
@@ -726,7 +986,16 @@ async def move_task(
 
 
 @router.post(
-    "/{task_id}/duplicate", response_model=TaskRead, status_code=status.HTTP_201_CREATED
+    "/{task_id}/duplicate",
+    response_model=TaskRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            409: [TaskMessages.AWAITING_APPROVAL, TaskMessages.STATUS_AT_LIMIT],
+        }
+    ),
 )
 async def duplicate_task(
     task_id: int,
@@ -736,8 +1005,9 @@ async def duplicate_task(
 ) -> Task:
     """Copy the task beside itself, at the end of its project, as
     "<title> (Copy)", with its assignees, tags, links, properties and who it
-    asks to approve it; its checklist starts unticked, and nobody's answer
-    comes along."""
+    asks to approve it, asked by whoever copies it; its checklist starts
+    unticked, nobody's answer comes along, and a copy that is done asks
+    nobody."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     # The copy stays in the project, whose sharing is already committed, so
     # who it may name is asked of the copy's own assignees alone.
@@ -749,16 +1019,6 @@ async def duplicate_task(
     (copy,) = await task_creation_service.copy_tasks(
         session, [task], task.project, assignees=keep
     )
-    # Asked of the same people by whoever copies it; a copy that is done waits
-    # on nobody, so it asks nobody.
-    if copy.completed_at is None:
-        await task_approvals.copy(
-            session,
-            {task.id: copy.id},
-            asked_by=await notifications_service.author_of(
-                session, guild_context, current_user
-            ),
-        )
     await column_limits.refuse_full_columns(
         session, guild_context, task.project_id, [copy]
     )
@@ -767,7 +1027,17 @@ async def duplicate_task(
     return await _response(session, copy.id)
 
 
-@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{task_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            409: [TaskMessages.AWAITING_APPROVAL],
+        }
+    ),
+)
 async def delete_task(
     task_id: int,
     session: RLSSessionDep,
@@ -786,7 +1056,26 @@ async def delete_task(
     await session.commit()
 
 
-@router.put("/{task_id}/approval", response_model=TaskRead)
+@router.put(
+    "/{task_id}/approval",
+    response_model=TaskRead,
+    responses=refuses(
+        {
+            403: [
+                CommentMessages.COMMENTS_DISABLED,
+                CommentMessages.LOCKED,
+                CommentMessages.PERMISSION_DENIED,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def answer_approval(
     task_id: int,
     answer_in: TaskApprovalAnswer,
@@ -812,7 +1101,18 @@ async def answer_approval(
     return await _response(session, task.id)
 
 
-@router.post("/{task_id}/skip", response_model=TaskRead)
+@router.post(
+    "/{task_id}/skip",
+    response_model=TaskRead,
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            409: [TaskMessages.AWAITING_APPROVAL],
+            422: [TaskMessages.NOT_REPEATING, TaskMessages.NO_LATER_OCCURRENCE],
+        }
+    ),
+)
 async def skip_task(
     task_id: int,
     session: ActorSessionDep,
@@ -844,7 +1144,22 @@ async def skip_task(
     return await _response(session, task.id)
 
 
-@router.post("/reorder", response_model=ItemList[TaskRead])
+@router.post(
+    "/reorder",
+    response_model=ItemList[TaskRead],
+    responses=refuses(
+        {
+            400: [TaskMessages.PROJECT_MISMATCH, TaskMessages.STATUS_NOT_FOUND],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            409: [TaskMessages.AWAITING_APPROVAL, TaskMessages.STATUS_AT_LIMIT],
+        }
+    ),
+)
 async def reorder_tasks(
     reorder_in: TaskReorderRequest,
     session: RLSSessionDep,
@@ -956,7 +1271,20 @@ class ArchiveDoneResponse(BaseModel):
     archived_count: int
 
 
-@router.post("/archive-done", response_model=ArchiveDoneResponse)
+@router.post(
+    "/archive-done",
+    response_model=ArchiveDoneResponse,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def archive_done_tasks(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -1001,6 +1329,12 @@ async def archive_done_tasks(
 @router.patch(
     "/{task_id}/checklist/{item_id}",
     response_model=ItemList[ChecklistItem],
+    responses=refuses(
+        {
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [ChecklistMessages.ITEM_NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def toggle_checklist_item(
     task_id: int,
@@ -1046,6 +1380,55 @@ async def toggle_checklist_item(
     "/{task_id}/checklist/{item_id}/promote",
     response_model=TaskRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                *LINK_CODES,
+                ChecklistMessages.DUPLICATE_ITEM_ID,
+                ChecklistMessages.ITEM_UNTITLED,
+                ChecklistMessages.TEXT_EMPTY,
+                ChecklistMessages.TOO_LONG,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+                TaskMessages.PARENT_IS_PART,
+                TaskMessages.STATUS_NOT_FOUND,
+                TaskMessages.TYPE_NOT_FOUND,
+                ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                PropertyMessages.SIGNER_ONLY,
+                RelationshipMessages.ITEM_NOT_WRITABLE,
+                RelationshipMessages.SOURCE_NOT_WRITABLE,
+            ],
+            404: [
+                ChecklistMessages.ITEM_NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+                RelationshipMessages.ENDPOINT_NOT_FOUND,
+            ],
+            409: [
+                ChecklistMessages.ITEM_CHANGED,
+                TaskMessages.AWAITING_APPROVAL,
+                TaskMessages.STATUS_AT_LIMIT,
+            ],
+            422: [
+                CalendarEventMessages.RECURRENCE_INVALID,
+                ChecklistMessages.INVALID_ITEM_ID,
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+                TaskMessages.INVALID_RECURRENCE_LIMIT,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
 )
 async def promote_checklist_item(
     task_id: int,
@@ -1122,6 +1505,16 @@ async def promote_checklist_item(
     "/{task_id}/ai/checklist",
     response_model=GenerateChecklistResponse,
     dependencies=[AIRequestDep],
+    responses=refuses(
+        {
+            400: AI_SETUP_CODES,
+            402: [AIMessages.NO_CREDITS],
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            429: [AIMessages.BUSY],
+            502: AI_PROVIDER_CODES,
+        }
+    ),
 )
 async def generate_task_checklist(
     task_id: int,
@@ -1157,6 +1550,16 @@ async def generate_task_checklist(
     "/{task_id}/ai/description",
     response_model=GenerateDescriptionResponse,
     dependencies=[AIRequestDep],
+    responses=refuses(
+        {
+            400: AI_SETUP_CODES,
+            402: [AIMessages.NO_CREDITS],
+            403: [KindMessages.TOOL_NOT_ENABLED, KindMessages.WRITE_ACCESS_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            429: [AIMessages.BUSY],
+            502: AI_PROVIDER_CODES,
+        }
+    ),
 )
 async def generate_task_description(
     task_id: int,

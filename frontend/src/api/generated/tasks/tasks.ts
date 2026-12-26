@@ -1358,8 +1358,9 @@ export const useJoinIdeaIntoAnother = <TError = ErrorType<Problem>, TContext = u
  * Move a task to another project, where it starts in the default status.
  * People who can't open that project are taken off it, and property values stay
  * behind when it changes initiative. ``changes`` is applied once it is there.
- * A task waiting on an approval stays where it is. Requires write access to
- * both projects.
+ * A task waiting on an approval stays where it is, and so does one asking
+ * somebody who can't open that project. Requires write access to both
+ * projects.
  * @summary Move task
  */
 export const moveTask = (
@@ -1453,8 +1454,9 @@ export const useMoveTask = <TError = ErrorType<Problem>, TContext = unknown>(
 /**
  * Copy the task beside itself, at the end of its project, as
  * "<title> (Copy)", with its assignees, tags, links, properties and who it
- * asks to approve it; its checklist starts unticked, and nobody's answer
- * comes along.
+ * asks to approve it, asked by whoever copies it; its checklist starts
+ * unticked, nobody's answer comes along, and a copy that is done asks
+ * nobody.
  * @summary Duplicate task
  */
 export const duplicateTask = (

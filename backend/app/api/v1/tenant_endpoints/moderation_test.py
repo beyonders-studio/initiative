@@ -297,7 +297,7 @@ async def test_a_report_lands_in_its_initiative_for_its_moderators(
     # takes the standing the moderation tables take — which a guild admin
     # holds without being in the initiative.
     url = _sharing_url(scene)
-    assert (await client.get(url, headers=scene["member"].headers)).status_code == 404
+    assert (await client.get(url, headers=scene["member"].headers)).status_code == 403
     response = await client.get(url, headers=scene["mod"].headers)
     assert response.status_code == 200
     # The fixture shares its project with the whole initiative.

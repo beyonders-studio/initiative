@@ -211,6 +211,29 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
             "<ul><li><p>a</p></li><li><p>b</p></li></ul><ul><li><p>c</p></li></ul>",
             {},
         ),
+        "a list counting from 3, on past a paragraph, and one starting over at 7": (
+            _docx(
+                _numbered("1", "c")
+                + _numbered("1", "d")
+                + "<w:p><w:r><w:t>aside</w:t></w:r></w:p>"
+                + _numbered("1", "e")
+                + _numbered("2", "g"),
+                numbering=(
+                    '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
+                    '<w:start w:val="3"/><w:numFmt w:val="decimal"/></w:lvl>'
+                    '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/>'
+                    '</w:num><w:num w:numId="2"><w:abstractNumId w:val="0"/>'
+                    '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/>'
+                    "</w:lvlOverride></w:num>"
+                ),
+            ),
+            (
+                '<ol start="3"><li><p>c</p></li><li><p>d</p></li></ol><p>aside</p>'
+                '<ol start="5"><li><p>e</p></li></ol>'
+                '<ol start="7"><li><p>g</p></li></ol>'
+            ),
+            {},
+        ),
         "a table": (
             _saved(tabled),
             (
@@ -425,7 +448,9 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                 '<text:list text:style-name="L1"><text:list-item><text:p>One</text:p>'
                 "<text:list><text:list-item><text:p>One a</text:p></text:list-item>"
                 "</text:list></text:list-item>"
-                "<text:list-item><text:p>Two</text:p></text:list-item></text:list>"
+                "<text:list-item><text:p>Two</text:p></text:list-item>"
+                '<text:list-item text:start-value="7"><text:p>Seven</text:p>'
+                "</text:list-item></text:list>"
                 "<table:table><table:table-header-rows><table:table-row>"
                 "<table:table-cell><text:p>H1</text:p></table:table-cell>"
                 "<table:table-cell><text:p>H2</text:p></table:table-cell>"
@@ -444,7 +469,7 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                     '<style:text-properties style:text-position="super 58%"/>'
                     "</style:style>"
                     '<text:list-style style:name="L1">'
-                    '<text:list-level-style-number text:level="1" style:num-format="1"/>'
+                    '<text:list-level-style-number text:level="1" style:num-format="1" text:start-value="2"/>'
                     '<text:list-level-style-bullet text:level="2"/></text:list-style>'
                 ),
             ),
@@ -452,8 +477,8 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                 "<h1>Fete plan</h1><h2>Stalls</h2><p><strong>All bold</strong></p>"
                 "<p>Bring <em>jam</em> x<sup>2</sup> and "
                 '<a href="https://example.org/">a link</a></p>'
-                "<ol><li><p>One</p><ul><li><p>One a</p></li></ul></li>"
-                "<li><p>Two</p></li></ol>"
+                '<ol start="2"><li><p>One</p><ul><li><p>One a</p></li></ul></li>'
+                '<li><p>Two</p></li></ol><ol start="7"><li><p>Seven</p></li></ol>'
                 "<table><tr><th><p>H1</p></th><th><p>H2</p></th></tr>"
                 '<tr><td colspan="2"><p>wide</p></td></tr></table>'
             ),
@@ -643,3 +668,49 @@ def test_a_file_this_cannot_read_or_hold_is_refused(monkeypatch) -> None:
         read_document(FileType.docx, _docx("<w:p/>"))
     assert refused.value.code == FileMessages.TOO_LARGE_TO_CONVERT
     assert refused.value.status_code == 413
+
+
+def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:
+    """A Pages file is read by a library; what is ours is how its blocks
+    become a document."""
+    number = '<sf:{0}><sf:number sfa:number="1" sfa:type="i"/></sf:{0}>'.format
+    label = (
+        '<sf:list-label-typeinfo sf:type="text"><sf:text-label sf:type="{}" sf:format="•"/>'
+        "</sf:list-label-typeinfo>"
+    ).format
+    body = f"""<sl:document xmlns:sl="http://developer.apple.com/namespaces/sl"
+      xmlns:sf="http://developer.apple.com/namespaces/sf"
+      xmlns:sfa="http://developer.apple.com/namespaces/sfa"><sf:styles>
+      <sf:paragraphstyle sf:ident="h" sf:name="Heading 2"/>
+      <sf:characterstyle sf:ident="b">{number("bold")}{number("italic")}</sf:characterstyle>
+      <sf:liststyle sf:ident="n"><sf:list-label-typeinfo sf:type="none"/>
+        {label("decimal")}</sf:liststyle>
+      <sf:liststyle sf:ident="u"><sf:list-label-typeinfo sf:type="none"/>
+        {label("bullet")}</sf:liststyle></sf:styles>
+      <sf:text-body><sf:p sf:style="h">Minutes</sf:p>
+      <sf:p>Tea was <sf:span sf:style="b">late</sf:span>, see <sf:link href="https://example.com">the plan</sf:link></sf:p>
+      <sf:p sf:list-style="n" sf:list-level="1">one</sf:p>
+      <sf:p sf:list-style="n" sf:list-level="1">two</sf:p>
+      <sf:p sf:list-style="u" sf:list-level="1">dot</sf:p>
+      <sf:media><sf:data sf:path="shot.png"/></sf:media>
+      <sf:tabular-model sf:num-header-rows="1"><sf:grid sf:numcols="2" sf:numrows="1">
+        <sf:datasource><sf:t><sf:ct sfa:s="Item"/></sf:t><sf:t><sf:ct sfa:s="Cost"/></sf:t>
+        </sf:datasource></sf:grid></sf:tabular-model>
+      </sf:text-body></sl:document>"""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as package:
+        package.writestr("index.xml", body)
+        package.writestr("shot.png", b"picture")
+
+    read = read_document(FileType.pages, out.getvalue())
+
+    assert _body(read) == (
+        "<h2>Minutes</h2>"
+        "<p>Tea was <strong><em>late</em></strong>, see "
+        '<a href="https://example.com">the plan</a></p>'
+        "<ol><li><p>one</p></li><li><p>two</p></li></ol>"
+        "<ul><li><p>dot</p></li></ul>"
+        '<p><ac:image><ri:attachment ri:filename="shot.png" /></ac:image></p>'
+        "<table><tr><th><p>Item</p></th><th><p>Cost</p></th></tr></table>"
+    )
+    assert read.pictures == {"shot.png": b"picture"}

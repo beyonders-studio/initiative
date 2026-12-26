@@ -548,7 +548,10 @@ async def copy_tasks(
     ``assignees`` when it is given; otherwise all, for the caller to sweep with
     ``named_people.sweep`` once ``target``'s sharing is readable), with the
     tags, the links (a link between two of the sources joins
-    their copies) and, inside one initiative, the property values.
+    their copies), inside one initiative the property values, and who each
+    asks to approve it: asked again, unanswered, by whoever copies it, unless
+    the copy is done, which waits on nobody. The sweep empties an approver
+    ``target`` does not reach, which holds the copy as their leaving would.
 
     ``status_of`` gives each copy its status in another project, and
     ``type_of`` its type; without them the copies keep their sources'. Without
@@ -635,4 +638,8 @@ async def copy_tasks(
     if origin is not None and origin.initiative_id == target.initiative_id:
         await metadata_service.copy_values(session, Task, copied_ids)
     await relationships.copy_links(session, SearchEntityType.task, copied_ids)
+    await task_approvals.copy(
+        session,
+        {s.id: c.id for s, c in zip(sources, copies) if c.completed_at is None},
+    )
     return copies

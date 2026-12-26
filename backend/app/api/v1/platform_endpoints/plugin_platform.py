@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 
+from app.api.refusals import refuses
 from app.core.messages import PluginServiceMessages
 from app.core.security import (
     PluginPlatformSigningNotConfiguredError,
@@ -25,7 +26,10 @@ from app.services.marketplace import context_jwt
 router = APIRouter()
 
 
-@router.get("/jwks.json")
+@router.get(
+    "/jwks.json",
+    responses=refuses({503: [PluginServiceMessages.SIGNING_NOT_CONFIGURED]}),
+)
 async def read_plugin_platform_jwks() -> dict[str, Any]:
     """The public half of the plugin-platform signing key, as a JWKS document.
 

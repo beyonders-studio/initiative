@@ -305,13 +305,15 @@
     "toSheet": {
       "xlsx": "Il devient une feuille de calcul que vous pouvez modifier ici. Ses feuilles, valeurs, formules, remplissages, bordures et formats de nombre sont conservés ; les graphiques, images et macros ne le sont pas.",
       "ods": "Il devient une feuille de calcul que vous pouvez modifier ici. Ses feuilles, valeurs et formules sont conservées ; la mise en forme ne l'est pas.",
+      "numbers": "Il devient une feuille de calcul que vous pouvez modifier ici. Chaque tableau devient une feuille, avec ses valeurs, formules, remplissages et formats de nombre. Les graphiques, les images et les zones de texte ne sont pas conservés, et un fichier d'une ancienne version de Numbers n'apporte que ses valeurs.",
       "values": "Il devient une feuille de calcul que vous pouvez modifier ici. Ses feuilles et ses valeurs sont conservées. Les formules deviennent les valeurs qu'elles affichent, et la mise en forme n'est pas conservée.",
       "table": "Il devient une feuille de calcul que vous pouvez modifier ici, ses lignes et colonnes formant une seule feuille."
     },
     "toDocument": {
       "markdown": "Il devient un document que vous pouvez modifier ici. Les titres, listes, tableaux, liens et la mise en forme du texte sont conservés.",
       "text": "Il devient un document que vous pouvez modifier ici, son texte en paragraphes.",
-      "word": "Il devient un document que vous pouvez modifier ici. Les titres, la mise en forme du texte, les listes, les tableaux, les liens et les images sont conservés. La mise en page, les en-têtes et pieds de page, les notes de bas de page, les commentaires et les zones de texte ne le sont pas, et les modifications suivies arrivent acceptées."
+      "word": "Il devient un document que vous pouvez modifier ici. Les titres, la mise en forme du texte, les listes, les tableaux, les liens et les images sont conservés. La mise en page, les en-têtes et pieds de page, les notes de bas de page, les commentaires et les zones de texte ne le sont pas, et les modifications suivies arrivent acceptées.",
+      "pages": "Il devient un document que vous pouvez modifier ici. La mise en forme du texte, les listes, les tableaux, les liens et les images sont conservés, ainsi que les titres qui utilisent les noms de style anglais de Pages. La mise en page, les couleurs, les en-têtes et pieds de page, les notes de bas de page, les commentaires et les graphiques ne le sont pas."
     },
     "replaces": "Le fichier téléversé et ses versions précédentes sont remplacés. L'export vous redonne un fichier quand vous en avez besoin.",
     "confirm": "Convertir",

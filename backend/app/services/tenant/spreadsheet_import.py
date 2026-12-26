@@ -1,4 +1,4 @@
-"""Read a CSV, XLSX, XLS or ODS file into the shape a spreadsheet file holds.
+"""Read a CSV, XLSX, XLS, ODS or Numbers file into the shape a spreadsheet file holds.
 
 A text table is read here. A workbook is read in a worker process of its own
 (:mod:`app.services.sheet_worker`), held to a memory bound and a time limit
@@ -66,7 +66,7 @@ MAX_IMPORT_XLSX_BYTES: int = 100 * 1024 * 1024
 TEXT_TABLE_SUFFIXES = (".csv", ".tsv")
 
 #: Workbooks, read by the worker.
-WORKBOOK_SUFFIXES = (".xlsx", ".xlsm", ".xls", ".ods")
+WORKBOOK_SUFFIXES = (".xlsx", ".xlsm", ".xls", ".ods", ".numbers")
 
 
 def parse_spreadsheet_file(
@@ -323,7 +323,16 @@ def _parse_workbook(data: bytes, *, suffix: str) -> list[dict[str, Any]]:
     if len(read["sheets"]) > MAX_SHEETS:
         raise FileContentError(FileMessages.SPREADSHEET_FILE_TOO_LARGE)
     return [
-        {**sheet, "dimensions": _dimensions(*sheet["extent"])}
+        {
+            **sheet,
+            "dimensions": _dimensions(*sheet["extent"]),
+            # Cells read as the text they showed are read as a text table's are.
+            **(
+                {"cells": {key: _scalar(raw) for key, raw in sheet["cells"].items()}}
+                if sheet.get("text")
+                else {}
+            ),
+        }
         for sheet in read["sheets"]
     ]
 

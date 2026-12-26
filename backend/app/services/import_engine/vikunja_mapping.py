@@ -3,9 +3,11 @@
 Pure, like every mapper here.
 
 **How the file is shaped.** A Vikunja export is a zip; ``data.json`` inside
-it is a JSON array of projects, each carrying its ``buckets`` (the board
-columns) and its ``tasks``. The import takes one project at a time and the
-wizard asks which.
+it is a JSON array of projects, each carrying its ``tasks`` and its ``buckets``
+(the board columns). A project can have several boards, so which bucket a task
+is in, and its place there, are lists of their own, by board (``task_buckets``
+and ``positions``); an older export writes both on the task. The import takes
+one project at a time and the wizard asks which.
 
 Vikunja writes task descriptions as HTML, and writes checklists inside that
 HTML as ``taskItem`` list entries. Both are read here: the checklist is
@@ -31,8 +33,8 @@ from app.services.import_engine.mapping import (
     build_envelope,
     dedupe_names,
     iso_from_timestamp,
+    place_tasks,
     repeat_fields,
-    statuses_from_names,
 )
 
 #: Vikunja's six levels onto our four. Its "DO NOW" and "urgent" both read as
@@ -53,9 +55,11 @@ PRIORITY_BY_VIKUNJA: dict[int, TaskPriority] = {
 RELATION_TYPES: dict[str, RelationshipType] = {
     "parenttask": RelationshipType.part_of,
     "blocked": RelationshipType.depends_on,
+    "follows": RelationshipType.starts_after_finish,
     "related": RelationshipType.related_to,
     "duplicates": RelationshipType.related_to,
     "duplicateof": RelationshipType.related_to,
+    "copiedfrom": RelationshipType.related_to,
 }
 
 #: What a task whose bucket was deleted — or a project that never had any
@@ -174,6 +178,46 @@ def _repeat(source: dict[str, Any]) -> tuple[str | None, bool]:
     return rule, mode == _REPEAT_FROM_DONE
 
 
+def _rows(source: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [row for row in source.get(key) or [] if isinstance(row, dict)]
+
+
+def _position(row: dict[str, Any]) -> float:
+    return float(row.get("position") or 0.0)
+
+
+def _board(project: dict[str, Any]) -> dict[str, Any] | None:
+    """The board whose buckets become the statuses: the first one tasks are
+    placed on. ``None`` in an export from before a project had several."""
+    boards = sorted(
+        (v for v in _rows(project, "views") if v.get("view_kind") == "kanban"),
+        key=_position,
+    )
+    used = {row.get("project_view_id") for row in _rows(project, "task_buckets")}
+    return next((b for b in boards if b.get("id") in used), next(iter(boards), None))
+
+
+def _comments(source: dict[str, Any]) -> list[dict[str, Any]]:
+    """What was said on a task, oldest first."""
+    comments: list[dict[str, Any]] = []
+    for row in _rows(source, "comments"):
+        body = html_to_markdown(str(row.get("comment") or ""))
+        if not body:
+            continue
+        author = row.get("author")
+        author = author if isinstance(author, dict) else {}
+        handle = str(author.get("username") or "").strip() or None
+        comment: dict[str, Any] = {
+            "author_handle": handle,
+            "author_name": str(author.get("name") or "").strip() or handle,
+            "body": body,
+        }
+        if created := _stamp(row.get("created")):
+            comment["created_at"] = created
+        comments.append(comment)
+    return sorted(comments, key=lambda comment: comment.get("created_at") or "")
+
+
 def _projects(content: str) -> list[dict[str, Any]]:
     data = json.loads(content)
     if not isinstance(data, list):
@@ -214,9 +258,18 @@ def build_project_envelope(
 
     bucket_names: dict[int, str] = {}
     ordered_columns: list[str] = []
-    for bucket in project.get("buckets") or []:
-        if not isinstance(bucket, dict):
-            continue
+    board = _board(project)
+
+    def on_board(key: str) -> list[dict[str, Any]]:
+        return [
+            row
+            for row in _rows(project, key)
+            if board is None or row.get("project_view_id") == board.get("id")
+        ]
+
+    placed = {row.get("task_id"): row for row in on_board("task_buckets")}
+    positions = {row.get("task_id"): _position(row) for row in on_board("positions")}
+    for bucket in sorted(on_board("buckets"), key=_position):
         title = str(bucket.get("title") or "").strip()
         if not title:
             continue
@@ -225,6 +278,7 @@ def build_project_envelope(
             ordered_columns.append(title)
 
     tasks: list[dict[str, Any]] = []
+    finished_tasks: list[dict[str, Any]] = []
     skipped = 0
     for index, source in enumerate(project.get("tasks") or []):
         if not isinstance(source, dict):
@@ -238,7 +292,8 @@ def build_project_envelope(
         checklist, remaining = extract_task_list_items(
             str(source.get("description") or "")
         )
-        column = bucket_names.get(int(source.get("bucket_id") or 0)) or NO_BUCKET
+        place = placed.get(source.get("id")) or source
+        column = bucket_names.get(int(place.get("bucket_id") or 0)) or NO_BUCKET
         done = bool(source.get("done"))
 
         task: dict[str, Any] = {
@@ -248,7 +303,8 @@ def build_project_envelope(
             "priority": PRIORITY_BY_VIKUNJA.get(
                 int(source.get("priority") or 0), TaskPriority.low
             ).value,
-            "position": float(source.get("position") or 0.0)
+            "position": positions.get(source.get("id"))
+            or _position(source)
             or (index + 1) * POSITION_STEP,
             "tags": [
                 {"name": name, "color": DEFAULT_TAG_COLOR}
@@ -269,7 +325,7 @@ def build_project_envelope(
             ],
             "properties": [],
             "links": [],
-            "comments": [],
+            "comments": _comments(source),
         }
         for field, key in (
             ("due_date", "due_date"),
@@ -313,6 +369,8 @@ def build_project_envelope(
                             }
                         )
         tasks.append(task)
+        if done:
+            finished_tasks.append(task)
 
     # A task whose bucket was deleted still has to land somewhere, and a
     # project with no buckets at all is ordinary in Vikunja's list view.
@@ -321,15 +379,12 @@ def build_project_envelope(
         and NO_BUCKET not in ordered_columns
     ):
         ordered_columns.append(NO_BUCKET)
-    statuses = statuses_from_names(ordered_columns)
-    known = {status["name"] for status in statuses}
-    default_name = next(
-        (status["name"] for status in statuses if status["is_default"]),
-        statuses[0]["name"],
+    statuses = place_tasks(
+        tasks,
+        ordered_columns,
+        finished=finished_tasks,
+        done_name=bucket_names.get(int((board or {}).get("done_bucket_id") or 0)),
     )
-    for task in tasks:
-        if task["status_name"] not in known:
-            task["status_name"] = default_name
 
     return MappedProject(
         envelope=build_envelope(

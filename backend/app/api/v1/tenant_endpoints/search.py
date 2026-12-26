@@ -25,6 +25,8 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope_checked,
 )
+from app.api.refusals import refuses
+from app.core.messages import KindMessages
 from app.core.references import parse_ref
 from app.db.guild_standing import InstallContext
 from app.db.plugin_rls import SEARCH_ENTRY_READ_SCOPE
@@ -71,7 +73,9 @@ _TYPE_DESCRIPTION = (
 )
 
 
-@router.get("", response_model=SearchResults)
+@router.get(
+    "", response_model=SearchResults, responses=refuses({404: [KindMessages.NOT_FOUND]})
+)
 async def search_community(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -107,7 +111,11 @@ async def search_community(
     )
 
 
-@router.get("/recent", response_model=ItemList[SearchSuggestion])
+@router.get(
+    "/recent",
+    response_model=ItemList[SearchSuggestion],
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def recent_community(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -142,7 +150,11 @@ async def recent_community(
     )
 
 
-@router.get("/suggest", response_model=ItemList[SearchSuggestion])
+@router.get(
+    "/suggest",
+    response_model=ItemList[SearchSuggestion],
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def suggest_community(
     session: ActorSessionDep,
     guild_context: SuggestByEntityType,

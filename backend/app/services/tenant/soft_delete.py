@@ -68,6 +68,7 @@ from app.services.tenant.lifecycle_tree import (
     set_columns,
     subtree_levels,
 )
+from app.services.tenant.names import on_community_read
 
 __all__ = [
     "CASCADE_CHILDREN",
@@ -123,7 +124,12 @@ async def _reclaim_name(session: AsyncSession, row: SoftDeleteMixin) -> None:
         statement = statement.where(
             getattr(model, spec.scope) == getattr(row, spec.scope)
         )
-    taken = {name.lower() for name in (await session.exec(statement)).all()}
+    found = list((await session.exec(statement)).all())
+    if model is Initiative:
+        # A private one reads as absent to anybody not in it, and still holds
+        # its name.
+        found += await on_community_read(session, statement)
+    taken = {name.lower() for name in found}
 
     candidate = wanted
     suffix = 2

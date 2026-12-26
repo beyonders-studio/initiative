@@ -2,12 +2,13 @@
 
 The host loads this module by path and calls :func:`start` with ``<cells>
 <rows> <cols> <scan> <address space bytes>``; this imports the standard library,
-openpyxl, python-calamine and defusedxml and nothing of Initiative.
+openpyxl, python-calamine and defusedxml, for a Numbers file numbers-parser and
+docling, and nothing of Initiative.
 
-A request is ``{"path"}``: an ``.xlsx``/``.xlsm``, ``.xls`` or ``.ods`` workbook
-on disk. The answer is ``{"sheets": [...]}``, each sheet in the shape a
+A request is ``{"path"}``: an ``.xlsx``/``.xlsm``, ``.xls``, ``.ods`` or
+``.numbers`` workbook on disk. The answer is ``{"sheets": [...]}``, each sheet in the shape a
 spreadsheet file holds one (``name``, ``hidden``, ``cells`` keyed ``"row:col"``
-from zero, ``cellStyles``, and for an ``.xlsx`` its ``cached`` formula results,
+from zero, ``cellStyles``, and for an ``.xlsx`` or ``.numbers`` its ``cached`` formula results,
 ``columns``, ``rows``, ``frozen`` panes and ``merges``) with ``extent``, the
 ``[rows, cols]`` its content reaches, in place of its dimensions;
 ``{"too_large": true}`` for a workbook past the bounds (more cells, rows or
@@ -22,7 +23,9 @@ no formatting or formulas, so an ``.ods`` file's formulas are read from its
 cell whose formula can't be written so, and every ``.xls`` formula, holds its
 last result. A date is a serial number under a date format, and text that would
 read as a formula, or that Excel marked as typed with a leading apostrophe,
-keeps one. The process's address space is bounded where the platform allows it;
+keeps one. A Numbers sheet is a canvas of tables, and each table is a sheet
+here (:func:`_numbers`). A sheet marked ``"text": true`` holds every cell as the
+text it showed. The process's address space is bounded where the platform allows it;
 a read that runs out of memory is answered as too large, with ``"replace":
 true``, and the worker exits.
 """
@@ -30,6 +33,7 @@ true``, and the worker exits.
 from __future__ import annotations
 
 import re
+import warnings
 import zipfile
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, time, timedelta
@@ -760,6 +764,383 @@ def _calamine(
         workbook.close()
 
 
+# ── Numbers ──────────────────────────────────────────────────────────────────
+# numbers-parser reads the files Numbers writes now, with their formulas and
+# formats; docling reads older ones too, as the text their cells show. Both are
+# imported when a Numbers file comes, so other workbooks don't pay for them.
+
+#: The most docling decompresses of an older file.
+_NUMBERS_BYTES = 200 * 1024 * 1024
+#: ``FormatStructArchive.decimal_places`` from which Numbers shows as many as a
+#: number needs.
+_AUTO_DECIMALS = 253
+_NEGATIVES = {1: "red", 2: "parens", 3: "redParens"}
+_NUMBERS_OPERATORS = {
+    "add": "+",
+    "sub": "-",
+    "mul": "*",
+    "div": "/",
+    "power": "^",
+    "concat": "&",
+    "equals": "=",
+    "not_equals": "<>",
+    "less_than": "<",
+    "less_than_or_equal": "<=",
+    "greater_than": ">",
+    "greater_than_or_equal": ">=",
+}
+
+
+class _Unwritable(Exception):
+    """A formula the grid has no way to write."""
+
+
+class _Line(str):
+    """A reference to whole columns or rows, as text."""
+
+    __slots__ = ()
+
+
+def _numbers_reference(ref: Any, tables: dict[int, tuple[str, Any]]) -> str:
+    """A reference (numbers-parser's ``CellRange``) as the grid writes it.
+    ``tables`` holds each table's sheet name here and its model. Numbers leaves
+    the header and footer out of a whole column or row, so one is written as
+    the cells between them."""
+    name, model = tables[ref.to_table_id]
+    prefix = "" if ref.to_table_id == ref.from_table_id else sheet_prefix(name)
+    top, bottom, left, right = ref.row_start, ref.row_end, ref.col_start, ref.col_end
+    if (top is not None and top < 0) or (left is not None and left < 0):
+        raise _Unwritable
+    fixed = [
+        "$" if on else ""
+        for on in (
+            ref.col_start_is_abs,
+            ref.row_start_is_abs,
+            ref.col_end_is_abs,
+            ref.row_end_is_abs,
+        )
+    ]
+    whole = top is None or left is None
+    if top is None:
+        top = model.number_of_header_rows
+        bottom = model.number_of_rows - model.number_of_footer_rows - 1
+        right = left if right is None else right
+        fixed[1] = fixed[3] = "$"
+    elif left is None:
+        left = model.number_of_header_columns
+        right = model.number_of_columns - 1
+        bottom = top if bottom is None else bottom
+        fixed[0] = fixed[2] = "$"
+    first = f"{prefix}{fixed[0]}{_column_letters(left + 1)}{fixed[1]}{top + 1}"
+    if bottom is None or right is None:
+        return first
+    if bottom < top or right < left:
+        raise _Unwritable
+    written = f"{first}:{fixed[2]}{_column_letters(right + 1)}{fixed[3]}{bottom + 1}"
+    return _Line(written) if whole else written
+
+
+def _write_numbers_formulas(tables: dict[int, tuple[str, Any]]) -> None:
+    """Have numbers-parser spell formulas as the grid does: ``*`` for ``×``,
+    and ``'Sheet-Table'!A1`` for ``Sheet::Table::A1`` or a header's name."""
+    from numbers_parser.formula import Formula
+    from numbers_parser.xrefs import CellRange
+
+    def binary(operator: str) -> Callable[..., None]:
+        def write(self: Any, *_: Any) -> None:
+            right, left = self.popn(2)
+            # Numbers takes a line's cell beside the formula here; the grid
+            # takes its first.
+            if isinstance(left, _Line) or isinstance(right, _Line):
+                raise _Unwritable
+            self.push(f"{left}{operator}{right}")
+
+        return write
+
+    def spell(self: Any, row: int, col: int, node: Any) -> None:
+        ref = self._model.node_to_ref(self._table_id, row, col, node)
+        self.push(_numbers_reference(ref, tables))
+
+    def span(self: Any, _row: int, _col: int, _node: Any) -> None:
+        end, start = self.popn(2)
+        # The sheet is named once, by the first end.
+        self.push(f"{start}:{end.rpartition('!')[2]}")
+
+    def whole(self: Any) -> str:
+        if any(isinstance(part, _Line) for part in self._stack):
+            raise _Unwritable
+        return "".join(self._stack)
+
+    for name, operator in _NUMBERS_OPERATORS.items():
+        setattr(Formula, name, binary(operator))
+    Formula.xref = spell
+    Formula.range = span
+    Formula.__str__ = whole
+    # It looks up every table's name for each reference, to spell it as Numbers
+    # does; nothing here reads that.
+    CellRange.__post_init__ = lambda self: None
+
+
+def _numbers_formula(cell: Any) -> str | None:
+    """A cell's formula as the grid writes it, or ``None`` for one it can't."""
+    with warnings.catch_warnings():
+        # How numbers-parser reports a part it doesn't know.
+        warnings.simplefilter("error")
+        try:
+            formula = cell.formula
+        except MemoryError:
+            raise
+        except Exception:
+            return None
+    return f"={formula}" if formula and "#REF!" not in formula else None
+
+
+def _rgb(color: Any) -> str | None:
+    """A Numbers colour as ``#rrggbb``; a gradient is its first."""
+    if isinstance(color, list):
+        color = color[0] if color else None
+    return None if color is None else "#{:02x}{:02x}{:02x}".format(*color)
+
+
+def _numbers_look(cell: Any, model: Any) -> dict[str, Any]:
+    """A cell's entry in ``cellStyles``; empty when it wears the default."""
+    style: dict[str, Any] = {
+        key: True
+        for key, on in (
+            ("bold", model.cell_is_bold(cell)),
+            ("italic", model.cell_is_italic(cell)),
+            ("underline", model.cell_is_underline(cell)),
+            ("strike", model.cell_is_strikethrough(cell)),
+        )
+        if on
+    }
+    # Black and white are what Numbers gives a cell nobody coloured.
+    color, fill = (
+        _rgb(model.cell_font_color(cell)),
+        _rgb(model.cell_bg_color(cell)),
+    )
+    if color and color != "#000000":
+        style["color"] = color
+    if fill and fill != "#ffffff":
+        style["fill"] = fill
+    align = model.cell_alignment(cell).horizontal.name.lower()
+    if align in _ALIGN:
+        style["align"] = align
+    number_format = _numbers_format(cell, model)
+    return {
+        **({"style": style} if style else {}),
+        **({"format": number_format} if number_format else {}),
+    }
+
+
+def _numbers_format(cell: Any, model: Any) -> dict[str, Any] | None:
+    """A cell's number format as the grid's; one it has none for is left
+    plain."""
+    from numbers_parser.constants import FormatType
+
+    if isinstance(cell.value, datetime):
+        return _format_of(
+            model.table_format(cell._table_id, cell._date_format_id).date_time_format
+            if cell._date_format_id is not None
+            else ""
+        ) or dict(_DATE["format"])
+    key = cell._currency_format_id
+    key = cell._num_format_id if key is None else key
+    if key is None or not isinstance(cell.value, float):
+        return None
+    given = model.table_format(cell._table_id, key)
+    auto = given.decimal_places >= _AUTO_DECIMALS
+    decimals = min(given.decimal_places, 10)
+    if given.format_type == FormatType.PERCENT:
+        return {"type": "percent", "decimals": 0 if auto else decimals}
+    if given.format_type == FormatType.CURRENCY and given.currency_code:
+        out = {"type": "currency", "currency": given.currency_code}
+        decimals = 2 if auto else decimals
+    elif given.format_type == FormatType.DECIMAL and not auto:
+        out = {"type": "fixed"}
+    else:
+        return None
+    return {
+        **out,
+        "decimals": decimals,
+        "grouping": given.show_thousands_separator,
+        **(
+            {"negatives": _NEGATIVES[given.negative_style]}
+            if given.negative_style in _NEGATIVES
+            else {}
+        ),
+    }
+
+
+def _numbers_value(cell: Any) -> Any:
+    """A cell's value as the grid holds one. A duration, or a time without a
+    date, has no format there and is kept as the text it showed."""
+    value = cell.value
+    if isinstance(value, datetime) and cell._date_format_id is not None:
+        shown = cell._model.table_format(cell._table_id, cell._date_format_id)
+        pattern = shown.date_time_format.lower()
+        if pattern and "y" not in pattern and "d" not in pattern:
+            return cell.formatted_value
+    if isinstance(value, timedelta):
+        return cell.formatted_value
+    return _value(value)
+
+
+def _numbers_names(sheets: list[tuple[str, list[str]]]) -> list[str]:
+    """What each table is called as a sheet: its sheet's name when it is the
+    only one there, else both, as Numbers names them in an Excel export."""
+    return [
+        sheet if len(tables) == 1 else f"{sheet}-{table}"
+        for sheet, tables in sheets
+        for table in tables
+    ]
+
+
+def _numbers(
+    path: str, budget: int, rows: int, cols: int, scan: int
+) -> list[dict[str, Any]]:
+    from numbers_parser import Document, UnsupportedError
+    from numbers_parser.exceptions import FileFormatError
+
+    with zipfile.ZipFile(path) as package:
+        if any(name.startswith("index.xml") for name in package.namelist()):
+            return _numbers_text(package, budget, rows, cols)
+        try:
+            with warnings.catch_warnings():
+                # A version it hasn't seen is still read.
+                warnings.simplefilter("ignore")
+                document = Document(path)
+        except UnsupportedError, FileFormatError:
+            return _numbers_text(package, budget, rows, cols)
+    placed = [
+        (sheet.name, sorted(sheet.tables, key=lambda table: table.coordinates[::-1]))
+        for sheet in document.sheets
+    ]
+    names = _numbers_names([(name, [t.name for t in ts]) for name, ts in placed])
+    tables = [table for _, on_sheet in placed for table in on_sheet]
+    model = document._model
+    archives = {table._table_id: model.objects[table._table_id] for table in tables}
+    _write_numbers_formulas(
+        {
+            table._table_id: (name, archives[table._table_id])
+            for name, table in zip(names, tables, strict=True)
+        }
+    )
+    # Styles are a table's, and most of its cells share a few of them.
+    looks: dict[tuple[Any, ...], dict[str, Any]] = {}
+    sheets = []
+    for name, table in zip(names, tables, strict=True):
+        archive = archives[table._table_id]
+        footer = table.num_rows - archive.number_of_footer_rows
+        scan -= table.num_rows * table.num_cols
+        if table.num_rows > rows or table.num_cols > cols or scan < 0:
+            raise _TooLarge
+        found: dict[str, Any] = {}
+        styles: dict[str, Any] = {}
+        cached: dict[str, Any] = {}
+        merges: dict[str, Any] = {}
+        for line in table.iter_rows():
+            for cell in line:
+                # Covered by a merged one.
+                if cell.size is None:
+                    continue
+                key = f"{cell.row}:{cell.col}"
+                if cell.is_merged:
+                    merges[key] = {"rows": cell.size[0], "cols": cell.size[1]}
+                value = _numbers_value(cell)
+                formula = _numbers_formula(cell) if cell.is_formula else None
+                if formula is not None:
+                    found[key] = formula
+                    if value is not None:
+                        cached[key] = value
+                elif value is not None:
+                    found[key] = value
+                if value is not None or cell._cell_style_id is not None:
+                    worn = (
+                        table._table_id,
+                        cell._text_style_id,
+                        cell._cell_style_id,
+                        cell.row < archive.number_of_header_rows,
+                        cell.col < archive.number_of_header_columns,
+                        cell.row >= footer,
+                        type(value),
+                        cell._date_format_id,
+                        cell._currency_format_id,
+                        cell._num_format_id,
+                    )
+                    if worn not in looks:
+                        looks[worn] = _numbers_look(cell, model)
+                    if looks[worn]:
+                        styles[key] = looks[worn]
+                budget -= key in found or key in styles
+                if budget < 0:
+                    raise _TooLarge
+        sheets.append(
+            {
+                "name": name,
+                "hidden": False,
+                "cells": found,
+                "cellStyles": styles,
+                "cached": cached,
+                "columns": {
+                    str(col): {"width": round(table.col_width(col) / _PX_TO_POINTS)}
+                    for col in range(table.num_cols)
+                },
+                "frozen": {
+                    "rows": archive.number_of_header_rows
+                    if archive.header_rows_frozen
+                    else 0,
+                    "cols": archive.number_of_header_columns
+                    if archive.header_columns_frozen
+                    else 0,
+                },
+                "merges": merges,
+                "extent": [table.num_rows, table.num_cols],
+            }
+        )
+    return sheets
+
+
+def _numbers_text(
+    package: zipfile.ZipFile, budget: int, rows: int, cols: int
+) -> list[dict[str, Any]]:
+    """An older Numbers file's tables, each cell as the text it shows."""
+    from docling.backend.iwork import numbers_iwa, numbers_xml
+
+    index = next((n for n in package.namelist() if n.startswith("index.xml")), None)
+    read = (
+        numbers_iwa.read_content(
+            package, package.infolist(), _NUMBERS_BYTES, _NUMBERS_BYTES, ""
+        )
+        if index is None
+        else numbers_xml.read_content(
+            package, index, _NUMBERS_BYTES, _NUMBERS_BYTES, ""
+        )
+    )
+    names = _numbers_names([(s.name, [t.name for t in s.tables]) for s in read])
+    sheets = []
+    for name, table in zip(names, (t for s in read for t in s.tables), strict=True):
+        budget -= len(table.cells)
+        if table.num_rows > rows or table.num_cols > cols or budget < 0:
+            raise _TooLarge
+        sheets.append(
+            {
+                "name": name,
+                "hidden": False,
+                "text": True,
+                "cells": {f"{c.row}:{c.col}": c.text for c in table.cells if c.text},
+                "frozen": {"rows": table.header_rows, "cols": table.header_cols},
+                "merges": {
+                    f"{c.row}:{c.col}": {"rows": 1, "cols": c.col_span}
+                    for c in table.cells
+                    if c.col_span > 1
+                },
+                "extent": [table.num_rows, table.num_cols],
+            }
+        )
+    return sheets
+
+
 # ── the workbook ─────────────────────────────────────────────────────────────
 
 
@@ -771,6 +1152,8 @@ def answer(
     try:
         if path.lower().endswith((".xlsx", ".xlsm")):
             sheets = _xlsx(path, cells, rows, cols)
+        elif path.lower().endswith(".numbers"):
+            sheets = _numbers(path, cells, rows, cols, scan)
         else:
             sheets = _calamine(path, cells, rows, cols, scan)
     except _TooLarge:

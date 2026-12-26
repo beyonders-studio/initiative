@@ -74,6 +74,12 @@
     "upper-roman": "I. II. III.",
     "label": "Nummerierungsart"
   },
+  "listStart": {
+    "label": "Beginnen bei…",
+    "title": "Nummerierung beginnen bei",
+    "number": "Nummer",
+    "apply": "Anwenden"
+  },
   "diagram": "Diagramm",
   "diagramError": "Dieses Diagramm enthält einen Fehler: {{message}}",
   "dismiss": "Verwerfen",
