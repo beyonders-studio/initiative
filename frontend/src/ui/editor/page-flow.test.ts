@@ -71,6 +71,24 @@ describe("placeOnPages", () => {
     expect(places[3].page).toBe(1);
   });
 
+  it("leaves room for a table's header above the row that starts a page", () => {
+    const row = { height: 40, header: 20 };
+    const { places, pages } = placeOnPages(
+      stack({ height: 20, keepNext: true }, row, row, row, row, { height: 90, header: 20 }),
+      ROOM
+    );
+    // Two rows under the header on each page, and one too tall to share one.
+    expect(places.map(({ page, push, header }) => [page, push, header])).toEqual([
+      [0, 0, undefined],
+      [0, 0, undefined],
+      [0, 0, undefined],
+      [1, 50, 20],
+      [1, 0, undefined],
+      [2, 30, undefined],
+    ]);
+    expect(pages.map(({ top }) => top)).toEqual([0, 130, 260]);
+  });
+
   it("makes a page taller for what cannot part", () => {
     const { places, pages } = placeOnPages(
       stack({ height: 20 }, { height: 250 }, { height: 20 }),

@@ -209,7 +209,6 @@ def _widget_table(table: dict[str, Any]) -> list[dict]:
             *(looks for _ in table["rows"]),
         ],
         "header_rows": 1,
-        "repeat_header": True,
         "auto_fit": "window",
     }
     return [drawn, *([{"type": "paragraph", "runs": [{"text": note}]}] if note else [])]

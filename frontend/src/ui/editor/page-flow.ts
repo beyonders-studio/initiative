@@ -22,15 +22,28 @@ export interface Piece {
   keepNext?: boolean;
   /** What follows it starts a page. */
   breaksPage?: boolean;
+  /** How tall the header rows are that its table repeats above it where it
+   *  starts a page. */
+  header?: number;
 }
 
 /** Where a piece goes: the page it starts on, how far down it is pushed to
- *  start that page, and its parts moved to later ones, each from `line` by
- *  `by`. */
+ *  start that page (under its table's header, where that repeats), and its
+ *  parts moved to later ones, each from `line` by `by`. */
 interface Place {
   page: number;
   push: number;
+  header?: number;
   cuts: { line: number; by: number }[];
+}
+
+/** A table's header rows as they repeat at the top of a page: a copy to show,
+ *  how tall it is, and how far left of where the table shows it starts, where
+ *  the table is scrolled sideways. */
+interface RepeatedHeader {
+  copy: HTMLElement;
+  height: number;
+  scrolled: number;
 }
 
 /** The text's area on a page, in px from the top of the first one's. */
@@ -40,7 +53,7 @@ export interface PageArea {
   /** Where a table goes on from the page before, whose lines a browser may
    *  draw on between the two: from the end of its last row there, across it,
    *  and the line it closes and opens with. */
-  table?: { top: number; left: number; width: number; line: string };
+  table?: { top: number; left: number; width: number; line: string; header?: RepeatedHeader };
 }
 
 /** Less than this over the end of a page is rounding. */
@@ -87,7 +100,10 @@ export function placeOnPages(
       turn();
       empty = true;
       place.page = pages.length - 1;
-      place.push = page.top - (piece.top + shift);
+      const header = piece.header ?? 0;
+      // One that leaves its row no room on a page does not repeat.
+      if (header + piece.bottom - piece.top <= height) place.header = header;
+      place.push = page.top + (place.header ?? 0) - (piece.top + shift);
       shift += place.push;
     }
     breaks = false;
@@ -138,6 +154,8 @@ interface Block extends Piece {
   /** What moves when it is pushed: itself, or the list or table it opens. */
   pushes: HTMLElement;
   row?: HTMLTableRowElement;
+  /** The rows its table repeats above it where it starts a page. */
+  headerRows?: HTMLTableRowElement[];
   /** How far inside `pushes` it starts. */
   inner: number;
   /** Where its own box ends, above a picture it holds that runs on. */
@@ -284,11 +302,10 @@ function readBlocks(root: HTMLElement): Block[] {
       for (const row of groups.flatMap(([, ...rest]) => rest)) {
         if (drawn.has(row)) drawOn(row, { push: 0, cuts: [] }, 0, 0);
       }
+      const isHeader = (row: HTMLTableRowElement) =>
+        [...row.cells].every((cell) => cell.tagName === "TH");
       for (const [index, [row]] of groups.entries()) {
-        add(row, index ? row : child, {
-          row,
-          keepNext: [...row.cells].every((cell) => cell.tagName === "TH"),
-        });
+        add(row, index ? row : child, { row, keepNext: isHeader(row) });
       }
       // A row ends where the next starts, whatever its cells span.
       const last = blocks.length - 1;
@@ -298,6 +315,13 @@ function readBlocks(root: HTMLElement): Block[] {
       // The space under the table is no part of its last row.
       blocks[last].bottom = y(table.getBoundingClientRect().bottom) - moved;
       blocks[last].end = y(child.getBoundingClientRect().bottom) - moved;
+      const body = groups.findIndex((group) => !group.every(isHeader));
+      if (body > 0) {
+        const headerRows = groups.slice(0, body).flat();
+        const header = blocks[first + body].top - blocks[first].top;
+        for (const block of blocks.slice(first + body))
+          Object.assign(block, { header, headerRows });
+      }
     } else {
       add(child, child, {
         keepNext: HEADING.test(child.tagName),
@@ -366,13 +390,21 @@ function layOnce(root: HTMLElement, room: { height: number; between: number }) {
   let changed = false;
   let shift = 0;
   let bottom = 0;
+  const copies = new Map<HTMLTableRowElement[], HTMLElement>();
   blocks.forEach((block, index) => {
-    const { page, push, cuts } = places[index];
+    const { page, push, cuts, header } = places[index];
     const { element, pushes, row, top } = block;
     // From the end of what is above it, whose margin and its own go into it.
     if (row && pushes === row && push) {
       const line = lineUnder(blocks[index - 1].row ?? row);
-      pages[page].table = { top: bottom, line, ...tableSpan(row, root) };
+      const { scrolled, ...span } = tableSpan(row, root);
+      const table: PageArea["table"] = { top: bottom, line, ...span };
+      if (header && block.headerRows) {
+        const copy = copies.get(block.headerRows) ?? copyRows(block.headerRows, root);
+        copies.set(block.headerRows, copy);
+        table.header = { copy, height: header, scrolled };
+      }
+      pages[page].table = table;
     }
     const margin = row && pushes === row ? push + 1 : top + shift + push - bottom - block.inner;
     shift += push;
@@ -435,10 +467,33 @@ function tableSpan(row: HTMLTableRowElement, root: HTMLElement) {
   const shown = frame === root ? box : frame.getBoundingClientRect();
   const left = Math.max(box.left, shown.left);
   return {
+    scrolled: (left - box.left) / zoom,
     left: (left - from) / zoom,
     width: (Math.min(box.right, shown.right) - left) / zoom,
   };
 }
+
+/** A copy of a table's header rows, its columns as wide as the table's. */
+function copyRows(rows: HTMLTableRowElement[], root: HTMLElement): HTMLElement {
+  const zoom = calculateZoomLevel(root, true);
+  const table = rows[0].closest("table") as HTMLTableElement;
+  const width = (element: Element) => `${element.getBoundingClientRect().width / zoom}px`;
+  const copy = table.cloneNode() as HTMLElement;
+  copy.removeAttribute(PUSH);
+  Object.assign(copy.style, { margin: "0", tableLayout: "auto", width: width(table) });
+  const body = copy.appendChild(document.createElement("tbody"));
+  for (const row of rows) {
+    const copied = body.appendChild(row.cloneNode(true) as HTMLTableRowElement);
+    [...copied.cells].forEach((cell, index) => {
+      Object.assign(cell.style, { minWidth: "0", width: width(row.cells[index]) });
+    });
+  }
+  return copy;
+}
+
+/** Pages as text, to tell whether any changed. */
+const written = (pages: PageArea[]) =>
+  JSON.stringify(pages, (_, value) => (value instanceof Element ? value.outerHTML : value));
 
 const forgetLines = (block: Element) => {
   lineTops.delete(block as HTMLElement);
@@ -460,15 +515,20 @@ export function usePages(
       let frame = 0;
       const lay = () => {
         const next = layOnPages(root, { height, between });
-        setPages((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+        setPages((was) => (written(was) === written(next) ? was : next));
       };
       // What was written is laid out before it is painted; what grew by
       // itself, as a picture that loads does, in the next frame.
-      const sizes = new ResizeObserver((entries) => {
-        for (const { target } of entries) forgetLines(target);
+      const layNext = () => {
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(lay);
+      };
+      const sizes = new ResizeObserver((entries) => {
+        for (const { target } of entries) forgetLines(target);
+        layNext();
       });
+      // A wide table scrolled sideways takes its repeated header along.
+      root.addEventListener("scroll", layNext, { capture: true, passive: true });
       const watch = (nodes: Iterable<Node>, on: boolean) => {
         for (const node of nodes) {
           if (node instanceof Element) {
@@ -496,6 +556,7 @@ export function usePages(
       lay();
       return () => {
         cancelAnimationFrame(frame);
+        root.removeEventListener("scroll", layNext, { capture: true });
         sizes.disconnect();
         blocks.disconnect();
         unregister();
