@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
+- **Plug-ins your community can't add are greyed out.** They stay in the marketplace, and each one's page says why: it's a paid plug-in you have no plan for, or its version isn't compatible with your server.
 - 
 ### Added
 

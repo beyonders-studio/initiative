@@ -14,8 +14,7 @@
     "subscription": "Suscripción",
     "oneTime": "Pago único",
     "included": "Incluido con Initiative",
-    "needsUpdate": "Necesita una app más reciente",
-    "unavailable": "Aún no disponible",
+    "cantAdd": "Aún no se puede añadir",
     "request": "Bajo solicitud"
   },
   "provenance": {
@@ -39,7 +38,9 @@
     "install": "Añadir a una iniciativa",
     "preview": "Vista previa",
     "previewIsSample": "Ejemplo con datos de muestra",
-    "needsUpdate": "Necesita una versión más reciente de la aplicación.",
+    "cantAdd": "Tu comunidad no puede añadirlo",
+    "incompatible": "Esta versión no es compatible con este servidor.",
+    "nothingToInstall": "Este servidor no tiene ninguna versión que instalar.",
     "withdrawn": "Ya no está disponible.",
     "notFound": "Elemento no encontrado",
     "notFoundDescription": "Puede que se haya retirado o que el enlace sea incorrecto.",

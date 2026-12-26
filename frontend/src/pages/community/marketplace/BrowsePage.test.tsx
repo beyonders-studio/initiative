@@ -101,6 +101,29 @@ describe("BrowsePage", () => {
     expect(screen.getAllByText("Beta")).toHaveLength(1);
   });
 
+  it("keeps a plug-in the community can't add on the shelf, and says so", async () => {
+    const unavailable = { reason: "entitlement_required" as const, action_url: null, offer: null };
+    installedPlugins = [{ listing_uid: "HAVEIT00000001" }];
+    listingsFor.mockReturnValue({
+      data: {
+        items: [
+          listing({ name: "Paid", unavailable }),
+          listing({ id: 2, uid: "NEWSDK00000001", name: "Too new", installable: false }),
+          listing({ id: 3, uid: "HAVEIT00000001", name: "Have it", unavailable }),
+          listing({ id: 4, uid: "FREE0000000001", name: "Free" }),
+        ],
+        total: 4,
+      },
+      isLoading: false,
+    });
+    renderPage(BrowsePage, { routerSearch: { kind: "plugin" } });
+    for (const name of [/Paid/, /Too new/]) {
+      const card = await screen.findByRole("link", { name });
+      expect(within(card).getByText("Can't be added yet")).toBeInTheDocument();
+    }
+    expect(screen.getAllByText("Can't be added yet")).toHaveLength(2);
+  });
+
   it("marks an installed plug-in on the plug-ins shelf", async () => {
     // Each shelf asks its own tool: the dashboards aggregate knows nothing
     // about plug-ins, so reading installed state from it here would report every

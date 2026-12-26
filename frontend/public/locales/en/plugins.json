@@ -77,7 +77,7 @@
     "whoTitle": "Who can use it",
     "callersTitle": "Plug-ins that can use it",
     "callersDescription": "These plug-ins in your community ask to use {{name}}. Each one you leave ticked can.",
-    "entitlementRequired": "This plug-in has to be set up for your community before it can be added.",
+    "entitlementRequired": "It's a paid plug-in, and your community doesn't have a plan for it.",
     "entitlementAction": "See options",
     "termFull": "This deployment's plan has no seat free for {{name}}.",
     "termFullRequest": "Request",

@@ -14,8 +14,7 @@
     "subscription": "Subscription",
     "oneTime": "One-time purchase",
     "included": "Included with Initiative",
-    "needsUpdate": "Needs a newer app",
-    "unavailable": "Not available yet",
+    "cantAdd": "Can't be added yet",
     "request": "Request"
   },
   "provenance": {
@@ -39,7 +38,9 @@
     "install": "Add to an initiative",
     "preview": "Preview",
     "previewIsSample": "Example shown with sample data",
-    "needsUpdate": "Needs a newer version of the app.",
+    "cantAdd": "Your community can't add this one",
+    "incompatible": "This version isn't compatible with this server.",
+    "nothingToInstall": "This server has no version of it to install.",
     "withdrawn": "No longer offered.",
     "notFound": "Listing not found",
     "notFoundDescription": "It may have been withdrawn, or the link may be wrong.",

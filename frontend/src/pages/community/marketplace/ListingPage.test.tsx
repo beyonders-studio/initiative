@@ -24,6 +24,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildInitiative,
   buildMarketplaceListingDetail,
+  buildMarketplaceVersion,
   buildProjectListingEnvelope,
   communityCan,
   initiativeCan,
@@ -126,7 +127,7 @@ describe("ListingPage", () => {
     // The same sentence the card showed, on the page where the decision is made.
     expect(screen.getByText("by Initiative")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Add to community/ })).toBeEnabled();
-    expect(screen.queryByText(/has to be set up for your community/)).toBeNull();
+    expect(screen.queryByText(/doesn't have a plan for it/)).toBeNull();
     // A plug-in mounts a tool; there is no definition to draw.
     expect(screen.queryByText("Preview")).toBeNull();
     // No report on a listing BeyondersStudio publishes.
@@ -391,7 +392,21 @@ describe("a project listing", () => {
   });
 });
 
+const CANT_ADD = "Your community can't add this one";
+
 describe("a plug-in this community cannot add yet", () => {
+  it("says so of a version this server can't run", async () => {
+    listing = {
+      ...pluginListing(),
+      installable: false,
+      latest_version: buildMarketplaceVersion({ compatible: false }),
+    };
+    renderPage(ListingPage);
+    expect(await screen.findByText(CANT_ADD)).toBeInTheDocument();
+    expect(screen.getByText("This version isn't compatible with this server.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Add to community/ })).toBeDisabled();
+  });
+
   it("says why instead of offering the button", async () => {
     listing = {
       ...pluginListing(),
@@ -402,8 +417,9 @@ describe("a plug-in this community cannot add yet", () => {
 
     expect(screen.getByRole("button", { name: /Add to community/ })).toBeDisabled();
     expect(
-      screen.getByText("This plug-in has to be set up for your community before it can be added.")
+      screen.getByText("It's a paid plug-in, and your community doesn't have a plan for it.")
     ).toBeInTheDocument();
+    expect(screen.getByText(CANT_ADD)).toBeInTheDocument();
   });
 });
 
@@ -470,10 +486,11 @@ describe("how billing sells a plug-in this community cannot add yet", () => {
     await screen.findByRole("heading", { name: "Community calendar" });
 
     expect(screen.getByText("Small")).toBeInTheDocument();
+    expect(screen.queryByText(CANT_ADD)).toBeNull();
     expect(screen.getByText("· $12/mo", { exact: false })).toBeInTheDocument();
     // A plan with no price where the deployment takes no payments is named alone.
     expect(screen.getByText("Large").parentElement?.textContent).toBe("Large");
-    expect(screen.queryByText(/has to be set up for your community/)).toBeNull();
+    expect(screen.queryByText(/doesn't have a plan for it/)).toBeNull();
     expect(screen.getByRole("button", { name: /Add to community/ })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Choose a plan" }));
@@ -543,7 +560,7 @@ describe("how billing sells a plug-in this community cannot add yet", () => {
     await screen.findByRole("heading", { name: "Community calendar" });
 
     expect(
-      screen.getByText("This plug-in has to be set up for your community before it can be added.")
+      screen.getByText("It's a paid plug-in, and your community doesn't have a plan for it.")
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "See options" }));
     expect(openAddress).toHaveBeenCalledWith(1, ACTION);

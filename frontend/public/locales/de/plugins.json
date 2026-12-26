@@ -77,7 +77,7 @@
     "whoTitle": "Wer es verwenden kann",
     "callersTitle": "Plug-ins, die es verwenden dürfen",
     "callersDescription": "Diese Plug-ins in deiner Community möchten {{name}} verwenden. Jedes, das angehakt bleibt, darf es.",
-    "entitlementRequired": "Dieses Plug-in muss für eure Community eingerichtet werden, bevor es hinzugefügt werden kann.",
+    "entitlementRequired": "Dieses Plug-in ist kostenpflichtig, und eure Community hat keinen Plan dafür.",
     "entitlementAction": "Optionen ansehen",
     "termFull": "Der Plan dieser Installation hat keinen freien Platz für {{name}}.",
     "termFullRequest": "Anfragen",

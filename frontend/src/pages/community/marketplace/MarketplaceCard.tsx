@@ -4,6 +4,9 @@
  * The artwork is the listing's own — every listing ships custom art, so this
  * never falls back to a product icon and one listing never looks like another.
  * It renders as a plain `<img>`; a listing supplies a URL, never markup.
+ *
+ * One this community can't add stays on the grid, greyed out, and still opens
+ * its page, which says why.
  */
 
 import { Link } from "@tanstack/react-router";
@@ -29,9 +32,16 @@ export interface MarketplaceCardProps {
 export function MarketplaceCard({ listing, installedCount = 0 }: MarketplaceCardProps) {
   const { t } = useTranslation("marketplace");
   const gp = useCommunityPath();
+  // A full term is asked for, not waited on: the listing's page carries the
+  // request.
+  const termFull = listing.installable && listing.unavailable?.reason === "term_full";
+  const cantAdd =
+    installedCount === 0 && !termFull && (!listing.installable || listing.unavailable != null);
 
   return (
-    <Card className="h-full transition-colors hover:border-primary/50">
+    <Card
+      className={cn("h-full transition-colors hover:border-primary/50", cantAdd && "bg-muted/40")}
+    >
       <Link
         to={gp(`/marketplace/${listing.public_id}`)}
         // Carry the shelf through, so going back from a listing returns to the
@@ -44,12 +54,19 @@ export function MarketplaceCard({ listing, installedCount = 0 }: MarketplaceCard
             src={resolveArtworkUrl(listing.avatar_url) ?? undefined}
             alt=""
             aria-hidden
-            className="h-12 w-12 shrink-0 rounded-lg object-cover"
+            className={cn(
+              "h-12 w-12 shrink-0 rounded-lg object-cover",
+              cantAdd && "opacity-50 grayscale"
+            )}
             loading="lazy"
           />
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex items-start justify-between gap-2">
-              <h3 className="truncate font-medium text-sm">{listing.name}</h3>
+              <h3
+                className={cn("truncate font-medium text-sm", cantAdd && "text-muted-foreground")}
+              >
+                {listing.name}
+              </h3>
               {installedCount > 0 && (
                 <Badge variant="secondary" className="shrink-0">
                   {t("card.installed")}
@@ -76,20 +93,10 @@ export function MarketplaceCard({ listing, installedCount = 0 }: MarketplaceCard
                   {t("card.beta")}
                 </Badge>
               )}
-              {!listing.installable ? (
+              {(cantAdd || (termFull && installedCount === 0)) && (
                 <Badge variant="outline" className="text-xs">
-                  {t("card.needsUpdate")}
+                  {termFull ? t("card.request") : t("card.cantAdd")}
                 </Badge>
-              ) : (
-                listing.unavailable && (
-                  <Badge variant="outline" className="text-xs">
-                    {/* A full term is asked for, not waited on: the listing's
-                        page carries the request. */}
-                    {listing.unavailable.reason === "term_full"
-                      ? t("card.request")
-                      : t("card.unavailable")}
-                  </Badge>
-                )
               )}
             </div>
           </div>

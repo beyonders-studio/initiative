@@ -77,7 +77,7 @@
     "whoTitle": "Quién puede usarlo",
     "callersTitle": "Complementos que pueden usarla",
     "callersDescription": "Estos complementos de tu comunidad piden usar {{name}}. Cada uno que dejes marcado podrá hacerlo.",
-    "entitlementRequired": "Hay que activar este complemento para tu comunidad antes de poder añadirlo.",
+    "entitlementRequired": "Es un complemento de pago y tu comunidad no tiene un plan para él.",
     "entitlementAction": "Ver opciones",
     "termFull": "El plan de esta instalación no tiene plazas libres para {{name}}.",
     "termFullRequest": "Solicitar",

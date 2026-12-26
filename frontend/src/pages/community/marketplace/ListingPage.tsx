@@ -103,6 +103,12 @@ export function ListingPage() {
   // The deployment's term has no seat free for this community: the way on is
   // a request to its owners, which the seat makes in the billing portal.
   const termFull = unavailable?.reason === "term_full";
+  // Nothing the community can do here gets it: not one billing sells it, nor
+  // one it can request.
+  const cantAdd =
+    listing != null &&
+    (!listing.installable ||
+      (unavailable !== null && !termFull && unavailable.offer?.way !== "buy"));
   // Whether this community already has it. Every member may read the installs, so
   // this answers for the person asking as well as the one who could act.
   //
@@ -229,9 +235,16 @@ export function ListingPage() {
                 {isPlugin ? t("plugins:install.action") : t("detail.install")}
               </Button>
             )}
+            {cantAdd && !isInstalled && (
+              <span className="font-medium text-sm">{t("detail.cantAdd")}</span>
+            )}
             {!listing.installable ? (
               <span className="text-muted-foreground text-xs">
-                {listing.available ? t("detail.needsUpdate") : t("detail.withdrawn")}
+                {!listing.available
+                  ? t("detail.withdrawn")
+                  : listing.latest_version
+                    ? t("detail.incompatible")
+                    : t("detail.nothingToInstall")}
               </span>
             ) : termFull && !isInstalled ? (
               <div className="flex max-w-xs flex-col items-end gap-1 text-right">
