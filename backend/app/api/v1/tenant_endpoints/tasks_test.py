@@ -1616,8 +1616,8 @@ async def test_a_task_waits_on_everyone_it_asks_to_approve_it(
     client: AsyncClient, session: AsyncSession, acting_user, reading_as
 ):
     """A task asks people who can open its project to approve it, and tells
-    each. It is not done, nor moved, until each has approved, and one who has
-    left holds it too. Only the approver answers, with a comment posted on the
+    each. It is not done, nor moved, until each has approved, nor moved where
+    one of them can't open it, and one who has left holds it too. Only the approver answers, with a comment posted on the
     task, until it is done; whoever asked, or whoever may share the project,
     takes one off. The table holds the same."""
     owner = await acting_user(
@@ -1746,6 +1746,13 @@ async def test_a_task_waits_on_everyone_it_asks_to_approve_it(
     await as_editor.rollback()
 
     assert (await answer(approver, "approved")).status_code == 200
+    moving = await client.post(
+        owner.g(f"/tasks/{task_id}/move"),
+        headers=owner.headers,
+        json={"target_project_id": elsewhere.id},
+    )
+    assert moving.status_code == 422, moving.text
+    assert moving.json()["code"] == CommonMessages.PERSON_CANNOT_READ
     finished = await patch(editor, status_category="done")
     assert finished.status_code == 200, finished.text
     assert finished.json()["completed_at"] is not None
