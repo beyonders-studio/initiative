@@ -8,19 +8,19 @@ import {
   type TagSummary,
   type TagRead as TagType,
 } from "@/api/generated/initiativeAPI.schemas";
+import { TagEditDialog, TagMenuItems } from "@/components/tags/TagMenu";
 import { doneBefore, useDeleteMany } from "@/hooks/useBulk";
-import { useDeleteTag, useUpdateTag } from "@/hooks/useTags";
-import { communityPath } from "@/lib/communityUrl";
+import { useDeleteTag } from "@/hooks/useTags";
+import { communityPath, useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
 import { getItem, setItem } from "@/lib/storage";
 import { buildTagTree, type TagTreeNode } from "@/lib/tagTree";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
-import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
-import { Input } from "@/ui/input";
+import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { Skeleton } from "@/ui/skeleton";
@@ -65,8 +65,8 @@ export const TagBrowser = ({
   const { t } = useTranslation(["tags", "nav", "common"]);
   const tagTree = useMemo(() => buildTagTree(tags), [tags]);
 
-  const updateTag = useUpdateTag();
   const deleteTag = useDeleteTag();
+  const gp = useCommunityPath();
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
 
   const deleteTags = useDeleteMany(SearchEntityType.tag, {
@@ -85,8 +85,6 @@ export const TagBrowser = ({
 
   // Rename + recolor dialog state.
   const [renameTag, setRenameTag] = useState<TagSummary | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editColor, setEditColor] = useState("");
 
   // Delete confirmation state (single row and bulk).
   const [deleteTarget, setDeleteTarget] = useState<TagSummary | null>(null);
@@ -115,31 +113,6 @@ export const TagBrowser = ({
     // Expand every group so the nested selections are visible.
     onExpandAll?.();
   }, [allSelected, tags, onExpandAll]);
-
-  const openRename = useCallback((tag: TagSummary) => {
-    setRenameTag(tag);
-    setEditName(tag.name);
-    setEditColor(tag.color ?? "");
-  }, []);
-
-  const closeRename = useCallback(() => {
-    setRenameTag(null);
-    setEditName("");
-    setEditColor("");
-  }, []);
-
-  const handleSaveRename = useCallback(async () => {
-    if (!renameTag || !editName.trim()) return;
-    try {
-      await updateTag.mutateAsync({
-        tagId: renameTag.id,
-        data: { name: editName.trim(), color: editColor },
-      });
-      closeRename();
-    } catch {
-      // Error surfaced by the mutation.
-    }
-  }, [renameTag, editName, editColor, updateTag, closeRename]);
 
   const handleSingleDelete = useCallback(async () => {
     if (!deleteTarget) return;
@@ -173,11 +146,11 @@ export const TagBrowser = ({
         ? {
             selectedIds,
             toggleSelect,
-            onEditTag: openRename,
+            onEditTag: setRenameTag,
             onDeleteTag: setDeleteTarget,
           }
         : null,
-    [editMode, selectedIds, toggleSelect, openRename]
+    [editMode, selectedIds, toggleSelect]
   );
 
   if (isLoading) {
@@ -220,56 +193,51 @@ export const TagBrowser = ({
       )}
 
       <TagEditContext.Provider value={editContextValue}>
-        <div className="space-y-1">
-          {tagTree.map((node) => (
-            <TagTreeNodeComponent
-              key={node.fullPath}
-              node={node}
-              depth={0}
-              activeCommunityId={activeCommunityId}
-              collapseKey={collapseKey}
-            />
-          ))}
-        </div>
+        {/* Every row, in either mode, opens the tag's menu, whose Edit and
+            Delete open the dialogs below; a picked one, the selection's. */}
+        <ContextMenuArea
+          menu={(key) => {
+            const tag = tags.find((each) => String(each.id) === key);
+            if (tag && editMode && selectedIds.has(tag.id)) {
+              return (
+                <ContextMenuContent>
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onSelect={() => setBulkDeleteOpen(true)}
+                  >
+                    <Trash2 />
+                    {t("manage.deleteSelected", { count: selectedCount })}
+                  </DropdownMenuItem>
+                </ContextMenuContent>
+              );
+            }
+            return tag ? (
+              <ContextMenuContent>
+                <TagMenuItems
+                  tag={tag}
+                  to={gp(`/tags/${tag.id}`)}
+                  onEdit={() => setRenameTag(tag)}
+                  onDelete={() => setDeleteTarget(tag)}
+                />
+              </ContextMenuContent>
+            ) : null;
+          }}
+        >
+          <div className="space-y-1">
+            {tagTree.map((node) => (
+              <TagTreeNodeComponent
+                key={node.fullPath}
+                node={node}
+                depth={0}
+                activeCommunityId={activeCommunityId}
+                collapseKey={collapseKey}
+              />
+            ))}
+          </div>
+        </ContextMenuArea>
       </TagEditContext.Provider>
 
-      {/* Rename + recolor dialog */}
-      <Dialog open={renameTag !== null} onOpenChange={(open) => !open && closeRename()}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t("manage.editTagTitle")}</DialogTitle>
-          </DialogHeader>
-          <div className="flex items-center gap-2">
-            <Input
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              placeholder={t("picker.namePlaceholder")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void handleSaveRename();
-                }
-              }}
-              autoFocus
-              className="min-w-0 flex-1"
-            />
-            <ColorPickerPopover
-              required
-              value={editColor}
-              onChange={setEditColor}
-              triggerLabel={t("manage.color")}
-              className="w-auto shrink-0"
-            />
-          </div>
-          <DialogFooter
-            submitLabel={t("detail.save")}
-            onSubmit={() => void handleSaveRename()}
-            pending={updateTag.isPending}
-            pendingLabel={t("detail.saving")}
-            disabled={!editName.trim()}
-          />
-        </DialogContent>
-      </Dialog>
+      <TagEditDialog tag={renameTag} onOpenChange={(open) => !open && setRenameTag(null)} />
 
       {/* Single-tag delete confirmation */}
       <ConfirmDialog
@@ -310,7 +278,10 @@ const EditableTagRow = ({ tag, label, count, bold, edit }: EditableTagRowProps) 
   const checked = edit.selectedIds.has(tag.id);
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1.5 text-sm">
+    <div
+      className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1.5 text-sm"
+      data-menu-item={tag.id}
+    >
       <Checkbox
         checked={checked}
         onCheckedChange={() => edit.toggleSelect(tag.id)}
@@ -436,6 +407,7 @@ const TagTreeNodeComponent = memo(
         <Link
           to={gp(`/tags/${node.tag.id}`)}
           className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent"
+          data-menu-item={node.tag.id}
         >
           <span
             className="h-3 w-3 shrink-0 rounded-full"
@@ -449,7 +421,7 @@ const TagTreeNodeComponent = memo(
     // Node with children - collapsible
     return (
       <Collapsible open={isOpen} onOpenChange={canExpand ? setIsOpen : undefined}>
-        <div className="flex items-center">
+        <div className="flex items-center" data-menu-item={node.tag?.id}>
           {canExpand ? (
             <CollapsibleTrigger asChild>
               <Button

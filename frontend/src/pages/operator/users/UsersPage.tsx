@@ -17,7 +17,7 @@ import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { formatDate, formatDateTime } from "@/ui/lib/formatDate";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { SkeletonRegion, TableSkeleton } from "@/ui/page-skeletons";
-import { RowActionsMenu } from "@/ui/row-actions-menu";
+import { RowActionsContextMenu, RowActionsMenu } from "@/ui/row-actions-menu";
 import { SortHeader } from "@/ui/sort-icon";
 import { StatusMessage } from "@/ui/status-message";
 
@@ -88,6 +88,16 @@ export const UsersPage = () => {
   if (usersQuery.isError || !usersQuery.data) {
     return <StatusMessage onRetry={usersQuery.refetch} />;
   }
+
+  // An account's actions, from the row's ⋯ and from a right click on the row.
+  // Every act on the account is in its sheet, where the case it is for can be
+  // named; what is left here acts on nothing.
+  const userActions = (platformUser: OperatorUserRead) => (
+    <DropdownMenuItem onSelect={() => exportUserCsv(platformUser)}>
+      <Download className="h-4 w-4" />
+      {t("platformUsers.exportUser")}
+    </DropdownMenuItem>
+  );
 
   const userColumns: AppColumnDef<OperatorUserRead>[] = [
     {
@@ -210,19 +220,11 @@ export const UsersPage = () => {
       id: "actions",
       header: t("platformUsers.columnActions"),
       enableSorting: false,
-      cell: ({ row }) => {
-        const platformUser = row.original;
-        // Every act on the account is in its sheet, where the case it is for
-        // can be named; what is left here acts on nothing.
-        return (
-          <RowActionsMenu subject={getUserHandle(platformUser)}>
-            <DropdownMenuItem onSelect={() => exportUserCsv(platformUser)}>
-              <Download className="h-4 w-4" />
-              {t("platformUsers.exportUser")}
-            </DropdownMenuItem>
-          </RowActionsMenu>
-        );
-      },
+      cell: ({ row }) => (
+        <RowActionsMenu subject={getUserHandle(row.original)}>
+          {userActions(row.original)}
+        </RowActionsMenu>
+      ),
     },
   ];
 
@@ -246,6 +248,9 @@ export const UsersPage = () => {
           columns={userColumns}
           data={rows}
           getRowId={(row) => String(row.id)}
+          rowMenu={(platformUser) => (
+            <RowActionsContextMenu>{userActions(platformUser)}</RowActionsContextMenu>
+          )}
           enableFilterInput
           filterInputPlaceholder={t("platformUsers.filterPlaceholder")}
           enableResetSorting

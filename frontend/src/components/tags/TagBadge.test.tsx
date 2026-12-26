@@ -6,11 +6,11 @@
  * that the name reaches the DOM whole and the badge carries the CSS that lets
  * the browser cut it, which is exactly what a character cap took away.
  */
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { buildTagSummary } from "@/__tests__/factories";
-import { renderWithProviders } from "@/__tests__/helpers/render";
+import { renderPage, renderWithProviders } from "@/__tests__/helpers/render";
 import { TagBadge, TagBadgeList } from "@/components/tags/TagBadge";
 
 const tag = (name: string) => ({ id: 1, name, color: "#3b82f6" });
@@ -67,6 +67,23 @@ describe("TagBadge", () => {
     rerender(<TagBadge tag={{ id: 1, name: "a", color: "" }} />);
     expect(badge.style.backgroundColor).toBe("");
     expect(badge.className).toContain("bg-muted");
+  });
+});
+
+describe("a chip's menu", () => {
+  // The app is in community 1; Edit and Delete act there.
+  it.each([
+    { to: "/c/1/tags/1", reshapes: true },
+    { to: "/c/2/tags/1", reshapes: false },
+  ])("at $to offers Edit and Delete: $reshapes", async ({ to, reshapes }) => {
+    renderPage(() => <TagBadge tag={tag("bug")} to={to} />);
+
+    fireEvent.contextMenu(await screen.findByText("bug"));
+
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Copy link" })).toBeInTheDocument();
+    expect(Boolean(screen.queryByRole("menuitem", { name: "Edit" }))).toBe(reshapes);
+    expect(Boolean(screen.queryByRole("menuitem", { name: "Delete" }))).toBe(reshapes);
   });
 });
 

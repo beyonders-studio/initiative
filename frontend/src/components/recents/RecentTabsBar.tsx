@@ -3,8 +3,12 @@ import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { PersonalItemRead } from "@/api/generated/initiativeAPI.schemas";
+import { useCopyLink } from "@/hooks/useCopyLink";
+import { communityPath } from "@/lib/communityUrl";
+import { entityRefTypeFor } from "@/lib/entityResolver";
 import { renderRecentIcon } from "@/lib/recentIcon";
 import { type RecentKey, recentKeyMatches, recentRoute } from "@/lib/recentRoute";
+import { entityRefRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
@@ -27,8 +31,8 @@ interface RecentTabsBarProps {
  * ``recent_tabs_limit`` interface setting. Replaces the projects-only
  * ``ProjectTabsBar``.
  *
- * Each tab has a right-click context menu (close / close others / close all)
- * in addition to its inline X button.
+ * Each tab has a right-click context menu (close, close others, close to the
+ * right, close all, copy link) in addition to its inline X button.
  */
 export const RecentTabsBar = ({
   items,
@@ -38,7 +42,8 @@ export const RecentTabsBar = ({
   onCloseOthers,
   onCloseAll,
 }: RecentTabsBarProps) => {
-  const { t } = useTranslation(["projects", "common"]);
+  const { t } = useTranslation(["projects", "common", "access"]);
+  const copyLink = useCopyLink();
 
   if (!loading && (!items || items.length === 0)) {
     return null;
@@ -52,8 +57,14 @@ export const RecentTabsBar = ({
             <SkeletonPillRow count={3} pillClassName="h-9 w-36 rounded-t-md rounded-b-none" />
           </SkeletonRegion>
         ) : (
-          items?.map((item) => {
+          items?.map((item, index, all) => {
             const isActive = recentKeyMatches(activeKey ?? null, item);
+            // The `/go/` address Send copies, in the tab's own community: the
+            // tabs span communities.
+            const refType = entityRefTypeFor(item.entity_type);
+            const link = refType
+              ? communityPath(item.community_id, entityRefRoute(refType, item.entity_id))
+              : recentRoute(item);
             return (
               <ContextMenu key={`${item.community_id}-${item.entity_type}-${item.entity_id}`}>
                 <ContextMenuTrigger asChild>
@@ -95,9 +106,21 @@ export const RecentTabsBar = ({
                   >
                     {t("tabsBar.closeOthers")}
                   </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      for (const after of all.slice(index + 1)) onClose(after);
+                    }}
+                    disabled={index === all.length - 1}
+                  >
+                    {t("tabsBar.closeToRight")}
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => onCloseAll()}>
                     {t("tabsBar.closeAll")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void copyLink(link)}>
+                    {t("access:send.copyLink")}
                   </DropdownMenuItem>
                 </ContextMenuContent>
               </ContextMenu>

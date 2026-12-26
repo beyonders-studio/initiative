@@ -9,7 +9,10 @@ import type {
   Presence,
   ProfileDecorationsOutput,
 } from "@/api/generated/initiativeAPI.schemas";
-import { ConnectionActionsMenu } from "@/components/connections/ConnectionActionsMenu";
+import {
+  ConnectionActionsMenu,
+  PersonContextMenu,
+} from "@/components/connections/ConnectionActionsMenu";
 import { PrivatePanel, unreachableReason } from "@/components/connections/UnreachableEmptyState";
 import { ProfileAvatar } from "@/components/user/ProfileAvatar";
 import { UserHandle } from "@/components/user/UserHandle";
@@ -363,56 +366,62 @@ export const ConversationList = ({ explain = false }: { explain?: boolean } = {}
     const them = entry.person;
     const handle = getUrlHandle(them);
     return (
-      <li
+      // A right click or a long press on the row opens what can be done about
+      // them, as on their picture.
+      <PersonContextMenu
         key={entry.conversationId ?? `u${entry.userId}`}
-        className={cn(
-          "group/row flex items-center rounded-md pe-1 hover:bg-accent",
-          handle === openHandle && "bg-accent"
-        )}
+        user={{ id: them.user_id, username: them.username, discriminator: them.discriminator }}
       >
-        <Link
-          to="/messages"
-          search={{ with: handle }}
-          className={cn(ROW, !entry.conversationId && "text-muted-foreground")}
+        <li
+          className={cn(
+            "group/row flex items-center rounded-md pe-1 hover:bg-accent",
+            handle === openHandle && "bg-accent"
+          )}
         >
-          <ProfileAvatar
-            user={{ ...them, id: them.user_id }}
-            decorations={them.profile_decorations}
-            presence={them.presence}
-            className="size-6"
+          <Link
+            to="/messages"
+            search={{ with: handle }}
+            className={cn(ROW, !entry.conversationId && "text-muted-foreground")}
+          >
+            <ProfileAvatar
+              user={{ ...them, id: them.user_id }}
+              decorations={them.profile_decorations}
+              presence={them.presence}
+              className="size-6"
+            />
+            <UserHandle
+              user={them}
+              className="min-w-0 flex-1"
+              nameClassName="min-w-0 truncate"
+              numberClassName="shrink-0"
+            />
+            {/* A dot carries no text, so the count it stands for is written
+                    out for anyone not looking at it. */}
+            {entry.waiting ? (
+              <span className="relative ms-auto flex shrink-0 items-center">
+                <span className="sr-only">{t("unreadHere", { count: entry.waiting })}</span>
+                <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
+              </span>
+            ) : null}
+            {!entry.conversationId ? (
+              <span className="shrink-0 text-xs">{t("startHint")}</span>
+            ) : null}
+          </Link>
+          {/* Outside the link, because acting on somebody is not the same
+                  gesture as opening what they said. The ways in are left out:
+                  the row is one, and clicking it is the conversation. */}
+          <ConnectionActionsMenu
+            user={{
+              id: them.user_id,
+              username: them.username,
+              discriminator: them.discriminator,
+            }}
+            className={ROW_MENU}
+            permission={answers[String(them.user_id)] ?? null}
+            omit={["message"]}
           />
-          <UserHandle
-            user={them}
-            className="min-w-0 flex-1"
-            nameClassName="min-w-0 truncate"
-            numberClassName="shrink-0"
-          />
-          {/* A dot carries no text, so the count it stands for is written
-                  out for anyone not looking at it. */}
-          {entry.waiting ? (
-            <span className="relative ms-auto flex shrink-0 items-center">
-              <span className="sr-only">{t("unreadHere", { count: entry.waiting })}</span>
-              <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
-            </span>
-          ) : null}
-          {!entry.conversationId ? (
-            <span className="shrink-0 text-xs">{t("startHint")}</span>
-          ) : null}
-        </Link>
-        {/* Outside the link, because acting on somebody is not the same
-                gesture as opening what they said. The ways in are left out:
-                the row is one, and clicking it is the conversation. */}
-        <ConnectionActionsMenu
-          user={{
-            id: them.user_id,
-            username: them.username,
-            discriminator: them.discriminator,
-          }}
-          className={ROW_MENU}
-          permission={answers[String(them.user_id)] ?? null}
-          omit={["message"]}
-        />
-      </li>
+        </li>
+      </PersonContextMenu>
     );
   };
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import type React from "react";
@@ -125,7 +125,9 @@ describe("TagBrowser", () => {
     await user.click(await screen.findByRole("checkbox", { name: "Select Alpha" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Beta" }));
 
-    await user.click(screen.getByRole("button", { name: "Delete selected (2)" }));
+    // A right click on a picked tag offers the same, for all of them.
+    fireEvent.contextMenu(screen.getByText("Beta"));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete selected (2)" }));
 
     const dialog = await screen.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));

@@ -83,6 +83,7 @@
   "tabsBar": {
     "closeItem": "Cerrar {{name}}",
     "closeOthers": "Cerrar las demás",
+    "closeToRight": "Cerrar las de la derecha",
     "closeAll": "Cerrar todas",
     "closeError": "No se pudo cerrar la pestaña.",
     "closeSomeError": "No se pudieron cerrar algunas pestañas."
