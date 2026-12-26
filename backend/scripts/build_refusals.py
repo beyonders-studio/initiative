@@ -18,6 +18,7 @@ import inspect
 import itertools
 import json
 import os
+import re
 import sys
 import types
 import typing
@@ -43,6 +44,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
 
+from app.core.config import settings
 from app.core.errors import CodedError, is_code
 from app.main import app
 from app.schemas.base import sigil_free_fields
@@ -167,8 +169,22 @@ class Scope:
                 return scope.names[name]
             scope = scope.outer
         if name in self.module:
-            return known(self.module[name])
+            value = self.module[name]
+            # What is empty or a switch at import can be otherwise by the time
+            # a request is served.
+            changes = value is None or isinstance(value, bool)
+            return None if changes and name != "TYPE_CHECKING" else known(value)
         return known(getattr(builtins, name)) if hasattr(builtins, name) else None
+
+
+def fixed(owner: Any, name: str) -> bool:
+    """Whether an attribute is the same on every deployment: not a setting, nor
+    the state of a library's object."""
+    if owner is settings:
+        return callable(inspect.getattr_static(type(owner), name, None))
+    if isinstance(owner, type | types.ModuleType) or ours(owner):
+        return True
+    return callable(getattr(owner, name, None))
 
 
 def ours(thing: Any) -> bool:
@@ -768,6 +784,9 @@ class Reader:
             if isinstance(item, Known):
                 if item.value is None:
                     continue
+                if not fixed(item.value, name):
+                    found.append(None)
+                    continue
                 static = inspect.getattr_static(type(item.value), name, None)
                 if isinstance(static, property) and ours(static.fget):
                     errors, value = self.call(static.fget, [], {}, frozenset({item}))
@@ -1270,7 +1289,13 @@ def main() -> None:
         before, found = found, refusals(reader, routes)
     for where in sorted(reader.unread) if "--unread" in sys.argv else ():
         print(f"{where}: a refusal whose status or code can't be read", file=sys.stderr)
-    OUTPUT.write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
+    # A line for each status, so a change shows as the codes it adds.
+    text = re.sub(
+        r"\[[^\[\]{}]+\]",
+        lambda each: json.dumps(json.loads(each[0])),
+        json.dumps(found, indent=1),
+    )
+    OUTPUT.write_text(text + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
