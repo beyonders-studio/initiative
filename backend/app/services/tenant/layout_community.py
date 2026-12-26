@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sqlalchemy import String, func
-from sqlmodel import col, select
+from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.user_display import handle_of
@@ -153,13 +153,15 @@ async def placed_community(
     session: AsyncSession,
     names: CommunityNames,
     *,
+    initiative_id: int,
     people: Any = None,
     member_handles: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """The ``tags``, ``users``, ``installs`` and ``forms`` maps of a
     :class:`~app.services.tenant.tool_layouts.Remap` that reads ``names``'
-    places back as the rows they name here: a tag of the same name, the
-    account the people step mapped a handle to or the member it names
+    places back as the rows they name here, in ``initiative_id``: a tag of the
+    same name, the initiative's before the community's, the account the
+    people step mapped a handle to or the member it names
     (``member_handles``), and the install of the same listing; and each form
     as written, for the references pass to place."""
     from app.models.tenant.guild_plugin import GuildPlugin
@@ -169,13 +171,20 @@ async def placed_community(
     tag_ids: dict[str, int] = {}
     if names.tags:
         wanted = {name.strip().lower() for name in names.tags}
+        # The community's first, so the initiative's of the same name wins.
         tag_ids = {
             name.strip().lower(): tag_id
             for tag_id, name in (
                 await session.exec(
-                    select(Tag.id, Tag.name).where(
-                        ids_in(func.lower(Tag.name, type_=String), wanted)
+                    select(Tag.id, Tag.name)
+                    .where(
+                        ids_in(func.lower(Tag.name, type_=String), wanted),
+                        or_(
+                            col(Tag.initiative_id).is_(None),
+                            Tag.initiative_id == initiative_id,
+                        ),
                     )
+                    .order_by(col(Tag.initiative_id).nulls_first())
                 )
             ).all()
         }

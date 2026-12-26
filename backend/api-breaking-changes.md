@@ -245,6 +245,332 @@ client that knows only `query` and `item` can leave it out.
 
 - GET /api/v1/c/{community_id}/dashboards/widget-catalog added the new `values` enum value to the `widgets/items/sources/items/` response property for the response status `200`
 
+### Tags hold the initiative's fields
+
+An initiative's own fields are tags now, and a tag can hold a value. A thing's
+tags are set with `tags` on its create and update, or with
+`PUT /tags/values/{target}/{entity_id}`, which take the place of a tool's own
+tags route and of the `tagged_with` link that carried a tag before. A property
+is a tool's or a collection's own, named by `owner` and `owner_id` in place of
+`project_id` and `collection_id`, and a new one names them; an initiative's
+settings list only the properties the reader may change. Promoting properties
+makes a tag, which may hold no value or be the community's. A task type from
+the gallery names the tags it brought, and a contacts import puts a column in
+a tag.
+
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `events/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `events/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `polls/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `polls/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `projects/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `projects/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `task_occurrences/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `task_occurrences/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `tasks/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-entries removed the required property `tasks/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-events removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-events removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/calendar-events removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/calendar-events/{event_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendar-events/{event_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/calendar-events/{event_id}/attendees removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/calendar-events/{event_id}/attendees removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/add removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/add removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/detach removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/detach removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/restore removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/restore removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/skip removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendar-events/{event_id}/occurrences/skip removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id}/rsvp removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/calendar-events/{event_id}/rsvp removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendars removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendars removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendars removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/calendars removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/calendars/{calendar_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/calendars/{calendar_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/calendars/{calendar_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/calendars/{calendar_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/calendars/{calendar_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/calendars/{calendar_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/calendars/{calendar_id}/grants removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/calendars/{calendar_id}/grants removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections removed the required property `items/items/metadata/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections removed the required property `items/items/metadata/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/collections removed the required property `metadata/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/collections removed the required property `metadata/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/collections removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/collections removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/collections/{collection_id} removed the required property `metadata/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id} removed the required property `metadata/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} removed the required property `metadata/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} removed the required property `metadata/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/collections/{collection_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `items/items/metadata/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `items/items/metadata/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `metadata/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `metadata/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/collections/{collection_id}/files removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata removed the required property `items/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata removed the required property `items/items/project_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata removed the required property `items/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/collections/{collection_id}/files/{file_id}/metadata removed the required property `items/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/contacts removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/contacts removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/contacts removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/contacts removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/contacts/{contact_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/contacts/{contact_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/contacts/{contact_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/contacts/{contact_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/contacts/{contact_id}/grants removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/contacts/{contact_id}/grants removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/move removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/contacts/{contact_id}/move removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/dashboards removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/dashboards removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/dashboards removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/dashboards removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/dashboards/{dashboard_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/dashboards/{dashboard_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/dashboards/{dashboard_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/dashboards/{dashboard_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/grants removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/grants removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/upgrade removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/dashboards/{dashboard_id}/upgrade removed the required property `properties/items/project_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/view-mode removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/dashboards/{dashboard_id}/view-mode removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/files removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/files removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/files removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/files removed the required property `properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/files/upload removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/files/upload removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/files/{file_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/files/{file_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/files/{file_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/files/{file_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/files/{file_id}/convert removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/files/{file_id}/convert removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/files/{file_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/files/{file_id}/grants removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/form-responses/{response_id} removed the required property `answers/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/form-responses/{response_id} removed the required property `answers/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/form-responses/{response_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/form-responses/{response_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/form-responses/{response_id} removed the required property `answers/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/form-responses/{response_id} removed the required property `answers/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/form-responses/{response_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/form-responses/{response_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/form-responses/{response_id}/reopen removed the required property `answers/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/form-responses/{response_id}/reopen removed the required property `answers/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/form-responses/{response_id}/reopen removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/form-responses/{response_id}/reopen removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/forms removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/forms removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/forms removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/forms removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/forms/{form_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/forms/{form_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/forms/{form_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/forms/{form_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/forms/{form_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/forms/{form_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/forms/{form_id}/grants removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/forms/{form_id}/grants removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/forms/{form_id}/responses removed the required property `items/items/answers/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/forms/{form_id}/responses removed the required property `items/items/answers/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/forms/{form_id}/responses removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/forms/{form_id}/responses removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/forms/{form_id}/responses removed the required property `answers/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/forms/{form_id}/responses removed the required property `answers/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/forms/{form_id}/responses removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/forms/{form_id}/responses removed the required property `properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/imports/contacts removed the enum value `property` of the request property `columns/items/target`
+- POST /api/v1/c/{community_id}/imports/contacts/preview added the new `tag` enum value to the `columns/items/target` response property for the response status `200`
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests removed the required property `items/items/response/anyOf[subschema #1: FormResponseRead]/answers/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests removed the required property `items/items/response/anyOf[subschema #1: FormResponseRead]/answers/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests removed the required property `items/items/response/anyOf[subschema #1: FormResponseRead]/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests removed the required property `items/items/response/anyOf[subschema #1: FormResponseRead]/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests removed the required property `response/anyOf[subschema #1: FormResponseRead]/answers/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests removed the required property `response/anyOf[subschema #1: FormResponseRead]/answers/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests removed the required property `response/anyOf[subschema #1: FormResponseRead]/properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests removed the required property `response/anyOf[subschema #1: FormResponseRead]/properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/approve removed the required property `response/anyOf[subschema #1: FormResponseRead]/answers/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/approve removed the required property `response/anyOf[subschema #1: FormResponseRead]/answers/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/approve removed the required property `response/anyOf[subschema #1: FormResponseRead]/properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/approve removed the required property `response/anyOf[subschema #1: FormResponseRead]/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/deny removed the required property `response/anyOf[subschema #1: FormResponseRead]/answers/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/deny removed the required property `response/anyOf[subschema #1: FormResponseRead]/answers/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/deny removed the required property `response/anyOf[subschema #1: FormResponseRead]/properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/initiatives/{initiative_id}/join-requests/{request_id}/deny removed the required property `response/anyOf[subschema #1: FormResponseRead]/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/plugin-tools/{kind} removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/actions/{action_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/actions/{action_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/step removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/plugin-tools/{kind}/{row_id}/step removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/posts removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/posts removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/posts removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/posts removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/posts/{post_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/posts/{post_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/posts/{post_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/posts/{post_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/posts/{post_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/posts/{post_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/posts/{post_id}/grants removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/posts/{post_id}/grants removed the required property `properties/items/project_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/posts/{post_id}/pin removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/posts/{post_id}/pin removed the required property `properties/items/project_id` from the response with the `200` status
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll removed the required property `properties/items/collection_id` from the response with the `200` status
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll removed the required property `properties/items/project_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll removed the required property `properties/items/project_id` from the response with the `200` status
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll/vote removed the required property `properties/items/collection_id` from the response with the `200` status
+- DELETE /api/v1/c/{community_id}/posts/{post_id}/poll/vote removed the required property `properties/items/project_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll/vote removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/posts/{post_id}/poll/vote removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/projects removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/projects removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/projects removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/projects removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/projects/{project_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/projects/{project_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/projects/{project_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/projects/{project_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/projects/{project_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/projects/{project_id}/grants removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/projects/{project_id}/task-types removed the required property `field_ids` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/properties/{target}/{entity_id} removed the required property `items/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/properties/{target}/{entity_id} removed the required property `items/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/property-definitions removed the required property `items/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/property-definitions removed the required property `items/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/property-definitions added the new required request property `owner`
+- POST /api/v1/c/{community_id}/property-definitions added the new required request property `owner_id`
+- POST /api/v1/c/{community_id}/property-definitions removed the required property `collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/property-definitions removed the required property `project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/property-definitions/by-owner removed the required property `groups/items/can_edit` from the response with the `200` status
+- GET /api/v1/c/{community_id}/property-definitions/by-owner removed the required property `groups/items/definitions/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/property-definitions/by-owner removed the required property `groups/items/definitions/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/property-definitions/promote response property `initiative_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/property-definitions/promote response property `type` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- POST /api/v1/c/{community_id}/property-definitions/promote removed the required property `collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/property-definitions/promote removed the required property `project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/property-definitions/{definition_id} removed the required property `definition/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/property-definitions/{definition_id} removed the required property `definition/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/relationships removed the enum value `tagged_with` from the property `anyOf[subschema #1: RelationshipType]/` of the `query` request parameter `relationship_type`
+- POST /api/v1/c/{community_id}/relationships removed the enum value `tagged_with` of the request property `relationship_type`
+- PUT /api/v1/c/{community_id}/relationships removed the enum value `tagged_with` from the `query` request parameter `relationship_type`
+- GET /api/v1/c/{community_id}/tasks removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/tasks removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/tasks removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/tasks removed the required property `properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/tasks/reorder removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/tasks/reorder removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/tasks/{task_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/tasks/{task_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/tasks/{task_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/case/take removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/checklist/{item_id}/promote removed the required property `properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/move removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/tasks/{task_id}/skip removed the required property `properties/items/project_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/tools/{tool}/{tool_id}/tags api path removed without deprecation
+- GET /api/v1/c/{community_id}/wiki-pages/{page_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/wiki-pages/{page_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/wiki-pages/{page_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/wiki-pages/{page_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/move removed the required property `properties/items/collection_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/wiki-pages/{page_id}/move removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/wikis removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/wikis removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/wikis removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/wikis removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/c/{community_id}/wikis/{wiki_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/wikis/{wiki_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/wikis/{wiki_id} removed the required property `properties/items/collection_id` from the response with the `200` status
+- PATCH /api/v1/c/{community_id}/wikis/{wiki_id} removed the required property `properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/duplicate removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/duplicate removed the required property `properties/items/project_id` from the response with the `201` status
+- PUT /api/v1/c/{community_id}/wikis/{wiki_id}/grants removed the required property `properties/items/collection_id` from the response with the `200` status
+- PUT /api/v1/c/{community_id}/wikis/{wiki_id}/grants removed the required property `properties/items/project_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/wikis/{wiki_id}/pages removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/c/{community_id}/wikis/{wiki_id}/pages removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/pages removed the required property `properties/items/collection_id` from the response with the `201` status
+- POST /api/v1/c/{community_id}/wikis/{wiki_id}/pages removed the required property `properties/items/project_id` from the response with the `201` status
+- GET /api/v1/me/calendar-entries removed the required property `events/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `events/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `polls/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `polls/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `projects/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `projects/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `task_occurrences/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `task_occurrences/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `tasks/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/calendar-entries removed the required property `tasks/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/calendars removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/calendars removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/contacts removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/contacts removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/dashboards removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/dashboards removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/files removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/files removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/forms removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/forms removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/posts removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/posts removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/projects removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/projects removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/tasks removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/tasks removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+- GET /api/v1/me/wikis removed the required property `items/items/properties/items/collection_id` from the response with the `200` status
+- GET /api/v1/me/wikis removed the required property `items/items/properties/items/project_id` from the response with the `200` status
+
 ## After 0.84.1
 
 ### Refusals are problem documents

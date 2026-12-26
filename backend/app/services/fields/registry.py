@@ -54,6 +54,7 @@ from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.db.query import Joins, apply_filters, iter_joins, iter_leaf_conditions
 from app.models.tenant.metadata import PERSON_TYPES, MetadataValue
 from app.models.tenant.relationship import EntityRelationship
+from app.models.tenant.tag import TagValue
 from app.schemas.query import ConditionItem, FilterLinked, FilterOp, JoinCondition
 from app.services.fields import calendar_events as calendar_events_dataset
 from app.services.fields import members as members_dataset
@@ -85,6 +86,8 @@ _BUILDERS: dict[str, Callable[[], Dataset]] = {
     "members": members_dataset.build,
     "metadata_definitions": property_datasets.build_metadata_definitions,
     "metadata_values": property_datasets.build_metadata_values,
+    "tags": property_datasets.build_tags,
+    "tag_values": property_datasets.build_tag_values,
     "relationships": relationships_dataset.build,
     # The datasets that are simply a tool. Declared together because there is
     # nothing to say about any of them individually (app.services.fields.tools).
@@ -187,8 +190,9 @@ def joins(dataset_name: str, ctx: FieldContext) -> Joins:
 
     Each is one ``EXISTS``: into ``relationships`` at either end of a live link
     (``ix_relationships_source`` and ``ix_relationships_target`` find a row's
-    edges), or into ``metadata_values`` for a number value holding the row's
-    id (``ix_metadata_values_value_number``). The items at the other end are
+    edges), or into ``tag_values`` or ``metadata_values`` for a number value
+    holding the row's id (``ix_tag_values_value_number``,
+    ``ix_metadata_values_value_number``). The items at the other end are
     read through their own kind's dataset and table, so like the edge or the
     value they answer to the reader's own policies.
     """
@@ -204,9 +208,15 @@ def joins(dataset_name: str, ctx: FieldContext) -> Joins:
         other = cond.other
         ids = _matching_ids(other.kind, other.conditions, ctx)
         if not isinstance(cond, FilterLinked):
-            value = aliased(MetadataValue)
+            named = cond.named_in
+            if named.tag_id is not None:
+                tagged = aliased(TagValue)
+                value, holding = tagged, tagged.tag_id == named.tag_id
+            else:
+                held = aliased(MetadataValue)
+                value, holding = held, held.property_id == named.property_id
             return exists().where(
-                value.property_id == cond.named_in.property_id,
+                holding,
                 value.value_number == row_id,
                 value.entity_type == other.kind,
                 value.entity_id.in_(ids),

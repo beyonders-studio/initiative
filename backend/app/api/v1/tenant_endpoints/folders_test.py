@@ -512,7 +512,10 @@ async def test_the_counts_beside_the_list_narrow_each_other(
         await mine.file("Private", top, shared=False),
     ]
     tag = await create_tag(session, owner.guild, name="Tag")
-    await mine.send("PUT", f"/tools/file/{tagged}/tags", json={"tag_ids": [tag.id]})
+    put = await mine.send(
+        "PUT", f"/tags/values/file/{tagged}", json={"tags": [{"tag_id": tag.id}]}
+    )
+    assert put.status_code == 200, put.text
 
     assert (await theirs.files(folder_id=top)).keys() == {"Tagged", "Plain"}
     assert (await theirs.files(unfiled=True)).keys() == {"Loose"}

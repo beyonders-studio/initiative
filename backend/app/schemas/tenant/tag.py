@@ -1,13 +1,25 @@
 from datetime import datetime
+from typing import Annotated, Any
 
 from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_validator
 
 from app.core.identity_boundary import GuildId
+from app.core.messages import PropertyMessages
+from app.models.tenant.metadata import MetadataType
 from app.schemas.base import SanitizedBaseModel, TitleStr
 from app.schemas.color import RequiredColorStr
 from app.schemas.kinds import BULK_IDS_MAX
 from app.schemas.query import PageMeta
+from app.schemas.tenant.property import (
+    CounterSettings,
+    CurrencyCode,
+    PropertyOption,
+    shaped,
+)
 from app.schemas.tenant.search import SearchHit
+
+#: How many tags one thing is given at once.
+MAX_TAGS = 100
 
 
 class TagBase(SanitizedBaseModel):
@@ -24,11 +36,57 @@ class TagBase(SanitizedBaseModel):
 
 class TagCreate(TagBase):
     name: TitleStr = Field(..., min_length=1, max_length=100)
+    initiative_id: int | None = None
+    """The initiative whose tag it is; none for the community's."""
+    type: MetadataType | None = None
+    """What value it holds on each thing; none for a tag that holds none."""
+    position: float = 0.0
+    options: list[PropertyOption] | None = None
+    """For a select or multi-select, its options."""
+    currency: CurrencyCode | None = None
+    """The currency a money tag's amounts are in; required for one."""
+    counter: CounterSettings | None = None
+    """A counter's step, bounds and reset value."""
+
+    @model_validator(mode="after")
+    def _shaped(self) -> TagCreate:
+        if self.type is None:
+            self.options = self.currency = self.counter = None
+            return self
+        return shaped(self)
 
 
 class TagUpdate(SanitizedBaseModel):
+    """What changes of a tag. Its type does not: the values it holds would no
+    longer be its own."""
+
     name: TitleStr | None = Field(default=None, min_length=1, max_length=100)
     color: RequiredColorStr | None = None
+    initiative_id: int | None = None
+    """Move it to this initiative, or with ``to_community`` to the community."""
+    to_community: bool = False
+    """Move it to the community."""
+    position: float | None = None
+    options: list[PropertyOption] | None = None
+    """For a select or multi-select, its options, replacing the ones it has."""
+    currency: CurrencyCode | None = None
+    """A money tag's currency. Its amounts stay as they are."""
+    counter: CounterSettings | None = None
+    """A counter's settings, all of them."""
+
+    @field_validator("options")
+    def _unique_slugs(
+        cls, v: list[PropertyOption] | None
+    ) -> list[PropertyOption] | None:
+        if v is not None and len({o.value for o in v}) != len(v):
+            raise ValueError(PropertyMessages.DUPLICATE_OPTION_VALUE)
+        return v
+
+    @model_validator(mode="after")
+    def _one_place(self) -> TagUpdate:
+        if self.to_community and self.initiative_id is not None:
+            raise ValueError("a tag moves to one place")
+        return self
 
     @field_validator("name")
     def validate_name(cls, v: str | None) -> str | None:
@@ -40,7 +98,7 @@ class TagUpdate(SanitizedBaseModel):
 
 
 class TagSummary(SanitizedBaseModel):
-    """Lightweight tag representation for embedding in other schemas."""
+    """A tag on a thing, and its value there."""
 
     model_config = ConfigDict(
         from_attributes=True, json_schema_serialization_defaults_required=True
@@ -49,13 +107,69 @@ class TagSummary(SanitizedBaseModel):
     id: int
     name: str
     color: str
+    initiative_id: int | None = None
+    """The initiative whose tag it is; none for the community's."""
+    type: MetadataType | None = None
+    """What value it holds; none for a tag that holds none."""
+    options: list[PropertyOption] | None = None
+    """For a select or multi-select, its options."""
+    currency: CurrencyCode | None = None
+    counter: CounterSettings | None = None
+    value: Any = None
+    """Its value on the thing, shaped by its type as a property's is; none for
+    a tag that holds none."""
 
 
-def tag_summaries(tags) -> list[TagSummary]:
-    """Serialize tag rows to ``TagSummary`` — the one serializer every taggable
-    entity uses. The caller has already dropped anything trashed; this only
-    shapes what is left."""
-    return [TagSummary(id=tag.id, name=tag.name, color=tag.color) for tag in tags or []]
+class TagMerge(SanitizedBaseModel):
+    """What a tag merges into."""
+
+    tag_id: int
+    """The tag that takes its values, its options and the filters naming it."""
+
+
+class TagValueInput(SanitizedBaseModel):
+    """A tag to put on a thing, and its value there."""
+
+    tag_id: int
+    """The tag."""
+    value: Any = None
+    """Its value, shaped by the tag's type; left out for a tag that holds
+    none, and ``null`` for one left empty."""
+
+
+class TagOptionsChange(SanitizedBaseModel):
+    """Options put on and taken off one multi-select tag's value, against the
+    value as it stands when the change is written, so two people changing
+    different options of it both stand."""
+
+    tag_id: int
+    """The tag."""
+    add: list[str] = Field(default_factory=list, max_length=100)
+    """The options to put on."""
+    remove: list[str] = Field(default_factory=list, max_length=100)
+    """The options to take off."""
+
+
+class TagStep(SanitizedBaseModel):
+    """One step of a counter tag, up or down, from the value it holds when
+    the step is written, so two people stepping it at once both count."""
+
+    tag_id: int
+    """The counter."""
+    up: bool
+    """Whether it goes up rather than down."""
+
+
+#: The tags a create or update body gives a thing, each with its value; on an
+#: update they replace the ones it has.
+TagsIn = Annotated[
+    list[TagValueInput],
+    Field(
+        max_length=MAX_TAGS,
+        description="Its tags, each with its value. On a change, they replace "
+        "the ones it has.",
+    ),
+]
 
 
 def annotated_tags(entity) -> list[TagSummary]:
@@ -77,12 +191,24 @@ class TagRead(TagBase):
     community_id: GuildId = Field(
         validation_alias=AliasChoices("community_id", "guild_id")
     )
+    initiative_id: int | None = None
+    """The initiative whose tag it is; none for the community's."""
+    type: MetadataType | None = None
+    """What value it holds on each thing; none for a tag that holds none."""
+    position: float = 0.0
+    options: list[PropertyOption] | None = None
+    currency: CurrencyCode | None = None
+    counter: CounterSettings | None = None
+    uses: int = 0
+    """How many things carry it, whoever may see them; counted where tags are
+    listed."""
     created_at: datetime
     updated_at: datetime
 
 
-def serialize_tag(tag, *, guild_id: int) -> TagRead:
-    """The wire shape of one tag row.
+def serialize_tag(tag, *, guild_id: int, uses: int = 0) -> TagRead:
+    """The wire shape of one tag row, with ``uses``, how many things carry
+    it, where the caller counted them.
 
     The row lives in its guild's schema and carries no guild column of its
     own, so the guild is handed in by whoever routed the session.
@@ -90,15 +216,15 @@ def serialize_tag(tag, *, guild_id: int) -> TagRead:
     fields = {
         name: getattr(tag, name)
         for name in TagRead.model_fields
-        if name != "community_id"
+        if name not in {"community_id", "uses"}
     }
-    return TagRead(community_id=guild_id, **fields)
+    return TagRead(community_id=guild_id, uses=uses, **fields)
 
 
 class TagSetRequest(SanitizedBaseModel):
-    """Request body for setting tags on an entity."""
+    """The tags a thing carries, and their values, replacing the ones it has."""
 
-    tag_ids: list[int] = Field(default_factory=list, max_length=100)
+    tags: TagsIn = Field(default_factory=list)
 
 
 class TagBulkEditRequest(SanitizedBaseModel):
@@ -108,15 +234,28 @@ class TagBulkEditRequest(SanitizedBaseModel):
     """The kind of thing to tag."""
     target_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
     """Their ids."""
-    add_tag_ids: list[int] = Field(default_factory=list, max_length=100)
-    """The tags to put on."""
-    remove_tag_ids: list[int] = Field(default_factory=list, max_length=100)
+    add_tags: TagsIn = Field(default_factory=list)
+    """The tags to put on: one with a ``value`` given replaces the one a thing
+    has, and one without is put on where it is not and left as it is where it
+    is."""
+    remove_tag_ids: list[int] = Field(default_factory=list, max_length=MAX_TAGS)
     """The tags to take off."""
+    options: list[TagOptionsChange] = Field(default_factory=list, max_length=MAX_TAGS)
+    """Multi-select tags to change an option of, on each thing."""
+    steps: list[TagStep] = Field(default_factory=list, max_length=MAX_TAGS)
+    """Counter tags to step, on each thing."""
 
     @model_validator(mode="after")
     def require_an_operation(self) -> TagBulkEditRequest:
-        if not self.add_tag_ids and not self.remove_tag_ids:
-            raise ValueError("add_tag_ids or remove_tag_ids must be non-empty")
+        changed = [
+            *(change.tag_id for change in self.options),
+            *(step.tag_id for step in self.steps),
+        ]
+        written = {*self.remove_tag_ids, *(entry.tag_id for entry in self.add_tags)}
+        if not changed and not written:
+            raise ValueError("add_tags, remove_tag_ids, options or steps must be given")
+        if len(changed) != len(set(changed)) or written.intersection(changed):
+            raise ValueError("a tag changes or steps once, and alone")
         return self
 
 
@@ -151,3 +290,13 @@ class TagEntityCountsResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     counts: dict[str, int] = Field(default_factory=dict)
+
+
+class TagMovePreview(SanitizedBaseModel):
+    """Response for GET /tags/{id}/move-preview — what moving a tag to an
+    initiative takes it off."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    leaving: int
+    """How many things outside the initiative carry it, and would lose it."""

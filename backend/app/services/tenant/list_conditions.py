@@ -23,9 +23,10 @@ from app.db.query import (
 )
 from app.schemas.query import ConditionItem, FilterCondition, FilterGroup, FilterOp
 from app.services.fields import registry as fields_registry
-from app.services.fields.derive import PROPERTY_VALUES
+from app.services.fields.derive import PROPERTY_VALUES, TAG_VALUES
 from app.services.fields.spec import FieldContext, FieldSpec
 from app.services.tenant import metadata as metadata_service
+from app.services.tenant import tags as tags_service
 
 
 def condition_fields(
@@ -33,14 +34,15 @@ def condition_fields(
 ) -> dict[str, FieldSpec]:
     """What a list of ``dataset_name`` may be narrowed by, and ordered by: the
     columns it returns, each with the operators its type takes and ordering
-    where it orders, and the item's custom properties. Derived, so a column the
-    list starts returning is one its conditions take."""
+    where it orders, and the values of the item's custom properties and tags.
+    Derived, so a column the list starts returning is one its conditions
+    take."""
     return {
         spec.name: spec
         for spec in fields_registry.dataset(dataset_name).fields
         if spec.filterable
         and (
-            spec.name == PROPERTY_VALUES
+            spec.name in (PROPERTY_VALUES, TAG_VALUES)
             or (spec.column is not None and spec.name in returned)
         )
     }
@@ -55,13 +57,17 @@ def read_conditions(raw: str | None) -> list[ConditionItem]:
 
 
 def on_properties(conditions: list[ConditionItem]) -> list[ConditionItem]:
-    """The conditions on custom properties alone, for what is listed beside the
-    kind they were written for. A group counts when all of it is."""
+    """The conditions on the values of custom properties and tags alone, for
+    what is listed beside the kind they were written for. A group counts when
+    all of it is."""
 
     def counts(cond: ConditionItem) -> bool:
         if isinstance(cond, FilterGroup):
             return all(counts(inner) for inner in cond.conditions)
-        return isinstance(cond, FilterCondition) and cond.field == PROPERTY_VALUES
+        return isinstance(cond, FilterCondition) and cond.field in (
+            PROPERTY_VALUES,
+            TAG_VALUES,
+        )
 
     return [cond for cond in conditions if counts(cond)]
 
@@ -93,6 +99,7 @@ async def condition_clauses(
             session, property_ids
         ),
         plugin_fields=await metadata_service.filter_fields(session, plugin_field_ids),
+        tags=await tags_service.condition_tags(session, conditions),
         tools=context.tools,
     )
     if context.user_id is None:

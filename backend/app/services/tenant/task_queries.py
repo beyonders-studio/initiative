@@ -9,8 +9,9 @@ matches the list on screen.
 """
 
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import datetime
 from functools import cache
 from operator import attrgetter
@@ -66,6 +67,7 @@ from app.models.tenant.comment import Comment, in_thread, said_on
 from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
+from app.models.tenant.tag import Tag
 from app.models.tenant.task import (
     RecurrenceStrategy,
     Task,
@@ -81,7 +83,6 @@ from app.schemas.query import (
     SortField,
 )
 from app.schemas.tenant.relationship import TaskEdgeRead
-from app.schemas.tenant.tag import tag_summaries
 from app.schemas.tenant.task import ChecklistProgress, TaskListRead, TaskParentSummary
 from app.services import fields as fields_registry
 from app.services import permissions as permissions_service
@@ -262,13 +263,12 @@ _TO_START = ">"
 
 _TASK: Final = SearchEntityType.task.value
 _PART_OF: Final = RelationshipType.part_of.value
-_TAGGED: Final = RelationshipType.tagged_with.value
 #: The stored kinds of waiting, and those that wait for the other to start.
 _WAITS: Final = frozenset(found_by(RelationshipType.depends_on))
 _STARTS: Final = frozenset(t.value for t in WAITS_FOR_START)
 #: The links a list row reads: what it waits on, the task it is part of and
-#: its parts, and its tags.
-_ROW_LINKS: Final = (*sorted(_WAITS), _PART_OF, _TAGGED)
+#: its parts.
+_ROW_LINKS: Final = (*sorted(_WAITS), _PART_OF)
 
 
 def _row_links(ids: Collection[int]):
@@ -309,20 +309,16 @@ async def _annotate_links(
     reading its own. A second read, of the tasks a part-of link reaches, gives
     the parent's title and whether each part is done: a task's parent is its
     earliest part-of link to a live task, and an archived part is finished with
-    rather than work still to do, so it counts towards neither number.
+    rather than work still to do, so it counts towards neither number. Their
+    tags are a third read, of their own.
     """
     rows = (await session.exec(_row_links(ids))).all()
     waits: dict[int, list[str]] = {}
-    tagged: list[tuple[int, int]] = []
     ups: dict[int, list[int]] = {}
     downs: dict[int, list[int]] = {}
     relations: dict[int, list[TaskEdgeRead]] = {}
     for link_id, source_type, source_id, kind, target_type, target_id in rows:
         mine = source_type == _TASK and source_id in ids
-        if kind == _TAGGED:
-            if mine:
-                tagged.append((source_id, target_id))
-            continue
         if mine and kind in _WAITS:
             marked = _TO_START if kind in _STARTS else ""
             waits.setdefault(source_id, []).append(f"{marked}{target_type}:{target_id}")
@@ -358,7 +354,7 @@ async def _annotate_links(
         if far
         else {}
     )
-    tags = await tags_service.tags_of(session, tagged)
+    tags = await tags_service.tags_for(session, tags_service.TAG_LINKS["task"], ids)
     for task in tasks:
         parent = next(
             (
@@ -387,7 +383,7 @@ async def _annotate_links(
             if parts
             else None,
         )
-        object.__setattr__(task, "tags", tag_summaries(tags.get(task.id or 0, [])))
+        object.__setattr__(task, "tags", tags.get(task.id or 0, []))
         object.__setattr__(task, "relations", relations.get(task.id or 0, []))
     return waits
 
@@ -1103,6 +1099,7 @@ def _global_task_builder(
                 guild_id=guild_id,
                 user_id=current_user.id,
                 property_definitions=q.property_definitions,
+                tags=q.tags,
             ),
         )
 
@@ -1201,6 +1198,9 @@ class TaskListQuery:
     property_definitions: dict
     #: The plug-in fields the reader may filter by (``metadata.filter_fields``).
     plugin_fields: dict
+    #: The tags ``tag_values`` conditions name (``tags.condition_tags``); none
+    #: across communities, whose tag ids are each community's own.
+    tags: dict = dataclass_field(default_factory=dict)
 
 
 @cache
@@ -1247,7 +1247,7 @@ async def parse_task_list_query(
     ``across_guilds_for`` is the reader of a cross-guild ``/me`` list, whose
     session runs in the ``public`` search_path and cannot see any guild's
     ``property_definitions`` table; the definitions are then read in each of
-    their guilds (:func:`_load_property_definitions_across_guilds`)."""
+    their guilds (:func:`_first_in_any_guild`)."""
     try:
         user_conditions = check_task_conditions(conditions)
     except ValueError:
@@ -1270,8 +1270,17 @@ async def parse_task_list_query(
     )
     guild_ids = extract_condition_value(user_conditions, "community_ids")
     if across_guilds_for is not None:
-        property_definitions = await _load_property_definitions_across_guilds(
-            session, across_guilds_for, property_ids_needed, guild_ids
+        property_definitions = (
+            await _first_in_any_guild(
+                session,
+                across_guilds_for,
+                guild_ids,
+                lambda guild: metadata_service.load_definitions_by_ids(
+                    guild, property_ids_needed
+                ),
+            )
+            if property_ids_needed
+            else {}
         )
     else:
         property_definitions = await metadata_service.load_definitions_by_ids(
@@ -1284,6 +1293,18 @@ async def parse_task_list_query(
         if across_guilds_for is not None
         else await metadata_service.filter_fields(session, plugin_field_ids)
     )
+    tags = (
+        await tags_service.condition_tags(session, user_conditions)
+        if across_guilds_for is None
+        else await _first_in_any_guild(
+            session,
+            across_guilds_for,
+            guild_ids,
+            lambda guild: tags_service.condition_tags(guild, user_conditions),
+        )
+        if tags_service.condition_tag_ids(user_conditions)
+        else {}
+    )
 
     return TaskListQuery(
         user_conditions=user_conditions,
@@ -1293,42 +1314,38 @@ async def parse_task_list_query(
         guild_ids=guild_ids,
         property_definitions=property_definitions,
         plugin_fields=plugin_fields,
+        tags=tags,
     )
 
 
-async def _load_property_definitions_across_guilds(
+async def _first_in_any_guild[Row: MetadataDefinition | Tag](
     session: AsyncSession,
     current_user: User,
-    needed: list[int],
     guild_ids: list | None,
-) -> dict[int, MetadataDefinition]:
-    """Load the property definitions a cross-guild ``/me`` list needs, routing
-    into each of the user's guild schemas.
+    load: Callable[[AsyncSession], Awaitable[dict[int, Row]]],
+) -> dict[int, Row]:
+    """The property definitions or tags a cross-guild ``/me`` list's filters
+    need, ``load``-ed in each of the user's guild schemas.
 
     The ``/me`` session runs in the ``public`` search_path and cannot see any
-    guild's ``property_definitions`` table, so the definitions must be loaded
-    under the same per-guild routing the aggregate list itself uses. A property
-    definition id is unique per guild schema; the compiled filter clause only
-    needs the definition's *type* (which typed column to compare), so the first
-    guild that resolves an id wins and its type is reused for every guild's
-    schema-local ``property_id`` predicate."""
-    if not needed:
-        return {}
-
+    guild's tables, so they must be loaded under the same per-guild routing
+    the aggregate list itself uses. An id is unique per guild schema; the
+    compiled filter clause only needs the row's *type* (which typed column to
+    compare), so the first guild that resolves an id wins and its type is
+    reused for every guild's schema-local predicate."""
     target_guilds = await member_guild_ids(
         session, current_user.id, restrict_to=guild_ids
     )
 
     async def _fetch(guild_session, _guild_id: int):
-        defs = await metadata_service.load_definitions_by_ids(guild_session, needed)
-        return list(defs.values())
+        return list((await load(guild_session)).values())
 
-    definitions = await gather_across_guilds(
+    found = await gather_across_guilds(
         session, {current_user.id: target_guilds}, _fetch
     )
-    merged: dict[int, MetadataDefinition] = {}
-    for defn in definitions:
-        merged.setdefault(defn.id, defn)
+    merged: dict[int, Row] = {}
+    for row in found:
+        merged.setdefault(row.id, row)
     return merged
 
 
@@ -1387,6 +1404,7 @@ async def guild_task_query_builder(
         user_id=current_user.id if current_user is not None else None,
         property_definitions=q.property_definitions,
         plugin_fields=q.plugin_fields,
+        tags=q.tags,
         tools=context.tools,
     )
 

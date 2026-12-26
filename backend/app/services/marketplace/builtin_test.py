@@ -30,6 +30,7 @@ from app.models.tenant.metadata import (
     MetadataType,
     MetadataValue,
 )
+from app.models.tenant.tag import Tag
 from app.models.tenant.task import Task, TaskType
 from app.models.tenant.tool_layout import ToolLayout
 from app.services.marketplace import catalog as catalog_service
@@ -168,11 +169,9 @@ async def _installed_events(session, guild_id: int, calendar_id: int):
 
 
 async def _initiative_metadata(session, initiative_id: int) -> list[str]:
-    """The names of the initiative's own metadata."""
+    """The names of the initiative's own tags, which its fields became."""
     rows = await session.exec(
-        select(MetadataDefinition.name).where(
-            MetadataDefinition.of_initiative(initiative_id)
-        )
+        select(Tag.name).where(Tag.initiative_id == initiative_id)
     )
     return list(rows.all())
 
@@ -382,7 +381,8 @@ class TestShippedManifests:
             defn.name: defn
             for defn in await session.exec(
                 select(MetadataDefinition).where(
-                    MetadataDefinition.project_id == project_id
+                    MetadataDefinition.owner == "project",
+                    MetadataDefinition.owner_id == project_id,
                 )
             )
         }

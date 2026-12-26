@@ -336,7 +336,6 @@ async def create_file(
     )
     await attachments_service.claim_uploads(session, file)
 
-    await metadata_service.write_on_create(session, file, file_in.properties)
     await folders_service.place_new(
         session, Tool.file, file.id, file.initiative_id, file_in.folder_id
     )

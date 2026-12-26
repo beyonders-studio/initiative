@@ -3,8 +3,8 @@ proven importer) so every per-type importer resolves cross-references the
 same way:
 
 * tags match-or-create by ``(guild_id, name)``;
-* property definitions match by name+type with option-set compatibility,
-  renamed on collision (never mutate the target's definition);
+* valued fields match the initiative's tags by name+type with option-set
+  compatibility, renamed on collision (never mutate the target's tag);
 * people resolve by handle against the TARGET INITIATIVE's members only,
   with unmatched handles reported, never guessed;
 * names de-duplicate with an ``" (imported)"`` suffix.
@@ -14,17 +14,18 @@ same way:
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from sqlalchemy import func
-from sqlmodel import select
+from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.user_display import handle_of
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.initiative import InitiativeMember
-from app.models.tenant.metadata import CHOICE_TYPES, MetadataDefinition, MetadataType
+from app.models.tenant.metadata import CHOICE_TYPES, MetadataType
 from app.models.tenant.tag import Tag
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -69,19 +70,26 @@ async def ensure_tag(
     name: str,
     color: str,
 ) -> TagResolved:
-    """Find a tag by name in the routed guild's schema, or create it there.
+    """Find a community tag by name in the routed guild's schema, or create it
+    there.
 
     The match is case-insensitive to mirror the tag CRUD's duplicate-name
     rule — otherwise an import could mint a case-variant duplicate that the
-    endpoints would reject with a 409.
+    endpoints would reject with a 409, which a name held by a tag the
+    importer does not see still answers.
     """
-    stmt = select(Tag).where(func.lower(Tag.name) == name.strip().lower())
+    from app.services.tenant.tags import flush_named
+
+    stmt = select(Tag).where(
+        col(Tag.initiative_id).is_(None),
+        func.lower(Tag.name) == name.strip().lower(),
+    )
     existing = (await session.exec(stmt)).one_or_none()
     if existing is not None:
         return TagResolved(id=existing.id, created=False)
     tag = Tag(name=name, color=color)
     session.add(tag)
-    await session.flush()
+    await flush_named(session)
     return TagResolved(id=tag.id, created=True)
 
 
@@ -109,17 +117,13 @@ async def unique_name_in_initiative(
     return unique_name(set(taken.all()), desired)
 
 
-async def unique_property_name(
-    session: AsyncSession, *, initiative_id: int, desired_name: str
-) -> str:
-    stmt = select(MetadataDefinition.name).where(
-        MetadataDefinition.of_initiative(initiative_id)
-    )
-    existing = {row for row in (await session.exec(stmt)).all()}
-    if desired_name not in existing:
+def unique_tag_name(existing: Collection[str], desired_name: str) -> str:
+    """``desired_name``, or ``desired_name_<n>`` for the first ``n`` from 2
+    that none of ``existing``, names in lower case, holds in any case."""
+    if desired_name.lower() not in existing:
         return desired_name
     n = 2
-    while f"{desired_name}_{n}" in existing:
+    while f"{desired_name}_{n}".lower() in existing:
         n += 1
     return f"{desired_name}_{n}"
 
@@ -171,13 +175,20 @@ def handle_key(handle: str | None) -> str:
     return (handle or "").strip().lower()
 
 
-async def load_initiative_properties(
+async def load_tags_reaching(
     session: AsyncSession, *, initiative_id: int
-) -> dict[str, MetadataDefinition]:
-    stmt = select(MetadataDefinition).where(
-        MetadataDefinition.of_initiative(initiative_id)
+) -> dict[str, Tag]:
+    """The tags reaching the initiative that the reader sees, by name in
+    lower case: the community's, and the initiative's in place of one of the
+    same name."""
+    stmt = (
+        select(Tag)
+        .where(
+            or_(col(Tag.initiative_id).is_(None), Tag.initiative_id == initiative_id)
+        )
+        .order_by(col(Tag.initiative_id).nulls_first())
     )
-    return {pd.name: pd for pd in (await session.exec(stmt)).all()}
+    return {tag.name.lower(): tag for tag in (await session.exec(stmt)).all()}
 
 
 class _EnvelopePropertyValue(Protocol):

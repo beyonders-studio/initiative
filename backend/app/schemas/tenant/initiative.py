@@ -236,6 +236,9 @@ class ToolCountsResponse(SanitizedBaseModel):
     tool that keeps them."""
     tag_counts: dict[int, int] | None = None
     """How many rows each tag is on; ``null`` unless it was asked for."""
+    choice_counts: dict[int, dict[str, int]] | None = None
+    """How many rows hold each option of a dropdown tag, by tag; ``null``
+    unless the tag counts were asked for."""
     untagged_count: int | None = None
     folder_counts: dict[int, int] | None = None
     """How many rows each folder holds itself, not counting the folders in it;

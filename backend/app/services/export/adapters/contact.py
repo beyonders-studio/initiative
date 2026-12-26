@@ -37,7 +37,7 @@ from app.services.export.adapters._common import (
 from app.services.export.contract import RenderItem
 from app.services.export.i18n import et, export_locale
 from app.services.export.property_values import (
-    portable_summaries,
+    plain_tags,
     property_export_dict,
 )
 from app.services.tenant import contacts as contacts_service
@@ -72,7 +72,7 @@ class ContactAdapter(ToolExportAdapter):
 
 
 def _property_cell(summary: Any, locale: str) -> Any:
-    """A property's value as the import reads it back: as the list shows it,
+    """A tag's value as the import reads it back: as the list shows it,
     but a moment in full and a person by handle, which name one exactly, and
     each of several choices on a line of its own."""
     if summary is None:
@@ -126,28 +126,25 @@ def _table(
             "tags",
             values.label("tag_ids", locale),
             lambda c: "\n".join(
-                sorted((tag.name for tag in annotated_tags(c)), key=str.casefold)
+                sorted((tag.name for tag in plain_tags(c)), key=str.casefold)
             ),
         ),
     ]
-    properties = {
-        summary.property_id: summary.name
+    valued = {
+        tag.id: tag.name
         for contact in contacts
-        for summary in portable_summaries(contact)
+        for tag in annotated_tags(contact)
+        if tag.type is not None
     }
     columns += [
         values.Column(
-            f"property.{property_id}",
-            et("contacts.metadata", locale, name=name),
-            lambda c, property_id=property_id: _property_cell(
-                next(
-                    (s for s in portable_summaries(c) if s.property_id == property_id),
-                    None,
-                ),
-                locale,
+            f"tag.{tag_id}",
+            et("contacts.tag", locale, name=name),
+            lambda c, tag_id=tag_id: _property_cell(
+                next((t for t in annotated_tags(c) if t.id == tag_id), None), locale
             ),
         )
-        for property_id, name in properties.items()
+        for tag_id, name in valued.items()
     ]
     return {
         "columns": values.head(columns),

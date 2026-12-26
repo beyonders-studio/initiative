@@ -64,7 +64,6 @@ from app.services.tenant import attachments as attachments_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import folders as folders_service
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import view_as, widget_canvas
@@ -236,17 +235,16 @@ async def create_dashboard(
             actor_user_id=guild_context.user_id,
         )
 
-    if dashboard_in.tag_ids:
+    if dashboard_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.dashboard],
             guild_id=guild_context.guild_id,
             entity_id=dashboard.id,
-            tag_ids=dashboard_in.tag_ids,
+            tags=dashboard_in.tags,
         )
 
     await attachments_service.claim_uploads(session, dashboard)
-    await metadata_service.write_on_create(session, dashboard, dashboard_in.properties)
     await folders_service.write_on_create(session, dashboard, dashboard_in.folder_id)
     await session.commit()
     if listing_id is not None:

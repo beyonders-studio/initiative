@@ -20,16 +20,15 @@ from app.core.rules import SURFACE_PLUGINS, SetBy
 from app.db.plugin_tools import provisioned_tools
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.data_job import DataJobStatus
+from app.models.tenant.metadata import MetadataType
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.resource_grant import ResourceGrant
 from app.models.tenant.tool_layout import ToolLayout
 from app.services.platform import rules
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
 from app.testing import COUNTERS_UID, install_tool_plugin
 from app.testing.factories import (
     create_initiative,
-    create_property_definition,
     create_tag,
     route_session_to_guild,
 )
@@ -70,7 +69,7 @@ async def _import(client: Any, actor: Any, envelope: Any, initiative_id: int) ->
 async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
     client, session, acting_user
 ):
-    """A group exported with its counters, fields, tags, property values,
+    """A group exported with its counters, fields, tags and their values,
     links and layouts comes back in another initiative the tool is placed
     in. The envelope is refused where the tool is not installed, not placed,
     or not the importer's to create."""
@@ -102,18 +101,22 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
         )
     ]
     loot = await create_tag(session, a.guild, name="Loot")
-    note = await create_property_definition(session, a.initiative, name="Note")
-    await session.commit()
-    await call("PUT", f"/tools/{GROUP}/{group['id']}/tags", {"tag_ids": [loot.id]})
-    await call(
-        "POST",
-        "/tags/bulk",
-        {"target_type": COUNTER, "target_ids": [gold["id"]], "add_tag_ids": [loot.id]},
+    note = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Note", type=MetadataType.text
     )
     await call(
         "PUT",
-        f"/properties/{GROUP}/{group['id']}",
-        {"values": [{"property_id": note.id, "value": "Shared"}]},
+        f"/tags/values/{GROUP}/{group['id']}",
+        {"tags": [{"tag_id": loot.id}, {"tag_id": note.id, "value": "Shared"}]},
+    )
+    await call(
+        "POST",
+        "/tags/bulk",
+        {
+            "target_type": COUNTER,
+            "target_ids": [gold["id"]],
+            "add_tags": [{"tag_id": loot.id}],
+        },
     )
     await call(
         "POST",
@@ -153,8 +156,8 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
     assert result["created"]["counter_group"] == 1
     assert result["created"]["counter"] == 2
     assert result["links_created"] == 1
-    # The tag is the community's; the property is made in the target, as
-    # properties are each initiative's.
+    # The plain tag is the community's; the one holding a value is made in
+    # the target, as it was its initiative's.
     assert result["matched"] == {"tags": 1, "properties": 0}
     assert result["created"]["properties"] == 1
 
@@ -181,21 +184,17 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
     ]
     links = tags_service.tag_links(tools)
     assert [
-        t.name
+        (t.name, t.value, t.initiative_id)
         for t in (await tags_service.tags_for(session, links[GROUP], [made.id]))[
             made.id
         ]
-    ] == ["Loot"]
+    ] == [("Loot", None, None), ("Note", "Shared", target.id)]
     assert [
         t.name
         for t in (await tags_service.tags_for(session, links[COUNTER], [items[0].id]))[
             items[0].id
         ]
     ] == ["Loot"]
-    (value,) = (await metadata_service.summaries_by_id(session, GROUP, [made.id]))[
-        made.id
-    ]
-    assert (value.name, value.value) == ("Note", "Shared")
     code = tools.kind_codes[COUNTER]
     edge = (
         await session.exec(

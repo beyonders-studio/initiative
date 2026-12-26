@@ -9,14 +9,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityRole
 from app.models.platform.user import User
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
+from app.models.tenant.metadata import MetadataType
+from app.models.tenant.tag import Tag
 from app.models.tenant.tool_layout import ToolLayout
 from app.services.tenant import task_types as task_types_service
 from app.testing import Actor, guild_of, route_session_to_guild
 from app.testing.factories import (
     create_initiative,
     create_project,
-    create_property_definition,
+    create_tag,
 )
 
 
@@ -40,10 +41,10 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
 ):
     """A type starts from one place only. Starting values are set, carried to
     a type started from it, and cleared (nothing in them is nothing to start).
-    A gallery type brings its look, its start and its fields, using a field
-    the initiative has of the same kind. Types copy from another project with
-    their pages, leaving behind properties of another initiative. The gallery
-    speaks the reader's language."""
+    A gallery type brings its look, its start and its fields, as the
+    initiative's tags, using a tag the initiative has of the same kind. Types
+    copy from another project with their pages, leaving behind the tags of
+    another initiative. The gallery speaks the reader's language."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -98,13 +99,13 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     )
     assert emptied.json()["starting_values"] is None
 
-    # One field the initiative already has, one it has under another kind, and
+    # One tag the initiative already has, one it has under another kind, and
     # one it lacks.
-    cost = await create_property_definition(
-        session, a.initiative, name="cost", type=MetadataType.number
+    cost = await create_tag(
+        session, a.guild, initiative=a.initiative, name="cost", type=MetadataType.number
     )
-    await create_property_definition(
-        session, a.initiative, name="Link", type=MetadataType.text
+    await create_tag(
+        session, a.guild, initiative=a.initiative, name="Link", type=MetadataType.text
     )
     await session.commit()
     created = await client.post(
@@ -118,7 +119,7 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
         "plain",
     )
     # The Cost it had is used; the Link of another kind is left alone.
-    assert body["field_ids"] == [cost.id]
+    assert body["tag_ids"] == [cost.id]
     chore = await client.post(
         url, json={"name": "Chore", "gallery_key": "chore"}, headers=a.headers
     )
@@ -129,14 +130,13 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     await route_session_to_guild(session, guild_of(a.project))
     [location] = (
         await session.exec(
-            select(MetadataDefinition).where(
-                MetadataDefinition.initiative_id == a.initiative.id,
-                MetadataDefinition.name == "Location",
+            select(Tag).where(
+                Tag.initiative_id == a.initiative.id, Tag.name == "Location"
             )
         )
     ).all()
     assert location.type == MetadataType.text
-    assert event.json()["field_ids"] == [location.id]
+    assert event.json()["tag_ids"] == [location.id]
 
     source = await create_project(session, a.initiative, a.user, name="Source")
     near = await create_project(session, a.initiative, a.user, name="Near")
@@ -145,8 +145,12 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     )
     far = await create_project(session, other_initiative, a.user, name="Far")
     await route_session_to_guild(session, guild_of(source))
-    effort = await create_property_definition(
-        session, a.initiative, name="Effort", type=MetadataType.number
+    effort = await create_tag(
+        session,
+        a.guild,
+        initiative=a.initiative,
+        name="Effort",
+        type=MetadataType.number,
     )
     chore = (
         await client.post(
@@ -158,7 +162,7 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     page = {
         "side": [
             {"type": "field", "props": {"field": "title"}},
-            {"type": "field", "props": {"field": f"property:{effort.id}"}},
+            {"type": "field", "props": {"field": f"tag:{effort.id}"}},
         ]
     }
     await route_session_to_guild(session, guild_of(source))
@@ -194,7 +198,7 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
         )
     ).one()
     assert near_page.definition == page
-    # Into another initiative's: its properties stay where they are.
+    # Into another initiative's: its tags stay where they are.
     far_copy = await client.post(
         _types_url(a, far.id) + "/copy",
         json={"source_project_id": source.id, "type_ids": [chore["id"]]},

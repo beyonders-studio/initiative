@@ -107,6 +107,9 @@ _SIDE_EFFECTS: frozenset[str] = frozenset(
         # An initiative's pins, written by the trigger that pins a tool as it
         # is made and unpins one moved elsewhere.
         "initiative_pins",
+        # How many things each tag is on: read by the tags' read policy, and
+        # written by the trigger on tag_values.
+        "tag_uses",
     }
 )
 
@@ -131,6 +134,9 @@ _NAMED: dict[str, PluginTableAccess] = {
     # row it is on, per row, and an install reaches its own on itself with
     # none (``guild_ddl._metadata_values_scope``).
     "metadata_values": PluginTableAccess(PluginTableKind.scoped),
+    # The tags' scope and the scope of the tool that governs the row a tag is
+    # on, per row (``guild_ddl._tag_values_scope``).
+    "tag_values": PluginTableAccess(PluginTableKind.scoped),
     "initiative_members": _scoped("members"),
     "webhook_subscriptions": PluginTableAccess(PluginTableKind.subscriptions),
     **{

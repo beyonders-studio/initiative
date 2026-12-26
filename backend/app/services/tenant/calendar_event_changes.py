@@ -237,6 +237,8 @@ async def _apply_update(
     old_calendar = event.calendar_id
 
     updated = False
+    # The events leaving their initiative, the series' overrides with it.
+    leaving: list[int] = []
 
     if "calendar_id" in update_data and update_data["calendar_id"] != event.calendar_id:
         # Moving between calendars needs write on the destination too.
@@ -260,17 +262,18 @@ async def _apply_update(
         # move, while the values still resolve.
         if destination.initiative_id != event.calendar.initiative_id:
             overrides = await occurrences_service.overrides(session, event)
+            leaving = [int(e.id or 0) for e in (event, *overrides)]
             await metadata_service.drop_values(
-                session,
-                "calendar_event",
-                [e.id for e in (event, *overrides)],
-                moved=True,
+                session, "calendar_event", leaving, moved=True
             )
-            # With their own values gone, the overrides follow the series'.
+            # With their own values gone, the overrides follow the series',
+            # and its tags, whose initiative's ones go too.
             for override in overrides:
-                occurrences_service.unmark(override, ["properties"])
+                occurrences_service.unmark(override, ["properties", "tags"])
                 session.add(override)
         event.calendar_id = update_data["calendar_id"]
+        # Tags given with the move are held to where it now sits.
+        await session.flush()
         # Only those who can open the destination stay on the list.
         await events_service.set_event_attendees(
             session,
@@ -307,13 +310,13 @@ async def _apply_update(
     if "recurrence" in update_data:
         updated = True
 
-    if update_data.get("tag_ids") is not None:
+    if update_data.get("tags") is not None and event_in.tags is not None:
         await tags_service.set_entity_tags(
             session,
             tags_service.EXTRA_TAG_LINKS["calendar_event"],
             guild_id=context.guild_id,
             entity_id=event.id,
-            tag_ids=update_data["tag_ids"],
+            tags=event_in.tags,
         )
         await session.flush()
         # An occurrence's own tags stay its own; a series' reach its
@@ -370,6 +373,8 @@ async def _apply_update(
             if event.calendar_id != old_calendar:
                 changed.add("attendees")
             await occurrences_service.follow(session, event, changed)
+        # Once the overrides have followed it there too.
+        await tags_service.moved(session, "calendar_event", leaving)
 
         # Attendees hear of the change from the change log, as everyone
         # subscribed to the event does (``subscription_notices``).

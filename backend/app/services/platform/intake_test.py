@@ -12,8 +12,8 @@ from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.tenant.comment import Comment, CommentAudience, said_on
 from app.models.tenant.intake import IntakeBinding, IntakeCase
-from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.project import Project
+from app.models.tenant.tag import Tag
 from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
 from app.services.platform import case_activity
 from app.services.platform import intake as intake_service
@@ -214,16 +214,13 @@ async def test_refs_land_as_property_values(session, bound):
     assert outcome is not None
 
     await set_rls_context(session, SystemGuild(bound["guild"].id))
-    definitions = {
-        definition.name: definition
-        for definition in await session.exec(
-            select(MetadataDefinition).where(
-                MetadataDefinition.initiative_id == bound["initiative"].id
-            )
+    tags = set(
+        await session.exec(
+            select(Tag.name).where(Tag.initiative_id == bound["initiative"].id)
         )
-    }
-    assert CaseField.subject_user.value in definitions
-    assert CaseField.subject_guild.value in definitions
+    )
+    assert CaseField.subject_user.value in tags
+    assert CaseField.subject_guild.value in tags
 
 
 async def test_a_sustained_run_makes_one_case(session, bound):
@@ -505,7 +502,7 @@ async def test_a_moderation_case_links_to_what_it_is_about(
     """The link a case carries opens the thing in its community, through the
     app's resolver; a kind with no page of its own gets none."""
     from app.core.config import settings
-    from app.services.tenant.metadata import summaries_by_id
+    from app.services.tenant import tags as tags_service
 
     await _bind(
         session,
@@ -523,9 +520,11 @@ async def test_a_moderation_case_links_to_what_it_is_about(
     await set_rls_context(session, SystemGuild(bound["guild"].id))
     values = {
         summary.name: summary.value
-        for summary in (await summaries_by_id(session, "task", [outcome.task_id]))[
-            outcome.task_id
-        ]
+        for summary in (
+            await tags_service.tags_for(
+                session, tags_service.TAG_LINKS["task"], [outcome.task_id]
+            )
+        )[outcome.task_id]
     }
     expected = (
         f"{settings.APP_URL.rstrip('/')}/c/7/go/{kind.replace('_', '-')}/12"

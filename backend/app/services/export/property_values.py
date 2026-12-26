@@ -17,13 +17,16 @@ with one rule set:
 - signature        → ``value_name``, the name its signer typed, and when as
   ``value_text``, which an import leaves out: an import signs for nobody
 
-A task's value of its project's metadata says ``project``, so an import puts
-it on the project's metadata rather than among the initiative's properties.
+A task's value of its project's property says ``project``, so an import puts
+it on the project's property. Every other value is a tag's, which an import
+binds to a tag of that name and type, as it bound the initiative's fields
+before they were tags; a tag with no value goes by name in ``tags``.
 
-Reads the ``PropertySummary`` list every row carries once
-``metadata_service.annotate_properties`` has run — the same values its read
-shows, but a collection's metadata, which its collection's own record carries,
-and a plug-in's, which only the plug-in writes.
+Reads the ``PropertySummary`` and ``TagSummary`` lists every row carries once
+``metadata_service.annotate_properties`` and ``tags_service.annotate_tags``
+have run — the same values its read shows, but a collection's properties,
+which its collection's own record carries, and a plug-in's, which only the
+plug-in writes.
 """
 
 from __future__ import annotations
@@ -33,13 +36,14 @@ from typing import Any
 
 from app.core import usernames
 from app.schemas.tenant.property import PropertySummary, annotated_properties
+from app.schemas.tenant.tag import TagSummary, annotated_tags
 
 
 def _iso(value: Any) -> Any:
     return value.isoformat() if isinstance(value, (date, datetime)) else value
 
 
-def property_export_dict(summary: PropertySummary) -> dict:
+def property_export_dict(summary: PropertySummary | TagSummary) -> dict:
     prop_type = (
         summary.type.value if hasattr(summary.type, "value") else str(summary.type)
     )
@@ -76,22 +80,34 @@ def property_export_dict(summary: PropertySummary) -> dict:
         record["value_text"] = _iso(value["signed_at"])
     if summary.currency is not None:
         record["currency"] = summary.currency.value
-    if summary.project_id is not None:
+    if getattr(summary, "owner", None) == "project":
         record["project"] = True
     return record
 
 
 def portable_summaries(row: Any) -> list[PropertySummary]:
-    """The values ``row`` carries that an envelope carries with it: the
-    initiative's properties and its project's metadata."""
+    """The property values ``row`` carries that an envelope carries with it:
+    its tool's."""
     return [
         summary
         for summary in annotated_properties(row)
-        if summary.install_id is None and summary.collection_id is None
+        if summary.install_id is None and summary.owner != "collection"
     ]
 
 
+def plain_tags(row: Any) -> list[TagSummary]:
+    """The tags on ``row`` that hold no value, which an envelope names."""
+    return [tag for tag in annotated_tags(row) if tag.type is None]
+
+
 def exported_properties(row: Any) -> list[dict]:
-    """The values ``row`` carries with it (:func:`portable_summaries`), in the
-    flat by-name encoding."""
-    return [property_export_dict(summary) for summary in portable_summaries(row)]
+    """The values ``row`` carries with it, its project's properties
+    (:func:`portable_summaries`) and its tags', in the flat by-name
+    encoding."""
+    return [
+        property_export_dict(summary)
+        for summary in (
+            *portable_summaries(row),
+            *(tag for tag in annotated_tags(row) if tag.type is not None),
+        )
+    ]

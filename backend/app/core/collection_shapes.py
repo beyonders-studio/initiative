@@ -12,7 +12,7 @@ and then written in the language of whoever made it. So is the currency a
 money field starts in, which follows the maker's language too.
 
 Unlike a task type's, a shape's fields are the collection's own
-(``property_definitions.collection_id``), not properties of the initiative, so
+(``metadata_definitions.owner``), not properties of the initiative, so
 two collections never share a field by name.
 """
 

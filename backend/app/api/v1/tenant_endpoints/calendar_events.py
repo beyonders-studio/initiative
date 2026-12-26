@@ -400,13 +400,13 @@ async def create_calendar_event(
         await events_service.set_event_attendees(
             session, event, event_in.attendee_ids, calendar=calendar
         )
-    if event_in.tag_ids:
+    if event_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.EXTRA_TAG_LINKS["calendar_event"],
             guild_id=guild_context.guild_id,
             entity_id=event.id,
-            tag_ids=event_in.tag_ids,
+            tags=event_in.tags,
         )
 
     await _notify_invited(

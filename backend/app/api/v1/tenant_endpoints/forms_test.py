@@ -504,10 +504,12 @@ async def test_a_response_is_filled_in_read_and_changed_by_its_own_people(
     tag = await create_tag(session, writer.guild, name="Follow up")
     one = writer.g(f"/form-responses/{to_tag.id}")
     refused = await client.patch(
-        one, headers=member.headers, json={"tag_ids": [tag.id]}
+        one, headers=member.headers, json={"tags": [{"tag_id": tag.id}]}
     )
     assert refused.status_code == 403
-    tagged = await client.patch(one, headers=writer.headers, json={"tag_ids": [tag.id]})
+    tagged = await client.patch(
+        one, headers=writer.headers, json={"tags": [{"tag_id": tag.id}]}
+    )
     assert tagged.status_code == 200, tagged.text
     assert [t["name"] for t in tagged.json()["tags"]] == ["Follow up"]
     own = await client.get(

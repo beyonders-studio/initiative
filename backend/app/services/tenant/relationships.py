@@ -876,11 +876,7 @@ async def _edges_for_many(
             EntityRelationship.removed_at.is_(None),  # type: ignore[union-attr]
         )
         if not include_tags:
-            stmt = stmt.where(
-                EntityRelationship.relationship_type
-                != RelationshipType.tagged_with.value,
-                other_column != SearchEntityType.tag.value,
-            )
+            stmt = stmt.where(other_column != SearchEntityType.tag.value)
         return stmt
 
     found: dict[int, EntityRelationship] = {}
@@ -1022,12 +1018,6 @@ def records_edges(session: AsyncSession) -> bool:
     return context is None or "relationships" in context.install_write
 
 
-#: Edge types a copy does not carry. Tags travel through ``copy_entity_tags``,
-#: and a derived edge is read out of a body on save rather than asserted, so
-#: neither is copied here.
-_UNCOPIED_TYPES = frozenset({RelationshipType.tagged_with}) | DERIVED_TYPES
-
-
 async def copy_links(
     session: AsyncSession, kind: str, copies: Mapping[int, int]
 ) -> None:
@@ -1079,7 +1069,8 @@ async def copy_links(
                 confidence=row.confidence,
             )
             for row in sorted(edges.values(), key=lambda r: (r.created_at, r.id or 0))
-            if RelationshipType(row.relationship_type) not in _UNCOPIED_TYPES
+            # A derived edge is read out of a body on save, not asserted.
+            if RelationshipType(row.relationship_type) not in DERIVED_TYPES
         ],
         user_id=require_actor_context(session).user_id,
     )

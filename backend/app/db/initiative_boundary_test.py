@@ -96,7 +96,6 @@ from app.testing import (
     convert_counters,
     create_initiative,
     create_project,
-    create_property_definition,
     create_tag,
     create_task,
     drain_notices,
@@ -140,11 +139,12 @@ _SET_ASIDE_FREEZE_GUARDS = sa.text(
 class _Parent:
     """A foreign key the row's own CHECK requires set, though it may be NULL,
     or one whose parent must be of a shape: made with ``values``, the row
-    taking the columns ``takes`` names from it."""
+    taking each ``(column, parent's column)`` of ``takes`` from it. A column
+    the row does not have is handed on to the subject it names instead."""
 
     table: str
     values: tuple[tuple[str, Any], ...] = ()
-    takes: tuple[str, ...] = ()
+    takes: tuple[tuple[str, str], ...] = ()
 
 
 #: A person column the row's own CHECK requires set, though it may be NULL.
@@ -167,7 +167,7 @@ _SHAPES: dict[str, dict[str, Any]] = {
         "form_version_id": _Parent(
             "form_versions",
             values=(("published_at", datetime(2026, 1, 1, tzinfo=UTC)),),
-            takes=("form_id",),
+            takes=(("form_id", "form_id"),),
         ),
     },
     # Evidence belongs to exactly one report or case.
@@ -194,6 +194,18 @@ _SHAPES: dict[str, dict[str, Any]] = {
     "folder_items": {"tool": Tool.file.value, "item_id": _Parent("files")},
     # An address names exactly one project, calendar or install.
     "email_addresses": {"project_id": _Parent("projects")},
+    # A property belongs to exactly one tool, collection, plug-in or form; a
+    # project's value is on a task in that project.
+    "metadata_definitions": {
+        "owner": Tool.project.value,
+        "owner_id": _Parent("projects"),
+    },
+    "metadata_values": {
+        "entity_type": "task",
+        "property_id": _Parent(
+            "metadata_definitions", takes=(("project_id", "owner_id"),)
+        ),
+    },
 }
 
 #: A row of the table on the left is read only with a row of the one on the
@@ -463,7 +475,7 @@ class _Seeder:
         """A fresh row of ``parent``: its id, and the columns the row takes
         from it."""
         row = await self.make(parent.table, owner, inherit=dict(parent.values))
-        return row["id"], {c: row[c] for c in parent.takes}
+        return row["id"], {mine: row[theirs] for mine, theirs in parent.takes}
 
     async def values(
         self, name: str, owner: int, inherit: dict[str, Any] | None = None
@@ -537,6 +549,7 @@ class _Seeder:
             subject = await self.make(
                 entity_tables(self.tools).get(kind, kind),
                 owner,
+                inherit={k: v for k, v in values.items() if k not in table.c},
                 share=name != "resource_grants",
             )
             values[id_column] = subject["id"]
@@ -544,7 +557,7 @@ class _Seeder:
         for column in table.columns:
             if column.name not in values and self.required(table, column):
                 values[column.name] = self._fill(table, column)
-        return values
+        return {k: v for k, v in values.items() if k in table.c}
 
     async def make(
         self,
@@ -1585,9 +1598,9 @@ async def _tags_and_links(
         statuses = [
             (
                 await client.put(
-                    actor.g(f"/tools/{a.tool.kind}/{a.rows[a.tool.kind]}/tags"),
+                    actor.g(f"/tags/values/{a.tool.kind}/{a.rows[a.tool.kind]}"),
                     headers=actor.headers,
-                    json={"tag_ids": [tag.id]},
+                    json={"tags": [{"tag_id": tag.id}]},
                 )
             ).status_code,
             (
@@ -1610,7 +1623,7 @@ async def _tags_and_links(
                 json={
                     "target_type": kind,
                     "target_ids": [row_id],
-                    "add_tag_ids": [tag.id],
+                    "add_tags": [{"tag_id": tag.id}],
                 },
             )
             statuses.append(response.status_code)
@@ -1640,16 +1653,17 @@ async def _tags_and_links(
                 json=[],
             )
             assert response.status_code == 404, (kind, response.text)
+            # A tag on nothing they can read is not there for them.
             response = await client.get(
                 actor.g(f"/tags/{tag.id}/entities"),
                 headers=actor.headers,
                 params={"kind": kind},
             )
-            assert response.json()["items"] == [], (kind, response.text)
+            assert response.status_code == 404, (kind, response.text)
         response = await client.get(
             actor.g(f"/tags/{tag.id}/counts"), headers=actor.headers
         )
-        assert response.json()["counts"] == {}, response.text
+        assert response.status_code == 404, response.text
 
     for kind, row_id in a.rows.items():
         response = await client.get(
@@ -1671,14 +1685,18 @@ async def _tags_and_links(
     stranger = f"stranger.{'x' * 14}"
     for response in (
         await client.put(
-            a.moderator_a.g(f"/tools/{stranger}/1/tags"),
+            a.moderator_a.g(f"/tags/values/{stranger}/1"),
             headers=a.moderator_a.headers,
-            json={"tag_ids": [tag.id]},
+            json={"tags": [{"tag_id": tag.id}]},
         ),
         await client.post(
             a.moderator_a.g("/tags/bulk"),
             headers=a.moderator_a.headers,
-            json={"target_type": stranger, "target_ids": [1], "add_tag_ids": [tag.id]},
+            json={
+                "target_type": stranger,
+                "target_ids": [1],
+                "add_tags": [{"tag_id": tag.id}],
+            },
         ),
         await client.get(
             a.moderator_a.g(f"/tags/{tag.id}/entities"),
@@ -1855,6 +1873,7 @@ async def _exports_and_counts(
     assert response.json() == {
         "views": {"active": 1, "archived": 0},
         "tag_counts": {},
+        "choice_counts": {},
         "untagged_count": 1,
         "folder_counts": None,
         "unfiled_count": None,
@@ -2090,7 +2109,7 @@ async def _notices_and_marks(
     moderator of B and a member of no initiative hear nothing, though it is
     shared with them by name, they are mentioned and they subscribed to it
     and its tool. Neither of them views, bookmarks or subscribes to A's rows
-    or sets a property on them, which A's moderators do; a kind the community
+    or tags them with A's tags, which A's moderators do; a kind the community
     lacks is not found."""
     mentioned_a, subscriber_a = [
         await acting_user(
@@ -2100,10 +2119,10 @@ async def _notices_and_marks(
         )
         for _ in range(2)
     ]
-    text = await create_property_definition(session, a.admin.initiative)
-    person = await create_property_definition(
-        session, a.admin.initiative, type=MetadataType.user_reference
-    )
+    text, person = [
+        await create_tag(session, a.guild, initiative=a.admin.initiative, type=kind)
+        for kind in (MetadataType.text, MetadataType.user_reference)
+    ]
     # Subscribed before they were moved out of reach: kept, and not told.
     for actor in (a.moderator_b, a.outsider):
         for kind, row_id in a.rows.items():
@@ -2117,14 +2136,14 @@ async def _notices_and_marks(
             )
     await session.commit()
 
-    def properties(actor: Actor, kind: str, values: list[dict[str, Any]]) -> Any:
+    def tagged(actor: Actor, kind: str, tags: list[dict[str, Any]]) -> Any:
         return client.put(
-            actor.g(f"/properties/{kind}/{a.rows.get(kind, 1)}"),
+            actor.g(f"/tags/values/{kind}/{a.rows.get(kind, 1)}"),
             headers=actor.headers,
-            json={"values": values},
+            json={"tags": tags},
         )
 
-    written = [{"property_id": text.id, "value": "boundary"}]
+    written = [{"tag_id": text.id, "value": "boundary"}]
     for actor in (a.moderator_b, a.outsider):
         for kind, row_id in a.rows.items():
             for mark in ("view", "subscribe"):
@@ -2133,7 +2152,7 @@ async def _notices_and_marks(
                     headers=actor.headers,
                 )
                 assert response.status_code == 404, (mark, kind, response.text)
-            response = await properties(actor, kind, written)
+            response = await tagged(actor, kind, written)
             assert response.status_code == 404, (kind, response.text)
         response = await client.put(
             actor.g(f"/personal-items/bookmark/{a.tool.kind}/{a.rows[a.tool.kind]}"),
@@ -2157,7 +2176,7 @@ async def _notices_and_marks(
             method, a.moderator_a.g(path), headers=a.moderator_a.headers
         )
         assert response.status_code == 404, (path, response.text)
-    response = await properties(a.moderator_a, stranger, written)
+    response = await tagged(a.moderator_a, stranger, written)
     assert response.status_code == 404, response.text
 
     response = await client.put(
@@ -2186,13 +2205,13 @@ async def _notices_and_marks(
     assert response.status_code == 200, response.text
     assert response.json()["subscribed"] is True
     for kind in a.rows:
-        response = await properties(a.moderator_a, kind, written)
+        response = await tagged(a.moderator_a, kind, written)
         assert response.status_code == 200, (kind, response.text)
-        assert [value["value"] for value in response.json()["items"]] == ["boundary"]
-        response = await properties(
+        assert [tag["value"] for tag in response.json()["items"]] == ["boundary"]
+        response = await tagged(
             a.moderator_a,
             kind,
-            [{"property_id": person.id, "value": a.outsider.user.id}],
+            [{"tag_id": person.id, "value": a.outsider.user.id}],
         )
         assert response.status_code == 422, (kind, response.text)
 

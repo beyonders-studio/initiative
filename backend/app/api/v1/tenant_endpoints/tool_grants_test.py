@@ -35,15 +35,16 @@ from app.db import post_commit
 from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import Notification, NotificationType
 from app.models.tenant.initiative import InitiativeRoleModel
-from app.models.tenant.metadata import MetadataType, MetadataValue
+from app.models.tenant.metadata import MetadataType
 from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.models.tenant.tag import TagValue
 from app.services.tenant import named_people
 from app.testing import (
+    assign_tag,
     create_calendar_event,
     create_collection,
-    create_property_definition,
-    create_property_value,
     create_resource_grant,
+    create_tag,
     create_task,
     create_tool_entity,
     enable_all_tools,
@@ -63,13 +64,16 @@ async def _invite(session: AsyncSession, actor, calendar, person) -> None:
 
 
 async def _person_field(session: AsyncSession, actor, entity, person) -> None:
-    definition = await create_property_definition(
-        session, actor.initiative, type=MetadataType.user_reference
+    tag = await create_tag(
+        session,
+        actor.guild,
+        initiative=actor.initiative,
+        type=MetadataType.user_reference,
     )
-    await create_property_value(session, entity, definition, value_user_id=person.id)
+    await assign_tag(session, entity, tag, value_user_id=person.id, commit=True)
 
 
-#: How a person is named inside a tool: by its own rows, or by a person field,
+#: How a person is named inside a tool: by its own rows, or by a person tag,
 #: which any tool may carry.
 NAMES = {
     "task_assignee": (Tool.project, _assign),
@@ -267,9 +271,9 @@ async def test_a_collection_names_whoever_can_open_a_file_in_it(
         return list(
             (
                 await session.exec(
-                    select(MetadataValue.value_user_id).where(
-                        MetadataValue.entity_type == "collection",
-                        MetadataValue.entity_id == collection.id,
+                    select(TagValue.value_user_id).where(
+                        TagValue.entity_type == "collection",
+                        TagValue.entity_id == collection.id,
                     )
                 )
             ).all()

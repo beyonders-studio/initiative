@@ -35,7 +35,7 @@ from app.schemas.tenant.property import (
     PropertySummary,
 )
 from app.schemas.tenant.relationship import TaskEdgeRead
-from app.schemas.tenant.tag import TagSummary
+from app.schemas.tenant.tag import TagsIn, TagSummary
 from app.schemas.tenant.task_status import TaskStatusRead
 from app.schemas.tenant.task_type import TaskTypeRead
 
@@ -194,7 +194,7 @@ class TaskCreate(TaskBase, PropertiesOnCreate):
     """The status it starts in. Omitted, the project's default."""
     task_type_id: int | None = None
     """One of the project's task types; its default when not given."""
-    tag_ids: list[int] = Field(default_factory=list, max_length=100)
+    tags: TagsIn = Field(default_factory=list)
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     """Its checklist, in order."""
     parent_task_id: int | None = None
@@ -256,7 +256,7 @@ class TaskUpdate(PropertiesOnUpdate):
     merge_properties: bool = False
     """Whether ``properties`` changes only the values it names. Otherwise it replaces
     them all."""
-    tag_ids: list[int] | None = Field(default=None, max_length=100)
+    tags: TagsIn | None = None
     """Its tags, replacing the ones it has."""
     checklist: list[ChecklistItemInput] | None = None
     """Its checklist, in order, replacing the one it has."""

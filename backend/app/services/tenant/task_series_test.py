@@ -11,6 +11,7 @@ from sqlmodel import select
 from app.core.messages import TaskMessages
 from app.core.user_display import handle_of
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.metadata import MetadataType
 from app.models.tenant.task import Task, TaskStatusCategory
 from app.schemas.tenant.task import TaskListRead
 from app.services.tenant import (
@@ -23,9 +24,11 @@ from app.services.tenant.project_grants import get_project_hydrated
 from app.services.tenant.task_queries import projected_occurrences
 from app.services.tenant.task_series import advance_recurrence_if_needed, next_dates
 from app.testing import (
+    assign_tag,
     create_project,
     create_property_definition,
     create_property_value,
+    create_tag,
     create_task,
     route_as,
 )
@@ -99,10 +102,17 @@ async def test_completing_or_skipping_keeps_a_fixed_series_phase(
         ), operation
 
 
-async def test_the_next_task_carries_the_property_values(client, session, acting_user):
+async def test_the_next_task_carries_its_values(client, session, acting_user):
+    """Its initiative's tags' and its project's properties' alike."""
     a = await acting_user(guild_role="member", initiative=True, project=True)
     project = await create_project(session, a.initiative, a.user)
-    estimate = await create_property_definition(session, a.initiative, name="Estimate")
+    estimate = await create_tag(
+        session,
+        a.guild,
+        initiative=a.initiative,
+        name="Estimate",
+        type=MetadataType.text,
+    )
     area = await create_property_definition(
         session, a.initiative, project=project, name="Area"
     )
@@ -112,14 +122,17 @@ async def test_the_next_task_carries_the_property_values(client, session, acting
         due_date=datetime(2026, 10, 5, 9, tzinfo=UTC),
         recurrence="RRULE:FREQ=DAILY",
     )
-    await create_property_value(session, first, estimate, value_text="3h")
+    await assign_tag(session, first, estimate, commit=True, value_text="3h")
     await create_property_value(session, first, area, value_text="Backend")
-    expected = {estimate.id: "3h", area.id: "Backend"}
+    expected = {("tag", estimate.id): "3h", ("property", area.id): "Backend"}
 
-    async def values_on(task_id: int) -> dict[int, str]:
+    async def values_on(task_id: int) -> dict[tuple[str, int], str]:
         response = await client.get(a.g(f"/tasks/{task_id}"), headers=a.headers)
         assert response.status_code == 200, response.text
-        return {p["property_id"]: p["value"] for p in response.json()["properties"]}
+        read = response.json()
+        return {("tag", t["id"]): t["value"] for t in read["tags"]} | {
+            ("property", p["property_id"]): p["value"] for p in read["properties"]
+        }
 
     for operation in ("skip", "complete"):
         current = await advance(client, a, project.id, first.id, operation)

@@ -254,21 +254,20 @@ def test_every_tool_mounts_its_routes():
         model = spec["components"]["schemas"][ref.rsplit("/", 1)[-1]]
         assert "comments_enabled" in model["properties"], tool
 
-    # ONE generic route serves every tool in the community's tool set — its
-    # {tool} path param is any kind the set holds, a tool plug-in's included,
-    # so a new tool is covered with no new endpoint. The content-level extras
-    # (tasks, events) take ``tag_ids`` on their own PATCH; the exact equality
-    # means a re-added set-tags route fails here.
+    # ONE generic route sets the tags of every kind in the community's tool
+    # set — its {target} path param is any kind the set holds, a tool
+    # plug-in's included, so a new tool is covered with no new endpoint. The
+    # exact equality means a re-added set-tags route fails here.
     put_tag_paths = {
         path
         for path, item in spec["paths"].items()
-        if "put" in item and path.endswith("/tags")
+        if "put" in item and "/tags" in path
     }
-    generic = "/api/v1/c/{community_id}/tools/{tool}/{tool_id}/tags"
+    generic = "/api/v1/c/{community_id}/tags/values/{target}/{entity_id}"
     assert put_tag_paths == {generic}
 
     tool_param = next(
-        p for p in spec["paths"][generic]["put"]["parameters"] if p["name"] == "tool"
+        p for p in spec["paths"][generic]["put"]["parameters"] if p["name"] == "target"
     )
     # A string, not the Tool enum: an installed tool's kind is no member of it.
     assert tool_param["schema"]["type"] == "string"

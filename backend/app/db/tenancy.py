@@ -147,7 +147,10 @@ GUILD_LEVEL_TABLES: frozenset[str] = frozenset(
         # next; read through the install (LEDGER_TABLES below).
         "timer_marks",  # the earliest sweep timer the community has waiting,
         # written by public.arm_timer as a step of the write that armed it.
-        "tags",  # tags are guild-level, shared across initiatives (purge-guarded)
+        "tags",  # the community's and each initiative's tags, read as their
+        # place and their values allow (guild_ddl._TAGS_SECTION; purge-guarded)
+        "tag_uses",  # how many things each tag is on, written by the trigger
+        # on tag_values alone, read by everyone (guild_ddl._TAGS_SECTION)
         # Structural initiative tables — guild-scoped for reading (a roster is
         # read by its co-members, and the standing statement reads it before
         # any standing exists), written by the initiative's managers: see
@@ -399,6 +402,10 @@ CREATED_BY_EXEMPT_TABLES: frozenset[str] = frozenset(
         "initiative_pins",
         # A value belongs to its definition's owner, not to whoever set it.
         "metadata_values",
+        # A tag on a thing, which the thing's history says who put there.
+        "tag_values",
+        # A count the trigger on tag_values keeps.
+        "tag_uses",
         # Machinery. Written by a trigger, a poller or a scheduler rather than
         # by a person; each already records the actor it needs (the outbox
         # carries ``actor_user_id``) or has none to record.

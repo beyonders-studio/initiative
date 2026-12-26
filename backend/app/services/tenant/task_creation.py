@@ -259,7 +259,7 @@ async def insert_task(
             "approver_ids",
             "task_status_id",
             "task_type_id",
-            "tag_ids",
+            "tags",
             "properties",
             "checklist",
             "tz",
@@ -316,13 +316,13 @@ async def insert_task(
     # mutate the session without committing; a raised HTTPException (invalid
     # tag/property) rolls back so no orphan task is persisted.
     try:
-        if task_in.tag_ids:
+        if task_in.tags:
             await tags_service.set_entity_tags(
                 session,
                 tags_service.TAG_LINKS["task"],
                 guild_id=guild_context.guild_id,
                 entity_id=task.id,
-                tag_ids=task_in.tag_ids,
+                tags=task_in.tags,
             )
     except HTTPException, CodedError:
         await session.rollback()
@@ -631,11 +631,14 @@ async def copy_tasks(
                 session, copy, author_id=author_id
             )
     copied_ids = {s.id: c.id for s, c in zip(sources, copies)}
-    await tags_service.copy_entity_tags(
-        session, tags_service.TAG_LINKS["task"], copied_ids
-    )
     origin = await session.get(Project, sources[0].project_id) if sources else None
-    if origin is not None and origin.initiative_id == target.initiative_id:
+    same_initiative = (
+        origin is not None and origin.initiative_id == target.initiative_id
+    )
+    await tags_service.copy_entity_tags(
+        session, tags_service.TAG_LINKS["task"], copied_ids, beside=same_initiative
+    )
+    if same_initiative:
         await metadata_service.copy_values(session, Task, copied_ids)
     await relationships.copy_links(session, SearchEntityType.task, copied_ids)
     await task_approvals.copy(

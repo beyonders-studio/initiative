@@ -75,6 +75,8 @@ _NAMED: dict[str, GuestAccess] = {
     # pass writes it.
     "engagement_levels": GuestAccess.read,
     "metadata_values": GuestAccess.write,
+    "tag_values": GuestAccess.write,
+    "tag_uses": GuestAccess.read,
     "metadata_definitions": GuestAccess.read,
     # Read beside a task, and refused to a guest row by row (guest_rows).
     "intake_cases": GuestAccess.read,

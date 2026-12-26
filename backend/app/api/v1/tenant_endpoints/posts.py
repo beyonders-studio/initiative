@@ -360,7 +360,6 @@ async def create_post(
     )
     session.add(post)
     await session.flush()
-    await metadata_service.write_on_create(session, post, post_in.properties)
 
     await resource_access.grant_initial_sharing(
         session,
@@ -382,13 +381,13 @@ async def create_post(
     )
     await attachments_service.claim_uploads(session, post)
 
-    if post_in.tag_ids:
+    if post_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.post],
             guild_id=guild_context.guild_id,
             entity_id=post.id,
-            tag_ids=post_in.tag_ids,
+            tags=post_in.tags,
         )
 
     if post_in.poll is not None:

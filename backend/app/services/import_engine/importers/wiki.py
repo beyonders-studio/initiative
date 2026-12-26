@@ -615,30 +615,27 @@ async def _tasks_by_jira_key(session: AsyncSession, keys: set[str]) -> dict[str,
         return {}
     from sqlalchemy import or_
 
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+    from app.models.tenant.metadata import MetadataType
+    from app.models.tenant.tag import Tag, TagValue
     from app.models.tenant.task import Task
     from app.services.import_engine.jira_fields import JIRA_KEY_PROPERTY
 
     rows = (
         await session.exec(
-            select(MetadataValue.value_text, Task.id)
-            .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
-            )
+            select(TagValue.value_text, Task.id)
+            .join(Tag, Tag.id == TagValue.tag_id)
             .join(
                 Task,
-                (MetadataValue.entity_type == "task")
-                & (Task.id == MetadataValue.entity_id),
+                (TagValue.entity_type == "task") & (Task.id == TagValue.entity_id),
             )
             .where(
                 # The name the import gave it, or the one it was renamed to
                 # when that name was already taken by a different kind.
                 or_(
-                    MetadataDefinition.name == JIRA_KEY_PROPERTY,
-                    MetadataDefinition.name.like(f"{JIRA_KEY_PROPERTY} (%"),
+                    Tag.name == JIRA_KEY_PROPERTY,
+                    Tag.name.like(f"{JIRA_KEY_PROPERTY}_{MetadataType.text.value}%"),
                 ),
-                ids_in(MetadataValue.value_text, keys),
+                ids_in(TagValue.value_text, keys),
                 Task.deleted_at.is_(None),
             )
             .order_by(Task.id)

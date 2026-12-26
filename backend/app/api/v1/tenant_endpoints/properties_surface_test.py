@@ -1,17 +1,17 @@
-"""The custom-property surface, proved once for every entity that carries it.
+"""The tag-value surface, proved once for every entity that carries it, and a
+tool's own properties where they differ.
 
-Every tool and sub-tool is written through ``PUT /properties/{target}/{id}``
-with replace-all semantics, holds a value to its definition's type, keeps a
-definition inside its initiative, and carries its values in its read's
-``properties``. Tasks, files and calendar events also filter their list by
-a value. The rules are the property engine's
-(``services/tenant/properties_test.py``); what this file pins is that each
-entity surfaces them the same way. Another entity gets the same proof by adding
-a ``Surface``.
+Every tool and sub-tool is written through ``PUT /tags/values/{target}/{id}``
+with replace-all semantics, holds a value to its tag's type, keeps an
+initiative's tag inside its initiative, and carries its values in its read's
+``tags``. Tasks, files and calendar events also filter their list by a value.
+The rules are the value engine's, which a tag and a property share; what this
+file pins is that each entity surfaces them the same way. Another entity gets
+the same proof by adding a ``Surface``.
 
-What only one entity does — a task moving between initiatives, a file
-being copied, an event outliving its initiative — sits at the bottom under
-that entity's name.
+What only one entity does — a task moving between initiatives and projects, a
+file being copied, an event outliving its initiative — sits at the bottom
+under that entity's name.
 """
 
 from __future__ import annotations
@@ -31,11 +31,13 @@ from app.core.tools import KINDS, Tool
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import MetadataType, MetadataValue
+from app.models.tenant.tag import TagValue
 from app.models.tenant.task import Task
 from app.services import audit as audit_service
 from app.services.tenant.metadata import PROPERTY_LINKS
 from app.testing import (
     Actor,
+    assign_tag,
     create_calendar,
     create_calendar_event,
     create_collection,
@@ -45,8 +47,8 @@ from app.testing import (
     create_initiative,
     create_project,
     create_property_definition,
-    create_property_value,
     create_resource_grant,
+    create_tag,
     create_task,
     create_tool_entity,
     create_user,
@@ -65,9 +67,9 @@ from app.testing import (
 
 @dataclass(frozen=True)
 class Surface:
-    """One entity's property surface, and how a test gets an entity to hit."""
+    """One entity's tag surface, and how a test gets an entity to hit."""
 
-    #: The target the write route names: ``/properties/{kind}/{id}``.
+    #: The target the write route names: ``/tags/values/{kind}/{id}``.
     kind: str
     #: Path segment under ``/c/{guild}/`` the entity is listed from.
     path: str
@@ -91,18 +93,32 @@ async def _make_task(session, a, project, title):
     return (await create_task(session, project, title=title)).id
 
 
-def _conditions_filter(a, project, property_id, value):
-    conditions = json.dumps(
-        [
-            {"field": "project_id", "op": "eq", "value": project.id},
+def _conditions(filters: list[dict]) -> list[dict]:
+    """``filters``, each a ``tag_id`` or a ``property_id`` with an ``op`` and
+    a ``value``, as conditions on its value."""
+    conditions = []
+    for entry in filters:
+        key, field = (
+            ("tag_id", "tag_values")
+            if "tag_id" in entry
+            else ("property_id", "property_values")
+        )
+        conditions.append(
             {
-                "field": "property_values",
-                "op": "eq",
-                "value": {"property_id": property_id, "value": value},
-            },
-        ]
-    )
-    return f"conditions={conditions}"
+                "field": field,
+                "op": entry["op"],
+                "value": {key: entry[key], "value": entry["value"]},
+            }
+        )
+    return conditions
+
+
+def _conditions_filter(a, project, tag_id, value):
+    conditions = [
+        {"field": "project_id", "op": "eq", "value": project.id},
+        *_conditions([{"tag_id": tag_id, "op": "eq", "value": value}]),
+    ]
+    return f"conditions={json.dumps(conditions)}"
 
 
 async def _initiative_itself(session, a, initiative):
@@ -113,22 +129,8 @@ async def _make_file(session, a, initiative, title):
     return (await create_file(session, initiative, a.user, name=title)).id
 
 
-def _property_conditions(filters: list[dict]) -> list[dict]:
-    """``filters``, each ``property_id``, ``op`` and ``value``, as conditions."""
-    return [
-        {
-            "field": "property_values",
-            "op": entry["op"],
-            "value": {"property_id": entry["property_id"], "value": entry["value"]},
-        }
-        for entry in filters
-    ]
-
-
-def _list_filter(a, _parent, property_id, value):
-    conditions = _property_conditions(
-        [{"property_id": property_id, "op": "eq", "value": value}]
-    )
+def _list_filter(a, _parent, tag_id, value):
+    conditions = _conditions([{"tag_id": tag_id, "op": "eq", "value": value}])
     return f"initiative_id={a.initiative.id}&conditions={json.dumps(conditions)}"
 
 
@@ -145,8 +147,8 @@ def _around_now() -> str:
     )
 
 
-def _event_filters(a, parent, property_id, value):
-    return f"{_list_filter(a, parent, property_id, value)}&{_around_now()}"
+def _event_filters(a, parent, tag_id, value):
+    return f"{_list_filter(a, parent, tag_id, value)}&{_around_now()}"
 
 
 async def _calendar_in(session, a, initiative):
@@ -191,7 +193,22 @@ async def _scene(surface: Surface, session, acting_user) -> tuple[Actor, Any]:
     return a, await surface.parent(session, a, a.initiative)
 
 
-async def _write(
+async def _tag(session, a: Actor, type: MetadataType, **overrides: Any):
+    """One of ``a``'s initiative's tags, holding a value of ``type``."""
+    return await create_tag(
+        session, a.guild, initiative=a.initiative, type=type, **overrides
+    )
+
+
+async def _write(client, a: Actor, surface: Surface, entity_id: int, tags: list):
+    return await client.put(
+        a.g(f"/tags/values/{surface.kind}/{entity_id}"),
+        headers=a.headers,
+        json={"tags": tags},
+    )
+
+
+async def _write_properties(
     client, a: Actor, surface: Surface, entity_id: int, values: list, **merge: Any
 ):
     return await client.put(
@@ -202,10 +219,26 @@ async def _write(
 
 
 def _values(summaries: list) -> dict[int, Any]:
+    """Each tag's value, by its id."""
+    return {t["id"]: t["value"] for t in summaries}
+
+
+def _property_values(summaries: list) -> dict[int, Any]:
     return {p["property_id"]: p["value"] for p in summaries}
 
 
 async def _stored(session, surface: Surface, entity_id: int) -> list:
+    return (
+        await session.exec(
+            select(TagValue).where(
+                TagValue.entity_type == surface.kind,
+                TagValue.entity_id == entity_id,
+            )
+        )
+    ).all()
+
+
+async def _stored_properties(session, surface: Surface, entity_id: int) -> list:
     return (
         await session.exec(
             select(MetadataValue).where(
@@ -216,8 +249,8 @@ async def _stored(session, surface: Surface, entity_id: int) -> list:
     ).all()
 
 
-async def _listed(client, a: Actor, surface: Surface, parent, defn_id, value) -> set:
-    query = surface.filter_query(a, parent, defn_id, value)
+async def _listed(client, a: Actor, surface: Surface, parent, tag_id, value) -> set:
+    query = surface.filter_query(a, parent, tag_id, value)
     path = surface.list_path or surface.path
     response = await client.get(a.g(f"/{path}?{query}"), headers=a.headers)
     assert response.status_code == 200, response.text
@@ -233,10 +266,10 @@ async def test_every_surface_writes_holds_and_filters_its_values(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Each entity is written replace-all and in bulk, holds a value to its
-    definition's type and options and a person to who can open it, keeps a
-    definition inside its initiative and itself inside its community, needs
-    write on the tool that governs it, and filters its list by a text value
-    and by a selected option."""
+    tag's type and options and a person to who can open it, keeps an
+    initiative's tag inside its initiative and itself inside its community,
+    needs write on the tool that governs it, and filters its list by a text
+    value and by a selected option."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     # In the community, not in the initiative.
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
@@ -247,7 +280,9 @@ async def test_every_surface_writes_holds_and_filters_its_values(
         initiative_role="member",
     )
     elsewhere = await create_initiative(session, a.guild, a.user, name="B")
-    foreign = await create_property_definition(session, elsewhere, name="Foreign")
+    foreign = await create_tag(
+        session, a.guild, initiative=elsewhere, name="Foreign", type=MetadataType.text
+    )
     # Addressed through this community, an entity that lives in another is
     # nobody's. Ids count per community, so this runs before this community
     # holds any entity of its own.
@@ -269,40 +304,36 @@ async def test_every_surface_writes_holds_and_filters_its_values(
     home = await session.get(Initiative, a.initiative.id)
     assert home is not None
 
-    async def bulk(surface: Surface, ids: list[int], property_id: int, value: str):
-        """What the single form writes, written to many at once, merged."""
-        return await client.put(
-            a.g(f"/properties/{surface.kind}/bulk"),
+    async def bulk(surface: Surface, ids: list[int], tag_id: int, value: str):
+        """What the single form writes, written to many at once, each keeping
+        its other tags."""
+        return await client.post(
+            a.g("/tags/bulk"),
             headers=a.headers,
             json={
-                "entity_ids": ids,
-                "values": [{"property_id": property_id, "value": value}],
-                "merge": True,
+                "target_type": surface.kind,
+                "target_ids": ids,
+                "add_tags": [{"tag_id": tag_id, "value": value}],
             },
         )
 
     async def held(surface: Surface, entity_id: int) -> dict[int, Any]:
         read = await client.get(a.g(f"/{surface.path}/{entity_id}"), headers=a.headers)
-        return _values(read.json()["properties"])
+        return _values(read.json()["tags"])
 
     for surface in SURFACES:
         parent = await surface.parent(session, a, home)
         entity = await surface.make(session, a, parent, "E")
         second = await surface.make(session, a, parent, "F")
-        text, tag, note, phase = [
-            await create_property_definition(session, home, type=MetadataType.text)
-            for _ in range(4)
+        text, word, note, phase = [
+            await _tag(session, a, MetadataType.text) for _ in range(4)
         ]
-        number = await create_property_definition(
-            session, home, type=MetadataType.number
-        )
-        owner = await create_property_definition(
-            session, home, type=MetadataType.user_reference
-        )
-        labels = await create_property_definition(
+        number = await _tag(session, a, MetadataType.number)
+        owner = await _tag(session, a, MetadataType.user_reference)
+        labels = await _tag(
             session,
-            home,
-            type=MetadataType.multi_select,
+            a,
+            MetadataType.multi_select,
             options=[
                 {"value": "alpha", "label": "Alpha"},
                 {"value": "beta", "label": "Beta"},
@@ -316,8 +347,8 @@ async def test_every_surface_writes_holds_and_filters_its_values(
             surface,
             entity,
             [
-                {"property_id": text.id, "value": "alpha"},
-                {"property_id": number.id, "value": 7.5},
+                {"tag_id": text.id, "value": "alpha"},
+                {"tag_id": number.id, "value": 7.5},
             ],
         )
         assert response.status_code == 200, (surface.kind, response.text)
@@ -327,25 +358,21 @@ async def test_every_surface_writes_holds_and_filters_its_values(
 
         for refused_values, status, detail in (
             (
-                [{"property_id": number.id, "value": "nope"}],
+                [{"tag_id": number.id, "value": "nope"}],
                 400,
                 "PROPERTY_INVALID_VALUE_FOR_TYPE",
             ),
             (
-                [{"property_id": labels.id, "value": ["alpha", "ghost"]}],
+                [{"tag_id": labels.id, "value": ["alpha", "ghost"]}],
                 400,
                 "PROPERTY_OPTION_NOT_IN_DEFINITION",
             ),
             (
-                [{"property_id": owner.id, "value": outsider.user.id}],
+                [{"tag_id": owner.id, "value": outsider.user.id}],
                 422,
                 "PERSON_CANNOT_READ",
             ),
-            (
-                [{"property_id": foreign.id, "value": "x"}],
-                404,
-                "PROPERTY_DEFINITION_NOT_FOUND",
-            ),
+            ([{"tag_id": foreign.id, "value": "x"}], 400, "INVALID_TAG_IDS"),
         ):
             refused = await _write(client, a, surface, entity, refused_values)
             got = (refused.status_code, refused.json()["code"])
@@ -370,18 +397,18 @@ async def test_every_surface_writes_holds_and_filters_its_values(
             )
         )
         await create_resource_grant(session, governing, user=reader.user)
-        tag_values = [{"property_id": tag.id, "value": "x"}]
-        hidden = await _write(client, outsider, surface, entity, tag_values)
+        tagged = [{"tag_id": word.id, "value": "x"}]
+        hidden = await _write(client, outsider, surface, entity, tagged)
         assert hidden.status_code == 404, surface.kind
         assert hidden.json() == refusal_body(KINDS[surface.kind].not_found())
-        refused = await _write(client, reader, surface, entity, tag_values)
+        refused = await _write(client, reader, surface, entity, tagged)
         assert refused.status_code == 403, surface.kind
         assert await _stored(session, surface, entity) == []
 
-        # Merged, each keeps the values it already had; one the writer cannot
+        # In bulk, each keeps the tags it already had; one the writer cannot
         # reach refuses them all.
         await _write(
-            client, a, surface, entity, [{"property_id": phase.id, "value": "beta"}]
+            client, a, surface, entity, [{"tag_id": phase.id, "value": "beta"}]
         )
         response = await bulk(surface, [entity, second], note.id, "shipped")
         assert response.status_code == 200, (surface.kind, response.text)
@@ -401,8 +428,8 @@ async def test_every_surface_writes_holds_and_filters_its_values(
             surface,
             entity,
             [
-                {"property_id": tag.id, "value": "findme"},
-                {"property_id": labels.id, "value": ["alpha", "beta"]},
+                {"tag_id": word.id, "value": "findme"},
+                {"tag_id": labels.id, "value": ["alpha", "beta"]},
             ],
         )
         await _write(
@@ -411,12 +438,12 @@ async def test_every_surface_writes_holds_and_filters_its_values(
             surface,
             second,
             [
-                {"property_id": tag.id, "value": "skip"},
-                {"property_id": labels.id, "value": ["gamma"]},
+                {"tag_id": word.id, "value": "skip"},
+                {"tag_id": labels.id, "value": ["gamma"]},
             ],
         )
-        for defn_id, value in ((tag.id, "findme"), (labels.id, ["alpha"])):
-            listed = await _listed(client, a, surface, parent, defn_id, value)
+        for tag_id, value in ((word.id, "findme"), (labels.id, ["alpha"])):
+            listed = await _listed(client, a, surface, parent, tag_id, value)
             assert entity in listed, (surface.kind, value)
             assert second not in listed, (surface.kind, value)
 
@@ -429,21 +456,24 @@ async def test_a_merged_write_changes_only_what_it_names(
     names only its own properties, options and steps, so neither takes back
     the other's, and one it takes off goes alone. An option change is held
     to its definition, and only a counter steps, from its initial value, by
-    its step, within its bounds. The seam is every surface's, so tasks stand
-    for them."""
+    its step, within its bounds. These are a tool's own properties, so a
+    project's stand for them."""
     a, project = await _scene(TASKS, session, acting_user)
     saved, moved, stepped = [
         await _make_task(session, a, project, title)
         for title in ("Saved", "Moved", "Stepped")
     ]
 
-    note, owner, phase = [
-        await create_property_definition(
-            session, a.initiative, name=name, type=MetadataType.text
+    async def property_of(**fields: Any):
+        return await create_property_definition(
+            session, a.initiative, project=project, **fields
         )
+
+    note, owner, phase = [
+        await property_of(name=name, type=MetadataType.text)
         for name in ("Note", "Owner", "Phase")
     ]
-    await _write(
+    await _write_properties(
         client,
         a,
         TASKS,
@@ -453,10 +483,10 @@ async def test_a_merged_write_changes_only_what_it_names(
             {"property_id": phase.id, "value": "beta"},
         ],
     )
-    await _write(
+    await _write_properties(
         client, a, TASKS, saved, [{"property_id": note.id, "value": "mine"}], merge=True
     )
-    response = await _write(
+    response = await _write_properties(
         client,
         a,
         TASKS,
@@ -466,17 +496,20 @@ async def test_a_merged_write_changes_only_what_it_names(
         removed=[phase.id],
     )
     assert response.status_code == 200
-    assert _values(response.json()["items"]) == {note.id: "mine", owner.id: "theirs"}
+    assert _property_values(response.json()["items"]) == {
+        note.id: "mine",
+        owner.id: "theirs",
+    }
 
-    sprint = await create_property_definition(
-        session,
-        a.initiative,
+    sprint = await property_of(
         name="Sprint",
         type=MetadataType.multi_select,
         options=[{"value": slug, "label": slug} for slug in ("a", "b", "c")],
     )
-    await _write(client, a, TASKS, moved, [{"property_id": sprint.id, "value": ["a"]}])
-    await _write(
+    await _write_properties(
+        client, a, TASKS, moved, [{"property_id": sprint.id, "value": ["a"]}]
+    )
+    await _write_properties(
         client,
         a,
         TASKS,
@@ -485,7 +518,7 @@ async def test_a_merged_write_changes_only_what_it_names(
         merge=True,
         options=[{"property_id": sprint.id, "add": ["b"]}],
     )
-    response = await _write(
+    response = await _write_properties(
         client,
         a,
         TASKS,
@@ -495,11 +528,9 @@ async def test_a_merged_write_changes_only_what_it_names(
         options=[{"property_id": sprint.id, "add": ["c"], "remove": ["a"]}],
     )
     assert response.status_code == 200
-    assert _values(response.json()["items"]) == {sprint.id: ["b", "c"]}
+    assert _property_values(response.json()["items"]) == {sprint.id: ["b", "c"]}
 
-    choice = await create_property_definition(
-        session,
-        a.initiative,
+    choice = await property_of(
         name="Choice",
         type=MetadataType.select,
         options=[{"value": "a", "label": "A"}],
@@ -508,7 +539,7 @@ async def test_a_merged_write_changes_only_what_it_names(
         (choice.id, ["a"], "PROPERTY_INVALID_VALUE_FOR_TYPE"),
         (sprint.id, ["ghost"], "PROPERTY_OPTION_NOT_IN_DEFINITION"),
     ):
-        refused = await _write(
+        refused = await _write_properties(
             client,
             a,
             TASKS,
@@ -520,19 +551,15 @@ async def test_a_merged_write_changes_only_what_it_names(
         assert refused.status_code == 400, detail
         assert refused.json()["code"] == detail
 
-    seats = await create_property_definition(
-        session,
-        a.initiative,
+    seats = await property_of(
         name="Seats",
         type=MetadataType.counter,
         counter={"step": 2, "min": 0, "max": 5, "initial": 1},
     )
-    score = await create_property_definition(
-        session, a.initiative, name="Score", type=MetadataType.number
-    )
+    score = await property_of(name="Score", type=MetadataType.number)
 
     async def step(property_id: int, up: bool) -> Any:
-        return await _write(
+        return await _write_properties(
             client,
             a,
             TASKS,
@@ -543,14 +570,19 @@ async def test_a_merged_write_changes_only_what_it_names(
         )
 
     counted = [
-        _values((await step(seats.id, up)).json()["items"])[seats.id]
+        _property_values((await step(seats.id, up)).json()["items"])[seats.id]
         for up in (True, True, False, False, False, False)
     ]
     assert counted == [3, 5, 3, 1, 0, 0]
-    written = await _write(
-        client, a, TASKS, stepped, [{"property_id": seats.id, "value": 99}], merge=True
+    written = await _write_properties(
+        client,
+        a,
+        TASKS,
+        stepped,
+        [{"property_id": seats.id, "value": 99}],
+        merge=True,
     )
-    assert _values(written.json()["items"])[seats.id] == 5
+    assert _property_values(written.json()["items"])[seats.id] == 5
 
     refused = await step(score.id, True)
     assert refused.status_code == 400
@@ -561,7 +593,7 @@ async def test_put_holds_a_value_to_its_type(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """One surface stands for all here: the reading is the engine's. A
-    select holds only an option its definition has."""
+    select holds only an option its tag has."""
     a, parent = await _scene(FILES, session, acting_user)
     entity = await FILES.make(session, a, parent, "E")
     cases = [
@@ -574,54 +606,42 @@ async def test_put_holds_a_value_to_its_type(
     ]
 
     for type_, value, accepted in cases:
-        defn = await create_property_definition(session, a.initiative, type=type_)
+        tag = await _tag(session, a, type_)
         response = await _write(
-            client, a, FILES, entity, [{"property_id": defn.id, "value": value}]
+            client, a, FILES, entity, [{"tag_id": tag.id, "value": value}]
         )
         if accepted is None:
             assert response.status_code == 400, (type_, value)
             assert response.json()["code"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
             continue
         assert response.status_code == 200, (type_, value, response.text)
-        stored = _values(response.json()["items"])[defn.id]
+        stored = _values(response.json()["items"])[tag.id]
         if type_ is MetadataType.number:
             stored = float(stored)
         assert stored == accepted, (type_, value, stored)
 
-    select_defn = await create_property_definition(
+    choice = await _tag(
         session,
-        a.initiative,
-        type=MetadataType.select,
+        a,
+        MetadataType.select,
         options=[{"value": "a", "label": "A"}, {"value": "b", "label": "B"}],
     )
     refused = await _write(
-        client, a, FILES, entity, [{"property_id": select_defn.id, "value": "ghost"}]
+        client, a, FILES, entity, [{"tag_id": choice.id, "value": "ghost"}]
     )
     assert refused.status_code == 400
     assert refused.json()["code"] == "PROPERTY_OPTION_NOT_IN_DEFINITION"
 
 
-async def test_a_file_field_and_a_signature_hold_what_they_name(
-    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
+async def test_a_file_field_holds_what_it_names(
+    client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A file field names a file of the item's initiative, which reads back
-    as what draws it, then as its id alone once it is in the trash, and is
-    emptied when the file is purged. Writing a signature's typed name signs
-    it as the writer, now, without the item reading as updated, and records
-    the signing. A replace of every value that doesn't name it keeps it,
-    someone else signing replaces it, and null clears it."""
-    lines: list[dict] = []
-    monkeypatch.setattr(audit_service, "_write", lines.append)
+    """A file tag names a file of the item's initiative, which reads back as
+    what draws it, then as its id alone once it is in the trash, and is
+    emptied when the file is purged."""
     a, project = await _scene(TASKS, session, acting_user)
-    b = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
     task = await TASKS.make(session, a, project, "E")
-    signed_task = await TASKS.make(session, a, project, "Signed")
-    defn = await create_property_definition(
-        session, a.initiative, name="Design files", type=MetadataType.file
-    )
-    signature = await create_property_definition(
-        session, a.initiative, name="Approved", type=MetadataType.signature
-    )
+    design_files = await _tag(session, a, MetadataType.file, name="Design files")
     url = "https://example.com/designs/mockup"
     design = await create_file(
         session,
@@ -635,16 +655,16 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
     foreign = await create_file(session, elsewhere, a.user, name="Foreign")
 
     refused = await _write(
-        client, a, TASKS, task, [{"property_id": defn.id, "value": foreign.id}]
+        client, a, TASKS, task, [{"tag_id": design_files.id, "value": foreign.id}]
     )
     assert refused.status_code == 400
     assert refused.json()["code"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
 
     written = await _write(
-        client, a, TASKS, task, [{"property_id": defn.id, "value": design.id}]
+        client, a, TASKS, task, [{"tag_id": design_files.id, "value": design.id}]
     )
     assert written.status_code == 200, written.text
-    assert _values(written.json()["items"])[defn.id] == {
+    assert _values(written.json()["items"])[design_files.id] == {
         "id": design.id,
         "name": "Mockup",
         "file_type": "url",
@@ -654,7 +674,7 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
     trashed = await client.delete(a.g(f"/files/{design.id}"), headers=a.headers)
     assert trashed.status_code in (200, 204), trashed.text
     read = await client.get(a.g(f"/tasks/{task}"), headers=a.headers)
-    assert _values(read.json()["properties"])[defn.id] == {"id": design.id}
+    assert _values(read.json()["tags"])[design_files.id] == {"id": design.id}
 
     purged = await client.delete(
         a.g(f"/trash/file/{design.id}/purge"), headers=a.headers
@@ -664,61 +684,70 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
     await session.refresh(held)
     assert held.value_file_id is None
 
+
+async def test_a_signature_signs_as_its_writer_and_stays_until_named(
+    client: AsyncClient, session: AsyncSession, acting_user, monkeypatch
+):
+    """Putting a signature tag on with its typed name signs it as the
+    writer, now, without the item reading as updated, and records the
+    signing. A replace of its tags that doesn't name it keeps it, someone
+    else signing replaces it, and null clears it."""
+    lines: list[dict] = []
+    monkeypatch.setattr(audit_service, "_write", lines.append)
+    a, project = await _scene(TASKS, session, acting_user)
+    b = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    signed_task = await TASKS.make(session, a, project, "Signed")
+    signature = await _tag(session, a, MetadataType.signature, name="Approved")
+    note = await _tag(session, a, MetadataType.text, name="Note")
+
     before = await client.get(a.g(f"/tasks/{signed_task}"), headers=a.headers)
-    signed = await _write(
-        client,
-        a,
-        TASKS,
-        signed_task,
-        [{"property_id": signature.id, "value": " Ada L. "}],
-        merge=True,
+    signed = await client.post(
+        a.g("/tags/bulk"),
+        headers=a.headers,
+        json={
+            "target_type": TASKS.kind,
+            "target_ids": [signed_task],
+            "add_tags": [{"tag_id": signature.id, "value": " Ada L. "}],
+        },
     )
     assert signed.status_code == 200, signed.text
-    value = _values(signed.json()["items"])[signature.id]
-    assert (value["user"]["id"], value["name"]) == (a.user.id, "Ada L.")
     after = await client.get(a.g(f"/tasks/{signed_task}"), headers=a.headers)
+    value = _values(after.json()["tags"])[signature.id]
+    assert (value["user"]["id"], value["name"]) == (a.user.id, "Ada L.")
     assert after.json()["updated_at"] == before.json()["updated_at"]
     assert after.json()["updated_at"] < value["signed_at"]
     [line] = [x for x in lines if x["event_type"] == "signature.signed"]
     assert (line["actor_user_id"], line["target"], line["detail"]) == (
         a.user.id,
         {"type": "task", "id": signed_task},
-        {"property_id": signature.id},
+        {"tag_id": signature.id},
     )
 
-    kept = await _write(client, a, TASKS, signed_task, [])
+    kept = await _write(
+        client, a, TASKS, signed_task, [{"tag_id": note.id, "value": "x"}]
+    )
     assert _values(kept.json()["items"])[signature.id] == value
 
     resigned = await _write(
-        client,
-        b,
-        TASKS,
-        signed_task,
-        [{"property_id": signature.id, "value": "Grace H."}],
-        merge=True,
+        client, b, TASKS, signed_task, [{"tag_id": signature.id, "value": "Grace H."}]
     )
     assert _values(resigned.json()["items"])[signature.id]["user"]["id"] == b.user.id
 
     cleared = await _write(
-        client,
-        b,
-        TASKS,
-        signed_task,
-        [{"property_id": signature.id, "value": None}],
-        merge=True,
+        client, b, TASKS, signed_task, [{"tag_id": signature.id, "value": None}]
     )
     assert _values(cleared.json()["items"])[signature.id] is None
 
 
 # ---------------------------------------------------------------------------
-# A filter on a property the reader cannot use matches nothing
+# A filter on a tag the reader cannot use matches nothing
 # ---------------------------------------------------------------------------
 
 
 def _filters_query(surface: Surface, a: Actor, parent, filters: list[dict]) -> str:
-    """The list query for ``filters`` (each ``property_id``, ``op``,
-    ``value``), ALL-of."""
-    conditions = _property_conditions(filters)
+    """The list query for ``filters`` (each a ``tag_id`` or ``property_id``,
+    an ``op`` and a ``value``), ALL-of."""
+    conditions = _conditions(filters)
     if surface is TASKS:
         conditions.append({"field": "project_id", "op": "eq", "value": parent.id})
         return f"conditions={json.dumps(conditions)}"
@@ -734,96 +763,77 @@ async def _listed_by(client, a: Actor, surface: Surface, parent, filters) -> set
     return {item["id"] for item in response.json()[surface.list_key]}
 
 
-async def test_a_filter_on_a_property_the_reader_cannot_use_matches_nothing(
+async def test_a_filter_on_a_tag_the_reader_cannot_use_matches_nothing(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Deleted, or in an initiative the reader is not in: every list holds
-    nothing rather than ignoring the filter, the two alike, whatever the
-    operator, and still nothing alongside a condition every entity meets. A
-    task condition on an unknown property holds for no task, negated or not,
+    """In the trash, or of an initiative the reader is not in: every list
+    holds nothing rather than ignoring the filter, the two alike, whatever
+    the operator, and still nothing alongside a condition every entity meets.
+    A task condition on an unknown tag holds for no task, negated or not,
     while an any-of group's other conditions still match. A project's
     property, of a project the reader cannot open, lists none of the tasks
     they can see."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    real = await create_property_definition(
-        session, a.initiative, name="Stage", type=MetadataType.text
-    )
-    tag = await create_property_definition(
-        session, a.initiative, name="Tag", type=MetadataType.text
-    )
+    real = await _tag(session, a, MetadataType.text, name="Stage")
+    word = await _tag(session, a, MetadataType.text, name="Word")
+    # A tag every entity held a value of, then put in the trash.
+    gone = await _tag(session, a, MetadataType.text, name="Gone")
     scenes = []
     for surface in SURFACES:
         parent = await surface.parent(session, a, a.initiative)
         entities = [await surface.make(session, a, parent, name) for name in "AB"]
-        for entity in entities:
-            await _write(
-                client, a, surface, entity, [{"property_id": real.id, "value": "on"}]
-            )
         scenes.append((surface, parent, entities))
     project, (match, other) = scenes[0][1], scenes[0][2]
-    for task, value in ((match, "findme"), (other, "skip")):
-        await _write(
-            client,
-            a,
-            TASKS,
-            task,
-            [{"property_id": tag.id, "value": value}],
-            merge=True,
-        )
-
-    # A property every entity held a value of, then deleted.
-    gone = await create_property_definition(
-        session, a.initiative, name="Gone", type=MetadataType.text
-    )
     for surface, _parent, entities in scenes:
         for entity in entities:
+            extra = []
+            if surface is TASKS:
+                extra = [
+                    {
+                        "tag_id": word.id,
+                        "value": "findme" if entity == match else "skip",
+                    }
+                ]
             written = await _write(
                 client,
                 a,
                 surface,
                 entity,
-                [{"property_id": gone.id, "value": "findme"}],
-                merge=True,
+                [
+                    {"tag_id": real.id, "value": "on"},
+                    {"tag_id": gone.id, "value": "findme"},
+                    *extra,
+                ],
             )
             assert written.status_code == 200, written.text
-    deleted = await client.delete(
-        a.g(f"/property-definitions/{gone.id}"), headers=a.headers
-    )
-    assert deleted.status_code == 204, deleted.text
-    # The property of an initiative of the community the reader is not in.
+    trashed = await client.delete(a.g(f"/tags/{gone.id}"), headers=a.headers)
+    assert trashed.status_code == 204, trashed.text
+    # The tag of an initiative of the community the reader is not in.
     outsider = await create_user(session)
     await create_guild_membership(
         session, user=outsider, guild=a.guild, role=CommunityRole.member
     )
     elsewhere = await create_initiative(session, a.guild, outsider, name="B")
-    foreign = await create_property_definition(
-        session, elsewhere, name="Foreign", type=MetadataType.text
+    foreign = await create_tag(
+        session, a.guild, initiative=elsewhere, name="Foreign", type=MetadataType.text
     )
 
-    matched = {"property_id": real.id, "op": "eq", "value": "on"}
+    matched = {"tag_id": real.id, "op": "eq", "value": "on"}
     for surface, parent, entities in scenes:
         listed = await _listed_by(client, a, surface, parent, [matched])
         assert listed >= set(entities), surface.kind
-        for property_id in (gone.id, foreign.id):
+        for tag_id in (gone.id, foreign.id):
             for condition in (
                 {"op": "eq", "value": "findme"},
                 {"op": "is_null", "value": True},
             ):
-                unused = {"property_id": property_id, **condition}
+                unused = {"tag_id": tag_id, **condition}
                 for filters in ([unused], [matched, unused]):
                     listed = await _listed_by(client, a, surface, parent, filters)
                     assert listed == set(), (surface.kind, filters)
 
-    real_condition = {
-        "field": "property_values",
-        "op": "eq",
-        "value": {"property_id": tag.id, "value": "findme"},
-    }
-    unknown = {
-        "field": "property_values",
-        "op": "eq",
-        "value": {"property_id": gone.id, "value": "findme"},
-    }
+    [real_condition] = _conditions([{"tag_id": word.id, "op": "eq", "value": "findme"}])
+    [unknown] = _conditions([{"tag_id": gone.id, "op": "eq", "value": "findme"}])
     for condition, want in (
         (real_condition, {match}),
         ({**unknown, "negate": True}, set()),
@@ -874,25 +884,23 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Every tool and a wiki's pages are written like any other target, and
-    each one's own read returns its values. A create carries its values in
+    each one's own read returns its tags' values. A create carries them in
     its own transaction: a wiki and a page in it come back holding them, and
     a task naming a person who cannot open its project is refused whole — no
     task is left without its values. A task's update does the same."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     await enable_all_tools(session, a.initiative)
-    defn = await create_property_definition(session, a.initiative, name="Note")
-    owner = await create_property_definition(
-        session, a.initiative, name="Owner", type=MetadataType.user_reference
-    )
+    note = await _tag(session, a, MetadataType.text, name="Note")
+    owner = await _tag(session, a, MetadataType.user_reference, name="Owner")
 
     async def write(target: str, row_id: int) -> None:
         written = await client.put(
-            a.g(f"/properties/{target}/{row_id}"),
+            a.g(f"/tags/values/{target}/{row_id}"),
             headers=a.headers,
-            json={"values": [{"property_id": defn.id, "value": target}]},
+            json={"tags": [{"tag_id": note.id, "value": target}]},
         )
         assert written.status_code == 200, (target, written.text)
-        assert _values(written.json()["items"]) == {defn.id: target}
+        assert _values(written.json()["items"]) == {note.id: target}
 
     for tool in Tool:
         row = await create_tool_entity(session, tool, a.initiative, a.user)
@@ -901,7 +909,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
             a.g(f"/{tool.route_segment}/{row.id}"), headers=a.headers
         )
         assert read.status_code == 200, (tool, read.text)
-        assert _values(read.json()["properties"]) == {defn.id: tool.value}, tool
+        assert _values(read.json()["tags"]) == {note.id: tool.value}, tool
 
     page = await create_wiki_page(
         session, await create_wiki(session, a.initiative, a.user), a.user
@@ -909,7 +917,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
     await write("wiki_page", page.id)
     page_read = await client.get(a.g(f"/wiki-pages/{page.id}"), headers=a.headers)
     assert page_read.status_code == 200, page_read.text
-    assert _values(page_read.json()["properties"]) == {defn.id: "wiki_page"}
+    assert _values(page_read.json()["tags"]) == {note.id: "wiki_page"}
 
     # A collection is written as itself, not as the file of its id, and its
     # own update carries them too; its read returns them.
@@ -919,14 +927,14 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
     edited = await client.patch(
         a.g(f"/collections/{collection.id}"),
         headers=a.headers,
-        json={"properties": [{"property_id": defn.id, "value": "collection"}]},
+        json={"tags": [{"tag_id": note.id, "value": "collection"}]},
     )
     assert edited.status_code == 200, edited.text
-    assert _values(edited.json()["properties"]) == {defn.id: "collection"}
+    assert _values(edited.json()["tags"]) == {note.id: "collection"}
     collection_read = await client.get(
         a.g(f"/collections/{collection.id}"), headers=a.headers
     )
-    assert _values(collection_read.json()["properties"]) == {defn.id: "collection"}
+    assert _values(collection_read.json()["tags"]) == {note.id: "collection"}
 
     wiki = await client.post(
         a.g("/wikis"),
@@ -934,21 +942,18 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
         json={
             "initiative_id": a.initiative.id,
             "name": "Handbook",
-            "properties": [{"property_id": defn.id, "value": "wiki"}],
+            "tags": [{"tag_id": note.id, "value": "wiki"}],
         },
     )
     assert wiki.status_code == 201, wiki.text
-    assert _values(wiki.json()["properties"]) == {defn.id: "wiki"}
+    assert _values(wiki.json()["tags"]) == {note.id: "wiki"}
     created_page = await client.post(
         a.g(f"/wikis/{wiki.json()['id']}/pages"),
         headers=a.headers,
-        json={
-            "title": "First",
-            "properties": [{"property_id": defn.id, "value": "page"}],
-        },
+        json={"title": "First", "tags": [{"tag_id": note.id, "value": "page"}]},
     )
     assert created_page.status_code == 201, created_page.text
-    assert _values(created_page.json()["properties"]) == {defn.id: "page"}
+    assert _values(created_page.json()["tags"]) == {note.id: "page"}
 
     outsider = await create_user(session)
     await create_guild_membership(
@@ -960,7 +965,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
         json={
             "project_id": a.project.id,
             "title": "Named",
-            "properties": [{"property_id": owner.id, "value": outsider.id}],
+            "tags": [{"tag_id": owner.id, "value": outsider.id}],
         },
     )
     assert refused.status_code == 422, refused.text
@@ -975,7 +980,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
         headers=a.headers,
         json={
             "title": "Renamed",
-            "properties": [{"property_id": owner.id, "value": outsider.id}],
+            "tags": [{"tag_id": owner.id, "value": outsider.id}],
         },
     )
     assert edited.status_code == 422, edited.text
@@ -984,39 +989,32 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
     edited = await client.patch(
         a.g(f"/tasks/{task.id}"),
         headers=a.headers,
-        json={
-            "title": "Renamed",
-            "properties": [{"property_id": defn.id, "value": "task"}],
-        },
+        json={"title": "Renamed", "tags": [{"tag_id": note.id, "value": "task"}]},
     )
     assert edited.status_code == 200, edited.text
     assert edited.json()["title"] == "Renamed"
-    assert _values(edited.json()["properties"]) == {defn.id: "task"}
+    assert _values(edited.json()["tags"]) == {note.id: "task"}
 
 
 # ---------------------------------------------------------------------------
-# Tasks: values follow a task only within its initiative
+# Tasks: an initiative's tags follow a task only within its initiative
 # ---------------------------------------------------------------------------
 
 
-async def test_a_task_carries_its_values_only_where_its_definitions_go(
+async def test_a_task_carries_its_values_only_where_they_go(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """Duplicated in its project, a task carries its values but not a
-    signature; moved to another initiative, it drops them. A project's
-    metadata is written beside the initiative's properties; a task moving to
-    another project keeps each value whose metadata the new project has under
-    the same name and type, on that project's, and loses the rest, and
-    another project's metadata is not the task's to carry. A copied project
-    brings its metadata and values."""
+    """Duplicated in its project, a task carries its tags' values but not a
+    signature; moved to another initiative, it drops its initiative's tags.
+    A project's properties are written beside its tags; a task moving to
+    another project keeps each value whose property the new project has
+    under the same name and type, on that project's, and loses the rest, and
+    another project's property is not the task's to carry. A copied project
+    brings its properties and values."""
     a, project = await _scene(TASKS, session, acting_user)
-    tag = await create_property_definition(
-        session, a.initiative, name="Tag", type=MetadataType.text
-    )
+    word = await _tag(session, a, MetadataType.text, name="Word")
     # The copy was never signed.
-    signature = await create_property_definition(
-        session, a.initiative, name="Approved", type=MetadataType.signature
-    )
+    signature = await _tag(session, a, MetadataType.signature, name="Approved")
     original = await _make_task(session, a, project, "Orig")
     await _write(
         client,
@@ -1024,22 +1022,22 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
         TASKS,
         original,
         [
-            {"property_id": tag.id, "value": "carry"},
-            {"property_id": signature.id, "value": "Ada L."},
+            {"tag_id": word.id, "value": "carry"},
+            {"tag_id": signature.id, "value": "Ada L."},
         ],
     )
     duplicated = await client.post(
         a.g(f"/tasks/{original}/duplicate"), headers=a.headers
     )
     assert duplicated.status_code == 201
-    assert _values(duplicated.json()["properties"]).get(tag.id) == "carry"
+    assert _values(duplicated.json()["tags"]).get(word.id) == "carry"
     assert len(await _stored(session, TASKS, duplicated.json()["id"])) == 1
 
     init_b = await create_initiative(session, a.guild, a.user, name="B")
     project_b = await create_project(session, init_b, a.user, name="PB")
     leaving = await _make_task(session, a, project, "Leaving")
     await _write(
-        client, a, TASKS, leaving, [{"property_id": tag.id, "value": "beforeMove"}]
+        client, a, TASKS, leaving, [{"tag_id": word.id, "value": "beforeMove"}]
     )
     moved = await client.post(
         a.g(f"/tasks/{leaving}/move"),
@@ -1064,11 +1062,11 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
         session, a.initiative, project=there, name="Phase", type=MetadataType.date
     )
     mover = await _make_task(session, a, here, "Mover")
-    elsewhere = await _write(
+    elsewhere = await _write_properties(
         client, a, TASKS, mover, [{"property_id": kept.id, "value": 1}]
     )
     assert elsewhere.status_code == 404, elsewhere.text
-    written = await _write(
+    written = await _write_properties(
         client,
         a,
         TASKS,
@@ -1079,7 +1077,7 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
         ],
     )
     assert written.status_code == 200, written.text
-    assert {(v["name"], v["project_id"]) for v in written.json()["items"]} == {
+    assert {(v["name"], v["owner_id"]) for v in written.json()["items"]} == {
         ("Points", here.id),
         ("Phase", here.id),
     }
@@ -1089,14 +1087,14 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
         json={"target_project_id": there.id},
     )
     assert moved.status_code == 200, moved.text
-    assert _values(moved.json()["properties"]) == {kept.id: 3}
+    assert _property_values(moved.json()["properties"]) == {kept.id: 3}
 
     source = await create_project(session, a.initiative, a.user, name="Source")
     effort = await create_property_definition(
         session, a.initiative, project=source, name="Effort", type=MetadataType.number
     )
     copied_task = await _make_task(session, a, source, "Copied")
-    await _write(
+    await _write_properties(
         client, a, TASKS, copied_task, [{"property_id": effort.id, "value": 5}]
     )
     copied = await client.post(
@@ -1108,8 +1106,9 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
     listed = await client.get(
         a.g("/property-definitions"),
         headers=a.headers,
-        params={"project_id": copied.json()["id"]},
+        params={"owner": "project", "owner_id": copied.json()["id"]},
     )
+    assert listed.status_code == 200, listed.text
     (copy,) = listed.json()["items"]
     assert (copy["name"], copy["type"]) == ("Effort", "number")
     tasks = await session.exec(
@@ -1118,12 +1117,12 @@ async def test_a_task_carries_its_values_only_where_its_definitions_go(
     (task_copy,) = tasks.all()
     assert [
         (row.property_id, row.value_number)
-        for row in await _stored(session, TASKS, task_copy)
+        for row in await _stored_properties(session, TASKS, task_copy)
     ] == [(copy["id"], 5)]
 
 
 # ---------------------------------------------------------------------------
-# Files: their property conditions, and copies
+# Files: their tag conditions, and copies
 # ---------------------------------------------------------------------------
 
 
@@ -1132,24 +1131,22 @@ async def test_files_filter_by_a_number_and_carry_values_only_within_an_initiati
 ):
     """The file list filters by a number, and refuses a filter it cannot
     take — malformed, or past the five-predicate cap; the ids need not exist.
-    A file duplicated in place carries its values; one copied to another
-    initiative drops them, and the original is untouched."""
+    A file duplicated in place carries its initiative's tags; one copied to
+    another initiative drops them, and the original is untouched."""
     a, initiative = await _scene(FILES, session, acting_user)
-    score = await create_property_definition(
-        session, initiative, name="Score", type=MetadataType.number
-    )
+    score = await _tag(session, a, MetadataType.number, name="Score")
     docs = [await _make_file(session, a, initiative, f"D{n}") for n in range(3)]
     for doc, value in zip(docs, [10, 20, 30]):
-        await _write(client, a, FILES, doc, [{"property_id": score.id, "value": value}])
+        await _write(client, a, FILES, doc, [{"tag_id": score.id, "value": value}])
     listed = await _listed(client, a, FILES, initiative, score.id, 20)
     assert listed & set(docs) == {docs[1]}
 
-    unclear = [{"property_id": score.id, "op": "is_null", "value": "yes"}]
-    many = [{"property_id": i, "op": "eq", "value": "x"} for i in range(1, 7)]
+    unclear = [{"tag_id": score.id, "op": "is_null", "value": "yes"}]
+    many = [{"tag_id": i, "op": "eq", "value": "x"} for i in range(1, 7)]
     for conditions in (
         "not-json",
-        json.dumps(_property_conditions(many)),
-        json.dumps(_property_conditions(unclear)),
+        json.dumps(_conditions(many)),
+        json.dumps(_conditions(unclear)),
     ):
         response = await client.get(
             a.g(f"/files?initiative_id={a.initiative.id}&conditions={conditions}"),
@@ -1158,18 +1155,16 @@ async def test_files_filter_by_a_number_and_carry_values_only_within_an_initiati
         assert response.status_code == 400, conditions
         assert response.json()["code"] == "QUERY_INVALID_CONDITIONS"
 
-    tag = await create_property_definition(
-        session, initiative, name="Tag", type=MetadataType.text
-    )
+    word = await _tag(session, a, MetadataType.text, name="Word")
     doc = await _make_file(session, a, initiative, "Src")
-    await _write(client, a, FILES, doc, [{"property_id": tag.id, "value": "carryover"}])
+    await _write(client, a, FILES, doc, [{"tag_id": word.id, "value": "carryover"}])
     duplicated = await client.post(
         a.g(f"/files/{doc}/duplicate"), headers=a.headers, json={"name": "Dup"}
     )
     assert duplicated.status_code == 201
-    assert _values(duplicated.json()["properties"]).get(tag.id) == "carryover"
+    assert _values(duplicated.json()["tags"]).get(word.id) == "carryover"
     rows = await _stored(session, FILES, duplicated.json()["id"])
-    assert [row.property_id for row in rows] == [tag.id]
+    assert [row.tag_id for row in rows] == [word.id]
 
     init_b = await create_initiative(session, a.guild, a.user, name="B")
     copied = await client.post(
@@ -1178,7 +1173,7 @@ async def test_files_filter_by_a_number_and_carry_values_only_within_an_initiati
         json={"name": "Copied", "target_initiative_id": init_b.id},
     )
     assert copied.status_code == 201
-    assert copied.json()["properties"] == []
+    assert copied.json()["tags"] == []
     assert await _stored(session, FILES, copied.json()["id"]) == []
     # The original is untouched.
     assert len(await _stored(session, FILES, doc)) == 1
@@ -1192,20 +1187,16 @@ async def test_files_filter_by_a_number_and_carry_values_only_within_an_initiati
 async def test_an_event_keeps_reads_and_filters_its_values_until_the_purge(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A property attached without a value keeps a row; an event's read
-    embeds its values; ``is_null`` matches the unset. A soft-deleted
-    initiative keeps its rows, so a restore brings everything back; the purge
-    is what takes the values on its tools and sub-tools."""
+    """A tag put on without a value keeps a row; an event's read embeds its
+    values; ``is_null`` matches the unset. A soft-deleted initiative keeps
+    its rows, so a restore brings everything back; the purge is what takes
+    the values on its tools and sub-tools."""
     a, calendar = await _scene(EVENTS, session, acting_user)
-    empty = await create_property_definition(
-        session, a.initiative, name="Empty", type=MetadataType.text
-    )
-    topic = await create_property_definition(
-        session, a.initiative, name="Topic", type=MetadataType.text
-    )
+    empty = await _tag(session, a, MetadataType.text, name="Empty")
+    topic = await _tag(session, a, MetadataType.text, name="Topic")
     attached = await _make_event(session, a, calendar, "Attached")
     response = await _write(
-        client, a, EVENTS, attached, [{"property_id": empty.id, "value": None}]
+        client, a, EVENTS, attached, [{"tag_id": empty.id, "value": None}]
     )
     assert response.status_code == 200
     assert len(await _stored(session, EVENTS, attached)) == 1
@@ -1213,20 +1204,14 @@ async def test_an_event_keeps_reads_and_filters_its_values_until_the_purge(
     with_value = await _make_event(session, a, calendar, "WithVal")
     without = await _make_event(session, a, calendar, "Blank")
     await _write(
-        client,
-        a,
-        EVENTS,
-        with_value,
-        [{"property_id": topic.id, "value": "onboarding"}],
+        client, a, EVENTS, with_value, [{"tag_id": topic.id, "value": "onboarding"}]
     )
     read = await client.get(a.g(f"/calendar-events/{with_value}"), headers=a.headers)
     assert read.status_code == 200
-    assert read.json()["properties"][0]["value"] == "onboarding"
+    assert read.json()["tags"][0]["value"] == "onboarding"
 
     filters = json.dumps(
-        _property_conditions(
-            [{"property_id": topic.id, "op": "is_null", "value": True}]
-        )
+        _conditions([{"tag_id": topic.id, "op": "is_null", "value": True}])
     )
     response = await client.get(
         a.g(
@@ -1242,7 +1227,7 @@ async def test_an_event_keeps_reads_and_filters_its_values_until_the_purge(
 
     wiki = await create_wiki(session, a.initiative, a.user)
     for row in (wiki, await create_wiki_page(session, wiki, a.user)):
-        await create_property_value(session, row, topic, value_text="hold")
+        await assign_tag(session, row, topic, commit=True, value_text="hold")
     deleted = await client.delete(
         a.g(f"/initiatives/{a.initiative.id}"), headers=a.headers
     )
@@ -1253,4 +1238,4 @@ async def test_an_event_keeps_reads_and_filters_its_values_until_the_purge(
         a.g(f"/trash/initiative/{a.initiative.id}/purge"), headers=a.headers
     )
     assert purged.status_code == 204
-    assert (await session.exec(select(MetadataValue))).all() == []
+    assert (await session.exec(select(TagValue))).all() == []

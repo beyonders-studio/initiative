@@ -1747,7 +1747,8 @@ async def _apply_collections(
                 for place, field in enumerate(record.fields, start=1)
             ],
             initiative_id=initiative.id,
-            collection_id=collection.id,
+            owner="collection",
+            owner_id=int(collection.id or 0),
         )
         fields = {
             (field.name, field.type): made_ids[place]
@@ -1770,20 +1771,17 @@ async def _apply_collections(
                             **columns,
                         )
                     )
-        # The initiative's properties its layouts name bind as an envelope's
-        # do, and are named at their places after its own metadata.
+        # The initiative's tags its layouts name bind as an envelope's
+        # fields do, and are named at their places after its own properties.
         props = PropertyRestore(session, initiative_id=initiative.id, context=context)
         await props.declare(record.layout_properties)
-        placed = {
-            **made_ids,
-            **{
-                len(record.fields) + place: props.bound_id(declared.name, declared.type)
-                for place, declared in enumerate(record.layout_properties, start=1)
-            },
-        }
+        _, promoted = props.placed(
+            record.layout_properties, start=len(record.fields) + 1
+        )
         remap = tool_layouts_service.Remap(
             statuses=lambda _: None,
-            properties=placed.get,
+            properties=made_ids.get,
+            promoted=promoted,
             community=False,
             people=frozenset(
                 place
@@ -1795,6 +1793,7 @@ async def _apply_collections(
             **await placed_community(
                 session,
                 CommunityNames.of(record),
+                initiative_id=initiative.id,
                 people=context.people,
                 member_handles=members,
             ),

@@ -636,12 +636,14 @@ async def _file(
     """A row of ``model`` filed under ``parent`` through ``edge``. ``built`` holds
     the rows above ``parent``, by model, for a child that names one of them."""
     from app.core.tools import Tool
+    from app.models.platform.guild import Guild
     from app.models.tenant._mixins import tool_models
     from app.models.tenant.calendar_event import CalendarEvent
     from app.models.tenant.collection import Collection
     from app.models.tenant.comment import Comment
     from app.models.tenant.folder import Folder
     from app.models.tenant.form import FormResponse
+    from app.models.tenant.tag import Tag
     from app.models.tenant.wiki import Wiki, WikiPage
     from app.testing.factories import (
         TOOL_FACTORIES,
@@ -650,9 +652,11 @@ async def _file(
         create_comment,
         create_folder,
         create_form_response,
+        create_tag,
         create_task,
         create_wiki_page,
     )
+    from app.testing.schema_harness import guild_of
 
     models = tool_models()
     tool = next((t for t in Tool if models.get(t.plural) is model), None)
@@ -682,6 +686,9 @@ async def _file(
         )
     if model is FormResponse:
         return await create_form_response(session, parent, user)
+    if model is Tag:
+        guild = await session.get(Guild, guild_of(parent))
+        return await create_tag(session, guild, initiative=parent)
     if model is Comment and edge.kind is not None:
         return await create_comment(session, user, **{edge.kind: parent})
     raise AssertionError(f"this test has no way to file a {model.__name__}")

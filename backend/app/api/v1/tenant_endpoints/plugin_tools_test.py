@@ -259,14 +259,16 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
             a,
             "POST",
             COUNTER,
-            {"parent_id": group["id"], "name": "HP", "tag_ids": [tag.id]},
+            {"parent_id": group["id"], "name": "HP", "tags": [{"tag_id": tag.id}]},
         )
     ).json()
     assert [each["name"] for each in counter["tags"]] == ["Boss"]
-    changed = await call(a, "PATCH", f"{GROUP}/{group['id']}", {"tag_ids": [tag.id]})
+    changed = await call(
+        a, "PATCH", f"{GROUP}/{group['id']}", {"tags": [{"tag_id": tag.id}]}
+    )
     assert changed.status_code == 200, changed.text
     assert [each["id"] for each in changed.json()["tags"]] == [tag.id]
-    changed = await call(a, "PATCH", f"{COUNTER}/{counter['id']}", {"tag_ids": []})
+    changed = await call(a, "PATCH", f"{COUNTER}/{counter['id']}", {"tags": []})
     assert changed.json()["tags"] == []
 
     # A list narrows by a tag and by its text, and sorts by a field, as a
@@ -637,7 +639,7 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
         "POST", GROUP, {"initiative_id": a.initiative.id, "name": "Other"}
     )
     for kind, row in ((GROUP, group), (COUNTER, counter)):
-        await call("PATCH", f"{kind}/{row['id']}", {"tag_ids": [tag.id]})
+        await call("PATCH", f"{kind}/{row['id']}", {"tags": [{"tag_id": tag.id}]})
         linked = await client.post(
             a.g("/relationships"),
             headers=a.headers,

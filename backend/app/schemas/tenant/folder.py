@@ -9,7 +9,6 @@ from app.core.tools import FOLDER_TOOLS, Tool
 from app.schemas.base import SanitizedBaseModel, TitleStr
 from app.schemas.kinds import BULK_IDS_MAX
 from app.schemas.tenant.archive import ToolCan
-from app.schemas.tenant.property import PropertiesOnCreate
 from app.schemas.tenant.tool import ToolSummaryBase
 
 
@@ -23,7 +22,7 @@ def _has_folders(tool: Tool) -> Tool:
 FolderTool = Annotated[Tool, AfterValidator(_has_folders)]
 
 
-class FolderOnCreate(PropertiesOnCreate):
+class FolderOnCreate(SanitizedBaseModel):
     """What a create takes for a tool that has folders."""
 
     folder_id: int | None = None

@@ -177,7 +177,7 @@ async def test_a_page_is_addressed_by_a_slug_its_title_earns(
     created = await client.post(
         pages,
         headers=a.headers,
-        json={"title": "The bar float", "tag_ids": [tag.id]},
+        json={"title": "The bar float", "tags": [{"tag_id": tag.id}]},
     )
     assert created.status_code == 201, created.text
     body = created.json()

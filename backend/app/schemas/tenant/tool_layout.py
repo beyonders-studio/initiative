@@ -115,6 +115,14 @@ class PresetPropertyFilter(_Strict):
     value: Any = None
 
 
+class PresetTagFilter(_Strict):
+    """A filter on the value of a tag that holds one."""
+
+    tag_id: int
+    op: FilterOp = FilterOp.eq
+    value: Any = None
+
+
 class PresetPluginFilter(_Strict):
     """A filter on a plug-in's field, ``plugin:<install id>:<key>``."""
 
@@ -143,7 +151,11 @@ class TaskFilterSpec(_Strict):
     """The communities, for a list that holds several communities' tasks."""
     assignees: list[str] = Field(default_factory=list, max_length=MAX_ASSIGNEES)
     tag_ids: list[int] = Field(default_factory=list, max_length=MAX_TAG_IDS)
+    """Only the ones carrying any of these tags."""
     properties: list[PresetPropertyFilter] = Field(
+        default_factory=list, max_length=MAX_PROPERTY_FILTERS
+    )
+    tag_values: list[PresetTagFilter] = Field(
         default_factory=list, max_length=MAX_PROPERTY_FILTERS
     )
     plugins: list[PresetPluginFilter] = Field(
@@ -167,21 +179,28 @@ class TaskFilterSpec(_Strict):
 
     @model_validator(mode="after")
     def _field_filters_within_limit(self) -> TaskFilterSpec:
-        # Property and plug-in filters share one limit, as a task list does.
-        if len(self.properties) + len(self.plugins) > MAX_PROPERTY_FILTERS:
+        # Property, tag and plug-in filters share one limit, as a task list
+        # does.
+        if (
+            len(self.properties) + len(self.tag_values) + len(self.plugins)
+            > MAX_PROPERTY_FILTERS
+        ):
             raise ValueError(
-                f"at most {MAX_PROPERTY_FILTERS} property and plug-in filters"
+                f"at most {MAX_PROPERTY_FILTERS} property, tag and plug-in filters"
             )
         return self
 
 
 class CalendarFilterSpec(_Strict):
     """The filters a preset on the initiative's calendar holds: what its tasks
-    are, and the properties its events and tasks carry."""
+    are, and the properties and tags its events and tasks carry."""
 
     status_categories: list[TaskStatusCategory] = Field(default_factory=list)
     priorities: list[TaskPriority] = Field(default_factory=list)
     properties: list[PresetPropertyFilter] = Field(
+        default_factory=list, max_length=MAX_PROPERTY_FILTERS
+    )
+    tag_values: list[PresetTagFilter] = Field(
         default_factory=list, max_length=MAX_PROPERTY_FILTERS
     )
 
@@ -249,6 +268,11 @@ class PostDetailFieldId(str, Enum):
 
 
 PROPERTY_FIELD_PREFIX = "property:"
+#: A tag's field, by the tag's id: one that holds a value is a field as a
+#: property is.
+TAG_FIELD_PREFIX = "tag:"
+#: The fields named by a row's id: a property's and a tag's.
+VALUED_FIELD_PREFIXES = (PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX)
 PLUGIN_FIELD_PREFIX = "plugin:"
 #: The characters a row id is written in.
 _DIGITS = frozenset("0123456789")
@@ -268,29 +292,39 @@ def _is_row_id(value: str) -> bool:
     )
 
 
+def valued_field_id(value: Any) -> int | None:
+    """The row id a ``property:<id>`` or ``tag:<id>`` field names, else
+    None."""
+    if isinstance(value, str):
+        for prefix in VALUED_FIELD_PREFIXES:
+            if value.startswith(prefix) and _is_row_id(
+                raw := value.removeprefix(prefix)
+            ):
+                return int(raw)
+    return None
+
+
 def _named_field(value: str) -> str:
-    """``property:<definition id>`` or ``plugin:<install id>:<metadata key>``.
-    By id rather than by name, so renaming a property keeps every layout that
-    shows it."""
-    if value.startswith(PROPERTY_FIELD_PREFIX):
-        if _is_row_id(value.removeprefix(PROPERTY_FIELD_PREFIX)):
-            return value
-    elif value.startswith(PLUGIN_FIELD_PREFIX):
+    """``property:<definition id>``, ``tag:<tag id>`` or ``plugin:<install
+    id>:<metadata key>``. By id rather than by name, so renaming a property
+    or a tag keeps every layout that shows it."""
+    if valued_field_id(value) is not None:
+        return value
+    if value.startswith(PLUGIN_FIELD_PREFIX):
         install, _, key = value.removeprefix(PLUGIN_FIELD_PREFIX).partition(":")
         if _is_row_id(install) and is_metadata_key(key):
             return value
     raise ValueError(
-        "a field is a built-in field id, 'property:<id>' or 'plugin:<id>:<key>'"
+        "a field is a built-in field id, 'property:<id>', 'tag:<id>' or"
+        " 'plugin:<id>:<key>'"
     )
 
 
 def _property_field(value: str) -> str:
-    """``property:<definition id>``."""
-    if value.startswith(PROPERTY_FIELD_PREFIX) and _is_row_id(
-        value.removeprefix(PROPERTY_FIELD_PREFIX)
-    ):
+    """``property:<definition id>`` or ``tag:<tag id>``."""
+    if valued_field_id(value) is not None:
         return value
-    raise ValueError("a property's field is 'property:<id>'")
+    raise ValueError("a property's field is 'property:<id>', a tag's 'tag:<id>'")
 
 
 #: The validation context key that names the fields a tool plug-in's table
@@ -324,18 +358,18 @@ _FIELD_NAME = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_")
 
 
 def _grouping_field(value: str) -> str:
-    """A built-in field's name, or ``property:<id>``. Whether the list's
-    items can be grouped by it is the field registry's answer, asked when the
-    layout is written."""
-    if value.startswith(PROPERTY_FIELD_PREFIX):
-        if _is_row_id(value.removeprefix(PROPERTY_FIELD_PREFIX)):
-            return value
-    elif 0 < len(value) <= 64 and set(value) <= _FIELD_NAME:
+    """A built-in field's name, ``property:<id>`` or ``tag:<id>``. Whether
+    the list's items can be grouped by it is the field registry's answer,
+    asked when the layout is written."""
+    if valued_field_id(value) is not None:
         return value
-    raise ValueError("a grouping is a field's name or 'property:<id>'")
+    if 0 < len(value) <= 64 and set(value) <= _FIELD_NAME:
+        return value
+    raise ValueError("a grouping is a field's name, 'property:<id>' or 'tag:<id>'")
 
 
-#: What a list is grouped by: a field of what it lists, or a custom property.
+#: What a list is grouped by: a field of what it lists, a custom property or
+#: a tag.
 GroupingField = Annotated[str, AfterValidator(_grouping_field)]
 
 

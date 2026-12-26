@@ -32,7 +32,7 @@ from typing import Any
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlmodel import col, select
+from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
@@ -47,7 +47,8 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.contact import DETAILS, Contact
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
 from app.models.tenant.initiative import Initiative
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
+from app.models.tenant.metadata import MetadataType
+from app.models.tenant.tag import Tag
 from app.schemas.tenant.contact import ContactCreate
 from app.schemas.tenant.import_job import (
     MAX_CSV_COLUMNS,
@@ -66,7 +67,6 @@ from app.services.import_engine import limits as import_limits
 from app.services.import_engine.common import (
     handle_key,
     load_initiative_member_handles,
-    load_initiative_properties,
 )
 from app.services.import_engine.contract import (
     EnvelopeImportResult,
@@ -78,9 +78,9 @@ from app.services.import_engine.importers._base import TagRestore, grant_ownersh
 from app.services.import_engine.mapping import dedupe_names
 from app.services.platform.csv_export import restore_cell
 from app.services.tenant import contacts as contacts_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import relationships as relationships_service
+from app.services.tenant import tags as tags_service
 
 #: What a spreadsheet import's job is filed under.
 SOURCE = "contacts-csv"
@@ -162,16 +162,16 @@ def _export_headers() -> tuple[
 ]:
     """The headers the export writes, in every language it writes them: the
     fixed ones by name, each numbered one as the text either side of its
-    number, with the field and the part of it the column holds, and a
-    metadata one as the text either side of the metadata's name."""
+    number, with the field and the part of it the column holds, and a tag's
+    value as the text either side of the tag's name, also as an export from
+    before tags held values headed an initiative's field."""
     fixed: dict[str, Target] = {}
     numbered: list[tuple[str, str, str, str]] = []
     metadata: list[tuple[str, str]] = []
     for locale in sorted(SUPPORTED_EMAIL_LOCALES):
-        before, _, after = _norm(et("contacts.metadata", locale, name=_SLOT)).partition(
-            _SLOT
-        )
-        metadata.append((before, after))
+        for heading in ("contacts.tag", "contacts.metadata"):
+            before, _, after = _norm(et(heading, locale, name=_SLOT)).partition(_SLOT)
+            metadata.append((before, after))
         fixed[_norm(et("contacts.name", locale))] = Target.name
         fixed[_norm(et("contacts.type", locale))] = Target.type
         fixed[_norm(et("contacts.partOf", locale))] = Target.organization
@@ -201,17 +201,17 @@ def _words() -> tuple[dict[str, bool], dict[str, bool]]:
 
 def _reads_as(header: str, properties: dict[str, int]) -> tuple[Target, Any] | None:
     """What a column looks like it holds, by its header: a target, with the
-    property it fills, or a detail's ``(number, part)`` where it is numbered,
-    or ``"part"`` for one part of a name. ``None`` for a header nothing
-    reads. A property the export heads as metadata comes first, then the
-    export's own headers, then the address books', then a property by its
-    name alone."""
+    tag whose value it fills, or a detail's ``(number, part)`` where it is
+    numbered, or ``"part"`` for one part of a name. ``None`` for a header
+    nothing reads. A tag the export heads as one comes first, then the
+    export's own headers, then the address books', then a tag by its name
+    alone."""
     key = _norm(header)
     fixed, numbered, metadata = _export_headers()
     for before, after in metadata:
         name = key[len(before) : len(key) - len(after)]
         if key.startswith(before) and key.endswith(after) and name in properties:
-            return Target.property, properties[name]
+            return Target.tag, properties[name]
     if key in fixed:
         return fixed[key], None
     for before, after, detail, part in numbered:
@@ -232,7 +232,7 @@ def _reads_as(header: str, properties: dict[str, int]) -> tuple[Target, Any] | N
     if kind in _NUMBERED_KINDS and number.isdecimal() and part in _NUMBERED_PARTS:
         return _NUMBERED_KINDS[kind], (int(number), _NUMBERED_PARTS[part])
     if key in properties:
-        return Target.property, properties[key]
+        return Target.tag, properties[key]
     return None
 
 
@@ -266,20 +266,12 @@ async def preview(
 ) -> ContactCsvPreview:
     """What the file holds, and the columns it looks like it has: each
     detail's value beside the label numbered with it, and a column headed with
-    one of the initiative's properties as that property."""
+    one of the tags holding a value there as that tag's value."""
     headers, rows = read(content)
-    properties = (
-        {
-            _norm(name): definition.id
-            for name, definition in (
-                await load_initiative_properties(session, initiative_id=initiative_id)
-            ).items()
-            if definition.id is not None
-            and definition.type is not MetadataType.signature
-        }
-        if initiative_id is not None
-        else {}
-    )
+    properties = {
+        _norm(tag.name): tag.id
+        for tag in (await _valued_tags(session, initiative_id)).values()
+    }
     reads = [_reads_as(header, properties) for header in headers]
     labels = {
         (read_as[0], read_as[1][0]): index
@@ -294,10 +286,8 @@ async def preview(
         if read_as is None:
             continue
         target, extra = read_as
-        if target is Target.property:
-            columns.append(
-                ContactCsvColumn(column=index, target=target, property_id=extra)
-            )
+        if target is Target.tag:
+            columns.append(ContactCsvColumn(column=index, target=target, tag_id=extra))
         elif isinstance(extra, tuple):
             if extra[1] == "value":
                 columns.append(
@@ -351,8 +341,8 @@ def _row(number: int, cells: list[str], columns: list[ContactCsvColumn]) -> _Row
             organization = organization or value
         elif column.target is Target.tags:
             tags += _items(value)
-        elif column.target is Target.property and column.property_id is not None:
-            properties[column.property_id] = value
+        elif column.target is Target.tag and column.tag_id is not None:
+            properties[column.tag_id] = value
         elif column.target.value in details:
             details[column.target.value].append(
                 {"label": cell(column.label_column), "value": value}
@@ -372,13 +362,27 @@ def _row(number: int, cells: list[str], columns: list[ContactCsvColumn]) -> _Row
     )
 
 
-def _property_value(
-    definition: MetadataDefinition, text: str, handles: dict[str, int]
-) -> Any:
-    """``text`` as a create takes a value of ``definition``: a choice by its
-    label or its value, a checkbox by yes or no in any language, a scale as a
-    whole number, a person by handle. Anything else is the text, which the
-    property's own checks hold to its type."""
+async def _valued_tags(
+    session: AsyncSession, initiative_id: int | None
+) -> dict[int, Tag]:
+    """The tags reaching the initiative, or the community's for its own
+    contacts, that a column fills a value of: every one holding a value but a
+    signature, which a column fills for nobody."""
+    stmt = select(Tag).where(
+        col(Tag.type).is_not(None),
+        col(Tag.type).is_distinct_from(MetadataType.signature),
+        col(Tag.initiative_id).is_(None)
+        if initiative_id is None
+        else or_(col(Tag.initiative_id).is_(None), Tag.initiative_id == initiative_id),
+    )
+    return {int(tag.id or 0): tag for tag in await session.exec(stmt)}
+
+
+def _property_value(definition: Tag, text: str, handles: dict[str, int]) -> Any:
+    """``text`` as a create takes a value of the tag ``definition``: a choice
+    by its label or its value, a checkbox by yes or no in any language, a
+    scale as a whole number, a person by handle. Anything else is the text,
+    which the tag's own checks hold to its type."""
     kind = definition.type
     if kind in (MetadataType.select, MetadataType.multi_select):
         options: dict[str, Any] = {}
@@ -403,13 +407,13 @@ def _property_value(
 @dataclass(frozen=True)
 class Place:
     """Where a spreadsheet's contacts go: an initiative, or the community's
-    contacts held by the plug-in's install; and the initiative's properties
-    its columns fill."""
+    contacts held by the plug-in's install; and the tags whose values its
+    columns fill."""
 
     initiative: Initiative | None
     #: The install that holds the community's contacts, for those.
     holder: int | None
-    properties: dict[int, MetadataDefinition] = field(default_factory=dict)
+    properties: dict[int, Tag] = field(default_factory=dict)
 
 
 async def place(
@@ -422,27 +426,18 @@ async def place(
     """Where ``request`` puts its contacts, held to what a create there takes:
     in an initiative, its contacts switched on and the create permission; in
     the community's contacts, the ``community_contacts`` surface and the
-    plug-in. The columns name a name, each column once, and only properties
-    the initiative has."""
-    mapped = {c.property_id for c in request.columns if c.target is Target.property}
+    plug-in. The columns name a name, each column once, and only tags that
+    reach there."""
+    mapped = {c.tag_id for c in request.columns if c.target is Target.tag}
     initiative: Initiative | None = None
     holder: int | None = None
-    definitions: dict[int, MetadataDefinition] = {}
     if request.initiative_id is None:
         holder = await contacts_service.community_holder(session, context)
     else:
         initiative = await resource_access.prepare_create(
             session, Tool.contact, request.initiative_id, user, context
         )
-        definitions = {
-            definition.id: definition
-            for definition in (
-                await load_initiative_properties(session, initiative_id=initiative.id)
-            ).values()
-            # A column fills a value for nobody's signature.
-            if definition.id is not None
-            and definition.type is not MetadataType.signature
-        }
+    definitions = await _valued_tags(session, request.initiative_id)
     if (
         not any(c.target is Target.name for c in request.columns)
         or len({c.column for c in request.columns}) != len(request.columns)
@@ -452,11 +447,7 @@ async def place(
     return Place(
         initiative,
         holder,
-        {
-            property_id: definitions[property_id]
-            for property_id in mapped
-            if property_id
-        },
+        {tag_id: definitions[tag_id] for tag_id in mapped if tag_id},
     )
 
 
@@ -623,14 +614,14 @@ async def apply(
                 {
                     **row.contact,
                     "initiative_id": initiative_id,
-                    "properties": [
+                    "tags": [
                         {
-                            "property_id": property_id,
+                            "tag_id": tag_id,
                             "value": _property_value(
-                                place.properties[property_id], text, handles
+                                place.properties[tag_id], text, handles
                             ),
                         }
-                        for property_id, text in row.properties.items()
+                        for tag_id, text in row.properties.items()
                     ],
                 }
             )
@@ -648,9 +639,8 @@ async def apply(
         except ValidationError:
             failed.append(ImportRowFailure(row=row.number, field=Target.tags.value))
             continue
-        # Named as the create names it: a property value is one of its
-        # ``properties``.
-        blamed = "properties"
+        # Named as the create names it: a tag's value is one of its ``tags``.
+        blamed = "tags"
         made: int | None = None
         try:
             async with session.begin_nested():
@@ -661,13 +651,17 @@ async def apply(
                     place=place,
                     contact_in=contact_in,
                 )
+                await tags_service.replace_entity_tags(
+                    session,
+                    tags_service.TAG_LINKS[Tool.contact.value],
+                    contact.id,
+                    contact_in.tags,
+                    row=contact,
+                )
                 # Its own restore: what the row's savepoint rolls back goes
                 # with it.
                 tags = TagRestore(session)
                 await tags.attach(contact, tag_names)
-                await metadata_service.write_on_create(
-                    session, contact, contact_in.properties
-                )
                 if row.organization and not contact.is_organization:
                     blamed = Target.organization.value
                     org_id = organizations.get(_norm(row.organization))

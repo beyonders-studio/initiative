@@ -172,16 +172,15 @@ async def create_wiki(
         payload=wiki_in,
         grants=wiki_in.grants,
     )
-    if wiki_in.tag_ids:
+    if wiki_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.wiki],
             guild_id=guild_context.guild_id,
             entity_id=wiki.id,
-            tag_ids=wiki_in.tag_ids,
+            tags=wiki_in.tags,
         )
     await attachments_service.claim_uploads(session, wiki)
-    await metadata_service.write_on_create(session, wiki, wiki_in.properties)
     await folders_service.write_on_create(session, wiki, wiki_in.folder_id)
     await session.commit()
     return await read_after_write(session, wiki.id, current_user, guild_context)
@@ -438,13 +437,13 @@ async def create_wiki_page(
     session.add(page)
     await session.flush()
 
-    if page_in.tag_ids:
+    if page_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TAG_LINKS["wiki_page"],
             guild_id=guild_context.guild_id,
             entity_id=page.id,
-            tag_ids=page_in.tag_ids,
+            tags=page_in.tags,
         )
 
     # What the body names becomes `references` edges, the same way a file's

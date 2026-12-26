@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -46,6 +47,7 @@ from app.db.query import ids_in
 from app.db.session import require_guild_context, routed_tools
 from app.db.tool_rows import locate
 from app.models.tenant.metadata import MetadataDefinition, MetadataType
+from app.models.tenant.tag import Tag
 from app.models.tenant.task import TaskType
 from app.models.tenant.tool_layout import ToolLayout
 from app.schemas.tenant.tool_layout import (
@@ -55,7 +57,9 @@ from app.schemas.tenant.tool_layout import (
     MAX_PLUGIN_PARTS,
     PLUGIN_FIELD_PREFIX,
     PROPERTY_FIELD_PREFIX,
+    TAG_FIELD_PREFIX,
     TOOL_FIELDS,
+    VALUED_FIELD_PREFIXES,
     CalendarFilterSpec,
     CardPart,
     DetailFieldPart,
@@ -197,7 +201,7 @@ def _requireable(kind: str, key: str) -> bool:
     if key.startswith(FORM_PART_PREFIX):
         return "form" in DETAIL_PARTS.get(kind, ())
     return kind in REQUIREABLE and (
-        key in REQUIREABLE[kind] or key.startswith(PROPERTY_FIELD_PREFIX)
+        key in REQUIREABLE[kind] or key.startswith(VALUED_FIELD_PREFIXES)
     )
 
 
@@ -443,7 +447,7 @@ def _drawn_on(part: Any, kind: str) -> bool:
     field = getattr(part.props.field, "value", part.props.field)
     if field.startswith(PLUGIN_FIELD_PREFIX):
         return "plugin" in DETAIL_PARTS[kind]
-    if field.startswith(PROPERTY_FIELD_PREFIX):
+    if field.startswith(VALUED_FIELD_PREFIXES):
         return "properties" in DETAIL_PARTS[kind]
     return field in DETAIL_FIELDS[kind]
 
@@ -573,7 +577,7 @@ def _check_list_fields(
     builtin = {
         field
         for field in shown
-        if not field.startswith((PROPERTY_FIELD_PREFIX, PLUGIN_FIELD_PREFIX))
+        if not field.startswith((*VALUED_FIELD_PREFIXES, PLUGIN_FIELD_PREFIX))
     }
     if target.tool not in LAYOUT_KIND_TARGETS:
         if builtin - _TASK_FIELDS:
@@ -601,14 +605,15 @@ _TYPE_FIELD = "task_type_id"
 
 def _check_groupings(kind: str, definition: ListLayoutDefinition) -> None:
     """Each grouping a field the list's items group by, a date's with its
-    bucket and nothing else's with one."""
+    bucket and nothing else's with one; a property's or a tag's value is
+    held to its type where the groups are worked out."""
     from app.services.fields.grouping import describe_groupings
 
     groupable = {
         entry["name"]: entry["bucket"] for entry in describe_groupings(_GROUPED_DATASET)
     }
     for grouping in definition.groupings or ():
-        if _of_property(grouping.field):
+        if _of_property(grouping.field) or grouping.field.startswith(TAG_FIELD_PREFIX):
             continue
         if grouping.field not in groupable or groupable[grouping.field] != (
             grouping.bucket is not None
@@ -747,35 +752,47 @@ async def start(
 async def _require_requireable_properties(
     session: AsyncSession, target: Target, kind: str, definition: dict[str, Any]
 ) -> None:
-    """A 400 unless each property the layout requires is one its items carry
-    and a person fills in: the initiative's (or on a task, its project's), or
-    on a file the collection's own metadata. A checkbox is never empty, so it
-    is never required. One the initiative no longer has requires nothing, as
-    at enforcement, so a page that places it still saves."""
+    """A 400 unless each property or tag the layout requires is one its items
+    carry and a person fills in: on a task its project's, on a file the
+    collection's own metadata, and a tag of the community's or the
+    initiative's that holds a value. A checkbox is never empty, so it is
+    never required. One the initiative no longer has requires nothing, as at
+    enforcement, so a page that places it still saves."""
+    keys = required_keys(definition)
+    tag_ids = {
+        int(key.removeprefix(TAG_FIELD_PREFIX))
+        for key in keys
+        if key.startswith(TAG_FIELD_PREFIX)
+    }
+    if tag_ids:
+        tags = await session.exec(
+            select(Tag.initiative_id, Tag.type).where(ids_in(col(Tag.id), tag_ids))
+        )
+        if any(
+            place not in (None, target.initiative_id)
+            or kind_of in (None, MetadataType.checkbox)
+            for place, kind_of in tags.all()
+        ):
+            raise _bad_request(ToolLayoutMessages.KIND_NOT_ALLOWED)
     ids = {
         int(key.removeprefix(PROPERTY_FIELD_PREFIX))
-        for key in required_keys(definition)
+        for key in keys
         if key.startswith(PROPERTY_FIELD_PREFIX)
     }
     if not ids:
         return
-    collection_id = target.tool_id if kind == "file" else None
-    project_id = target.tool_id if target.tool == Tool.project.value else None
+    # A collection's files show its properties; any other list its tool's.
+    owner = ("collection" if kind == "file" else target.tool, target.tool_id)
     held = await session.exec(
         select(
-            MetadataDefinition.collection_id,
-            MetadataDefinition.project_id,
+            MetadataDefinition.owner,
+            MetadataDefinition.owner_id,
             MetadataDefinition.type,
-        ).where(
-            ids_in(col(MetadataDefinition.id), ids),
-            MetadataDefinition.initiative_id == target.initiative_id,
-        )
+        ).where(ids_in(col(MetadataDefinition.id), ids))
     )
     if any(
-        owner != collection_id
-        or project not in (None, project_id)
-        or kind_of is MetadataType.checkbox
-        for owner, project, kind_of in held.all()
+        (kind_owner, owner_id) != owner or kind_of is MetadataType.checkbox
+        for kind_owner, owner_id, kind_of in held.all()
     ):
         raise _bad_request(ToolLayoutMessages.KIND_NOT_ALLOWED)
 
@@ -868,6 +885,9 @@ class Remap:
     installs: IdMap | None = None
     #: The forms its form parts ask, through this map where it is given.
     forms: IdMap | None = None
+    #: Properties that became tags, each to its tag: shown and filtered on
+    #: as the tag wherever they were.
+    promoted: Mapping[int, int] = dataclass_field(default_factory=dict)
 
     def community_ids(self, ids: Iterable[Any], rows: IdMap | None) -> list[int]:
         """A list of the community's row ids as this remap has them: through
@@ -900,10 +920,19 @@ def _mapped_field(value: Any, remap: Remap) -> Any | None:
     """A field a layout names, as ``remap`` has it: a property's or a plug-in
     install's through its map, ``None`` for one with no counterpart."""
     if _of_property(value):
+        property_id = int(value.removeprefix(PROPERTY_FIELD_PREFIX))
+        if property_id in remap.promoted:
+            return f"{TAG_FIELD_PREFIX}{remap.promoted[property_id]}"
         if remap.properties is None:
             return value
-        mapped = remap.properties(int(value.removeprefix(PROPERTY_FIELD_PREFIX)))
+        mapped = remap.properties(property_id)
         return None if mapped is None else f"{PROPERTY_FIELD_PREFIX}{mapped}"
+    if isinstance(value, str) and value.startswith(TAG_FIELD_PREFIX):
+        tag_id = value.removeprefix(TAG_FIELD_PREFIX)
+        kept = remap.community_ids(
+            [int(tag_id)] if tag_id.isdigit() else [], remap.tags
+        )
+        return f"{TAG_FIELD_PREFIX}{kept[0]}" if kept else None
     if isinstance(value, str) and value.startswith(PLUGIN_FIELD_PREFIX):
         install, _, key = value.removeprefix(PLUGIN_FIELD_PREFIX).partition(":")
         if remap.installs is None or not install.isdigit():
@@ -933,11 +962,16 @@ def _person_filter(entry: dict[str, Any], remap: Remap) -> dict[str, Any] | None
     return None if mapped is None else {**entry, "value": mapped}
 
 
-def _remapped_conditions(entries: list[Any], remap: Remap) -> list[Any]:
+def _remapped_conditions(
+    entries: list[Any], remap: Remap
+) -> tuple[list[Any], list[Any]]:
     """Conditions on properties (``{"property_id", "op", "value"}``), each on
-    its property's counterpart, and one with none left out. What is not a
-    condition on a property id is not this remap's to change, and stays."""
+    its property's counterpart, and one with none left out; and apart, those
+    on a property that became a tag, as conditions on the tag (``{"tag_id",
+    "op", "value"}``). What is not a condition on a property id is not this
+    remap's to change, and stays."""
     kept: list[Any] = []
+    tagged: list[Any] = []
     for entry in entries:
         property_id = entry.get("property_id") if isinstance(entry, dict) else None
         if not isinstance(property_id, int) or isinstance(property_id, bool):
@@ -953,21 +987,46 @@ def _remapped_conditions(entries: list[Any], remap: Remap) -> list[Any]:
         mapped = _mapped_field(f"{PROPERTY_FIELD_PREFIX}{property_id}", remap)
         if valued is None or mapped is None:
             continue
-        kept.append(
-            {**valued, "property_id": int(mapped.removeprefix(PROPERTY_FIELD_PREFIX))}
-        )
-    return kept
+        rest = {key: value for key, value in valued.items() if key != "property_id"}
+        if mapped.startswith(TAG_FIELD_PREFIX):
+            tagged.append(
+                {"tag_id": int(mapped.removeprefix(TAG_FIELD_PREFIX)), **rest}
+            )
+        else:
+            kept.append(
+                {"property_id": int(mapped.removeprefix(PROPERTY_FIELD_PREFIX)), **rest}
+            )
+    return kept, tagged
 
 
 def remapped_property_filters(spec: dict[str, Any], remap: Remap) -> dict[str, Any]:
     """``spec``'s conditions on properties, its ``properties``, as ``remap`` has
-    them, and the rest of it as it is: a preset's filters, a person's view's, or
-    a task list embedded in a document. They are all-of, so a condition left out
-    leaves the others as they were, and a list with none left asks nothing of a
-    property."""
-    if not isinstance(spec.get("properties"), list):
-        return spec
-    return {**spec, "properties": _remapped_conditions(spec["properties"], remap)}
+    them, and its tags, ``tag_ids`` and the conditions on their values in
+    ``tag_values``, as it has the community's tags, and the rest of it as it
+    is: a preset's filters, a person's view's, or a task list embedded in a
+    document. A condition on a property that became a tag joins
+    ``tag_values``. They are all-of, so a condition left out leaves the
+    others as they were, and a list with none left asks nothing of a
+    property or a tag."""
+    tagged: list[Any] = []
+    if "tag_ids" in spec:
+        spec = {**spec, "tag_ids": remap.community_ids(spec["tag_ids"], remap.tags)}
+    if isinstance(spec.get("properties"), list):
+        kept, tagged = _remapped_conditions(spec["properties"], remap)
+        spec = {**spec, "properties": kept}
+    if isinstance(spec.get("tag_values"), list):
+        spec = {
+            **spec,
+            "tag_values": [
+                {**entry, "tag_id": mapped[0]}
+                for entry in spec["tag_values"]
+                if isinstance(entry, dict)
+                and (mapped := remap.community_ids([entry.get("tag_id")], remap.tags))
+            ],
+        }
+    if tagged:
+        spec = {**spec, "tag_values": [*(spec.get("tag_values") or []), *tagged]}
+    return spec
 
 
 def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, Any]:
@@ -1028,8 +1087,6 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
                 if isinstance(old, int) and (mapped := remap.types(old)) is not None
             ]
         spec = remapped_property_filters(spec, remap)
-        if "tag_ids" in spec:
-            spec["tag_ids"] = remap.community_ids(spec["tag_ids"], remap.tags)
         if "assignees" in spec:
             spec["assignees"] = [
                 who
@@ -1131,6 +1188,24 @@ def _person_property(field: Any, people: frozenset[int]) -> bool:
     )
 
 
+async def tags_crossing(
+    session: AsyncSession, source_initiative_id: int, initiative_id: int
+) -> IdMap | None:
+    """How a layout copied from one initiative into another keeps tags: the
+    community's as they are, the source initiative's left out. ``None``
+    within one initiative, which keeps them all."""
+    if source_initiative_id == initiative_id:
+        return None
+    left = set(
+        (
+            await session.exec(
+                select(Tag.id).where(Tag.initiative_id == source_initiative_id)
+            )
+        ).all()
+    )
+    return lambda tag_id: None if tag_id in left else tag_id
+
+
 async def copy_layouts(
     session: AsyncSession,
     source: Target,
@@ -1142,9 +1217,11 @@ async def copy_layouts(
 ) -> None:
     """Give ``copy`` what ``source`` stored, its presets' statuses and its
     pages' types its own, and a collection's own fields (``fields``, by the
-    source's field id) the copy's."""
+    source's field id) the copy's. In another initiative, the source
+    initiative's tags are left out."""
     same = copy.initiative_id == source.initiative_id
     fields = fields or {}
+    tags = await tags_crossing(session, source.initiative_id, copy.initiative_id)
     for row in await list_rows(session, source):
         if row.task_type_id is not None and row.task_type_id not in type_mapping:
             continue
@@ -1167,6 +1244,7 @@ async def copy_layouts(
                             property_id, property_id if same else None
                         ),
                         types=type_mapping.get,
+                        tags=tags,
                     ),
                 ),
             )
@@ -1439,36 +1517,83 @@ def naming_properties(
     return cast(column, Text).op("~")(pattern)
 
 
+def naming_tags(
+    column: Any, ids: Iterable[int], *, as_fields: bool = False
+) -> ColumnElement[bool]:
+    """Whether a JSON column's text names one of these tags: in a condition
+    on its value (``"tag_id": 7``), among a filter's tags (``"tag_ids": [3,
+    7]``) or a grouping's hidden groups (``"hidden": ["7"]``), in either
+    spelling, and with ``as_fields`` as a field a layout shows (``"tag:7"``).
+    It narrows what is read, and the reader decides."""
+    alternatives = "|".join(str(int(tag_id)) for tag_id in sorted(set(ids)))
+    pattern = (
+        rf'tag_ids?\\?"\s*:\s*(\[[^\]]*\m)?({alternatives})\M'
+        rf'|hidden\\?"\s*:\s*\[[^\]]*\\?"({alternatives})\\?"'
+    )
+    if as_fields:
+        pattern += rf'|"{TAG_FIELD_PREFIX}({alternatives})"'
+    return cast(column, Text).op("~")(pattern)
+
+
 def property_remap(moved: Mapping[int, int | None]) -> Remap:
-    """Each property ``moved`` names as the one it maps to, or as none where
-    it maps to ``None``; everything else as it is."""
+    """Each property ``moved`` names as the tag it became, or as none where it
+    maps to ``None``; everything else as it is."""
     return Remap(
         statuses=lambda status_id: status_id,
-        properties=lambda property_id: moved.get(property_id, property_id),
+        properties=lambda property_id: None if property_id in moved else property_id,
+        promoted={moved_id: to for moved_id, to in moved.items() if to is not None},
     )
 
 
-async def repoint_properties(
-    session: AsyncSession, initiative_id: int, moved: Mapping[int, int | None]
+def tag_remap(moved: Mapping[int, int | None]) -> Remap:
+    """Each tag ``moved`` names as the one it was merged into, or as none
+    where it maps to ``None``; everything else as it is."""
+    return Remap(
+        statuses=lambda status_id: status_id,
+        tags=lambda tag_id: moved.get(tag_id, tag_id),
+    )
+
+
+@dataclass(frozen=True)
+class Followed:
+    """What the filters and layouts a community keeps follow when it goes:
+    properties, made a tag or deleted, or tags, merged into another. Each
+    moves to the tag it now is, or to ``None``. ``model`` holds the ones
+    still there; ``remap`` says what a stored row becomes, and ``naming``
+    finds the rows naming one."""
+
+    model: type[Any]
+    remap: Callable[[Mapping[int, int | None]], Remap]
+    naming: Callable[..., ColumnElement[bool]]
+
+
+PROPERTIES = Followed(MetadataDefinition, property_remap, naming_properties)
+TAGS = Followed(Tag, tag_remap, naming_tags)
+
+
+async def repoint_layouts(
+    session: AsyncSession,
+    followed: Followed,
+    initiative_id: int | None,
+    moved: Mapping[int, int | None],
 ) -> None:
-    """In every stored layout of the initiative, show each property ``moved``
-    names, by id, as the one it maps to, and nowhere where it maps to
-    ``None``: what merging or deleting properties leaves behind. A layout that
-    showed two of them, or one and the one it maps to, shows it once, where it
-    first did. Only the layouts naming one of them are read, and locked."""
+    """In every stored layout of the initiative, or of the community for
+    none, show each of what ``moved`` names, by id, as the tag it now is, and
+    nowhere where it maps to ``None``: what making properties a tag, merging
+    a tag or deleting properties leaves behind. A layout that showed two of
+    them, or one and the tag, shows it once, where it first did. Only the
+    layouts naming one of them are read, and locked."""
     if not moved:
         return
-    rows = await session.exec(
-        select(ToolLayout)
-        .where(
-            ToolLayout.initiative_id == initiative_id,
-            naming_properties(ToolLayout.definition, moved, as_fields=True),
-        )
-        .with_for_update()
+    statement = select(ToolLayout).where(
+        followed.naming(ToolLayout.definition, moved, as_fields=True)
     )
-    remap = property_remap(moved)
+    if initiative_id is not None:
+        statement = statement.where(ToolLayout.initiative_id == initiative_id)
+    rows = await session.exec(statement.with_for_update())
+    remap = followed.remap(moved)
     merged = frozenset(
-        f"{PROPERTY_FIELD_PREFIX}{to}" for to in moved.values() if to is not None
+        f"{TAG_FIELD_PREFIX}{to}" for to in moved.values() if to is not None
     )
     for row in rows.all():
         definition = _shown_once(remapped_definition(row.definition, remap), merged)

@@ -57,6 +57,7 @@ from app.models.tenant.comment import Comment, said_on
 from app.models.tenant.file import File
 from app.models.tenant.folder import Folder
 from app.models.tenant.initiative import Initiative
+from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.task import Task
 from app.services.tenant.held import refuse_if_held
 from app.services.tenant.lifecycle_tree import (
@@ -302,8 +303,8 @@ async def _purge_references(
 ) -> None:
     """Drop every row that names one of these by ``(kind, id)``: edges,
     reactions, recent views, engagement levels, batched notices, metadata
-    values (plug-ins' among them), a tool's views and the comments said on
-    them.
+    values (plug-ins' among them), tags, a tool's views and the comments said
+    on them.
 
     Nothing carries those out with the row they name, and once it is gone
     their policies have nothing to ask, so they go first. Each kind is read
@@ -323,6 +324,7 @@ async def _purge_references(
         reactions,
         relationships,
         revisions,
+        tags,
         tool_layouts,
     )
 
@@ -341,6 +343,7 @@ async def _purge_references(
     for item, parent in tools.item_parents.items():
         layout_tools.setdefault(content_kinds_by_kind[parent], []).append(item)
     commented = {parent.table: kind for kind, parent in comment_parents(tools).items()}
+    tagged = {spec.table.name: spec for spec in tags.tag_links(tools).values()}
     for table, ids in doomed.items():
         name = table.name
         if not ids:
@@ -361,11 +364,24 @@ async def _purge_references(
                     ids_in(col(BatchedNotice.target_id), ids),
                 )
             )
+        if content in tools.property_owners:
+            # Its properties, which no key ties to it; their values go first
+            # (``tr_metadata_definitions_values_first``).
+            await session.exec(
+                delete(MetadataDefinition)
+                .where(
+                    col(MetadataDefinition.owner) == content,
+                    ids_in(col(MetadataDefinition.owner_id), ids),
+                )
+                .execution_options(synchronize_session=False)
+            )
         model = MODELS_BY_TABLE.get(name)
         if (spec := metadata.PROPERTY_LINKS_BY_MODEL.get(model)) is not None:
             await metadata.drop_values(session, spec.target, ids)
         elif name in installed:
             await metadata.drop_values(session, content_kinds[name], ids)
+        if (spec := tagged.get(name)) is not None:
+            await tags.purge_for_entities(session, spec, ids)
         for tool in layout_tools.get(name, ()):
             await tool_layouts.drop_for_instances(session, tool, ids)
     for table, ids in doomed.items():

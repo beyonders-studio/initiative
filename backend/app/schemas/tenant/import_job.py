@@ -78,7 +78,8 @@ class ContactCsvTarget(str, Enum):
     websites = "websites"
     organization = "organization"
     tags = "tags"
-    property = "property"
+    #: One tag's value.
+    tag = "tag"
 
 
 #: The most columns a spreadsheet of contacts is read by.
@@ -98,8 +99,8 @@ class ContactCsvColumn(SanitizedBaseModel):
     target: ContactCsvTarget
     label_column: int | None = Field(default=None, ge=0, lt=MAX_CSV_COLUMNS)
     """A detail's label, read from this column beside its value."""
-    property_id: int | None = None
-    """The initiative property a ``property`` column fills."""
+    tag_id: int | None = None
+    """The tag whose value a ``tag`` column fills."""
 
 
 class ContactCsvPreview(SanitizedBaseModel):

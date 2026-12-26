@@ -34,6 +34,7 @@ keep in step. :mod:`app.api.v1.tenant_endpoints.tool_grants` reads it.
 # have to be real objects for FastAPI to read them.
 
 import inspect
+from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -1440,6 +1441,12 @@ async def get_tool_counts(
         link = tags_service.tag_links(guild_context.tools)[spec.kind]
         rows = (await session.exec(tags_service.tag_counts_for(link, tagged))).all()
         counts.tag_counts = dict(rows)
+        choice_counts: dict[int, dict[str, int]] = defaultdict(dict)
+        for tag_id, option, count in await session.exec(
+            tags_service.choice_counts_for(link, tagged)
+        ):
+            choice_counts[tag_id][option] = count
+        counts.choice_counts = choice_counts
         subq = tagged.subquery()
         counts.untagged_count = await session.scalar(
             select(func.count())

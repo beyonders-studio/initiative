@@ -7,7 +7,7 @@ person. A collection is never empty for long: once its last live file leaves,
 :func:`settle` takes it to the trash, and restoring one of its files brings it
 back.
 
-A collection owns its fields (``property_definitions.collection_id``): it can
+A collection owns its fields (``metadata_definitions.owner``): it can
 start with a ready-made shape's (:func:`apply_shape`) or another collection's
 (:func:`copy_shape`), and a file taken out of it leaves its values for them
 behind.
@@ -82,7 +82,7 @@ async def update_collection(
 ) -> Collection:
     """Write ``changes`` to ``collection``, which the caller commits: its
     name, description, tags, cover or comments switch."""
-    data = changes.model_dump(exclude_unset=True, exclude={"properties", "tag_ids"})
+    data = changes.model_dump(exclude_unset=True, exclude={"tags"})
     if data.get("name") is not None:
         collection.name = data["name"].strip()
     if "description" in data:
@@ -97,15 +97,14 @@ async def update_collection(
         collection.cover_file_id = cover
     if data.get("comments_enabled") is not None:
         collection.comments_enabled = data["comments_enabled"]
-    if changes.tag_ids is not None:
+    if changes.tags is not None:
         await tags_service.set_entity_tags(
             session,
             tags_service.TAG_LINKS["collection"],
             guild_id=context.guild_id,
             entity_id=collection.id,
-            tag_ids=changes.tag_ids,
+            tags=changes.tags,
         )
-    await metadata_service.write_on_update(session, collection, changes.properties)
     collection.updated_at = datetime.now(UTC)
     session.add(collection)
     return collection
@@ -399,12 +398,15 @@ async def metadata_of(
         return {}
     rows = await session.exec(
         select(MetadataDefinition)
-        .where(ids_in(MetadataDefinition.collection_id, collection_ids))
+        .where(
+            col(MetadataDefinition.owner) == "collection",
+            ids_in(col(MetadataDefinition.owner_id), collection_ids),
+        )
         .order_by(col(MetadataDefinition.position), col(MetadataDefinition.id))
     )
     found: dict[int, list[MetadataDefinition]] = {}
     for row in rows.all():
-        found.setdefault(row.collection_id or 0, []).append(row)
+        found.setdefault(row.owner_id or 0, []).append(row)
     return found
 
 
@@ -493,7 +495,8 @@ async def apply_shape(
     made = [
         MetadataDefinition(
             initiative_id=collection.initiative_id,
-            collection_id=collection.id,
+            owner="collection",
+            owner_id=collection.id,
             name=shape_word(f"fields.{field.key}", locale),
             type=MetadataType(field.type),
             position=float(position),
@@ -550,7 +553,8 @@ async def copy_shape(
         session,
         (await metadata_of(session, [source.id or 0])).get(source.id or 0, []),
         initiative_id=collection.initiative_id,
-        collection_id=collection.id,
+        owner="collection",
+        owner_id=int(collection.id or 0),
     )
     await tool_layouts.copy_layouts(
         session,

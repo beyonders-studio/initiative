@@ -20,6 +20,7 @@ from app.models.platform.user import User
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
+from app.models.tenant.tag import Tag, TagValue
 from app.schemas.tenant.import_envelopes import (
     CURRENT_SCHEMA_VERSION,
     MIN_SUPPORTED_IMPORT_VERSION,
@@ -34,9 +35,9 @@ from app.services.import_engine.common import (
     decode_property_value,
     ensure_tag,
     load_initiative_member_handles,
-    load_initiative_properties,
+    load_tags_reaching,
     options_compatible,
-    unique_property_name,
+    unique_tag_name,
 )
 from app.services.import_engine.contract import ImportEngineError
 from app.services.import_engine.people import bring_in_named
@@ -197,7 +198,7 @@ class TagRestore:
                 tag_ids[await self.resolve(tag.name, tag.color)] = None
         spec = spec or tags_service.spec_for(row)
         self._session.add_all(
-            tags_service.tag_edge(spec, row.id, tag_id) for tag_id in tag_ids
+            tags_service.tag_value(spec, row.id, tag_id) for tag_id in tag_ids
         )
 
 
@@ -215,25 +216,28 @@ def _options_for_value(pv: EnvelopePropertyValue) -> list[dict] | None:
 
 
 class PropertyRestore:
-    """Binds the properties an envelope carries to the target initiative's
-    definitions, writes their values onto the rows one import creates, and
-    counts what that took across all of them. Every importer restores
-    properties through it.
+    """Binds the valued fields an envelope carries to the tags reaching the
+    target initiative, writes their values onto the rows one import creates,
+    and counts what that took across all of them. Every importer restores
+    them through it. An envelope names a tag with a value as a property with
+    no project, as it named the initiative's fields before they were tags, so
+    an envelope from before reads them as tags too.
 
-    A property binds to the target's definition of the same name and type. An
-    envelope that declares its definitions (``declare``) has a select's options
-    checked as well, and a missing one created whole; one known only from its
-    values is created minimally (select options synthesized from the value so
-    it stays valid). A name already taken by another type, or by a select with
-    other options, goes to ``<name>_<type>`` rather than changing the target's,
-    and reuses one already there, so a later import lands on the same one. A
-    property unticked on the review is left out with its values. A person
-    value is placed through the people step's answer; one that lands on
-    nobody is dropped and its handle collected.
+    One binds to the tag of the same name and type, the initiative's before
+    the community's, and one made is the initiative's. An envelope that
+    declares its definitions (``declare``) has a select's options checked as
+    well, and a missing one created whole; one known only from its values is
+    created minimally (select options synthesized from the value so it stays
+    valid). A name already taken by another type, or by a select with
+    other options, goes to ``<name>_<type>`` rather than changing the
+    target's, and reuses one already there, so a later import lands on the
+    same one. One unticked on the review is left out with its values. A
+    person value is placed through the people step's answer; one that lands
+    on nobody is dropped and its handle collected.
 
-    A project's own metadata is made again on the project an import makes
-    (``declare`` with ``project_id``), as a copy makes it, and a value of it
-    goes onto the one of the same name and type there.
+    A project's own properties are made again on the project an import makes
+    (``declare`` with ``project_id``), as a copy makes them, and a value of
+    one goes onto the one of the same name and type there.
     """
 
     def __init__(
@@ -262,17 +266,18 @@ class PropertyRestore:
         self.named: dict[int, str] = {}
         #: Person values whose handle landed on nobody.
         self.unmatched: set[str] = set()
-        #: The target initiative's definitions by name, read once.
-        self._existing: dict[str, MetadataDefinition] | None = None
+        #: The tags reaching the target initiative by name, in lower case,
+        #: read once.
+        self._existing: dict[str, Tag] | None = None
         #: What each envelope property became in the target, so every row
-        #: naming it shares one definition — a renamed one included.
-        self._resolved: dict[tuple[str, MetadataType], MetadataDefinition] = {}
-        #: The project's metadata made, by name and type.
+        #: naming it shares one tag — a renamed one included.
+        self._resolved: dict[tuple[str, MetadataType], Tag] = {}
+        #: The project's properties made, by name and type.
         self._project: dict[tuple[str, MetadataType], int] = {}
-        #: The target definitions already standing for one envelope property.
-        #: One definition holds one value a row, so no second property may
-        #: bind to it — a ``Priority`` renamed onto ``Priority_select`` beside
-        #: a ``Priority_select`` of the envelope's own.
+        #: The target tags already standing for one envelope property. One tag
+        #: holds one value a row, so no second property may bind to it — a
+        #: ``Priority`` renamed onto ``Priority_select`` beside a
+        #: ``Priority_select`` of the envelope's own.
         self._bound: set[int] = set()
 
     async def declare(
@@ -283,7 +288,7 @@ class PropertyRestore:
     ) -> None:
         """Bind the definitions an envelope declares, before any value names
         them, so each is matched with its options or created whole; and with
-        ``project_id``, make the project's own metadata on it."""
+        ``project_id``, make the project's own properties on it."""
         own = [declared for declared in definitions if declared.project]
         if own and project_id is not None:
             made = await metadata_service.copy_definitions(
@@ -295,39 +300,51 @@ class PropertyRestore:
                     for place, declared in enumerate(own, start=1)
                 ],
                 initiative_id=self._initiative_id,
-                project_id=project_id,
+                owner=Tool.project.value,
+                owner_id=project_id,
             )
             for place, declared in enumerate(own, start=1):
                 self._project[(declared.name, declared.type)] = made[place]
         for declared in definitions:
             if not declared.project and declared.name not in self._excluded:
-                await self._definition(declared.name, declared.type, declared=declared)
+                await self._tag(declared.name, declared.type, declared=declared)
 
-    def bound_id(
-        self, name: str, prop_type: MetadataType, *, project: bool = False
-    ) -> int | None:
-        """The target definition an envelope property became, or None for one
-        left out; with ``project``, the project's metadata."""
-        if project:
-            return self._project.get((name, prop_type))
-        found = self._resolved.get((name, prop_type))
-        return found.id if found is not None else None
+    @property
+    def initiative_id(self) -> int:
+        """The initiative the import lands in."""
+        return self._initiative_id
 
-    async def _definition(
+    def placed(
+        self, declared: Iterable[ProjectExportPropertyDefinition], *, start: int = 1
+    ) -> tuple[dict[int, int], dict[int, int]]:
+        """What each of ``declared``, by its place from ``start``, became: a
+        project's property, and apart, a tag. One left out is in neither."""
+        properties: dict[int, int] = {}
+        tags: dict[int, int] = {}
+        for place, definition in enumerate(declared, start=start):
+            key = (definition.name, definition.type)
+            if definition.project:
+                if (property_id := self._project.get(key)) is not None:
+                    properties[place] = property_id
+            elif (tag := self._resolved.get(key)) is not None:
+                tags[place] = int(tag.id or 0)
+        return properties, tags
+
+    async def _tag(
         self,
         name: str,
         prop_type: MetadataType,
         *,
         declared: ProjectExportPropertyDefinition | None = None,
         value: EnvelopePropertyValue | None = None,
-    ) -> MetadataDefinition:
-        """The target's definition for ``name`` and ``prop_type``, matched or
-        made once for the whole import."""
+    ) -> Tag:
+        """The tag for ``name`` and ``prop_type``, matched or made once for the
+        whole import."""
         key = (name, prop_type)
         if (known := self._resolved.get(key)) is not None:
             return known
         if self._existing is None:
-            self._existing = await load_initiative_properties(
+            self._existing = await load_tags_reaching(
                 self._session, initiative_id=self._initiative_id
             )
         currency = (declared.currency if declared is not None else None) or (
@@ -339,7 +356,7 @@ class PropertyRestore:
             else None
         )
         for candidate in (name, f"{name}_{prop_type.value}"):
-            found = self._existing.get(candidate)
+            found = self._existing.get(candidate.lower())
             if (
                 found is not None
                 and found.id not in self._bound
@@ -367,21 +384,17 @@ class PropertyRestore:
                 self._bound.add(found.id)
                 return found
         target_name = name
-        if name in self._existing:
-            target_name = await unique_property_name(
-                self._session,
-                initiative_id=self._initiative_id,
-                desired_name=f"{name}_{prop_type.value}",
-            )
+        if name.lower() in self._existing:
+            target_name = unique_tag_name(self._existing, f"{name}_{prop_type.value}")
             self.renamed.append(target_name)
-        definition = MetadataDefinition(
+        color = declared.color if declared is not None else None
+        tag = Tag(
             initiative_id=self._initiative_id,
             name=target_name,
             type=prop_type,
             position=(
                 declared.position if declared is not None else len(self._existing)
             ),
-            color=declared.color if declared is not None else None,
             currency=currency,
             counter=counter.model_dump(mode="json") if counter is not None else None,
             options=(
@@ -391,19 +404,20 @@ class PropertyRestore:
                 if value is not None
                 else None
             ),
+            **({"color": color} if color else {}),
         )
-        self._session.add(definition)
-        await self._session.flush()
-        self._existing[target_name] = definition
+        self._session.add(tag)
+        await tags_service.flush_named(self._session)
+        self._existing[target_name.lower()] = tag
         self.created += 1
-        self._resolved[key] = definition
-        self._bound.add(definition.id)
-        return definition
+        self._resolved[key] = tag
+        self._bound.add(int(tag.id or 0))
+        return tag
 
     async def attach(self, row: Any, values: list[EnvelopePropertyValue]) -> None:
         """Write ``values`` onto ``row``, a persisted property target."""
-        # The review lists the initiative's properties an import would add,
-        # so an unticked name leaves a project's metadata of that name alone.
+        # The review lists the initiative's tags an import would add, so an
+        # unticked name leaves a project's property of that name alone.
         values = [
             pv for pv in values if pv.project or pv.property_name not in self._excluded
         ]
@@ -414,7 +428,7 @@ class PropertyRestore:
                 self._session, initiative_id=self._initiative_id
             )
         # One value per definition: the last one named wins.
-        column_kwargs_by_id: dict[int, dict[str, Any]] = {}
+        column_kwargs_by_id: dict[tuple[bool, int], dict[str, Any]] = {}
         for pv in values:
             if pv.project:
                 property_id = self._project.get((pv.property_name, pv.property_type))
@@ -422,7 +436,7 @@ class PropertyRestore:
                     continue
             else:
                 property_id = (
-                    await self._definition(pv.property_name, pv.property_type, value=pv)
+                    await self._tag(pv.property_name, pv.property_type, value=pv)
                 ).id
             column_kwargs = decode_property_value(
                 pv, self._member_handles, people=self._people
@@ -433,16 +447,20 @@ class PropertyRestore:
                 continue
             if column_kwargs.get("value_user_id") is not None and pv.value_handle:
                 self.named.setdefault(column_kwargs["value_user_id"], pv.value_handle)
-            column_kwargs_by_id[property_id] = column_kwargs  # ty: ignore[invalid-assignment] — persisted row, id is set
+            column_kwargs_by_id[(pv.project, int(property_id or 0))] = column_kwargs
         target = link_for(row, routed_tools(self._session)).target
         self._session.add_all(
             MetadataValue(
                 entity_type=target,
                 entity_id=row.id,
-                property_id=property_id,
+                property_id=named,
                 **column_kwargs,
             )
-            for property_id, column_kwargs in column_kwargs_by_id.items()
+            if project
+            else TagValue(
+                entity_type=target, entity_id=row.id, tag_id=named, **column_kwargs
+            )
+            for (project, named), column_kwargs in column_kwargs_by_id.items()
         )
 
     async def settle(self, tool_row: Any) -> list[str]:

@@ -458,7 +458,7 @@ async def test_a_far_end_says_what_it_is_looks_like_and_lives_in(
     source_task = {"type": "task", "id": (await create_task(session, a.project)).id}
     end = await link(source_task, "attached", "file", doc.id)
     assert end["type"] == "file"
-    end = await link(source_task, "tagged_with", "tag", tag.id)
+    end = await link(source_task, "related_to", "tag", tag.id)
     assert end["type"] == "tag"
 
 
@@ -721,7 +721,7 @@ async def test_a_neighbourhood_walks_what_the_reader_may_open_as_far_as_asked(
     assert nodes == {("file", first.id): 1, ("file", second.id): 1}
     assert len(edges) == 3
 
-    # A tag is carried by everything that carries it, so the walk passes
+    # A tag is linked from everything linked to it, so the walk passes
     # through one only when asked.
     centre_project = await create_project(session, a.initiative, a.user)
     tag = await create_tag(session, a.guild)
@@ -729,8 +729,8 @@ async def test_a_neighbourhood_walks_what_the_reader_may_open_as_far_as_asked(
     await _seed(
         session,
         a.guild.id,
-        (("project", centre_project.id), "tagged_with", ("tag", tag.id)),
-        (("project", tagged.id), "tagged_with", ("tag", tag.id)),
+        (("project", centre_project.id), "related_to", ("tag", tag.id)),
+        (("project", tagged.id), "related_to", ("tag", tag.id)),
     )
     centre = f"project:{centre_project.id}"
     without, edges = await _neighbourhood(client, a, centre, hops=2)

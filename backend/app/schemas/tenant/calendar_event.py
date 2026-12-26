@@ -34,7 +34,7 @@ from app.schemas.tenant.property import (
     PropertySummary,
     annotated_properties,
 )
-from app.schemas.tenant.tag import TagSummary, annotated_tags
+from app.schemas.tenant.tag import TagsIn, TagSummary, annotated_tags
 from app.schemas.tenant.tool import from_row
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -120,7 +120,7 @@ class CalendarEventCreate(CalendarEventBase, PropertiesOnCreate):
     UTC days."""
     attendee_ids: list[PersonId] | None = None
     """The people to ask."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
 
 
 class CalendarEventUpdate(PropertiesOnUpdate):
@@ -147,7 +147,7 @@ class CalendarEventUpdate(PropertiesOnUpdate):
     UTC days."""
     calendar_id: int | None = None
     """Move the event to another calendar. Requires write access to both."""
-    tag_ids: list[int] | None = Field(default=None, max_length=100)
+    tags: TagsIn | None = None
     """Replaces every tag on the event; omitted leaves them as they are."""
     scope: OccurrenceScope | None = None
     """For a repeating event: change one occurrence, it and every later one (a new

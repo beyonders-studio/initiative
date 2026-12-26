@@ -55,7 +55,6 @@ from app.schemas.tenant.form import (
 from app.schemas.tenant.tool import serialize_tool
 from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 
@@ -143,15 +142,14 @@ async def create_form(
             grants=form_in.grants,
             actor_user_id=current_user.id,
         )
-    if form_in.tag_ids:
+    if form_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.form],
             guild_id=guild_context.guild_id,
             entity_id=form.id,
-            tag_ids=form_in.tag_ids,
+            tags=form_in.tags,
         )
-    await metadata_service.write_on_create(session, form, form_in.properties)
     await folders_service.write_on_create(session, form, form_in.folder_id)
     await forms_service.start_draft(session, form, None)
     await session.commit()
@@ -440,7 +438,7 @@ async def update_form_response(
     response changes only on a form that lets people edit after submitting,
     or once a writer sends it back. What it is about never changes.
 
-    ``tag_ids`` alone is the form's writers' to send, on anyone's response."""
+    ``tags`` alone is the form's writers' to send, on anyone's response."""
     response = await resource_access.load_child(session, FormResponse, response_id)
     await forms_service.update_response(
         session, response, response_in, user=current_user, context=guild_context

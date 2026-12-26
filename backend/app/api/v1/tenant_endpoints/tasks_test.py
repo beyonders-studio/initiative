@@ -52,7 +52,6 @@ from app.testing.factories import (
     create_initiative,
     create_project,
     create_property_definition,
-    create_property_value,
     create_relationship,
     create_tag,
     create_task,
@@ -130,7 +129,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
         {"key": str(beta.id), "label": "Beta"},
         {"key": "", "label": None},
     ]
-    assert by_tag["rows"] == {str(both.id): [str(beta.id), str(alpha.id)]}
+    assert by_tag["rows"] == {str(both.id): [str(alpha.id), str(beta.id)]}
     assert str(unassigned.id) not in by_tag["rows"]
 
     by_priority = await groups(group_by="priority")
@@ -439,14 +438,18 @@ async def test_conditions_reach_linked_and_naming_items(
     # An engineering task in another initiative names the idea it builds.
     engineering = await create_initiative(session, owner.guild, admin.user)
     building = await create_project(session, engineering, admin.user)
-    idea_field = await create_property_definition(
-        session, engineering, name="Idea", type=MetadataType.number
+    idea = await create_tag(
+        session,
+        owner.guild,
+        initiative=engineering,
+        name="Idea",
+        type=MetadataType.number,
     )
     build_it = await create_task(session, building, title="build it")
-    await create_property_value(session, build_it, idea_field, value_number=related.id)
+    await assign_tag(session, build_it, idea, commit=True, value_number=related.id)
 
     def named_in(*conditions: dict, negate: bool = False) -> dict:
-        other = {"kind": "task", "property_id": idea_field.id}
+        other = {"kind": "task", "tag_id": idea.id}
         return {"named_in": {**other, "conditions": list(conditions)}, "negate": negate}
 
     in_engineering = {"field": "initiative_ids", "op": "in_", "value": [engineering.id]}
@@ -467,18 +470,26 @@ async def test_conditions_reach_linked_and_naming_items(
     await create_task(
         session, reader.project, title="soon", due_date=now + timedelta(days=5)
     )
-    started = await create_property_definition(
-        session, owner.initiative, name="Started", type=MetadataType.date
+    started = await create_tag(
+        session,
+        owner.guild,
+        initiative=owner.initiative,
+        name="Started",
+        type=MetadataType.date,
     )
-    await create_property_value(
-        session, late, started, value_date=(now - timedelta(days=40)).date()
+    await assign_tag(
+        session,
+        late,
+        started,
+        commit=True,
+        value_date=(now - timedelta(days=40)).date(),
     )
     assert await listed(
         reader, {"field": "due_date", "op": "lt", "value": {"relative": -30}}
     ) == {late.id}
-    started_before = {"property_id": started.id, "value": {"relative": -30}}
+    started_before = {"tag_id": started.id, "value": {"relative": -30}}
     assert await listed(
-        reader, {"field": "property_values", "op": "lt", "value": started_before}
+        reader, {"field": "tag_values", "op": "lt", "value": started_before}
     ) == {late.id}
 
     for conditions in (
@@ -486,7 +497,8 @@ async def test_conditions_reach_linked_and_naming_items(
         [{"field": "title", "op": "eq", "value": {"relative": 1}}],
         [linked("depends_on", {"field": "nope", "op": "eq", "value": 1})],
         [linked("depends_on", {"conditions": [named_in()]})],
-        [{"named_in": {"kind": "nothing", "property_id": idea_field.id}}],
+        [{"named_in": {"kind": "nothing", "tag_id": idea.id}}],
+        [{"named_in": {"kind": "task", "tag_id": idea.id, "property_id": 1}}],
     ):
         response = await client.get(
             owner.g("/tasks"),
@@ -696,7 +708,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
     assert too_long.status_code == 400
     assert too_long.json()["code"] == "CHECKLIST_TOO_LONG"
 
-    # tag_ids on create attaches the tags; an unknown tag refuses the whole
+    # tags on create attaches them; an unknown tag refuses the whole
     # create and leaves no task.
     tag1 = await create_tag(session, a.guild, name="urgent")
     tag2 = await create_tag(session, a.guild, name="backend")
@@ -706,7 +718,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         json={
             "title": "Tagged Task",
             "project_id": a.project.id,
-            "tag_ids": [tag1.id, tag2.id],
+            "tags": [{"tag_id": tag1.id}, {"tag_id": tag2.id}],
         },
     )
     assert response.status_code == 201
@@ -717,7 +729,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         json={
             "title": "Should Not Exist",
             "project_id": a.project.id,
-            "tag_ids": [999999],
+            "tags": [{"tag_id": 999999}],
         },
     )
     assert response.status_code in (400, 404)
@@ -734,9 +746,11 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
     # a required field can't be nulled; an empty list clears the tags.
     task = await create_task(session, a.project)
     tag = await create_tag(session, a.guild, name="review")
-    defn = await create_property_definition(session, a.initiative, name="Estimate")
+    defn = await create_property_definition(
+        session, a.initiative, name="Estimate", project=a.project
+    )
     response = await client.patch(
-        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"tag_ids": [tag.id]}
+        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"tags": [{"tag_id": tag.id}]}
     )
     assert response.status_code == 200
     assert {t["id"] for t in response.json()["tags"]} == {tag.id}
@@ -763,7 +777,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         assert response.status_code == 422, field
         assert "FIELD_CANNOT_BE_NULL" in response.text, field
     response = await client.patch(
-        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"tag_ids": []}
+        a.g(f"/tasks/{task.id}"), headers=a.headers, json={"tags": []}
     )
     assert response.status_code == 200
     assert response.json()["tags"] == []
@@ -1961,7 +1975,7 @@ async def test_a_task_changes_alone_or_with_its_series(
     project, todo, done = await new_project()
     tag = await create_tag(session, a.guild, name="garden")
     first = await first_of_series(project, todo, title="Water plants")
-    await patch(first.id, task_status_id=done.id, tag_ids=[tag.id])
+    await patch(first.id, task_status_id=done.id, tags=[{"tag_id": tag.id}])
     (second_id,) = set(await live(project)) - {first.id}
     assert [t["id"] for t in (await live(project))[second_id]["tags"]] == [tag.id]
     second = await patch(

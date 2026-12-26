@@ -79,8 +79,6 @@ from app.testing.factories import (
     create_initiative,
     create_post,
     create_project,
-    create_property_definition,
-    create_property_value,
     create_relationship,
     create_tag,
     create_task,
@@ -566,9 +564,10 @@ async def test_a_task_export_carries_what_its_view_shows(
     )
     assert _grouped_rows(resp)[1:] == [("Beta", "Both")]
 
-    region = await create_property_definition(
+    region = await create_tag(
         session,
-        a.initiative,
+        a.guild,
+        initiative=a.initiative,
         name="Region",
         type=MetadataType.select,
         options=[
@@ -593,14 +592,14 @@ async def test_a_task_export_carries_what_its_view_shows(
         due_date=now + timedelta(days=3),
         assignees=[a.user, b.user],
     )
-    await create_property_value(session, late, region, value_text="south")
-    await create_property_value(session, soon, region, value_text="north")
+    await assign_tag(session, late, region, value_text="south")
+    await assign_tag(session, soon, region, value_text="north", commit=True)
     dated = _chosen(late, soon)
     expected = {
         "priority": [("Urgent", "Soon"), ("Low", "Late")],
         "assignee_ids": [("Aaron", "Soon"), ("Ada", "Late"), ("Ada", "Soon")],
         "date_group": [("Overdue", "Late"), ("This week", "Soon")],
-        f"property:{region.id}": [("North", "Soon"), ("South", "Late")],
+        f"tag:{region.id}": [("North", "Soon"), ("South", "Late")],
     }
     for field, rows in expected.items():
         resp = await _export(
@@ -624,9 +623,10 @@ async def test_a_task_export_carries_what_its_view_shows(
     # Recurrence, which only the app writes in words, and a property the
     # community no longer has are left out; the status comes last, as the
     # table draws it.
-    weight = await create_property_definition(
+    weight = await create_tag(
         session,
-        a.initiative,
+        a.guild,
+        initiative=a.initiative,
         name="Weight",
         type=MetadataType.select,
         options=[{"value": "big", "label": "Big"}],
@@ -634,7 +634,7 @@ async def test_a_task_export_carries_what_its_view_shows(
     mapped = await create_task(
         session, a.project, title="Map", priority=TaskPriority.high
     )
-    await create_property_value(session, mapped, weight, value_text="big")
+    await assign_tag(session, mapped, weight, commit=True, value_text="big")
     resp = await _export(
         client,
         a,
@@ -645,7 +645,7 @@ async def test_a_task_export_carries_what_its_view_shows(
         # declares, which is left out rather than refused.
         columns=[
             "priority",
-            f"property:{weight.id}",
+            f"tag:{weight.id}",
             "recurrence",
             "property:999",
             f"plugin:9999999999:{'k' * 64}",
@@ -660,8 +660,8 @@ async def test_a_task_export_carries_what_its_view_shows(
         ),
     )
 
-    effort = await create_property_definition(
-        session, a.initiative, name="Effort", type=MetadataType.text
+    effort = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Effort", type=MetadataType.text
     )
     paired = await create_task(
         session,
@@ -669,7 +669,7 @@ async def test_a_task_export_carries_what_its_view_shows(
         title="Pairing",
         description=f"Pair with @[]({a.user.id})",
     )
-    await create_property_value(session, paired, effort, value_text="Large")
+    await assign_tag(session, paired, effort, commit=True, value_text="Large")
     resp = await _export(
         client,
         a,
@@ -677,7 +677,7 @@ async def test_a_task_export_carries_what_its_view_shows(
         format="pdf",
         layout="detailed",
         conditions=_chosen(paired),
-        detail=[f"property:{effort.id}", "description", "status"],
+        detail=[f"tag:{effort.id}", "description", "status"],
     )
     assert resp.status_code == 200, resp.text
     page = " ".join(_pdf_pages(resp)[0].split())
@@ -1395,10 +1395,10 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
     tag = await create_tag(session, a.guild, name="worldbuilding")
     await assign_tag(session, files["lexical"], tag)
     await session.commit()
-    definition = await create_property_definition(session, a.initiative, name="Status")
-    await create_property_value(
-        session, files["lexical"], definition, value_text="Draft"
+    status = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Status", type=MetadataType.text
     )
+    await assign_tag(session, files["lexical"], status, commit=True, value_text="Draft")
     resp = await _export(client, a, "file", ids=[files["lexical"].id], format="json")
     envelope = json.loads(_assert_export(resp, "json"))
     assert envelope["tags"] == ["worldbuilding"]
@@ -2214,10 +2214,10 @@ async def test_calendar_export_ics_and_json(client: AsyncClient, acting_user, se
         end_at=datetime(2026, 10, 12, 23, 59, 59, tzinfo=UTC),
         recurrence=monthly,
     )
-    definition = await create_property_definition(session, a.initiative, name="Table")
-    await create_property_value(
-        session, recurring_event, definition, value_text="Table 3"
+    table = await create_tag(
+        session, a.guild, initiative=a.initiative, name="Table", type=MetadataType.text
     )
+    await assign_tag(session, recurring_event, table, commit=True, value_text="Table 3")
     await create_calendar_event(session, calendar, a.user, title="One-shot night")
     # The first session, an hour late: its own row, in the series' UID.
     await create_calendar_event(
@@ -2747,23 +2747,28 @@ async def test_an_initiative_backup_is_one_importable_zip(
     assert role_names
     assert {m["role"] for m in structure["members"]} <= role_names | {None}
 
-    await create_property_definition(
+    await create_tag(
         session,
-        a.initiative,
+        a.guild,
+        initiative=a.initiative,
         name="Region",
         type=MetadataType.select,
         options=[
-            {"id": "n", "label": "North", "color": "#112233"},
-            {"id": "s", "label": "South", "color": "#445566"},
+            {"value": "n", "label": "North", "color": "#112233"},
+            {"value": "s", "label": "South", "color": "#445566"},
         ],
     )
     task = await create_task(
         session, a.project, title="Carry the torch", assignees=[a.user]
     )
-    reporter = await create_property_definition(
-        session, a.initiative, name="Reporter", type=MetadataType.user_reference
+    reporter = await create_tag(
+        session,
+        a.guild,
+        initiative=a.initiative,
+        name="Reporter",
+        type=MetadataType.user_reference,
     )
-    await create_property_value(session, task, reporter, value_user_id=other.user.id)
+    await assign_tag(session, task, reporter, commit=True, value_user_id=other.user.id)
     resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
     archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
     manifest = json.loads(archive.read("manifest.json"))

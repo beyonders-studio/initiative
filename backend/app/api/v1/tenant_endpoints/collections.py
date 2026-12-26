@@ -233,15 +233,14 @@ async def create_collection(
         )
     elif source is not None:
         await collections_service.copy_shape(session, source, collection)
-    if payload.tag_ids:
+    if payload.tags:
         await tags_service.set_entity_tags(
             session,
             _TAGS,
             guild_id=guild_context.guild_id,
             entity_id=collection.id,
-            tag_ids=payload.tag_ids,
+            tags=payload.tags,
         )
-    await metadata_service.write_on_create(session, collection, payload.properties)
     await session.commit()
     return await _read(session, collection.id, guild_context)
 

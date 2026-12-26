@@ -38,9 +38,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
 from app.core.user_input_validators import resolve_zone
-from app.db.query import ids_in
 from app.models.tenant.project import Project
-from app.models.tenant.tag import Tag
 from app.models.tenant.task import (
     RecurrenceStrategy,
     Task,
@@ -457,12 +455,6 @@ async def reschedule_hourly(
         task.due_date = minimum
 
 
-async def retag(session: AsyncSession, task_id: int, tag_ids: list[int]) -> None:
-    """Give the task these tags, leaving out any trashed since."""
-    live = (await session.exec(select(Tag.id).where(ids_in(Tag.id, tag_ids)))).all()
-    await tags_service.replace_entity_tags(session, _TAGS, task_id, sorted(live))
-
-
 async def advance_recurrence_if_needed(
     session: AsyncSession,
     task: Task,
@@ -621,7 +613,9 @@ async def _next_task(
             next_due=dates[1],
         )
     if "tag_ids" in values:
-        await retag(session, following.id, values["tag_ids"])
+        await tags_service.carry_tags(
+            session, _TAGS, task.id, [following.id], values["tag_ids"]
+        )
     elif not in_place:
         await tags_service.copy_entity_tags(session, _TAGS, {task.id: following.id})
     if not in_place:
@@ -665,6 +659,7 @@ async def others(session: AsyncSession, task: Task) -> list[Task]:
 
 async def apply_to_others(
     session: AsyncSession,
+    task: Task,
     members: list[Task],
     after: dict[str, Any],
     fields: set[str],
@@ -672,11 +667,15 @@ async def apply_to_others(
     now: datetime,
     author_id: int | None,
 ) -> None:
-    """Give every other task of the series the task's new :data:`SHARED`
+    """Give every other task of the series ``task``'s new :data:`SHARED`
     values. The caller has checked it may change each one."""
     fields = fields & SHARED
     if not fields:
         return
+    if "tag_ids" in fields:
+        await tags_service.carry_tags(
+            session, _TAGS, task.id, [member.id for member in members], after["tag_ids"]
+        )
     # A type is its project's: a task of the series that was moved to another
     # project keeps its own.
     shared_type = (
@@ -697,10 +696,6 @@ async def apply_to_others(
                 after["assignee_ids"],
                 project=member.project,
                 carried=True,
-            )
-        if "tag_ids" in fields:
-            await tags_service.replace_entity_tags(
-                session, _TAGS, member.id, after["tag_ids"]
             )
         if "description" in fields:
             await descriptions_service.record_references(

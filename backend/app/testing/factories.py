@@ -100,7 +100,7 @@ from app.models.tenant.project import Project
 from app.models.tenant.reaction import Reaction
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
-from app.models.tenant.tag import Tag
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import (
     Task,
     TaskAssignee,
@@ -1060,6 +1060,7 @@ async def create_property_definition(
     position: float = 0.0,
     project: Project | None = None,
     collection: Collection | None = None,
+    tool: tuple[str, int] | None = None,
     plugin: GuildPlugin | None = None,
     key: str | None = None,
     commit: bool = True,
@@ -1072,7 +1073,7 @@ async def create_property_definition(
     select/multi_select and ``options`` is None, seeds a default option
     list so the definition is valid; money is in US dollars. With
     ``project`` or ``collection``, it is that project's or collection's
-    metadata. With ``plugin`` (and no ``initiative``), it is the install's
+    metadata, and with ``tool`` (a kind and an id) that tool's. With ``plugin`` (and no ``initiative``), it is the install's
     metadata under ``key``, named by it; ``list`` and ``shown_on`` go in
     ``overrides``.
 
@@ -1090,6 +1091,15 @@ async def create_property_definition(
     Returns:
         Created MetadataDefinition instance
     """
+    if project is not None:
+        tool = (Tool.project.value, int(project.id or 0))
+    elif collection is not None:
+        tool = ("collection", int(collection.id or 0))
+    if (tool, plugin, overrides.get("form_version_id")) == (None, None, None):
+        raise TypeError(
+            "a property is a project's, a collection's, a plug-in's or a form's:"
+            " an initiative's own field is a tag (create_tag)"
+        )
     await route_session_to_guild(session, guild_of(initiative or plugin))
 
     if name is None:
@@ -1106,8 +1116,8 @@ async def create_property_definition(
 
     defaults = {
         "initiative_id": initiative.id if initiative is not None else None,
-        "project_id": project.id if project is not None else None,
-        "collection_id": collection.id if collection is not None else None,
+        "owner": tool[0] if tool is not None else None,
+        "owner_id": tool[1] if tool is not None else None,
         "install_id": plugin.id if plugin is not None else None,
         "key": key,
         "name": name,
@@ -2388,14 +2398,28 @@ async def create_tag(
     guild: Guild,
     *,
     name: str | None = None,
+    initiative: Initiative | None = None,
+    type: MetadataType | None = None,
     commit: bool = True,
     **overrides: Any,
 ) -> Tag:
-    """Create a guild-scoped tag."""
+    """Create a tag: the community's, or with ``initiative`` that
+    initiative's. With ``type`` it holds a value of that type, with the
+    options, currency or counter it needs, as ``create_property_definition``
+    seeds them; without, none."""
     await route_session_to_guild(session, guild.id)
 
     defaults = {
         "name": name or f"tag-{datetime.now(UTC).timestamp()}",
+        "initiative_id": initiative.id if initiative is not None else None,
+        "type": type,
+        "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]
+        if type in {MetadataType.select, MetadataType.multi_select}
+        else None,
+        "currency": "USD" if type is MetadataType.currency else None,
+        "counter": {"step": 1, "min": None, "max": None, "initial": 0}
+        if type is MetadataType.counter
+        else None,
     }
     tag = Tag(**{**defaults, **overrides})
     session.add(tag)
@@ -2407,16 +2431,22 @@ async def create_tag(
     return tag
 
 
-async def assign_tag(session, entity, tag, *, commit: bool = False):
-    """Put a tag on something — the edge a tagging surface writes.
+async def assign_tag(session, entity, tag, *, commit: bool = False, **value: Any):
+    """Put a tag on something, as a tagging surface does: one that holds no
+    value, or with ``value`` its typed columns (``value_text="laser"``).
 
     The session is routed from the tag's own community first: a tenant write
-    has to land in a schema, and the edge itself names no community.
+    has to land in a schema, and the row itself names no community.
     """
     from app.services.tenant import tags as tags_service
 
     await route_session_to_guild(session, guild_of(tag))
-    row = tags_service.tag_edge(tags_service.spec_for(entity), entity.id, tag.id)
+    spec = tags_service.spec_for(entity)
+    row = (
+        TagValue(entity_type=spec.kind, entity_id=entity.id, tag_id=tag.id, **value)
+        if value
+        else tags_service.tag_value(spec, entity.id, tag.id)
+    )
     session.add(row)
     if commit:
         await session.commit()

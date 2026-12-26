@@ -7,8 +7,8 @@ from app.schemas.base import MentionStr, SanitizedBaseModel, TitleStr, reject_nu
 from app.schemas.color import RequiredColorStr
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
-from app.schemas.tenant.property import PropertiesOnCreate
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
+from app.schemas.tenant.tag import TagsIn
 from app.schemas.tenant.tool import ToolSummaryBase
 
 
@@ -19,13 +19,13 @@ class CalendarBase(SanitizedBaseModel):
     """The calendar's color, which its events are drawn in."""
 
 
-class CalendarCreate(CalendarBase, PropertiesOnCreate):
+class CalendarCreate(CalendarBase):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     color: RequiredColorStr = Field(default=DEFAULT_CALENDAR_COLOR, max_length=32)
     initiative_id: int | None = None
     """The initiative the calendar belongs to, or ``null`` for one that belongs to the
     whole community."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
     """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
     initiative, or of the community, can read it."""
