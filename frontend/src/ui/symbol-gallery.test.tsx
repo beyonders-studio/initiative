@@ -1,16 +1,17 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18n from "i18next";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { layOutVirtualList } from "@/__tests__/helpers/layOutVirtualList";
 import { SymbolGallery } from "@/ui/symbol-gallery";
 
 import deUi from "../../public/locales/de/ui.json";
 
 describe("the symbol gallery", () => {
-  beforeEach(() => {
-    // jsdom lays nothing out, and a grid with no height draws no rows.
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(256);
+  layOutVirtualList((element) => element.getAttribute("role") === "listbox", {
+    height: 256,
+    rowHeight: 32,
   });
 
   it.each([
