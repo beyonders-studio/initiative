@@ -1010,6 +1010,7 @@ async def update_initiative(
             update_data["name"],
             Initiative.id != initiative_id,
             detail=InitiativeMessages.NAME_EXISTS,
+            community_wide=True,
         )
     for field, value in update_data.items():
         setattr(initiative, field, value)

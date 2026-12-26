@@ -69,7 +69,6 @@ from app.schemas.tenant.task import (
 )
 from app.services import ai_generation as ai_generation_service
 from app.services import fields as fields_registry
-from app.services import notifications as notifications_service
 from app.services.fields.grouping import GroupingError, group_rows
 from app.services.platform import ideas as ideas_service
 from app.services.tenant import archive as archive_service
@@ -632,8 +631,9 @@ async def move_task(
     """Move a task to another project, where it starts in the default status.
     People who can't open that project are taken off it, and property values stay
     behind when it changes initiative. ``changes`` is applied once it is there.
-    A task waiting on an approval stays where it is. Requires write access to
-    both projects."""
+    A task waiting on an approval stays where it is, and so does one asking
+    somebody who can't open that project. Requires write access to both
+    projects."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     if task.project_id == move_in.target_project_id:
         raise HTTPException(
@@ -656,6 +656,16 @@ async def move_task(
             detail=TaskMessages.CANNOT_MOVE_TO_TEMPLATE,
         )
     await resource_access.require_may_move(session, task, target_project)
+    # Edit access alone takes no approver off: whoever asked, or whoever may
+    # share the project, does that first.
+    asked = await session.exec(
+        select(TaskApproval.user_id).where(TaskApproval.task_id == task.id)
+    )
+    await named_people.require_readers(
+        session,
+        named_people.Governing.of(Tool.project, target_project),
+        {user_id for user_id in asked.all() if user_id is not None},
+    )
 
     default_status = await task_statuses_service.get_default_status(
         session, target_project.id
@@ -736,8 +746,9 @@ async def duplicate_task(
 ) -> Task:
     """Copy the task beside itself, at the end of its project, as
     "<title> (Copy)", with its assignees, tags, links, properties and who it
-    asks to approve it; its checklist starts unticked, and nobody's answer
-    comes along."""
+    asks to approve it, asked by whoever copies it; its checklist starts
+    unticked, nobody's answer comes along, and a copy that is done asks
+    nobody."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     # The copy stays in the project, whose sharing is already committed, so
     # who it may name is asked of the copy's own assignees alone.
@@ -749,16 +760,6 @@ async def duplicate_task(
     (copy,) = await task_creation_service.copy_tasks(
         session, [task], task.project, assignees=keep
     )
-    # Asked of the same people by whoever copies it; a copy that is done waits
-    # on nobody, so it asks nobody.
-    if copy.completed_at is None:
-        await task_approvals.copy(
-            session,
-            {task.id: copy.id},
-            asked_by=await notifications_service.author_of(
-                session, guild_context, current_user
-            ),
-        )
     await column_limits.refuse_full_columns(
         session, guild_context, task.project_id, [copy]
     )
