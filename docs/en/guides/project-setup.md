@@ -103,7 +103,7 @@ The ready-made types come in groups, and each is only a suggestion. Pick **Event
 | **Making things** | Bug, Feature, Art, Playtest note |
 | **Learning** | Assignment, Reading |
 
-Some bring fields of their own, such as an Event's **Location**, a Purchase's **Cost** and **Link**, or a Bill's **Amount**. These are added to the initiative's [metadata](initiatives.md#metadata), or reused if it already has one by that name, and placed on the new type's page.
+Some bring fields of their own, such as an Event's **Location**, a Purchase's **Cost** and **Link**, or a Bill's **Amount**. These are added to the initiative's own [tags](tags.md#tags-that-hold-a-value), or reused where it already has a tag of that name holding the same kind of value, and placed on the new type's page.
 
 ### Rename, recolor or reorder types
 
@@ -146,17 +146,9 @@ Its page goes with it, and its tasks stay, as the type you picked. The project's
 
 Some things only matter in one project: the sprint a bug landed in, which van the delivery goes on. Nobody planning the spring bake sale needs a "Van" box on their tasks, so it doesn't belong to the whole initiative.
 
-That's a **property**: a field that belongs to the project and turns up on its tasks alone. The fields every project in the initiative shares are its [metadata](initiatives.md#metadata) instead.
+That's a **property**: a field that belongs to the project and turns up on its tasks alone. Make one on the project's **Settings** › **Properties** tab, the way every tool does; [Give a tool's items fields of their own](tools.md#properties) has the steps. A field every project in the initiative shares is a [tag that holds a value](tags.md#tags-that-hold-a-value) instead.
 
-1. Open the project and select **Settings**.
-2. Select the **Properties** tab.
-3. Select **New property**.
-4. Type a **Name** and pick a **Type** (text, a number, a date, a person, a choice from a list and so on). A choice needs its options.
-5. Select **Save**.
-
-You can also make one while laying out a page: in the [layout editor](layouts.md#put-a-field-on-a-layout), **Add** offers **New property** and asks under **Belongs to** whether it's the project's or the initiative's.
-
-On the **Properties** tab, the arrows reorder them, the pencil edits one, and the bin deletes one. Deleting a property deletes every task's value of it in this project, so it asks first. A task page that shows all properties picks up a new one straight away; a board card or a table column only shows one you add to its layout.
+You can also make one while laying out a page: in the [layout editor](layouts.md#put-a-field-on-a-layout), **Add** offers **New property**. A task page that shows all properties picks up a new one straight away; a board card or a table column only shows one you add to its layout.
 
 ## Start projects from a template { #templates }
 

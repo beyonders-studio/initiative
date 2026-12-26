@@ -160,7 +160,7 @@ The title reads **All calendars**, a count, or the one calendar's name, so you c
 
 An event that is [part of another calendar](mentions-and-links.md#show-something-in-more-than-one-place) shows while either one is ticked.
 
-The gear beside each calendar in that list opens its settings.
+The gear beside each calendar in that list opens its settings. While one calendar is all that's showing, its **Status** and **Tags** sit in a strip under the title, where you can change them.
 
 ## Switch views and filter
 
@@ -170,7 +170,7 @@ Pick **Day**, **Week**, **Month**, **Year** or **List** beside the title. **Toda
 
 - **Tasks** turns dated tasks from the initiative's projects on or off, and **Project tasks** picks which projects' tasks show.
 - **Dates** limits the range.
-- Status, priority and metadata filters narrow the tasks and events further.
+- Status and priority filters, and filters on any [tag that holds a value](tags.md#tags-that-hold-a-value), narrow the tasks and events further.
 - Presets, when the initiative's calendar layout offers any, apply a saved set of filters in one go.
 
 [My Calendar](your-space.md#my-calendar) gathers events and dated tasks from every community you're in, on one screen. If you belong to three groups that each believe their thing is the only thing happening in your week, that's the page that settles it.
@@ -247,8 +247,9 @@ Community calendars hold the community's own events and no tasks. Removing the p
 
 Open the calendar's settings from the gear beside it under the title.
 
-- **Details** holds its name, description, **Email address** (see [above](#forward-invitations-to-a-calendar)), **Color**, tags, metadata and the **Comments** switch.
+- **Details** holds its name, description, **Email address** (see [above](#forward-invitations-to-a-calendar)), **Color**, tags and the **Comments** switch.
 - **Access** sets who can view, add events, or own it: **Viewer**, **Editor**, **Owner**, or everyone in the initiative. See [Sharing projects & files](../sharing/sharing-projects-and-files.md).
+- **Properties**, on an initiative's calendar, holds the fields its events have of their own, which show on each event's page. See [Give a tool's items fields of their own](tools.md#properties).
 - **Advanced** has **Export**, **Archive** and **Delete**.
 
 Events follow their calendar's sharing.

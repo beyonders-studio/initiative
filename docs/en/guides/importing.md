@@ -53,7 +53,7 @@ Jira and Confluence have no file to drop in, so the import reads your Atlassian 
 8. Tick **Bring comments** and **Bring attachments** if you want them.
 9. Select **Start reading**.
 10. Wait while it reads. A big project takes a few minutes, and you can close the window: opening the import again picks up where it was.
-11. Check what it found. Nothing has been written yet. Untick any Jira fields you don't want added as metadata.
+11. Check what it found. Nothing has been written yet. Untick any Jira fields you don't want added as tags.
 12. Select **Next**. If nobody in it needs matching, the button says **Start import** instead, and selecting it finishes the job.
 13. Under **Who are these people here?**, check who each person is here. Somebody who's in both Jira and Confluence is asked about once.
 14. Select **Start import**.

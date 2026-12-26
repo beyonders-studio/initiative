@@ -67,7 +67,7 @@ Most people only ever need the **Build** tab, which is all clicking.
 
 1. On the widget, open its menu (the **⋮**) and select **Configure**.
 2. Give it a **Title**, or leave it blank to use the widget's own name.
-3. On the **Build** tab, pick what to read under **Show data from**: **Tasks**, **Projects**, **Calendar events**, **Counters**, **Metadata and property values** (the initiative's metadata and its projects' and collections' properties, wherever they're set) and so on, through files, wiki pages, posts, contacts and the community's members.
+3. On the **Build** tab, pick what to read under **Show data from**: **Tasks**, **Projects**, **Calendar events**, **Counters**, **Metadata and property values** (every tool's and collection's properties, wherever they're set), the tags and their values, and so on, through files, wiki pages, posts, contacts and the community's members.
 4. Under **Show**, pick a column, and under **Show as**, how to show it: **Value**, **Count**, **Count unique**, **Total**, **Average**, **Lowest** or **Highest**.
 5. Select **Add a column** for each column you want after that.
 6. Add any [filters](#narrow-a-widget-down).
@@ -121,7 +121,7 @@ Beside any date column under **Show**, pick how to round it: **By day**, **By we
 - **A number nobody can query.** Set **Number** under **Data** to **Written in** and type it as **Today's number**. Each one keeps the day it was written, so when it changes, write the new one, and a **Chart** reads the trend from them as it would from a query.
 - **A running total** (a burn-up). Show a count or total as **Running count** or **Running total**, with another column shown as **Value** beside it, and each point adds up everything before it.
 - **A split.** Add a second text column (status, say, beside the sprint) and a **Chart** draws one series per value, as its **Split by**. Choose **Stacked** to pile them up. Past twelve series, the smallest fold into "Other".
-- **Points per sprint.** Read **Metadata and property values**, filter by **Metadata or property**, then show **Metadata or property › Name** and the **Total** of **Number**.
+- **Points per sprint.** With the points kept as a project's property, read **Metadata and property values**, filter by **Metadata or property**, then show **Metadata or property › Name** and the **Total** of **Number**.
 
 ## Write the query yourself
 
@@ -129,7 +129,7 @@ Beside any date column under **Show**, pick how to round it: **By day**, **By we
 
 One thing to know before you start: once you've edited the SQL, **Build** can't read it back. It offers **Build a new query**, which replaces what you wrote, so it never quietly mangles it.
 
-Window functions work (`sum(…) OVER (…)`, `row_number()`, `lag()` and friends), and the metadata and properties are in `metadata_values` and `metadata_definitions`.
+Window functions work (`sum(…) OVER (…)`, `row_number()`, `lag()` and friends), and the tags' values are in `tag_values` (`tag.name` is each value's tag), the properties' in `metadata_values` (`property.name`), and the tags and properties themselves in `tags` and `metadata_definitions`.
 
 ### Have AI write the query
 
@@ -322,6 +322,6 @@ Removing the plug-in sends all its dashboards to the trash together, where they 
 
 ## Settings, sharing and comments
 
-A dashboard's **Settings** has **Details** (name and description, **Run dashboard as**, **Tags**, **Metadata** and **Comments**), **Access** and **Advanced**. It shares, archives, exports, duplicates and goes to the trash like every other tool; see [Tools](tools.md). Since "look at this" is the whole point, it's often the one thing a group opens right up.
+A dashboard's **Settings** has **Details** (name and description, **Run dashboard as**, **Tags** and **Comments**), **Access** and **Advanced**. It shares, archives, exports, duplicates and goes to the trash like every other tool; see [Tools](tools.md). Since "look at this" is the whole point, it's often the one thing a group opens right up.
 
 Each dashboard has its own comment thread, which is an excellent place to argue about what a number actually means. Switch it off under **Settings** › **Details** if you'd rather that argument happened somewhere else.

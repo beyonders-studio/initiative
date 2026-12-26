@@ -299,7 +299,7 @@ To export several at once, select **More actions** › **Select items** on the *
 
 To rename a file, type over its title at the top and select **Save**. **Settings** has the rest, in tabs:
 
-- **Details**: name, description, tags, metadata, and the **Comments** switch.
+- **Details**: name, description, tags, and the **Comments** switch.
 - **Access**: who can view, edit or own it. See [Sharing projects & files](../sharing/sharing-projects-and-files.md).
 - **Advanced**: **Duplicate** (here or into another initiative), **Export**, **Archive**, and **Delete**, which sends it to the trash.
 

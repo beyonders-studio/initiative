@@ -116,7 +116,7 @@ When it's ready, select **Publish** above the page, or choose **Publish** in **P
 2. Open **Page actions**.
 3. Choose **Duplicate**.
 
-A copy called "(Copy)" appears beside it, with its tags, links and metadata. The pages filed under it stay where they are, so copying "Concession stand" gives you one page to rewrite rather than a second concession stand.
+A copy called "(Copy)" appears beside it, with its tags, links and properties. The pages filed under it stay where they are, so copying "Concession stand" gives you one page to rewrite rather than a second concession stand.
 
 ## Go back to an earlier version of a page
 
@@ -175,10 +175,13 @@ The dog policy belongs to the board's wiki, and the volunteers' wiki needs it to
 
 The page joins the other wiki's list, where anyone who can edit that wiki can drag it into place. Selecting it there opens it in its own wiki. To take it out, [remove the link](mentions-and-links.md#remove-a-link).
 
-## Add metadata or comments to a page
+## Tag a page, fill in its properties or comment on it
 
-- **Metadata**, above the page, holds the initiative's [metadata](initiatives.md) for this page.
+- **Tags**, the tag button above the page, opens the page's [tags](tags.md).
+- The wiki's own [properties](tools.md#properties), if it has any, sit above the page's text. Fill them in while you edit the page.
 - **Comments**, above the page, opens the page's thread. See [Comments & reactions](comments.md).
+
+The wiki itself has its **Status**, **Folder** and **Tags** under its name, above the page list.
 
 ## Change how a wiki reads
 
