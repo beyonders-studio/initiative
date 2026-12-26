@@ -136,7 +136,8 @@ describe("what keeps the platform's own menu", () => {
         <ContextMenuTrigger>
           <div>
             <p data-written="">
-              Words and <a href="https://example.com">the bakery's site</a>, for{" "}
+              Words and <a href="https://example.com">the bakery's site</a>,{" "}
+              <img alt="The new rye" src="/rye.png" />, for{" "}
               <ContextMenu>
                 <ContextMenuTrigger asChild>
                   <a href="/u/priya">Priya</a>
@@ -156,11 +157,12 @@ describe("what keeps the platform's own menu", () => {
     </div>
   );
 
-  it("leaves a written link, selected words and a portal's field to the platform", () => {
+  it("leaves a written link and picture, selected words and a portal's field to the platform", () => {
     render(<Comment />);
     expect(fireEvent.contextMenu(screen.getByRole("link", { name: "the bakery's site" }))).toBe(
       true
     );
+    expect(fireEvent.contextMenu(screen.getByRole("img", { name: "The new rye" }))).toBe(true);
     expect(fireEvent.contextMenu(screen.getByRole("textbox", { name: "Search emoji" }))).toBe(true);
 
     const words = screen.getByText(/Words and/);

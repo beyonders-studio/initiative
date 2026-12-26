@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { buildCalendarEventSummary } from "@/__tests__/factories";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import { toast } from "@/lib/mascotToast";
+import { ContextMenuContent } from "@/ui/context-menu";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 
 import { CalendarView } from "./CalendarView";
 import { allDayRange, buildEventCalendarEntry } from "./eventCalendarEntry";
@@ -156,11 +158,12 @@ describe("calendar date rescheduling", () => {
     expect(saved).toHaveBeenCalledWith({ start_at: `${to}T00:00:00Z`, end_at: `${to}T23:59:59Z` });
   });
 
-  it("leaves an event dropped on the hour it starts in, and moves it to another", () => {
+  it("moves an event dropped on another hour, and leaves one held for its menu", () => {
     const entry = buildEventCalendarEntry(
       buildCalendarEventSummary({
-        start_at: "2026-06-10T09:30:00",
-        end_at: "2026-06-10T10:00:00",
+        title: "Rye bake",
+        start_at: "2026-06-10T09:00:00",
+        end_at: "2026-06-10T11:00:00",
       }),
       undefined,
       false
@@ -174,6 +177,11 @@ describe("calendar date rescheduling", () => {
         focusDate={new Date("2026-06-10T12:00:00")}
         onFocusDateChange={vi.fn()}
         onEntryReschedule={({ startAt }) => saved(new Date(startAt).getHours())}
+        entryMenu={() => (
+          <ContextMenuContent>
+            <DropdownMenuItem>Open</DropdownMenuItem>
+          </ContextMenuContent>
+        )}
       />
     );
     const drop = (hour: number) =>
@@ -195,10 +203,13 @@ describe("calendar date rescheduling", () => {
           delta: { x: 0, y: 0 },
         })
       );
-    drop(9);
-    expect(saved).not.toHaveBeenCalled();
-    drop(11);
-    expect(saved).toHaveBeenCalledWith(11);
+    drop(10);
+    expect(saved).toHaveBeenCalledWith(10);
+
+    // A long press opens the menu as it starts the drag, under the finger.
+    fireEvent.contextMenu(screen.getByText("Rye bake"));
+    drop(10);
+    expect(saved).toHaveBeenCalledOnce();
   });
 
   it("labels an imported backwards-clock span without inventing a one-hour block", () => {
