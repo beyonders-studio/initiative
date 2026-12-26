@@ -307,6 +307,13 @@ def map_issue(
     updated = _timestamp(fields.get("updated"))
     if updated:
         task["updated_at"] = updated
+    if map_status_category(status) is TaskStatusCategory.done:
+        # An issue can be done with no resolution; it was when it got there.
+        finished = _timestamp(fields.get("resolutiondate")) or _timestamp(
+            fields.get("statuscategorychangedate")
+        )
+        if finished:
+            task["completed_at"] = finished
     return task, lost
 
 

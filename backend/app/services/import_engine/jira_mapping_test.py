@@ -185,6 +185,21 @@ def test_an_issue_becomes_a_task():
     assert task["created_at"].startswith("2024-03-04")
     assert task["external_ref"] == "jira:ACME-1"
 
+    # A done issue was finished when it was resolved, or when it got to done.
+    resolved, moved = "2024-05-01T12:00:00.000+0000", "2024-05-02T12:00:00.000+0000"
+    for category, dates, expected in (
+        (
+            "done",
+            {"resolutiondate": resolved, "statuscategorychangedate": moved},
+            "2024-05-01",
+        ),
+        ("done", {"statuscategorychangedate": moved}, "2024-05-02"),
+        ("indeterminate", {"statuscategorychangedate": moved}, ""),
+    ):
+        issue = _issue("ACME-6", "Finished", **dates)
+        issue["fields"]["status"] = _status("Done", category)
+        assert _map(issue).get("completed_at", "")[:10] == expected
+
     # An unknown status (a workflow can change mid-fetch) lands in the default.
     task = _map(_issue("ACME-2", "Stray", status="Somewhere Else"))
     assert task["status_name"] == "To Do"

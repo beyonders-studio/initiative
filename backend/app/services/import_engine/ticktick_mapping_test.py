@@ -192,6 +192,21 @@ def test_columns_become_statuses_and_subtasks_checklist_lines():
     assert statuses[0]["category"] == TaskStatusCategory.backlog.value
     assert statuses[1]["category"] == TaskStatusCategory.done.value
 
+    # A finished task goes to a done status from any column, one added when
+    # the list has none.
+    for columns, expected in (
+        (("Doing", "Shipped"), ["Doing", "Shipped"]),
+        (("Doing",), ["Doing", "Done"]),
+    ):
+        rows = [_row(Title=name, **{"Column Name": name}) for name in columns]
+        rows.append(_row(Title="over", Status="2", **{"Column Name": "Doing"}))
+        envelope = _build(_csv(*rows)).envelope
+        statuses = envelope["task_statuses"]
+        assert [s["name"] for s in statuses] == expected
+        assert statuses[-1]["category"] == TaskStatusCategory.done.value
+        assert envelope["tasks"][0]["status_name"] == "Doing"
+        assert envelope["tasks"][-1]["status_name"] == expected[-1]
+
     # A task with no column still lands somewhere.
     mapped = _build(_csv(_row()))
     assert mapped.envelope["tasks"][0]["status_name"] == tm.NO_COLUMN
