@@ -211,6 +211,29 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
             "<ul><li><p>a</p></li><li><p>b</p></li></ul><ul><li><p>c</p></li></ul>",
             {},
         ),
+        "a list counting from 3, on past a paragraph, and one starting over at 7": (
+            _docx(
+                _numbered("1", "c")
+                + _numbered("1", "d")
+                + "<w:p><w:r><w:t>aside</w:t></w:r></w:p>"
+                + _numbered("1", "e")
+                + _numbered("2", "g"),
+                numbering=(
+                    '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
+                    '<w:start w:val="3"/><w:numFmt w:val="decimal"/></w:lvl>'
+                    '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/>'
+                    '</w:num><w:num w:numId="2"><w:abstractNumId w:val="0"/>'
+                    '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/>'
+                    "</w:lvlOverride></w:num>"
+                ),
+            ),
+            (
+                '<ol start="3"><li><p>c</p></li><li><p>d</p></li></ol><p>aside</p>'
+                '<ol start="5"><li><p>e</p></li></ol>'
+                '<ol start="7"><li><p>g</p></li></ol>'
+            ),
+            {},
+        ),
         "a table": (
             _saved(tabled),
             (
@@ -444,7 +467,7 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                     '<style:text-properties style:text-position="super 58%"/>'
                     "</style:style>"
                     '<text:list-style style:name="L1">'
-                    '<text:list-level-style-number text:level="1" style:num-format="1"/>'
+                    '<text:list-level-style-number text:level="1" style:num-format="1" text:start-value="2"/>'
                     '<text:list-level-style-bullet text:level="2"/></text:list-style>'
                 ),
             ),
@@ -452,7 +475,7 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                 "<h1>Fete plan</h1><h2>Stalls</h2><p><strong>All bold</strong></p>"
                 "<p>Bring <em>jam</em> x<sup>2</sup> and "
                 '<a href="https://example.org/">a link</a></p>'
-                "<ol><li><p>One</p><ul><li><p>One a</p></li></ul></li>"
+                '<ol start="2"><li><p>One</p><ul><li><p>One a</p></li></ul></li>'
                 "<li><p>Two</p></li></ol>"
                 "<table><tr><th><p>H1</p></th><th><p>H2</p></th></tr>"
                 '<tr><td colspan="2"><p>wide</p></td></tr></table>'

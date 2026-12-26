@@ -376,7 +376,7 @@
     let left = left_of(items.at(first))
     let next = first + 1
     while next < items.len() and left_of(items.at(next)) == left { next += 1 }
-    let drawn = draw(items.slice(first, next), first + 1)
+    let drawn = draw(items.slice(first, next), first + lst.at("start", default: 1))
     block(
       above: item_spacing,
       below: if next < items.len() { item_spacing } else { auto },
