@@ -41,6 +41,7 @@ from app.core.palette import PRESET_HEX
 from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
 from app.schemas.tenant.brand import Theme
 from app.services import editor_engine
+from app.services.export.markdown import list_start
 from app.services.export.stamp import A4, LETTER, markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant.files_spreadsheet import _normalize_style
@@ -414,7 +415,13 @@ class _Parser:
                 }
             )
         elif ntype == "list":
-            self.blocks.append(self.list_block(node))
+            block = self.list_block(node)
+            last = self.blocks[-1] if self.blocks else {}
+            if block["ordered"] and last.get("ordered"):
+                # Markdown reads two numbered lists in a row as one, unless
+                # their numbers are written differently: 1. and 1).
+                block["paren"] = not last.get("paren")
+            self.blocks.append(block)
         elif ntype == "horizontalrule":
             self.blocks.append({"type": "hr"})
         elif ntype == "pagebreak":
@@ -556,6 +563,7 @@ class _Parser:
         block: dict[str, Any] = {
             "type": "list",
             "ordered": list_type == "number",
+            "start": list_start(node.get("start")),
             "checklist": list_type == "check",
             "items": items,
         }
@@ -1456,8 +1464,9 @@ def _md_fenced(info: str, text: str) -> list[str]:
 
 def _md_list(block: dict, indent: str = "", *, escape: bool) -> list[str]:
     lines: list[str] = []
-    for index, item in enumerate(block.get("items") or [], start=1):
-        marker = f"{index}." if block.get("ordered") else "-"
+    for index, item in enumerate(block.get("items") or [], start=block.get("start", 1)):
+        mark = ")" if block.get("paren") else "."
+        marker = f"{index}{mark}" if block.get("ordered") else "-"
         box = ""
         if block.get("checklist"):
             box = "[x] " if item.get("checked") else "[ ] "
@@ -1865,15 +1874,15 @@ def render_docx(
             fmt.right_indent = Pt(spacing["right"] * _PX_TO_PT)
         return paragraph
 
-    def restarted(style: str, number_format: str | None) -> int:
-        """A new count of ``style``'s numbered list, from one, so each list
+    def restarted(style: str, start: int, number_format: str | None) -> int:
+        """A new count of ``style``'s numbered list, from ``start``, so each list
         numbers its own items rather than going on from the last; in the
         format the list chose, where it chose one."""
         num_id = document.styles[style].element.pPr.numPr.numId.val
         abstract = numbering.num_having_numId(num_id).abstractNumId.val
         num = numbering.add_num(abstract)
         override = num.add_lvlOverride(ilvl=0)
-        override.add_startOverride(1)
+        override.add_startOverride(start)
         if number_format:
             # The style's own level, its indents kept, counting another way.
             (level,) = numbering.xpath(
@@ -1891,7 +1900,7 @@ def render_docx(
         depth = f" {min(level + 1, 3)}" if level else ""
         style = ("List Number" if block.get("ordered") else "List Bullet") + depth
         num_id = (
-            restarted(style, block.get("number_format"))
+            restarted(style, block.get("start", 1), block.get("number_format"))
             if block.get("ordered")
             else None
         )

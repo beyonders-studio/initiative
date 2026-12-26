@@ -1193,12 +1193,19 @@ def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
         [
             _numbered("a", "b"),
             {"type": "paragraph", "children": [link]},
-            {**_numbered("c"), "$": {"numberFormat": "lower-alpha"}},
+            {**_numbered("c"), "start": 3, "$": {"numberFormat": "lower-alpha"}},
             {"type": "list", "listType": "check", "children": [check]},
         ]
     )
     blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
     assert blocks[2]["number_format"] == "lower-alpha"
+    # Two in a row are numbered apart, or Markdown reads them as one.
+    row = _state([{**_numbered("x"), "start": 3}, {**_numbered("y"), "start": 7}])
+    apart, _ = blocks_from_editor_state(row, guild_id=GUILD)
+    markdown, _, _ = render_markdown({"title": "", "blocks": apart}, lambda key: b"")
+    assert markdown.decode() == "3. x\n\n7) y\n"
+    markdown, _, _ = render_markdown({"title": "", "blocks": blocks}, lambda key: b"")
+    assert "3. c" in markdown.decode().splitlines()
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
     document = docx.Document(io.BytesIO(out))
     a, b, linked, c, done = document.paragraphs
@@ -1215,6 +1222,11 @@ def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
         for count in (counts[0], counts[2])
     ]
     assert formats == [[], ["lowerLetter"]]
+    starts = [
+        numbering.xpath(f'./w:num[@w:numId="{count}"]//w:startOverride/@w:val')
+        for count in (counts[0], counts[2])
+    ]
+    assert starts == [["1"], ["3"]]
     target = linked._p.find(qn("w:hyperlink")).get(qn("r:id"))
     assert document.part.rels[target].target_ref == "https://example.com"
     assert (done.style.name, done.text) == ("List Paragraph", "☑ done")

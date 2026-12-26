@@ -29,6 +29,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from app.core.search import SearchEntityType
+from app.services.export.markdown import list_start
 from app.services.import_engine.limits import MAX_NESTING_DEPTH
 from app.services.tenant.files_spreadsheet import _normalize_style
 
@@ -690,9 +691,9 @@ class _Walker:
 
     def list_node(self, element: _Element, list_type: str) -> dict | None:
         items: list[dict] = []
-        for child in element.elements():
-            if child.tag != "li":
-                continue
+        start = list_start(element.attr("start"))
+        entries = [child for child in element.elements() if child.tag == "li"]
+        for value, child in enumerate(entries, start=start):
             inline: list[_Element | str] = []
             nested: list[dict] = []
             for grandchild in child.children:
@@ -704,12 +705,12 @@ class _Walker:
                         nested.append(sub)
                 else:
                     inline.append(grandchild)
-            added = self.list_items(inline, nested, len(items) + 1)
+            added = self.list_items(inline, nested, value)
             added[0] |= _placed(child)
             items.extend(added)
         if not items:
             return None
-        return self.list_wrapper(list_type, items)
+        return self.list_wrapper(list_type, items, start)
 
     def list_items(
         self,
@@ -730,12 +731,12 @@ class _Walker:
             items.append(_element("listitem", [sub], value=value))
         return items
 
-    def list_wrapper(self, list_type: str, items: list[dict]) -> dict:
+    def list_wrapper(self, list_type: str, items: list[dict], start: int = 1) -> dict:
         return _element(
             "list",
             items,
             listType=list_type,
-            start=1,
+            start=start,
             tag="ol" if list_type == "number" else "ul",
         )
 

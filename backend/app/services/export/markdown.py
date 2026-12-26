@@ -12,8 +12,8 @@ render both through one vocabulary:
   collapse to a space, matching react-markdown's default). A picture's run
   carries ``picture``, and a mention reads as the app shows it: a person's as
   ``@Name`` carrying ``mention``, their id; a thing's as its name.
-* ``list`` — ``ordered`` flag and ``items`` of ``{runs, children}`` (nested
-  lists recurse). A list whose every item opens with a GFM task box is a
+* ``list`` — ``ordered`` flag, the number it starts at (``start``) and
+  ``items`` of ``{runs, children}`` (nested lists recurse). A list whose every item opens with a GFM task box is a
   ``checklist``, each item ``checked`` or not.
 * ``code`` — fenced/indented blocks with the info string as ``language``.
 * ``table`` — rows of cells, each cell a runs list.
@@ -152,6 +152,19 @@ def _blocks(parent: SyntaxTreeNode) -> list[dict[str, Any]]:
     return out
 
 
+#: The highest number a list starts at, as in Word.
+LIST_START_MAX = 32_767
+
+
+def list_start(value: Any) -> int:
+    """The number a numbered list starts at: ``value``, or one where it is no
+    number a list can start at. Read from a number or its digits."""
+    digits = str(value)
+    if digits.isdecimal() and len(digits) <= 5 and int(digits) <= LIST_START_MAX:
+        return int(digits)
+    return 1
+
+
 def _list_block(node: SyntaxTreeNode) -> dict[str, Any]:
     items = []
     for item in node.children:  # list_item nodes
@@ -186,6 +199,7 @@ def _list_block(node: SyntaxTreeNode) -> dict[str, Any]:
     return {
         "type": "list",
         "ordered": node.type == "ordered_list",
+        "start": list_start(node.attrs.get("start")),
         "checklist": checklist,
         "items": items,
     }

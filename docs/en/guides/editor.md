@@ -18,7 +18,7 @@ A text document or wiki page has tabs along the top, with each command where Wor
 - **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
 - **Highlight color** and **Text Color**, each with a bar under it in the color the selected words already have.
 - **Clear Formatting**.
-- **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs, and the arrow beside **Numbered list** picks how it counts.
+- **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs, and the arrow beside **Numbered list** picks how it counts and, with **Start at…**, the number it starts from.
 - Alignment, and **Line & paragraph spacing**.
 - The styles, each drawn as it will look: **Normal text**, **Title**, **Subtitle**, **Heading 1** to **Heading 6**, **Quote** and **Code block**.
 

@@ -4,7 +4,6 @@
  */
 
 import { buildEditorFromExtensions, getExtensionDependencyFromEditor } from "@lexical/extension";
-import { $convertFromMarkdownString } from "@lexical/markdown";
 import { configExtension, defineExtension } from "lexical";
 import { useMemo } from "react";
 
@@ -12,6 +11,7 @@ import { documentExtension } from "@/ui/editor/document-extension";
 import { Editor } from "@/ui/editor/editor";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { $importMarkdown } from "@/ui/editor/transformers/markdown-list-transformer";
 import { host } from "@/ui/host";
 
 import { parseRichDoc } from "./richDoc";
@@ -28,7 +28,7 @@ const fromMarkdown = (markdown: string) => {
     editor,
     MarkdownShortcutsExtension
   );
-  editor.update(() => $convertFromMarkdownString(markdown, transformers), { discrete: true });
+  editor.update(() => $importMarkdown(markdown, transformers), { discrete: true });
   return parseRichDoc(editor.getEditorState().toJSON());
 };
 
