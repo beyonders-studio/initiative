@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Write a widget's number in.** A **Chart**, **Stat** or **Progress** widget's number can be written in by hand rather than queried: pick **Written in** under **Data** in **Configure**. Each number keeps the day it was written, so a **Chart** draws them over time and says whether you're on track for its target.
 - **Text after a plug-in setting's box.** A plug-in can show text after one of its settings, such as `.myshopify.com` after the Shopify plug-in's **Store**, so you type only the store's name.
 
+- **Insert symbols by name.** **Insert › Symbol** in a document, or `/symbol` anywhere you write, finds bullets, Greek letters, math signs, arrows and more by name or Unicode code. The one you pick goes in as ordinary text.
 - **Start a numbered list at any number.** In a document's **Home** tab, open the arrow beside **Numbered list** and pick **Start at…**. PDF, Word and Markdown exports keep the number, and so does converting a Word or OpenDocument file.
 
   ![A document's Number style menu open on Start at…, its second list carrying on from 4 after a paragraph](docs/images/releases/list-start.webp)
