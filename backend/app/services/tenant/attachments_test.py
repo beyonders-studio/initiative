@@ -112,6 +112,31 @@ def test_an_upload_s_type_is_read_from_its_bytes_and_a_program_is_refused():
             ("application/x-sketch", ".sketch"),
         ),
         (
+            "zip-named-pages",
+            _zip_of("Index/Document.iwa"),
+            "Minutes.pages",
+            ("application/vnd.apple.pages", ".pages"),
+        ),
+        (
+            "zip-named-numbers",
+            _zip_of("Index/Document.iwa"),
+            "Budget.numbers",
+            ("application/vnd.apple.numbers", ".numbers"),
+        ),
+        (
+            "zip-named-key",
+            _zip_of("Index/Document.iwa"),
+            "Pitch.key",
+            ("application/vnd.apple.keynote", ".key"),
+        ),
+        # A private key is text, not a Keynote file.
+        (
+            "text-named-key",
+            b"-----BEGIN NOTHING-----\nabc\n",
+            "server.key",
+            ("text/plain", ".txt"),
+        ),
+        (
             "text-named-py",
             b"import os\nprint(os.name)\n",
             "build.py",

@@ -86,10 +86,12 @@ const CONVERT_NOTES = {
   [FileType.xlsx]: "convert.toSheet.xlsx",
   [FileType.xls]: "convert.toSheet.values",
   [FileType.ods]: "convert.toSheet.ods",
+  [FileType.numbers]: "convert.toSheet.numbers",
   [FileType.csv]: "convert.toSheet.table",
   [FileType.tsv]: "convert.toSheet.table",
   [FileType.docx]: "convert.toDocument.word",
   [FileType.odt]: "convert.toDocument.word",
+  [FileType.pages]: "convert.toDocument.pages",
   [FileType.md]: "convert.toDocument.markdown",
   [FileType.txt]: "convert.toDocument.text",
 } as const;

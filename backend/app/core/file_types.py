@@ -28,15 +28,18 @@ class FileType(str, Enum):
     docx = "docx"
     odt = "odt"
     rtf = "rtf"
+    pages = "pages"
     md = "md"
     xls = "xls"
     xlsx = "xlsx"
     ods = "ods"
+    numbers = "numbers"
     csv = "csv"
     tsv = "tsv"
     ppt = "ppt"
     pptx = "pptx"
     odp = "odp"
+    key = "key"
     png = "png"
     jpeg = "jpeg"
     gif = "gif"
@@ -217,6 +220,13 @@ SPECS: dict[FileType, FileTypeSpec] = {
         FileKind.document, (f"{_ODF}.text",), ".odt", converts_to=FileType.lexical
     ),
     FileType.rtf: _stored(FileKind.document, ("text/rtf", "application/rtf"), ".rtf"),
+    FileType.pages: _stored(
+        FileKind.document,
+        ("application/vnd.apple.pages",),
+        ".pages",
+        containers=_ZIP,
+        converts_to=FileType.lexical,
+    ),
     FileType.md: _stored(
         FileKind.document,
         ("text/markdown", "text/x-markdown"),
@@ -242,6 +252,13 @@ SPECS: dict[FileType, FileTypeSpec] = {
         ".ods",
         converts_to=FileType.sheet,
     ),
+    FileType.numbers: _stored(
+        FileKind.spreadsheet,
+        ("application/vnd.apple.numbers",),
+        ".numbers",
+        containers=_ZIP,
+        converts_to=FileType.sheet,
+    ),
     FileType.csv: _stored(
         FileKind.spreadsheet, ("text/csv",), ".csv", converts_to=FileType.sheet
     ),
@@ -258,6 +275,12 @@ SPECS: dict[FileType, FileTypeSpec] = {
         FileKind.presentation, (f"{_OOXML}.presentationml.presentation",), ".pptx"
     ),
     FileType.odp: _stored(FileKind.presentation, (f"{_ODF}.presentation",), ".odp"),
+    FileType.key: _stored(
+        FileKind.presentation,
+        ("application/vnd.apple.keynote",),
+        ".key",
+        containers=_ZIP,
+    ),
     FileType.png: _stored(FileKind.image, ("image/png",), ".png", picture_format="PNG"),
     FileType.jpeg: _stored(
         FileKind.image,
