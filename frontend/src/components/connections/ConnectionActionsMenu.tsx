@@ -7,6 +7,7 @@ import type { DirectMessagePermissionRead } from "@/api/generated/initiativeAPI.
 import { AuthContext } from "@/hooks/useAuth";
 import {
   useConnections,
+  useDirectMessagesEnabled,
   useDmPermission,
   useIgnoreAccount,
   useIgnoredAccounts,
@@ -173,6 +174,8 @@ const useConnectionActions = (
   const permission = supplied ?? own.data;
   const { data: connections } = useConnections();
   const { data: ignored } = useIgnoredAccounts();
+  // The list of ignored accounts is kept with direct messages, and off with them.
+  const ignores = useDirectMessagesEnabled();
 
   const requestConnection = useRequestConnection();
   const requestMessage = useRequestMessage();
@@ -247,7 +250,7 @@ const useConnectionActions = (
           {t("actions.removeConnection")}
         </DropdownMenuItem>
       )}
-      {isIgnored ? (
+      {!ignores ? null : isIgnored ? (
         <DropdownMenuItem onSelect={() => stopIgnoring.mutate({ userId: user.id })}>
           {t("actions.stopIgnoring")}
         </DropdownMenuItem>

@@ -165,6 +165,7 @@ const MessageMenu = ({
   onReply,
   onEdit,
   onRemove,
+  focusComposer,
 }: {
   message: StoredMessage;
   reacting: boolean;
@@ -172,12 +173,27 @@ const MessageMenu = ({
   onReply: () => void;
   onEdit: () => void;
   onRemove: () => void;
+  focusComposer: () => void;
 }) => {
   const { t } = useTranslation(["messages", "common"]);
   const copyText = useCopyText();
   const { data: suggested = [] } = useSuggestedReactions();
+  // Reply and Edit put the cursor in the composer once the menu has closed,
+  // which would otherwise hand the focus back to where it was.
+  const writing = useRef(false);
+  const write = (start: () => void) => () => {
+    writing.current = true;
+    start();
+  };
   return (
-    <ContextMenuContent>
+    <ContextMenuContent
+      onCloseAutoFocus={(event) => {
+        if (!writing.current) return;
+        writing.current = false;
+        event.preventDefault();
+        focusComposer();
+      }}
+    >
       {suggested.length > 0 && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={reacting}>
@@ -198,12 +214,12 @@ const MessageMenu = ({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       )}
-      <DropdownMenuItem onSelect={onReply}>
+      <DropdownMenuItem onSelect={write(onReply)}>
         <Reply />
         {t("reply.action")}
       </DropdownMenuItem>
       {message.mine && (
-        <DropdownMenuItem onSelect={onEdit}>
+        <DropdownMenuItem onSelect={write(onEdit)}>
           <Pencil />
           {t("edit.action")}
         </DropdownMenuItem>
@@ -583,6 +599,7 @@ export function Thread({
                   onReply={() => startReply(message.id)}
                   onEdit={() => startEdit(message)}
                   onRemove={() => setRemoving(message.id)}
+                  focusComposer={focusComposer}
                 />
               ) : null;
             }}
