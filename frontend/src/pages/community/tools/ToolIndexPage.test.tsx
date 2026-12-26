@@ -17,6 +17,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import {
   buildContact,
+  buildFolder,
   buildNotificationPlace,
   buildProject,
   buildToolPlugin,
@@ -658,6 +659,37 @@ describe("the file index page", () => {
       expect(Object.values(kept)).toContainEqual(
         expect.objectContaining({ layout: "list", tags: true })
       )
+    );
+  });
+
+  it("opens a folder, makes a file in it, and hides the folders until asked again", async () => {
+    const requests = stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    const kept = keepViewPreferences(1);
+    const plans = buildFolder({ name: "Plans" });
+    server.use(
+      communityHttp.get("/folders", () =>
+        HttpResponse.json({ items: [plans, buildFolder({ name: "2026", parent_id: plans.id })] })
+      )
+    );
+
+    renderIn("list", true, kept);
+    const tree = await screen.findAllByRole("button", { name: /^Plans/ });
+    await userEvent.click(tree[0]);
+    await waitFor(() => expect(requests.at(-1)?.get("folder_id")).toBe(String(plans.id)));
+
+    await userEvent.click(await screen.findByRole("button", { name: copy(Tool.file, "create") }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Plans")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(screen.getByRole("button", { name: shared("toolbar.view") }));
+    await userEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: shared("toolbar.viewFolders") })
+    );
+    await waitFor(() => expect(screen.queryByText("Plans")).not.toBeInTheDocument());
+    expect(requests.at(-1)?.get("folder_id")).toBeNull();
+    await waitFor(() =>
+      expect(Object.values(kept)).toContainEqual(expect.objectContaining({ folders: false }))
     );
   });
 

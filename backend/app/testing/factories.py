@@ -82,6 +82,7 @@ from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.data_job import DataJob, DataJobDirection
 from app.models.tenant.file import File
+from app.models.tenant.folder import Folder
 from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_secret import GuildPluginSecret
@@ -2086,6 +2087,31 @@ def png_bytes(
         + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
         + chunk(b"IEND", b"")
     )
+
+
+async def create_folder(
+    session: AsyncSession,
+    initiative: Initiative,
+    creator: User,
+    *,
+    name: str | None = None,
+    commit: bool = True,
+    **overrides: Any,
+) -> Folder:
+    """Create a test folder in the initiative's Files."""
+    await route_session_to_guild(session, guild_of(initiative))
+    defaults = {
+        "initiative_id": initiative.id,
+        "created_by": creator.id,
+        "created_by_kind": ActorKind.member,
+        "name": name or f"Folder {datetime.now(UTC).timestamp()}",
+    }
+    folder = Folder(**{**defaults, **overrides})
+    session.add(folder)
+    if commit:
+        await session.commit()
+        await session.refresh(folder)
+    return folder
 
 
 async def create_collection(

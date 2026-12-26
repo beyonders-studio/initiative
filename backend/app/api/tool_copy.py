@@ -42,6 +42,7 @@ from app.models.tenant._mixins import (
 )
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
+from app.models.tenant.file import File
 from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.post import Post
@@ -64,6 +65,7 @@ from app.services.tenant import (
     task_creation,
 )
 from app.services.tenant import files as files_service
+from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
@@ -93,8 +95,8 @@ class ToolCopier:
     contents: Contents | None = None
     #: Columns a copy starts afresh rather than carries.
     reset: Mapping[str, Any] = field(default_factory=dict)
-    #: The refusal when the target initiative already has one of this name;
-    #: ``None`` where names may repeat.
+    #: The refusal when a file already has the name where the copy goes;
+    #: ``None`` for a tool whose names may repeat.
     name_taken: str | None = None
     #: Whether a name may carry the reserved sigils, as a file's may: it
     #: starts life as a filename.
@@ -322,13 +324,18 @@ async def duplicate(
     else:
         await resource_access.prepare_create(session, tool, initiative_id, user, actor)
     name = _named(source, name, beside=beside, sigils=copier.name_takes_sigils)
+    # A file's copy goes in the folder its source is in, and nowhere else's.
+    folder_id = (
+        await folders_service.folder_of(session, source.id)
+        if tool is Tool.file and beside
+        else None
+    )
     if copier.name_taken is not None:
-        model = type(source)
         await ensure_name_free(
             session,
-            model.name,
+            File.name,
             name,
-            model.initiative_id == initiative_id,
+            *folders_service.beside(initiative_id, folder_id),
             detail=copier.name_taken,
         )
 
@@ -382,6 +389,7 @@ async def duplicate(
         else []
     )
     await _copy_extras(session, [(source, copy)], beside=beside)
+    await folders_service.place_new(session, copy, folder_id)
     # Files kept for another initiative are copied for the copy's.
     await attachments_service.claim_uploads(session, copy, *rows)
     return copy

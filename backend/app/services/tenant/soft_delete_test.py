@@ -597,6 +597,7 @@ async def _file(
     from app.models.tenant.calendar_event import CalendarEvent
     from app.models.tenant.collection import Collection
     from app.models.tenant.comment import Comment
+    from app.models.tenant.folder import Folder
     from app.models.tenant.form import FormResponse
     from app.models.tenant.wiki import Wiki, WikiPage
     from app.testing.factories import (
@@ -604,6 +605,7 @@ async def _file(
         create_calendar_event,
         create_collection,
         create_comment,
+        create_folder,
         create_form_response,
         create_task,
         create_wiki_page,
@@ -627,6 +629,8 @@ async def _file(
         return await create_calendar_event(session, parent, user)
     if model is Collection:
         return await create_collection(session, parent, user)
+    if model is Folder:
+        return await create_folder(session, parent, user)
     if model is WikiPage:
         if edge.column == "wiki_id":
             return await create_wiki_page(session, parent, user)
@@ -690,7 +694,8 @@ async def test_nothing_comes_back_under_something_still_in_the_trash(
     or it would be live under something in the bin. An archive over both, which
     stamps a child that can carry one, does not change that. Runs over every
     edge of the trash tree, each case in an initiative of its own, so a new edge
-    is held to it."""
+    is held to it, but for what is in a folder: that comes back into the nearest
+    folder still there (``folders_test.py``)."""
     from app.models.platform.guild import CommunityRole
     from app.services.tenant.archive import archive_entity, unarchive_entities
     from app.testing.factories import create_guild_membership, get_auth_headers
@@ -705,6 +710,8 @@ async def test_nothing_comes_back_under_something_still_in_the_trash(
 
     offenders = []
     for parent_table, children in CASCADE_CHILDREN.items():
+        if parent_table.name == "folders":
+            continue
         for edge in children:
             parent_model, child_model = _model(parent_table), _model(edge.table)
             for archived in (False, True):

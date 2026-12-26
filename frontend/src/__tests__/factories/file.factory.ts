@@ -1,12 +1,19 @@
-import { ActorKind, type FileSummary, FileType } from "@/api/generated/initiativeAPI.schemas";
+import {
+  ActorKind,
+  type FileSummary,
+  FileType,
+  type FolderRead,
+} from "@/api/generated/initiativeAPI.schemas";
 import { FILE_TYPE_KINDS } from "@/ui/lib/fileTypes";
 
 import { ownerCan } from "./can";
 
 let counter = 0;
+let folders = 0;
 
 export function resetCounter(): void {
   counter = 0;
+  folders = 0;
 }
 
 export function buildFileSummary(overrides: Partial<FileSummary> = {}): FileSummary {
@@ -44,6 +51,20 @@ export function buildFileSummary(overrides: Partial<FileSummary> = {}): FileSumm
     width: null,
     height: null,
     smart_link_url: null,
+    folder_id: null,
+    ...overrides,
+  };
+}
+
+export function buildFolder(overrides: Partial<FolderRead> = {}): FolderRead {
+  folders++;
+  return {
+    id: folders,
+    initiative_id: 1,
+    parent_id: null,
+    name: `Folder ${folders}`,
+    created_at: "2026-01-15T00:00:00.000Z",
+    updated_at: "2026-01-15T00:00:00.000Z",
     ...overrides,
   };
 }

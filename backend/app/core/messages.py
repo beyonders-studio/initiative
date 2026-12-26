@@ -1474,6 +1474,17 @@ class PostMessages:
     POLL_NOT_PUBLISHED = "POST_POLL_NOT_PUBLISHED"
 
 
+class FolderMessages:
+    #: No such folder, or none the reader is shown: the two read alike.
+    NOT_FOUND = "FOLDER_NOT_FOUND"
+    #: Its name is unique among the folders beside it.
+    NAME_ALREADY_EXISTS = "FOLDER_NAME_ALREADY_EXISTS"
+    INSIDE_ITSELF = "FOLDER_INSIDE_ITSELF"
+    TOO_DEEP = "FOLDER_TOO_DEEP"
+    #: Files are moved within one initiative at a time.
+    ONE_INITIATIVE = "FOLDER_ONE_INITIATIVE"
+
+
 class CollectionMessages:
     #: A file named for a collection is not one of its initiative's files the
     #: reader can open.

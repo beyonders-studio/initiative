@@ -402,6 +402,10 @@ export const eventRoute = (
 export const collectionRoute = (initiativeId: number | null, collectionId: number): string =>
   `${toolListRoute(Tool.file, initiativeId)}/collections/${collectionId}`;
 
+/** e.g. "/i/1/files/folders/5": Files, open on a folder. */
+export const folderRoute = (initiativeId: number | null, folderId: number): string =>
+  `${toolListRoute(Tool.file, initiativeId)}/folders/${folderId}`;
+
 /** e.g. "/i/1/wikis/4/pages/11". */
 export const wikiPageRoute = (
   initiativeId: number | null,
