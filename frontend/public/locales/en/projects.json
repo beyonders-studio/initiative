@@ -83,6 +83,7 @@
   "tabsBar": {
     "closeItem": "Close {{name}}",
     "closeOthers": "Close others",
+    "closeToRight": "Close to the right",
     "closeAll": "Close all",
     "closeError": "Couldn't close the tab.",
     "closeSomeError": "Some tabs couldn't be closed."

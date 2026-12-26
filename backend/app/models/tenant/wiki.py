@@ -28,6 +28,7 @@ from app.models.tenant._mixins import (
     SoftDeleteMixin,
     attach_actions,
 )
+from app.models.tenant.folder import attach_folder
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.models.platform.user_profile_view import MemberProfile
@@ -342,3 +343,4 @@ class WikiPage(
 
 
 attach_actions(Wiki, Tool.wiki)
+attach_folder(Wiki, Tool.wiki)

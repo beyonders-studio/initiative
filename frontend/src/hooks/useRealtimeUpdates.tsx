@@ -2,11 +2,7 @@ import { useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { getAuthToken } from "@/api/client";
-import {
-  type DashboardDataResponse,
-  type QueryResponse,
-  Tool,
-} from "@/api/generated/initiativeAPI.schemas";
+import type { DashboardDataResponse, QueryResponse } from "@/api/generated/initiativeAPI.schemas";
 import { readMe } from "@/api/generated/users/users";
 import { compose, invalidate, q, type Spec, setFramePass, takeHeldWrites } from "@/api/query-keys";
 import { syncComments } from "@/hooks/useComments";
@@ -96,11 +92,6 @@ const RESOURCE_SPECS: Record<string, (id: number, recount: boolean) => Spec[]> =
       ],
     ])
   ),
-  // Which folders the reader is shown moves with the files in them.
-  files: (id, recount) => [
-    q.toolSubtree(Tool.file, id),
-    ...(recount ? [q.toolList(Tool.file), q.allFolders()] : [q.toolLists(Tool.file)]),
-  ],
   // How full the board's columns are moves only with a task's column.
   tasks: (id, recount) => [q.task(id), recount ? q.allTasks() : q.taskLists()],
   // The community's recent-activity list is a comment feed of its own. Which thread
@@ -174,7 +165,7 @@ const FACET_SPECS: Record<string, Spec> = {
   statuses: q.allReferences("task"),
   types: compose(q.taskLists(), q.allReferences("task")),
   // A folder moved is counted and listed under another.
-  folders: compose(q.allFolders(), q.toolList(Tool.file)),
+  folders: q.folderContents(),
 };
 
 /**

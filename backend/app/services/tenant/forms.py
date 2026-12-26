@@ -97,6 +97,7 @@ def list_loader_options() -> list:
         selectinload(Form.grants),
         selectinload(Form.initiative),
         undefer(Form.actions),
+        undefer(Form.folder_id),
     ]
 
 

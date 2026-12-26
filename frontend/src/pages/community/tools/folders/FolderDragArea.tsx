@@ -1,6 +1,6 @@
 /**
- * What is dragged into the folders of Files: a file, or every file picked
- * where it is one of them, and a folder into another. The cards keep the
+ * What is dragged into a tool's folders: a row, or every row picked where it is
+ * one of them, and a folder into another. The cards keep the
  * order their reader drags them into, by the same drag (`onSort`).
  *
  * By mouse only, but for a card's own handle: on a touch screen, and by
@@ -63,46 +63,44 @@ const MODIFIERS = [underPointer];
 export const FolderDragArea = ({
   selectedIds,
   nameOf,
-  onMoveFiles,
+  onMoveItems,
   onMoveFolder,
   onSort,
   children,
 }: {
   selectedIds: ReadonlySet<number>;
-  /** The name of the file, or the folder, dragged. */
+  /** The name of the row, or the folder, dragged. */
   nameOf: (id: number, isFolder: boolean) => string | undefined;
-  onMoveFiles: (fileIds: number[], folderId: number | null) => void;
+  onMoveItems: (ids: number[], folderId: number | null) => void;
   onMoveFolder: (folderId: number, parentId: number | null) => void;
   onSort: (id: number, overId: number) => void;
   children: ReactNode;
 }) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("common");
   const sensors = useDragSensors({ keyboard: true });
   const [dragged, setDragged] = useState<UniqueIdentifier | null>(null);
 
-  const filesOf = (id: number) => (selectedIds.has(id) ? [...selectedIds] : [id]);
+  const rowsOf = (id: number) => (selectedIds.has(id) ? [...selectedIds] : [id]);
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDragged(null);
     if (!over || active.id === over.id) return;
     const target = folderIn(over.id);
     if (isFolderId(active.id)) {
-      // "Not in a folder" is where files go; "All files" is the top.
+      // "Not in a folder" is where rows go; "All" is the top.
       if (target !== null || over.id === ALL) onMoveFolder(folderIn(active.id) ?? 0, target);
     } else if (!isFolderId(over.id)) {
       onSort(Number(active.id), Number(over.id));
     } else if (over.id !== ALL) {
-      onMoveFiles(filesOf(Number(active.id)), target);
+      onMoveItems(rowsOf(Number(active.id)), target);
     }
   };
 
   const label = () => {
     if (dragged === null) return null;
     if (isFolderId(dragged)) return nameOf(folderIn(dragged) ?? 0, true);
-    const files = filesOf(Number(dragged));
-    return files.length > 1
-      ? t("folders.dragging", { count: files.length })
-      : nameOf(files[0], false);
+    const rows = rowsOf(Number(dragged));
+    return rows.length > 1 ? t("folders.dragging", { count: rows.length }) : nameOf(rows[0], false);
   };
 
   return (
@@ -150,13 +148,13 @@ export const useFolderRowDrag = (place: FolderPlace, canChange: boolean) => {
       drop.isOver &&
       drop.active != null &&
       drop.active.id !== id &&
-      // A file goes in a folder or in none, a folder in another or at the top.
+      // A row goes in a folder or in none, a folder in another or at the top.
       place !== (isFolderId(drop.active.id) ? UNFILED : null),
     dragging: drag.isDragging,
   };
 };
 
-const useFileDrag = (id: number, disabled: boolean) => {
+const useItemDrag = (id: number, disabled: boolean) => {
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: String(id), disabled });
   return {
     ref: setNodeRef,
@@ -169,8 +167,8 @@ const useFileDrag = (id: number, disabled: boolean) => {
   };
 };
 
-/** A file's card, dragged into a folder by any part of it. */
-export const DraggableFile = ({
+/** A row's card or line, dragged into a folder by any part of it. */
+export const DraggableItem = ({
   id,
   disabled,
   children,
@@ -179,7 +177,7 @@ export const DraggableFile = ({
   disabled: boolean;
   children: ReactNode;
 }) => {
-  const { ref, isDragging, handlers } = useFileDrag(id, disabled);
+  const { ref, isDragging, handlers } = useItemDrag(id, disabled);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a mouse's shortcut for "Move to folder"
     <div ref={ref} className={cn(isDragging && "opacity-50")} {...handlers}>
@@ -188,12 +186,12 @@ export const DraggableFile = ({
   );
 };
 
-/** A file's row in the table, the same. */
-export const DraggableFileRow = <T extends { id: number; can: { edit: boolean } }>({
+/** A row of the table, the same. */
+export const DraggableTableRow = <T extends { id: number; can: { edit: boolean } }>({
   row,
   children,
 }: DataTableRowWrapperProps<T>) => {
-  const { ref, isDragging, handlers } = useFileDrag(row.original.id, !row.original.can.edit);
+  const { ref, isDragging, handlers } = useItemDrag(row.original.id, !row.original.can.edit);
   return (
     <TableRow ref={ref} className={cn(isDragging && "opacity-50")} {...handlers}>
       {children}

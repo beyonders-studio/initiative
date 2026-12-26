@@ -36,7 +36,14 @@
  */
 import { ContentKind, type PostRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { queryClient } from "@/lib/queryClient";
-import { isBuiltInTool, PARENT_TOOL, TOOLS, toolApiPath, toolRouteSegment } from "@/lib/tools";
+import {
+  FOLDER_TOOLS,
+  isBuiltInTool,
+  PARENT_TOOL,
+  TOOLS,
+  toolApiPath,
+  toolRouteSegment,
+} from "@/lib/tools";
 
 // The active community is per-tab React state in `CommunityProvider`, mirrored here (a
 // module var is per-JS-context, so it stays per-tab — unlike shared storage) so
@@ -559,8 +566,8 @@ const shareRequests = (): Spec => ({ communityPrefix: ["/api/v1/share-requests"]
  *  What is in one shows on its card (a count, a cover) and in its list. */
 const allCollections = (): Spec => ({ communityPrefix: ["/api/v1/collections"] });
 
-/** The folders of an initiative's Files: which the reader is shown moves with
- *  the files in them. */
+/** The folders of an initiative's tools: which the reader is shown moves with
+ *  what is in them. */
 const allFolders = (): Spec => ({ communityPrefix: ["/api/v1/folders"] });
 
 /** One collection's own read and its files. The trailing slash keeps
@@ -679,9 +686,14 @@ const toolLists = (which: Tool): Spec => {
   return lists;
 };
 
-/** Every list of one tool and the counts beside them — what adding or
- *  removing one makes stale. */
-const toolList = (which: Tool): Spec => compose(toolLists(which), toolCounts());
+/** Every list of one tool, and the counts and folders beside them — what adding
+ *  or removing one makes stale. */
+const toolList = (which: Tool): Spec =>
+  compose(toolLists(which), toolCounts(), ...(FOLDER_TOOLS.has(which) ? [allFolders()] : []));
+
+/** What a change to a folder, or to what is in one, makes stale: the lists of
+ *  every tool that has them, and the collections a renamed file shows in. */
+const folderContents = (): Spec => compose(...[...FOLDER_TOOLS].map(toolList), allCollections());
 
 /** One tool entity's own read. */
 const toolEntity = (which: Tool, id: number): Spec => ({
@@ -715,8 +727,8 @@ const tool = (which: string, id: number): Spec =>
 const allProjects = (): Spec => toolList(Tool.project);
 const project = (id: number): Spec => toolEntity(Tool.project, id);
 // A file shows in the collections it is in (their rows, covers and counts),
-// so a change to one refreshes them too, and the folders it shows.
-const allFiles = (): Spec => compose(toolList(Tool.file), allCollections(), allFolders());
+// so a change to one refreshes them too.
+const allFiles = (): Spec => compose(toolList(Tool.file), allCollections());
 const file = (id: number): Spec => compose(toolEntity(Tool.file, id), allCollections());
 const allCalendars = (): Spec => toolList(Tool.calendar);
 const calendar = (id: number): Spec => toolEntity(Tool.calendar, id);
@@ -758,7 +770,6 @@ const communityContent = (): Spec =>
     ...TOOLS.map(toolList),
     pluginToolRows(),
     allCollections(),
-    allFolders(),
     allTasks(),
     allComments(),
     allReferences()
@@ -775,6 +786,7 @@ export const q = {
   allDashboards,
   allFiles,
   allFolders,
+  folderContents,
   allForms,
   allCollections,
   allCommunities,

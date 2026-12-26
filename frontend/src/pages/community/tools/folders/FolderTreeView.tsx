@@ -1,4 +1,4 @@
-import { ChevronRight, CircleOff, Files } from "lucide-react";
+import { ChevronRight, CircleOff, Layers } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -25,7 +25,7 @@ const MAX_INDENT = 6;
 
 /** Which folders are open in the tree, kept on the device by community. */
 const useExpanded = (openPath: readonly FolderRead[]) => {
-  const key = `files:folder-tree-expanded:${useActiveCommunityId()}`;
+  const key = `folder-tree-expanded:${useActiveCommunityId()}`;
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => {
     try {
       return new Set(JSON.parse(getItem(key) ?? "[]") as number[]);
@@ -55,7 +55,7 @@ const useExpanded = (openPath: readonly FolderRead[]) => {
 
 export type FolderBrowseProps = {
   folders: FolderRead[];
-  /** How many files each folder holds itself, and how many are in none, under
+  /** How many rows each folder holds itself, and how many are in none, under
    *  the list's other filters. */
   counts: Readonly<Record<number, number>>;
   unfiledCount: number;
@@ -74,8 +74,8 @@ const useFolderMenu = (folders: FolderRead[], items: FolderBrowseProps["items"])
   };
 };
 
-/** The folders as a tree: all the files, each folder with how many are in it
- *  and under it, and the files in none. */
+/** The folders as a tree: all the tool's rows, each folder with how many are in
+ *  it and under it, and the rows in none. */
 export const FolderTreeView = ({
   folders,
   counts,
@@ -84,7 +84,7 @@ export const FolderTreeView = ({
   onOpen,
   items,
 }: FolderBrowseProps) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("common");
   const folderMenu = useFolderMenu(folders, items);
   const { expanded, toggle } = useExpanded(
     folderPath(folders, typeof place === "number" ? place : null)
@@ -151,7 +151,7 @@ export const FolderTreeView = ({
           <FolderRow
             place={null}
             name={t("folders.all")}
-            icon={<Files className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+            icon={<Layers className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
             count={all}
             current={place === null}
             onOpen={onOpen}
@@ -236,7 +236,7 @@ export const FolderTrail = ({
   onOpen,
   items,
 }: FolderBrowseProps) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("common");
   const folderMenu = useFolderMenu(folders, items);
   const path = folderPath(folders, typeof place === "number" ? place : null);
   const here = path.at(-1) ?? null;

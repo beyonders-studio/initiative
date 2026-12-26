@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   app,
   BrowserWindow,
+  clipboard,
   Menu,
   Notification,
   nativeImage,
@@ -72,6 +73,25 @@ interface TrayMenu {
   quit: string;
 }
 
+/** The right-click menu's words, in the person's language; the page sends them. */
+interface ContextMenuWords {
+  /** The server's address, which a link to one of the app's own pages is on
+   *  in a browser; here the window loads those pages from the app. */
+  server: string | null;
+  undo: string;
+  redo: string;
+  cut: string;
+  copy: string;
+  paste: string;
+  pasteAsPlainText: string;
+  selectAll: string;
+  addToDictionary: string;
+  openInBrowser: string;
+  copyLink: string;
+  copyImage: string;
+  saveImageAs: string;
+}
+
 /**
  * The desktop app's own shell: system notifications, the unread badge, and
  * staying in the tray when the window closes. Windows and Linux keep running
@@ -81,7 +101,8 @@ interface TrayMenu {
  * connection's vendor page in a window of its own (`openVendorPage`). The page
  * may open its Home widgets in small windows of their own, which it draws
  * itself (`allowPopOuts`), and keep one on top (`pinPopOut`). A page whose
- * process ends is reloaded (`pageGone`).
+ * process ends is reloaded (`pageGone`). A right click on a field, selected
+ * text, a link or a picture gives the menu a browser would (`setContextMenu`).
  */
 export class Desktop {
   static __capacitorElectronPlugin = {
@@ -90,6 +111,7 @@ export class Desktop {
       "notify",
       "setBadge",
       "setTray",
+      "setContextMenu",
       "getSettings",
       "setKeepRunning",
       "setOpenAtLogin",
@@ -106,6 +128,8 @@ export class Desktop {
   private keepRunning = true;
   /** Sent by the page as soon as it loads, signed in or not; the tray waits for it. */
   private menu: TrayMenu | null = null;
+  /** Sent by the page with the tray's; no right-click menu shows until then. */
+  private contextMenu: ContextMenuWords | null = null;
   private tooltip = "Initiative";
   /** Shown notifications, held until they are clicked or dismissed. */
   private readonly shown = new Set<InstanceType<typeof Notification>>();
@@ -146,6 +170,16 @@ export class Desktop {
       window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
         if (isMainWindow(window)) {
           this.pageGone(window, reason, exitCode);
+        }
+      });
+      // Asked for only where the page drew no menu of its own: drawing one
+      // cancels the right click, and Chromium then asks for nothing.
+      window.webContents.on("context-menu", (_event, params) => {
+        const items = this.contextMenu
+          ? contextMenuItems(window.webContents, params, this.contextMenu)
+          : [];
+        if (items.length > 0) {
+          Menu.buildFromTemplate(items).popup({ window });
         }
       });
     });
@@ -275,6 +309,11 @@ export class Desktop {
       ]);
     }
     this.refreshTray();
+  }
+
+  /** Name the right-click menu's items, which puts that menu up. */
+  async setContextMenu(words: ContextMenuWords) {
+    this.contextMenu = words;
   }
 
   async getSettings() {
@@ -458,6 +497,96 @@ const isMainWindow = (window: InstanceType<typeof BrowserWindow>) =>
   !window.getParentWindow() &&
   !window.webContents.getURL().startsWith("file:") &&
   ![...popOuts.values()].includes(window);
+
+/**
+ * What a browser's own menu offers where the page right-clicked, in Chromium's
+ * order: a misspelled word's fixes, a field's editing, selected text's Copy,
+ * a web link and a picture. Each acts on that page alone. A field's items
+ * that can't run now are dimmed, as Chromium dims them.
+ */
+const contextMenuItems = (
+  contents: Electron.WebContents,
+  params: Electron.ContextMenuParams,
+  words: ContextMenuWords
+): Electron.MenuItemConstructorOptions[] => {
+  const { isEditable, editFlags, misspelledWord, srcURL } = params;
+  const linkURL = webLink(params.linkURL, contents.getURL(), words.server);
+  const groups: Electron.MenuItemConstructorOptions[][] = [
+    misspelledWord
+      ? [
+          ...params.dictionarySuggestions.map((suggestion) => ({
+            label: suggestion,
+            click: () => contents.replaceMisspelling(suggestion),
+          })),
+          {
+            label: words.addToDictionary,
+            click: () => contents.session.addWordToSpellCheckerDictionary(misspelledWord),
+          },
+        ]
+      : [],
+    isEditable
+      ? [
+          { label: words.undo, enabled: editFlags.canUndo, click: () => contents.undo() },
+          { label: words.redo, enabled: editFlags.canRedo, click: () => contents.redo() },
+        ]
+      : [],
+    isEditable
+      ? [
+          { label: words.cut, enabled: editFlags.canCut, click: () => contents.cut() },
+          { label: words.copy, enabled: editFlags.canCopy, click: () => contents.copy() },
+          { label: words.paste, enabled: editFlags.canPaste, click: () => contents.paste() },
+          {
+            label: words.pasteAsPlainText,
+            enabled: editFlags.canPaste,
+            click: () => contents.pasteAndMatchStyle(),
+          },
+        ]
+      : params.selectionText
+        ? [{ label: words.copy, click: () => contents.copy() }]
+        : [],
+    isEditable
+      ? [
+          {
+            label: words.selectAll,
+            enabled: editFlags.canSelectAll,
+            click: () => contents.selectAll(),
+          },
+        ]
+      : [],
+    isWebAddress(linkURL)
+      ? [
+          { label: words.openInBrowser, click: () => void shell.openExternal(linkURL) },
+          { label: words.copyLink, click: () => clipboard.writeText(linkURL) },
+        ]
+      : [],
+    params.mediaType === "image"
+      ? [
+          { label: words.copyImage, click: () => contents.copyImageAt(params.x, params.y) },
+          // Electron asks where to save it.
+          { label: words.saveImageAs, click: () => contents.downloadURL(srcURL) },
+        ]
+      : [],
+  ];
+  return groups
+    .filter((group) => group.length > 0)
+    .flatMap((group, index) => (index === 0 ? group : [{ type: "separator" as const }, ...group]));
+};
+
+/** A link as a browser has it: one to the app's own pages, on the address
+ *  the window loads them from, is on the server's. A web address, such as a
+ *  vendor page's own link, already is. */
+const webLink = (link: string, page: string, server: string | null) => {
+  if (isWebAddress(link)) return link;
+  try {
+    const url = new URL(link);
+    const { protocol, host } = new URL(page);
+    return server && url.protocol === protocol && url.host === host
+      ? new URL(`${url.pathname}${url.search}${url.hash}`, server).toString()
+      : link;
+  } catch {
+    return link;
+  }
+};
 
 const isWebAddress = (address: string) => {
   try {

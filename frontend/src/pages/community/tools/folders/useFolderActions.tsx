@@ -2,8 +2,8 @@ import { FolderInput, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { FolderRead } from "@/api/generated/initiativeAPI.schemas";
-import { FolderPickerDialog } from "@/components/tools/files/folders/MoveToFolderDialog";
+import type { FolderRead, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { FolderPickerDialog } from "@/components/tools/folders/MoveToFolderDialog";
 import { useCreateFolder, useDeleteFolder, useUpdateFolder } from "@/hooks/useFolders";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
@@ -22,15 +22,17 @@ type Asking =
  * entries, and the dialogs they open, which the page draws once (`dialogs`).
  */
 export const useFolderActions = ({
+  tool,
   initiativeId,
   onCreated,
   onTrashed,
 }: {
+  tool: Tool;
   initiativeId: number;
   onCreated: () => void;
   onTrashed: (folder: FolderRead) => void;
 }) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("common");
   // Kept while its dialog closes, so what it says doesn't change on the way out.
   const [asking, setAsking] = useState<Asking | null>(null);
   const [open, setOpen] = useState(false);
@@ -95,10 +97,11 @@ export const useFolderActions = ({
         onName={(name) => {
           if (folder) update.mutate({ id: folder.id, name });
           else if (asking?.what === "new")
-            create.mutate({ initiative_id: initiativeId, name, parent_id: asking.parentId });
+            create.mutate({ initiative_id: initiativeId, tool, name, parent_id: asking.parentId });
         }}
       />
       <FolderPickerDialog
+        tool={tool}
         initiativeId={initiativeId}
         open={open && asking?.what === "move"}
         onOpenChange={setOpen}
@@ -151,7 +154,7 @@ const FolderNameDialog = ({
   pending: boolean;
   onName: (name: string) => void;
 }) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("common");
   const [name, setName] = useState(starting);
   // Each opening starts from the folder's own name, or none.
   const [wasOpen, setWasOpen] = useState(open);

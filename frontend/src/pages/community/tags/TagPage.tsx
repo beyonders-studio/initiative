@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { TagMenuItems } from "@/components/tags/TagMenu";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useDeleteTag, useTag, useTagCounts, useUpdateTag } from "@/hooks/useTags";
 import {
@@ -16,6 +17,7 @@ import {
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { Input } from "@/ui/input";
 import { colorCss } from "@/ui/lib/colors";
 import { TableSkeleton, TagDetailSkeleton } from "@/ui/page-skeletons";
@@ -123,39 +125,52 @@ export const TagPage = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <TagIcon className="h-8 w-8 shrink-0" style={{ color: colorCss(tag.color) }} />
-          <div>
-            {isEditing ? (
-              <div className="flex items-center gap-2">
-                <Input
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="h-9 w-64"
-                  autoFocus
-                />
-                <ColorPickerPopover required value={editColor} onChange={setEditColor} />
-                <Button
-                  size="sm"
-                  onClick={() => void handleSaveEdit()}
-                  disabled={!editName.trim() || updateTagMutation.isPending}
-                >
-                  {updateTagMutation.isPending ? t("detail.saving") : t("detail.save")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={handleCancelEdit}>
-                  {t("common:cancel")}
-                </Button>
+        {/* The tag's menu, whose Edit and Delete are the buttons beside it. */}
+        <ContextMenu>
+          <ContextMenuTrigger asChild disabled={isEditing}>
+            <div className="flex items-center gap-3">
+              <TagIcon className="h-8 w-8 shrink-0" style={{ color: colorCss(tag.color) }} />
+              <div>
+                {isEditing ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="h-9 w-64"
+                      autoFocus
+                    />
+                    <ColorPickerPopover required value={editColor} onChange={setEditColor} />
+                    <Button
+                      size="sm"
+                      onClick={() => void handleSaveEdit()}
+                      disabled={!editName.trim() || updateTagMutation.isPending}
+                    >
+                      {updateTagMutation.isPending ? t("detail.saving") : t("detail.save")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={handleCancelEdit}>
+                      {t("common:cancel")}
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <h1 className="font-semibold text-3xl tracking-tight">{tag.name}</h1>
+                    <p className="text-muted-foreground text-sm">
+                      {t("detail.taggedItems", { count: totalCount })}
+                    </p>
+                  </>
+                )}
               </div>
-            ) : (
-              <>
-                <h1 className="font-semibold text-3xl tracking-tight">{tag.name}</h1>
-                <p className="text-muted-foreground text-sm">
-                  {t("detail.taggedItems", { count: totalCount })}
-                </p>
-              </>
-            )}
-          </div>
-        </div>
+            </div>
+          </ContextMenuTrigger>
+          {/* Edit focuses the name field it opens, which closing would take back. */}
+          <ContextMenuContent onCloseAutoFocus={(event) => event.preventDefault()}>
+            <TagMenuItems
+              tag={tag}
+              onEdit={handleStartEdit}
+              onDelete={() => setConfirmingDelete(true)}
+            />
+          </ContextMenuContent>
+        </ContextMenu>
 
         {!isEditing && (
           <div className="flex items-center gap-2">

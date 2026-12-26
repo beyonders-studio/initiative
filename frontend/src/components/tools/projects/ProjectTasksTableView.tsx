@@ -91,6 +91,8 @@ type ProjectTasksListViewProps = {
   columnLimits?: ColumnLimits;
   /** The view is being edited. */
   editing?: boolean;
+  /** The menu a right click or a long press on a task's row opens. */
+  rowMenu?: (task: ProjectTask) => React.ReactNode;
 };
 
 type SortableRowContextValue = {
@@ -354,6 +356,7 @@ const ProjectTasksTableViewComponent = ({
   viewGroupings,
   columnLimits = NO_COLUMN_LIMITS,
   editing = false,
+  rowMenu,
 }: ProjectTasksListViewProps) => {
   const { t, i18n } = useTranslation(["projects", "comments", "tasks"]);
   const statusDisabled = useCallback(
@@ -795,6 +798,7 @@ const ProjectTasksTableViewComponent = ({
           initialSorting={sorting}
           initialState={{ expanded: true }}
           rowWrapper={rowWrapper}
+          rowMenu={rowMenu}
           groupRowWrapper={moveEnabled ? groupDropRow : undefined}
           enableFilterInput
           filterInputColumnKey="title"
@@ -831,7 +835,8 @@ export const ProjectTasksTableView = memo(
       prevProps.displays === nextProps.displays &&
       prevProps.viewGroupings === nextProps.viewGroupings &&
       prevProps.columnLimits === nextProps.columnLimits &&
-      prevProps.editing === nextProps.editing
+      prevProps.editing === nextProps.editing &&
+      prevProps.rowMenu === nextProps.rowMenu
       // Note: Intentionally ignoring callback prop changes as they're functionally the same
     );
   }

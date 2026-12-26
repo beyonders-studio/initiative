@@ -1,13 +1,15 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useFolders, useMoveFilesToFolder } from "@/hooks/useFolders";
+import type { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { useFolders, useMoveToFolder } from "@/hooks/useFolders";
 import { FOLDER_ICON, folderPath, foldersInOrder, folderTree } from "@/lib/folders";
 import { toast } from "@/lib/mascotToast";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
 
 type FolderPickerDialogProps = {
+  tool: Tool;
   initiativeId: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -20,9 +22,10 @@ type FolderPickerDialogProps = {
   onPick: (folderId: number | null) => void;
 };
 
-/** Pick one of an initiative's folders, or none: what dragging does, for a
+/** Pick one of a tool's folders in an initiative, or none: what dragging does, for a
  *  phone, a keyboard and a selection. */
 export const FolderPickerDialog = ({
+  tool,
   initiativeId,
   open,
   onOpenChange,
@@ -32,8 +35,8 @@ export const FolderPickerDialog = ({
   pending,
   onPick,
 }: FolderPickerDialogProps) => {
-  const { t } = useTranslation("files");
-  const { data: folders } = useFolders(open ? initiativeId : null);
+  const { t } = useTranslation("common");
+  const { data: folders } = useFolders(tool, open ? initiativeId : null);
   const rows = useMemo(
     () =>
       foldersInOrder(folderTree(folders ?? [])).flatMap(({ folder, depth }) => {
@@ -84,18 +87,18 @@ export const FolderPickerDialog = ({
   );
 };
 
-/** Move files, and say where they went. */
-export const useMoveFiles = (initiativeId: number | null, onDone?: () => void) => {
-  const { t } = useTranslation("files");
-  const { data: folders } = useFolders(initiativeId);
-  return useMoveFilesToFolder({
-    onSuccess: (_moved, { file_ids, folder_id }) => {
-      const count = file_ids.length;
+/** Move a tool's rows, and say where they went. */
+export const useMoveItems = (tool: Tool, initiativeId: number | null, onDone?: () => void) => {
+  const { t } = useTranslation("common");
+  const { data: folders } = useFolders(tool, initiativeId);
+  return useMoveToFolder({
+    onSuccess: (_moved, { item_ids, folder_id }) => {
+      const count = item_ids.length;
       const name = folders?.find(({ id }) => id === folder_id)?.name;
       toast.success(
         folder_id === null
           ? t("folders.movedOut", { count })
-          : t("folders.movedTo", { count, name: name ?? t("folders.creatingIn") })
+          : t("folders.movedTo", { count, name: name ?? t("folders.folder") })
       );
       onDone?.();
     },
@@ -103,36 +106,39 @@ export const useMoveFiles = (initiativeId: number | null, onDone?: () => void) =
 };
 
 type MoveToFolderDialogProps = {
+  tool: Tool;
   initiativeId: number;
-  /** The files to move, all of the initiative. */
-  fileIds: number[];
+  /** The rows to move, all of the initiative. */
+  ids: number[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone?: () => void;
 };
 
-/** "Move to folder", for files. */
+/** "Move to folder", for a tool's rows. */
 export const MoveToFolderDialog = ({
+  tool,
   initiativeId,
-  fileIds,
+  ids,
   open,
   onOpenChange,
   onDone,
 }: MoveToFolderDialogProps) => {
-  const { t } = useTranslation("files");
-  const move = useMoveFiles(initiativeId, () => {
+  const { t } = useTranslation("common");
+  const move = useMoveItems(tool, initiativeId, () => {
     onDone?.();
     onOpenChange(false);
   });
   return (
     <FolderPickerDialog
+      tool={tool}
       initiativeId={initiativeId}
       open={open}
       onOpenChange={onOpenChange}
-      title={t("folders.moveFilesTitle", { count: fileIds.length })}
+      title={t("folders.moveItemsTitle", { count: ids.length })}
       none={t("folders.unfiled")}
       pending={move.isPending}
-      onPick={(folder_id) => move.mutate({ file_ids: fileIds, folder_id })}
+      onPick={(folder_id) => move.mutate({ tool, item_ids: ids, folder_id })}
     />
   );
 };

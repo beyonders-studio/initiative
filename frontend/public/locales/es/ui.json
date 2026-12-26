@@ -17,6 +17,18 @@
     "copied": "¡Copiado!",
     "unavailable": "No se pudo copiar: cópialo a mano"
   },
+  "contextMenu": {
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "cut": "Cortar",
+    "paste": "Pegar",
+    "pasteAsPlainText": "Pegar como texto sin formato",
+    "addToDictionary": "Añadir al diccionario",
+    "openInBrowser": "Abrir en el navegador",
+    "copyLink": "Copiar enlace",
+    "copyImage": "Copiar imagen",
+    "saveImageAs": "Guardar imagen como…"
+  },
   "secret": {
     "saved": "Guardado",
     "replace": "Reemplazar",

@@ -185,8 +185,6 @@ def visible_file_conditions(
     file_type: FileType | None = None,
     kind: FileKind | None = None,
     collection_id: int | None = None,
-    folder_id: int | None = None,
-    unfiled: bool | None = None,
 ):
     """WHERE conditions for visible-file queries — the list and the tag
     counts beside it, so the sidebar's numbers match the rows under them.
@@ -232,12 +230,6 @@ def visible_file_conditions(
                 )
             )
         )
-
-    if folder_id is not None:
-        conditions.append(col(File.id).in_(folders_service.files_under(folder_id)))
-
-    if unfiled:
-        conditions.append(folders_service.unfiled())
 
     return conditions
 
@@ -292,7 +284,10 @@ async def create_file(
 
     if file_in.folder_id is not None:
         await folders_service.get_folder(
-            session, file_in.folder_id, initiative_id=initiative.id
+            session,
+            file_in.folder_id,
+            tool=Tool.file,
+            initiative_id=initiative.id,
         )
     await ensure_name_free(
         session,
@@ -339,7 +334,9 @@ async def create_file(
     await attachments_service.claim_uploads(session, file)
 
     await metadata_service.write_on_create(session, file, file_in.properties)
-    await folders_service.place_new(session, file, file_in.folder_id)
+    await folders_service.place_new(
+        session, Tool.file, file.id, file.initiative_id, file_in.folder_id
+    )
     await session.commit()
     return await read_after_write(session, file.id, current_user, guild_context)
 
@@ -374,7 +371,7 @@ async def upload_file(
         )
     if folder_id is not None:
         await folders_service.get_folder(
-            session, folder_id, initiative_id=initiative.id
+            session, folder_id, tool=Tool.file, initiative_id=initiative.id
         )
     await ensure_name_free(
         session,
@@ -412,7 +409,9 @@ async def upload_file(
     await session.flush()
 
     version = await file_versions.add_version(session, file, **stored)
-    await folders_service.place_new(session, file, folder_id)
+    await folders_service.place_new(
+        session, Tool.file, file.id, file.initiative_id, folder_id
+    )
     await file_versions.commit_version(session, guild_context.guild_id, version)
     return await read_after_write(session, file.id, current_user, guild_context)
 

@@ -18,11 +18,11 @@ from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.brand import Theme, ThemeWrite
 from app.schemas.tenant.created_by import CreatedByRead
+from app.schemas.tenant.folder import FolderOnCreate, FolderSummaryBase
 from app.schemas.tenant.initiative import InitiativeSummary
 from app.schemas.tenant.ownership import OwnerPluginSummary, owner_profile
-from app.schemas.tenant.property import PropertiesOnCreate
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
-from app.schemas.tenant.tool import ToolSummaryBase, serialize_tool
+from app.schemas.tenant.tool import serialize_tool
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.db.guild_standing import ActorContext
@@ -41,7 +41,7 @@ class FileBase(SanitizedBaseModel):
     is_template: bool = False
 
 
-class FileCreate(FileBase, PropertiesOnCreate):
+class FileCreate(FileBase, FolderOnCreate):
     content: LexicalState | None = Field(default_factory=dict)
     """What it starts with: for a document, the editor's state (Lexical JSON)."""
     file_type: Literal[
@@ -51,8 +51,6 @@ class FileCreate(FileBase, PropertiesOnCreate):
         FileType.sheet,
     ] = FileType.lexical
     """The kind of file. An uploaded one is made with ``POST /files/upload``."""
-    folder_id: int | None = None
-    """The folder of the initiative to make it in; left out, none."""
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
     """Who it is shared with, as ``PUT …/grants`` takes it."""
 
@@ -81,7 +79,7 @@ class FileUpdate(SanitizedBaseModel):
     with the later ones kept."""
 
 
-class FileSummary(FileBase, ToolSummaryBase[ToolCan]):
+class FileSummary(FileBase, FolderSummaryBase[ToolCan]):
     initiative_id: int
     # ``validate_by_name`` so ``derived_fields`` can set ``owner`` and
     # ``owner_plugin`` by name; their aliases keep ``from_attributes`` from reading
@@ -90,8 +88,6 @@ class FileSummary(FileBase, ToolSummaryBase[ToolCan]):
 
     initiative: InitiativeSummary | None = None
     """The initiative it is in."""
-    folder_id: int | None = None
-    """The folder it is in; ``null`` in none."""
     owner: UserPublic | None = Field(default=None, validation_alias="owner_source")
     """The person who owns the file; ``null`` when a plug-in owns it, or nobody does."""
     owner_plugin: OwnerPluginSummary | None = Field(

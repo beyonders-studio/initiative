@@ -73,6 +73,7 @@
     "taskArchived": "Task archived",
     "taskUnarchived": "Task unarchived",
     "moveSuccess": "Task moved to {{projectName}}.",
+    "moved": "Task moved.",
     "moveError": "Unable to move task",
     "descriptionGenerated": "Description generated",
     "generateDescriptionError": "Unable to generate description",

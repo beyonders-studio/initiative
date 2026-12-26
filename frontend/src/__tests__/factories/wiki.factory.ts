@@ -43,6 +43,7 @@ export function buildWiki(overrides: Partial<WikiRead> = {}): WikiRead {
     comment_count: 0,
     hidden_files: { count: 0, requested: 0 },
     tags: [],
+    folder_id: null,
     properties: [],
     grants: [],
     ...overrides,

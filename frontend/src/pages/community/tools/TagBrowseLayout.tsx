@@ -113,7 +113,7 @@ export const TagBrowseLayout = ({
           <>
             <BrowseSection
               name="folders"
-              title={t("files:folders.heading")}
+              title={t("common:folders.heading")}
               action={folders.action}
             >
               {folders.tree}

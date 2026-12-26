@@ -6,6 +6,7 @@
  */
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse } from "msw";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildDefaultTaskStatuses, buildTask, buildTaskListResponse } from "@/__tests__/factories";
@@ -15,6 +16,8 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import type { TaskEdgeRead, TaskListRead } from "@/api/generated/initiativeAPI.schemas";
 import { DAY, PX_PER_DAY } from "@/lib/gantt";
+import { ContextMenuContent } from "@/ui/context-menu";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 
 import { ProjectTasksGanttView } from "./ProjectTasksGanttView";
 
@@ -61,7 +64,8 @@ const mount = (
   tasks: ReturnType<typeof buildTask>[],
   edges: TaskEdgeRead[] = [],
   onReschedule = vi.fn(async (_task: unknown, _dates: unknown) => true),
-  others: TaskListRead[] = []
+  others: TaskListRead[] = [],
+  taskMenu?: () => ReactNode
 ) => {
   const asked = vi.fn();
   server.use(
@@ -86,6 +90,7 @@ const mount = (
         taskHref={(task) => `/tasks/${task.id}`}
         canEditTasks
         onReschedule={onReschedule}
+        taskMenu={taskMenu}
       />
     ),
     { initialRoute: "/c/1" }
@@ -118,6 +123,49 @@ describe("ProjectTasksGanttView", () => {
     ];
     expect(moved.id).toBe(task.id);
     expect(dates).toEqual({ start_date: at("2026-03-04"), due_date: at("2026-03-06") });
+  });
+
+  it("moves only a bar's end when its end is dragged", async () => {
+    const task = buildTask({
+      title: "Design",
+      start_date: at("2026-03-02"),
+      due_date: at("2026-03-04"),
+    });
+    const { onReschedule } = mount([task]);
+    const bar = await screen.findByTitle(/^Design ·/);
+    const end = bar.querySelectorAll(":scope > span")[1];
+
+    fireEvent.pointerDown(end, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(end, { clientX: 100 + 2 * PX_PER_DAY.week });
+    fireEvent.pointerUp(end);
+
+    await waitFor(() => expect(onReschedule).toHaveBeenCalledTimes(1));
+    expect(onReschedule.mock.calls[0]?.[1]).toEqual({ due_date: at("2026-03-06") });
+  });
+
+  it("opens a bar's menu on a long press, and leaves its task closed", async () => {
+    const task = buildTask({
+      title: "Design",
+      start_date: at("2026-03-02"),
+      due_date: at("2026-03-04"),
+    });
+    const { router } = mount([task], [], undefined, [], () => (
+      <ContextMenuContent>
+        <DropdownMenuItem>Assign to me</DropdownMenuItem>
+      </ContextMenuContent>
+    ));
+    const bar = await screen.findByTitle(/^Design ·/);
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(bar, { button: 0, pointerType: "touch", clientX: 100 });
+      await act(() => vi.advanceTimersByTimeAsync(800));
+      fireEvent.pointerUp(bar, { pointerType: "touch" });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.getByRole("menuitem", { name: "Assign to me" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/c/1");
   });
 
   it("gives a task with no dates the days dragged across its track", async () => {

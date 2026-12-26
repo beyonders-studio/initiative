@@ -1,19 +1,22 @@
-import { Pencil, Reply, Trash2 } from "lucide-react";
+import { Copy, Flag, Pencil, Reply, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ActorKind, ReactionTarget } from "@/api/generated/initiativeAPI.schemas";
-import { ModerationMenu } from "@/components/moderation/ModerationMenu";
-import { ReportButton } from "@/components/moderation/ReportButton";
+import { useModerationMenu } from "@/components/moderation/ModerationMenu";
+import { ReportButton, useReport } from "@/components/moderation/ReportButton";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { ReactionBar } from "@/components/reactions/ReactionBar";
 import { ProfileAvatar } from "@/components/user/ProfileAvatar";
 import { UserHoverLink } from "@/components/user/UserHoverLink";
 import { useActorName } from "@/hooks/useActorName";
+import { useCopyText } from "@/hooks/useCopyText";
 import { linkedCommentId } from "@/lib/entityResolver";
 import { getUserDisplayName, isAnonymizedUser } from "@/lib/userDisplay";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useRelativeTime } from "@/ui/lib/useRelativeTime";
 import { cn } from "@/ui/lib/utils";
 
@@ -106,6 +109,20 @@ export const CommentThread = ({
   const actorName = useActorName();
   const [editContent, setEditContent] = useState(comment.content);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const copyText = useCopyText();
+  const body = useRef<HTMLDivElement>(null);
+  const report = useReport({
+    targetType: "comment",
+    targetId: comment.id,
+    authorId: comment.created_by,
+  });
+  const moderation = useModerationMenu({
+    targetType: "comment",
+    targetId: comment.id,
+    canModerate,
+    reactable: true,
+    className: "h-7 w-7",
+  });
 
   // An import that could not match this comment's author to an account
   // carries the source's own name for them. It is a name and not an account:
@@ -204,143 +221,190 @@ export const CommentThread = ({
           )}
         </div>
       ) : (
-        <div
-          // What a report of the comment pictures.
-          data-report-target
-          data-unread={isUnread || undefined}
-          data-linked={isLinked || undefined}
-          className={cn(
-            "rounded-md border border-border p-3",
-            isUnread && "border-primary/50 bg-primary/5",
-            isLinked && "ring-2 ring-primary ring-offset-2 ring-offset-background"
-          )}
-        >
-          <div className="flex gap-3">
-            {/* The same picture component the profile and the sidebar draw, so
-              a frame someone put on shows wherever they appear at a size it
-              reads at — and the presence dot with it. An anonymized author has
-              neither a picture nor a profile to have decorated. */}
-            <ProfileAvatar
-              user={
-                anonymizedAuthor || importedAuthorName
-                  ? { id: null }
-                  : (comment.author ?? { id: comment.created_by })
-              }
-              decorations={
-                anonymizedAuthor || importedAuthorName ? null : comment.author?.profile_decorations
-              }
-              presence={
-                anonymizedAuthor || importedAuthorName ? undefined : comment.author?.presence
-              }
-              className="size-9"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
-                {/* The name is the way to the person, the same as a mention of
-                  them is. An imported author and an erased account are names
-                  with nobody behind them, so they stay words. */}
-                <UserHoverLink
-                  user={anonymizedAuthor || importedAuthorName ? null : comment.author}
-                  className="font-medium text-foreground"
-                >
-                  {displayName}
-                </UserHoverLink>
-                {importedAuthorName && (
-                  <span className="whitespace-nowrap">{t("importedAuthor")}</span>
-                )}
-                <span className="whitespace-nowrap">
-                  {relativeCreatedAt}
-                  {isEdited && <span className="ml-1 text-muted-foreground">{t("edited")}</span>}
-                </span>
-                {isUnread && <UnreadDot />}
-                {!editing && (
-                  <div className="ml-auto flex items-center gap-1">
-                    {replyable && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        onClick={() => setIsReplying(!isReplying)}
-                      >
-                        <Reply className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="sr-only sm:not-sr-only">{t("reply")}</span>
-                      </Button>
-                    )}
-                    {canEdit && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        onClick={() => setIsEditing(true)}
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="sr-only sm:not-sr-only">{t("common:edit")}</span>
-                      </Button>
-                    )}
-                    {canDelete && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-destructive text-xs hover:text-destructive"
-                        disabled={isSubmitting}
-                        onClick={() => setConfirmingDelete(true)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="sr-only">{t("deleteComment")}</span>
-                      </Button>
-                    )}
-                    <ReportButton
-                      targetType="comment"
-                      targetId={comment.id}
-                      authorId={comment.created_by}
-                      size="sm"
-                      className="h-7 px-2 text-xs"
-                    />
-                    <ModerationMenu
-                      targetType="comment"
-                      targetId={comment.id}
-                      canModerate={canModerate}
-                      reactable
-                      className="h-7 w-7"
-                    />
-                  </div>
-                )}
-              </div>
-              <div className="mt-2 text-foreground text-sm">
-                {editing ? (
-                  <CommentInput
-                    value={editContent}
-                    onChange={setEditContent}
-                    onSubmit={handleEditSubmit}
-                    placeholder={t("editPlaceholder")}
-                    submitLabel={t("common:save")}
-                    isSubmitting={isSubmitting}
-                    initiativeId={initiativeId}
-                    subject={subject}
-                    onCancel={handleEditCancel}
-                    autoFocus
-                    compact
-                  />
-                ) : (
-                  <CommentContent content={comment.content} />
-                )}
-              </div>
-              {!editing && (
-                <ReactionBar
-                  className="mt-2"
-                  targetType={ReactionTarget.comment}
-                  targetId={comment.id}
-                  groups={comment.reactions}
-                  canReact={canReact}
-                />
+        <ContextMenu>
+          {/* While it is being edited, a right click is the field's own. */}
+          <ContextMenuTrigger asChild disabled={editing}>
+            <div
+              // What a report of the comment pictures.
+              data-report-target
+              data-unread={isUnread || undefined}
+              data-linked={isLinked || undefined}
+              className={cn(
+                "rounded-md border border-border p-3",
+                isUnread && "border-primary/50 bg-primary/5",
+                isLinked && "ring-2 ring-primary ring-offset-2 ring-offset-background"
               )}
+            >
+              <div className="flex gap-3">
+                {/* The same picture component the profile and the sidebar draw, so
+                  a frame someone put on shows wherever they appear at a size it
+                  reads at — and the presence dot with it. An anonymized author has
+                  neither a picture nor a profile to have decorated. */}
+                <ProfileAvatar
+                  user={
+                    anonymizedAuthor || importedAuthorName
+                      ? { id: null }
+                      : (comment.author ?? { id: comment.created_by })
+                  }
+                  decorations={
+                    anonymizedAuthor || importedAuthorName
+                      ? null
+                      : comment.author?.profile_decorations
+                  }
+                  presence={
+                    anonymizedAuthor || importedAuthorName ? undefined : comment.author?.presence
+                  }
+                  className="size-9"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
+                    {/* The name is the way to the person, the same as a mention of
+                      them is. An imported author and an erased account are names
+                      with nobody behind them, so they stay words. */}
+                    <UserHoverLink
+                      user={anonymizedAuthor || importedAuthorName ? null : comment.author}
+                      className="font-medium text-foreground"
+                    >
+                      {displayName}
+                    </UserHoverLink>
+                    {importedAuthorName && (
+                      <span className="whitespace-nowrap">{t("importedAuthor")}</span>
+                    )}
+                    <span className="whitespace-nowrap">
+                      {relativeCreatedAt}
+                      {isEdited && (
+                        <span className="ml-1 text-muted-foreground">{t("edited")}</span>
+                      )}
+                    </span>
+                    {isUnread && <UnreadDot />}
+                    {!editing && (
+                      <div className="ml-auto flex items-center gap-1">
+                        {replyable && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setIsReplying(!isReplying)}
+                          >
+                            <Reply className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="sr-only sm:not-sr-only">{t("reply")}</span>
+                          </Button>
+                        )}
+                        {canEdit && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setIsEditing(true)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="sr-only sm:not-sr-only">{t("common:edit")}</span>
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-destructive text-xs hover:text-destructive"
+                            disabled={isSubmitting}
+                            onClick={() => setConfirmingDelete(true)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="sr-only">{t("deleteComment")}</span>
+                          </Button>
+                        )}
+                        <ReportButton
+                          targetType="comment"
+                          targetId={comment.id}
+                          authorId={comment.created_by}
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                        />
+                        {moderation?.button}
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-2 text-foreground text-sm">
+                    {editing ? (
+                      <CommentInput
+                        value={editContent}
+                        onChange={setEditContent}
+                        onSubmit={handleEditSubmit}
+                        placeholder={t("editPlaceholder")}
+                        submitLabel={t("common:save")}
+                        isSubmitting={isSubmitting}
+                        initiativeId={initiativeId}
+                        subject={subject}
+                        onCancel={handleEditCancel}
+                        autoFocus
+                        compact
+                      />
+                    ) : (
+                      <CommentContent ref={body} content={comment.content} />
+                    )}
+                  </div>
+                  {!editing && (
+                    <ReactionBar
+                      className="mt-2"
+                      targetType={ReactionTarget.comment}
+                      targetId={comment.id}
+                      groups={comment.reactions}
+                      canReact={canReact}
+                    />
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          </ContextMenuTrigger>
+          {/* What the buttons above offer, under the same conditions. */}
+          <ContextMenuContent>
+            {replyable && (
+              <DropdownMenuItem onSelect={() => setIsReplying(true)}>
+                <Reply />
+                {t("reply")}
+              </DropdownMenuItem>
+            )}
+            {canEdit && (
+              <DropdownMenuItem onSelect={() => setIsEditing(true)}>
+                <Pencil />
+                {t("common:edit")}
+              </DropdownMenuItem>
+            )}
+            {/* As it reads: mentions by name rather than as their markup. */}
+            <DropdownMenuItem
+              onSelect={() => void copyText(body.current?.innerText ?? comment.content)}
+            >
+              <Copy />
+              {t("common:itemMenu.copyText")}
+            </DropdownMenuItem>
+            {(report || moderation) && <DropdownMenuSeparator />}
+            {report && (
+              <DropdownMenuItem onSelect={() => report(body.current)}>
+                <Flag />
+                {t("moderation:report.action")}
+              </DropdownMenuItem>
+            )}
+            {moderation?.submenu}
+            {canDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive"
+                  disabled={isSubmitting}
+                  onSelect={() => setConfirmingDelete(true)}
+                >
+                  <Trash2 />
+                  {t("deleteComment")}
+                </DropdownMenuItem>
+              </>
+            )}
+          </ContextMenuContent>
+        </ContextMenu>
       )}
+      {moderation?.dialogs}
 
       {/* Reply input */}
       {replying && (

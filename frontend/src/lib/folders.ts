@@ -1,4 +1,4 @@
-/** The folders of an initiative's Files, as the tree they make. */
+/** The folders of one of an initiative's tools, as the tree they make. */
 
 import { Folder } from "lucide-react";
 
@@ -7,8 +7,8 @@ import type { FolderRead } from "@/api/generated/initiativeAPI.schemas";
 /** The mark a folder is drawn with, wherever one is named. */
 export const FOLDER_ICON = Folder;
 
-/** What Files is open on: a folder and everything under it, the files in no
- *  folder, or all of them. */
+/** What a tool's list is open on: a folder and everything under it, the rows in
+ *  no folder, or all of them. */
 export const UNFILED = "none";
 export type FolderPlace = number | typeof UNFILED | null;
 
@@ -51,7 +51,7 @@ export const foldersInOrder = (
     ...foldersInOrder(children, depth + 1),
   ]);
 
-/** How many files are in each folder and everything under it, from how many
+/** How many rows are in each folder and everything under it, from how many
  *  each holds itself. */
 export const folderTotals = (
   nodes: readonly FolderNode[],

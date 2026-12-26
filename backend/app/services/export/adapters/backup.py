@@ -1548,30 +1548,34 @@ class _ScopeBuilder:
         )
 
     async def _add_initiative_folders(self, initiative, folder: str) -> None:
-        """The initiative's folders the creator is shown, those above first,
-        each holding the files in it the creator can open by the ids they
-        have here."""
-        if self.mode != "backup" or not _included(self.params, Tool.file.value):
+        """The folders the creator is shown of each tool in the backup, those
+        above first, each holding what is in it the creator can open by the
+        ids that has here."""
+        if self.mode != "backup":
             return
-        from sqlmodel import col, select
+        from sqlmodel import select
 
-        from app.models.tenant.file import File
-        from app.models.tenant.folder import FolderFile
+        from app.models.tenant.folder import FolderItem
         from app.services.tenant import folders as folders_service
 
         rows = {
             row.id: row
             for row in await folders_service.list_folders(self.session, initiative.id)
+            if _included(self.params, row.tool)
         }
         if not rows:
             return
         held: dict[int, list[int]] = {}
-        for folder_id, file_id in await self.session.exec(
-            select(FolderFile.folder_id, FolderFile.file_id)
-            .join(File, col(File.id) == FolderFile.file_id)
-            .where(FolderFile.initiative_id == initiative.id)
-        ):
-            held.setdefault(folder_id, []).append(file_id)
+        for tool in {Tool(row.tool) for row in rows.values()}:
+            model = folders_service.MODELS[tool]
+            for folder_id, item_id in await self.session.exec(
+                select(FolderItem.folder_id, FolderItem.item_id)
+                .join(model, model.id == FolderItem.item_id)
+                .where(
+                    FolderItem.initiative_id == initiative.id, FolderItem.tool == tool
+                )
+            ):
+                held.setdefault(folder_id, []).append(item_id)
         payload = {
             "type": "initiative-folders",
             "schema_version": 1,
@@ -1579,9 +1583,10 @@ class _ScopeBuilder:
             "folders": [
                 {
                     "id": row.id,
+                    "tool": row.tool,
                     "parent_id": row.parent_id,
                     "name": row.name,
-                    "file_ids": held.get(row.id, []),
+                    "item_ids": held.get(row.id, []),
                 }
                 for row in folders_service.parents_first(rows)
             ],

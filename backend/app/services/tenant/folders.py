@@ -1,6 +1,8 @@
-"""Folders in an initiative's Files.
+"""The folders of an initiative's tools.
 
-A folder has no sharing. A person is shown the ones they can open a file in,
+Each tool in :data:`~app.core.tools.FOLDER_TOOLS` has folders of its own, and a
+row of it is in one of them or in none (``folder_items``, whose key is the row).
+A folder has no sharing. A person is shown the ones they can open something in,
 at any depth, and the ones holding nothing, and nothing says the others are
 there: :func:`visible_ids` is the one place that decides it, and every read of
 a folder asks it. The database shows a member every folder row, which is what
@@ -27,15 +29,16 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import FolderMessages
-from app.core.tools import Tool
+from app.core.tools import FOLDER_TOOLS, Tool
 from app.db import gucs, post_commit
 from app.db.advisory_locks import LockNamespace, advisory_lock
+from app.db.base import MODELS_BY_TABLE
 from app.db.guild_standing import ActorContext
 from app.db.query import ids_in
 from app.db.session import raise_flag, routed_guild_id
 from app.db.soft_delete_filter import select_including_deleted
 from app.models.tenant.file import File
-from app.models.tenant.folder import Folder, FolderFile
+from app.models.tenant.folder import Folder, FolderItem
 from app.services.content_sockets import sockets
 from app.services.permissions import Action
 from app.services.tenant.names import ensure_name_free, numbered_names
@@ -45,43 +48,53 @@ from app.services.tenant.soft_delete import trash
 MAX_DEPTH = 100
 
 _FOLDERS = Folder.__table__  # type: ignore[attr-defined]
-_FILES = File.__table__  # type: ignore[attr-defined]
-_PLACED = FolderFile.__table__  # type: ignore[attr-defined]
+_PLACED = FolderItem.__table__  # type: ignore[attr-defined]
+
+#: The model of each tool that has folders.
+MODELS: dict[Tool, Any] = {tool: MODELS_BY_TABLE[tool.plural] for tool in FOLDER_TOOLS}
+_TOOLS_BY_MODEL: dict[Any, Tool] = {model: tool for tool, model in MODELS.items()}
 
 
-def visible_ids(initiative_id: int | None = None) -> Select:
-    """The ids of the live folders the reader is shown, in one initiative or
-    in every one they reach: a folder with a file in it they can open, a
-    folder with nothing in it, and every folder above one of those.
+def visible_ids(initiative_id: int | None = None, tool: Tool | None = None) -> Select:
+    """The ids of the live folders the reader is shown, of one initiative and
+    one tool or of every one they reach: a folder with something in it they
+    can open, a folder with nothing in it, and every folder above one of those.
 
-    A file its reader can't open still counts as something in the folder, one
+    What its reader can't open still counts as something in the folder, a thing
     in the trash included, so a folder of them is not shown as empty.
     """
     folder, child, above = (_FOLDERS.alias() for _ in range(3))
     holds = _PLACED.c.folder_id == folder.c.id
-    shown = (
-        sa_select(folder.c.id, folder.c.parent_id)
-        .where(
-            folder.c.deleted_at.is_(None),
-            or_(
-                exists().where(holds, _FILES.c.id == _PLACED.c.file_id),
-                and_(
-                    ~exists().where(holds),
-                    ~exists().where(
-                        child.c.parent_id == folder.c.id, child.c.deleted_at.is_(None)
-                    ),
-                ),
+    # The OFFSET keeps Postgres looking in one folder at a time and stopping at
+    # the first thing that opens, where it would check every one there is.
+    opens = [
+        and_(
+            folder.c.tool == each.value,
+            exists(
+                sa_select(_PLACED.c.item_id)
+                .where(holds, MODELS[each].__table__.c.id == _PLACED.c.item_id)
+                .offset(0)
             ),
         )
-        .where(
-            *(
-                []
-                if initiative_id is None
-                else [folder.c.initiative_id == initiative_id]
-            )
-        )
-        .cte("shown_folders", recursive=True)
+        for each in (FOLDER_TOOLS if tool is None else (tool,))
+    ]
+    shown = sa_select(folder.c.id, folder.c.parent_id).where(
+        folder.c.deleted_at.is_(None),
+        or_(
+            *opens,
+            and_(
+                ~exists().where(holds),
+                ~exists().where(
+                    child.c.parent_id == folder.c.id, child.c.deleted_at.is_(None)
+                ),
+            ),
+        ),
     )
+    if initiative_id is not None:
+        shown = shown.where(folder.c.initiative_id == initiative_id)
+    if tool is not None:
+        shown = shown.where(folder.c.tool == tool.value)
+    shown = shown.cte("shown_folders", recursive=True)
     shown = shown.union(
         sa_select(above.c.id, above.c.parent_id).where(
             above.c.id == shown.c.parent_id, above.c.deleted_at.is_(None)
@@ -90,8 +103,8 @@ def visible_ids(initiative_id: int | None = None) -> Select:
     return sa_select(shown.c.id)
 
 
-def files_under(folder_id: int) -> Select:
-    """The ids of the files in the folder and in every folder under it."""
+def items_under(folder_id: int) -> Select:
+    """The ids of what is in the folder and in every folder under it."""
     child = _FOLDERS.alias()
     under = (
         sa_select(_FOLDERS.c.id)
@@ -103,49 +116,88 @@ def files_under(folder_id: int) -> Select:
             child.c.parent_id == under.c.id, child.c.deleted_at.is_(None)
         )
     )
-    return sa_select(_PLACED.c.file_id).where(
+    return sa_select(_PLACED.c.item_id).where(
         _PLACED.c.folder_id.in_(sa_select(under.c.id))
     )
 
 
-def unfiled() -> Any:
-    """A file in no folder."""
-    return ~exists().where(_PLACED.c.file_id == File.id)
+def unfiled(tool: Tool) -> Any:
+    """A row of ``tool`` in no folder."""
+    return ~exists().where(
+        _PLACED.c.tool == tool.value, _PLACED.c.item_id == MODELS[tool].id
+    )
+
+
+async def list_clauses(
+    session: AsyncSession, tool: Tool, values: Mapping[str, Any]
+) -> list[Any]:
+    """What a tool's list is narrowed to by its ``folder_id`` and ``unfiled``
+    filters. A folder the reader is not shown is not found."""
+    clauses: list[Any] = []
+    if (folder_id := values.get("folder_id")) is not None:
+        await get_folder(
+            session, folder_id, tool=tool, initiative_id=values.get("initiative_id")
+        )
+        clauses.append(MODELS[tool].id.in_(items_under(folder_id)))
+    if values.get("unfiled"):
+        clauses.append(unfiled(tool))
+    return clauses
+
+
+async def counts(
+    session: AsyncSession, tool: Tool, item_ids: Select
+) -> dict[int | None, int]:
+    """How many of the tool's rows ``item_ids`` names each folder holds
+    itself, and under ``None`` how many are in none."""
+    rows = item_ids.subquery()
+    found = await session.exec(
+        sa_select(_PLACED.c.folder_id, func.count())
+        .select_from(rows)
+        .outerjoin(
+            _PLACED, and_(_PLACED.c.tool == tool.value, _PLACED.c.item_id == rows.c.id)
+        )
+        .group_by(_PLACED.c.folder_id)
+    )
+    return dict(found.all())
 
 
 def beside(initiative_id: int, folder_id: int | None) -> tuple[Any, ...]:
     """The files in one place: a folder, or the initiative's in none. A file's
-    name is unique among them."""
+    name is unique among them, as no other tool's row's is."""
     if folder_id is None:
-        return File.initiative_id == initiative_id, unfiled()
+        return File.initiative_id == initiative_id, unfiled(Tool.file)
     return (
         File.initiative_id == initiative_id,
         col(File.id).in_(
-            sa_select(_PLACED.c.file_id).where(_PLACED.c.folder_id == folder_id)
+            sa_select(_PLACED.c.item_id).where(_PLACED.c.folder_id == folder_id)
         ),
     )
 
 
-async def folder_of(session: AsyncSession, file_id: int) -> int | None:
-    """The folder a file is in."""
+async def folder_of(session: AsyncSession, tool: Tool, item_id: int) -> int | None:
+    """The folder a tool's row is in."""
     return (
         await session.exec(
-            select(FolderFile.folder_id).where(FolderFile.file_id == file_id)
+            select(FolderItem.folder_id).where(
+                FolderItem.tool == tool, FolderItem.item_id == item_id
+            )
         )
     ).first()
 
 
-async def list_folders(session: AsyncSession, initiative_id: int) -> list[Folder]:
-    """The initiative's folders the reader is shown, by name."""
+async def list_folders(
+    session: AsyncSession, initiative_id: int, tool: Tool | None = None
+) -> list[Folder]:
+    """The initiative's folders the reader is shown, of ``tool`` or of every
+    tool, by name."""
+    statement = select(Folder).where(
+        Folder.initiative_id == initiative_id,
+        col(Folder.id).in_(visible_ids(initiative_id, tool)),
+    )
     return list(
         (
             await session.exec(
-                select(Folder)
-                .where(
-                    Folder.initiative_id == initiative_id,
-                    col(Folder.id).in_(visible_ids(initiative_id)),
-                )
-                .order_by(func.lower(Folder.name), col(Folder.id))
+                statement.order_by(func.lower(Folder.name), col(Folder.id))
             )
         ).all()
     )
@@ -158,10 +210,14 @@ def parents_first(folders: Mapping[int, Folder]) -> list[Folder]:
 
 
 async def get_folder(
-    session: AsyncSession, folder_id: int, *, initiative_id: int | None = None
+    session: AsyncSession,
+    folder_id: int,
+    *,
+    tool: Tool | None = None,
+    initiative_id: int | None = None,
 ) -> Folder:
-    """One folder the reader is shown, of ``initiative_id`` where given. Any
-    other is not found, whether or not it is there."""
+    """One folder the reader is shown, of ``tool`` and ``initiative_id`` where
+    given. Any other is not found, whether or not it is there."""
     folder = (
         await session.exec(
             select(Folder)
@@ -171,17 +227,18 @@ async def get_folder(
     ).one_or_none()
     if (
         folder is None
+        or tool not in (None, folder.tool)
         or initiative_id not in (None, folder.initiative_id)
-        or folder.id not in await _shown(session, folder.initiative_id)
+        or folder.id not in await _shown(session, folder)
     ):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=FolderMessages.NOT_FOUND
-        )
+        raise _not_found()
     return folder
 
 
-async def _shown(session: AsyncSession, initiative_id: int) -> set[int]:
-    return set((await session.exec(visible_ids(initiative_id))).scalars())
+async def _shown(session: AsyncSession, folder: Folder) -> set[int]:
+    """The folders of ``folder``'s tool and initiative the reader is shown."""
+    shown = visible_ids(folder.initiative_id, Tool(folder.tool))
+    return set((await session.exec(shown)).scalars())
 
 
 async def _take_turns(session: AsyncSession, initiative_id: int) -> None:
@@ -192,7 +249,7 @@ async def _take_turns(session: AsyncSession, initiative_id: int) -> None:
 
 @dataclass(frozen=True)
 class _Tree:
-    """An initiative's live folders, the ones the reader is not shown
+    """One tool's live folders in an initiative, the ones the reader is not shown
     included."""
 
     #: folder -> the one it is in
@@ -216,19 +273,28 @@ class _Tree:
         return levels
 
 
-async def _tree(session: AsyncSession, initiative_id: int) -> _Tree:
+async def _tree(session: AsyncSession, initiative_id: int, tool: Tool) -> _Tree:
     rows = await session.exec(
-        select(Folder.id, Folder.parent_id).where(Folder.initiative_id == initiative_id)
+        select(Folder.id, Folder.parent_id).where(
+            Folder.initiative_id == initiative_id, Folder.tool == tool
+        )
     )
     return _Tree(dict(rows.all()))
 
 
-def _siblings(initiative_id: int, parent_id: int | None) -> tuple[Any, ...]:
+def _siblings(initiative_id: int, tool: Tool, parent_id: int | None) -> tuple[Any, ...]:
     """The folders the reader is shown in one place."""
     return (
         Folder.initiative_id == initiative_id,
+        Folder.tool == tool,
         Folder.parent_id == parent_id,
-        col(Folder.id).in_(visible_ids(initiative_id)),
+        col(Folder.id).in_(visible_ids(initiative_id, tool)),
+    )
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail=FolderMessages.NOT_FOUND
     )
 
 
@@ -240,22 +306,28 @@ def _too_deep() -> HTTPException:
 
 
 async def create_folder(
-    session: AsyncSession, initiative_id: int, name: str, parent_id: int | None
+    session: AsyncSession,
+    initiative_id: int,
+    tool: Tool,
+    name: str,
+    parent_id: int | None,
 ) -> Folder:
     """Make a folder, which the caller commits."""
     await _take_turns(session, initiative_id)
     if parent_id is not None:
-        await get_folder(session, parent_id, initiative_id=initiative_id)
-        if (await _tree(session, initiative_id)).depth(parent_id) >= MAX_DEPTH:
+        await get_folder(session, parent_id, tool=tool, initiative_id=initiative_id)
+        if (await _tree(session, initiative_id, tool)).depth(parent_id) >= MAX_DEPTH:
             raise _too_deep()
     await ensure_name_free(
         session,
         Folder.name,
         name,
-        *_siblings(initiative_id, parent_id),
+        *_siblings(initiative_id, tool, parent_id),
         detail=FolderMessages.NAME_ALREADY_EXISTS,
     )
-    folder = Folder(initiative_id=initiative_id, parent_id=parent_id, name=name)
+    folder = Folder(
+        initiative_id=initiative_id, tool=tool, parent_id=parent_id, name=name
+    )
     session.add(folder)
     await session.flush()
     return folder
@@ -267,14 +339,14 @@ async def update_folder(
     """Rename a folder, move it into another (``None`` for the top), or both.
     A name typed is refused where a folder beside it has it; one that only
     moved is numbered."""
-    initiative_id = folder.initiative_id
+    initiative_id, tool = folder.initiative_id, Tool(folder.tool)
     await _take_turns(session, initiative_id)
     await get_folder(session, folder.id)
     parent_id = changes.get("parent_id", folder.parent_id)
     moved = parent_id != folder.parent_id
     if moved and parent_id is not None:
-        await get_folder(session, parent_id, initiative_id=initiative_id)
-        tree = await _tree(session, initiative_id)
+        await get_folder(session, parent_id, tool=tool, initiative_id=initiative_id)
+        tree = await _tree(session, initiative_id, tool)
         levels = tree.levels(folder.id)
         if any(parent_id in level for level in levels):
             raise HTTPException(
@@ -283,7 +355,7 @@ async def update_folder(
             )
         if tree.depth(parent_id) + len(levels) > MAX_DEPTH:
             raise _too_deep()
-    there = (*_siblings(initiative_id, parent_id), Folder.id != folder.id)
+    there = (*_siblings(initiative_id, tool, parent_id), Folder.id != folder.id)
     if changes.get("name") is not None:
         await ensure_name_free(
             session,
@@ -304,109 +376,160 @@ async def update_folder(
 
 async def _put(
     session: AsyncSession,
-    file_ids: Sequence[int],
+    tool: Tool,
+    item_ids: Sequence[int],
     initiative_id: int,
     folder_id: int | None,
 ) -> None:
-    """Put files of the initiative in a folder, or in none."""
-    if not file_ids:
+    """Put the tool's rows, of the initiative, in a folder, or in none."""
+    if not item_ids:
         return
     if folder_id is None:
-        await session.exec(
-            delete(FolderFile).where(ids_in(col(FolderFile.file_id), file_ids))
-        )
+        await purge_for_entities(session, tool.value, item_ids)
         return
-    placing = insert(FolderFile).values(
+    placing = insert(FolderItem).values(
         [
-            {"file_id": i, "folder_id": folder_id, "initiative_id": initiative_id}
-            for i in file_ids
+            {
+                "tool": tool.value,
+                "item_id": i,
+                "folder_id": folder_id,
+                "initiative_id": initiative_id,
+            }
+            for i in item_ids
         ]
     )
     await session.exec(
         placing.on_conflict_do_update(
-            index_elements=["file_id"], set_={"folder_id": folder_id}
+            index_elements=["tool", "item_id"], set_={"folder_id": folder_id}
         )
     )
 
 
-async def place_new(session: AsyncSession, file: File, folder_id: int | None) -> None:
-    """Put a file just made in the folder it was made in. A folder gone by
-    then leaves it in none, rather than losing it."""
+async def purge_for_entities(
+    session: AsyncSession, kind: str, entity_ids: Sequence[int]
+) -> None:
+    """Take rows of a kind out of the folder each is in, before they go."""
+    await session.exec(
+        delete(FolderItem).where(
+            col(FolderItem.tool) == kind, ids_in(col(FolderItem.item_id), entity_ids)
+        )
+    )
+
+
+async def place_new(
+    session: AsyncSession,
+    tool: Tool,
+    item_id: int,
+    initiative_id: int | None,
+    folder_id: int | None,
+) -> None:
+    """Put a tool's row just made in the folder it was made in, which the
+    caller has checked. A folder gone by then leaves it in none, rather than
+    losing it."""
+    if folder_id is None or initiative_id is None:
+        return
+    await _take_turns(session, initiative_id)
+    if folder_id in (await _tree(session, initiative_id, tool)).parents:
+        await _put(session, tool, [item_id], initiative_id, folder_id)
+
+
+async def write_on_create(
+    session: AsyncSession, row: Any, folder_id: int | None
+) -> None:
+    """The folder a create sent with its row. One the reader is not shown, or
+    of another tool or initiative, is not found, and so is any for a row that
+    belongs to the community."""
     if folder_id is None:
         return
-    await _take_turns(session, file.initiative_id)
-    if folder_id in (await _tree(session, file.initiative_id)).parents:
-        await _put(session, [file.id], file.initiative_id, folder_id)
+    tool = _TOOLS_BY_MODEL[type(row)]
+    folder = await get_folder(session, folder_id, tool=tool)
+    if folder.initiative_id != row.initiative_id:
+        raise _not_found()
+    await place_new(session, tool, row.id, row.initiative_id, folder_id)
 
 
 async def restore_folder(session: AsyncSession, folder: Folder) -> Folder:
     """Make a folder a backup holds, numbered where its name is taken."""
-    await _take_turns(session, folder.initiative_id)
-    if (await _tree(session, folder.initiative_id)).depth(
-        folder.parent_id
-    ) >= MAX_DEPTH:
+    initiative_id, tool = folder.initiative_id, Tool(folder.tool)
+    await _take_turns(session, initiative_id)
+    if (await _tree(session, initiative_id, tool)).depth(folder.parent_id) >= MAX_DEPTH:
         raise _too_deep()
     (folder.name,) = await numbered_names(
         session,
         Folder.name,
         [folder.name],
-        *_siblings(folder.initiative_id, folder.parent_id),
+        *_siblings(initiative_id, tool, folder.parent_id),
     )
     session.add(folder)
     await session.flush()
     return folder
 
 
-async def _number(session: AsyncSession, files: Sequence[File], *there: Any) -> None:
-    """Rename those of ``files`` whose name a file ``there`` has, as a move
-    into a folder on a desktop does."""
-    names = await numbered_names(session, File.name, [f.name for f in files], *there)
-    for file, name in zip(files, names):
+async def _number(
+    session: AsyncSession,
+    tool: Tool,
+    rows: Sequence[Any],
+    initiative_id: int,
+    folder_id: int | None,
+) -> None:
+    """Rename those of ``rows`` whose name a file in the folder has, as a move
+    into a folder on a desktop does. Only a file's name is unique in its
+    place."""
+    if tool is not Tool.file:
+        return
+    names = await numbered_names(
+        session, File.name, [f.name for f in rows], *beside(initiative_id, folder_id)
+    )
+    for file, name in zip(rows, names):
         if file.name != name:
             file.name = name
             file.updated_at = datetime.now(UTC)
             session.add(file)
+    await session.flush()
 
 
-async def move_files(
+async def move_items(
     session: AsyncSession,
-    files: Iterable[File],
+    tool: Tool,
+    rows: Iterable[Any],
     initiative_id: int,
     folder_id: int | None,
 ) -> None:
-    """Move files of the initiative, which the caller has checked may be
-    edited, into a folder, or out of the one they are in."""
+    """Move the tool's rows of the initiative, which the caller has checked may
+    be edited, into a folder, or out of the one they are in."""
     await _take_turns(session, initiative_id)
     if folder_id is not None:
-        await get_folder(session, folder_id, initiative_id=initiative_id)
-    by_id = {file.id: file for file in files}
+        await get_folder(session, folder_id, tool=tool, initiative_id=initiative_id)
+    by_id = {row.id: row for row in rows}
     held = dict(
         (
             await session.exec(
-                select(FolderFile.file_id, FolderFile.folder_id).where(
-                    ids_in(col(FolderFile.file_id), list(by_id))
+                select(FolderItem.item_id, FolderItem.folder_id).where(
+                    FolderItem.tool == tool,
+                    ids_in(col(FolderItem.item_id), list(by_id)),
                 )
             )
         ).all()
     )
-    moving = [file for i, file in by_id.items() if held.get(i) != folder_id]
-    await _number(session, moving, *beside(initiative_id, folder_id))
-    await session.flush()
-    await _put(session, [file.id for file in moving], initiative_id, folder_id)
+    moving = [row for i, row in by_id.items() if held.get(i) != folder_id]
+    await _number(session, tool, moving, initiative_id, folder_id)
+    await _put(session, tool, [row.id for row in moving], initiative_id, folder_id)
 
 
 async def delete_folder(
     session: AsyncSession, folder: Folder, *, context: ActorContext
 ) -> None:
     """Send a folder to the trash with everything in it the deleter may
-    delete. What they may not (a file that is not theirs to delete, one the
+    delete. What they may not (a thing that is not theirs to delete, one the
     platform holds, a folder they are not shown) moves up to where the folder
     was first, and stays."""
     initiative_id, parent_id = folder.initiative_id, folder.parent_id
+    tool = Tool(folder.tool)
+    model = MODELS[tool]
     await _take_turns(session, initiative_id)
     await get_folder(session, folder.id)
-    tree = await _tree(session, initiative_id)
-    shown = await _shown(session, initiative_id)
+    tree = await _tree(session, initiative_id, tool)
+    shown = await _shown(session, folder)
     under = [f for level in tree.levels(folder.id) for f in level]
     going = [f for f in under if f in shown]
     # The top of each hidden branch: what is under a hidden folder is hidden.
@@ -418,11 +541,11 @@ async def delete_folder(
             .values(parent_id=parent_id)
         )
 
-    placed = ids_in(col(FolderFile.folder_id), going)
+    placed = ids_in(col(FolderItem.folder_id), going)
     rows = (
         await session.exec(
-            select(File.id, File.actions).where(  # type: ignore[attr-defined]
-                col(File.id).in_(select(FolderFile.file_id).where(placed))
+            select(model.id, model.actions).where(
+                model.id.in_(select(FolderItem.item_id).where(placed))
             )
         )
     ).all()
@@ -432,28 +555,28 @@ async def delete_folder(
         for i, actions in rows
         if i not in set(deletable) and Action.edit.value in (actions or ())
     ]
-    if editable:
+    if editable and tool is Tool.file:
         files = await session.exec(select(File).where(ids_in(col(File.id), editable)))
-        await _number(session, files.all(), *beside(initiative_id, parent_id))
-        await session.flush()
-    # A file already in the trash keeps its place, to be put back in.
+        await _number(session, tool, files.all(), initiative_id, parent_id)
+    # What is already in the trash keeps its place, to be put back in.
+    items = model.__table__
     up = and_(
         placed,
-        ~ids_in(col(FolderFile.file_id), deletable),
+        ~ids_in(col(FolderItem.item_id), deletable),
         ~exists().where(
-            _FILES.c.id == FolderFile.file_id, _FILES.c.deleted_at.is_not(None)
+            items.c.id == FolderItem.item_id, items.c.deleted_at.is_not(None)
         ),
     )
     await session.exec(
-        delete(FolderFile).where(up)
+        delete(FolderItem).where(up)
         if parent_id is None
-        else update(FolderFile).where(up).values(folder_id=parent_id)
+        else update(FolderItem).where(up).values(folder_id=parent_id)
     )
     await trash(session, folder, deleted_by_user_id=context.user_id)
-    for file_id in deletable:
+    for item_id in deletable:
         post_commit.after_commit(
             session,
-            partial(sockets.signal, context.guild_id, Tool.file, file_id, "deleted"),
+            partial(sockets.signal, context.guild_id, tool, item_id, "deleted"),
         )
 
 
@@ -483,29 +606,38 @@ async def _nearest_live(
     return None
 
 
-async def rehome(session: AsyncSession, row: File | Folder) -> None:
-    """Before a file or a folder comes out of the trash on its own: put it in
-    the folder it was in, or the nearest one above still there, numbered where
-    its name was taken since."""
+async def rehome(session: AsyncSession, row: Any) -> None:
+    """Before a folder, or a row of a tool that has them, comes out of the
+    trash on its own: put it in the folder it was in, or the nearest one above
+    still there, numbered where its name was taken since. Anything else is in
+    no folder."""
+    tool = _TOOLS_BY_MODEL.get(type(row))
+    if (tool is None and not isinstance(row, Folder)) or row.initiative_id is None:
+        return
     initiative_id = row.initiative_id
     await _take_turns(session, initiative_id)
-    if isinstance(row, File):
-        held = await folder_of(session, row.id)
-        live = await _nearest_live(session, initiative_id, held)
-        if live != held:
-            await _put(session, [row.id], initiative_id, live)
-        there = (*beside(initiative_id, live), File.id != row.id)
-    else:
+    if tool is None:
         held = row.parent_id
         live = await _nearest_live(session, initiative_id, held)
-        there = (*_siblings(initiative_id, live), Folder.id != row.id)
+        there = (
+            *_siblings(initiative_id, Tool(row.tool), live),
+            Folder.id != row.id,
+        )
+    else:
+        held = await folder_of(session, tool, row.id)
+        live = await _nearest_live(session, initiative_id, held)
+        if live != held:
+            await _put(session, tool, [row.id], initiative_id, live)
+        if tool is not Tool.file:
+            return
+        there = (*beside(initiative_id, live), File.id != row.id)
     (name,) = await numbered_names(session, type(row).name, [row.name], *there)
-    if name == row.name and (live == held or isinstance(row, File)):
+    if name == row.name and (live == held or tool is not None):
         return
     # A row in the trash takes no writes but the ones that restore it.
     await raise_flag(session, gucs.RESTRUCTURING)
     row.name = name
-    if isinstance(row, Folder):
+    if tool is None:
         row.parent_id = live
     session.add(row)
     await session.flush()

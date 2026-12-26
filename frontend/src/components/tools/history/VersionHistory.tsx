@@ -38,6 +38,7 @@ import { toast } from "@/lib/mascotToast";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import {
   Dialog,
   DialogBody,
@@ -698,59 +699,68 @@ const VersionRow = ({
 }) => {
   const { t, i18n } = useTranslation("history");
   const time = timeOf(version.at, i18n.language);
+  // Its ⋯, and a right click on it.
+  const menu = (
+    <>
+      <DropdownMenuItem onSelect={onName}>
+        <Tag />
+        {t(version.name ? "name.rename" : "name.action")}
+      </DropdownMenuItem>
+      {/* The newest version is what the item holds now. */}
+      {current ? null : (
+        <DropdownMenuItem onSelect={onRestore}>
+          <RotateCcw />
+          {t("restore.action")}
+        </DropdownMenuItem>
+      )}
+      {current || !onCopy ? null : (
+        <DropdownMenuItem onSelect={onCopy}>
+          <Copy />
+          {t("copy.action")}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
   return (
     <li className="flex flex-col gap-2">
-      <div className="flex items-start gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          aria-expanded={open}
-          onClick={onToggle}
-          className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 whitespace-normal px-2 py-1.5 text-left font-normal"
-        >
-          <span className="flex items-center gap-2 font-medium text-sm">
-            {version.name ?? time}
-            {isNew ? <Badge variant="secondary">{t("new")}</Badge> : null}
-          </span>
-          <span className="text-muted-foreground text-xs">
-            {version.name ? `${time} · ` : null}
-            {current ? `${t("current")} · ` : null}
-            <Who editors={version.editors} installs={version.installs} swept={version.swept} />
-          </span>
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div className="flex items-start gap-1">
             <Button
               type="button"
               variant="ghost"
-              size="icon"
-              className="shrink-0"
-              aria-label={t("versionMenu", { time })}
+              aria-expanded={open}
+              onClick={onToggle}
+              className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 whitespace-normal px-2 py-1.5 text-left font-normal"
             >
-              <MoreHorizontal className="size-4" />
+              <span className="flex items-center gap-2 font-medium text-sm">
+                {version.name ?? time}
+                {isNew ? <Badge variant="secondary">{t("new")}</Badge> : null}
+              </span>
+              <span className="text-muted-foreground text-xs">
+                {version.name ? `${time} · ` : null}
+                {current ? `${t("current")} · ` : null}
+                <Who editors={version.editors} installs={version.installs} swept={version.swept} />
+              </span>
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onName}>
-              <Tag className="size-4" />
-              {t(version.name ? "name.rename" : "name.action")}
-            </DropdownMenuItem>
-            {/* The newest version is what the item holds now. */}
-            {current ? null : (
-              <DropdownMenuItem onSelect={onRestore}>
-                <RotateCcw className="size-4" />
-                {t("restore.action")}
-              </DropdownMenuItem>
-            )}
-            {current || !onCopy ? null : (
-              <DropdownMenuItem onSelect={onCopy}>
-                <Copy className="size-4" />
-                {t("copy.action")}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0"
+                  aria-label={t("versionMenu", { time })}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>{menu}</ContextMenuContent>
+      </ContextMenu>
       {open ? children : null}
     </li>
   );

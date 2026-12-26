@@ -374,6 +374,10 @@ export const CalendarView = ({
   const periodLabel = usePeriodLabel(viewMode, focusDate, weekStartsOn);
   const dndEnabled = !!onEntryReschedule;
   const [activeEntry, setActiveEntry] = useState<CalendarEntry | null>(null);
+  // A press held still opens the entry's menu as it starts the entry's drag:
+  // while the menu is open, letting go leaves the entry where it was. A finger
+  // that moves on closes the menu and drags the entry after all.
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // A small move or a long press starts a drag; a plain click still selects
   // the entry, so navigation keeps working.
@@ -387,17 +391,13 @@ export const CalendarView = ({
     (event: DragEndEvent) => {
       setActiveEntry(null);
       const { active, over } = event;
-      if (!over) return;
+      if (!over || menuOpen) return;
       const entry = active.data.current?.entry as CalendarEntry | undefined;
       const drop = over.data.current as DropData | undefined;
       if (!entry || !drop) return;
 
       const start = parseISO(entry.startAt);
       if (Number.isNaN(start.getTime())) return;
-      // The hour it starts in leaves it where it is: a press held for its
-      // menu, then let go, ends there.
-      if (drop.type === "hour" && drop.dateKey === dateKey(start) && drop.hour === start.getHours())
-        return;
       const parsedEnd = parseISO(entry.endAt);
       const end = Number.isNaN(parsedEnd.getTime()) ? start : parsedEnd;
       const time =
@@ -438,7 +438,7 @@ export const CalendarView = ({
         mode: drop.type === "day" || entry.allDay ? "day" : "time",
       });
     },
-    [onEntryReschedule, t]
+    [onEntryReschedule, t, menuOpen]
   );
 
   if (isLoading) {
@@ -479,6 +479,7 @@ export const CalendarView = ({
   );
   const body = entryMenu ? (
     <ContextMenuArea
+      onOpenChange={setMenuOpen}
       menu={(key) => {
         const entry = entries.find((each) => String(each.id) === key);
         return entry ? entryMenu(entry) : null;
@@ -512,7 +513,7 @@ export const CalendarView = ({
         >
           {body}
           <DragOverlay>
-            {activeEntry ? (
+            {activeEntry && !menuOpen ? (
               <div
                 className="pointer-events-none flex items-center gap-1 rounded px-2 py-1 font-medium text-2xs text-white shadow-lg"
                 style={{ backgroundColor: colorCss(activeEntry.color) ?? "var(--primary)" }}

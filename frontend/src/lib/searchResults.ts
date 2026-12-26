@@ -70,7 +70,7 @@ const TOOL_CHILDREN: Partial<Record<SearchEntityType, ToolChild>> = {
   },
   [SearchEntityType.folder]: {
     icon: FOLDER_ICON,
-    path: (initiativeId, _parentId, folderId) => folderRoute(initiativeId, folderId),
+    path: (initiativeId, _parentId, folderId) => folderRoute(initiativeId ?? 0, folderId),
     standalone: true,
   },
   // A wiki page IS read on a page of its own, inside its wiki — so unlike the

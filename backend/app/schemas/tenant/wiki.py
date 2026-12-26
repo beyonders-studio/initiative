@@ -15,6 +15,7 @@ from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.brand import Theme, ThemeWrite
 from app.schemas.tenant.created_by import CreatedByRead
 from app.schemas.tenant.file import smart_link_url
+from app.schemas.tenant.folder import FolderOnCreate, FolderSummaryBase
 from app.schemas.tenant.property import (
     PropertiesOnCreate,
     PropertiesOnUpdate,
@@ -24,7 +25,7 @@ from app.schemas.tenant.property import (
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
 from app.schemas.tenant.share_request import HiddenFiles
 from app.schemas.tenant.tag import TagSummary, annotated_tags
-from app.schemas.tenant.tool import ToolSummaryBase, from_row
+from app.schemas.tenant.tool import from_row
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.db.guild_standing import ActorContext
@@ -35,7 +36,7 @@ class WikiBase(SanitizedBaseModel):
     description: MentionStr | None = Field(default=None, max_length=2000)
 
 
-class WikiCreate(WikiBase, PropertiesOnCreate):
+class WikiCreate(WikiBase, FolderOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     initiative_id: int
     tag_ids: list[int] | None = None
@@ -79,7 +80,7 @@ class WikiUpdate(WikiSettings):
     community's brand."""
 
 
-class WikiSummary(WikiBase, ToolSummaryBase[ToolCan]):
+class WikiSummary(WikiBase, FolderSummaryBase[ToolCan]):
     initiative_id: int
     home_page_id: int | None = None
     """The page it opens on, or ``null`` where none was chosen."""

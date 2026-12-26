@@ -70,7 +70,7 @@ from app.core.file_types import FileKind, FileType
 from app.core.messages import QueryMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tool_set import ToolRecord, ToolSet
-from app.core.tools import Tool
+from app.core.tools import FOLDER_TOOLS, Tool
 from app.db.query import build_paginated_response, ids_in
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
@@ -78,7 +78,6 @@ from app.models.tenant.collection import Collection, CollectionFile
 from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.file import File
-from app.models.tenant.folder import FolderFile
 from app.models.tenant.form import Form
 from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.post import Post
@@ -237,6 +236,28 @@ def _tag_ids(tool: Tool, description: str | None = None) -> ListParam:
         description = f"Only {plural} carrying any of these tags."
     return ListParam(
         "tag_ids", list[int] | None, Query(default=None, description=description)
+    )
+
+
+def _folder_filters(tool: Tool) -> tuple[ListParam, ListParam]:
+    """A list of a tool that has folders narrows to one folder, or to what is
+    in none (:func:`~app.services.tenant.folders.list_clauses`)."""
+    plural = tool.plural.replace("_", " ")
+    return (
+        ListParam(
+            "folder_id",
+            int | None,
+            Query(
+                default=None,
+                description=f"Only the {plural} in one folder and in every "
+                "folder under it.",
+            ),
+        ),
+        ListParam(
+            "unfiled",
+            bool | None,
+            Query(default=None, description=f"Only the {plural} in no folder."),
+        ),
     )
 
 
@@ -467,6 +488,7 @@ async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     so every list narrows by them the same way."""
     return [
         *await (spec.conditions or _default_conditions)(spec, req),
+        *await folders_service.list_clauses(req.session, spec.tool, req.values),
         *await condition_clauses(
             req.session,
             spec.tool.plural,
@@ -656,10 +678,6 @@ async def _serialize_projects(spec: ToolListSpec, req: ListRequest, rows: list) 
 
 async def _file_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     values = req.values
-    if (folder_id := values.get("folder_id")) is not None:
-        await folders_service.get_folder(
-            req.session, folder_id, initiative_id=values.get("initiative_id")
-        )
     conditions = files_endpoints.visible_file_conditions(
         req.guild_context,
         req.user_id,
@@ -671,8 +689,6 @@ async def _file_conditions(spec: ToolListSpec, req: ListRequest) -> list:
         file_type=values.get("file_type"),
         kind=values.get("kind"),
         collection_id=values.get("collection_id"),
-        folder_id=values.get("folder_id"),
-        unfiled=values.get("unfiled"),
     )
     conditions.append(
         archive_service.archive_filter_clause(File, values.get("archived"))
@@ -848,6 +864,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             _tool_sort("the reader's own manual order"),
             _tag_ids(Tool.project),
+            *_folder_filters(Tool.project),
             _conditions(),
             page_param(),
             page_size_param(0, ge=0, le=100),
@@ -887,20 +904,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
                 Query(default=None, description="Filter by kind of file"),
             ),
             _COLLECTION_FILTER,
-            ListParam(
-                "folder_id",
-                int | None,
-                Query(
-                    default=None,
-                    description="Filter to the files in one folder and in every "
-                    "folder under it",
-                ),
-            ),
-            ListParam(
-                "unfiled",
-                bool | None,
-                Query(default=None, description="Filter to files in no folder"),
-            ),
+            *_folder_filters(Tool.file),
             page_param(),
             page_size_param(20, ge=0, le=100),
             _tool_sort(),
@@ -953,6 +957,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             search_param(),
             _tool_sort(),
             _tag_ids(Tool.dashboard),
+            *_folder_filters(Tool.dashboard),
             _conditions(),
             _archived(),
             _include_preview(),
@@ -1035,6 +1040,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             _tool_sort("newest first"),
             _tag_ids(Tool.wiki),
+            *_folder_filters(Tool.wiki),
             _conditions(),
             _archived(),
             page_param(),
@@ -1061,6 +1067,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             _tool_sort("by name"),
             _tag_ids(Tool.contact),
+            *_folder_filters(Tool.contact),
             _conditions(),
             _archived(),
             ListParam(
@@ -1095,6 +1102,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             ),
             _tool_sort("by name"),
             _tag_ids(Tool.form),
+            *_folder_filters(Tool.form),
             _conditions(),
             _archived(),
             page_param(),
@@ -1364,7 +1372,9 @@ async def get_tool_counts(
         default=False, description="Also count the tag tree beside ``view``"
     ),
     include_folders: bool = Query(
-        default=False, description="For files, also count each folder beside ``view``"
+        default=False,
+        description="For a tool that has folders, also count each folder "
+        "beside ``view``",
     ),
 ) -> ToolCountsResponse:
     """How many rows sit in each of one tool's views, and, when asked, the tag
@@ -1436,20 +1446,11 @@ async def get_tool_counts(
             .select_from(subq)
             .where(tags_service.untagged_clause(link, subq.c.id))
         )
-    if include_folders and spec.kind == Tool.file.value:
-        filed = (await shown("folder_id", "unfiled")).subquery()
-        by_folder = dict(
-            (
-                await session.exec(
-                    select(FolderFile.folder_id, func.count())
-                    .select_from(filed)
-                    .outerjoin(FolderFile, FolderFile.file_id == filed.c.id)
-                    .group_by(FolderFile.folder_id)
-                )
-            ).all()
-        )
+    if include_folders and spec.kind in FOLDER_TOOLS:
+        filed = await shown("folder_id", "unfiled")
+        by_folder = await folders_service.counts(session, Tool(spec.kind), filed)
         counts.unfiled_count = by_folder.pop(None, 0)
-        counts.folder_counts = by_folder
+        counts.folder_counts = {f: n for f, n in by_folder.items() if f is not None}
     return counts
 
 

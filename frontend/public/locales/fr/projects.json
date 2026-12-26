@@ -83,6 +83,7 @@
   "tabsBar": {
     "closeItem": "Fermer {{name}}",
     "closeOthers": "Fermer les autres",
+    "closeToRight": "Fermer ceux de droite",
     "closeAll": "Fermer tout",
     "closeError": "Impossible de fermer l'onglet.",
     "closeSomeError": "Certains onglets n'ont pas pu être fermés."

@@ -117,17 +117,56 @@ It opens straight away, and you're its owner. Each tool's own page covers anythi
 
 Each tool's tab on the initiative's page lists everything of that kind you can reach.
 
-- **View** switches between **Grid** (cards side by side), **List** (one row each, quicker to scan when there are lots) and **Tags** (the [tag](tags.md) tree beside the cards, or a row of tag chips on a phone). Select a tag to see what carries it, and ++ctrl++-click more tags (++cmd++-click on a Mac) to add them. A tag includes the tags filed under it.
+- **View** switches between **Grid** (cards side by side) and **List** (one row each, quicker to scan when there are lots). Tick **Folders** or **Tags** to show the [folders](#folders) or the [tag](tags.md) tree beside either one, or along the top on a phone. Select a tag to see what carries it, and ++ctrl++-click more tags (++cmd++-click on a Mac) to add them. A tag includes the tags filed under it.
 - **Show** switches between **Active** and **Archived**, and for projects and files **Templates** too, each with how many are in it.
 - **Filters** narrows the list by name, by tag and by the initiative's [metadata](initiatives.md#metadata). **Clear all** takes the filters off.
 
 Your view and filters are remembered for each tool in each initiative, and they're yours alone. Some cards show what's inside without opening anything: a dashboard's card is a small copy of the dashboard, and a counter group's shows its first few counters.
 
+## Keep things in folders { #folders }
+
+Folders work the way they do on your computer. A thing sits in one folder or in none, and a folder can hold other folders, so **2026** can live inside **Invoices** and the 2019 ones can stay where nobody has to look at them.
+
+Projects, files, dashboards, wikis, contacts and forms each have folders of their own in each initiative. Changing folders takes a role that can create that kind of tool, and moving a thing also takes edit access to it. Moving one never changes who can open it.
+
+### Make a folder
+
+1. On the tool's tab, open **More actions** (the **⋯**).
+2. Select **New folder**.
+3. Type its **Name** and select **Create folder**.
+
+The folders then show beside the list, in the same panel as the tags. Select one to see what's in it, folders inside it included. Whatever you make while a folder is open goes into that folder, and the dialog names it.
+
+### Move things into a folder
+
+Drag one onto the folder. On a phone, or with a lot of them:
+
+1. Open **More actions** (the **⋯**) and select **Select items**.
+2. Tick the ones to move.
+3. Select **Move to folder** and pick the folder.
+
+From a thing's own page, use **Folder** in the strip at the top. A wiki has no strip, so move it from the list.
+
+### Rename, move or delete a folder
+
+1. Point at the folder and open its menu (the **⋯**).
+2. Pick **New folder inside**, **Rename**, **Move** or **Move to trash**. You can also drag a folder onto another one.
+
+A folder in the trash takes what's in it along, and restoring it brings everything back. Anything you aren't allowed to delete stays behind, in the folder this one was in.
+
+### Who sees a folder
+
+A folder has no sharing of its own. You see it when you can open at least one thing in it, or in a folder inside it, so a folder called "Layoffs" stays out of sight for everybody who can't open what's in there. An empty folder shows to everyone who can see that tool, so put something in before you give a folder an interesting name.
+
+### Hide the folders
+
+Open **View** and untick **Folders**. **Tags** sits beside it and works on its own, so you can show both, either or neither. With both showing, picking a tag narrows the folder you have open. Initiative remembers your choice, and nobody else's list changes.
+
 ## Change several at once
 
 1. On the tool's tab, open **More actions** (the **…**) and select **Select items**.
 2. Select the first one you want. Hold ++shift++ and select another to take everything in between.
-3. In the bar that appears, choose **Export**, **Edit tags**, **Duplicate**, **Delete** or **Edit access**. Files also offer **Add to collection**.
+3. In the bar that appears, choose **Move to folder**, **Export**, **Edit tags**, **Duplicate**, **Delete** or **Edit access**. Files also offer **Add to collection**.
 4. Select **Cancel** when you're done.
 
 You need edit access to everything you've picked to change it, and you can only delete things you own. **Edit access** adds or removes a role's access on all of them at once.

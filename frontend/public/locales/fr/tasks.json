@@ -73,6 +73,7 @@
     "taskArchived": "Tâche archivée",
     "taskUnarchived": "Tâche désarchivée",
     "moveSuccess": "Tâche déplacée vers {{projectName}}.",
+    "moved": "Tâche déplacée.",
     "moveError": "Impossible de déplacer la tâche",
     "descriptionGenerated": "Description générée",
     "generateDescriptionError": "Impossible de générer la description",

@@ -116,8 +116,9 @@ _NAMED: dict[str, PluginTableAccess] = {
     # Part of Files, with no sharing of their own.
     "collections": _scoped("files"),
     "collection_files": _scoped("files"),
-    "folders": _scoped("files"),
-    "folder_files": _scoped("files"),
+    # A folder, and what is in it, takes the scope of its tool, per row.
+    "folders": PluginTableAccess(PluginTableKind.scoped),
+    "folder_items": PluginTableAccess(PluginTableKind.scoped),
     "relationships": _scoped("relationships"),
     "tags": _scoped("tags"),
     "initiatives": _scoped("initiatives"),

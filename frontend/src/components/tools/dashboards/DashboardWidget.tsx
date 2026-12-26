@@ -33,6 +33,7 @@ import { SAMPLE_NOW, sampleFor } from "@/lib/widgets/sampleData";
 import { canDraw, resolveMapping } from "@/lib/widgets/shape";
 import { shapeFor } from "@/lib/widgets/shapes";
 import { Button } from "@/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -189,7 +190,21 @@ export function DashboardWidget({
   );
   if (bare) return body;
 
-  return (
+  // Its ⋯ and a right click on it offer the same.
+  const menu = canEdit ? (
+    <>
+      <DropdownMenuItem onSelect={() => onConfigure?.(widget.id)}>
+        <Settings2 />
+        {t("canvas.configure")}
+      </DropdownMenuItem>
+      <DropdownMenuItem className="text-destructive" onSelect={() => onRemove?.(widget.id)}>
+        <Trash2 />
+        {t("canvas.remove")}
+      </DropdownMenuItem>
+    </>
+  ) : null;
+
+  const section = (
     <section
       className="group/widget flex h-full w-full flex-col overflow-hidden rounded-lg border bg-card text-card-foreground"
       aria-label={title}
@@ -236,7 +251,7 @@ export function DashboardWidget({
             )}
           </Button>
         )}
-        {canEdit && (
+        {menu && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -250,22 +265,22 @@ export function DashboardWidget({
                 <MoreVertical className="h-3.5 w-3.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => onConfigure?.(widget.id)}>
-                <Settings2 className="h-4 w-4" />
-                {t("canvas.configure")}
-              </DropdownMenuItem>
-              <DropdownMenuItem className="text-destructive" onSelect={() => onRemove?.(widget.id)}>
-                <Trash2 className="h-4 w-4" />
-                {t("canvas.remove")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
+            <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
           </DropdownMenu>
         )}
       </header>
 
       {body}
     </section>
+  );
+  // In a document's flow of words the editor's own menu takes a right click.
+  return menu && movable ? (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{section}</ContextMenuTrigger>
+      <ContextMenuContent>{menu}</ContextMenuContent>
+    </ContextMenu>
+  ) : (
+    section
   );
 }
 
