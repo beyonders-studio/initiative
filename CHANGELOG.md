@@ -31,9 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
+- **Documents show their pages.** In **View** › **Layout** › **Page layout**, a document is laid out on separate sheets of its paper size, with the space between them, rather than on one long sheet.
+- **PDFs match the page.** A PDF of a document or wiki comes out as **Page layout** shows it: the same text size, line spacing and page ends, with its blank lines, italics and callout icons. It's no longer smaller and tighter, so it can take more pages, and the file's name is in the footer rather than over the text.
+- **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example. An error code now has the same HTTP status on every route, so some statuses changed: a query that can't run is a `422`, and a file that's too large a `413`.
 
 ### Fixed
 
+- **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Taken initiative names on rename.** Renaming an initiative to the name of a private one you aren't in says the name is taken.

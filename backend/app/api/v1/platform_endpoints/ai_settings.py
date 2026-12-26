@@ -10,7 +10,9 @@ connections and the member surface live in ``tenant_endpoints/ai_settings.py``.
 from fastapi import APIRouter, status
 
 from app.api.deps import UserSessionDep
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.operator import ConfigManageDep
+from app.core.messages import AIMessages, GuildMessages
 from app.schemas.ai_settings import (
     AIConnectionCreate,
     AIConnectionResponse,
@@ -69,6 +71,9 @@ async def list_platform_connections(
     "/ai/platform/connections",
     response_model=AIConnectionResponse,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {400: [AIMessages.INVALID_BASE_URL], 404: [GuildMessages.COMMUNITY_NOT_FOUND]}
+    ),
 )
 async def create_platform_connection(
     payload: AIConnectionCreate,
@@ -84,7 +89,14 @@ async def create_platform_connection(
 
 
 @platform_router.patch(
-    "/ai/platform/connections/{connection_id}", response_model=AIConnectionResponse
+    "/ai/platform/connections/{connection_id}",
+    response_model=AIConnectionResponse,
+    responses=refuses(
+        {
+            400: [AIMessages.INVALID_BASE_URL],
+            404: [AIMessages.CONNECTION_NOT_FOUND, GuildMessages.COMMUNITY_NOT_FOUND],
+        }
+    ),
 )
 async def update_platform_connection(
     connection_id: int,
@@ -102,6 +114,7 @@ async def update_platform_connection(
 @platform_router.delete(
     "/ai/platform/connections/{connection_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [AIMessages.CONNECTION_NOT_FOUND]}),
 )
 async def delete_platform_connection(
     connection_id: int,
@@ -117,6 +130,7 @@ async def delete_platform_connection(
 @platform_router.post(
     "/ai/platform/connections/{connection_id}/test",
     response_model=AIConnectionTestResponse,
+    responses=refuses({404: [AIMessages.CONNECTION_NOT_FOUND]}),
 )
 async def test_platform_connection(
     connection_id: int,
@@ -131,6 +145,7 @@ async def test_platform_connection(
 @platform_router.post(
     "/ai/platform/connections/{connection_id}/models",
     response_model=AIModelsResponse,
+    responses=refuses({404: [AIMessages.CONNECTION_NOT_FOUND]}),
 )
 async def fetch_platform_connection_models(
     connection_id: int,

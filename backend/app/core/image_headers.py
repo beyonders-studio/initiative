@@ -97,7 +97,7 @@ def validate_image(spec: ImageSpec, data: bytes) -> ValidatedImage:
     if not data:
         raise ImageRejected(ImageMessages.IMAGE_EMPTY)
     if len(data) > spec.max_bytes:
-        raise ImageRejected(ImageMessages.IMAGE_TOO_LARGE)
+        raise ImageRejected(ImageMessages.IMAGE_TOO_LARGE, 413)
     header = read_image_header(data)
     if header is None or header.content_type not in spec.content_types:
         raise ImageRejected(ImageMessages.IMAGE_INVALID)

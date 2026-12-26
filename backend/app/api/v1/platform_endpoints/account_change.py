@@ -18,6 +18,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import SystemSessionDep
+from app.api.refusals import refuses
 from app.core.audit_events import AuditEventType
 from app.core.messages import AuthMessages
 from app.core.rate_limit import limiter
@@ -153,7 +154,11 @@ async def _tell_the_platform(
     )
 
 
-@router.post("/account-change/read", response_model=AccountChangeRead)
+@router.post(
+    "/account-change/read",
+    response_model=AccountChangeRead,
+    responses=refuses({400: [AuthMessages.INVALID_OR_EXPIRED_TOKEN]}),
+)
 @limiter.limit("30/15minutes")
 async def read_account_change(
     request: Request,
@@ -183,7 +188,11 @@ async def read_account_change(
     )
 
 
-@router.post("/account-change/sign-out", response_model=AccountChangeDone)
+@router.post(
+    "/account-change/sign-out",
+    response_model=AccountChangeDone,
+    responses=refuses({400: [AuthMessages.INVALID_OR_EXPIRED_TOKEN]}),
+)
 @limiter.limit("10/15minutes")
 async def sign_out_everywhere(
     request: Request,
@@ -202,7 +211,16 @@ async def sign_out_everywhere(
     return await _tell_the_platform(system_session, user, change, "signed_out")
 
 
-@router.post("/account-change/undo", response_model=AccountChangeDone)
+@router.post(
+    "/account-change/undo",
+    response_model=AccountChangeDone,
+    responses=refuses(
+        {
+            400: [AuthMessages.INVALID_OR_EXPIRED_TOKEN],
+            409: [AuthMessages.ACCOUNT_CHANGE_MOVED_ON],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def undo_account_change(
     request: Request,

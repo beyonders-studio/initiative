@@ -10,6 +10,17 @@ from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.refusals import (
+    ACCOUNT,
+    ACTIVE,
+    COMMUNITY_SEAT,
+    COMMUNITY_SETTINGS,
+    GRANT_WRITES,
+    IN_COMMUNITY,
+    SCOPED,
+    SIGNED_IN,
+    refusing,
+)
 from app.core import audit_context, auth_context
 from app.core.capabilities import Capability, user_has_capability
 from app.core.config import API_V1_STR
@@ -236,6 +247,7 @@ async def _authenticate(
     return _admit(request, authenticated, resource)
 
 
+@refusing(SIGNED_IN)
 async def get_current_user(
     request: Request,
     session: SessionDep,
@@ -249,6 +261,7 @@ async def get_current_user(
     return await _authenticate(request, session, identify(request))
 
 
+@refusing({403: [AuthMessages.SESSION_REQUIRED]})
 def require_first_party_session(request: Request) -> str:
     """Refuse anything but the person's own sign-in, and report which kind.
 
@@ -387,6 +400,7 @@ async def ai_request(
 AIRequestDep = Depends(ai_request)
 
 
+@refusing(ACTIVE)
 async def get_current_active_user(
     request: Request,
     session: SessionDep,
@@ -420,6 +434,7 @@ async def _require_platform_factor(
         )
 
 
+@refusing(ACTIVE)
 async def get_current_account_holder(
     request: Request,
     session: SessionDep,
@@ -436,6 +451,7 @@ async def get_current_account_holder(
     return user
 
 
+@refusing(ACCOUNT)
 async def get_account_holder_exempt_from_factor(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
@@ -444,6 +460,7 @@ async def get_account_holder_exempt_from_factor(
     return await _active_user(request, current_user, admit_suspended=True)
 
 
+@refusing(ACTIVE)
 async def get_ticket_holder(
     request: Request,
     session: SessionDep,
@@ -472,6 +489,7 @@ FactorExemptAccountHolder = Annotated[
 TicketHolder = Annotated[User, Depends(get_ticket_holder)]
 
 
+@refusing(ACCOUNT)
 async def get_active_user_exempt_from_factor(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
@@ -509,6 +527,7 @@ def require_capability(capability: Capability, *alternatives: Capability) -> Cal
     """
     accepted = (capability, *alternatives)
 
+    @refusing({403: [AuthMessages.INSUFFICIENT_PRIVILEGES]})
     async def dependency(
         current_user: Annotated[User, Depends(get_current_active_user)],
     ) -> User:
@@ -988,6 +1007,7 @@ CommunityIdPath = Annotated[
 ]
 
 
+@refusing(IN_COMMUNITY)
 async def get_guild_membership(
     request: Request,
     session: SessionDep,
@@ -1131,6 +1151,7 @@ def require_guild_roles(
     establish = get_guild_settings_context if settings else get_guild_membership
     detail = _rung_refusal(roles)
 
+    @refusing({403: [detail]}, GRANT_WRITES if write else {})
     async def dependency(
         context: Annotated[GuildContext, Depends(establish)],
     ) -> GuildContext:
@@ -1153,6 +1174,9 @@ def require_surface(
     grantee for the ``read_write`` grant beside it."""
     establish = get_guild_settings_context if settings else get_guild_membership
 
+    @refusing(
+        {403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED]}, GRANT_WRITES if write else {}
+    )
     async def dependency(
         context: Annotated[GuildContext, Depends(establish)],
     ) -> GuildContext:
@@ -1290,6 +1314,7 @@ async def apply_guild_session_context(
     return await apply_guild_standing(session, guild_context)
 
 
+@refusing(COMMUNITY_SETTINGS)
 async def get_guild_settings_context(
     request: Request,
     session: SessionDep,
@@ -1793,6 +1818,7 @@ def plugin_scope(scope: str) -> Callable[..., Awaitable[ActorContext]]:
     """
     parse_scope(scope)
 
+    @refusing(IN_COMMUNITY, SCOPED)
     async def dependency(
         request: Request,
         session: SessionDep,
@@ -1835,6 +1861,7 @@ def plugin_scope_by(
     for scope in scopes.values():
         parse_scope(scope)
 
+    @refusing(IN_COMMUNITY, SCOPED)
     async def dependency(
         request: Request,
         session: SessionDep,
@@ -1898,6 +1925,7 @@ def plugin_tool_scope(
     :data:`PLUGIN_SCOPES_ATTRIBUTE`.
     """
 
+    @refusing(IN_COMMUNITY, SCOPED, {404: [KindMessages.NOT_FOUND]})
     async def dependency(
         request: Request,
         session: SessionDep,
@@ -1971,6 +1999,7 @@ def plugin_scope_checked(
     if each is not None and not asked.issuperset(each.by_resource.values()):
         raise ValueError("an item's scope is one the check may ask")
 
+    @refusing(IN_COMMUNITY, SCOPED)
     async def dependency(
         request: Request,
         session: SessionDep,
@@ -2008,6 +2037,7 @@ def plugin_scope_checked(
     return dependency
 
 
+@refusing(SIGNED_IN, ACTIVE)
 async def get_actor_user(
     request: Request,
     session: SessionDep,
@@ -2085,6 +2115,7 @@ async def get_actor_session(request: Request, session: SessionDep) -> AsyncSessi
 ActorSessionDep = Annotated[AsyncSession, Depends(get_actor_session)]
 
 
+@refusing(COMMUNITY_SEAT)
 async def get_guild_seat_context(
     guild_id: CommunityIdPath,
     session: SessionDep,
@@ -2153,6 +2184,7 @@ def require_grant_writes(context: GuildContext) -> None:
         )
 
 
+@refusing(GRANT_WRITES)
 async def get_guild_seat_write_context(
     context: Annotated[GuildContext, Depends(get_guild_seat_context)],
 ) -> GuildContext:
@@ -2172,6 +2204,7 @@ async def get_guild_seat_write_session(
     return session
 
 
+@refusing(COMMUNITY_SEAT, GRANT_WRITES)
 async def get_guild_seat_payment_context(
     guild_id: CommunityIdPath,
     session: SessionDep,
@@ -2402,6 +2435,7 @@ def require_surface_open(
     has only to stop refusing.
     """
 
+    @refusing({403: [GuildMessages.COMMUNITY_SURFACE_CLOSED]})
     async def _open(
         guild_id: CommunityIdPath,
         session: Annotated[AsyncSession, Depends(session_dependency)],
@@ -2449,6 +2483,7 @@ async def get_widget_session(session: SessionDep, user: WidgetUser) -> AsyncSess
 WidgetSessionDep = Annotated[AsyncSession, Depends(get_widget_session)]
 
 
+@refusing({403: [DirectMessageMessages.DISABLED_FOR_PLATFORM]})
 async def require_direct_messages_enabled(session: UserSessionDep) -> None:
     """Refuse every direct-message route when the deployment does not offer them.
 

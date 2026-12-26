@@ -11,13 +11,14 @@ the tool set the seam established and takes no session of its own.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, Path
 
 from app.api.actor_route import ActorRoute
 from app.api.deps import ActorContext, GuildContextDep, plugin_scope_by
-from app.core.messages import QueryMessages
+from app.api.refusals import refuses
+from app.core.messages import KindMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
-from app.core.tools import CONTENT_KINDS, KINDS
+from app.core.tools import CONTENT_KINDS, KINDS, kind_refusal
 from app.schemas.field_catalog import (
     DefaultFilter,
     FieldCatalogResponse,
@@ -53,7 +54,11 @@ FieldsRead = Annotated[
 ]
 
 
-@router.get("/fields/{dataset}", response_model=FieldCatalogResponse)
+@router.get(
+    "/fields/{dataset}",
+    response_model=FieldCatalogResponse,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 def read_field_catalog(
     dataset: Annotated[
         str,
@@ -73,10 +78,7 @@ def read_field_catalog(
     try:
         source = fields_registry.dataset(dataset, tools)
     except KeyError:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=QueryMessages.UNKNOWN_RELATION,
-        ) from None
+        raise kind_refusal(dataset, KindMessages.NOT_FOUND, 404) from None
     return FieldCatalogResponse(
         dataset=dataset,
         fields=[

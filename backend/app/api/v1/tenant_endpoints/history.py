@@ -18,7 +18,14 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.core.messages import FileMessages, HistoryMessages
+from app.api.refusals import AI_PROVIDER_CODES, AI_SETUP_CODES, refuses
+from app.core.messages import (
+    AIMessages,
+    CommonMessages,
+    FileMessages,
+    HistoryMessages,
+    KindMessages,
+)
 from app.core.search import SearchEntityType
 from app.models.platform.user import User
 from app.schemas.ai_generation import AIStreamEvent
@@ -48,7 +55,21 @@ PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 
 
-@router.get("/{kind}/{item_id}", response_model=RevisionPage)
+@router.get(
+    "/{kind}/{item_id}",
+    response_model=RevisionPage,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            409: [CommonMessages.CONTENT_IS_FROZEN],
+        }
+    ),
+)
 async def read_history(
     kind: str,
     item_id: int,
@@ -71,7 +92,21 @@ async def read_history(
     return RevisionPage(items=items, next_cursor=next_cursor)
 
 
-@router.get("/{kind}/{item_id}/cell", response_model=ItemList[CellChange])
+@router.get(
+    "/{kind}/{item_id}/cell",
+    response_model=ItemList[CellChange],
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            409: [CommonMessages.CONTENT_IS_FROZEN],
+        }
+    ),
+)
 async def read_cell_history(
     kind: str,
     item_id: int,
@@ -108,7 +143,21 @@ async def read_cell_history(
     )
 
 
-@router.get("/{kind}/{item_id}/{revision_id}/body", response_model=RevisionBody)
+@router.get(
+    "/{kind}/{item_id}/{revision_id}/body",
+    response_model=RevisionBody,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [HistoryMessages.REVISION_NOT_FOUND, KindMessages.NOT_FOUND],
+            409: [CommonMessages.CONTENT_IS_FROZEN],
+        }
+    ),
+)
 async def read_version_body(
     kind: str,
     item_id: int,
@@ -138,7 +187,27 @@ async def read_version_body(
     "/{kind}/{item_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
     dependencies=[AIRequestDep],
-    responses={200: {"model": AIStreamEvent}},
+    responses={
+        200: {"model": AIStreamEvent},
+        **refuses(
+            {
+                400: [
+                    *AI_SETUP_CODES,
+                    AIMessages.NOTHING_CHANGED,
+                    FileMessages.AI_NATIVE_ONLY,
+                ],
+                402: [AIMessages.NO_CREDITS],
+                403: [
+                    KindMessages.NO_ACCESS,
+                    KindMessages.TOOL_NOT_ENABLED,
+                    KindMessages.WRITE_ACCESS_REQUIRED,
+                ],
+                404: [HistoryMessages.REVISION_NOT_FOUND, KindMessages.NOT_FOUND],
+                429: [AIMessages.BUSY],
+                502: AI_PROVIDER_CODES,
+            }
+        ),
+    },
 )
 async def summarize_changes(
     kind: str,
@@ -196,7 +265,21 @@ async def summarize_changes(
     )
 
 
-@router.patch("/{kind}/{item_id}/{revision_id}", response_model=RevisionRead)
+@router.patch(
+    "/{kind}/{item_id}/{revision_id}",
+    response_model=RevisionRead,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [HistoryMessages.REVISION_NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
+)
 async def name_version(
     kind: str,
     item_id: int,

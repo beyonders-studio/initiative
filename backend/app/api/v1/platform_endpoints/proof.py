@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import FactorExemptUser, SystemSessionDep, require_first_party_session
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.session_opening import (
     PASSWORD_LEG,
     count_wrong_answer,
@@ -117,7 +118,21 @@ async def require_proof(
         await system_session.commit()
 
 
-@router.post("/step-up/password", response_model=Token)
+@router.post(
+    "/step-up/password",
+    response_model=Token,
+    responses=refuses(
+        {
+            400: [
+                AuthMessages.PASSWORD_NOT_HELD,
+                UserMessages.CURRENT_PASSWORD_INCORRECT,
+            ],
+            403: [AuthMessages.ACCOUNT_LIMIT_REACHED],
+            429: [AuthMessages.SIGN_IN_LOCKED],
+            503: [AuthMessages.SESSION_STORE_UNAVAILABLE],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def step_up_with_password(
     request: Request,

@@ -323,7 +323,7 @@ async def test_file_pdf_prints_on_the_documents_page():
     assert [round(side) for side in first.mediabox[2:]] == [842, 595]
     at = left(first)
     assert at["PLAIN"] == [36]
-    assert at["INDENTED"] == [36 + 50]
+    assert at["INDENTED"] == [36 + 55]
     # As narrow as what it holds, then two columns over the whole width.
     contents, window = at["R"]
     assert contents < 100 and window > 842 / 2
@@ -480,9 +480,44 @@ async def test_file_pdf_stretches_only_an_unlocked_picture():
     drawn = re.findall(
         r"(\S+) 0 0 (\S+) \S+ \S+ cm\s*/\S+ Do", page.get_contents().get_data().decode()
     )
-    # 200 by 50 px at the page's 0.625 pt a px; locked, the picture's 2:1;
-    # in the cell, as wide as its 100px less 6pt a side, at 4:1.
-    assert drawn == [("125", "31.25"), ("125", "62.5"), ("50.5", "12.625")]
+    # 200 by 50 px at the page's 11pt for 16px; locked, the picture's 2:1; in
+    # the cell, as wide as its 100px less 16.5px a side, at 4:1.
+    sizes = [tuple(float(side) * 16 / 11 for side in size) for size in drawn]
+    assert sizes == [
+        pytest.approx(size, abs=0.01) for size in ((200, 50), (200, 100), (67, 16.75))
+    ]
+
+
+async def test_file_pdf_sets_lines_as_the_page_does():
+    """A paragraph's lines are 28px apart and 24px over the next, at 11pt for
+    16px, and one with no words is a blank line."""
+    import io
+
+    from pypdf import PdfReader
+
+    words = [
+        [{"text": "ONE"}, {"text": "\n"}, {"text": "TWO"}],
+        [],
+        [{"text": "THREE"}],
+    ]
+    blocks = [{"type": "paragraph", "runs": runs} for runs in words]
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(RenderItem(key="doc", data={"title": "T", "blocks": blocks}),),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    down: dict[str, float] = {}
+
+    def visit(text, cm, tm, _font, _size):
+        down.setdefault(text.strip(), tm[5] * cm[3] + cm[5])
+
+    PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text(
+        visitor_text=visit
+    )
+    assert down["ONE"] - down["TWO"] == pytest.approx(28 * 11 / 16, abs=0.01)
+    assert down["TWO"] - down["THREE"] == pytest.approx(2 * 52 * 11 / 16, abs=0.01)
 
 
 async def test_file_pdf_carries_a_tall_widget_over_pages():
@@ -924,8 +959,10 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
             words.strip(), tm[4] * cm[0] + cm[4]
         )
     )
-    # Columns nobody resized share the page evenly, as the editor draws them.
-    assert left["RIGHTCELL"] == pytest.approx(float(page.mediabox.width) / 2, abs=10)
+    # Columns nobody resized share the page evenly, as the editor draws them,
+    # their words 16.5px in.
+    middle = float(page.mediabox.width) / 2
+    assert left["RIGHTCELL"] == pytest.approx(middle + 16.5 * 11 / 16, abs=0.1)
     for word in (
         "CALLOUTBODY",
         "INNERTIP",
@@ -1104,9 +1141,9 @@ async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
 
     from pypdf import PdfReader
 
-    artifacts = await LocalRenderBackend().render(_wrapping(33))
+    artifacts = await LocalRenderBackend().render(_wrapping(19))
     first, second = PdfReader(io.BytesIO(artifacts[0].content)).pages
-    assert "Line 32" in first.extract_text()
+    assert "Line 18" in first.extract_text()
     assert "BESIDE" not in first.extract_text()
     assert (len(first.images), len(second.images)) == (0, 2)
     assert "BESIDE" in second.extract_text()

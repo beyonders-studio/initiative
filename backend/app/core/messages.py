@@ -34,6 +34,12 @@ class CommonMessages:
     #: transport (``app.core.body_limit``) before any handler runs.
     REQUEST_TOO_LARGE = "REQUEST_TOO_LARGE"
 
+    #: An update set a field that always holds something to ``null``.
+    FIELD_CANNOT_BE_NULL = "FIELD_CANNOT_BE_NULL"
+
+    #: A name holds a character that starts a mention or a tag.
+    RESERVED_SIGIL_IN_NAME = "RESERVED_SIGIL_IN_NAME"
+
     #: An update named a description that is no longer the stored one.
     DESCRIPTION_CHANGED = "DESCRIPTION_CHANGED"
     #: A write named a version of the content that is no longer current.
@@ -259,8 +265,10 @@ class GuildMessages:
     #: The guild's roster no longer holds the seat that configures it, so the
     #: restore has to name the account that will.
     COMMUNITY_RESTORE_SEAT_REQUIRED = "COMMUNITY_RESTORE_SEAT_REQUIRED"
-    #: ``deleted`` is reached by deleting a guild and left by restoring it,
-    #: never by setting the status control to it.
+    #: ``deleted`` is reached by deleting a guild, never by setting the status
+    #: control to it.
+    COMMUNITY_DELETE_NOT_A_STATUS = "COMMUNITY_DELETE_NOT_A_STATUS"
+    #: ...and left by restoring it, not by a change of status.
     COMMUNITY_STATUS_NOT_SETTABLE = "COMMUNITY_STATUS_NOT_SETTABLE"
     #: Suspending a community, or lifting its suspension, needs a live
     #: ``moderate`` grant on it.
@@ -287,6 +295,10 @@ class GuildMessages:
     NOT_A_GUEST = "NOT_A_GUEST"
     GUEST_TIME_ENDED = "GUEST_TIME_ENDED"
     GUEST_GRANT_NOT_FOUND = "GUEST_GRANT_NOT_FOUND"
+    #: An item an invite gives without its kind, id and level, or with a role.
+    INVITE_GRANT_INCOMPLETE = "INVITE_GRANT_INCOMPLETE"
+    #: Items go on a guest invite, initiative roles on a member one.
+    INVITE_GRANT_WRONG_FOR_INVITE = "INVITE_GRANT_WRONG_FOR_INVITE"
     # The community banned this person; no way in admits them until it is lifted.
     BANNED_FROM_COMMUNITY = "BANNED_FROM_COMMUNITY"
     # A timeout is for members and guests: an administrator keeps the settings
@@ -504,6 +516,7 @@ class TaskMessages:
 class ChecklistMessages:
     ITEM_NOT_FOUND = "CHECKLIST_ITEM_NOT_FOUND"
     DUPLICATE_ITEM_ID = "CHECKLIST_DUPLICATE_ITEM_ID"
+    INVALID_ITEM_ID = "INVALID_CHECKLIST_ITEM_ID"
     TEXT_EMPTY = "CHECKLIST_TEXT_EMPTY"
     TOO_LONG = "CHECKLIST_TOO_LONG"
     #: The line names only people or things, which leaves no title for a task.

@@ -17,6 +17,8 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import AI_PROVIDER_CODES, AI_SETUP_CODES, refuses
+from app.core.messages import AIMessages, InitiativeMessages
 from app.models.platform.user import User
 from app.schemas.ai_generation import (
     AIQueryRequest,
@@ -32,7 +34,18 @@ router = APIRouter(dependencies=[AIRequestDep])
 @router.post(
     "/write",
     response_class=ai_generation.AIStreamResponse,
-    responses={200: {"model": AIStreamEvent}},
+    responses={
+        200: {"model": AIStreamEvent},
+        **refuses(
+            {
+                400: [*AI_SETUP_CODES, AIMessages.SELECTION_TOO_LONG],
+                402: [AIMessages.NO_CREDITS],
+                404: [InitiativeMessages.NOT_FOUND],
+                429: [AIMessages.BUSY],
+                502: AI_PROVIDER_CODES,
+            }
+        ),
+    },
 )
 async def write_with_ai(
     request: AIWriteRequest,
@@ -50,7 +63,19 @@ async def write_with_ai(
     )
 
 
-@router.post("/query", response_model=AIQueryResponse)
+@router.post(
+    "/query",
+    response_model=AIQueryResponse,
+    responses=refuses(
+        {
+            400: AI_SETUP_CODES,
+            402: [AIMessages.NO_CREDITS],
+            404: [InitiativeMessages.NOT_FOUND],
+            429: [AIMessages.BUSY],
+            502: AI_PROVIDER_CODES,
+        }
+    ),
+)
 async def write_query_with_ai(
     request: AIQueryRequest,
     session: RLSSessionDep,

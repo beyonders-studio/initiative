@@ -29,10 +29,26 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import (
+    LISTING_CODES,
+    WIDGET_CODES,
+    refuses,
+)
 from app.core.audit_events import AuditEventType
 from app.core.messages import (
+    AttachmentMessages,
+    CommonMessages,
     DashboardMessages,
+    FolderMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
     MarketplaceMessages,
+    PluginMessages,
+    PropertyMessages,
+    QueryMessages,
+    SharingMessages,
+    TagMessages,
 )
 from app.core.references import format_ref
 from app.core.tools import Tool
@@ -141,7 +157,16 @@ async def read_widget_catalog(
     return build_widget_catalog()
 
 
-@router.get("/{dashboard_id}", response_model=DashboardRead)
+@router.get(
+    "/{dashboard_id}",
+    response_model=DashboardRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_dashboard(
     dashboard_id: int,
     session: RLSSessionDep,
@@ -163,7 +188,50 @@ async def read_dashboard(
     )
 
 
-@router.post("", response_model=DashboardRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=DashboardRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+                TagMessages.INVALID_TAG_IDS,
+            ],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                KindMessages.COMMUNITY_PLUGIN_REQUIRED,
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SCOPE_REQUIRED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                MarketplaceMessages.LISTING_NOT_FOUND,
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            409: LISTING_CODES,
+            422: [
+                *WIDGET_CODES,
+                CommonMessages.PERSON_CANNOT_READ,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                DashboardMessages.CONFIG_INVALID,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def create_dashboard(
     dashboard_in: DashboardCreate,
     session: RLSSessionDep,
@@ -254,7 +322,30 @@ async def create_dashboard(
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
-@router.patch("/{dashboard_id}", response_model=DashboardRead)
+@router.patch(
+    "/{dashboard_id}",
+    response_model=DashboardRead,
+    responses=refuses(
+        {
+            403: [
+                DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            422: [
+                *WIDGET_CODES,
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                DashboardMessages.CONFIG_INVALID,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def update_dashboard(
     dashboard_id: int,
     dashboard_in: DashboardUpdate,
@@ -280,7 +371,27 @@ async def update_dashboard(
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
-@router.post("/{dashboard_id}/upgrade", response_model=DashboardRead)
+@router.post(
+    "/{dashboard_id}/upgrade",
+    response_model=DashboardRead,
+    responses=refuses(
+        {
+            403: [
+                DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, MarketplaceMessages.LISTING_NOT_FOUND],
+            409: [
+                *LISTING_CODES,
+                MarketplaceMessages.ALREADY_LATEST_VERSION,
+                MarketplaceMessages.NOT_INSTALLED_FROM_LISTING,
+            ],
+            422: [*WIDGET_CODES, DashboardMessages.CONFIG_INVALID],
+        }
+    ),
+)
 async def upgrade_dashboard(
     dashboard_id: int,
     session: RLSSessionDep,
@@ -338,7 +449,18 @@ async def upgrade_dashboard(
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
-@router.get("/{dashboard_id}/data", response_model=DashboardDataResponse)
+@router.get(
+    "/{dashboard_id}/data",
+    response_model=DashboardDataResponse,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.MISSING_RELATION],
+            429: [QueryMessages.BUSY],
+        }
+    ),
+)
 async def load_dashboard_data(
     dashboard_id: int,
     session: RLSSessionDep,
@@ -362,7 +484,21 @@ async def load_dashboard_data(
     return await widget_canvas.canvas_widget_data(session, canvas, picks)
 
 
-@router.put("/{dashboard_id}/view-mode", response_model=DashboardRead)
+@router.put(
+    "/{dashboard_id}/view-mode",
+    response_model=DashboardRead,
+    responses=refuses(
+        {
+            403: [
+                DashboardMessages.VIEW_MODE_NOT_ALLOWED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def set_view_mode(
     dashboard_id: int,
     payload: DashboardViewModeRequest,

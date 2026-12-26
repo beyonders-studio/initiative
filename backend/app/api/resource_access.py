@@ -455,7 +455,7 @@ async def load_authorized(
         ):
             # In the initiative, so the row is theirs to know about — sharing is
             # what refused it, and "denied" is the answer to that.
-            raise kind.not_found(status.HTTP_403_FORBIDDEN)
+            raise kind.no_access()
         raise kind.not_found()
     authorize(
         kind,

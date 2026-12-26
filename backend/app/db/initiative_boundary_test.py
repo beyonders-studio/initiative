@@ -66,7 +66,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.messages import ImportEngineMessages
+from app.core.messages import InitiativeMessages
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.core.tools import Tool
 from app.db.guild_ddl import _WRITTEN_BY
@@ -1884,7 +1884,7 @@ async def _exports_and_counts(
         )
         return response.status_code, response.json().get("code")
 
-    refused = (404, ImportEngineMessages.IMPORT_INVALID_PARAMS)
+    refused = (404, InitiativeMessages.NOT_FOUND)
     for actor in (a.moderator_b, a.outsider):
         assert await restore(actor, in_a) == refused, actor
     assert await restore(a.moderator_a, in_b) == refused

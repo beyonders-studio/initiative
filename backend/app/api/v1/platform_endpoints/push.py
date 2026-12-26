@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.api.deps import CurrentUser, UserSessionDep, require_first_party_session
+from app.api.refusals import refuses
 from app.core import auth_context
 from app.core.messages import NotificationMessages
 from app.core.rate_limit import limiter
@@ -16,7 +17,11 @@ from app.services.platform import push_tokens, rules
 router = APIRouter()
 
 
-@router.post("/register", response_model=PushTokenResponse)
+@router.post(
+    "/register",
+    response_model=PushTokenResponse,
+    responses=refuses({403: [NotificationMessages.PUSH_DISABLED]}),
+)
 @limiter.limit("30/hour")
 async def register_push_token(
     request: Request,

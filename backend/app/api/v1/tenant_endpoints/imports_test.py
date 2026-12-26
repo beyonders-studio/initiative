@@ -521,7 +521,7 @@ async def test_envelope_import_refusals_byte_bound_and_job_cap(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     hidden = await _import_envelope(client, outsider, doc_envelope, a.initiative.id)
     assert hidden.status_code == 404
-    assert hidden.json()["code"] == "IMPORT_INVALID_PARAMS"
+    assert hidden.json()["code"] == "INITIATIVE_NOT_FOUND"
 
     # The byte bound lives in ASGI middleware, not the handler: an honest
     # Content-Length is refused before any body is read, and a chunked
@@ -688,7 +688,7 @@ async def test_a_large_envelope_is_a_job_applied_as_its_creator_or_not_at_all(
     assert job["status"] == DataJobStatus.failed.value
     # RLS hides the initiative from a non-member (404-shaped), or the
     # permission check refuses — both fail closed.
-    assert job["error"] in ("IMPORT_PERMISSION_REQUIRED", "IMPORT_INVALID_PARAMS")
+    assert job["error"] in ("IMPORT_PERMISSION_REQUIRED", "INITIATIVE_NOT_FOUND")
     assert (
         await session.exec(select(Wiki).where(Wiki.name == "Doomed Lore"))
     ).one_or_none() is None
@@ -1266,7 +1266,7 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
             {entry["path"]: json.dumps(envelope).encode()},
         )
         too_many = await _upload_backup(client, a, bomb)
-    assert too_many.status_code == 400
+    assert too_many.status_code == 413
     assert too_many.json()["code"] == "IMPORT_TOO_LARGE"
 
     future = _make_backup_zip({**_minimal_manifest(), "schema_version": 99})
@@ -2246,7 +2246,7 @@ async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
 
     job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
     assert job["status"] == DataJobStatus.failed.value
-    assert job["error"] == "IMPORT_INVALID_PARAMS"
+    assert job["error"] == "INITIATIVE_NOT_FOUND"
 
     entry, payload = _structural_entry(
         "initiative-structure",
@@ -2514,7 +2514,7 @@ async def test_the_people_step_asks_about_everyone_an_envelope_names(
         a.g(f"/imports/jobs/{job['id']}/confirm"), headers=admin.headers, json={}
     )
     assert stolen.status_code == 403, stolen.text
-    assert stolen.json()["code"] == "IMPORT_NOT_CONFIRMABLE"
+    assert stolen.json()["code"] == "IMPORT_PERMISSION_REQUIRED"
 
     confirm = await client.post(
         a.g(f"/imports/jobs/{job['id']}/confirm"), headers=a.headers, json={}
@@ -4540,15 +4540,19 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
     """The preview says what a Todoist export holds and refuses an unknown
     source or an unreadable file. Importing needs the create permission and
     an initiative in reach. The export lands as a project with its statuses,
-    priority, checklist, comment and deadline, through the same apply path
+    priority, subtask, comment and deadline, through the same apply path
     an exported project takes; an export past the plain-text field ceiling
     arrives whole, its task titles cleaned by the task title rule."""
     from sqlmodel import select
 
+    from app.core.relationships import RelationshipType
+    from app.core.search import SearchEntityType
     from app.models.tenant.comment import Comment
     from app.models.tenant.project import Project
     from app.models.tenant.task import Task, TaskPriority, TaskStatus
     from app.schemas.base import MAX_PLAIN_TEXT_LENGTH
+    from app.services.tenant import relationships as relationships_service
+    from app.services.tenant.relationships import Endpoint
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
@@ -4560,7 +4564,7 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
     # A Todoist CSV names one project and does not say which, so the step that
     # follows collects a name rather than offering a choice.
     assert body["picks_one"] is False
-    assert body["options"][0]["task_count"] == 1
+    assert body["options"][0]["task_count"] == 2
 
     unknown = await _preview_foreign(client, a, "trello", "anything")
     assert unknown.status_code == 400
@@ -4604,20 +4608,29 @@ async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
         },
     )
     assert resp.status_code == 201, resp.text
-    assert resp.json()["result"]["created"]["tasks"] == 1
+    assert resp.json()["result"]["created"]["tasks"] == 2
 
     project = (
         await session.exec(select(Project).where(Project.name == "From Todoist"))
     ).first()
     assert project is not None
-    task = (await session.exec(select(Task).where(Task.project_id == project.id))).one()
-    assert task.title == "Ship it"
+    task, step = (
+        await session.exec(
+            select(Task).where(Task.project_id == project.id).order_by(Task.position)
+        )
+    ).all()
+    assert (task.title, step.title) == ("Ship it", "A step")
+    assert await relationships_service.related_ids(
+        session,
+        Endpoint(kind=SearchEntityType.task, id=step.id),
+        relationship_type=RelationshipType.part_of,
+        other_kind=SearchEntityType.task,
+    ) == [task.id]
     assert task.priority == TaskPriority.urgent
     assert (await session.get(TaskStatus, task.task_status_id)).name == "Doing"
-    assert [item["text"] for item in task.checklist] == ["A step"]
     assert task.due_date is not None
     (comment,) = (
-        await session.exec(select(Comment).where(said_on("task", task.id)))
+        await session.exec(select(Comment).where(said_on("task", step.id)))
     ).all()
     assert comment.content == "Said something"
 

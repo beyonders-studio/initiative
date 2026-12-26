@@ -26,7 +26,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
-from app.core.messages import FileMessages
+from app.core.messages import CommonMessages, FileMessages
 from app.core.tool_set import ToolRecord
 from app.core.tools import FOLDER_TOOLS, Tool
 from app.db.guild_standing import ActorContext, InstallContext
@@ -50,7 +50,7 @@ from app.models.tenant.post_poll import PostPoll, PostPollOption
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task
 from app.models.tenant.wiki import Wiki, WikiPage
-from app.schemas.base import RESERVED_SIGIL_CODE, RESERVED_SIGILS
+from app.schemas.base import RESERVED_SIGILS
 from app.schemas.tenant.resource_grant import ResourceGrantSchema
 from app.services import notifications as notifications_service
 from app.services.permissions import grants_of
@@ -271,7 +271,7 @@ def _named(source: Any, name: str | None, *, beside: bool, sigils: bool) -> str:
     if not sigils and RESERVED_SIGILS.intersection(name):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=RESERVED_SIGIL_CODE,
+            detail=CommonMessages.RESERVED_SIGIL_IN_NAME,
         )
     return name
 

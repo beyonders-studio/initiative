@@ -185,6 +185,21 @@ def test_an_issue_becomes_a_task():
     assert task["created_at"].startswith("2024-03-04")
     assert task["external_ref"] == "jira:ACME-1"
 
+    # A done issue was finished when it was resolved, or when it got to done.
+    resolved, moved = "2024-05-01T12:00:00.000+0000", "2024-05-02T12:00:00.000+0000"
+    for category, dates, expected in (
+        (
+            "done",
+            {"resolutiondate": resolved, "statuscategorychangedate": moved},
+            "2024-05-01",
+        ),
+        ("done", {"statuscategorychangedate": moved}, "2024-05-02"),
+        ("indeterminate", {"statuscategorychangedate": moved}, ""),
+    ):
+        issue = _issue("ACME-6", "Finished", **dates)
+        issue["fields"]["status"] = _status("Done", category)
+        assert _map(issue).get("completed_at", "")[:10] == expected
+
     # An unknown status (a workflow can change mid-fetch) lands in the default.
     task = _map(_issue("ACME-2", "Stray", status="Somewhere Else"))
     assert task["status_name"] == "To Do"
@@ -450,6 +465,39 @@ def test_links_and_parents_become_dependencies_relations_and_parts():
             {"type": "related_to", "target_external_ref": "jira:ACME-2"}
         ], name
         assert inward_side["links"] == [], name
+
+    # A type's wording says what it means, and which issue asserts it.
+    for name, outward, inward, relation, asserted_by in (
+        ("Depends", "depends on", "is depended on by", "depends_on", "outwardIssue"),
+        ("Order", "Precedes", "follows", "starts_after_finish", "inwardIssue"),
+        ("Structure", "contains", "is part of", "part_of", "inwardIssue"),
+        # Known from one side only.
+        ("Need", "unlocks", "requires", "depends_on", "inwardIssue"),
+        # Named after its ends, the wording saying who waits.
+        ("Start to start", "depends on", "", "starts_after_start", "outwardIssue"),
+        (
+            "Finish-to-Start",
+            "has to be done before",
+            "has to be done after",
+            "starts_after_finish",
+            "inwardIssue",
+        ),
+        # Or not saying it.
+        ("Gantt End to End", "ties", "ties", "finishes_after_finish", "inwardIssue"),
+        ("start-finish", "leads", "trails", "finishes_after_start", "inwardIssue"),
+        # Nothing to do with when either is worked on.
+        ("End-to-end test", "tests", "is tested by", "related_to", "outwardIssue"),
+        ("Problem/Incident", "causes", "is caused by", "related_to", "outwardIssue"),
+    ):
+        for side in ("inwardIssue", "outwardIssue"):
+            link = {
+                "id": "30",
+                "type": {"name": name, "outward": outward, "inward": inward},
+                side: {"key": "ACME-9"},
+            }
+            links = _map(_issue("ACME-8", "One", issuelinks=[link]))["links"]
+            expected = {"type": relation, "target_external_ref": "jira:ACME-9"}
+            assert links == ([expected] if side == asserted_by else []), (name, side)
 
     # A sub-task's parent and a story's epic: only the child names its parent.
     task = _map(_issue("ACME-3", "A step", parent={"key": "ACME-1"}))

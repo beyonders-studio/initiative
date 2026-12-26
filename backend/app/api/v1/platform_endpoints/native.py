@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from app.api.refusals import refuses
 from app.core.config import API_V1_STR
 from app.core.messages import NativeMessages
 from app.core.version import __version__
@@ -30,7 +31,10 @@ _STATEMENT_PATH = _OTA_DIR / "statement.json"
 _SIGNATURE_PATH = _OTA_DIR / "statement.sig"
 
 
-@router.get("/native/bundle/manifest")
+@router.get(
+    "/native/bundle/manifest",
+    responses=refuses({404: [NativeMessages.OTA_BUNDLE_NOT_AVAILABLE]}),
+)
 def get_bundle_manifest() -> dict[str, object]:
     """Describe the OTA bundle this backend serves.
 
@@ -55,7 +59,10 @@ def get_bundle_manifest() -> dict[str, object]:
     return manifest
 
 
-@router.get("/native/bundle/download")
+@router.get(
+    "/native/bundle/download",
+    responses=refuses({404: [NativeMessages.OTA_BUNDLE_NOT_AVAILABLE]}),
+)
 def download_bundle() -> FileResponse:
     """Serve the Capacitor web bundle zip (immutable per version)."""
     if not _BUNDLE_PATH.is_file():

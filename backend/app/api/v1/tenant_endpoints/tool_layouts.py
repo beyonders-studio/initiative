@@ -35,7 +35,14 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
-from app.core.messages import InitiativeMessages, KindMessages, ToolLayoutMessages
+from app.api.refusals import refuses
+from app.core.messages import (
+    InitiativeMessages,
+    KindMessages,
+    ProjectMessages,
+    TaskTypeMessages,
+    ToolLayoutMessages,
+)
 from app.core.tools import (
     INSTANCE_LAYOUT_TOOLS,
     KINDS,
@@ -67,6 +74,7 @@ from app.services.tenant import tool_layouts as tool_layouts_service
 from app.services.tenant.tool_layouts import Target
 
 router = APIRouter(prefix="/layouts")
+
 
 CurrentUser = Annotated[User, Depends(get_current_active_user)]
 
@@ -288,7 +296,17 @@ async def _configured(
     return resolved
 
 
-@router.get("", response_model=ToolLayoutSetRead)
+@router.get(
+    "",
+    response_model=ToolLayoutSetRead,
+    responses=refuses(
+        {
+            400: [ToolLayoutMessages.TARGET_INVALID],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def get_layouts(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -305,7 +323,11 @@ async def get_layouts(
     return await _read(session, guild_context, resolved)
 
 
-@router.get("/initiative", response_model=ItemList[InitiativeToolLayoutsRead])
+@router.get(
+    "/initiative",
+    response_model=ItemList[InitiativeToolLayoutsRead],
+    responses=refuses({404: [InitiativeMessages.NOT_FOUND]}),
+)
 async def get_initiative_layouts(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -354,7 +376,33 @@ async def get_initiative_layouts(
     return ItemList(items=found)
 
 
-@router.put("", response_model=ToolLayoutSetRead)
+@router.put(
+    "",
+    response_model=ToolLayoutSetRead,
+    responses=refuses(
+        {
+            400: [
+                ToolLayoutMessages.KIND_NOT_ALLOWED,
+                ToolLayoutMessages.ONE_LIST_SHOWN,
+                ToolLayoutMessages.TARGET_INVALID,
+                ToolLayoutMessages.TOO_LARGE,
+                ToolLayoutMessages.TOO_MANY_PLUGIN_PARTS,
+            ],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                ProjectMessages.CONFIGURE_REQUIRED,
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                TaskTypeMessages.NOT_FOUND,
+            ],
+        }
+    ),
+)
 async def put_layout(
     payload: Annotated[LayoutWrite, Body()],
     session: RLSSessionDep,
@@ -375,7 +423,26 @@ async def put_layout(
     return await _read(session, guild_context, resolved)
 
 
-@router.put("/default", response_model=ToolLayoutSetRead)
+@router.put(
+    "/default",
+    response_model=ToolLayoutSetRead,
+    responses=refuses(
+        {
+            400: [
+                ToolLayoutMessages.KIND_NOT_ALLOWED,
+                ToolLayoutMessages.TARGET_INVALID,
+            ],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                ProjectMessages.CONFIGURE_REQUIRED,
+            ],
+            404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def put_default_layout(
     payload: ToolLayoutDefaultWrite,
     session: RLSSessionDep,
@@ -394,7 +461,31 @@ async def put_default_layout(
     return await _read(session, guild_context, resolved)
 
 
-@router.delete("/{kind}", response_model=ToolLayoutSetRead)
+@router.delete(
+    "/{kind}",
+    response_model=ToolLayoutSetRead,
+    responses=refuses(
+        {
+            400: [
+                ToolLayoutMessages.KIND_NOT_ALLOWED,
+                ToolLayoutMessages.ONE_LIST_SHOWN,
+                ToolLayoutMessages.TARGET_INVALID,
+            ],
+            403: [
+                InitiativeMessages.MANAGER_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+                ProjectMessages.CONFIGURE_REQUIRED,
+            ],
+            404: [
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                TaskTypeMessages.NOT_FOUND,
+            ],
+        }
+    ),
+)
 async def reset_layout(
     kind: str,
     session: RLSSessionDep,

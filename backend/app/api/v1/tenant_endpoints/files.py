@@ -39,6 +39,11 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    AI_PROVIDER_CODES,
+    AI_SETUP_CODES,
+    refuses,
+)
 from app.core.body_limit import max_document_body
 from app.core.file_types import (
     FileKind,
@@ -50,8 +55,17 @@ from app.core.file_types import (
 )
 from app.core.image_headers import read_image_header
 from app.core.messages import (
+    AIMessages,
+    AttachmentMessages,
     CommonMessages,
     FileMessages,
+    FolderMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    ResumableMessages,
+    SharingMessages,
 )
 from app.core.rate_limit import limiter
 from app.core.search import SearchEntityType
@@ -116,6 +130,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(route_class=ActorRoute)
 
+
 #: The routes an installed plug-in may call, under the files scopes.
 FilesRead = Annotated[ActorContext, Depends(plugin_scope("files:read"))]
 FilesWrite = Annotated[ActorContext, Depends(plugin_scope("files:write"))]
@@ -153,7 +168,7 @@ def _file_download_response(
         filename, byte_range=requested_range(request.headers.get("range"))
     )
     if blob is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        raise Tool.file.not_found()
 
     headers: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
     if not _shown_as_is(content_type):
@@ -264,7 +279,47 @@ async def serialize_file_page(
     ]
 
 
-@router.post("", response_model=FileRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=FileRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.NAME_REQUIRED,
+                FileMessages.SMART_LINK_URL_INVALID,
+                FileMessages.SMART_LINK_URL_REQUIRED,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                PropertyMessages.INVALID_VALUE_FOR_TYPE,
+                PropertyMessages.OPTION_NOT_IN_DEFINITION,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                PluginMessages.SHARING_NOT_AVAILABLE,
+                PropertyMessages.SIGNER_ONLY,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                PropertyMessages.DEFINITION_NOT_FOUND,
+            ],
+            409: [FileMessages.NAME_ALREADY_EXISTS],
+            422: [
+                CommonMessages.PERSON_CANNOT_READ,
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                PluginMessages.REFERENCE_UNKNOWN,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 @max_document_body
 async def create_file(
     file_in: FileCreate,
@@ -344,7 +399,44 @@ async def create_file(
     return await read_after_write(session, file.id, current_user, guild_context)
 
 
-@router.post("/upload", response_model=FileRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/upload",
+    response_model=FileRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.INVALID_FILE,
+                FileMessages.NAME_REQUIRED,
+                FileMessages.REFUSED_BY_SCAN,
+                FileMessages.TYPE_NOT_ALLOWED,
+            ],
+            403: [
+                KindMessages.CREATE_PERMISSION_REQUIRED,
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+            ],
+            404: [
+                FolderMessages.NOT_FOUND,
+                InitiativeMessages.NOT_FOUND,
+                KindMessages.NOT_FOUND,
+                ResumableMessages.NOT_FOUND,
+            ],
+            409: [FileMessages.NAME_ALREADY_EXISTS],
+            410: [ResumableMessages.EXPIRED],
+            413: [FileMessages.FILE_TOO_LARGE],
+            422: [
+                KindMessages.GRANTEE_LACKS_ACCESS,
+                SharingMessages.PLUGIN_INSTALL_GRANT_NOT_SET_HERE,
+            ],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def upload_file(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -526,6 +618,31 @@ async def _store_file(
     "/{file_id}/versions",
     response_model=FileVersionRead,
     status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.INVALID_FILE,
+                FileMessages.NOT_AN_UPLOADED_FILE,
+                FileMessages.REFUSED_BY_SCAN,
+                FileMessages.TYPE_NOT_ALLOWED,
+                FileMessages.VERSION_TYPE_MISMATCH,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND, ResumableMessages.NOT_FOUND],
+            409: [CommonMessages.VERSION_CONFLICT],
+            410: [ResumableMessages.EXPIRED],
+            413: [FileMessages.FILE_TOO_LARGE],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
 )
 async def upload_file_version(
     session: ActorSessionDep,
@@ -580,7 +697,36 @@ async def upload_file_version(
     return file_versions.read(FileVersionRead, version, file)
 
 
-@router.post("/{file_id}/convert", response_model=FileRead)
+@router.post(
+    "/{file_id}/convert",
+    response_model=FileRead,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.INVALID_FILE,
+                FileMessages.NOT_CONVERTIBLE,
+                FileMessages.PASSWORD_PROTECTED,
+                FileMessages.REFUSED_BY_SCAN,
+                FileMessages.SPREADSHEET_FILE_TOO_LARGE,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                FileMessages.SPREADSHEET_UNREADABLE_FILE,
+                FileMessages.UNREADABLE_TEXT,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            413: [FileMessages.TOO_LARGE_TO_CONVERT],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 async def convert_file(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -617,6 +763,20 @@ _FRAME_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 @router.put(
     "/{file_id}/versions/{version_id}/thumbnail",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [FileMessages.INVALID_FILE, FileMessages.REFUSED_BY_SCAN],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [CommonMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+            409: [FileMessages.THUMBNAIL_NOT_WANTED],
+            413: [FileMessages.FILE_TOO_LARGE],
+            503: [FileMessages.SCANNER_UNAVAILABLE],
+        }
+    ),
 )
 async def put_video_thumbnail(
     session: RLSSessionDep,
@@ -683,7 +843,17 @@ async def put_video_thumbnail(
     await session.commit()
 
 
-@router.get("/{file_id}/versions", response_model=ItemList[FileVersionRead])
+@router.get(
+    "/{file_id}/versions",
+    response_model=ItemList[FileVersionRead],
+    responses=refuses(
+        {
+            400: [FileMessages.NOT_AN_UPLOADED_FILE],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def list_file_versions(
     file_id: int,
     session: RLSSessionDep,
@@ -711,6 +881,21 @@ async def list_file_versions(
 @router.delete(
     "/{file_id}/versions/{version_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            400: [
+                CommonMessages.CANNOT_DELETE_LAST_VERSION,
+                FileMessages.NOT_AN_UPLOADED_FILE,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.OWNER_REQUIRED,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [CommonMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+        }
+    ),
 )
 async def delete_file_version(
     file_id: int,
@@ -739,7 +924,16 @@ async def delete_file_version(
     await file_versions.release_files(guild_context.guild_id, deleted)
 
 
-@router.get("/{file_id}", response_model=FileRead)
+@router.get(
+    "/{file_id}",
+    response_model=FileRead,
+    responses=refuses(
+        {
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def read_file(
     file_id: int,
     session: ActorSessionDep,
@@ -779,7 +973,40 @@ async def read_file(
     return await versioned(read, guild_context.guild_id, SearchEntityType.file.value)
 
 
-@router.patch("/{file_id}", response_model=FileRead)
+@router.patch(
+    "/{file_id}",
+    response_model=FileRead,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.NAME_REQUIRED,
+                FileMessages.NOT_AN_UPLOADED_FILE,
+                FileMessages.SMART_LINK_URL_INVALID,
+                FileMessages.SMART_LINK_URL_REQUIRED,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [CommonMessages.VERSION_NOT_FOUND, KindMessages.NOT_FOUND],
+            409: [
+                CommonMessages.CONTENT_CHANGED,
+                CommonMessages.LIVE_SESSION_OWNS_CONTENT,
+                FileMessages.NAME_ALREADY_EXISTS,
+            ],
+            422: [
+                CommonMessages.RESERVED_SIGIL_IN_NAME,
+                PluginMessages.REFERENCE_UNKNOWN,
+            ],
+            507: [
+                AttachmentMessages.POOL_STORAGE_FULL,
+                AttachmentMessages.STORAGE_QUOTA_EXCEEDED,
+            ],
+        }
+    ),
+)
 @max_document_body
 async def update_file(
     file_id: int,
@@ -800,7 +1027,20 @@ async def update_file(
     return await read_after_write(session, file.id, current_user, guild_context)
 
 
-@router.post("/{file_id}/mentions", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/{file_id}/mentions",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def notify_mentions(
     file_id: int,
     session: RLSSessionDep,
@@ -840,7 +1080,23 @@ async def notify_mentions(
     "/{file_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
     dependencies=[AIRequestDep],
-    responses={200: {"model": AIStreamEvent}},
+    responses={
+        200: {"model": AIStreamEvent},
+        **refuses(
+            {
+                400: [
+                    *AI_SETUP_CODES,
+                    AIMessages.DOCUMENT_EMPTY,
+                    FileMessages.AI_NATIVE_ONLY,
+                ],
+                402: [AIMessages.NO_CREDITS],
+                403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+                404: [KindMessages.NOT_FOUND],
+                429: [AIMessages.BUSY],
+                502: AI_PROVIDER_CODES,
+            }
+        ),
+    },
 )
 async def generate_summary(
     file_id: int,
@@ -1060,6 +1316,22 @@ async def download_file_version(
 @router.post(
     "/{file_id}/spreadsheet/import",
     response_model=SpreadsheetImportRead,
+    responses=refuses(
+        {
+            400: [
+                FileMessages.SPREADSHEET_FILE_TOO_LARGE,
+                FileMessages.SPREADSHEET_INVALID_PAYLOAD,
+                FileMessages.SPREADSHEET_UNREADABLE_FILE,
+            ],
+            403: [
+                KindMessages.NO_ACCESS,
+                KindMessages.TOOL_NOT_ENABLED,
+                KindMessages.WRITE_ACCESS_REQUIRED,
+            ],
+            404: [KindMessages.NOT_FOUND],
+            413: [FileMessages.FILE_TOO_LARGE],
+        }
+    ),
 )
 async def import_spreadsheet_file(
     file_id: int,

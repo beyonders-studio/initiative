@@ -25,8 +25,11 @@ import asyncio
 import json
 import logging
 import re
+from contextlib import suppress
 from functools import lru_cache
 from pathlib import Path
+
+from docx.image.image import Image
 
 from app.services.export import faces, lexical, spreadsheet, tabular, typst_pool
 from app.services.export.contract import (
@@ -287,6 +290,8 @@ def _compile_with_assets(
         ):
             (brand_dir / f"{index}.ttf").write_bytes(cut)
         staged: set[str] = set()
+        # How many pixels wide each picture is, for one drawn at its own size.
+        naturals: dict[str, int] = {}
         for asset in item.data.get("assets") or []:
             try:
                 content = read(asset["key"])
@@ -297,6 +302,10 @@ def _compile_with_assets(
             # Names come from safe_filename_component — no traversal.
             (assets_dir / asset["name"]).write_bytes(content)
             staged.add(asset["name"])
+            # Read from its header, never decoded; one of a kind python-docx
+            # doesn't know is measured by Typst.
+            with suppress(Exception):
+                naturals[asset["name"]] = Image.from_blob(content).px_width
         # Inline assets (filename -> bytes) are already validated (raster,
         # size-capped) at the branding layer; filenames are literals we choose.
         for name, blob in item.assets_inline.items():
@@ -312,18 +321,27 @@ def _compile_with_assets(
                 return {"text": picture.get("alt") or "[image]"}
             return None
 
+        def sized(picture: dict) -> dict:
+            natural = naturals.get(picture.get("asset") or "")
+            return {**picture, "natural": natural} if natural else picture
+
         def degrade(blocks: list) -> list:
             out = []
             for b in blocks:
                 if b.get("type") == "image" and (run := alt_run(b)):
                     b = {"type": "paragraph", "runs": [run]}
+                elif b.get("type") == "image":
+                    b = sized(b)
                 elif b.get("type") == "table":
                     b = {
                         **b,
                         "rows": [
                             [
                                 [
-                                    ("picture" in r and alt_run(r["picture"])) or r
+                                    alt_run(r["picture"])
+                                    or {"picture": sized(r["picture"])}
+                                    if "picture" in r
+                                    else r
                                     for r in cell
                                 ]
                                 for cell in row

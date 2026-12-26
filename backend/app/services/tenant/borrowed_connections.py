@@ -31,7 +31,7 @@ from typing import Any
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.messages import GuildPluginMessages, PluginChannelMessages
+from app.core.messages import CommonMessages, GuildPluginMessages, PluginChannelMessages
 from app.core.plugin_scopes import plugin_scope
 from app.db.session import routed_guild_id
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -322,9 +322,7 @@ async def connect(
     ):
         # Uninstalled, or moved to another version, while the plug-in checked.
         await session.rollback()
-        raise PluginConfigError(
-            GuildPluginMessages.CONNECTION_NOT_CHECKED, status_code=409
-        )
+        raise PluginConfigError(CommonMessages.CONTENT_CHANGED, status_code=409)
     plugin = locked
     all_secrets = await guild_plugins_service.load_secrets(session, plugin)
     before = (dict(plugin.config or {}), dict(all_secrets))

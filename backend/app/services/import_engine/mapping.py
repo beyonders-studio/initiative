@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core import recurrence
+from app.core.relationships import RelationshipType
 from app.models.tenant.task import RecurrenceStrategy, TaskStatusCategory
 
 #: What an imported tag is coloured. A foreign label rarely carries a colour,
@@ -131,6 +132,14 @@ def repeat_fields(
     }
 
 
+def subtask_of(parent_ref: str) -> dict[str, Any]:
+    """The link that makes a task a subtask of the one ``parent_ref`` names."""
+    return {
+        "type": RelationshipType.part_of.value,
+        "target_external_ref": parent_ref,
+    }
+
+
 def dedupe_names(values: Any) -> list[str]:
     """Trimmed, case-insensitively deduplicated, first-seen casing kept.
 
@@ -186,12 +195,15 @@ def category_for_name(name: str) -> TaskStatusCategory | None:
     return None
 
 
-def statuses_from_names(names: list[str]) -> list[dict[str, Any]]:
+def statuses_from_names(
+    names: list[str], *, done_name: str | None = None
+) -> list[dict[str, Any]]:
     """Ordered column names to the envelope's ``task_statuses``.
 
     The order given is the order the person arranged, so it is kept. The
     default — where a task with no column lands — is the first not-started
-    column, the same reading the Jira mapping makes.
+    column, the same reading the Jira mapping makes. ``done_name`` is the
+    column the source itself says finished work goes to, whatever its name.
     """
     if not names:
         return fallback_statuses()
@@ -200,7 +212,11 @@ def statuses_from_names(names: list[str]) -> list[dict[str, Any]]:
         statuses.append(
             {
                 "name": name,
-                "category": (category_for_name(name) or TaskStatusCategory.todo).value,
+                "category": (
+                    TaskStatusCategory.done
+                    if name == done_name
+                    else category_for_name(name) or TaskStatusCategory.todo
+                ).value,
                 "position": index,
                 "is_default": False,
             }
@@ -215,6 +231,48 @@ def statuses_from_names(names: list[str]) -> list[dict[str, Any]]:
         0,
     )
     statuses[default_index]["is_default"] = True
+    return statuses
+
+
+def place_tasks(
+    tasks: list[dict[str, Any]],
+    column_names: list[str],
+    *,
+    finished: list[dict[str, Any]] | None = None,
+    done_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """The statuses ``column_names`` make, with every task in one of them.
+
+    A task here is finished exactly when its status is a done one, and these
+    products let one sit finished in any column. Each of ``finished`` outside
+    a done status goes to the first there is, added when no column reads as
+    done, or it would arrive as work still to do.
+    """
+    statuses = statuses_from_names(column_names, done_name=done_name)
+    default = next(status["name"] for status in statuses if status["is_default"])
+    known = {status["name"] for status in statuses}
+    for task in tasks:
+        if task["status_name"] not in known:
+            task["status_name"] = default
+
+    done = [
+        status["name"]
+        for status in statuses
+        if status["category"] == TaskStatusCategory.done.value
+    ]
+    outside = [task for task in finished or [] if task["status_name"] not in done]
+    if outside and not done:
+        done = ["Done"]
+        statuses.append(
+            {
+                "name": "Done",
+                "category": TaskStatusCategory.done.value,
+                "position": len(statuses),
+                "is_default": False,
+            }
+        )
+    for task in outside:
+        task["status_name"] = done[0]
     return statuses
 
 

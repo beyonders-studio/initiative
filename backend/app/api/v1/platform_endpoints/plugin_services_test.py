@@ -509,7 +509,7 @@ async def test_patch_replaces_a_beta_plugins_communities(
         headers=headers,
         json={"beta_community_ids": [kept.id, added.id + 1000]},
     )
-    assert unknown.status_code == 400
+    assert unknown.status_code == 404
     assert unknown.json()["code"] == GuildMessages.COMMUNITY_NOT_FOUND
     for reach in ({"beta_community_ids": []}, {"beta_everywhere": True}):
         not_beta = await client.patch(f"{BASE}/{plain.id}", headers=headers, json=reach)
