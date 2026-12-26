@@ -24,7 +24,7 @@ import {
   Grid3X3,
   List,
 } from "lucide-react";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -375,15 +375,15 @@ export const CalendarView = ({
   const dndEnabled = !!onEntryReschedule;
   const [activeEntry, setActiveEntry] = useState<CalendarEntry | null>(null);
   // A press held still opens the entry's menu as it starts the entry's drag:
-  // letting go of that press leaves the entry where it was.
-  const heldForMenu = useRef(false);
+  // while the menu is open, letting go leaves the entry where it was. A finger
+  // that moves on closes the menu and drags the entry after all.
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // A small move or a long press starts a drag; a plain click still selects
   // the entry, so navigation keeps working.
   const sensors = useDragSensors();
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
-    heldForMenu.current = false;
     setActiveEntry((event.active.data.current?.entry as CalendarEntry | undefined) ?? null);
   }, []);
 
@@ -391,7 +391,7 @@ export const CalendarView = ({
     (event: DragEndEvent) => {
       setActiveEntry(null);
       const { active, over } = event;
-      if (!over || heldForMenu.current) return;
+      if (!over || menuOpen) return;
       const entry = active.data.current?.entry as CalendarEntry | undefined;
       const drop = over.data.current as DropData | undefined;
       if (!entry || !drop) return;
@@ -438,7 +438,7 @@ export const CalendarView = ({
         mode: drop.type === "day" || entry.allDay ? "day" : "time",
       });
     },
-    [onEntryReschedule, t]
+    [onEntryReschedule, t, menuOpen]
   );
 
   if (isLoading) {
@@ -479,11 +479,7 @@ export const CalendarView = ({
   );
   const body = entryMenu ? (
     <ContextMenuArea
-      onOpenChange={(open) => {
-        if (!open) return;
-        heldForMenu.current = true;
-        setActiveEntry(null);
-      }}
+      onOpenChange={setMenuOpen}
       menu={(key) => {
         const entry = entries.find((each) => String(each.id) === key);
         return entry ? entryMenu(entry) : null;
@@ -517,7 +513,7 @@ export const CalendarView = ({
         >
           {body}
           <DragOverlay>
-            {activeEntry ? (
+            {activeEntry && !menuOpen ? (
               <div
                 className="pointer-events-none flex items-center gap-1 rounded px-2 py-1 font-medium text-2xs text-white shadow-lg"
                 style={{ backgroundColor: colorCss(activeEntry.color) ?? "var(--primary)" }}
