@@ -33,13 +33,14 @@ async function fillFolders(page: Page, initiativeId: number) {
   for (const [name, inside, count] of FOLDERS) {
     const { id } = await api<Row>(page, "POST", "/c/1/folders", {
       initiative_id: initiativeId,
+      tool: "file",
       name,
       parent_id: inside ? made.get(inside) : null,
     });
     made.set(name, id);
-    const file_ids = files.splice(0, count).map((file) => file.id);
-    if (file_ids.length > 0) {
-      await api(page, "PUT", "/c/1/folders/files", { file_ids, folder_id: id });
+    const item_ids = files.splice(0, count).map((file) => file.id);
+    if (item_ids.length > 0) {
+      await api(page, "PUT", "/c/1/folders/items", { tool: "file", item_ids, folder_id: id });
     }
   }
 }

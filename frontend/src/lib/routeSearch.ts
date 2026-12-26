@@ -50,7 +50,7 @@ export function validateInitiativeToolSearch(search: Record<string, unknown>): {
     status: typeof search.status === "string" ? search.status : undefined,
     // A preset of the tool's list to start from, while nothing else is changed.
     preset: parsePreset(search.preset),
-    // The folder Files is open on.
+    // The folder the list is open on.
     folder: search.folder === UNFILED ? UNFILED : validateId(search.folder),
   };
 }

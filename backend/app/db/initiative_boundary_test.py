@@ -189,8 +189,9 @@ _SHAPES: dict[str, dict[str, Any]] = {
     "search_entries": {"chunk_ix": 99},
     # One binding per stream.
     "intake_bindings": {"stream": _DISTINCT},
-    # A folder at the top.
-    "folders": {"parent_id": None},
+    # A folder at the top, and a row of its tool in one.
+    "folders": {"parent_id": None, "tool": Tool.file.value},
+    "folder_items": {"tool": Tool.file.value, "item_id": _Parent("files")},
     # An address names exactly one project, calendar or install.
     "email_addresses": {"project_id": _Parent("projects")},
 }

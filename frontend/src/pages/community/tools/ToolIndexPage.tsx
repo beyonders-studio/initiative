@@ -63,8 +63,8 @@ import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
 import { useAddToCollection } from "@/components/tools/files/collections/AddToCollectionButton";
 import { CollectionFilterField } from "@/components/tools/files/collections/CollectionFilterField";
 import { useFileColumns } from "@/components/tools/files/fileColumns";
-import { useMoveToFolder } from "@/components/tools/files/folders/MoveToFolderButton";
-import { useMoveFiles } from "@/components/tools/files/folders/MoveToFolderDialog";
+import { useMoveToFolder } from "@/components/tools/folders/MoveToFolderButton";
+import { useMoveItems } from "@/components/tools/folders/MoveToFolderDialog";
 import { PinButton } from "@/components/tools/PinButton";
 import {
   readToolListFilters,
@@ -129,14 +129,14 @@ import { useContactColumns } from "@/pages/community/tools/contacts/contactColum
 import { DashboardCard } from "@/pages/community/tools/dashboards/DashboardCard";
 import { FileCard } from "@/pages/community/tools/files/FileCard";
 import {
-  DraggableFile,
-  DraggableFileRow,
+  DraggableItem,
+  DraggableTableRow,
   FolderDragArea,
   FolderDropPanel,
-} from "@/pages/community/tools/files/folders/FolderDragArea";
-import { FolderTrail, FolderTreeView } from "@/pages/community/tools/files/folders/FolderTreeView";
-import { useFolderActions } from "@/pages/community/tools/files/folders/useFolderActions";
-import { useOpenFolder } from "@/pages/community/tools/files/folders/useOpenFolder";
+} from "@/pages/community/tools/folders/FolderDragArea";
+import { FolderTrail, FolderTreeView } from "@/pages/community/tools/folders/FolderTreeView";
+import { useFolderActions } from "@/pages/community/tools/folders/useFolderActions";
+import { useOpenFolder } from "@/pages/community/tools/folders/useOpenFolder";
 import { FormCard } from "@/pages/community/tools/forms/FormCard";
 import { CreateProjectDialog } from "@/pages/community/tools/projects/CreateProjectDialog";
 import { ProjectCard } from "@/pages/community/tools/projects/ProjectCard";
@@ -206,7 +206,7 @@ export type ToolIndexFilters = {
    */
   list: ReturnType<typeof toolListParams> & {
     untagged?: true;
-    /** The folder the list is open on, for a tool that has them. */
+    /** The folder the list is open on, in an initiative's own list. */
     folder_id?: number;
     unfiled?: true;
   };
@@ -293,8 +293,6 @@ export type ToolIndexEntry = {
   table?: { useColumns: () => AppColumnDef<ToolIndexRow>[] };
   /** The list can be narrowed to rows with no tag, which the tag tree offers. */
   untagged?: true;
-  /** Its rows are kept in folders, which can be shown beside the list. */
-  folders?: true;
   /** A filter of the tool's own, beside its filter fields. */
   FilterField?: ComponentType<{
     value: ToolListFilters;
@@ -471,15 +469,10 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     table: { useColumns: useFileColumns as unknown as () => AppColumnDef<ToolIndexRow>[] },
     reorder: { useReorder: () => useReorderTool(Tool.file) },
     untagged: true,
-    folders: true,
     FilterField: CollectionFilterField,
-    useBulkActions: (initiativeId, rows, onDone) => {
-      const fileIds = rows.map((row) => row.id);
-      return [
-        useMoveToFolder({ initiativeId, fileIds, onDone, allowed: everyCan(rows, "edit") }),
-        useAddToCollection({ initiativeId, fileIds, onDone }),
-      ];
-    },
+    useBulkActions: (initiativeId, rows, onDone) => [
+      useAddToCollection({ initiativeId, fileIds: rows.map((row) => row.id), onDone }),
+    ],
   },
 
   [Tool.dashboard]: {
@@ -618,7 +611,7 @@ const useListPage = (tool: string) => {
 };
 
 const draggableRow = (props: DataTableRowWrapperProps<ToolIndexRow>) => (
-  <DraggableFileRow {...props} />
+  <DraggableTableRow {...props} />
 );
 
 const NO_TAGS: number[] = [];
@@ -756,7 +749,10 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   const community = fixedInitiativeId === null;
   const tagsShown = !community && (listView.tags ?? entry.opensWithTags ?? false);
   const setLayout = listView.rememberLayout;
-  const browse = useOpenFolder(entry.folders ? fixedInitiativeId : null, listView.folders ?? true);
+  // Every tool listed here keeps its rows in folders of its own, but a tool
+  // plug-in's, and the community's own rows are in none.
+  const folderedIn = plugin ? null : fixedInitiativeId;
+  const browse = useOpenFolder(builtIn, folderedIn, listView.folders ?? true);
   // A tool plug-in's lists, as its initiative laid them out: its cards are
   // drawn as every tool's, and a table it declares is its list view.
   const laid = useToolLists(plugin?.table ?? null, fixedInitiativeId ?? 0, null, {
@@ -860,7 +856,16 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     selection,
     tool,
     invalidate: () => invalidate(plugin ? q.pluginToolRows() : q.toolList(builtIn)),
-    actions: useBulkActions(fixedInitiativeId, selection.selectedItems, selection.exit),
+    actions: [
+      useMoveToFolder({
+        tool: builtIn,
+        initiativeId: folderedIn,
+        ids: selection.selectedItems.map((row) => row.id),
+        onDone: selection.exit,
+        allowed: everyCan(selection.selectedItems, "edit"),
+      }),
+      ...useBulkActions(fixedInitiativeId, selection.selectedItems, selection.exit),
+    ],
   });
 
   const useReorder = entry.reorder?.useReorder ?? useNoReorder;
@@ -947,10 +952,11 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     browse.place === null &&
     !selection.active;
 
-  // Files are dragged into the folders beside them by whoever may change both.
+  // Rows are dragged into the folders beside them by whoever may change both.
   const movable = foldersShown && canCreateHere;
-  const moveFiles = useMoveFiles(fixedInitiativeId, selection.exit);
+  const moveItems = useMoveItems(builtIn, folderedIn, selection.exit);
   const folderActions = useFolderActions({
+    tool: builtIn,
     initiativeId: fixedInitiativeId ?? 0,
     onCreated: () => listView.setFolders(true),
     // What was in it is in the trash or in the folder it was in.
@@ -1004,14 +1010,14 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   const toolbarMenu = {
     menuItems: plugin ? (
       laid.menuItem
-    ) : (canCreateHere && (toolListingKind(builtIn) || entry.folders)) ||
+    ) : (canCreateHere && (toolListingKind(builtIn) || folderedIn !== null)) ||
       importAction.menuItem ||
       csvImport ? (
       <>
-        {canCreateHere && entry.folders ? (
+        {canCreateHere && folderedIn !== null ? (
           <DropdownMenuItem onSelect={newFolder}>
             <FolderPlus className="h-4 w-4" />
-            {t("files:folders.new")}
+            {t("common:folders.new")}
           </DropdownMenuItem>
         ) : null}
         {canCreateHere ? <BrowseMarketplaceMenuItem tool={builtIn} /> : null}
@@ -1072,6 +1078,15 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       ) : null}
     </div>
   );
+  /** One row as it is drawn, dragged into a folder where the reader may. */
+  const inFolderDrag = (row: ToolIndexRow, drawn: ReactNode) =>
+    movable ? (
+      <DraggableItem id={row.id} disabled={!row.can.edit}>
+        {drawn}
+      </DraggableItem>
+    ) : (
+      drawn
+    );
   // The cards, beside the tag tree or not.
   const cardList = draggable ? (
     <SortableCards
@@ -1082,30 +1097,22 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     />
   ) : (
     <div className={cardGrid}>
-      {orderedRows.map((row) => {
-        const card = (
-          <SelectableGridItem
-            active={selection.active}
-            selected={selection.selectedIds.has(row.id)}
-            onToggle={(options) => selection.toggle(row, options)}
-            label={row.name}
-          >
-            {cardOf(row)}
-          </SelectableGridItem>
-        );
+      {orderedRows.map((row) => (
         // Marked around the card's selection overlay too, which covers the card.
-        return (
-          <div key={row.id} className="contents" data-menu-item={row.id}>
-            {movable ? (
-              <DraggableFile id={row.id} disabled={!row.can.edit}>
-                {card}
-              </DraggableFile>
-            ) : (
-              card
-            )}
-          </div>
-        );
-      })}
+        <div key={row.id} className="contents" data-menu-item={row.id}>
+          {inFolderDrag(
+            row,
+            <SelectableGridItem
+              active={selection.active}
+              selected={selection.selectedIds.has(row.id)}
+              onToggle={(options) => selection.toggle(row, options)}
+              label={row.name}
+            >
+              {cardOf(row)}
+            </SelectableGridItem>
+          )}
+        </div>
+      ))}
     </div>
   );
   const cards = (
@@ -1161,38 +1168,41 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         <ul className="divide-y rounded-lg border">
           {list.rows.map((row) => (
             <li key={row.id} data-menu-item={row.id}>
-              <SelectableGridItem
-                active={selection.active}
-                selected={selection.selectedIds.has(row.id)}
-                onToggle={(options) => selection.toggle(row, options)}
-                label={row.name}
-              >
-                <div className="flex items-center hover:bg-accent/50">
-                  <Link
-                    to={gp(rowRoute(row))}
-                    className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
-                  >
-                    {row.mark ?? (
-                      <ToolIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                    )}
-                    <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
-                    {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
-                    <span className="flex-1" />
-                    {row.tags?.length ? (
-                      <TagBadgeList tags={row.tags} limit={3} nested className="shrink-0" />
-                    ) : null}
-                  </Link>
-                  {/* Beside the row's link rather than in it. */}
-                  <BookmarkButton
-                    tool={builtIn}
-                    entityId={row.id}
-                    name={row.name}
-                    initiativeId={row.initiative_id}
-                    iconSize="sm"
-                    className="mx-1.5"
-                  />
-                </div>
-              </SelectableGridItem>
+              {inFolderDrag(
+                row,
+                <SelectableGridItem
+                  active={selection.active}
+                  selected={selection.selectedIds.has(row.id)}
+                  onToggle={(options) => selection.toggle(row, options)}
+                  label={row.name}
+                >
+                  <div className="flex items-center hover:bg-accent/50">
+                    <Link
+                      to={gp(rowRoute(row))}
+                      className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
+                    >
+                      {row.mark ?? (
+                        <ToolIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                      )}
+                      <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
+                      {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
+                      <span className="flex-1" />
+                      {row.tags?.length ? (
+                        <TagBadgeList tags={row.tags} limit={3} nested className="shrink-0" />
+                      ) : null}
+                    </Link>
+                    {/* Beside the row's link rather than in it. */}
+                    <BookmarkButton
+                      tool={builtIn}
+                      entityId={row.id}
+                      name={row.name}
+                      initiativeId={row.initiative_id}
+                      iconSize="sm"
+                      className="mx-1.5"
+                    />
+                  </div>
+                </SelectableGridItem>
+              )}
             </li>
           ))}
         </ul>
@@ -1250,7 +1260,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
           ],
           items: community ? null : (
             <>
-              {entry.folders ? (
+              {folderedIn !== null ? (
                 <DropdownMenuCheckboxItem
                   checked={browse.shown}
                   onCheckedChange={(shown) => {
@@ -1350,8 +1360,8 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
                           size="icon"
                           className="h-7 w-7"
                           onClick={newFolder}
-                          aria-label={t("files:folders.new")}
-                          title={t("files:folders.new")}
+                          aria-label={t("common:folders.new")}
+                          title={t("common:folders.new")}
                         >
                           <FolderPlus className="h-4 w-4" />
                         </Button>
@@ -1376,7 +1386,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
                   {browse.place !== null &&
                   activeFilterCount === 0 &&
                   tagTree.selectedPaths.size === 0
-                    ? t("files:folders.empty")
+                    ? t("common:folders.empty")
                     : tx(entry.text.noMatches)}
                 </p>
               )}
@@ -1480,10 +1490,11 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
           text={{ ...entry.text, ns }}
           initiativeId={fixedInitiativeId}
           onSuccess={openCreated}
+          folder={browse.folder}
         />
       )}
       {laid.dialog}
-      {entry.folders ? folderActions.dialogs : null}
+      {folderedIn !== null ? folderActions.dialogs : null}
     </div>
   );
 
@@ -1493,7 +1504,9 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       nameOf={(id, isFolder) =>
         (isFolder ? browse.folders : orderedRows).find((each) => each.id === id)?.name
       }
-      onMoveFiles={(file_ids, folder_id) => moveFiles.mutate({ file_ids, folder_id })}
+      onMoveItems={(item_ids, folder_id) =>
+        moveItems.mutate({ tool: builtIn, item_ids, folder_id })
+      }
       onMoveFolder={folderActions.move}
       onSort={(id, overId) => {
         const ids = orderedRows.map((row) => row.id);

@@ -28,7 +28,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api import resource_access
 from app.core.messages import FileMessages
 from app.core.tool_set import ToolRecord
-from app.core.tools import Tool
+from app.core.tools import FOLDER_TOOLS, Tool
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.query import ids_in
 from app.db.session import require_actor_context, routed_tools
@@ -288,6 +288,7 @@ async def duplicate(
     payload: Any,
     values: Mapping[str, Any] | None = None,
     grants: list[ResourceGrantSchema] | None = None,
+    in_its_folder: bool = True,
 ) -> Any:
     """Copy ``source`` into ``initiative_id`` (its own when ``None``), held to
     what a create there is held to. A row of the whole community copied
@@ -299,7 +300,8 @@ async def duplicate(
     ``source`` is a tool's model instance, or a tool plug-in's tool's row.
 
     ``values`` overrides carried columns (a project made from a template takes
-    its own dates), and ``grants`` replaces the source's sharing. Raises
+    its own dates), ``grants`` replaces the source's sharing, and a copy beside
+    its source goes in its folder unless ``in_its_folder`` is false. Raises
     ``StorageQuotaExceededError`` when its files do not fit. The caller
     commits.
     """
@@ -324,10 +326,10 @@ async def duplicate(
     else:
         await resource_access.prepare_create(session, tool, initiative_id, user, actor)
     name = _named(source, name, beside=beside, sigils=copier.name_takes_sigils)
-    # A file's copy goes in the folder its source is in, and nowhere else's.
+    # A copy goes in the folder its source is in, and nowhere else's.
     folder_id = (
-        await folders_service.folder_of(session, source.id)
-        if tool is Tool.file and beside
+        await folders_service.folder_of(session, tool, source.id)
+        if in_its_folder and beside and tool in FOLDER_TOOLS
         else None
     )
     if copier.name_taken is not None:
@@ -389,7 +391,10 @@ async def duplicate(
         else []
     )
     await _copy_extras(session, [(source, copy)], beside=beside)
-    await folders_service.place_new(session, copy, folder_id)
+    if isinstance(tool, Tool):
+        await folders_service.place_new(
+            session, tool, copy.id, initiative_id, folder_id
+        )
     # Files kept for another initiative are copied for the copy's.
     await attachments_service.claim_uploads(session, copy, *rows)
     return copy

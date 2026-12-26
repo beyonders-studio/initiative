@@ -36,7 +36,7 @@ from app.core.messages import KindMessages, PluginMessages
 from app.core.plugin_scopes import tool_resource
 from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, ToolRecord, ToolSet
-from app.core.tools import Kind, Tool, kind_refusal
+from app.core.tools import FOLDER_TOOLS, Kind, Tool, kind_refusal
 from app.db.authorization import standing_arg
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.plugin_rls import SEARCH_ENTRY_READ_SCOPE
@@ -118,17 +118,19 @@ def install_entity_types(
 ) -> tuple[str, ...]:
     """The kinds an installed plug-in's search reaches: those asked for (the
     default scope when none are) whose read scope it holds, per
-    ``SEARCH_ENTRY_READ_SCOPE``. Writing implies reading.
+    ``SEARCH_ENTRY_READ_SCOPE``, and folders with that of any tool that has
+    them. Writing implies reading.
 
     Raises :class:`SearchScopeError` when that leaves none, so a plug-in asking
     only for kinds it cannot read is told so rather than answered with nothing.
     """
     asked = tuple(types) if types else entity_types(default_scope_only=True)
+    needs = {kind: [resource] for kind, resource in SEARCH_ENTRY_READ_SCOPE.items()}
+    needs[SearchEntityType.folder.value] = [tool_resource(t) for t in FOLDER_TOOLS]
     readable = tuple(
         kind
         for kind in asked
-        if (resource := SEARCH_ENTRY_READ_SCOPE.get(kind)) is not None
-        and install.holds(f"{resource.value}:read")
+        if any(install.holds(f"{need.value}:read") for need in needs.get(kind, ()))
     )
     if not readable:
         raise SearchScopeError(PluginMessages.SCOPE_REQUIRED)

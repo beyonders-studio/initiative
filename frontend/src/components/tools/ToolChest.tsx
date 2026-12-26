@@ -1,9 +1,10 @@
 /**
- * The bar under a tool page's title: what the tool is (its status, its tags,
- * its properties) and what only this tool has, side by side in one strip.
+ * The bar under a tool page's title: what the tool is (its status, its folder,
+ * its tags, its properties) and what only this tool has, side by side in one strip.
  *
  * Status, tags and properties are on every tool, so they are always here, in
- * that order around whatever the tool adds. The properties open below the
+ * that order around whatever the tool adds, with the folder before the tags for
+ * a tool that has them. The properties open below the
  * strip. Exports and filters are not part of it; they stay with the list or
  * view they act on.
  *
@@ -23,6 +24,7 @@ import {
   type ToolCan,
 } from "@/api/generated/initiativeAPI.schemas";
 import { TagBadge, TagPicker } from "@/components/tags";
+import { ItemFolder } from "@/components/tools/folders/ItemFolder";
 import { useArchiveEntity, useUnarchiveEntity } from "@/hooks/useArchive";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { propertySaves } from "@/hooks/useProperties";
@@ -43,6 +45,8 @@ export interface ToolChestEntity {
   initiative_id: number | null;
   archived_at: string | null;
   tags: TagSummary[];
+  /** The folder it is in, for a tool that has them. */
+  folder_id?: number | null;
   properties?: PropertySummary[];
   updated_at?: string;
   can: Pick<ToolCan, "edit" | "unarchive">;
@@ -143,6 +147,17 @@ export const ToolChest = ({
               />
             </ToolChestSegment>
             {children}
+            {isBuiltInTool(tool) && entity.folder_id !== undefined && entity.initiative_id ? (
+              <ToolChestSegment label={t("folders.folder")}>
+                <ItemFolder
+                  tool={tool}
+                  id={entity.id}
+                  initiativeId={entity.initiative_id}
+                  folderId={entity.folder_id}
+                  canEdit={canEdit}
+                />
+              </ToolChestSegment>
+            ) : null}
             <ToolChestSegment label={t("toolSettings.tags")}>
               {canEdit ? (
                 <TagPicker

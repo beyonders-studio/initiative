@@ -20,10 +20,10 @@ import type {
 import { FileType, SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
 import { CreateAccessSection } from "@/components/access/CreateAccessSection";
 import { DEFAULT_GRANTS } from "@/components/access/grants";
+import { CreateInFolderField } from "@/components/tools/folders/CreateInFolderField";
 import { useCreateFile, useUploadFile } from "@/hooks/useFiles";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useCommunityPickerSuggestions } from "@/hooks/useSearch";
-import { FOLDER_ICON } from "@/lib/folders";
 import { toast } from "@/lib/mascotToast";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
@@ -242,15 +242,7 @@ export const CreateFileDialog = ({
                 {initiative?.name ?? t("common:loading")}
               </div>
             </div>
-            {folder ? (
-              <div className="space-y-2">
-                <Label>{t("folders.creatingIn")}</Label>
-                <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-                  <FOLDER_ICON className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 truncate">{folder.name}</span>
-                </div>
-              </div>
-            ) : null}
+            {folder ? <CreateInFolderField folder={folder} /> : null}
           </div>
 
           {/* New file tab content */}

@@ -2601,6 +2601,8 @@ export interface ProjectRead {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** Its name. */
   name: string;
   /** Its description. */
@@ -3962,6 +3964,8 @@ export interface CollectionFileSummary {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** Its name. */
   name: string;
   /** The initiative it is in. */
@@ -3972,8 +3976,6 @@ export interface CollectionFileSummary {
   is_template: boolean;
   /** The initiative it is in. */
   initiative: InitiativeSummary | null;
-  /** The folder it is in; ``null`` in none. */
-  folder_id: number | null;
   /** The person who owns the file; ``null`` when a plug-in owns it, or nobody does. */
   owner: UserPublic | null;
   /**
@@ -7062,6 +7064,11 @@ export interface ContactCreate {
   /** The custom property values it starts with. */
   properties?: PropertyValueInput[];
   /**
+   * The folder to make it in, one of its tool's in the initiative; left out,
+   * none.
+   */
+  folder_id?: number | null;
+  /**
    * Its name.
    * @minLength 1
    * @maxLength 255
@@ -7249,6 +7256,8 @@ export interface ContactSummary {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** ``null`` for one of the community's contacts. */
   initiative_id: number | null;
   /** Its name. */
@@ -7309,6 +7318,8 @@ export interface ContactRead {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** ``null`` for one of the community's contacts. */
   initiative_id: number | null;
   /** Its name. */
@@ -7725,6 +7736,11 @@ export interface DashboardCreate {
   /** The custom property values it starts with. */
   properties?: PropertyValueInput[];
   /**
+   * The folder to make it in, one of its tool's in the initiative; left out,
+   * none.
+   */
+  folder_id?: number | null;
+  /**
    * Its name.
    * @minLength 1
    * @maxLength 255
@@ -8094,6 +8110,8 @@ export interface DashboardSummary {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /**
    * Its name.
    * @minLength 1
@@ -8165,6 +8183,8 @@ export interface DashboardRead {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /**
    * Its name.
    * @minLength 1
@@ -9588,6 +9608,11 @@ export const FileCreateFileType = {
 export interface FileCreate {
   /** The custom property values it starts with. */
   properties?: PropertyValueInput[];
+  /**
+   * The folder to make it in, one of its tool's in the initiative; left out,
+   * none.
+   */
+  folder_id?: number | null;
   /** Its name. */
   name: string;
   /** The initiative it is in. */
@@ -9600,8 +9625,6 @@ export interface FileCreate {
   content?: FileCreateContent;
   /** The kind of file. An uploaded one is made with ``POST /files/upload``. */
   file_type?: FileCreateFileType;
-  /** The folder of the initiative to make it in; left out, none. */
-  folder_id?: number | null;
   /** Who it is shared with, as ``PUT …/grants`` takes it. */
   grants?: ResourceGrantSchema[];
 }
@@ -9633,6 +9656,8 @@ export interface FileSummary {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** Its name. */
   name: string;
   /** The initiative it is in. */
@@ -9643,8 +9668,6 @@ export interface FileSummary {
   is_template: boolean;
   /** The initiative it is in. */
   initiative: InitiativeSummary | null;
-  /** The folder it is in; ``null`` in none. */
-  folder_id: number | null;
   /** The person who owns the file; ``null`` when a plug-in owns it, or nobody does. */
   owner: UserPublic | null;
   /**
@@ -9760,6 +9783,8 @@ export interface FileRead {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** Its name. */
   name: string;
   /** The initiative it is in. */
@@ -9770,8 +9795,6 @@ export interface FileRead {
   is_template: boolean;
   /** The initiative it is in. */
   initiative: InitiativeSummary | null;
-  /** The folder it is in; ``null`` in none. */
-  folder_id: number | null;
   /** The person who owns the file; ``null`` when a plug-in owns it, or nobody does. */
   owner: UserPublic | null;
   /**
@@ -10005,11 +10028,13 @@ export interface FiledTicketList {
 }
 
 /**
- * A new folder in an initiative's Files.
+ * A new folder for one of an initiative's tools.
  */
 export interface FolderCreate {
   /** The initiative it is in. */
   initiative_id: number;
+  /** The tool whose folder it is: any but calendars and posts. */
+  tool: Tool;
   /**
    * Not one a folder beside it has, whatever its case.
    * @minLength 1
@@ -10021,28 +10046,33 @@ export interface FolderCreate {
 }
 
 /**
- * Files to put in a folder, or in none: every one of them, or none when
+ * What to put in a folder, or in none: every one of them, or none when
  * any one may not be moved.
  */
-export interface FolderFilesMove {
+export interface FolderItemsMove {
+  /** The tool they are in. */
+  tool: Tool;
   /**
-   * The files, all in one initiative.
+   * Their ids, all in one initiative.
    * @minItems 1
    * @maxItems 500
    */
-  file_ids: number[];
+  item_ids: number[];
   /** The folder they go in; ``null`` takes them out of the one they are in. */
   folder_id: number | null;
 }
 
 /**
- * A folder. One is in at most one other, and a file in at most one.
+ * A folder. One is in at most one other, and what a tool lists in at most
+ * one.
  */
 export interface FolderRead {
   /** Its id. */
   id: number;
   /** The initiative it is in. */
   initiative_id: number;
+  /** The tool it holds things of. */
+  tool: Tool;
   /** The folder it is in; ``null`` at the top. */
   parent_id: number | null;
   /** Its name. */
@@ -10145,6 +10175,11 @@ export const FormAnswersPer = {
 export interface FormCreate {
   /** The custom property values it starts with. */
   properties?: PropertyValueInput[];
+  /**
+   * The folder to make it in, one of its tool's in the initiative; left out,
+   * none.
+   */
+  folder_id?: number | null;
   /** Each person answers each version once (about each thing it is about). */
   one_per_person?: boolean;
   /** Whether people can edit after submitting. */
@@ -10341,6 +10376,8 @@ export interface FormSummary {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** Each person answers each version once (about each thing it is about). */
   one_per_person: boolean;
   /** Whether people can edit after submitting. */
@@ -10467,6 +10504,8 @@ export interface FormRead {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /** Each person answers each version once (about each thing it is about). */
   one_per_person: boolean;
   /** Whether people can edit after submitting. */
@@ -16556,6 +16595,11 @@ export interface ProfileDecorationsInput {
 export interface ProjectCreate {
   /** The custom property values it starts with. */
   properties?: PropertyValueInput[];
+  /**
+   * The folder to make it in, one of its tool's in the initiative; left out,
+   * none.
+   */
+  folder_id?: number | null;
   /** Its name. */
   name: string;
   /** Its description. */
@@ -18662,7 +18706,7 @@ export type ToolCountsResponseViews = { [key: string]: number };
 export type ToolCountsResponseTagCounts = { [key: string]: number } | null;
 
 /**
- * How many files each folder holds itself, not counting the folders in it;
+ * How many rows each folder holds itself, not counting the folders in it;
  * ``null`` unless it was asked for.
  */
 export type ToolCountsResponseFolderCounts = { [key: string]: number } | null;
@@ -18681,11 +18725,11 @@ export interface ToolCountsResponse {
   tag_counts: ToolCountsResponseTagCounts;
   untagged_count: number | null;
   /**
-   * How many files each folder holds itself, not counting the folders in it;
+   * How many rows each folder holds itself, not counting the folders in it;
    * ``null`` unless it was asked for.
    */
   folder_counts: ToolCountsResponseFolderCounts;
-  /** How many files are in no folder; ``null`` unless it was asked for. */
+  /** How many rows are in no folder; ``null`` unless it was asked for. */
   unfiled_count: number | null;
 }
 
@@ -19416,6 +19460,11 @@ export interface WikiCreate {
   /** The custom property values it starts with. */
   properties?: PropertyValueInput[];
   /**
+   * The folder to make it in, one of its tool's in the initiative; left out,
+   * none.
+   */
+  folder_id?: number | null;
+  /**
    * Its name.
    * @minLength 1
    * @maxLength 255
@@ -19491,6 +19540,8 @@ export interface WikiSummary {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /**
    * Its name.
    * @minLength 1
@@ -19812,6 +19863,8 @@ export interface WikiRead {
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
+  /** The folder it is in; ``null`` in none. */
+  folder_id: number | null;
   /**
    * Its name.
    * @minLength 1
@@ -20702,7 +20755,7 @@ export type GetToolCountsParams = {
   filters?: string | null;
   /** Also count the tag tree beside ``view`` */
   include_tags?: boolean;
-  /** For files, also count each folder beside ``view`` */
+  /** For a tool that has folders, also count each folder beside ``view`` */
   include_folders?: boolean;
 };
 
@@ -20723,6 +20776,10 @@ export type ListProjectsParams = {
   sort?: string | null;
   /** Only projects carrying any of these tags. */
   tag_ids?: number[] | null;
+  /** Only the projects in one folder and in every folder under it. */
+  folder_id?: number | null;
+  /** Only the projects in no folder. */
+  unfiled?: boolean | null;
   /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /**
@@ -20757,9 +20814,9 @@ export type ListFilesParams = {
   kind?: FileKind | null;
   /** Filter to the files in one collection */
   collection_id?: number | null;
-  /** Filter to the files in one folder and in every folder under it */
+  /** Only the files in one folder and in every folder under it. */
   folder_id?: number | null;
-  /** Filter to files in no folder */
+  /** Only the files in no folder. */
   unfiled?: boolean | null;
   /**
    * The page to read, from 1.
@@ -20817,6 +20874,10 @@ export type ListDashboardsParams = {
   sort?: string | null;
   /** Only dashboards carrying any of these tags. */
   tag_ids?: number[] | null;
+  /** Only the dashboards in one folder and in every folder under it. */
+  folder_id?: number | null;
+  /** Only the dashboards in no folder. */
+  unfiled?: boolean | null;
   /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
@@ -20875,6 +20936,10 @@ export type ListWikisParams = {
   sort?: string | null;
   /** Only wikis carrying any of these tags. */
   tag_ids?: number[] | null;
+  /** Only the wikis in one folder and in every folder under it. */
+  folder_id?: number | null;
+  /** Only the wikis in no folder. */
+  unfiled?: boolean | null;
   /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
@@ -20903,6 +20968,10 @@ export type ListContactsParams = {
   sort?: string | null;
   /** Only contacts carrying any of these tags. */
   tag_ids?: number[] | null;
+  /** Only the contacts in one folder and in every folder under it. */
+  folder_id?: number | null;
+  /** Only the contacts in no folder. */
+  unfiled?: boolean | null;
   /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
@@ -20933,6 +21002,10 @@ export type ListFormsParams = {
   sort?: string | null;
   /** Only forms carrying any of these tags. */
   tag_ids?: number[] | null;
+  /** Only the forms in one folder and in every folder under it. */
+  folder_id?: number | null;
+  /** Only the forms in no folder. */
+  unfiled?: boolean | null;
   /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
@@ -20967,9 +21040,9 @@ export type ListCollectionFilesParams = {
   file_type?: FileType | null;
   /** Filter by kind of file */
   kind?: FileKind | null;
-  /** Filter to the files in one folder and in every folder under it */
+  /** Only the files in one folder and in every folder under it. */
   folder_id?: number | null;
-  /** Filter to files in no folder */
+  /** Only the files in no folder. */
   unfiled?: boolean | null;
   /**
    * The page to read, from 1.
@@ -21014,9 +21087,9 @@ export type GetCollectionFilesTimelineParams = {
   file_type?: FileType | null;
   /** Filter by kind of file */
   kind?: FileKind | null;
-  /** Filter to the files in one folder and in every folder under it */
+  /** Only the files in one folder and in every folder under it. */
   folder_id?: number | null;
-  /** Filter to files in no folder */
+  /** Only the files in no folder. */
   unfiled?: boolean | null;
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -21333,6 +21406,8 @@ export type ListCollectionsParams = {
 export type ListFoldersParams = {
   /** Only the ones in this initiative. */
   initiative_id: number;
+  /** Only this tool's folders; left out, every tool's. */
+  tool?: Tool | null;
 };
 
 export type ReadShareStandingParams = {

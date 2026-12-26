@@ -10,9 +10,8 @@ from app.models.tenant.dashboard import DashboardViewMode
 from app.schemas.base import SanitizedBaseModel, TitleStr
 from app.schemas.query import DateBucket, PageMeta
 from app.schemas.tenant.archive import ToolCan
-from app.schemas.tenant.property import PropertiesOnCreate
+from app.schemas.tenant.folder import FolderOnCreate, FolderSummaryBase
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
-from app.schemas.tenant.tool import ToolSummaryBase
 from app.services.fields.spec import FieldType
 from app.services.tenant.dashboard_definition import (
     BUILTIN_SOURCES,
@@ -43,7 +42,7 @@ class DashboardBase(SanitizedBaseModel):
     description: str | None = Field(default=None, max_length=2000)
 
 
-class DashboardCreate(DashboardBase, PropertiesOnCreate):
+class DashboardCreate(DashboardBase, FolderOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     initiative_id: int | None = None
     """The initiative it belongs to, or ``null`` for a dashboard of the whole community,
@@ -93,7 +92,7 @@ class DashboardPreview(SanitizedBaseModel):
     config: dict[str, Any]
 
 
-class DashboardSummary(DashboardBase, ToolSummaryBase[ToolCan]):
+class DashboardSummary(DashboardBase, FolderSummaryBase[ToolCan]):
     initiative_id: int | None
     """None for a dashboard of the whole community."""
     listing_uid: str | None = None

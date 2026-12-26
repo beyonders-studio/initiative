@@ -68,7 +68,6 @@ import { FileThemeProvider } from "@/ui/theme";
 
 import { FileCollections } from "./FileCollections";
 import { FileFeaturedImage } from "./FileFeaturedImage";
-import { FileFolder } from "./FileFolder";
 import { useLightOrDark } from "./LightOrDark";
 
 export const FilePage = () => {
@@ -780,9 +779,6 @@ export const FilePage = () => {
           >
             <ToolChestSegment label={t("detail.updatedLabel")}>
               <span>{relativeUpdatedAt}</span>
-            </ToolChestSegment>
-            <ToolChestSegment label={t("folders.creatingIn")}>
-              <FileFolder file={file} />
             </ToolChestSegment>
             <ToolChestSegment label={t("collections.heading")}>
               <FileCollections file={file} />

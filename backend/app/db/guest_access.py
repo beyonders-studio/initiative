@@ -92,7 +92,7 @@ _NAMED: dict[str, GuestAccess] = {
     "collection_files": GuestAccess.read,
     # The folders of the initiatives they are in.
     "folders": GuestAccess.write,
-    "folder_files": GuestAccess.write,
+    "folder_items": GuestAccess.write,
     # What they are in, and the vocabulary items are labelled with.
     "initiatives": GuestAccess.read,
     "initiative_members": GuestAccess.read,
@@ -211,10 +211,10 @@ def guest_rows(tools: ToolSet) -> dict[str, str]:
             " OR (resource_grants.all_initiative_members"
             f" AND resource_grants.initiative_id = ANY ({_MEMBER_OF})))"
         ),
-        # Folders are a member's way around Files. A guest given one file sees
-        # that file, and not where it is kept.
+        # Folders are a member's way around a tool. A guest given one thing sees
+        # that thing, and not where it is kept.
         "folders": f"folders.initiative_id = ANY ({_MEMBER_OF})",
-        "folder_files": f"folder_files.initiative_id = ANY ({_MEMBER_OF})",
+        "folder_items": f"folder_items.initiative_id = ANY ({_MEMBER_OF})",
         # Operations intake is the community's staff's: a task's case reads as
         # none.
         "intake_cases": "false",

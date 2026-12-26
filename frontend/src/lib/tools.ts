@@ -132,6 +132,12 @@ export const SHARED_LAYOUT_TOOLS: ReadonlySet<Tool> = new Set(
   TOOLS.filter((tool) => TOOL_RECORDS[tool].layouts?.per_instance === false)
 );
 
+/** The tools whose rows are kept in folders, each in folders of its own: every
+ *  one that lists them, which a tool with one shared page does not. */
+export const FOLDER_TOOLS: ReadonlySet<Tool> = new Set(
+  TOOLS.filter((tool) => !SHARED_LAYOUT_TOOLS.has(tool))
+);
+
 /** Tools with an export-engine source (single + bulk selection export), and
  *  equally the tools whose envelope can be imported. */
 export const BULK_EXPORT_TOOLS = TOOLS.filter((t) => !NON_EXPORTABLE_TOOLS.has(t));
@@ -402,9 +408,9 @@ export const eventRoute = (
 export const collectionRoute = (initiativeId: number | null, collectionId: number): string =>
   `${toolListRoute(Tool.file, initiativeId)}/collections/${collectionId}`;
 
-/** e.g. "/i/1/files/folders/5": Files, open on a folder. */
-export const folderRoute = (initiativeId: number | null, folderId: number): string =>
-  `${toolListRoute(Tool.file, initiativeId)}/folders/${folderId}`;
+/** e.g. "/i/1/folders/5": the tool a folder is of, open on it. */
+export const folderRoute = (initiativeId: number, folderId: number): string =>
+  `${initiativeRoute(initiativeId)}/folders/${folderId}`;
 
 /** e.g. "/i/1/wikis/4/pages/11". */
 export const wikiPageRoute = (
