@@ -439,8 +439,6 @@
     "item": {
       "add": "Ajouter {{name}}",
       "edit": "Modifier {{name}}",
-      "remove": "Retirer {{name}}",
-      "removeConfirm": "{{name}} part à la corbeille, avec tout ce qu’il contient.",
       "more": "Plus d’actions",
       "dragToReorder": "Faire glisser pour réordonner",
       "fullScreen": "Ouvrir en plein écran"

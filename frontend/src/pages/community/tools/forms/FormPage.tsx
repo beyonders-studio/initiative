@@ -7,9 +7,9 @@ import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { FormFillIn } from "@/components/tools/forms/FormFillIn";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
-import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
+import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useForm, useUpdateForm } from "@/hooks/useForms";
@@ -132,7 +132,7 @@ export function FormPage() {
           }
           title={form.name}
           onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
-          titleExtras={<ItemMenu>{history.item}</ItemMenu>}
+          titleExtras={<ToolItemPageMenu tool={Tool.form} item={form} history={history.item} />}
         >
           {form.description ? (
             <p className="max-w-prose whitespace-pre-line text-muted-foreground">

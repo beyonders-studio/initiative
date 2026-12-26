@@ -12,15 +12,14 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
-import { RowActionsMenu } from "@/ui/row-actions-menu";
 
 type Asking =
   | { what: "new"; parentId: number | null }
   | { what: "rename" | "move" | "trash"; folder: FolderRead };
 
 /**
- * What can be done to a folder, for whoever may change them: its menu, and
- * the dialogs its entries open, which the page draws once (`dialogs`).
+ * What can be done to a folder, for whoever may change them: its menu's
+ * entries, and the dialogs they open, which the page draws once (`dialogs`).
  */
 export const useFolderActions = ({
   initiativeId,
@@ -57,8 +56,9 @@ export const useFolderActions = ({
     },
   });
 
-  const menu = (target: FolderRead, className?: string) => (
-    <RowActionsMenu subject={target.name} className={className}>
+  // A folder's entries, for its ⋯ and its right-click menu.
+  const items = (target: FolderRead) => (
+    <>
       <DropdownMenuItem onSelect={() => ask({ what: "new", parentId: target.id })}>
         <FolderPlus className="h-4 w-4" />
         {t("folders.newInside")}
@@ -79,7 +79,7 @@ export const useFolderActions = ({
         <Trash2 className="h-4 w-4" />
         {t("folders.trash")}
       </DropdownMenuItem>
-    </RowActionsMenu>
+    </>
   );
 
   const naming = asking?.what === "new" || asking?.what === "rename";
@@ -127,7 +127,7 @@ export const useFolderActions = ({
   );
 
   return {
-    menu,
+    items,
     dialogs,
     startNew: (parentId: number | null) => ask({ what: "new", parentId }),
     move: (id: number, parent_id: number | null) => update.mutate({ id, parent_id }),

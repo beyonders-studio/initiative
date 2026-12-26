@@ -188,7 +188,12 @@ describe("an event's page", () => {
     // The page shows it, and no box to change it in.
     expect(screen.getByRole("heading", { level: 1, name: "Standup" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /more actions/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /more actions/i }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Subscribe",
+      "Send to…",
+      "Copy link",
+    ]);
   });
 
   it("shows a plug-in's values and runs its actions where it is placed", async () => {

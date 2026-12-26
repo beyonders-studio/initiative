@@ -218,6 +218,10 @@
     "emptyTemplatesTitle": "Aún no hay plantillas",
     "emptyTemplatesBody": "Marca un elemento como plantilla en su configuración para reutilizarlo más adelante."
   },
+  "itemMenu": {
+    "open": "Abrir",
+    "openInNewTab": "Abrir en una pestaña nueva"
+  },
   "toolbar": {
     "filters": "Filtros",
     "filtersActive_one": "Filtros ({{count}} activo)",

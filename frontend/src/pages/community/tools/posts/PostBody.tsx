@@ -33,7 +33,8 @@ interface PostBodyProps {
 export const PostBody = ({ body, postId, initiativeId, className }: PostBodyProps) => {
   if (!hasBody(body)) return null;
   return (
-    <div className={cn("text-sm", className)}>
+    // Written, so a link in it keeps the platform's menu (`ui/context-menu`).
+    <div data-written="" className={cn("text-sm", className)}>
       <Suspense fallback={<Skeleton className="h-16 w-full" />}>
         <Editor
           editorSerializedState={normalizeEditorState(body)}
