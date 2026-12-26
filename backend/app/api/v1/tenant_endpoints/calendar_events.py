@@ -28,6 +28,7 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import refusing
 from app.core import recurrence
 from app.core.identity_boundary import PersonId
 from app.core.messages import CalendarEventMessages
@@ -95,6 +96,7 @@ class CalendarWindow:
     start_before: datetime
 
 
+@refusing({422: [CalendarEventMessages.WINDOW_INVALID]})
 def calendar_window(
     start_after: datetime = Query(
         description="Where the window starts. UTC without a zone."

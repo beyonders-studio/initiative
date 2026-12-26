@@ -13,16 +13,8 @@ from typing import Any
 from fastapi.dependencies.utils import get_flat_params
 from fastapi.routing import APIRoute, iter_route_contexts
 
-from app.api.deps import (
-    get_actor_user,
-    get_current_active_user,
-    get_current_user,
-    get_guild_membership,
-    require_first_party_session,
-    route_dependencies,
-    route_plugin_scope,
-)
-from app.api.refusals import Codes, declared, refuses
+from app.api.deps import require_first_party_session, route_dependencies
+from app.api.refusals import REFUSES_ATTRIBUTE, declared, refuses
 from app.core.body_limit import body_code
 from app.core.csrf import CSRF_ERROR_CODE, SAFE_METHODS
 from app.core.errors import Problem, english, problem
@@ -30,8 +22,6 @@ from app.core.messages import (
     AuthMessages,
     CommonMessages,
     GuildMessages,
-    PluginMessages,
-    UserMessages,
 )
 
 #: Words an operation's name spells in lower case.
@@ -148,54 +138,13 @@ def _parameter(parameter: dict[str, Any]) -> str | None:
     return _PATH_PARTS.get(name)
 
 
-#: Who may ask at all.
-_SIGNED_IN: Codes = {
-    401: [
-        AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS,
-        AuthMessages.INVALID_TOKEN,
-        AuthMessages.NOT_AUTHENTICATED,
-    ],
-    403: [UserMessages.API_KEY_READ_ONLY, UserMessages.API_KEY_RESOURCE_ONLY],
-    404: [AuthMessages.USER_NOT_FOUND],
-}
-_ACTIVE: Codes = {
-    400: [AuthMessages.INACTIVE_USER],
-    401: [GuildMessages.PLATFORM_AUTH_FACTOR_REQUIRED],
-    403: [AuthMessages.ACCOUNT_SUSPENDED],
-}
-_IN_COMMUNITY: Codes = {
-    401: [
-        GuildMessages.COMMUNITY_AUTH_FACTOR_REQUIRED,
-        GuildMessages.COMMUNITY_AUTH_PASSKEY_REQUIRED,
-        GuildMessages.COMMUNITY_AUTH_STEP_UP_REQUIRED,
-    ],
-    403: [
-        GuildMessages.COMMUNITY_ACCESS_DENIED,
-        GuildMessages.AGE_BELOW_MINIMUM,
-        GuildMessages.AGE_CONFIRMATION_REQUIRED,
-        GuildMessages.COMMUNITY_AI_REFUSED,
-        GuildMessages.COMMUNITY_API_KEYS_REFUSED,
-    ],
-}
-
-#: What a dependency refuses with, for every route that takes it.
-_DEPENDENCIES: dict[Any, tuple[Codes, ...]] = {
-    get_current_user: (_SIGNED_IN,),
-    get_current_active_user: (_ACTIVE,),
-    get_actor_user: (_SIGNED_IN, _ACTIVE),
-    get_guild_membership: (_IN_COMMUNITY,),
-}
-
-
 def refusals_of(route: Any, method: str) -> dict[int | str, dict[str, Any]]:
     """What a route can refuse with: what it declares, and what its
     dependencies, the middleware and the database's handler (``app.main``)
     answer for it."""
     groups = [declared(route.original_route.responses)]
     for dependency in route_dependencies(route):
-        groups += _DEPENDENCIES.get(dependency, ())
-    if route_plugin_scope(route) is not None:
-        groups += [_IN_COMMUNITY, {403: [PluginMessages.SCOPE_REQUIRED]}]
+        groups += getattr(dependency, REFUSES_ATTRIBUTE, ())
     groups.append({429: [AuthMessages.RATE_LIMITED]})
     if get_flat_params(route.dependant) or route.body_field:
         groups.append({422: [CommonMessages.REQUEST_INVALID]})

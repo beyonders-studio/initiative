@@ -14,6 +14,7 @@ from app.api.deps import (
     get_current_active_user,
     require_capability,
 )
+from app.api.refusals import refusing
 from app.api.v1.platform_endpoints.session_opening import require_login_method
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import (
@@ -26,6 +27,7 @@ from app.core.capabilities import (
 )
 from app.core.login_methods import LoginMethod
 from app.core.messages import (
+    AccessGrantMessages,
     AddressMessages,
     AuthMessages,
     GuildMessages,
@@ -145,6 +147,13 @@ class ActCase:
     what: str | None = None
 
 
+@refusing(
+    {
+        400: [AccessGrantMessages.CASE_NOT_LINKABLE],
+        404: [AccessGrantMessages.CASE_NOT_FOUND],
+        409: [AccessGrantMessages.CASE_CLOSED],
+    }
+)
 async def _act_case(
     request: Request,
     actor: Annotated[User, Depends(get_current_active_user)],

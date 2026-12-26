@@ -37,8 +37,9 @@ from app.api.deps import (
     SessionDep,
     plugin_scope_by,
 )
+from app.api.refusals import refusing
 from app.api.v1.tenant_endpoints.tool_lifecycle import delete_tool
-from app.core.messages import CommonMessages
+from app.core.messages import CommonMessages, KindMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
@@ -193,6 +194,7 @@ EditWrite = Annotated[
 ]
 
 
+@refusing({400: [CommonMessages.CONTENT_ONE_AT_A_TIME], 404: [KindMessages.NOT_FOUND]})
 async def _changes(
     entity_type: str,
     payload: BulkEditRequest,

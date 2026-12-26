@@ -34,6 +34,7 @@ from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import GuildContextDep, SystemSessionDep, get_current_active_user
+from app.api.refusals import refusing
 from app.api.v1.platform_endpoints.plugin_installation import InstallationDep
 from app.api.v1.platform_endpoints.session_opening import open_session
 from app.core import audit_context, webhook_events
@@ -91,6 +92,7 @@ def _not_found(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
 
 
+@refusing({404: [DemoMessages.DEMO_LINK_NOT_FOUND]})
 def _demo_only() -> None:
     if not settings.DEMO_MODE:
         raise _not_found(DemoMessages.DEMO_LINK_NOT_FOUND)

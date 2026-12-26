@@ -29,6 +29,7 @@ from app.api.deps import (
     SettingsRLSSessionDep,
     require_surface,
 )
+from app.api.refusals import refusing
 from app.core.audit_events import AuditEventType
 from app.core.messages import CustomRoleMessages, GuildMessages, GuildPluginMessages
 from app.core.rules import SURFACE_CUSTOM_ROLES, SetBy
@@ -62,6 +63,7 @@ def _writes(surface: AdminSurface) -> Callable[..., Awaitable[GuildContext]]:
     leaves ``surface.custom_roles`` open."""
     guard = require_surface(surface, settings=True, write=True)
 
+    @refusing({403: [GuildMessages.COMMUNITY_SURFACE_CLOSED]})
     async def dependency(
         context: Annotated[GuildContext, Depends(guard)],
     ) -> GuildContext:
