@@ -92,7 +92,6 @@ const ShapesPanel = () => {
       icon={<RibbonIcon name="shapes" />}
       label={t("shapes")}
       disabled={!takesShapes(activeEditor)}
-      contentClassName="w-80"
     >
       {(close) => <InsertShapeGallery editor={activeEditor} onInserted={close} />}
     </RibbonPanel>

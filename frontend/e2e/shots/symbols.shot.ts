@@ -70,9 +70,8 @@ test("symbols", async ({ page }) => {
   await expect(search).toHaveCount(0);
 
   await page.getByRole("button", { name: "Symbol", exact: true }).click();
-  await page.getByRole("combobox", { name: "Subset" }).click();
-  await page.getByRole("option", { name: "Geometric Shapes" }).click();
-  await page.getByRole("option", { name: "White Diamond", exact: true }).hover();
-  await expect(page.getByText("Character code: 25C7")).toBeVisible();
+  await page.getByRole("button", { name: "Math", exact: true }).click();
+  await page.getByRole("option", { name: "Not Equal To", exact: true }).hover();
+  await expect(page.getByText("2260", { exact: true })).toBeVisible();
   await shoot(page, "symbols");
 });

@@ -65,13 +65,13 @@ The **Insert** tab has the same things for people who'd rather click. Columns ar
 For the characters your keyboard doesn't have: a bullet, a Greek letter, ©, ½, → or the é in *café*.
 
 1. Choose **Insert** › **Symbol**, or type `/symbol`.
-2. Type what it's called, like `degree` or `omega`, or jump to a part of the list with **Subset**.
+2. Type what it's called, like `degree` or `omega`, or select a group from the row under the search, like **Math** or **Greek**, to jump to it.
 3. Click the symbol.
 
-It goes in as ordinary text where your cursor is, so it takes the font, size and color around it. Point at a symbol to see its Unicode name and character code. If you already know the code, search for that (`00A9` finds ©). The last few you picked wait under **Recently used symbols**.
+It goes in as ordinary text where your cursor is, so it takes the font, size and color around it. Point at a symbol to see its Unicode name and character code. If you already know the code, search for that (`00A9` finds ©). The last few you picked wait under **Recent**.
 
-![The Symbol panel open over a document on Geometric Shapes, showing the name and code of a white diamond](../../images/releases/symbols.webp#only-light)
-![The Symbol panel open over a document on Geometric Shapes, showing the name and code of a white diamond](../../images/releases/symbols.dark.webp#only-dark)
+![The Symbol panel open over a document at its math signs, showing the name and code of the not equal sign](../../images/releases/symbols.webp#only-light)
+![The Symbol panel open over a document at its math signs, showing the name and code of the not equal sign](../../images/releases/symbols.dark.webp#only-dark)
 
 ## Add a callout
 

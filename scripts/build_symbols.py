@@ -3,12 +3,11 @@
 
     cd backend && uv run python ../scripts/build_symbols.py
 
-Run by hand to take a newer Unicode, or after changing ``BLOCKS`` or the export
+Run by hand to take a newer Unicode, or after changing ``GROUPS`` or the export
 fonts; the output, ``frontend/src/ui/symbols/``, is committed:
 
-- ``blocks.json``: each block's characters in Unicode's order, with Unicode's
-  names. Only those a PDF export has a glyph for, so a symbol put in a document
-  is in its PDF too.
+- ``groups.json``: each group's characters, with Unicode's names. Only those a
+  PDF export has a glyph for, so a symbol put in a document is in its PDF too.
 - ``names.<language>.json``: CLDR's name for a character in that language, then
   the other words it is searched by, where CLDR has them.
 """
@@ -34,42 +33,68 @@ CLDR_URL = (
 )
 LANGUAGES = ("en", "de", "es", "fr")
 
-#: Unicode's blocks of symbols, and of the Latin, Greek and Cyrillic letters.
+#: The groups the panel jumps between, each with its everyday symbols, which
+#: come first, and the Unicode blocks the rest are from, in Unicode's order. An
+#: everyday symbol is in this group whatever block it is from.
+#:
 #: The writing systems people type with a keyboard of their own are left out,
 #: and so is Basic Latin, which is every keyboard's.
-BLOCKS = (
-    "Latin-1 Supplement",
-    "Latin Extended-A",
-    "Latin Extended-B",
-    "IPA Extensions",
-    "Spacing Modifier Letters",
-    "Greek and Coptic",
-    "Cyrillic",
-    "Latin Extended Additional",
-    "General Punctuation",
-    "Superscripts and Subscripts",
-    "Currency Symbols",
-    "Letterlike Symbols",
-    "Number Forms",
-    "Arrows",
-    "Mathematical Operators",
-    "Miscellaneous Technical",
-    "Enclosed Alphanumerics",
-    "Box Drawing",
-    "Block Elements",
-    "Geometric Shapes",
-    "Miscellaneous Symbols",
-    "Dingbats",
-    "Miscellaneous Mathematical Symbols-A",
-    "Supplemental Arrows-A",
-    "Supplemental Arrows-B",
-    "Miscellaneous Mathematical Symbols-B",
-    "Supplemental Mathematical Operators",
-    "Miscellaneous Symbols and Arrows",
-    "Supplemental Punctuation",
-    "Mathematical Alphanumeric Symbols",
-    "Playing Cards",
-)
+GROUPS = {
+    "punctuation": (
+        "•◦‣⁃·–—…“”‘’„‚«»‹›¡¿§¶†‡‰′″¦",
+        ("General Punctuation", "Supplemental Punctuation"),
+    ),
+    "currency": ("€£¥¢₹₩₽₺₴₦₫₱₪¤", ("Currency Symbols",)),
+    "math": (
+        "≠≈≤≥±×÷−∞√∑∏∫∆∂½¼¾⅓⅔⅛⅜⅝⅞¹²³°µ∈∉∩∪⊂⊃⊆⊇∅∀∃¬∧∨∴∝∠⊥∥",
+        (
+            "Mathematical Operators",
+            "Superscripts and Subscripts",
+            "Number Forms",
+            "Miscellaneous Mathematical Symbols-A",
+            "Miscellaneous Mathematical Symbols-B",
+            "Supplemental Mathematical Operators",
+            "Mathematical Alphanumeric Symbols",
+        ),
+    ),
+    "arrows": (
+        "→←↑↓↔↕↗↘↙↖⇒⇐⇔↩↪↵↺↻➔➜➤",
+        (
+            "Arrows",
+            "Supplemental Arrows-A",
+            "Supplemental Arrows-B",
+            "Miscellaneous Symbols and Arrows",
+        ),
+    ),
+    "shapes": (
+        "■□▪▫●○◆◇▲△▼▽▶◀",
+        ("Geometric Shapes", "Block Elements", "Box Drawing"),
+    ),
+    "signs": (
+        "✓✔✗✘☐☑☒★☆©®™℠№♥♦♣♠♪♫☎✉⚠⌘⌥⇧",
+        (
+            "Miscellaneous Symbols",
+            "Dingbats",
+            "Miscellaneous Technical",
+            "Letterlike Symbols",
+            "Enclosed Alphanumerics",
+            "Playing Cards",
+        ),
+    ),
+    "greek": ("αβγδεζηθικλμνξοπρσςτυφχψωΓΔΘΛΞΠΣΦΨΩ", ("Greek and Coptic",)),
+    "letters": (
+        "éèêëáàâäãåæçíìîïñóòôöõøœßúùûüÿÉÈÊËÁÀÂÄÃÅÆÇÍÌÎÏÑÓÒÔÖÕØŒÚÙÛÜŸ",
+        (
+            "Latin-1 Supplement",
+            "Latin Extended-A",
+            "Latin Extended-B",
+            "Latin Extended Additional",
+            "IPA Extensions",
+            "Spacing Modifier Letters",
+        ),
+    ),
+    "cyrillic": ("абвгдежзийклмнопрстуфхцчшщъыьэюя", ("Cyrillic",)),
+}
 
 
 def fetch(url: str) -> str:
@@ -98,18 +123,19 @@ def main() -> None:
             r"(?m)^(\w+)\.\.(\w+); (.+)$", fetch(BLOCKS_URL)
         )
     }
-    blocks = {
-        re.sub(r"\W+", "-", name.lower()): {
-            chr(code): unicodedata.name(chr(code)).lower()
-            for code in ranges[name]
+    everyday = {char for first, _ in GROUPS.values() for char in first}
+    groups = {}
+    for group, (first, blocks) in GROUPS.items():
+        rest = (chr(code) for block in blocks for code in ranges[block])
+        groups[group] = {
+            char: unicodedata.name(char).lower()
+            for char in [*first, *(char for char in rest if char not in everyday)]
             # Letters, numbers, punctuation and symbols: what can be seen.
-            if code in drawn and unicodedata.category(chr(code))[0] in "LNPS"
+            if ord(char) in drawn and unicodedata.category(char)[0] in "LNPS"
         }
-        for name in BLOCKS
-    }
     OUT.mkdir(exist_ok=True)
-    write("blocks.json", blocks)
-    offered = {char for chars in blocks.values() for char in chars}
+    write("groups.json", groups)
+    offered = {char for symbols in groups.values() for char in symbols}
     for language in LANGUAGES:
         cldr = json.loads(fetch(CLDR_URL.format(language)))["annotations"][
             "annotations"

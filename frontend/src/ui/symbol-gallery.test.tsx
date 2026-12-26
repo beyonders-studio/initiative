@@ -11,7 +11,7 @@ import deUi from "../../public/locales/de/ui.json";
 describe("the symbol gallery", () => {
   layOutVirtualList((element) => element.getAttribute("role") === "listbox", {
     height: 256,
-    rowHeight: 32,
+    rowHeight: 28,
   });
 
   it.each([
@@ -49,15 +49,28 @@ describe("the symbol gallery", () => {
     const first = render(<SymbolGallery onPick={onPick} />);
     screen.getByRole("textbox").focus();
     await user.keyboard("{ArrowDown}{ArrowRight}{ArrowDown}");
-    // One along from ¡, and a row of nine down.
-    expect(screen.getByText("Character code: 00AB")).toBeInTheDocument();
+    // One along from the first, and a row of ten down.
+    expect(screen.getByText("Right Single Quotation Mark")).toBeInTheDocument();
+    expect(screen.getByText("2019")).toBeInTheDocument();
     await user.keyboard("{Enter}");
-    expect(onPick).toHaveBeenCalledWith("«");
+    expect(onPick).toHaveBeenCalledWith("’");
     first.unmount();
 
     render(<SymbolGallery onPick={onPick} />);
     await waitFor(() =>
-      expect(screen.getByRole("group", { name: "Recently used symbols" })).toHaveTextContent("«")
+      expect(screen.getByRole("group", { name: "Recent" })).toHaveTextContent("’")
     );
+  });
+
+  it("jumps to a group, and marks the one shown", async () => {
+    const user = userEvent.setup();
+    render(<SymbolGallery onPick={vi.fn()} />);
+    const jumpTo = (name: string) => screen.getByRole("button", { name });
+    expect(jumpTo("Punctuation and bullets")).toHaveAttribute("aria-current", "true");
+
+    await user.click(jumpTo("Arrows"));
+    expect(await screen.findByRole("option", { name: "Rightwards Arrow" })).toBeInTheDocument();
+    expect(jumpTo("Arrows")).toHaveAttribute("aria-current", "true");
+    expect(jumpTo("Punctuation and bullets")).toHaveAttribute("aria-current", "false");
   });
 });
