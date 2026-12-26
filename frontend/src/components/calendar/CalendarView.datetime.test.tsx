@@ -1,5 +1,5 @@
 import type { DragEndEvent } from "@dnd-kit/core";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildCalendarEventSummary } from "@/__tests__/factories";
@@ -158,7 +158,7 @@ describe("calendar date rescheduling", () => {
     expect(saved).toHaveBeenCalledWith({ start_at: `${to}T00:00:00Z`, end_at: `${to}T23:59:59Z` });
   });
 
-  it("moves an event dropped on another hour, and leaves one held for its menu", () => {
+  it("moves an event dropped on another hour, and leaves one held for its menu", async () => {
     const entry = buildEventCalendarEntry(
       buildCalendarEventSummary({
         title: "Rye bake",
@@ -208,8 +208,15 @@ describe("calendar date rescheduling", () => {
 
     // A long press opens the menu as it starts the drag, under the finger.
     fireEvent.contextMenu(screen.getByText("Rye bake"));
-    drop(10);
+    await screen.findByRole("menuitem", { name: "Open" });
+    drop(11);
     expect(saved).toHaveBeenCalledOnce();
+
+    // A finger moving on closes the menu, and the drag goes on.
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    drop(11);
+    expect(saved).toHaveBeenLastCalledWith(11);
   });
 
   it("labels an imported backwards-clock span without inventing a one-hour block", () => {
