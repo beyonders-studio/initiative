@@ -960,7 +960,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
     unfiledCount: countsQuery.data?.unfiled_count ?? 0,
     place: browse.place,
     onOpen: browse.open,
-    menu: canCreateHere ? folderActions.menu : null,
+    items: canCreateHere ? folderActions.items : null,
   };
   const newFolder = () => folderActions.startNew(browse.folder?.id ?? null);
 

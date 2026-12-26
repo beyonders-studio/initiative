@@ -693,6 +693,30 @@ describe("the file index page", () => {
     );
   });
 
+  it("opens a folder's menu from a right click on it, in the tree and on a phone", async () => {
+    stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
+    server.use(
+      communityHttp.get("/folders", () =>
+        HttpResponse.json({ items: [buildFolder({ name: "Plans" })] })
+      )
+    );
+
+    renderIn("list", true, keepViewPreferences(1));
+    const folders = await screen.findAllByRole("button", { name: /^Plans/ });
+    expect(folders).toHaveLength(2);
+    for (const plans of folders) {
+      fireEvent.contextMenu(plans);
+      const items = await screen.findAllByRole("menuitem");
+      expect(items.map((item) => item.textContent)).toEqual(
+        ["folders.newInside", "folders.rename", "folders.move", "folders.trash"].map((key) =>
+          translate(key, { ns: "files" })
+        )
+      );
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menuitem")).not.toBeInTheDocument());
+    }
+  });
+
   describe("file drop", () => {
     const brief = () => new File(["%PDF"], "site-brief.pdf", { type: "application/pdf" });
     const drag = (files: File[]) => ({ dataTransfer: { types: ["Files"], files } });
