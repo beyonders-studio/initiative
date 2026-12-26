@@ -202,6 +202,36 @@ describe("what keeps the platform's own menu", () => {
       vi.useRealTimers();
     }
   });
+
+  it("opens only the innermost menu on a long press", async () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <div>
+              <ContextMenu>
+                <ContextMenuTrigger asChild>
+                  <button type="button">Card</button>
+                </ContextMenuTrigger>
+                <ContextMenuContent>
+                  <DropdownMenuItem>Card's</DropdownMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
+            </div>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <DropdownMenuItem>List's</DropdownMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      );
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Card" }), { pointerType: "touch" });
+      await act(() => vi.advanceTimersByTimeAsync(800));
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Card's"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("one menu for a whole list", () => {
