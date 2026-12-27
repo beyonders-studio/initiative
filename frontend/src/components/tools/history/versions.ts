@@ -177,7 +177,7 @@ export interface Changes {
    *  before and after, null for none. */
   properties: Map<number, { from: unknown; to: unknown }>;
   /** Each tag's value that changed, by the tag's id, as `properties`: null
-   *  where the tag was not on it. */
+   *  where it held none or the tag was not on it, which `filed` tells. */
   tags: Map<number, { from: unknown; to: unknown }>;
   uploads: Upload[];
   /** Whether a row of it drawn nowhere here changed. */
@@ -350,8 +350,8 @@ export interface Held {
   filed: Filed[];
   /** Each property value changed since, at what it held: null for none. */
   properties: Map<number, unknown>;
-  /** Each tag's value changed since, at what it held: null where the tag
-   *  was not on it. */
+  /** Each tag's value changed since, at what it held: null where it held
+   *  none or the tag was not on it, which `filed` tells. */
   tags: Map<number, unknown>;
 }
 

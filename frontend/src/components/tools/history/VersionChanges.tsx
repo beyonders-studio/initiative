@@ -39,7 +39,7 @@ import { fromStored, summarizeRecurrence } from "@/ui/recurrence/recurrence";
 
 import { textOf } from "./bodies";
 import type { ColumnLabel } from "./columnLabel";
-import { changesIn, type Filed, itemTableIn, type Upload, type Version } from "./versions";
+import { changesIn, type Filed, isTag, itemTableIn, type Upload, type Version } from "./versions";
 
 /** The pieces of a list, joined as the reader's language joins them ("A, B
  *  and C"), where a piece may be drawn rather than written. */
@@ -476,8 +476,10 @@ export const VersionChanges = ({
   });
   const filed = [...changes.filed.values()];
   const properties = [...changes.properties];
-  // A tag that came or went has its line; one that stayed, its value.
-  const tagValues = [...changes.tags].filter(([, { from, to }]) => from !== null && to !== null);
+  // A tag that came or went has its line; one on it throughout, its value,
+  // emptied included.
+  const cameOrWent = new Set(filed.filter(isTag).map((end) => end.id));
+  const tagValues = [...changes.tags].filter(([id]) => !cameOrWent.has(id));
   const lines = [
     ...(changes.created ? [t("change.created")] : []),
     ...changes.lifecycle.map((action) => t(`change.${action}`)),

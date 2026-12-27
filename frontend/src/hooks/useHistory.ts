@@ -30,6 +30,7 @@ import { type Held, isTag, PEOPLE_ON, setAt } from "@/components/tools/history/v
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { type FieldSaveKind, useItemFieldSave } from "@/hooks/useFieldSave";
 import { propertySaves } from "@/hooks/useProperties";
+import { useTags } from "@/hooks/useTags";
 import { useSetToolTags } from "@/hooks/useToolTags";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
@@ -266,6 +267,9 @@ export const useVersionRestore = ({
     { onFailed: (error) => (refused.current = error) }
   );
   const setTags = useSetToolTags(kind as Tool);
+  // What kind each tag is, for one taken off since, which the item no
+  // longer says.
+  const known = useTags().data;
 
   return async (held: Held, body?: () => Promise<unknown>): Promise<void> => {
     const parts: [Part, () => Promise<unknown>][] = [];
@@ -301,22 +305,31 @@ export const useVersionRestore = ({
     const carried = new Map(
       (Array.isArray(current) ? (current as TagSummary[]) : []).map((tag) => [tag.id, tag])
     );
-    // A tag on it then and now whose value moved since takes that value back,
-    // but a signature, which is its signer's alone.
+    // A value goes back on a tag of a known kind but a signature, which is
+    // its signer's alone.
+    const valued = (id: number) => {
+      const type = carried.get(id)?.type ?? known?.find((tag) => tag.id === id)?.type;
+      return Boolean(type) && type !== PropertyType.signature;
+    };
+    // A tag on it then and now whose value moved since takes that value
+    // back, emptied included.
+    const cameOrWent = new Set(held.filed.filter(isTag).map((end) => end.id));
     const revalued = new Map(
-      [...held.tags].filter(([id, value]) => {
-        const tag = carried.get(id);
-        return value !== null && tag !== undefined && tag.type !== PropertyType.signature;
-      })
+      [...held.tags].filter(([id]) => carried.has(id) && !cameOrWent.has(id) && valued(id))
     );
     const tagIds = tags && (setAt(tags, held.filed, isTag) ?? (revalued.size ? tags : null));
     if (tagIds) {
       // A tag it still carries keeps its value, or takes back the one it
-      // held; one put back holds none.
+      // held; one put back holds the value it had.
       const given = [
         ...tagsIn(tagIds.flatMap((id) => (revalued.has(id) ? [] : (carried.get(id) ?? [])))),
         ...[...revalued].map(([tag_id, value]) => ({ tag_id, value })),
-        ...tagIds.filter((id) => !carried.has(id)).map((id) => ({ tag_id: id })),
+        ...tagIds
+          .filter((id) => !carried.has(id))
+          .map((id) => {
+            const value = held.tags.get(id);
+            return value != null && valued(id) ? { tag_id: id, value } : { tag_id: id };
+          }),
       ];
       // A tool's tags are set on the tags route; anything inside one sets
       // them with its own update.
