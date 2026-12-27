@@ -122,14 +122,18 @@ async def _require_owner_writable(
     owner_id: int,
     user: User,
     guild_context: ActorContext,
+    *,
+    own: bool = False,
 ) -> int:
     """Raise unless the request may define the properties of ``owner``
-    ``owner_id``, with the scope that takes; answer its initiative. A tool is
-    asked as writing it is (a tool plug-in's as editing its row), and a
-    collection as changing it is. A tool that is the community's own holds
-    none."""
+    ``owner_id``, or with ``own`` its own, with the scope that takes; answer
+    its initiative. A tool is asked as writing it is (a tool plug-in's as
+    editing its row), and a collection as changing it is. Every tool has its
+    own; only one whose items carry them gives them properties. A tool that is
+    the community's own holds none."""
     tools = routed_tools(session)
-    if owner not in tools.property_owners:
+    owners = tools.property_owners if own else tools.item_property_owners
+    if owner not in owners or (own and owner == "collection"):
         raise kind_refusal(owner, KindMessages.NOT_FOUND, 404)
     _require_scope(guild_context, _write_scope(owner, tools))
     if owner == "collection":
@@ -167,14 +171,19 @@ async def _require_removable(
     """Raise unless the request may remove every one of ``definitions``, as
     removing each alone asks: its project or collection writable. Each owner
     is asked once."""
-    asked: set[tuple[str | None, int | None]] = set()
+    asked: set[tuple[str | None, int | None, bool]] = set()
     for defn in definitions:
-        owner = (defn.owner, defn.owner_id)
+        owner = (defn.owner, defn.owner_id, defn.own)
         if owner in asked:
             continue
         asked.add(owner)
         await _require_owner_writable(
-            session, str(defn.owner), int(defn.owner_id or 0), user, guild_context
+            session,
+            str(defn.owner),
+            int(defn.owner_id or 0),
+            user,
+            guild_context,
+            own=defn.own,
         )
 
 
@@ -267,8 +276,9 @@ async def _lock(
 
 
 def _same_scope(defn: PropertyDefinition | PropertyDefinitionCreate) -> list:
-    """What a definition's name is unique among: its owner's properties."""
-    return [properties_service.owned_by(defn.owner, defn.owner_id)]
+    """What a definition's name is unique among: its owner's properties, or
+    its own."""
+    return [properties_service.owned_by(defn.owner, defn.owner_id, defn.own)]
 
 
 async def _get_definition_or_404(
@@ -346,10 +356,16 @@ async def list_property_definitions(
     owner_id: int | None = Query(
         default=None, description="The id of the tool or collection ``owner`` names"
     ),
+    own: bool = Query(
+        default=False,
+        description="List the tools' own properties, each on its tool, in place of"
+        " the ones on the items inside them.",
+    ),
 ) -> ItemList[Any]:
     """List the properties of the tools and collections the caller can open,
     in one initiative with ``initiative_id``, or with ``owner`` and
-    ``owner_id`` that one's alone."""
+    ``owner_id`` that one's alone: those on the items inside them, or with
+    ``own`` the tools' own."""
     if isinstance(guild_context, InstallContext) and not any(
         guild_context.holds(scope) for scope in _DEFINITION_READ_SCOPES
     ):
@@ -360,11 +376,12 @@ async def list_property_definitions(
     stmt = select(PropertyDefinition).where(
         col(PropertyDefinition.install_id).is_(None),
         col(PropertyDefinition.form_version_id).is_(None),
+        col(PropertyDefinition.own).is_(own),
     )
     if initiative_id is not None:
         stmt = stmt.where(PropertyDefinition.initiative_id == initiative_id)
     if owner is not None or owner_id is not None:
-        stmt = stmt.where(properties_service.owned_by(owner, owner_id))
+        stmt = stmt.where(properties_service.owned_by(owner, owner_id, own))
     stmt = stmt.order_by(
         PropertyDefinition.position.asc(), PropertyDefinition.name.asc()
     )
@@ -422,18 +439,21 @@ async def list_property_definitions_by_owner(
         for owner_id, name in sorted(
             names.items(), key=lambda item: (item[1].casefold(), item[0])
         ):
-            groups.append(
-                PropertyDefinitionGroup(
-                    owner=owner,
-                    owner_id=owner_id,
-                    name=name,
-                    definitions=[
-                        PropertyDefinitionRead.model_validate(defn)
-                        for defn in definitions
-                        if (defn.owner, defn.owner_id) == (owner, owner_id)
-                    ],
-                )
-            )
+            for own in (False, True):
+                if listed := [
+                    PropertyDefinitionRead.model_validate(defn)
+                    for defn in definitions
+                    if (defn.owner, defn.owner_id, defn.own) == (owner, owner_id, own)
+                ]:
+                    groups.append(
+                        PropertyDefinitionGroup(
+                            owner=owner,
+                            owner_id=owner_id,
+                            own=own,
+                            name=name,
+                            definitions=listed,
+                        )
+                    )
     return PropertyDefinitionGroups(groups=groups)
 
 
@@ -594,15 +614,21 @@ async def create_property_definition(
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
 ) -> PropertyDefinition:
-    """Create a property of a tool, on the items inside it, or of a collection,
-    on its files (``owner`` and ``owner_id``).
+    """Create a property of a tool, on the items inside it or with ``own`` on
+    the tool itself, or of a collection, on its files (``owner`` and
+    ``owner_id``).
 
     A tool's requires the right to write the tool (and its write scope of a plug-in);
     a collection's the right to change the collection (and ``files:write`` of a
     plug-in).
     """
     initiative_id = await _require_owner_writable(
-        session, payload.owner, payload.owner_id, current_user, guild_context
+        session,
+        payload.owner,
+        payload.owner_id,
+        current_user,
+        guild_context,
+        own=payload.own,
     )
     await ensure_name_free(
         session,
@@ -616,6 +642,7 @@ async def create_property_definition(
         initiative_id=initiative_id,
         owner=payload.owner,
         owner_id=payload.owner_id,
+        own=payload.own,
         name=payload.name.strip(),
         type=payload.type,
         position=payload.position,
@@ -669,7 +696,12 @@ async def update_property_definition(
     defn = await _get_definition_or_404(session, definition_id)
     data = payload.model_dump(exclude_unset=True)
     await _require_owner_writable(
-        session, str(defn.owner), int(defn.owner_id or 0), current_user, guild_context
+        session,
+        str(defn.owner),
+        int(defn.owner_id or 0),
+        current_user,
+        guild_context,
+        own=defn.own,
     )
     await _lock(session, [defn])
 

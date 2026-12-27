@@ -4217,6 +4217,8 @@ export interface PropertyDefinitionRead {
   owner: string;
   /** The tool's or the collection's id. */
   owner_id: number;
+  /** The tool's own: its value is on the tool itself, not on the items inside it. */
+  own: boolean;
   /** When it was made. */
   created_at: string;
   /** When it last changed. */
@@ -16833,6 +16835,11 @@ export interface PropertyDefinitionCreate {
   owner: string;
   /** The tool's or the collection's id. The property is in its initiative. */
   owner_id: number;
+  /**
+   * The tool's own: its one value is on the tool itself, not on the items inside
+   * it. Every tool in an initiative takes its own.
+   */
+  own?: boolean;
 }
 
 /**
@@ -16843,6 +16850,11 @@ export interface PropertyDefinitionGroup {
   owner: string;
   /** The tool's or the collection's id. */
   owner_id: number;
+  /**
+   * Whether they are the tool's own, on the tool itself, rather than on the items
+   * inside it. A tool with both is listed twice.
+   */
+  own: boolean;
   /** The tool's or the collection's name. */
   name: string;
   /** The properties. */
@@ -16854,7 +16866,7 @@ export interface PropertyDefinitionGroup {
  * reader may edit, each under its owner.
  */
 export interface PropertyDefinitionGroups {
-  /** Each tool's, by kind, then each collection's. */
+  /** Each tool's, by kind, its items' before its own, then each collection's. */
   groups: PropertyDefinitionGroup[];
 }
 
@@ -22248,6 +22260,8 @@ export type ListPropertyDefinitionsParams = {
   owner?: string | null;
   /** The id of the tool or collection ``owner`` names */
   owner_id?: number | null;
+  /** List the tools' own properties, each on its tool, in place of the ones on the items inside them. */
+  own?: boolean;
 };
 
 export type ListPropertyDefinitionsByOwnerParams = {

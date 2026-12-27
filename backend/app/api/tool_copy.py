@@ -390,6 +390,9 @@ async def duplicate(
         else []
     )
     await _copy_extras(session, [(source, copy)], beside=beside)
+    await properties_service.copy_own(
+        session, tool.value, source.id, copy, beside=beside
+    )
     if isinstance(tool, Tool):
         await folders_service.place_new(
             session, tool, copy.id, initiative_id, folder_id

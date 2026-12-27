@@ -1382,7 +1382,8 @@ def property_values_path(tools: ToolSet) -> InitiativePath:
 
     * a tool (a property): a write edits the thing, and the thing is an item
       inside that tool (:attr:`~app.core.tool_set.ToolSet.property_items`),
-      so a value on anything else is refused;
+      or for one of the tool's own the tool itself, so a value on anything
+      else is refused;
     * a collection: its value is on a file in the collection, and written by
       whoever may change the collection, with no edit on the file asked;
     * a plug-in: written by the install that keeps it, on an item it can read,
@@ -1431,9 +1432,12 @@ def property_values_path(tools: ToolSet) -> InitiativePath:
             f"AND cf.file_id = {t}.entity_id) AND {_access('md.initiative_id', True)}"
             f" AND {_collection_writer('md.initiative_id')}"
         )
-        # A tool's property is on an item inside that tool.
+        # A tool's property is on an item inside that tool, and its own on the
+        # tool itself.
         on_item = (
-            f"{ITEM_INSIDE_FN}(md.owner, {t}.entity_type, {t}.entity_id, md.owner_id)"
+            f"(CASE WHEN md.own THEN {t}.entity_type = md.owner"
+            f" AND {t}.entity_id = md.owner_id ELSE {ITEM_INSIDE_FN}(md.owner,"
+            f" {t}.entity_type, {t}.entity_id, md.owner_id) END)"
         )
         answer = (
             f"{t}.entity_type = 'form_response'"
