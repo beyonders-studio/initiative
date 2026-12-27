@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document in Page layout, its equipment table going on to a second page under the same header row](docs/images/releases/table-header-repeat.webp)
 - **PDFs match the page.** A PDF of a document or wiki comes out as **Page layout** shows it: the same text size, line spacing and page ends, with its blank lines, italics and callout icons. It's no longer smaller and tighter, so it can take more pages, and it prints only the headers and footers you write, not your community's name and a page count.
+- **Imported documents keep their look.** Convert a Word, OpenDocument or Pages file, or import a Confluence space, and its fonts, spacing, bullets and Mermaid diagrams come over. Its colors become the nearest ready-made ones, which suit light and dark pages.
+
+  ![A Word file converted to a document: red headings, candle bullets, text wrapped around a picture, and two columns](docs/images/releases/imported-look.webp)
+
+- **Less space under tables.** What follows a table in a document or wiki sits at its usual distance, on the page and in PDFs, so some pages end a little later.
 - **Values that don't update are marked.** An imported cell whose function we don't have shows the value its file was saved with, now with an orange corner to say so. `MMULT`, `MDETERM`, `MUNIT`, `BAHTTEXT` and `DBCS` no longer work, and show `#NAME?` in sheets that use them.
 - **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example. An error code now has the same HTTP status on every route, so some statuses changed: a query that can't run is a `422`, and a file that's too large a `413`.
 
@@ -54,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
 - **WebP pictures in Word exports.** A WebP picture in a document shows in its Word copy, where there was only its alt text.
+- **Captions in exports.** A picture's caption is under it in PDF, Word and Markdown copies.
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Taken initiative names on rename.** Renaming an initiative to the name of a private one you aren't in says the name is taken.
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, stays open while the table finishes loading.

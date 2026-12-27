@@ -26,10 +26,19 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from app.core.search import SearchEntityType
-from app.services.export.lexical import FIELDS
+from app.schemas.color import preset_like
+from app.schemas.tenant.brand import is_font_name
+from app.services.export.lexical import (
+    _SPACING,
+    _WORD_NUMBER_FORMATS,
+    FIELDS,
+    _css_hex,
+    _grid_width,
+    _px,
+)
 from app.services.export.markdown import list_start
 from app.services.import_engine.limits import MAX_NESTING_DEPTH
 from app.services.tenant.files_spreadsheet import _normalize_style
@@ -221,6 +230,25 @@ _YOUTUBE = re.compile(
     r"([A-Za-z0-9_-]{11})"
 )
 
+#: A post on X, by its id.
+_TWEET = re.compile(
+    r"^https?://(?:www\.|mobile\.)?(?:twitter|x)\.com/[^/?#]+/status/(\d+)"
+)
+
+#: Where Confluence puts a picture beside the text, as the editor's wrapping;
+#: an older page gives only the side it is at.
+_IMAGE_WRAPS = {"wrap-left": "left", "wrap-right": "right"}
+#: Where one on a line of its own sits, as that line's alignment.
+_IMAGE_ALIGNS = {
+    "center": "center",
+    "wide": "center",
+    "full-width": "center",
+    "align-end": "right",
+}
+
+#: CSS's names for the bullets that aren't the page's own.
+_CSS_BULLETS = {"circle": "\u25e6", "square": "\u25aa"}
+
 #: A Jira issue key, as it appears in a link to the issue.
 _JIRA_KEY = re.compile(r"^[A-Z][A-Z0-9_]+-\d+$")
 
@@ -253,6 +281,8 @@ UserResolver = Callable[[str], str | None]
 UploadResolver = Callable[[str], str | None]
 #: ``filename`` → the ref of the file the attachment became, or ``None``.
 FileResolver = Callable[[str], str | None]
+#: ``filename`` → the Mermaid source an attachment holds, or ``None``.
+DiagramResolver = Callable[[str], str | None]
 #: The block listing the pages beneath this one, or ``None`` when it has none.
 ChildrenResolver = Callable[[], dict[str, Any] | None]
 
@@ -410,6 +440,34 @@ def _field(element: _Element, fmt: int) -> dict[str, Any]:
     }
 
 
+def _in_style(node: dict, outer: dict[str, str]) -> dict:
+    """``node`` set in ``outer``, under any style of its own."""
+    if node.get("type") == "link":
+        return {**node, "children": [_in_style(n, outer) for n in node["children"]]}
+    if node.get("type") not in ("text", "field"):
+        return node
+    style = outer | _declarations(node["style"])
+    return {**node, "style": "".join(f"{k}: {v};" for k, v in style.items())}
+
+
+#: The color of black text in a cell with a fill, until the cell is read: it
+#: is over any color set around the text, and the cell's to pick.
+_CELLS_OWN = "inherit"
+
+
+def _settled(node: dict) -> dict:
+    """``node`` with each color that is its cell's to pick left out."""
+    if "children" in node:
+        return {**node, "children": [_settled(n) for n in node["children"]]}
+    if "style" not in node:
+        return node
+    return {**node, "style": node["style"].replace(f"color: {_CELLS_OWN};", "")}
+
+
+def _all_in_style(nodes: list[dict], outer: dict[str, str]) -> list[dict]:
+    return [_in_style(node, outer) for node in nodes] if outer else nodes
+
+
 def _linebreak() -> dict[str, Any]:
     return {"type": "linebreak", "version": 1}
 
@@ -430,7 +488,12 @@ def _tidy_inline(nodes: list[dict]) -> list[dict]:
         if _is_text(node):
             if not node["text"]:
                 continue
-            if out and _is_text(out[-1]) and out[-1]["format"] == node["format"]:
+            if (
+                out
+                and _is_text(out[-1])
+                and out[-1]["format"] == node["format"]
+                and out[-1]["style"] == node["style"]
+            ):
                 out[-1] = {**out[-1], "text": out[-1]["text"] + node["text"]}
                 continue
         out.append(node)
@@ -489,8 +552,10 @@ class _Walker:
         site_url: str | None,
         children: ChildrenResolver | None = None,
         file: FileResolver | None = None,
+        diagram: DiagramResolver | None = None,
     ) -> None:
         self.children = children
+        self.diagram = diagram
         self.file = file
         self.page = page
         self.user = user
@@ -498,6 +563,10 @@ class _Walker:
         self.attachment = attachment
         self.site_url = (site_url or "").rstrip("/")
         self.result = StorageResult(content={})
+        #: The body's headings (:func:`_headings`).
+        self.headings: dict[str, str] = {}
+        #: Whether the table cell being read has a fill of its own.
+        self.filled = False
 
     # -- bookkeeping --------------------------------------------------------
 
@@ -552,6 +621,14 @@ class _Walker:
             if isinstance(node, _Element) and self.is_block(node):
                 flush()
                 out.extend(self.block(node, fmt=fmt))
+            elif (
+                isinstance(node, _Element)
+                and node.tag == "ac:image"
+                and (align := _IMAGE_ALIGNS.get(node.attr("ac:layout")))
+            ):
+                flush()
+                if line := self.image_node(node):
+                    out.append({**_paragraph(line), "format": align})
             else:
                 pending.extend(self.inline([node], fmt=fmt))
         flush()
@@ -563,13 +640,19 @@ class _Walker:
         if element.tag == "ac:structured-macro":
             return element.attr("ac:name") not in _INLINE_MACROS
         if element.tag == "a" and element.attr("data-card-appearance") == "embed":
-            return _YOUTUBE.match(element.attr("href")) is not None
+            return _embed(element.attr("href")) is not None
         return False
 
     def block(self, element: _Element, *, fmt: int = 0) -> list[dict]:
         tag = element.tag
         if tag == "p":
-            return self.lines(element, _paragraph([]), fmt=fmt)
+            named = element.attr("data-style")
+            line = (
+                _element(named, [])
+                if named in ("title", "subtitle")
+                else _paragraph([])
+            )
+            return self.lines(element, line, fmt=fmt)
         if len(tag) == 2 and tag[0] == "h" and tag[1] in "123456":
             return self.lines(element, _element("heading", [], tag=tag), fmt=fmt)
         if tag in ("ul", "ol"):
@@ -599,18 +682,9 @@ class _Walker:
             return self.macro(element)
         if tag == "ac:adf-extension":
             return self.adf_extension(element, fmt=fmt)
-        if tag == "a":
-            # A video Confluence embeds, as the editor's own embed.
-            match = _YOUTUBE.match(element.attr("href"))
-            if match:
-                return [
-                    {
-                        "type": "youtube",
-                        "version": 1,
-                        "format": "",
-                        "videoID": match.group(1),
-                    }
-                ]
+        if tag == "a" and (embed := _embed(element.attr("href"))):
+            # What Confluence embeds, as the editor's own embed.
+            return [embed]
         # div, section, a layout cell met out of place: its content counts.
         return self.blocks(element.children, fmt=fmt)
 
@@ -621,7 +695,10 @@ class _Walker:
         for index, part in enumerate(_parted(element.children)):
             if index or _css(element).get("break-before") == "page":
                 out.append({"type": "pagebreak", "version": 1})
-            if line := _tidy_inline(self.inline(part, fmt=fmt)):
+            line = _tidy_inline(self.inline(part, fmt=fmt))
+            # Confluence leaves empty ones about; a Word file's are blank lines.
+            if line or element.attr("data-blank"):
+                line = _all_in_style(line, _text_style(element, filled=self.filled))
                 out.append({**block, **_placed(element), "children": line})
         return out
 
@@ -653,6 +730,14 @@ class _Walker:
         kind = node.attr("type") if node is not None else ""
         attrs = _adf_attributes(node) if node is not None else {}
         content = node.first("ac:adf-content") if node is not None else None
+        if content is not None and "mermaid" in attrs.get("extension-key", "").lower():
+            # Its source is a code block inside it.
+            source = next(
+                (e for e in _descendants(content) if e.tag == "ac:plain-text-body"),
+                None,
+            )
+            if source is not None:
+                return [self.code(_text_of(source), "mermaid")]
         if node is not None and kind == "panel":
             body = self.blocks(content.children, fmt=fmt) if content else []
             return [
@@ -720,10 +805,17 @@ class _Walker:
                     inline.append(grandchild)
             added = self.list_items(inline, nested, value)
             added[0] |= _placed(child)
+            added[0]["children"] = _all_in_style(
+                added[0]["children"], _text_style(child, filled=self.filled)
+            )
             items.extend(added)
         if not items:
             return None
-        return self.list_wrapper(list_type, items, start)
+        marker: dict[str, Any] = _marker(element, list_type)
+        picture = element.attr("data-bullet")
+        if picture and self.image and (src := self.image(picture)):
+            marker = {"bullet": {"src": src}}
+        return self.list_wrapper(list_type, items, start, marker)
 
     def list_items(
         self,
@@ -744,13 +836,20 @@ class _Walker:
             items.append(_element("listitem", [sub], value=value))
         return items
 
-    def list_wrapper(self, list_type: str, items: list[dict], start: int = 1) -> dict:
+    def list_wrapper(
+        self,
+        list_type: str,
+        items: list[dict],
+        start: int = 1,
+        marker: dict[str, Any] | None = None,
+    ) -> dict:
         return _element(
             "list",
             items,
             listType=list_type,
             start=start,
             tag="ol" if list_type == "number" else "ul",
+            **({"$": marker} if marker else {}),
         )
 
     def task_list(self, element: _Element) -> dict | None:
@@ -791,7 +890,7 @@ class _Walker:
     def inline_of(self, block: dict) -> list[dict]:
         """A block's inline content, for a place that can only hold a line."""
         node_type = block.get("type")
-        if node_type in ("paragraph", "heading", "quote"):
+        if node_type in ("paragraph", "heading", "quote", "title", "subtitle"):
             return list(block["children"])
         if node_type == "code":
             text = "".join(
@@ -865,8 +964,12 @@ class _Walker:
                 header = 0
                 if cell.tag == "th":
                     header = _HEADER_ROW if not rows else _HEADER_COLUMN
-                content = self.cell_blocks(cell)
                 style = _cell_style(cell)
+                self.filled = "fill" in style
+                content = self.cell_blocks(cell)
+                if self.filled:
+                    content = [_settled(block) for block in content]
+                self.filled = False
                 extra: dict[str, Any] = {
                     "headerState": header,
                     "colSpan": _span(cell.attr("colspan")),
@@ -884,7 +987,15 @@ class _Walker:
         if not rows:
             return []
         fit = element.attr("data-auto-fit")
-        own = {"$": {"autoFit": fit}} if fit in ("contents", "window") else {}
+        own: dict[str, Any] = {}
+        widths = _column_widths(element)
+        spans = [[[c["colSpan"], c["rowSpan"]] for c in r["children"]] for r in rows]
+        if widths and fit != "contents" and len(widths) == _grid_width(spans):
+            own["colWidths"] = widths
+            # Confluence's are for its own page: here, shares of this one.
+            fit = fit or "window"
+        if fit in ("contents", "window"):
+            own["$"] = {"autoFit": fit}
         return [_element("table", rows, **own)]
 
     def table_rows(self, element: _Element) -> list[_Element]:
@@ -947,6 +1058,17 @@ class _Walker:
                     params.get("language", "") if name == "code" else "",
                 )
             ]
+        if "mermaid" in name.lower():
+            # Each app that draws them names its macro its own way, and keeps
+            # the source in it or in a file attached to the page.
+            filename = params.get("filename", "")
+            source = _text_of(plain or rich) if plain or rich else ""
+            if not source.strip() and self.diagram:
+                source = self.diagram(filename) or ""
+            if source.strip():
+                return [self.code(source, "mermaid")]
+            self.drop(name)
+            return [_paragraph([_text(filename)])] if filename else []
         if name in _CALLOUT_MACROS:
             body = self.blocks(rich.children) if rich else []
             title = params.get("title", "")
@@ -980,6 +1102,14 @@ class _Walker:
         card = self.file_card(macro, in_link=False)
         if card is not None:
             return [_paragraph(card)]
+        if name in _EMBED_MACROS:
+            # One that shows an address is that embed here, or a link to it.
+            shown = next((e for e in _descendants(macro) if e.tag == "ri:url"), None)
+            url = shown.attr("ri:value") if shown is not None else ""
+            if embed := _embed(url):
+                return [embed]
+            if _safe_url(url):
+                return [_paragraph(self.link(url, [_text(url)], False))]
         if name in _GENERATED_MACROS or name in _EMBED_MACROS:
             self.drop(name)
             return []
@@ -1011,6 +1141,16 @@ class _Walker:
         return out
 
     def inline_element(
+        self, element: _Element, *, fmt: int, in_link: bool
+    ) -> list[dict]:
+        """An element inside a line, its words in the style it sets."""
+        content = self.inline_content(element, fmt=fmt, in_link=in_link)
+        if self.is_block(element):
+            # Its lines have it already.
+            return content
+        return _all_in_style(content, _text_style(element, filled=self.filled))
+
+    def inline_content(
         self, element: _Element, *, fmt: int, in_link: bool
     ) -> list[dict]:
         tag = element.tag
@@ -1051,7 +1191,9 @@ class _Walker:
         return self.inline(element.children, fmt=fmt, in_link=in_link)
 
     def link(self, url: str, children: list[dict], in_link: bool) -> list[dict]:
-        safe = _safe_url(url)
+        # The ones here go to a heading (`heading_url`).
+        inside = url.startswith("#")
+        safe = url if inside else _safe_url(url)
         if not children:
             return []
         if safe is None or in_link:
@@ -1062,7 +1204,7 @@ class _Walker:
                 children,
                 url=safe,
                 rel="noopener noreferrer",
-                target="_blank",
+                target=None if inside else "_blank",
                 title=None,
             )
         ]
@@ -1070,6 +1212,8 @@ class _Walker:
     def anchor(self, element: _Element, *, fmt: int, in_link: bool) -> list[dict]:
         children = self.inline(element.children, fmt=fmt, in_link=True)
         href = element.attr("href")
+        if href.startswith("#"):
+            href = self.heading_url(href[1:])
         linked = self.link(href, children, in_link)
         key = self.jira_key_of(href)
         if key and len(linked) == 1 and linked[0].get("type") == "link":
@@ -1077,6 +1221,11 @@ class _Walker:
             # the issue became, if it came over, and leaves the link if not.
             linked[0]["importJiraKey"] = key
         return linked
+
+    def heading_url(self, name: str) -> str:
+        """A link to the heading ``name`` names, or nothing for no heading."""
+        slug = self.headings.get(_heading_key(unquote(name)))
+        return f"#{slug}" if slug else ""
 
     def jira_key_of(self, url: str) -> str | None:
         """The issue key a URL names, when it is an issue on this site."""
@@ -1155,9 +1304,8 @@ class _Walker:
             return self.link(url, body or [_text(url, fmt)], in_link)
 
         anchor = element.attr("ac:anchor")
-        if body:
-            return body
-        return [_text(anchor, fmt)] if anchor else []
+        words = body or ([_text(anchor, fmt)] if anchor else [])
+        return self.link(self.heading_url(anchor), words, in_link)
 
     def image_node(self, element: _Element) -> list[dict]:
         alt = element.attr("ac:alt") or element.attr("alt") or element.attr("title")
@@ -1185,8 +1333,9 @@ class _Walker:
         if not src:
             self.drop("image")
             return [_text(f"[{alt}]")] if alt else []
-        # A caption reads under its picture, in italics.
-        after = [_linebreak(), _text(caption, ITALIC)] if caption else []
+        # The caption's own editor holds plain paragraphs alone.
+        root = _element("root", [_paragraph([_text(caption)])])
+        wrap = _image_wrap(element)
         return [
             {
                 "type": "image",
@@ -1198,9 +1347,10 @@ class _Walker:
                     element.attr("ac:height") or element.attr("height")
                 ),
                 "maxWidth": 800,
-                "showCaption": False,
-            },
-            *after,
+                "showCaption": bool(caption),
+                **({"caption": {"editorState": {"root": root}}} if caption else {}),
+                **({"$": {"wrap": wrap}} if wrap else {}),
+            }
         ]
 
     def inline_macro(self, macro: _Element, *, fmt: int, in_link: bool) -> list[dict]:
@@ -1282,6 +1432,18 @@ def _descendants(element: _Element):
         yield from _descendants(child)
 
 
+def diagram_files(xhtml: str) -> set[str]:
+    """The attachments a page body's Mermaid macros keep their source in."""
+    if "mermaid" not in xhtml.lower():
+        return set()
+    return {
+        _parameters(macro).get("filename", "")
+        for macro in _descendants(_parse(xhtml))
+        if macro.tag == "ac:structured-macro"
+        and "mermaid" in macro.attr("ac:name").lower()
+    } - {""}
+
+
 def _adf_attributes(node: _Element) -> dict[str, str]:
     return {
         child.attr("key"): _text_of(child).strip()
@@ -1319,6 +1481,38 @@ def _emoticon(element: _Element) -> str:
     return _EMOTICONS.get(name, fallback or (f":{name}:" if name else ""))
 
 
+def _image_wrap(image: _Element) -> dict[str, Any] | None:
+    """How text wraps around a picture, as the editor keeps it; ``None`` for
+    one in line."""
+    layout = image.attr("ac:layout")
+    mode = image.attr("data-wrap") or (
+        _IMAGE_WRAPS.get(layout) if layout else image.attr("ac:align")
+    )
+    if mode in ("left", "right"):
+        return {"mode": mode}
+    if mode in ("behind", "front"):
+        return {
+            "mode": mode,
+            "x": int(image.attr("data-x")),
+            "y": int(image.attr("data-y")),
+        }
+    return None
+
+
+def _embed(url: str) -> dict[str, Any] | None:
+    """The editor's own embed of ``url``, where it has one."""
+    if match := _YOUTUBE.match(url):
+        return {
+            "type": "youtube",
+            "version": 1,
+            "format": "",
+            "videoID": match.group(1),
+        }
+    if match := _TWEET.match(url):
+        return {"type": "tweet", "version": 1, "format": "", "tweetID": match.group(1)}
+    return None
+
+
 def _span(raw: str) -> int:
     return int(raw) if raw.strip().isdigit() and int(raw) > 0 else 1
 
@@ -1327,14 +1521,109 @@ def _span(raw: str) -> int:
 _TEXT_ALIGNS = frozenset({"left", "start", "center", "right", "end", "justify"})
 
 
-def _css(element: _Element) -> dict[str, str]:
-    """An element's inline CSS, by property, in lower case."""
-    declarations = (part.partition(":") for part in element.attr("style").split(";"))
+def _declarations(style: str) -> dict[str, str]:
+    """Inline CSS by property, in lower case but for a font's name."""
+    declarations = (part.partition(":") for part in style.split(";"))
     return {
-        name.strip().lower(): value.strip().lower()
+        (key := name.strip().lower()): value.strip()
+        if key == "font-family"
+        else value.strip().lower()
         for name, _, value in declarations
         if value.strip()
     }
+
+
+def _css(element: _Element) -> dict[str, str]:
+    return _declarations(element.attr("style"))
+
+
+def _lightness(color: str) -> float:
+    """How light a ``#rrggbb`` is, from 0, black, to 1, white."""
+    channels = [int(color[i : i + 2], 16) for i in (1, 3, 5)]
+    return (max(channels) + min(channels)) / 510
+
+
+def _text_style(element: _Element, *, filled: bool) -> dict[str, str]:
+    """The color, highlight, font and size an element's CSS sets its text in,
+    as the editor keeps them. A color is the preset it is like, which suits a
+    light page and a dark one; in a table cell ``filled`` with a color of its
+    own, the same on both, it stays as it is, and black is the cell's to
+    pick."""
+    css = _css(element)
+    style: dict[str, str] = {}
+    if color := _css_hex(css.get("color")):
+        name = preset_like(color)
+        if filled:
+            style["color"] = _CELLS_OWN if name == "contrast" else color
+        elif _lightness(color) > 0.9:
+            # For a dark fill behind it: no preset is as light.
+            style["color"] = color
+        else:
+            style["color"] = f"var(--preset-{name})"
+    highlight = _css_hex(css.get("background-color"))
+    if highlight and highlight != "#ffffff":
+        # A preset's is pale; a dark one has light text on it.
+        style["background-color"] = (
+            highlight
+            if filled or _lightness(highlight) < 0.4
+            else f"var(--preset-{preset_like(highlight)}-soft)"
+        )
+    font = css.get("font-family", "").split(",")[0].strip().strip("\"'")
+    if is_font_name(font) and not font.startswith("var("):
+        # Where a device lacks the font, the document's own.
+        style["font-family"] = f'"{font}", var(--theme-body)'
+    size = _px(css.get("font-size", ""))
+    if size is not None and 1 <= size <= 400:
+        style["font-size"] = f"{round(size, 2):g}px"
+    return style
+
+
+def _marker(element: _Element, list_type: str) -> dict[str, str]:
+    """How a list's CSS counts or marks its items, as the editor's list keeps
+    it; nothing where that is the page's own way."""
+    kind = _css(element).get("list-style-type", "")
+    if list_type == "number":
+        return {"numberFormat": kind} if kind in _WORD_NUMBER_FORMATS else {}
+    bullet = _CSS_BULLETS.get(kind, kind.strip('"'))
+    if len(bullet) != 1 or not bullet.isprintable() or bullet in " \u2022":
+        return {}
+    return {"bullet": bullet}
+
+
+def _heading_key(name: str) -> str:
+    """What a heading and a link to it have in common, however each app
+    writes the heading's name in the link."""
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def _heading_slug(text: str) -> str:
+    """The id the editor gives a heading (``slugify``, `slug.ts`)."""
+    slug = re.sub(r"\s+", "-", text.strip().lower())
+    return re.sub(r"--+", "-", re.sub(r"[^a-z0-9_-]", "", slug)).strip("-")
+
+
+def _headings(tree: _Element) -> dict[str, str]:
+    """The body's headings' slugs, by each name a link may give one: its
+    words, an id, or an anchor macro in it."""
+    found: dict[str, str] = {}
+    for element in _descendants(tree):
+        if len(element.tag) != 2 or element.tag[0] != "h" or element.tag[1] == "r":
+            continue
+        anchors = [
+            macro
+            for macro in _descendants(element)
+            if macro.tag == "ac:structured-macro" and macro.attr("ac:name") == "anchor"
+        ]
+        # Its one parameter is its name, and has none itself.
+        marks = [_text_of(macro) for macro in anchors]
+        for macro in anchors:
+            # Its name is no part of the heading's words.
+            macro.children.clear()
+        words = _text_of(element)
+        if slug := _heading_slug(words):
+            for name in (words, *element.attr("id").split(), *marks):
+                found.setdefault(_heading_key(name), slug)
+    return found
 
 
 def _parted(nodes: list[_Element | str]) -> list[list[_Element | str]]:
@@ -1358,32 +1647,55 @@ def _parted(nodes: list[_Element | str]) -> list[list[_Element | str]]:
     return parts
 
 
+#: What a paragraph keeps of its spacing, by the CSS it is read from.
+_SPACING_CSS = {
+    "lineSpacing": "line-height",
+    "spaceBefore": "margin-top",
+    "spaceAfter": "margin-bottom",
+    "indentLeft": "margin-left",
+    "indentRight": "margin-right",
+}
+
+
+def _spacing_value(css: str, *, line: bool) -> float | None:
+    """A margin in px, or a line height as a multiple of a single line, which
+    Word writes as a percentage; ``None`` for anything else."""
+    unit = "%" if line else "px"
+    number = css.removesuffix(unit)
+    if not css.endswith(unit) or not number.replace(".", "", 1).isdecimal():
+        return None
+    return round(float(number) / 100, 2) if line else float(number)
+
+
 def _placed(element: _Element) -> dict[str, Any]:
     """The alignment a paragraph, heading or list item's ``text-align`` gives
-    it, and the indents its left and right margins do."""
+    it, its indents and the space around it from its margins, and its line
+    spacing."""
     css = _css(element)
     placed: dict[str, Any] = {}
     if css.get("text-align") in _TEXT_ALIGNS:
         placed["format"] = css["text-align"]
-    indents = {
-        key: float(px)
-        for key, side in (("indentLeft", "left"), ("indentRight", "right"))
-        if (margin := css.get(f"margin-{side}", "")).endswith("px")
-        and (px := margin[:-2]).replace(".", "", 1).isdecimal()
-        and 0 < float(px) <= 1000
-    }
-    if indents:
-        placed["$"] = indents
+    spacing: dict[str, float] = {}
+    for key, name in _SPACING_CSS.items():
+        value = _spacing_value(css.get(name, ""), line=key == "lineSpacing")
+        _, low, high = _SPACING[key]
+        # No indent is the page's own.
+        if value is None or not low <= value <= high:
+            continue
+        if value or not key.startswith("indent"):
+            spacing[key] = value
+    if spacing:
+        placed["$"] = spacing
     return placed
 
 
 def _cell_style(cell: _Element) -> dict[str, Any]:
     """A table cell's fill, vertical alignment and borders, from its inline
-    CSS, as the editor reads a pasted cell (``styleFromCss``): a white fill,
+    CSS or the color Confluence notes on it, as the editor reads a pasted cell (``styleFromCss``): a white fill,
     which other apps write on every cell, is left out, so a cell keeps the
     page's own."""
     css = _css(cell)
-    fill = css.get("background-color")
+    fill = css.get("background-color") or _css_hex(cell.attr("data-highlight-colour"))
     border = {
         side: edge
         for side in ("top", "right", "bottom", "left")
@@ -1395,6 +1707,14 @@ def _cell_style(cell: _Element) -> dict[str, Any]:
         "border": border,
     }
     return _normalize_style(style) or {}
+
+
+def _column_widths(table: _Element) -> list[int]:
+    """A table's column widths in px, where it gives every column one."""
+    group = table.first("colgroup")
+    columns = [c for c in group.elements() if c.tag == "col"] if group else []
+    widths = [round(_px(_css(column).get("width", "")) or 0) for column in columns]
+    return widths if all(0 < width < 10_000 for width in widths) else []
 
 
 def _border_edge(css: str) -> dict[str, str] | None:
@@ -1428,6 +1748,7 @@ def storage_to_lexical(
     site_url: str | None = None,
     children: ChildrenResolver | None = None,
     file: FileResolver | None = None,
+    diagram: DiagramResolver | None = None,
 ) -> StorageResult:
     """Convert one page body.
 
@@ -1437,8 +1758,8 @@ def storage_to_lexical(
     ``image`` and ``attachment`` give the URL an attachment is served from
     here, by filename; an image nobody can place becomes its alt text and is
     counted. ``file`` names the file an attachment became, and a link to
-    one becomes a mention of it. ``site_url`` is where a Jira issue macro
-    links to.
+    one becomes a mention of it. ``diagram`` reads the Mermaid source an
+    attachment holds. ``site_url`` is where a Jira issue macro links to.
 
     A wiki-page mention is written with ``entityId`` 0 and an ``importSlug``:
     the apply swaps in the imported page's id, or turns it back into text if
@@ -1453,8 +1774,10 @@ def storage_to_lexical(
         site_url=site_url,
         children=children,
         file=file,
+        diagram=diagram,
     )
     tree = _parse(xhtml if isinstance(xhtml, str) else "")
+    walker.headings = _headings(tree)
     body = walker.blocks(tree.children)
     walker.result.content = {
         "root": {

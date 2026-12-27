@@ -149,3 +149,37 @@ RequiredColorStr = Annotated[str, AfterValidator(required_color)]
 AlphaColorStr = Annotated[str | None, AfterValidator(_stored_alpha_color)]
 #: ``#rrggbb`` and nothing else.
 HexColorStr = Annotated[str, AfterValidator(hex_color)]
+
+
+#: Where each family of hues ends, in degrees, as the preset it is.
+_HUES = (
+    (15, "red"),
+    (36, "orange"),
+    (45, "amber"),
+    (68, "yellow"),
+    (95, "lime"),
+    (165, "green"),
+    (182, "teal"),
+    (199, "cyan"),
+    (245, "blue"),
+    (255, "indigo"),
+    (290, "purple"),
+    (335, "pink"),
+    (350, "rose"),
+    (360, "red"),
+)
+
+
+def preset_like(color: str) -> str:
+    """The preset an app that has none of ours means by ``color``, a
+    ``#rrggbb``: its hue's, or ``gray``, or ``contrast`` for black and what is
+    nearly black. A preset has a shade for a light page and one for a dark."""
+    red, green, blue = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    hue, light, saturation = colorsys.rgb_to_hls(red, green, blue)
+    if light < 0.2 or (saturation < 0.25 and light < 0.3):
+        return "contrast"
+    if saturation < 0.25:
+        return "gray"
+    if 15 <= hue * 360 < 45 and light < 0.35:
+        return "brown"
+    return next(name for end, name in _HUES if hue * 360 <= end)

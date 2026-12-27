@@ -385,6 +385,8 @@
     }
   }
   let items = lst.at("items", default: ())
+  // None between items that set the space before them, as in the editor.
+  let apart = if items.all(item => "before" in spacing_of(item)) { 0pt } else { item_spacing }
   // The width of the text where an item has its own alignment.
   let width = if items.any(item => "align" in item) { 100% } else { auto }
   // A marker ends 8px before its item's words.
@@ -392,7 +394,7 @@
   let draw(items, start) = if checklist {
     grid(
       columns: (check_inset, 1fr),
-      row-gutter: item_spacing,
+      row-gutter: apart,
       // A box sits beside its item's first line, past the item's space before.
       ..items
         .map(item => {
@@ -417,7 +419,7 @@
       numbering: n => marker(in_lines(item_line, numbering(pattern, n))),
       start: start,
       body-indent: 8 * px,
-      spacing: item_spacing,
+      spacing: apart,
       ..items.map(item_body),
     )
   } else {
@@ -427,7 +429,7 @@
         box(baseline: 3 * px, image("assets/" + bullet.asset, width: 16 * px, height: 16 * px, fit: "contain"))
       } else { h(1fr) + box(baseline: -3 * px, circle(radius: 2.75 * px, fill: black)) })),
       body-indent: 8 * px,
-      spacing: item_spacing,
+      spacing: apart,
       ..items.map(item_body),
     )
   }
@@ -440,8 +442,8 @@
     while next < items.len() and left_of(items.at(next)) == left { next += 1 }
     let drawn = draw(items.slice(first, next), first + lst.at("start", default: 1))
     block(
-      above: item_spacing,
-      below: if next < items.len() { item_spacing } else { 0pt },
+      above: apart,
+      below: if next < items.len() { apart } else { 0pt },
       width: width,
       inset: (right: if checklist { check_inset } else { item_inset }),
       if left + shift == 0pt { drawn } else { pad(left: left + shift, drawn) },
@@ -644,7 +646,17 @@
     render_list(b, color: theme_color("primary"))
   } else if btype == "image" {
     // It stands on its line, whose words would reach 8px below it.
-    context block(above: gap, below: 0pt, inset: (bottom: if "wrap" in b { 0pt } else { 8 * px }), render_picture(b, text_width()))
+    context {
+      let drawn = render_picture(b, text_width())
+      if "caption" in b {
+        // Its words go no wider than it is.
+        drawn = block(width: measure(drawn, width: text_width()).width, {
+          block(spacing: 0pt, drawn)
+          block(above: 4 * px, below: 0pt, in_lines(28 * px, emph(b.caption)))
+        })
+      }
+      block(above: gap, below: 0pt, inset: (bottom: if "wrap" in b { 0pt } else { 8 * px }), drawn)
+    }
   } else if btype == "table" {
     let rows = b.at("rows", default: ())
     if rows.len() > 0 {
@@ -708,8 +720,6 @@
           ..(if head > 0 { (table.header(..cells.slice(0, head).flatten()),) } else { () }),
           ..cells.slice(head).flatten(),
         ))
-        // Beside the next block's own space, not shared with it.
-        if not b.at("ends", default: false) { v(30 * px) }
       }
     }
   } else if btype == "shape" {
@@ -877,6 +887,8 @@
     // The first block of a document keeps its space over it, but for a
     // paragraph's or a heading's.
     if i == 0 and wrap == none { v((quote: gap, callout: gap, list: item_spacing, code: 8 * px).at(b.type, default: 0pt)) }
+    // Nor has a table any space of its own, but between it and another.
+    if i > 0 and b.type == "table" and blocks.at(i - 1).type == "table" { v(gap, weak: true) }
     if wrap == none {
       render_block(b, theme: theme, offset: offset)
     } else if wrap.mode == "left" or wrap.mode == "right" {
