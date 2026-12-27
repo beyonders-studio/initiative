@@ -23,6 +23,7 @@ import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import { $selectedTable } from "@/ui/editor/extensions/table-commands-extension";
 import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
+import { useGridSpacings } from "@/ui/editor/page-grid";
 import { PAGE_LAYOUTS, type PageView, Ruler, ZOOM_LIMITS } from "@/ui/editor/page-view";
 import { type ReadImport, useImportFile } from "@/ui/editor/plugins/actions/import-export-plugin";
 import { toggleMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
@@ -104,6 +105,62 @@ const LayoutSubmenu = ({ view, toggleSource }: { view: PageView; toggleSource?: 
   );
 };
 
+/** A square ruled into `cells` across, or left empty. */
+const GridIcon = ({ cells = 1 }: { cells?: number }) => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden className="size-4">
+    <path
+      d={[
+        "M1.5 1.5h13v13h-13z",
+        ...Array.from({ length: cells - 1 }, (_, index) => {
+          const at = 1.5 + ((index + 1) * 13) / cells;
+          return `M${at} 1.5v13M1.5 ${at}h13`;
+        }),
+      ].join("")}
+    />
+  </svg>
+);
+
+/** The grid on the pages: how far apart its lines are, and whether pictures
+ *  and shapes snap to it. */
+const GridSubmenu = ({ view }: { view: PageView }) => {
+  const { t } = useTranslation("editor");
+  const spacings = useGridSpacings();
+  const icon = (index: number) => <GridIcon cells={spacings.length + 1 - index} />;
+  const choices = [
+    {
+      id: "none",
+      label: t("view.noGrid"),
+      icon: <GridIcon />,
+      active: view.grid === null,
+      run: () => view.show({ grid: null }),
+    },
+    ...spacings.map(({ label }, index) => ({
+      id: String(index),
+      label,
+      icon: icon(index),
+      active: view.grid === index,
+      run: () => view.show({ grid: index }),
+    })),
+  ];
+  return (
+    <RibbonSubmenu
+      icon={icon(view.grid ?? 1)}
+      label={t("view.grid")}
+      value={choices.find(({ active }) => active)?.label}
+    >
+      <RibbonChoices choices={choices} />
+      <DropdownMenuSeparator />
+      <DropdownMenuCheckboxItem
+        checked={view.snap}
+        disabled={view.grid === null}
+        onCheckedChange={(snap) => view.show({ snap })}
+      >
+        {t("view.snapToGrid")}
+      </DropdownMenuCheckboxItem>
+    </RibbonSubmenu>
+  );
+};
+
 /** A row that makes the page smaller and larger, the menu staying open. */
 const ZoomRow = ({ view }: { view: PageView }) => {
   const { t, i18n } = useTranslation("editor");
@@ -161,6 +218,7 @@ const ViewEntries = ({
           {t("view.ruler")}
         </DropdownMenuCheckboxItem>
       )}
+      {view.layout === "page" ? <GridSubmenu view={view} /> : null}
       <DropdownMenuCheckboxItem
         checked={view.gridlines}
         onCheckedChange={(gridlines) => view.show({ gridlines })}
