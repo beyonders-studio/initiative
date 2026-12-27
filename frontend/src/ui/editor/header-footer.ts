@@ -48,6 +48,8 @@ export interface HeaderFooterEditing {
     options?: { page?: number; $write?: (node: HeaderFooterNode) => void }
   ) => void;
   close: () => void;
+  /** Write in the text with its pages shown, for what only they can say. */
+  onPages: ($write: () => void) => void;
 }
 
 /** Put the caret back where it was in the text, or at its start. */
@@ -77,7 +79,7 @@ function $returnTo(before: RangeSelection | null) {
 export function useHeaderFooter(
   editor: LexicalEditor,
   view: PageView,
-  { pages, setup }: Laid,
+  { pages }: Laid,
   writable: boolean
 ): HeaderFooterEditing {
   const onPage = view.layout === "page";
@@ -89,18 +91,21 @@ export function useHeaderFooter(
     return node && { key: node.getKey(), part: node.getPart(), pages: node.getPages() };
   });
 
+  const setup = useEditorValue(editor, $getHeaderFooterSetup);
+
   const close = () => editor.update(() => $returnTo(before.current));
 
-  // Where it cannot be written in, or is not shown, the caret is not in it.
-  const left = now !== null && !(enabled && onPage);
+  const shows = (page: number) => headerFooterOn(page, setup) === now?.pages;
+  const first = shows(at) ? at : pages.findIndex((_, page) => shows(page));
+
+  // Where it cannot be written in, or no page shows it, the caret is not in it.
+  const left = now !== null && !(enabled && onPage && (first >= 0 || !pages.length));
   const leave = useEffectEvent(close);
   useEffect(() => {
     if (left) leave();
   }, [left]);
 
   const edited = now !== null && !left ? now : null;
-  const shows = (page: number) => headerFooterOn(page, setup) === edited?.pages;
-  const first = shows(at) ? at : pages.findIndex((_, page) => shows(page));
   const page = Math.max(0, first);
 
   const key = edited?.key;
@@ -142,6 +147,10 @@ export function useHeaderFooter(
     return pageAt(pages, ((y >= top && y <= bottom ? y : top) - from) / view.scale);
   };
 
+  const $sizePages = () => {
+    if (!$getPageSetup().size) $setPage({}, view.paper);
+  };
+
   return {
     enabled,
     edited: edited && { ...edited, page },
@@ -156,7 +165,7 @@ export function useHeaderFooter(
           before.current = $isRangeSelection(selection) ? selection.clone() : null;
         }
         // One drawn on pages keeps the page it is drawn on.
-        if (!$getPageSetup().size) $setPage({}, view.paper);
+        $sizePages();
         const node = $ensureHeaderFooter(part, headerFooterOn(target, $getHeaderFooterSetup()));
         $write?.(node);
         key = node.getKey();
@@ -181,5 +190,12 @@ export function useHeaderFooter(
       });
     },
     close,
+    onPages: ($write) => {
+      if (!onPage) view.setLayout("page");
+      editor.update(() => {
+        $sizePages();
+        $write();
+      });
+    },
   };
 }

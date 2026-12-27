@@ -21,7 +21,7 @@ import {
   type PageSize,
 } from "@/ui/editor/extensions/page-setup-extension";
 import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
-import { HEADER_DISTANCE, type Laid, type PageArea } from "@/ui/editor/page-flow";
+import { HEADER_DISTANCE, type Laid, mostTaken, type PageArea } from "@/ui/editor/page-flow";
 import { $isMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { host, useMetric } from "@/ui/host";
 import { PX_PER_TWIP, useLengthUnit } from "@/ui/lib/length";
@@ -309,7 +309,7 @@ export function PageSheet({
                   aria-hidden
                   inert
                   className={cn(
-                    "pointer-events-none absolute z-2 select-none",
+                    "pointer-events-none absolute z-2 select-none overflow-hidden",
                     part === "footer" && "-translate-y-full",
                     // Written in on their own, they step back from the text.
                     enabled && "opacity-60"
@@ -321,6 +321,11 @@ export function PageSheet({
                         : sheetTop + sheetHeight - HEADER_DISTANCE,
                     left: px(left),
                     right: px(right),
+                    // Cut off where it would run over the text.
+                    maxHeight: Math.max(
+                      0,
+                      (part === "header" ? head : foot) - HEADER_DISTANCE + mostTaken(height)
+                    ),
                     ["--field-page" as string]: quoted(numbering.start + index),
                   }}
                 >

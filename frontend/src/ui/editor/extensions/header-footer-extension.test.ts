@@ -1,3 +1,4 @@
+import { $getClipboardDataFromSelection } from "@lexical/clipboard";
 import { buildEditorFromExtensions } from "@lexical/extension";
 import {
   $createParagraphNode,
@@ -135,6 +136,25 @@ describe("headers and footers", () => {
         $: { part: "footer", pages: "first" },
       });
     });
+  });
+
+  it("copies a date as the words it shows", () => {
+    const { editor } = setup();
+    const date = { format: "'the' d", lang: "en" };
+    const says = `the ${new Date().getDate()}`;
+    editor.update(
+      () => {
+        const day = $createFieldNode("DATE", date).toggleFormat("bold");
+        $getRoot()
+          .clear()
+          .append(line("On ").append(day, $createTextNode(", \u200bus")));
+      },
+      { discrete: true }
+    );
+    editor.update(() => void $getRoot().select(0, 1), { discrete: true });
+    const copied = editor.read(() => $getClipboardDataFromSelection($getSelection()));
+    expect(copied["text/plain"]).toBe(`On ${says}, \u200bus`);
+    expect(copied["text/html"]).toContain(`>${says}<`);
   });
 });
 

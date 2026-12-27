@@ -21,7 +21,7 @@
 // The document's own headers and footers, laid out as Page layout does
 // (`page-flow.ts`, change them together): half an inch from the page's edge,
 // each on the pages it is for, a tall one taking its room from the text, up to
-// a third of the page.
+// a third of the page, and cut off past that.
 #let edge = 36pt
 #let headed(body) = context {
   let own = payload.at("page", default: (:))
@@ -40,10 +40,18 @@
       })
     }
   }
+  let margin_of(part) = margins.at(if part == "header" { "top" } else { "bottom" })
+  let fitted(part, pages) = {
+    let drawn = draw(part, pages)
+    let tallest = calc.max(0pt, margin_of(part) - edge + most)
+    if drawn != none and measure(drawn).height > tallest {
+      block(height: tallest, clip: true, drawn)
+    } else { drawn }
+  }
   let room(part, pages) = {
     let drawn = draw(part, pages)
     if drawn == none { return 0pt }
-    let over = edge + measure(drawn).height - margins.at(if part == "header" { "top" } else { "bottom" })
+    let over = edge + measure(drawn).height - margin_of(part)
     calc.min(calc.max(0pt, over), most)
   }
   // Pages after the first leave room for the taller of theirs.
@@ -56,8 +64,8 @@
       context {
         let index = here().page() - 1
         let pages = if first_page and index == 0 { "first" } else if even_pages and calc.even(start + index) { "even" } else { "default" }
-        place(top + left, dx: margins.left, dy: edge, draw("header", pages))
-        place(bottom + left, dx: margins.left, dy: -edge, draw("footer", pages))
+        place(top + left, dx: margins.left, dy: edge, fitted("header", pages))
+        place(bottom + left, dx: margins.left, dy: -edge, fitted("footer", pages))
       }
     },
   )

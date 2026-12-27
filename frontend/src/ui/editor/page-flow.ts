@@ -553,6 +553,9 @@ const partsOf = (root: HTMLElement) => {
   return parts;
 };
 
+/** The most of the text's height a header or a footer takes. */
+export const mostTaken = (height: number) => height / 3;
+
 /** What the headers and footers take from the text. Pages after the first all
  *  leave room for the taller of theirs, and the first page's footer has at
  *  least that, as the PDF lays them out. */
@@ -566,7 +569,7 @@ function takenBy(
       HEADER_DISTANCE +
       (parts[`${part}-${pages}`]?.offsetHeight ?? 0) -
       margins[part === "header" ? "top" : "bottom"];
-    return parts[`${part}-${pages}`] ? Math.min(Math.max(0, over), height / 3) : 0;
+    return parts[`${part}-${pages}`] ? Math.min(Math.max(0, over), mostTaken(height)) : 0;
   };
   const each = (part: HeaderFooterPart) =>
     Math.max(past(part, "default"), evenPages ? past(part, "even") : 0);

@@ -411,11 +411,12 @@ class _Docx:
         self.headers: list[tuple[str, str, Element]] = []
         self.header_parts: dict[str, str] = {}
         #: The codes of the fields being read, innermost last, each with
-        #: whether its words are left out, as the page writes its own.
-        self.fields: list[tuple[str, bool]] = []
+        #: whether its words are left out, as the page writes its own: not
+        #: known (``None``) until the first of them says how they look.
+        self.fields: list[tuple[str, bool | None]] = []
 
     def read(self) -> Element:
-        self.read_relationships("document.xml")
+        self.read_relationships("word/document.xml")
         self.read_styles()
         self.read_numbering()
         with self.package.open("word/document.xml") as handle:
@@ -429,10 +430,10 @@ class _Docx:
     # -- the package's other parts -------------------------------------------
 
     def read_relationships(self, part: str) -> None:
-        """What a part of ``word/`` links to and shows, in place of the last
-        one's."""
+        """What a part links to and shows, in place of the last one's."""
         self.links, self.images = {}, {}
-        handle = _part(self.package, f"word/_rels/{part}.rels")
+        folder, name = posixpath.split(part)
+        handle = _part(self.package, f"{folder}/_rels/{name}.rels")
         if handle is None:
             return
         with handle:
@@ -440,16 +441,16 @@ class _Docx:
                 if element.tag != f"{_RELS}Relationship":
                     continue
                 target = element.get("Target") or ""
+                # From the part's own folder, or from the package's root.
+                path = posixpath.normpath(posixpath.join(folder, target)).lstrip("/")
                 kind = (element.get("Type") or "").rsplit("/", 1)[-1]
                 if element.get("TargetMode") == "External":
                     if kind == "hyperlink":
                         self.links[element.get("Id") or ""] = target
                 elif kind in ("header", "footer"):
-                    self.header_parts[element.get("Id") or ""] = target
+                    self.header_parts[element.get("Id") or ""] = path
                 elif kind == "image":
-                    self.images[element.get("Id") or ""] = posixpath.normpath(
-                        posixpath.join("word", target)
-                    ).lstrip("/")
+                    self.images[element.get("Id") or ""] = path
 
     def read_styles(self) -> None:
         handle = _part(self.package, "word/styles.xml")
@@ -543,7 +544,7 @@ class _Docx:
         for references, setup in self.sections:
             for reference in references:
                 name = self.header_parts.get(reference.get(f"{_R}id") or "", "")
-                handle = _part(self.package, posixpath.join("word", name))
+                handle = _part(self.package, name)
                 if handle is None:
                     continue
                 self.read_relationships(name)
@@ -867,14 +868,14 @@ class _Docx:
                 elif self.fields:
                     code, written = self.fields.pop()
                     hidden = any(outer for _, outer in self.fields)
-                    if not written and not hidden:
-                        written = self.field(target, formats, code, run)
                     if kind == "separate":
-                        self.fields.append((code, written))
+                        self.fields.append((code, None))
+                    elif not written and not hidden:
+                        self.field(target, formats, code, run)
             elif tag == f"{_W}instrText" and self.fields:
                 code, written = self.fields.pop()
                 self.fields.append((code + (child.text or ""), written))
-            elif any(written for _, written in self.fields):
+            elif tag != f"{_W}rPr" and self.in_field(target, formats, run):
                 continue
             elif tag == f"{_W}t":
                 _add_text(_formatted(target, formats), child.text or "")
@@ -894,6 +895,18 @@ class _Docx:
                 choice = child.find(f"{_MC}Choice")
                 if choice is not None:
                     self.run(target, choice, base)
+
+    def in_field(self, target: Element, formats: tuple[str, ...], run: Element) -> bool:
+        """Whether a run is the words of a field the page writes, which is
+        written as the first of them looks."""
+        if any(written for _, written in self.fields):
+            return True
+        if not self.fields or self.fields[-1][1] is not None:
+            return False
+        code, _ = self.fields.pop()
+        written = self.field(target, formats, code, run)
+        self.fields.append((code, written))
+        return written
 
     def field(
         self,

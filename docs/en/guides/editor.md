@@ -296,7 +296,7 @@ What you write in a header or a footer shows on every page, so a printed page le
 ![A document's Insert tab with Header open on small pages, each showing a ready-made header](../../images/releases/document-headers.webp#only-light)
 ![A document's Insert tab with Header open on small pages, each showing a ready-made header](../../images/releases/document-headers.dark.webp#only-dark)
 
-To write your own, choose **Edit header** or **Edit footer** in the same menu, or double-click the top or bottom of any page. It holds what the page does: words, pictures, tables, links. **Remove header** and **Remove footer** take it off every page again.
+To write your own, choose **Edit header** or **Edit footer** in the same menu, or double-click the top or bottom of any page. It holds what the page does: words, pictures, tables, links. A tall one pushes the text down, up to a third of the page, and anything past that is cut off. **Remove header** and **Remove footer** take it off every page again.
 
 **Insert** › **Page number** adds a number to the header or the footer and leaves what's already there. With the cursor in your text, **Page number at the cursor** puts one right there.
 

@@ -4,6 +4,7 @@ import {
   $createTextNode,
   $getSelection,
   $insertNodes,
+  $isElementNode,
   $isRangeSelection,
   type LexicalNode,
 } from "lexical";
@@ -19,6 +20,7 @@ import {
   $setHeaderFooterSetup,
   type Field,
   type HeaderFooterPart,
+  headerFooterOn,
   LAST_START,
 } from "@/ui/editor/extensions/header-footer-extension";
 import type { DateLook } from "@/ui/editor/field-date";
@@ -271,12 +273,11 @@ const PartPanel = ({
  *  there, or at the caret. */
 const PageNumberPanel = ({ headers }: Pick<HeaderFooterCommandsProps, "headers">) => {
   const { t } = useTranslation("editor");
-  const [editor] = useLexicalComposerContext();
   const add = (part: HeaderFooterPart, design: Design) =>
     headers.open(part, {
       $write: (node) => {
         const last = node.getLastChild();
-        if (node.getChildrenSize() === 1 && !last?.getTextContent()) last?.remove();
+        if (node.getChildrenSize() === 1 && $isElementNode(last) && last.isEmpty()) last.remove();
         node.append($createLine(design, undefined, null));
       },
     });
@@ -310,7 +311,7 @@ const PageNumberPanel = ({ headers }: Pick<HeaderFooterCommandsProps, "headers">
                 label={t(`headerFooter.atCaret.${field}`)}
                 onPick={() => {
                   close();
-                  editor.update(() => $insertField(field));
+                  headers.onPages(() => $insertField(field));
                 }}
               />
             ))}
@@ -331,7 +332,9 @@ export const HeaderFooterCommands = (props: HeaderFooterCommandsProps) => (
 );
 
 /** Which pages have a header and a footer of their own. */
-const OptionsGroup = () => {
+const OptionsGroup = ({
+  headers: { edited, open },
+}: Pick<HeaderFooterCommandsProps, "headers">) => {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const setup = useEditorValue(editor, $getHeaderFooterSetup);
@@ -344,7 +347,14 @@ const OptionsGroup = () => {
           icon={<RibbonIcon name={option} />}
           label={t(`headerFooter.${option}`)}
           pressed={setup[option]}
-          onClick={() => editor.update(() => $setHeaderFooterSetup({ [option]: !setup[option] }))}
+          onClick={() => {
+            const next = { ...setup, [option]: !setup[option] };
+            editor.update(() => $setHeaderFooterSetup(next));
+            // The page stays open, in the one it has now.
+            if (edited && headerFooterOn(edited.page, next) !== edited.pages) {
+              open(edited.part, { page: edited.page, $write: (node) => node.selectEnd() });
+            }
+          }}
         />
       ))}
     </RibbonRows>
@@ -378,7 +388,7 @@ export function useHeaderFooterGroups(headers: HeaderFooterEditing): RibbonGroup
       label: t("ribbon.insert"),
       node: <PageNumberPanel headers={headers} />,
     },
-    { id: "options", label: t("ribbon.options"), node: <OptionsGroup /> },
+    { id: "options", label: t("ribbon.options"), node: <OptionsGroup headers={headers} /> },
     { id: "numbering", label: t("headerFooter.pageNumber"), node: <NumberingGroup /> },
     {
       id: "close",

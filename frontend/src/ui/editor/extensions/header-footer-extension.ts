@@ -1,20 +1,25 @@
+import { GetClipboardDataExtension } from "@lexical/clipboard";
 import {
   $create,
   $createParagraphNode,
   $createRangeSelection,
   $findMatchingParent,
   $getChildCaret,
+  $getEditor,
   $getRoot,
   $getSelection,
   $getState,
   $isElementNode,
   $isRangeSelection,
+  $isTextNode,
   $normalizeCaret,
   $setPointFromCaret,
   $setSelection,
   $setState,
   COMMAND_PRIORITY_CRITICAL,
+  configExtension,
   createState,
+  type DOMExportOutput,
   defineExtension,
   type EditorConfig,
   ElementNode,
@@ -209,6 +214,7 @@ const dateState = createState("date", {
 /** A field has no letters of its own: its page draws what it says
  *  (`editor-theme.css`). */
 const NO_LETTERS = "\u200b";
+const isNoLetters = (letter: string) => letter === NO_LETTERS;
 
 /** A field, which is formatted and deleted as one letter is. */
 export class FieldNode extends TextNode {
@@ -227,6 +233,23 @@ export class FieldNode extends TextNode {
     // As of when the page was opened, as Word updates it.
     if (this.getField() === "DATE" && date) element.dataset.says = writeDate(date);
     return element;
+  }
+
+  /** What it says where it is on the page, which only the page knows. */
+  says(editor: LexicalEditor): string {
+    const element = editor.getElementByKey(this.getKey());
+    if (!element) return "";
+    const drawn = () => getComputedStyle(element, "::before").content;
+    return element.dataset.says ?? drawn().slice(1, -1).replace(/\\(.)/g, "$1");
+  }
+
+  // Copied elsewhere, it is the words it showed.
+  exportDOM(editor: LexicalEditor): DOMExportOutput {
+    const output = super.exportDOM(editor);
+    let inner = output.element as HTMLElement;
+    while (inner.firstElementChild) inner = inner.firstElementChild as HTMLElement;
+    inner.textContent = this.says(editor);
+    return output;
   }
 
   canInsertTextBefore(): boolean {
@@ -289,6 +312,24 @@ function $keepApart(editor: LexicalEditor) {
 export const HeaderFooterExtension = defineExtension({
   name: "@initiative/header-footer",
   nodes: [HeaderFooterNode, FieldNode],
+  dependencies: [
+    configExtension(GetClipboardDataExtension, {
+      $exportMimeType: {
+        "text/plain": [
+          (selection, next) => {
+            const text = next();
+            const editor = $getEditor();
+            const words = (selection?.getNodes() ?? []).flatMap((node) => {
+              if (node instanceof FieldNode) return [node.says(editor)];
+              // A space of no width somebody wrote stays one.
+              return $isTextNode(node) ? [...node.getTextContent()].filter(isNoLetters) : [];
+            });
+            return text && text.replaceAll(NO_LETTERS, () => words.shift() ?? "");
+          },
+        ],
+      },
+    }),
+  ],
   register: (editor) => {
     let open: NodeKey | null = null;
     return mergeRegister(
