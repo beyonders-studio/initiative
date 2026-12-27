@@ -10,8 +10,8 @@ import { Trans, useTranslation } from "react-i18next";
 
 import {
   ActorKind,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
   type RevisionRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -33,7 +33,7 @@ import type { TranslateFn } from "@/types/i18n";
 import { formatDate, formatDateTime } from "@/ui/lib/formatDate";
 import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
-import type { MetadataOwner } from "@/ui/properties/propertyHelpers";
+import type { PropertyOwner } from "@/ui/properties/propertyHelpers";
 import { fromStored, summarizeRecurrence } from "@/ui/recurrence/recurrence";
 
 import { textOf } from "./bodies";
@@ -347,8 +347,8 @@ const FiledName = ({ end }: { end: Filed }) => {
 const PropertyValue = ({ summary, value }: { summary?: PropertySummary; value: unknown }) => {
   const { t } = useTranslation("history");
   if (isEmpty(value)) return <span className="text-muted-foreground">{t("value.none")}</span>;
-  if (summary?.type === MetadataType.user_reference) return <PersonName id={Number(value)} />;
-  if (summary?.type === MetadataType.file) return <ThingName kind="file" id={Number(value)} />;
+  if (summary?.type === PropertyType.user_reference) return <PersonName id={Number(value)} />;
+  if (summary?.type === PropertyType.file) return <ThingName kind="file" id={Number(value)} />;
   if (!summary) return <>{String(value)}</>;
   return <PropertyValueCell summary={{ ...summary, value }} variant="chip" />;
 };
@@ -394,7 +394,7 @@ const PropertyRows = ({
   properties: [number, { from: unknown; to: unknown }][];
   item: HistoryItem;
   initiativeId?: number | null;
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
 }) => {
   const { t } = useTranslation("history");
   const definitions = useOwnedDefinitions({
@@ -456,7 +456,7 @@ export const VersionChanges = ({
   item: HistoryItem;
   label: ColumnLabel;
   initiativeId?: number | null;
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
 }) => {
   const { t } = useTranslation("history");
   const changes = useMemo(

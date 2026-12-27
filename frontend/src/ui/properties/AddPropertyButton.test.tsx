@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildPropertyDefinition } from "@/__tests__/factories/properties";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import type { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import type { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 
 import { AddPropertyButton } from "./AddPropertyButton";
 
@@ -37,7 +37,7 @@ describe("AddPropertyButton", () => {
   });
 
   it("creates a new property through create and calls onAdd with the returned definition", async () => {
-    const create = vi.fn(async (body: { name: string; type: MetadataType }) =>
+    const create = vi.fn(async (body: { name: string; type: PropertyType }) =>
       buildPropertyDefinition({ id: 99, name: body.name, type: body.type })
     );
 

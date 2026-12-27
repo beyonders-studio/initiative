@@ -63,7 +63,7 @@ import { formatDateTime, formatDayHeading, localDayKey } from "@/ui/lib/formatDa
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { hour12Option } from "@/ui/lib/timeFormat";
 import { LoadMore } from "@/ui/load-more";
-import type { MetadataOwner } from "@/ui/properties/propertyHelpers";
+import type { PropertyOwner } from "@/ui/properties/propertyHelpers";
 import { RibbonChoices, RibbonSubmenu } from "@/ui/ribbon";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ui/sheet";
 import { Skeleton } from "@/ui/skeleton";
@@ -103,8 +103,8 @@ export interface VersionHistoryProps {
   save: SaveFields;
   /** Its initiative, whose properties its property values are of. */
   initiativeId?: number | null;
-  /** The project or collection whose metadata it holds beside them. */
-  owner?: MetadataOwner;
+  /** The project or collection whose properties it holds beside them. */
+  owner?: PropertyOwner;
   /** What its own columns are called, where its kind names them itself. */
   label?: ColumnLabel;
   /** Its body, for an item that has one: a version's is drawn on the page,
@@ -781,7 +781,7 @@ const VersionDetail = ({
   item: HistoryItem;
   label: ColumnLabel;
   initiativeId?: number | null;
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
   language: string;
 }) => {
   const { t } = useTranslation("history");

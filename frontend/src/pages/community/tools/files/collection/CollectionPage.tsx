@@ -29,9 +29,9 @@ import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import {
-  asksForMetadata,
-  RequiredMetadataDialog,
-} from "@/components/tools/files/collections/RequiredMetadataDialog";
+  asksForProperties,
+  RequiredPropertiesDialog,
+} from "@/components/tools/files/collections/RequiredPropertiesDialog";
 import { FileChooserDialog } from "@/components/tools/files/FileChooserDialog";
 import { COLLECTION_SORT_FIELDS } from "@/components/tools/files/fileColumns";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
@@ -251,7 +251,7 @@ export function CollectionPage() {
   const collection = collectionQuery.data;
   const initiativeId = useCanonicalInitiativeId(collection?.initiative_id);
   const canEdit = Boolean(collection?.can.edit);
-  // The collection's metadata is the collection's to change; a file's own
+  // The collection's properties are the collection's to change; a file's own
   // properties are the file's.
   const stepCounter = useCounterSteps<CollectionFileSummary>(
     ContentKind.file,
@@ -288,14 +288,14 @@ export function CollectionPage() {
   const definition = (listLayout?.definition ?? {}) as ListLayoutDefinitionInput;
 
   // What the list can show of each file: its own fields, the collection's
-  // metadata and the initiative's properties, each scale as the list says.
+  // properties and the initiative's tags, each scale as the list says.
   const { data: properties = [] } = useProperties({
     initiativeId: collection?.initiative_id,
     enabled: collection !== undefined,
   });
   const allFields = useMemo(
-    () => collectionFileFields(collection?.metadata ?? [], properties),
-    [collection?.metadata, properties]
+    () => collectionFileFields(collection?.file_properties ?? [], properties),
+    [collection?.file_properties, properties]
   );
   const fields = useMemo(
     () => withDisplays(allFields, definition.displays),
@@ -489,11 +489,11 @@ export function CollectionPage() {
     (file: FileSummary) => gp(toolDetailRoute(Tool.file, file.initiative_id, file.id)),
     [gp]
   );
-  // Any other file, where the collection has metadata, opens beside the
+  // Any other file, where the collection has properties, opens beside the
   // wall with its values there, and from there on its own page.
   const [besideId, setBesideId] = useState<number | null>(null);
   const besideFile = rows.find((row) => row.id === besideId);
-  const hasMetadata = (collection?.metadata.length ?? 0) > 0;
+  const hasProperties = (collection?.file_properties.length ?? 0) > 0;
   // A file beside the wall, or under a picture, is drawn as the collection's
   // file detail lays it out, measured against where it is drawn.
   const fileLayout = detailLayoutOf(layoutsQuery.data, "file") as StoredRegions | null;
@@ -501,15 +501,12 @@ export function CollectionPage() {
   // they go, for all of them.
   const required = useMemo(() => requiredKeys(fileLayout), [fileLayout]);
   const [goingIn, setGoingIn] = useState<{ files?: File[]; fileIds?: number[] } | null>(null);
-  const putIn = (
-    going: { files?: File[]; fileIds?: number[] },
-    metadata?: PropertyValueInput[]
-  ) => {
-    if (going.files) uploader.enqueue(going.files, metadata);
-    if (going.fileIds) addFile.mutate({ fileIds: going.fileIds, metadata });
+  const putIn = (going: { files?: File[]; fileIds?: number[] }, values?: PropertyValueInput[]) => {
+    if (going.files) uploader.enqueue(going.files, values);
+    if (going.fileIds) addFile.mutate({ fileIds: going.fileIds, properties: values });
   };
   const offer = (going: { files?: File[]; fileIds?: number[] }) => {
-    if (collection && asksForMetadata(collection, required)) {
+    if (collection && asksForProperties(collection, required)) {
       setChoosing(false);
       setGoingIn(going);
     } else {
@@ -520,7 +517,7 @@ export function CollectionPage() {
   // the mode the reader has it in.
   const fileMode = useItemMode(
     ContentKind.file,
-    (hasMetadata && (besideId ?? openId)) || 0,
+    (hasProperties && (besideId ?? openId)) || 0,
     canEdit
   );
   const fileContext = collection
@@ -545,13 +542,13 @@ export function CollectionPage() {
     (file: FileSummary, options: GridToggleOptions) => {
       if (selection.active) selection.toggle(file as FileRow, options);
       else if (file.kind === FileKind.image) setOpenId(file.id);
-      else if (hasMetadata) setBesideId(file.id);
+      else if (hasProperties) setBesideId(file.id);
       else void navigate({ to: fileRoute(file) });
     },
-    [selection.active, selection.toggle, navigate, fileRoute, hasMetadata]
+    [selection.active, selection.toggle, navigate, fileRoute, hasProperties]
   );
   // A table row's name opens it as the walls do, once the collection has
-  // metadata of its own; until then it goes to the file's page.
+  // properties of its own; until then it goes to the file's page.
   const openRow = useCallback((row: ToolIndexRow) => onActivate(row as FileRow, {}), [onActivate]);
   const lightboxItems = useMemo<LightboxItem[]>(
     () =>
@@ -632,7 +629,7 @@ export function CollectionPage() {
           initiativeId={initiativeId ?? 0}
           rows={rows}
           laidOut={columns}
-          onOpen={hasMetadata ? openRow : undefined}
+          onOpen={hasProperties ? openRow : undefined}
           rowMenu={(row) => fileMenu(row as FileRow)}
           virtualize
           reorderable={movable}
@@ -900,7 +897,7 @@ export function CollectionPage() {
         index={Math.max(openIndex, 0)}
         onIndexChange={(index) => setOpenId(pictures[index]?.id ?? null)}
         onNearEnd={onNearEnd}
-        panel={lightboxFile && hasMetadata ? drawFile(lightboxFile) : undefined}
+        panel={lightboxFile && hasProperties ? drawFile(lightboxFile) : undefined}
         actions={
           lightboxFile ? (
             <Button
@@ -961,15 +958,15 @@ export function CollectionPage() {
         />
       ) : null}
       {collection ? (
-        <RequiredMetadataDialog
+        <RequiredPropertiesDialog
           collection={collection}
           keys={required}
           open={goingIn !== null}
           onOpenChange={(open) => {
             if (!open) setGoingIn(null);
           }}
-          onConfirm={(metadata) => {
-            if (goingIn) putIn(goingIn, metadata);
+          onConfirm={(values) => {
+            if (goingIn) putIn(goingIn, values);
             setGoingIn(null);
           }}
         />

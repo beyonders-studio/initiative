@@ -4,7 +4,7 @@ import {
   type ContactCsvColumn,
   type ContactCsvPreview,
   ContactCsvTarget,
-  MetadataType,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useTagDefinitions } from "@/hooks/useProperties";
 import { Label } from "@/ui/label";
@@ -104,7 +104,7 @@ export function ContactColumnsStep({
                   ))}
                   {/* A column fills a value for nobody's signature. */}
                   {(valued.data ?? [])
-                    .filter((tag) => tag.type !== MetadataType.signature)
+                    .filter((tag) => tag.type !== PropertyType.signature)
                     .map((tag) => (
                       <SelectItem key={tag.id} value={`${TAG}${tag.id}`}>
                         {tag.name}

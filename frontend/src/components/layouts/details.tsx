@@ -325,7 +325,7 @@ export const fileDetail = (
 ): EditableDetail => ({
   spec: FILE_DETAIL.spec,
   words: wordsOf("fileDetail"),
-  fields: (definitions) => collectionFileFields(collection.metadata, definitions),
+  fields: (definitions) => collectionFileFields(collection.file_properties, definitions),
   preview: (tree) => (
     <FilePreview collection={collection} file={first} loaded={loaded} tree={tree} />
   ),

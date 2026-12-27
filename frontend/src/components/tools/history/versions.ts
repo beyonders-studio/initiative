@@ -285,7 +285,7 @@ export const changesIn = (revisions: readonly RevisionRead[], item: ItemRef): Ch
       }
       continue;
     }
-    if (source === "metadata_values") {
+    if (source === "property_values") {
       const property = numberIn(row, "property_id");
       if (property === null) continue;
       const [from, to] =

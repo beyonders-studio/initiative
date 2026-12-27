@@ -122,7 +122,7 @@ const Asked = ({
 
 /**
  * What a page requires of something being added, where the form adding it
- * asks for nothing else of the kind: its tags, each property or metadata by
+ * asks for nothing else of the kind: its tags, each property by
  * its key, and each form's questions, as the layout places them. A key it
  * cannot ask for (a property since deleted) is left out.
  */

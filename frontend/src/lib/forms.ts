@@ -22,10 +22,10 @@ import {
   type FormShowWhen,
   type FormSubject,
   type FormVersionRead,
-  MetadataType,
   type PropertyDefinitionBase,
   type PropertyOption,
   type PropertySummary,
+  PropertyType,
   type PropertyValueInput,
 } from "@/api/generated/initiativeAPI.schemas";
 import { definitionProblem, PROPERTY_TYPES } from "@/ui/properties/NewPropertyForm";
@@ -48,12 +48,12 @@ export const QUESTION_LENGTH = 100;
  * as, so a new property type is a new question type. A file is kept in the
  * form's initiative, so a community form, which has none, asks for no file.
  */
-export const questionTypes = (initiativeId: number | null): MetadataType[] =>
-  PROPERTY_TYPES.filter((type) => initiativeId !== null || type !== MetadataType.file);
+export const questionTypes = (initiativeId: number | null): PropertyType[] =>
+  PROPERTY_TYPES.filter((type) => initiativeId !== null || type !== PropertyType.file);
 
 /** The questions a section may be shown on the answer to: one or several
  *  options picked. */
-export const isChoice = (type: MetadataType): boolean => typeRequiresOptions(type);
+export const isChoice = (type: PropertyType): boolean => typeRequiresOptions(type);
 
 /** Whether a response answers its form: submitted, to a version that still
  *  counts. The form's `my_response` names one only while its version does. */
@@ -235,7 +235,7 @@ export const newKey = (): string => crypto.randomUUID();
 export const newOptionValue = (): string => crypto.randomUUID().slice(0, 8);
 
 /** A new question asking for `type`, with one option to fill in for a choice. */
-export const newQuestion = (type: MetadataType = MetadataType.text): DraftQuestion => ({
+export const newQuestion = (type: PropertyType = PropertyType.text): DraftQuestion => ({
   key: newKey(),
   required: false,
   help: "",
@@ -349,9 +349,9 @@ export const draftPayload = (sections: DraftSection[]): FormDraftUpdate => ({
         name: question.definition.name.trim(),
         options: isChoice(question.definition.type) ? offeredOptions(question.definition) : null,
         currency:
-          question.definition.type === MetadataType.currency ? question.definition.currency : null,
+          question.definition.type === PropertyType.currency ? question.definition.currency : null,
         counter:
-          question.definition.type === MetadataType.counter ? question.definition.counter : null,
+          question.definition.type === PropertyType.counter ? question.definition.counter : null,
       },
     })),
   })),

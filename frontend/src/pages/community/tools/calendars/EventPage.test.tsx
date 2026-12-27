@@ -25,7 +25,7 @@ import { renderPage } from "@/__tests__/helpers/render";
 import {
   type CalendarEventRead,
   type FormResponseWrite,
-  MetadataType,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { eventSaveOptions } from "@/hooks/useCalendarEvents";
 import { toast } from "@/lib/mascotToast";
@@ -170,7 +170,7 @@ describe("an event's page", () => {
         properties: [
           buildPropertySummary({
             name: "Agenda",
-            type: MetadataType.url,
+            type: PropertyType.url,
             value: "https://example.com/agenda",
           }),
         ],
@@ -416,7 +416,7 @@ describe("answering an event that depends on a form", () => {
     const me = buildUser({ id: 42 });
     const question = buildFormQuestion({
       required: true,
-      definition: { id: 301, name: "Dietary needs", type: MetadataType.text },
+      definition: { id: 301, name: "Dietary needs", type: PropertyType.text },
     });
     const form = buildForm({ id: 7, name: "Dinner sign-up", current_version_id: 70 });
     const version = buildFormVersion({

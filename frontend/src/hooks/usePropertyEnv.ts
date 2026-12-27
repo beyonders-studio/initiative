@@ -3,7 +3,7 @@ import { useCallback, useMemo } from "react";
 import { useFileFieldFiles } from "@/components/tools/files/useFileFieldFiles";
 import type { PropertyEnv } from "@/ui/layouts/fieldEditors";
 import type { CreateProperty } from "@/ui/properties/NewPropertyForm";
-import { type MetadataOwner, tagDefinition } from "@/ui/properties/propertyHelpers";
+import { type PropertyOwner, tagDefinition } from "@/ui/properties/propertyHelpers";
 
 import { useAppendPropertyOption, useCreateProperty, useOwnedDefinitions } from "./useProperties";
 import { useCreateTag } from "./useTags";
@@ -11,7 +11,7 @@ import { useSearchMembers } from "./useUsers";
 
 /**
  * What a page's property editors read and change through: the properties an
- * item in `initiativeId` may hold, with `owner`'s metadata, and the
+ * item in `initiativeId` may hold, with `owner`'s properties, and the
  * community's ways to make a property or an option, find its members and find
  * and read the initiative's files. One made without a project or collection
  * is a tag of the initiative's holding a value.
@@ -22,7 +22,7 @@ export const usePropertyEnv = ({
   enabled,
 }: {
   initiativeId: number | null;
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
   /** Whether the definitions are read: where the reader may change the item. */
   enabled: boolean;
 }): PropertyEnv => {

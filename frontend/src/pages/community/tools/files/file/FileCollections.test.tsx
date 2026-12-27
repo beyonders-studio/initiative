@@ -25,7 +25,7 @@ describe("FileCollections", () => {
             buildCollection({
               id: 5,
               name: "Shop",
-              metadata: [
+              file_properties: [
                 buildPropertyDefinition({
                   id: 21,
                   name: "Caption",
@@ -38,7 +38,7 @@ describe("FileCollections", () => {
           ],
         })
       ),
-      communityHttp.put("/collections/:id/files/:fileId/metadata", async ({ request }) => {
+      communityHttp.put("/collections/:id/files/:fileId/properties", async ({ request }) => {
         sent = (await request.json()) as PropertyValuesSetRequest;
         return HttpResponse.json({ items: [] });
       })
@@ -51,7 +51,7 @@ describe("FileCollections", () => {
             id: 4,
             initiative_id: 1,
             collection_ids: [5, 6],
-            // The file's read carries each collection's metadata beside its
+            // The file's read carries each collection's properties beside its
             // properties.
             properties: [
               buildPropertySummary({
@@ -155,7 +155,7 @@ describe("FileCollections", () => {
             buildCollection({
               id: 5,
               name: "Shop",
-              metadata: [
+              file_properties: [
                 buildPropertyDefinition({
                   id: 21,
                   name: "Caption",
@@ -167,7 +167,7 @@ describe("FileCollections", () => {
           ],
         })
       ),
-      communityHttp.put("/collections/:id/files/:fileId/metadata", () =>
+      communityHttp.put("/collections/:id/files/:fileId/properties", () =>
         HttpResponse.json({ items: [{ ...empty, value: "Brass lamp" }] })
       ),
       communityHttp.delete("/collections/:id/files", () => {

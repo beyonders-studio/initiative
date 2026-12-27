@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 
 import {
   CounterLook,
-  MetadataType,
   type PropertyOption,
   type PropertySummary,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -365,7 +365,7 @@ export const PropertyInput = ({
   );
 
   switch (definition.type) {
-    case MetadataType.text: {
+    case PropertyType.text: {
       return (
         <Input
           id={id}
@@ -382,7 +382,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.number: {
+    case PropertyType.number: {
       return (
         <Input
           id={id}
@@ -405,7 +405,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.currency: {
+    case PropertyType.currency: {
       // An amount, in the currency the property names, beside it.
       return (
         <div className={cn("flex items-center gap-2", className)}>
@@ -431,7 +431,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.scale: {
+    case PropertyType.scale: {
       return (
         <ScaleInput
           name={definition.name}
@@ -444,7 +444,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.counter: {
+    case PropertyType.counter: {
       return (
         <CounterInput
           definition={definition}
@@ -459,7 +459,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.checkbox: {
+    case PropertyType.checkbox: {
       return (
         <div className={cn("flex h-9 items-center", className)}>
           <Checkbox
@@ -472,7 +472,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.url: {
+    case PropertyType.url: {
       return (
         <Input
           id={id}
@@ -489,7 +489,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.date: {
+    case PropertyType.date: {
       const stored = coerceString(value);
       return (
         <DateTimePicker
@@ -502,7 +502,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.datetime: {
+    case PropertyType.datetime: {
       // DateTimePicker stores `yyyy-MM-dd'T'HH:mm` as a local-time string.
       // Convert to a fully-qualified ISO string (with TZ offset) on write so
       // the backend stores an unambiguous instant.
@@ -530,7 +530,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.select: {
+    case PropertyType.select: {
       return (
         <PropertyOptionPicker
           definition={definition}
@@ -545,7 +545,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.multi_select: {
+    case PropertyType.multi_select: {
       return (
         <PropertyOptionPicker
           definition={definition}
@@ -560,7 +560,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.user_reference: {
+    case PropertyType.user_reference: {
       // The people who can open the row the value sits on; without that row
       // (a filter), the property's initiative. Prefer the explicit prop,
       // falling back to the definition's own initiative when it carries one.
@@ -588,7 +588,7 @@ export const PropertyInput = ({
       );
     }
 
-    case MetadataType.file: {
+    case PropertyType.file: {
       return files ? (
         <FileFieldInput
           value={coerceId(value)}
@@ -600,7 +600,7 @@ export const PropertyInput = ({
       ) : null;
     }
 
-    case MetadataType.signature: {
+    case PropertyType.signature: {
       return (
         <SignatureFieldInput
           name={definition.name}

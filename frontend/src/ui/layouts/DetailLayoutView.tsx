@@ -16,9 +16,9 @@ import type { PropertySummary, TagSummary } from "@/api/generated/initiativeAPI.
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/lib/utils";
 import {
-  type MetadataOwner,
   ownProperties,
   type PropertyDefinition,
+  type PropertyOwner,
 } from "@/ui/properties/propertyHelpers";
 
 import {
@@ -61,7 +61,7 @@ export interface ItemHome<I, P> {
   canOpen: { tool: string; id: number };
   /** The tool whose properties it holds beside its tags: a task's project, an
    *  event's calendar, a plug-in's row's tool. */
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
   /** The menu of what else can be done with it. */
   actions?: ReactNode;
 }

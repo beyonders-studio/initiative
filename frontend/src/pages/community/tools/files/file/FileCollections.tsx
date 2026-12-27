@@ -10,7 +10,7 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { AddToCollectionButton } from "@/components/tools/files/collections/AddToCollectionButton";
 import {
-  collectionMetadataSaves,
+  collectionPropertySaves,
   useCollections,
   useRemoveCollectionFiles,
 } from "@/hooks/useCollections";
@@ -30,7 +30,7 @@ import { isEmptyPropertyValue } from "@/ui/properties/propertyHelpers";
 /**
  * The collections a file is in, each a way to it and, for whoever may change
  * it, the way to take the file out, and the way to put it in another. Only the
- * collections the reader can see are named. Beside each with metadata of its
+ * collections the reader can see are named. Beside each with properties of its
  * own, the file's values of it, which whoever may change the collection edits.
  */
 export const FileCollections = ({
@@ -61,7 +61,7 @@ export const FileCollections = ({
 };
 
 /** One collection the file is in: its name, the button that takes the file out
- *  of it, and the file's values of its metadata. The button is beside the name
+ *  of it, and the file's values of its properties. The button is beside the name
  *  on a touch screen, and over its end under the pointer or the focus
  *  elsewhere. Taking the file out deletes those values, so a file that holds
  *  any is asked about first. */
@@ -92,7 +92,7 @@ const InCollection = ({
     [file.properties, collection.id]
   );
   // With what was saved since that read, which would be deleted too.
-  const shown = itemSaves(collectionMetadataSaves(collection.id), file.id).useShown(values);
+  const shown = itemSaves(collectionPropertySaves(collection.id), file.id).useShown(values);
   const holdsValues = shown.some((each) => !isEmptyPropertyValue(each.value));
 
   return (
@@ -128,8 +128,8 @@ const InCollection = ({
           destructive
         />
       </span>
-      {collection.metadata.length > 0 ? (
-        <MetadataInCollection collection={collection} fileId={file.id} values={values} />
+      {collection.file_properties.length > 0 ? (
+        <PropertiesInCollection collection={collection} fileId={file.id} values={values} />
       ) : null}
     </span>
   );
@@ -138,13 +138,13 @@ const InCollection = ({
 interface ValuesProps {
   collection: CollectionRead;
   fileId: number;
-  /** The file's values of the collection's metadata, as its read has them. */
+  /** The file's values of the collection's properties, as its read has them. */
   values: PropertySummary[];
 }
 
-/** The file's values of one collection's metadata, opened from beside its
+/** The file's values of one collection's properties, opened from beside its
  *  name. */
-const MetadataInCollection = (props: ValuesProps) => {
+const PropertiesInCollection = (props: ValuesProps) => {
   const { t } = useTranslation("files");
   return (
     <Popover>
@@ -169,22 +169,22 @@ const MetadataInCollection = (props: ValuesProps) => {
  *  value. */
 const Values = ({ collection, fileId, values }: ValuesProps) => {
   const { t } = useTranslation("files");
-  // The collection's own metadata are its definitions: none are read.
+  // The collection's own properties are its definitions: none are read.
   const env = usePropertyEnv({ initiativeId: collection.initiative_id, enabled: false });
   return (
     <section aria-label={t("collections.properties.heading")} className="space-y-3">
       <h2 className="font-medium text-sm">{t("collections.properties.heading")}</h2>
-      {collection.metadata.map((definition) => (
+      {collection.file_properties.map((definition) => (
         <PlacedPropertyField
           key={definition.id}
-          saves={itemSaves(collectionMetadataSaves(collection.id), fileId)}
+          saves={itemSaves(collectionPropertySaves(collection.id), fileId)}
           env={env}
           id={fileId}
           properties={values}
           readOnly={!collection.can.edit}
           initiativeId={collection.initiative_id}
           propertyId={definition.id}
-          definitions={collection.metadata}
+          definitions={collection.file_properties}
         />
       ))}
     </section>

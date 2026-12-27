@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   type InitiativeRead,
-  MetadataType,
+  PropertyType,
   type TagRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useCanManageTag } from "@/hooks/useCanManageTag";
@@ -123,8 +123,8 @@ const TagEditDialog = ({ tag, onClose }: { tag: TagRead | null; onClose: () => v
           name: trimmed,
           color,
           ...(holdsChoices(tag) ? { options: normalizeOptionList(settings.options ?? []) } : {}),
-          ...(tag.type === MetadataType.currency ? { currency: settings.currency } : {}),
-          ...(tag.type === MetadataType.counter ? { counter: settings.counter } : {}),
+          ...(tag.type === PropertyType.currency ? { currency: settings.currency } : {}),
+          ...(tag.type === PropertyType.counter ? { counter: settings.counter } : {}),
         },
       });
       onClose();

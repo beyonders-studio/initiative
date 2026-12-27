@@ -87,7 +87,7 @@ export const LayoutEditorPage = () => {
           placement={placement}
         />
       )}
-      metadataHref={gp(`${initiativeRoute(project.initiative_id)}/settings/properties`)}
+      propertiesHref={gp(`${initiativeRoute(project.initiative_id)}/settings/properties`)}
       onClose={() =>
         void navigate({
           to: gp(`${toolSettingsRoute(Tool.project, project.initiative_id, project.id)}/layouts`),

@@ -17,8 +17,8 @@ import {
 import { useTranslation } from "react-i18next";
 
 import {
-  MetadataType,
   type PropertySummary,
+  PropertyType,
   type TagSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
@@ -33,10 +33,10 @@ import { PropertyInput, type PropertyInputProps } from "@/ui/properties/Property
 import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
 import {
   isEmptyPropertyValue,
-  type MetadataOwner,
   normalizePropertyValue,
   ownProperties,
   type PropertyDefinition,
+  type PropertyOwner,
   propertyStubFromDefinition,
   steppedCount,
   tagAsProperty,
@@ -64,7 +64,7 @@ import {
  */
 export interface PropertyEnv<D extends PropertyDefinition = PropertyDefinition> {
   /** What an item may hold: its initiative's properties, and its owner's
-   *  metadata where it has an owner. No data until they are read. */
+   *  properties where it has an owner. No data until they are read. */
   definitions: {
     data?: D[];
     isLoading: boolean;
@@ -317,9 +317,9 @@ type PropertiesProps<I extends { properties?: PropertySummary[] }, P> = {
    *  Left out (a collection, which has no sharing of its own), the
    *  initiative's members. */
   canOpen?: { tool: string; id: number | null | undefined };
-  /** The project whose metadata the item holds beside the initiative's
+  /** The project whose properties the item holds beside the initiative's
    *  properties: a task's. */
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
   /** When the item last changed, which a signature made before it says. */
   updatedAt?: string | null;
   /** Without it, they are read, not changed. */
@@ -445,7 +445,7 @@ export const PropertyField = <I extends { properties?: PropertySummary[] }, P>({
   const edit = writes.set;
   // A signature cleared can't be put back: writing it again signs it anew,
   // as whoever writes it.
-  const restorable = property.type !== MetadataType.signature;
+  const restorable = property.type !== PropertyType.signature;
   const draft = useFieldDraft(
     saved,
     (value) =>
@@ -570,7 +570,7 @@ export const PlacedPropertyField = <
   /** A tag that holds a value, by its id, rather than a property. */
   tag?: boolean;
   /** Where its definition is, where not among the initiative's properties
-   *  and the owner's metadata: a collection's metadata. */
+   *  and the owner's properties: a collection's properties. */
   definitions?: PropertyDefinition[];
 }) => {
   const { t } = useTranslation(["properties", "ui"]);
@@ -643,7 +643,7 @@ export const PropertiesField = <I extends { properties: PropertySummary[] }, P>(
   const { t } = useTranslation("properties");
   const { saves, id, initiativeId, env } = props;
   const properties = saves.useShown(props.properties);
-  // Its own values: a collection's metadata is the collection's, and a
+  // Its own values: a collection's properties are the collection's, and a
   // plug-in's values are drawn as its fields.
   const listed = ownProperties(properties).filter((each) => !except?.has(each.property_id));
   const label = t("title");

@@ -13,7 +13,7 @@ import { definitionsHandler } from "@/__tests__/helpers/handlers/property.handle
 import { tagsHandler } from "@/__tests__/helpers/handlers/tag.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { EditorInitiativeContext } from "@/components/editor/context/editor-initiative-context";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import { $isReferenceEmbedNode } from "@/components/editor/nodes/reference-embed-node";
@@ -89,7 +89,7 @@ describe("choosing what an embed shows", () => {
         ],
       }),
       tagsHandler([
-        buildTag({ id: 12, name: "Budget", type: MetadataType.number, initiative_id: 7 }),
+        buildTag({ id: 12, name: "Budget", type: PropertyType.number, initiative_id: 7 }),
       ])
     );
     const onClose = vi.fn();

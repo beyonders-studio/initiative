@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildPropertyDefinition, buildPropertyOption } from "@/__tests__/factories/properties";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 
 import { PropertyFilter, type PropertyFilterCondition } from "./PropertyFilter";
 
@@ -18,17 +18,17 @@ describe("PropertyFilter", () => {
   const textDef = buildPropertyDefinition({
     id: 1,
     name: "Owner",
-    type: MetadataType.text,
+    type: PropertyType.text,
   });
   const numberDef = buildPropertyDefinition({
     id: 2,
     name: "Hours",
-    type: MetadataType.number,
+    type: PropertyType.number,
   });
   const selectDef = buildPropertyDefinition({
     id: 3,
     name: "Status",
-    type: MetadataType.select,
+    type: PropertyType.select,
     options: [
       buildPropertyOption({ value: "draft", label: "Draft" }),
       buildPropertyOption({ value: "live", label: "Live" }),
@@ -54,7 +54,7 @@ describe("PropertyFilter", () => {
         buildPropertyDefinition({
           id: 10,
           name: "Tags",
-          type: MetadataType.multi_select,
+          type: PropertyType.multi_select,
           options: [buildPropertyOption({ value: "a", label: "A" })],
         }),
       { property_id: 10, op: "eq", value: [] },
@@ -72,15 +72,15 @@ describe("PropertyFilter", () => {
 
   const COMPARISONS = ["is", "<", "≤", ">", "≥", "is empty"];
   it.each([
-    [MetadataType.text, ["contains", "is", "is empty"]],
-    [MetadataType.url, ["contains", "is", "is empty"]],
-    [MetadataType.number, COMPARISONS],
-    [MetadataType.date, COMPARISONS],
-    [MetadataType.datetime, COMPARISONS],
-    [MetadataType.checkbox, ["is", "is empty"]],
-    [MetadataType.select, ["is", "in", "is empty"]],
-    [MetadataType.multi_select, ["is"]],
-    [MetadataType.user_reference, ["is", "in", "is empty"]],
+    [PropertyType.text, ["contains", "is", "is empty"]],
+    [PropertyType.url, ["contains", "is", "is empty"]],
+    [PropertyType.number, COMPARISONS],
+    [PropertyType.date, COMPARISONS],
+    [PropertyType.datetime, COMPARISONS],
+    [PropertyType.checkbox, ["is", "is empty"]],
+    [PropertyType.select, ["is", "in", "is empty"]],
+    [PropertyType.multi_select, ["is"]],
+    [PropertyType.user_reference, ["is", "in", "is empty"]],
   ])("offers a %s property its own operators", async (type, labels) => {
     const definition = buildPropertyDefinition({ id: 20, name: "Field", type });
     renderWithProviders(
@@ -104,17 +104,17 @@ describe("PropertyFilter", () => {
       buildPropertyDefinition({
         id: 4,
         name: "Extra",
-        type: MetadataType.text,
+        type: PropertyType.text,
       }),
       buildPropertyDefinition({
         id: 5,
         name: "Fifth",
-        type: MetadataType.text,
+        type: PropertyType.text,
       }),
       buildPropertyDefinition({
         id: 6,
         name: "Sixth",
-        type: MetadataType.text,
+        type: PropertyType.text,
       }),
     ];
     const full: PropertyFilterCondition[] = [
@@ -226,7 +226,7 @@ describe("PropertyFilter", () => {
         definitions={[textDef]}
         value={[{ property_id: 1, op: "ilike", value: "ada" }]}
         plugins={{
-          fields: [{ id: "plugin:3:ci.issue", name: "Issue", type: MetadataType.number }],
+          fields: [{ id: "plugin:3:ci.issue", name: "Issue", type: PropertyType.number }],
           value: [],
         }}
         onChange={onChange}

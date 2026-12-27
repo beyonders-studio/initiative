@@ -58,8 +58,8 @@ import type { LayoutNode } from "@/ui/layouts/tree";
 import { atLeast, useWidthClass } from "@/ui/lib/useWidthClass";
 import type {
   FieldDisplay,
-  MetadataOwner,
   PropertyDefinition,
+  PropertyOwner,
 } from "@/ui/properties/propertyHelpers";
 import {
   Select,
@@ -168,9 +168,9 @@ export type EditableLists<D extends PropertyDefinition = PropertyDefinition> = {
   /** The open list, its parts marked, drawn in `frame`; its scales as its
    *  `displays` say. */
   preview: (preview: ListPreview) => ReactNode;
-  /** Whose metadata a field made in the editor may be: the project's or the
+  /** Whose properties a field made in the editor may be: the project's or the
    *  collection's. */
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
   /** What a list is, as a key: what its settings say of it. */
   help: (kind: ListLayoutReadKind) => string;
   /** A list's settings of the kind's own, after its presets. */
@@ -341,7 +341,7 @@ export const LayoutEditor = <D extends PropertyDefinition>({
   save,
   initialKind,
   properties,
-  metadataHref,
+  propertiesHref,
   onClose,
 }: {
   /** Reads the words of what is laid out: its kinds' fields, parts and lists,
@@ -374,7 +374,7 @@ export const LayoutEditor = <D extends PropertyDefinition>({
   properties?: (placement: (definition: PropertyDefinition) => string) => ReactNode;
   /** Where the initiative's tags are set up: what a field showing one links
    *  to. */
-  metadataHref: string;
+  propertiesHref: string;
   onClose: () => void;
 }) => {
   const wide = atLeast(useWidthClass(), "md");
@@ -432,7 +432,7 @@ export const LayoutEditor = <D extends PropertyDefinition>({
     if (!dirty) adopt(layouts);
   }
 
-  // The owner whose metadata its fields may be: a project's tasks', or a
+  // The owner whose properties its fields may be: a project's tasks', or a
   // collection's files'.
   const owner = lists?.owner;
   const definitions = propertyEnv.definitions.data ?? NO_DEFINITIONS;
@@ -610,7 +610,7 @@ export const LayoutEditor = <D extends PropertyDefinition>({
       ? detailChoices(detail, openDetail, fields, plugins, t, propertiesPart)
       : { fields: [], plugins: [], parts: [] };
   // Wherever a field can be placed, a new one can be made, placed where Add
-  // was opened: the owner's metadata, or a tag of the initiative's holding a
+  // was opened: the owner's properties, or a tag of the initiative's holding a
   // value. What holds no properties (a tool plug-in's rows) makes none.
   const create = propertyEnv.createProperty;
   const choices =
@@ -900,7 +900,7 @@ export const LayoutEditor = <D extends PropertyDefinition>({
               selection={selection}
               edits={edits}
               locked={saving}
-              metadataHref={metadataHref}
+              propertiesHref={propertiesHref}
             />
             {propertiesPanel}
           </aside>
@@ -921,7 +921,7 @@ export const LayoutEditor = <D extends PropertyDefinition>({
               selection={LAYOUT_SELECTED}
               edits={edits}
               locked={saving}
-              metadataHref={metadataHref}
+              propertiesHref={propertiesHref}
             />
           </div>
         </div>
@@ -956,7 +956,7 @@ export const LayoutEditor = <D extends PropertyDefinition>({
               selection={selection}
               edits={edits}
               locked={saving}
-              metadataHref={metadataHref}
+              propertiesHref={propertiesHref}
             />
             {propertiesPanel}
           </aside>

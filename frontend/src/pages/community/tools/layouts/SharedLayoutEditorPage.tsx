@@ -64,7 +64,7 @@ export const SharedLayoutEditorPage = ({ tool }: { tool: Tool }) => {
       propertyEnv={propertyEnv}
       layouts={set}
       save={save.mutateAsync}
-      metadataHref={gp(`${initiativeRoute(id)}/settings/properties`)}
+      propertiesHref={gp(`${initiativeRoute(id)}/settings/properties`)}
       onClose={() => void navigate({ to: gp(`${initiativeRoute(id)}/settings/layouts`) })}
     />
   );

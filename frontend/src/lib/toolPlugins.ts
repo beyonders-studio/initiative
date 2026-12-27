@@ -21,7 +21,6 @@ import {
   CounterLook,
   type DetailLayoutDefinitionInput,
   type GetLayoutsParams,
-  type MetadataType,
   type PluginToolActionRead,
   type PluginToolCounterRead,
   type PluginToolFieldRead,
@@ -30,6 +29,7 @@ import {
   type PluginToolRowUpdateFields,
   type PluginToolStep,
   type PropertySummary,
+  type PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { initiativeRoute } from "@/lib/tools";
 import type { ListLayoutDefinition } from "@/ui/layouts/layoutSet";
@@ -454,7 +454,7 @@ export const fieldSummary = (
 ): PropertySummary => ({
   property_id: 0,
   name: toolText(field.name, language),
-  type: field.kind as MetadataType,
+  type: field.kind as PropertyType,
   owner: null,
   owner_id: null,
   install_id: null,

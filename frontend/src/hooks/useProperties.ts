@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { setCollectionFileMetadata } from "@/api/generated/files/files";
+import { setCollectionFileProperties } from "@/api/generated/files/files";
 import type {
   PropertyDefinitionBulkDelete,
   PropertyDefinitionCreate,
@@ -37,9 +37,9 @@ import type { MutationOpts } from "@/types/mutation";
 import {
   buildUniqueOptionSlug,
   findOptionByLabel,
-  type MetadataOwner,
   ownerColumns,
   type PropertyDefinition,
+  type PropertyOwner,
   tagDefinition,
 } from "@/ui/properties/propertyHelpers";
 
@@ -52,7 +52,7 @@ import {
  */
 export const useProperties = (options?: {
   initiativeId?: number;
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
   enabled?: boolean;
 }) => {
   const communityId = useActiveCommunityId();
@@ -103,28 +103,28 @@ export const useTagDefinitions = (options: { initiativeId?: number | null; enabl
  */
 export const useOwnedDefinitions = (options: {
   initiativeId?: number;
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
   enabled?: boolean;
 }) => {
   const enabled = options.enabled ?? true;
   const owned = options.owner !== undefined;
-  const properties = useTagDefinitions({ initiativeId: options.initiativeId, enabled });
-  const metadata = useProperties({
+  const tags = useTagDefinitions({ initiativeId: options.initiativeId, enabled });
+  const own = useProperties({
     owner: options.owner,
     enabled: enabled && owned,
   });
   const data = useMemo(
     (): PropertyDefinition[] | undefined =>
-      properties.data && (!owned || metadata.data)
-        ? [...(owned ? (metadata.data ?? []) : []), ...properties.data]
+      tags.data && (!owned || own.data)
+        ? [...(owned ? (own.data ?? []) : []), ...tags.data]
         : undefined,
-    [properties.data, metadata.data, owned]
+    [tags.data, own.data, owned]
   );
-  const isLoading = properties.isLoading || (owned && metadata.isLoading);
-  const isError = properties.isError || (owned && metadata.isError);
-  const isPlaceholderData = properties.isPlaceholderData || (owned && metadata.isPlaceholderData);
-  const { refetch: refetchProperties } = properties;
-  const { refetch: refetchMetadata } = metadata;
+  const isLoading = tags.isLoading || (owned && own.isLoading);
+  const isError = tags.isError || (owned && own.isError);
+  const isPlaceholderData = tags.isPlaceholderData || (owned && own.isPlaceholderData);
+  const { refetch: refetchTags } = tags;
+  const { refetch: refetchOwn } = own;
   // The same answer from one render to the next while nothing in it changes.
   return useMemo(
     () => ({
@@ -133,9 +133,9 @@ export const useOwnedDefinitions = (options: {
       isError,
       /** Whether `data` is a previous place's, shown while this one's is read. */
       isPlaceholderData,
-      refetch: () => Promise.all([refetchProperties(), refetchMetadata()]),
+      refetch: () => Promise.all([refetchTags(), refetchOwn()]),
     }),
-    [data, isLoading, isError, isPlaceholderData, refetchProperties, refetchMetadata]
+    [data, isLoading, isError, isPlaceholderData, refetchTags, refetchOwn]
   );
 };
 
@@ -147,7 +147,7 @@ export const useCreateProperty = (
   useCommunityMutation<PropertyDefinitionRead, PropertyDefinitionCreate>(
     {
       mutationFn: (communityId, data) => createPropertyDefinition(communityId, data),
-      // A collection's metadata is listed with the collection, and its lists.
+      // A collection's properties are listed with the collection, and its lists.
       invalidate: (created) =>
         invalidate(
           q.allProperties(),
@@ -172,7 +172,7 @@ export const useUpdateProperty = (
       mutationFn: (communityId, { propertyId, data }) =>
         updatePropertyDefinition(communityId, propertyId, data),
       // Every row's embedded summaries carry the definition's name, options
-      // and color, as a collection's files carry its metadata's.
+      // and color, as a collection's files carry its properties'.
       invalidate: () => invalidate(q.allProperties(), q.allPropertyHolders(), q.allCollections()),
       errorKey: "properties:manager.updateError",
     },
@@ -338,7 +338,7 @@ export type CounterStep = {
 /**
  * Steps counters on the `target`s a list shows, each from what it holds when
  * the step lands, and has the reads showing it read it again. A collection's
- * metadata is the collection's, so it is stepped through the collection.
+ * properties are the collection's, so it is stepped through the collection.
  * Answers the item's values as the server then holds them; a tag's step
  * answers none, and shows until the list is read again.
  */
@@ -355,7 +355,7 @@ export const useStepCounter = (target: ContentKind) =>
       const body = { merge: true, steps: [{ property_id: summary.property_id, up }] };
       const set =
         summary.owner === "collection" && summary.owner_id !== null
-          ? setCollectionFileMetadata(communityId, summary.owner_id, itemId, body)
+          ? setCollectionFileProperties(communityId, summary.owner_id, itemId, body)
           : setProperties(communityId, target, itemId, body);
       return set.then(itemsOf);
     },

@@ -164,7 +164,7 @@ export const ProjectTasksKanbanView = ({
   // new place; one dragged is left to the drag.
   const groupedTasks = useMoveTransition(givenGroups, cardPlaces, activeTask === null);
 
-  // The project's metadata and its initiative's properties, which the cards
+  // The project's properties and its initiative's tags, which the cards
   // can show. What a card shows is its view's card.
   const { data: fetchedDefinitions = NO_DEFINITIONS } = useOwnedDefinitions({
     initiativeId,

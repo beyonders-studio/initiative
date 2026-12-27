@@ -95,7 +95,7 @@
     "select": "{{name}} auswählen",
     "selected_one": "{{count}} ausgewählt",
     "selected_other": "{{count}} ausgewählt",
-    "promoteError": "Konnte sie nicht zu Metadaten machen",
+    "promoteError": "Konnte sie nicht zu Tags machen",
     "bulkDeleteTitle_one": "{{count}} Feld löschen?",
     "bulkDeleteTitle_other": "{{count}} Felder löschen?",
     "bulkDeleteBody": "Mit jedem Feld werden alle seine Werte gelöscht.",

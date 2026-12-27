@@ -7,8 +7,8 @@ import { useTranslation } from "react-i18next";
 
 import {
   type FormResponseRead,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useMentionedPerson } from "@/hooks/useMentionedPeople";
 import { Badge } from "@/ui/badge";
@@ -26,7 +26,7 @@ export const Person = ({
   const summary: PropertySummary = {
     property_id: 0,
     name: "",
-    type: MetadataType.user_reference,
+    type: PropertyType.user_reference,
     owner: null,
     owner_id: null,
     install_id: null,

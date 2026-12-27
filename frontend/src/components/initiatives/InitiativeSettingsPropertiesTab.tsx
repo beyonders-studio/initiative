@@ -4,11 +4,11 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
-  MetadataType,
   type PropertyDefinitionCreate,
   type PropertyDefinitionGroup,
   type PropertyDefinitionRead,
   type PropertyDefinitionUpdate,
+  PropertyType,
   type TagRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsSection } from "@/components/settings/SettingsSection";
@@ -53,8 +53,8 @@ import {
   definitionProblem,
 } from "@/ui/properties/NewPropertyForm";
 import {
-  type MetadataOwner,
   normalizeOptionList,
+  type PropertyOwner,
   typeRequiresOptions,
 } from "@/ui/properties/propertyHelpers";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
@@ -67,7 +67,7 @@ type FormState = DefinitionSettings & { name: string; color: string | null };
 const EMPTY_FORM: FormState = {
   name: "",
   color: null,
-  type: MetadataType.text,
+  type: PropertyType.text,
   options: null,
   currency: null,
   counter: null,
@@ -127,7 +127,7 @@ const PropertyDialog = ({
   /** The one to edit; left out, a new one. */
   definition?: PropertyDefinitionRead;
   /** Whose it is. */
-  owner: MetadataOwner;
+  owner: PropertyOwner;
   /** Where a new one goes among its owner's. */
   position?: number;
   onClose: () => void;
@@ -164,8 +164,8 @@ const PropertyDialog = ({
         owner_id: owner.id,
         color: formState.color || null,
         options,
-        ...(formState.type === MetadataType.currency ? { currency: formState.currency } : {}),
-        ...(formState.type === MetadataType.counter ? { counter: formState.counter } : {}),
+        ...(formState.type === PropertyType.currency ? { currency: formState.currency } : {}),
+        ...(formState.type === PropertyType.counter ? { counter: formState.counter } : {}),
         position,
       };
       try {
@@ -184,8 +184,8 @@ const PropertyDialog = ({
       // Type is immutable on edit, so use the existing definition's type to
       // decide whether to include options in the PATCH payload.
       options: typeRequiresOptions(definition.type) ? options : undefined,
-      currency: definition.type === MetadataType.currency ? formState.currency : undefined,
-      counter: definition.type === MetadataType.counter ? formState.counter : undefined,
+      currency: definition.type === PropertyType.currency ? formState.currency : undefined,
+      counter: definition.type === PropertyType.counter ? formState.counter : undefined,
     };
     try {
       const response = await updateMutation.mutateAsync({
@@ -638,7 +638,7 @@ const OwnerProperties = ({
   canManage,
   placement,
 }: {
-  owner: MetadataOwner;
+  owner: PropertyOwner;
   canManage: boolean;
   placement?: (definition: PropertyDefinitionRead) => string;
 }) => {
@@ -762,7 +762,7 @@ const OwnerProperties = ({
  * properties of one type one of the initiative's tags. A tool's properties are
  * made in its settings, a collection's in its layout editor.
  */
-const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
+const InitiativeTagsAndProperties = ({ initiativeId }: { initiativeId: number }) => {
   const { t, i18n } = useTranslation(PROPERTY_NAMESPACES);
   const groupsQuery = usePropertyGroups(initiativeId);
   const installs = useCommunityPlugins({ select: selectInstalledTools });
@@ -773,7 +773,7 @@ const InitiativeMetadata = ({ initiativeId }: { initiativeId: number }) => {
 
   const [editing, setEditing] = useState<{
     definition: PropertyDefinitionRead;
-    owner: MetadataOwner;
+    owner: PropertyOwner;
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PropertyDefinitionRead | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
@@ -979,7 +979,7 @@ export const InitiativeSettingsPropertiesTab = (
   props:
     | { initiativeId: number; owner?: undefined }
     | {
-        owner: MetadataOwner;
+        owner: PropertyOwner;
         /** Whether the request may change its properties. */
         canManage?: boolean;
         /** Where a property shows, said under its name. */
@@ -993,5 +993,5 @@ export const InitiativeSettingsPropertiesTab = (
       placement={props.placement}
     />
   ) : (
-    <InitiativeMetadata initiativeId={props.initiativeId} />
+    <InitiativeTagsAndProperties initiativeId={props.initiativeId} />
   );

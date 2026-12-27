@@ -33,9 +33,9 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import type { DetailLayoutRead } from "@/api/generated/initiativeAPI.schemas";
 import {
-  MetadataType,
   type ProjectRead,
   type PropertySummary,
+  PropertyType,
   type TaskRead,
   type TaskStatusRead,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -932,7 +932,7 @@ describe("TaskPage", () => {
         buildPropertySummary({
           property_id: 6,
           name: "Notes",
-          type: MetadataType.text,
+          type: PropertyType.text,
           value: "x",
         }),
       ],
@@ -974,13 +974,13 @@ describe("TaskPage", () => {
         buildPropertySummary({
           property_id: 4,
           name: "Hours",
-          type: MetadataType.number,
+          type: PropertyType.number,
           value: 1,
         }),
         buildPropertySummary({
           property_id: 6,
           name: "Notes",
-          type: MetadataType.text,
+          type: PropertyType.text,
           value: "x",
         }),
       ],
@@ -1094,7 +1094,7 @@ describe("TaskPage", () => {
     server.use(
       communityHttp.get("/property-definitions", () =>
         HttpResponse.json({
-          items: [buildPropertyDefinition({ id: 9, name: "Risk", type: MetadataType.text })],
+          items: [buildPropertyDefinition({ id: 9, name: "Risk", type: PropertyType.text })],
         })
       ),
       communityHttp.get("/layouts", () =>
@@ -1126,7 +1126,7 @@ describe("TaskPage", () => {
           buildPropertySummary({
             property_id: 9,
             name: "Risk",
-            type: MetadataType.text,
+            type: PropertyType.text,
             value: body.values[0]?.value,
           }),
         ];
@@ -1158,7 +1158,7 @@ describe("TaskPage", () => {
         fail
           ? new HttpResponse(null, { status: 500 })
           : HttpResponse.json({
-              items: [buildPropertyDefinition({ id: 9, name: "Risk", type: MetadataType.text })],
+              items: [buildPropertyDefinition({ id: 9, name: "Risk", type: PropertyType.text })],
             })
       ),
       communityHttp.get("/layouts", () =>

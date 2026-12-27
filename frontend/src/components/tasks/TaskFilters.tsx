@@ -55,7 +55,7 @@ export type TaskFiltersScope =
       types?: TaskTypeRead[];
       /** Scopes the property filter's definitions. */
       initiativeId?: number;
-      /** The one project listed, whose metadata the filter offers too. */
+      /** The one project listed, whose properties the filter offers too. */
       projectId?: number;
     }
   | {

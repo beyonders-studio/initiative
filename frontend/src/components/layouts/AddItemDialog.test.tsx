@@ -22,7 +22,7 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import {
   type FormResponseWrite,
-  MetadataType,
+  PropertyType,
   type TaskRead,
   type TaskTypeRead,
   type TaskUpdate,
@@ -175,7 +175,7 @@ describe("adding a task", () => {
     const answered: FormResponseWrite[] = [];
     const question = buildFormQuestion({
       required: true,
-      definition: { id: 701, name: "Rollback plan", type: MetadataType.text },
+      definition: { id: 701, name: "Rollback plan", type: PropertyType.text },
     });
     server.use(
       communityHttp.get("/layouts", () =>

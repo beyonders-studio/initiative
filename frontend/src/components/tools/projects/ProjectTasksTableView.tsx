@@ -373,7 +373,7 @@ const ProjectTasksTableViewComponent = ({
   // A drop into another type asks first for what that type's page requires.
   const typeChange = useTaskTypeChange(projectId, initiativeId);
 
-  // The project's metadata and its initiative's properties, so the column
+  // The project's properties and its initiative's tags, so the column
   // list stays focused.
   const { data: propertyDefinitions = NO_DEFINITIONS } = useOwnedDefinitions({
     initiativeId,

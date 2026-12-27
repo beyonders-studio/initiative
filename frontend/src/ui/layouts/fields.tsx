@@ -3,8 +3,8 @@ import { type ComponentType, type FunctionComponent, memo, type ReactNode } from
 
 import {
   type DisplayFrom,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Badge } from "@/ui/badge";
 import { DateCell } from "@/ui/date-cell";
@@ -211,7 +211,7 @@ export const propertyFields = <I,>(
     label,
     hideable: true,
     // A checkbox is always on or off, so never empty.
-    requireable: definition.type !== MetadataType.checkbox,
+    requireable: definition.type !== PropertyType.checkbox,
     icon: iconForPropertyType(definition.type),
     value: (item) => read(item, definition),
     property: definition,
@@ -307,7 +307,7 @@ const CountField = ({ value, field, variant, env }: FieldRendererProps) => {
 
 const PropertyField = ({ value, item, field, variant, env, oneLine }: FieldRendererProps) => {
   const summary = (value as PropertySummary | null) ?? undefined;
-  const step = summary?.type === MetadataType.counter ? env.stepCounter?.(item, summary) : null;
+  const step = summary?.type === PropertyType.counter ? env.stepCounter?.(item, summary) : null;
   return (
     <PropertyValueCell
       summary={summary}

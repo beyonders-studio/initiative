@@ -8,7 +8,7 @@ import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { tagsHandler } from "@/__tests__/helpers/handlers/tag.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { MetadataType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType, Tool } from "@/api/generated/initiativeAPI.schemas";
 
 import { ToolChest } from "./ToolChest";
 
@@ -17,7 +17,7 @@ describe("ToolChest tags", () => {
     const budget = buildTagSummary({
       id: 12,
       name: "Budget",
-      type: MetadataType.text,
+      type: PropertyType.text,
       initiative_id: 1,
       value: "Small",
     });
@@ -26,7 +26,7 @@ describe("ToolChest tags", () => {
     server.use(
       tagsHandler([
         buildTag({ id: 7, name: "News" }),
-        buildTag({ id: 12, name: "Budget", type: MetadataType.text, initiative_id: 1 }),
+        buildTag({ id: 12, name: "Budget", type: PropertyType.text, initiative_id: 1 }),
       ]),
       communityHttp.put("/tags/values/:target/:entityId", async ({ request, params }) => {
         sent.push({

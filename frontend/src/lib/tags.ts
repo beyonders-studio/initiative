@@ -1,5 +1,5 @@
 import {
-  MetadataType,
+  PropertyType,
   type TagBulkEditRequest,
   type TagRead,
   type TagSummary,
@@ -112,7 +112,7 @@ export const pickedTags = (
       const tag = known.get(id);
       if (!tag) return [];
       if (!byChoice(tag, choices)) return [held.get(id) ?? onThing(tag)];
-      if (tag.type === MetadataType.multi_select) return [onThing(tag, options)];
+      if (tag.type === PropertyType.multi_select) return [onThing(tag, options)];
       const added = options.filter((option) => !before.has(choiceKey(id, option)));
       return [onThing(tag, added.at(-1) ?? options[0])];
     }),
@@ -134,7 +134,7 @@ export const tagChange = (
   const change: Required<TagChange> = { add_tags: [], remove_tag_ids: [], options: [] };
   for (const tag of after) {
     const was = held.get(tag.id);
-    if (was && tag.type === MetadataType.multi_select) {
+    if (was && tag.type === PropertyType.multi_select) {
       const had = chosen(was);
       const has = chosen(tag);
       const add = has.filter((option) => !had.includes(option));
@@ -153,14 +153,14 @@ export const tagChange = (
  *  on where it is not, leaving a value one holds as it is. */
 export const tagsAdded = (tags: readonly TagSummary[]): TagChange => ({
   add_tags: tags
-    .filter((tag) => tag.type !== MetadataType.multi_select || chosen(tag).length === 0)
+    .filter((tag) => tag.type !== PropertyType.multi_select || chosen(tag).length === 0)
     .map((tag) =>
       holdsChoices(tag) && chosen(tag).length
         ? { tag_id: tag.id, value: tag.value }
         : { tag_id: tag.id }
     ),
   options: tags
-    .filter((tag) => tag.type === MetadataType.multi_select && chosen(tag).length > 0)
+    .filter((tag) => tag.type === PropertyType.multi_select && chosen(tag).length > 0)
     .map((tag) => ({ tag_id: tag.id, add: chosen(tag), remove: [] })),
 });
 
@@ -173,7 +173,7 @@ export const unchanged = (change: TagChange): boolean =>
  *  cleared, since the server keeps one a write doesn't name. */
 export const tagsIn = (tags: readonly TagSummary[]) =>
   tags
-    .filter((tag) => tag.type !== MetadataType.signature || !signatureValue(tag.value))
+    .filter((tag) => tag.type !== PropertyType.signature || !signatureValue(tag.value))
     .map((tag) =>
       tag.type
         ? { tag_id: tag.id, value: normalizePropertyValue(tagAsProperty(tag)) }

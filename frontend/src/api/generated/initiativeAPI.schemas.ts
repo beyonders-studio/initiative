@@ -1809,15 +1809,15 @@ export interface CalendarCreate {
 }
 
 /**
- * What a metadata definition's values are.
+ * What a property's values are.
  *
  * The property types, which every owner may define, and beside them the
  * kinds only a plug-in's definitions take: ``link`` and ``badge``, and
  * ``json`` for a key its manifest declares no field for.
  */
-export type MetadataType = (typeof MetadataType)[keyof typeof MetadataType];
+export type PropertyType = (typeof PropertyType)[keyof typeof PropertyType];
 
-export const MetadataType = {
+export const PropertyType = {
   text: "text",
   number: "number",
   checkbox: "checkbox",
@@ -2065,7 +2065,7 @@ export interface PropertySummary {
   /** Its name. */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /**
    * Whose property it is, where it is a tool's or a collection's: a tool's kind, or
    * ``collection``.
@@ -2100,7 +2100,7 @@ export interface TagSummary {
   /** The initiative whose tag it is; none for the community's. */
   initiative_id: number | null;
   /** What value it holds; none for a tag that holds none. */
-  type: MetadataType | null;
+  type: PropertyType | null;
   /** For a select or multi-select, its options. */
   options: PropertyOption[] | null;
   /** The currency a money tag's amounts are in. */
@@ -3929,8 +3929,8 @@ export const CollectionShapeKey = {
 
 /**
  * A new collection, made with the files it starts with: a collection is
- * never empty. It starts blank (its grid and table, and no metadata of its
- * own), as a ready-made ``shape``, or with the metadata and lists of another
+ * never empty. It starts blank (its grid and table, and no properties of its
+ * own), as a ready-made ``shape``, or with the properties and lists of another
  * collection in the initiative (``shape_from``), none of its values.
  */
 export interface CollectionCreate {
@@ -3984,7 +3984,7 @@ export const FileKind = {
 
 /**
  * A file as its collection lists it: with when it was added there, and
- * its values of the collection's metadata.
+ * its values of the collection's properties.
  */
 export interface CollectionFileSummary {
   /** The person who made it; ``null`` when a plug-in or Initiative did. */
@@ -4063,8 +4063,8 @@ export interface CollectionFileSummary {
   smart_link_url: string | null;
   /** When it was added to the collection. */
   added_at: string;
-  /** Its values of the collection's metadata. */
-  metadata: PropertySummary[];
+  /** Its values of the collection's properties. */
+  collection_properties: PropertySummary[];
   /** How the file is shown, which follows from its type. */
   readonly kind: FileKind;
 }
@@ -4097,7 +4097,7 @@ export interface CollectionFileMove {
 
 /**
  * Files to put in a collection, and the values of the collection's
- * metadata each one it takes starts with: what its file page requires.
+ * properties each one it takes starts with: what its file page requires.
  */
 export interface CollectionFilesAdd {
   /**
@@ -4107,7 +4107,7 @@ export interface CollectionFilesAdd {
    */
   file_ids: number[];
   /** The values each file starts with. */
-  metadata?: PropertyValueInput[];
+  properties?: PropertyValueInput[];
 }
 
 /**
@@ -4129,7 +4129,7 @@ export interface PropertyDefinitionRead {
    */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** Where it goes: lower comes first. */
   position: number;
   /** Its color: a hex color, or the name of a preset such as `red`. */
@@ -4205,8 +4205,8 @@ export interface CollectionRead {
   tags: TagSummary[];
   /** Its custom property values. */
   properties: PropertySummary[];
-  /** Its metadata, in order, whose values its files carry here. */
-  metadata: PropertyDefinitionRead[];
+  /** Its own properties, in order, whose values its files carry here. */
+  file_properties: PropertyDefinitionRead[];
   /** What the reader may do to it. */
   can: CollectionCan;
 }
@@ -4248,11 +4248,11 @@ export interface PropertyStep {
 }
 
 /**
- * Payload for ``PUT /collections/{collection_id}/files/metadata``: what
- * one file's metadata write takes, written to every one of many files in
+ * Payload for ``PUT /collections/{collection_id}/files/properties``: what
+ * one file's properties write takes, written to every one of many files in
  * the collection, or to none of them.
  */
-export interface CollectionMetadataBulkSetRequest {
+export interface CollectionPropertiesBulkSetRequest {
   /** The values to write. */
   values?: PropertyValueInput[];
   /**
@@ -4300,11 +4300,11 @@ export const CollectionShapeEntryListsItem = {
 /**
  * For a scale, how the shape's lists show it.
  */
-export type CollectionShapeMetadataDisplay =
-  | (typeof CollectionShapeMetadataDisplay)[keyof typeof CollectionShapeMetadataDisplay]
+export type CollectionShapePropertyDisplay =
+  | (typeof CollectionShapePropertyDisplay)[keyof typeof CollectionShapePropertyDisplay]
   | null;
 
-export const CollectionShapeMetadataDisplay = {
+export const CollectionShapePropertyDisplay = {
   number: "number",
   stars: "stars",
   bar: "bar",
@@ -4312,15 +4312,15 @@ export const CollectionShapeMetadataDisplay = {
 } as const;
 
 /**
- * Metadata a ready-made shape brings, in the reader's language.
+ * A property a ready-made shape brings, in the reader's language.
  */
-export interface CollectionShapeMetadata {
+export interface CollectionShapeProperty {
   /** Its name. */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** For a scale, how the shape's lists show it. */
-  display: CollectionShapeMetadataDisplay;
+  display: CollectionShapePropertyDisplay;
   /** For money, the currency it starts in. */
   currency: CurrencyCode | null;
 }
@@ -4334,8 +4334,8 @@ export interface CollectionShapeEntry {
   hint: string;
   /** The lists it shows, in order; it opens on the first. */
   lists: CollectionShapeEntryListsItem[];
-  /** The metadata it brings. */
-  metadata: CollectionShapeMetadata[];
+  /** The properties it brings. */
+  properties: CollectionShapeProperty[];
 }
 
 export interface CollectionShapeGroup {
@@ -10306,7 +10306,7 @@ export interface PropertyDefinitionBase {
    */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** Where it goes: lower comes first. */
   position?: number;
   /** Its color: a hex color, or the name of a preset such as `red`. */
@@ -10508,7 +10508,7 @@ export interface FormQuestionDefinition {
    */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** Where it goes: lower comes first. */
   position?: number;
   /** Its color: a hex color, or the name of a preset such as `red`. */
@@ -12948,7 +12948,7 @@ export interface TagRead {
   /** The initiative whose tag it is; none for the community's. */
   initiative_id: number | null;
   /** What value it holds on each thing; none for a tag that holds none. */
-  type: MetadataType | null;
+  type: PropertyType | null;
   /** Where it goes: lower comes first. */
   position: number;
   /** For a select or multi-select, its options. */
@@ -16744,7 +16744,7 @@ export interface PropertyDefinitionCreate {
    */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** Where it goes: lower comes first. */
   position?: number;
   /** Its color: a hex color, or the name of a preset such as `red`. */
@@ -18266,7 +18266,7 @@ export interface TagCreate {
   /** The initiative whose tag it is; none for the community's. */
   initiative_id?: number | null;
   /** What value it holds on each thing; none for a tag that holds none. */
-  type?: MetadataType | null;
+  type?: PropertyType | null;
   /** Where it goes: lower comes first. */
   position?: number;
   /** For a select or multi-select, its options. */
@@ -21557,7 +21557,7 @@ export const SearchInitiativeMembersSort = {
 } as const;
 
 export type ReadFileParams = {
-  /** Include the file body. Pass false for the metadata alone — a file's body is the largest thing this API returns, and a caller reacting to a change (a name, a tag, a property) does not need it. Everything else is unchanged. */
+  /** Include the file body. Pass false to leave it out — a file's body is the largest thing this API returns, and a caller reacting to a change (a name, a tag, a property) does not need it. Everything else is unchanged. */
   include_content?: boolean;
   /** Also return the resource if it is in the trash. For reading a resource back after a deleted event — the row still exists until retention purges it, and access is checked exactly as for a live one. */
   include_deleted?: boolean;

@@ -6,9 +6,9 @@ import {
   type DisplayFrom,
   type FileType,
   type ListLayoutDefinitionInputDisplays,
-  MetadataType,
   type PropertyOption,
   type PropertySummary,
+  PropertyType,
   type TagSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { isMemberId, type MemberId } from "@/ui/member-picker";
@@ -24,7 +24,7 @@ import { isMemberId, type MemberId } from "@/ui/member-picker";
 export interface PropertyDefinition {
   id: number;
   name: string;
-  type: MetadataType;
+  type: PropertyType;
   options: PropertyOption[] | null;
   currency: CurrencyCode | null;
   counter: CounterSettingsOutput | null;
@@ -37,7 +37,7 @@ export interface PropertyDefinition {
 /** A tag that holds a value, as a definition the property editors, lists and
  *  filters take. */
 export const tagDefinition = (
-  tag: Omit<TagSummary, "value" | "type"> & { type: MetadataType }
+  tag: Omit<TagSummary, "value" | "type"> & { type: PropertyType }
 ): PropertyDefinition => ({
   id: tag.id,
   name: tag.name,
@@ -51,7 +51,7 @@ export const tagDefinition = (
 
 /** Whether a tag's value is picked from its options, so each is a row. */
 export const holdsChoices = (tag: Pick<TagSummary, "type">): boolean =>
-  tag.type === MetadataType.select || tag.type === MetadataType.multi_select;
+  tag.type === PropertyType.select || tag.type === PropertyType.multi_select;
 
 /** Whether a tag on an item is drawn with its value rather than as a chip:
  *  one holding a value not picked from its options. */
@@ -62,7 +62,7 @@ export const drawnWithValue = (tag: Pick<TagSummary, "type">): boolean =>
 export const tagAsProperty = (tag: TagSummary): PropertySummary & { tag: true } => ({
   property_id: tag.id,
   name: tag.name,
-  type: tag.type ?? MetadataType.checkbox,
+  type: tag.type ?? PropertyType.checkbox,
   owner: null,
   owner_id: null,
   install_id: null,
@@ -96,11 +96,11 @@ export const valueOn = (
 /** Who a property belongs to: a tool, by its kind (its properties on the
  *  items inside it, a project's on its tasks), or a collection (`collection`,
  *  on its files). */
-export type MetadataOwner = { kind: string; id: number };
+export type PropertyOwner = { kind: string; id: number };
 
 /** The owner a property is created and listed with. */
 export const ownerColumns = (
-  owner: MetadataOwner | undefined
+  owner: PropertyOwner | undefined
 ): { owner?: string; owner_id?: number } =>
   owner === undefined ? {} : { owner: owner.kind, owner_id: owner.id };
 
@@ -186,8 +186,8 @@ export const numericValue = (raw: unknown): number | null => {
   return null;
 };
 
-export const typeRequiresOptions = (type: MetadataType): boolean =>
-  type === MetadataType.select || type === MetadataType.multi_select;
+export const typeRequiresOptions = (type: PropertyType): boolean =>
+  type === PropertyType.select || type === PropertyType.multi_select;
 
 export const isEmptyPropertyValue = (value: unknown): boolean => {
   if (value === null || value === undefined) return true;
@@ -252,7 +252,7 @@ export const findOptionByLabel = (
 
 /**
  * The values an item's own properties list: the properties of the tool it is
- * in (a task's project's). A collection's metadata is the collection's to
+ * in (a task's project's). A collection's properties are the collection's to
  * show and change, and a plug-in's values are drawn as its fields.
  */
 export const ownProperties = (summaries: PropertySummary[]): PropertySummary[] =>
@@ -283,7 +283,7 @@ export interface UserValue {
 /** The person a ``user_reference`` value carries (the server reads it back as
  *  ``{id, display_name, …}``), so a picker can render them without a search. */
 export const userReferenceValue = (property: PropertySummary): UserValue | null => {
-  if (property.type !== MetadataType.user_reference) return null;
+  if (property.type !== PropertyType.user_reference) return null;
   const raw = property.value;
   if (raw && typeof raw === "object" && isMemberId((raw as { id?: unknown }).id)) {
     return raw as UserValue;
@@ -323,9 +323,9 @@ export const signatureValue = (raw: unknown): SignatureValue | null =>
  *  takes: ``user_reference`` and ``file`` collapse to their id
  *  (``PropertyInput`` round-trips the id), everything else passes through. */
 export const normalizePropertyValue = (property: PropertySummary): unknown =>
-  property.type === MetadataType.user_reference
+  property.type === PropertyType.user_reference
     ? (userReferenceValue(property)?.id ?? null)
-    : property.type === MetadataType.file
+    : property.type === PropertyType.file
       ? (fileFieldValue(property.value)?.id ?? null)
       : (property.value ?? null);
 
@@ -336,7 +336,7 @@ export const listedValue = (
   definition: PropertyDefinition
 ): PropertySummary | null => {
   const summary = valueOn(holder, definition);
-  if (definition.type === MetadataType.counter) {
+  if (definition.type === PropertyType.counter) {
     return summary ?? propertyStubFromDefinition(definition);
   }
   return summary && !isEmptyPropertyValue(summary.value) ? summary : null;

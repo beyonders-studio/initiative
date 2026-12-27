@@ -15,10 +15,10 @@ import {
   ActorKind,
   type CounterSettingsOutput,
   type CurrencyCode,
-  type MetadataType,
   type PropertyDefinitionRead,
   type PropertyOption,
   type PropertySummary,
+  type PropertyType,
   type RecurrenceStrategy,
   type TaskListRead,
   type TaskPriority,
@@ -39,7 +39,7 @@ export interface ProjectListingStatus {
 
 export interface ProjectListingPropertyValue {
   property_name: string;
-  property_type: MetadataType;
+  property_type: PropertyType;
   value_text?: string | null;
   value_number?: number | null;
   value_boolean?: boolean | null;
@@ -48,7 +48,7 @@ export interface ProjectListingPropertyValue {
 
 export interface ProjectListingPropertyDefinition {
   name: string;
-  type: MetadataType;
+  type: PropertyType;
   position: number;
   color?: string | null;
   options?: PropertyOption[] | null;

@@ -11,8 +11,8 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import {
   ContentKind,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
 import { itemSaves } from "@/hooks/useFieldSave";
@@ -24,13 +24,13 @@ import { PropertiesField } from "./fieldEditors";
 const status = buildPropertySummary({
   property_id: 1,
   name: "Status",
-  type: MetadataType.text,
+  type: PropertyType.text,
   value: "open",
 });
 const owner = buildPropertySummary({
   property_id: 2,
   name: "Owner",
-  type: MetadataType.text,
+  type: PropertyType.text,
   value: "Ada",
 });
 
@@ -200,7 +200,7 @@ describe("a row's properties, saved one at a time", () => {
     expect(screen.queryByRole("button", { name: /remove/i })).not.toBeInTheDocument();
   });
 
-  it("lists the row's own values, not a collection's metadata or a plug-in's", () => {
+  it("lists the row's own values, not a collection's properties or a plug-in's", () => {
     panel(
       [
         status,

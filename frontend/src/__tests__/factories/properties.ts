@@ -1,9 +1,9 @@
 import {
-  MetadataType,
   type PropertyDefinitionGroup,
   type PropertyDefinitionRead,
   type PropertyOption,
   type PropertySummary,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 
 let counter = 0;
@@ -20,7 +20,7 @@ export function buildPropertyDefinition(
     id: counter,
     initiative_id: 1,
     name: "Priority",
-    type: MetadataType.text,
+    type: PropertyType.text,
     position: 0,
     color: null,
     options: null,
@@ -62,7 +62,7 @@ export function buildPropertySummary(overrides: Partial<PropertySummary> = {}): 
   return {
     property_id: counter,
     name: `Property ${counter}`,
-    type: MetadataType.text,
+    type: PropertyType.text,
     owner: null,
     owner_id: null,
     install_id: null,

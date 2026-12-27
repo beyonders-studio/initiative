@@ -172,14 +172,14 @@ describe("heldAt", () => {
       buildRevision({ occurred_at: at(0) }),
       buildRevision({
         occurred_at: at(60),
-        source: "metadata_values",
+        source: "property_values",
         action: "created",
         changes: null,
         source_row: value(1, "new"),
       }),
       buildRevision({
         occurred_at: at(61),
-        source: "metadata_values",
+        source: "property_values",
         action: "updated",
         changes: { value_text: ["before", "after"] },
         source_row: value(2, "after"),

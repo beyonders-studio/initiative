@@ -186,7 +186,7 @@ const TableLayoutEditor = ({
       propertyEnv={propertyEnv}
       layouts={set}
       save={save.mutateAsync}
-      metadataHref={gp(`${initiativeRoute(initiativeId)}/settings/properties`)}
+      propertiesHref={gp(`${initiativeRoute(initiativeId)}/settings/properties`)}
       initialKind={initialKind}
       onClose={() =>
         void navigate({

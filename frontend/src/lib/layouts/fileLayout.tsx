@@ -7,7 +7,7 @@ import {
   ContentKind,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
-import { collectionMetadataSaves } from "@/hooks/useCollections";
+import { collectionPropertySaves } from "@/hooks/useCollections";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { propertySaves } from "@/hooks/useProperties";
 import type { TranslateFn } from "@/types/i18n";
@@ -34,10 +34,10 @@ import { type InitiativeDetail, useInitiativeExtension } from "./initiativeExten
 
 /** What a file's detail shares with its parts, beside the file itself. */
 export interface FileLayoutContext {
-  /** The collection it is opened from: its metadata, and whether the reader
+  /** The collection it is opened from: its properties, and whether the reader
    *  may change it. */
   collection: CollectionRead;
-  /** Whoever may change its metadata has it in Viewing, which draws it as
+  /** Whoever may change its properties has it in Viewing, which draws it as
    *  values. */
   viewing?: boolean;
   /** Beside its values: the switch between Editing and Viewing. */
@@ -46,7 +46,7 @@ export interface FileLayoutContext {
 
 const useFileLayout = useItemContext<FileLayoutContext>;
 
-/** One of the collection's metadata, saved as the collection's by whoever may
+/** One of the collection's properties, saved as the collection's by whoever may
  *  change it; or another property the file holds, which its own page
  *  changes. */
 const FileProperty = ({
@@ -59,17 +59,17 @@ const FileProperty = ({
   env: LayoutEnv;
 }) => {
   const { collection, viewing } = useFileLayout();
-  const own = collection.metadata.some((each) => each.id === propertyId);
+  const own = collection.file_properties.some((each) => each.id === propertyId);
   return own ? (
     <PlacedPropertyField
-      saves={itemSaves(collectionMetadataSaves(collection.id), file.id)}
+      saves={itemSaves(collectionPropertySaves(collection.id), file.id)}
       env={env.properties}
       id={file.id}
-      properties={file.metadata}
+      properties={file.collection_properties}
       readOnly={!collection.can.edit || Boolean(viewing)}
       initiativeId={collection.initiative_id}
       propertyId={propertyId}
-      definitions={collection.metadata}
+      definitions={collection.file_properties}
     />
   ) : (
     <PlacedPropertyField
@@ -119,14 +119,14 @@ const FileField = ({
   );
 };
 
-/** The collection's metadata, then the properties the file holds, but for
+/** The collection's properties, then the properties the file holds, but for
  *  those the layout places on their own, then its tags holding a value, which
  *  its own page changes. A reader sees only those that hold a value. */
 const FileProperties = ({ file, env }: { file: CollectionFileSummary; env: LayoutEnv }) => {
   const { collection } = useFileLayout();
   const placed = useContext(PlacedProperties);
   const ids = [
-    ...collection.metadata.map((each) => each.id),
+    ...collection.file_properties.map((each) => each.id),
     ...nonEmptyPropertySummaries(file.properties).map((each) => each.property_id),
   ].filter((id) => !placed.has(id));
   const tags = nonEmptyPropertySummaries(file.tags.filter(drawnWithValue).map(tagAsProperty));
@@ -143,7 +143,7 @@ const FileProperties = ({ file, env }: { file: CollectionFileSummary; env: Layou
   ];
 };
 
-/** A file opened from a collection: its own fields, the collection's metadata
+/** A file opened from a collection: its own fields, the collection's properties
  *  and its tags. */
 export const FILE_DETAIL: InitiativeDetail<CollectionFileSummary, FileLayoutContext, never> = {
   spec: FILE_LAYOUT,
@@ -158,7 +158,7 @@ export const FILE_DETAIL: InitiativeDetail<CollectionFileSummary, FileLayoutCont
     properties: (_node, file, view) => <FileProperties file={file} env={view.env} />,
   },
   home: (file, { collection, viewing, actions }) => ({
-    saves: itemSaves(collectionMetadataSaves(collection.id), file.id),
+    saves: itemSaves(collectionPropertySaves(collection.id), file.id),
     readOnly: !collection.can.edit || Boolean(viewing),
     actions,
     initiativeId: collection.initiative_id,
@@ -166,9 +166,9 @@ export const FILE_DETAIL: InitiativeDetail<CollectionFileSummary, FileLayoutCont
     links: { entity: file },
   }),
   useExtension: useInitiativeExtension,
-  // A collection requires its own metadata, which the file holds there.
+  // A collection requires its own properties, which the file holds there.
   filled: filledBy<CollectionFileSummary, never>({}, (file) => ({
-    properties: file.metadata,
+    properties: file.collection_properties,
     tags: file.tags,
   })),
 };

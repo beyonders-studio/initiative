@@ -5,7 +5,7 @@ import {
   buildPropertyDefinition,
   buildPropertySummary,
 } from "@/__tests__/factories";
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import type { LayoutNode } from "@/ui/layouts/tree";
 
 import { cardLines, collectionFileFields } from "./files";
@@ -16,18 +16,20 @@ const caption = buildPropertyDefinition({
   owner: "collection",
   owner_id: 5,
 });
-const price = buildPropertyDefinition({ id: 22, name: "Price", type: MetadataType.currency });
+const price = buildPropertyDefinition({ id: 22, name: "Price", type: PropertyType.currency });
 const stock = buildPropertyDefinition({
   id: 23,
   name: "Stock",
-  type: MetadataType.counter,
+  type: PropertyType.counter,
   counter: { step: 1, min: 0, max: null, initial: 4, look: "number" },
 });
 const fields = collectionFileFields([caption], [price, stock]);
 
 const file = buildCollectionFile({
   name: "Harbour",
-  metadata: [buildPropertySummary({ property_id: 21, name: "Caption", value: "Dusk" })],
+  collection_properties: [
+    buildPropertySummary({ property_id: 21, name: "Caption", value: "Dusk" }),
+  ],
   properties: [buildPropertySummary({ property_id: 22, name: "Price", value: null })],
 });
 
@@ -71,6 +73,6 @@ describe("cardLines", () => {
         { type: "stack", children: [field("name"), field("property:21")] },
       ],
     };
-    expect(cardLines(row, { ...file, properties: file.metadata }, fields)).toBe(2);
+    expect(cardLines(row, { ...file, properties: file.collection_properties }, fields)).toBe(2);
   });
 });

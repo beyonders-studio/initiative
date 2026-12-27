@@ -10,8 +10,8 @@ export type UploadStatus = "queued" | "uploading" | "done" | "failed";
 export interface UploadJob {
   id: number;
   file: File;
-  /** The values of the collection's metadata it starts with there. */
-  metadata?: PropertyValueInput[];
+  /** The values of the collection's properties it starts with there. */
+  properties?: PropertyValueInput[];
   status: UploadStatus;
   /** Why it failed — the server's answer, or too big to send. */
   error?: string;
@@ -53,14 +53,14 @@ export function useCollectionUploader(
   const running = useRef(0);
 
   const enqueue = useCallback(
-    (files: File[], metadata?: PropertyValueInput[]) => {
+    (files: File[], properties?: PropertyValueInput[]) => {
       setJobs((current) => [
         ...current,
         ...files.map(
           (file): UploadJob =>
             maxUploadBytes !== null && file.size > maxUploadBytes
-              ? { id: nextId++, file, metadata, status: "failed", tooLarge: true }
-              : { id: nextId++, file, metadata, status: "queued" }
+              ? { id: nextId++, file, properties, status: "failed", tooLarge: true }
+              : { id: nextId++, file, properties, status: "queued" }
         ),
       ]);
     },
@@ -80,7 +80,7 @@ export function useCollectionUploader(
     );
     for (const job of starting) {
       uploadRef.current
-        .mutateAsync({ file: job.file, metadata: job.metadata })
+        .mutateAsync({ file: job.file, properties: job.properties })
         .then(() => {
           setJobs((current) =>
             current.map((j) => (j.id === job.id ? { ...j, status: "done" } : j))

@@ -33,7 +33,7 @@ import {
   type CollectionRead,
   type DetailLayoutWrite,
   type ListLayoutWrite,
-  MetadataType,
+  PropertyType,
   Tool,
   type ToolLayoutSetRead,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -153,7 +153,7 @@ const EditorPage = ({
               />
             )
       }
-      metadataHref="/c/1/i/1/settings/properties"
+      propertiesHref="/c/1/i/1/settings/properties"
       onClose={onClose}
     />
   ) : null;
@@ -226,7 +226,7 @@ beforeEach(() => {
       )
     ),
     tagsHandler([
-      buildTag({ id: 12, name: "Effort", type: MetadataType.number, initiative_id: 1 }),
+      buildTag({ id: 12, name: "Effort", type: PropertyType.number, initiative_id: 1 }),
     ]),
     communityHttp.put("/layouts", async ({ request }) => {
       const body = (await request.json()) as Write;
@@ -401,7 +401,7 @@ describe("LayoutEditor", () => {
 
   it("draws a scale column as the layout picks", async () => {
     server.use(
-      tagsHandler([buildTag({ id: 13, name: "Score", type: MetadataType.scale, initiative_id: 1 })])
+      tagsHandler([buildTag({ id: 13, name: "Score", type: PropertyType.scale, initiative_id: 1 })])
     );
     const { user } = editor("table");
 
@@ -556,7 +556,7 @@ describe("LayoutEditor", () => {
         buildTag({
           id: 12,
           name: "Sprint",
-          type: MetadataType.select,
+          type: PropertyType.select,
           initiative_id: 1,
           options: [buildPropertyOption({ value: "s1", label: "Sprint 1" })],
         }),
@@ -1084,12 +1084,12 @@ describe("LayoutEditor", () => {
       const rating = buildPropertyDefinition({
         id: 31,
         name: "Stars given",
-        type: MetadataType.scale,
+        type: PropertyType.scale,
         owner: "collection",
         owner_id: 5,
       });
       server.use(definitionsHandler([], { collection: [rating] }));
-      const user = collectionEditor(buildCollection({ id: 5, metadata: [rating] }));
+      const user = collectionEditor(buildCollection({ id: 5, file_properties: [rating] }));
 
       // Beside the layout, the collection's properties, each saying where it
       // shows: the file's page shows every one.

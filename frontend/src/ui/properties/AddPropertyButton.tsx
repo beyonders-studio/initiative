@@ -17,7 +17,7 @@ export interface AddPropertyButtonProps {
   /** The initiative a property made from here is made in; none for a
    *  plug-in's own, which are its own. */
   initiativeId?: number;
-  /** The project whose metadata the item may also hold (a task's), offered
+  /** The project whose properties the item may also hold (a task's), offered
    *  beside the properties and made from here as well. */
   owner?: ComponentProps<typeof NewPropertyForm>["owner"];
   /** Makes a property named from here. */

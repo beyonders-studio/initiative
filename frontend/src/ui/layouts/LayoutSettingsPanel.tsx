@@ -2,7 +2,7 @@ import { EyeClosed } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { host } from "@/ui/host";
@@ -56,7 +56,7 @@ export const ListLayoutSettings = ({
   selection,
   edits,
   locked,
-  metadataHref,
+  propertiesHref,
 }: {
   /** Reads the words of the kind it lists. */
   t: Translate;
@@ -82,7 +82,7 @@ export const ListLayoutSettings = ({
   /** A save is under way, and nothing changes until it answers. */
   locked: boolean;
   /** Where the initiative's tags are set up. */
-  metadataHref: string;
+  propertiesHref: string;
 }) => {
   // The field selected, as a column or a part of the card.
   const selectedField =
@@ -97,7 +97,7 @@ export const ListLayoutSettings = ({
   // A scale or a counter selected, which the list may draw in more than one way.
   const drawnType = selectedField !== null ? fields.get(selectedField)?.property?.type : undefined;
   const drawn =
-    drawnType === MetadataType.scale || drawnType === MetadataType.counter ? drawnType : null;
+    drawnType === PropertyType.scale || drawnType === PropertyType.counter ? drawnType : null;
   const shownLook = selectedField !== null ? layout.definition.displays?.[selectedField] : null;
   return (
     // Disabled as one, so a save under way leaves every control as it was.
@@ -163,7 +163,7 @@ export const ListLayoutSettings = ({
         />
       ) : null}
       {selectedField !== null ? (
-        <MetadataFieldNote field={selectedField} fields={fields} href={metadataHref} />
+        <PropertyFieldNote field={selectedField} fields={fields} href={propertiesHref} />
       ) : null}
     </fieldset>
   );
@@ -172,7 +172,7 @@ export const ListLayoutSettings = ({
 /** Where the tag a selected field shows is set up: the initiative's
  *  settings, which this links to, or the community's. The target's own
  *  properties are managed in its properties panel. */
-const MetadataFieldNote = ({
+const PropertyFieldNote = ({
   field,
   fields,
   href,
@@ -203,13 +203,13 @@ const DisplaySetting = ({
   value,
   onChange,
 }: {
-  type: typeof MetadataType.scale | typeof MetadataType.counter;
+  type: typeof PropertyType.scale | typeof PropertyType.counter;
   value: FieldDisplay;
   onChange: (display: FieldDisplay) => void;
 }) => {
   const { t } = useTranslation(["layouts"]);
   const [label, offered] =
-    type === MetadataType.scale
+    type === PropertyType.scale
       ? [
           t("layouts:scaleDisplay.label"),
           SCALE_DISPLAYS.map((display) => [display, t(`layouts:scaleDisplay.${display}`)]),
@@ -271,7 +271,7 @@ export const DetailLayoutSettings = ({
   selection,
   edits,
   locked,
-  metadataHref,
+  propertiesHref,
 }: {
   /** Reads the words of the kind it lays out. */
   t: Translate;
@@ -285,7 +285,7 @@ export const DetailLayoutSettings = ({
   edits: LayoutEdits;
   locked: boolean;
   /** Where the initiative's tags are set up. */
-  metadataHref: string;
+  propertiesHref: string;
 }) => {
   const node = selection.kind === "part" ? nodeAt(detail, selection.path) : undefined;
   return (
@@ -301,10 +301,10 @@ export const DetailLayoutSettings = ({
             on={of}
           />
           {node?.type === "field" ? (
-            <MetadataFieldNote
+            <PropertyFieldNote
               field={String(node.props?.field)}
               fields={fields}
-              href={metadataHref}
+              href={propertiesHref}
             />
           ) : null}
         </>

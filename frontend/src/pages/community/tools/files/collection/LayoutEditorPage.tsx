@@ -3,7 +3,7 @@
  * walls and table, and the page a file opens on from it), edited in place:
  * each wall's card and the table's columns, and the file's page, chosen from
  * a file's own fields, the collection's properties and the initiative's
- * metadata, drawn with the collection's own files. The collection's
+ * properties, drawn with the collection's own files. The collection's
  * properties are managed here too, beside the layouts they show on.
  * `?layout=file` opens on the file's page.
  *
@@ -72,7 +72,7 @@ export const LayoutEditorPage = () => {
     () =>
       collection
         ? {
-            fields: (definitions) => collectionFileFields(collection.metadata, definitions),
+            fields: (definitions) => collectionFileFields(collection.file_properties, definitions),
             shape: FILE_LIST_SHAPE,
             owner: { kind: "collection", id: collection.id },
             help: (kind) => `files:collections.listHelp.${kind}`,
@@ -131,7 +131,7 @@ export const LayoutEditorPage = () => {
           placement={placement}
         />
       )}
-      metadataHref={gp(`${initiativeRoute(collection.initiative_id)}/settings/properties`)}
+      propertiesHref={gp(`${initiativeRoute(collection.initiative_id)}/settings/properties`)}
       initialKind={layout}
       onClose={() =>
         void navigate({ to: gp(collectionRoute(collection.initiative_id, collection.id)) })

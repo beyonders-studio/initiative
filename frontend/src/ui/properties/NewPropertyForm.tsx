@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import {
   type CounterSettingsInput,
   type CurrencyCode,
-  MetadataType,
   type PropertyOption,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
@@ -17,38 +17,38 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 import { CounterSettingsFields, counterSettingsValid } from "./CounterSettingsFields";
 import { CurrencySelect, useDefaultCurrency } from "./CurrencySelect";
 import {
-  type MetadataOwner,
   normalizeOptionList,
   ownerColumns,
   type PropertyDefinition,
+  type PropertyOwner,
   typeRequiresOptions,
 } from "./propertyHelpers";
 import { iconForPropertyType } from "./propertyTypeIcons";
 
-/** The types people define a property or metadata as, in the order they are
- *  offered. The rest of {@link MetadataType} are a plug-in's alone. */
-export const PROPERTY_TYPES: MetadataType[] = [
-  MetadataType.text,
-  MetadataType.number,
-  MetadataType.checkbox,
-  MetadataType.date,
-  MetadataType.datetime,
-  MetadataType.url,
-  MetadataType.select,
-  MetadataType.multi_select,
-  MetadataType.user_reference,
-  MetadataType.currency,
-  MetadataType.scale,
-  MetadataType.counter,
-  MetadataType.file,
-  MetadataType.signature,
+/** The types people define a property as, in the order they are
+ *  offered. The rest of {@link PropertyType} are a plug-in's alone. */
+export const PROPERTY_TYPES: PropertyType[] = [
+  PropertyType.text,
+  PropertyType.number,
+  PropertyType.checkbox,
+  PropertyType.date,
+  PropertyType.datetime,
+  PropertyType.url,
+  PropertyType.select,
+  PropertyType.multi_select,
+  PropertyType.user_reference,
+  PropertyType.currency,
+  PropertyType.scale,
+  PropertyType.counter,
+  PropertyType.file,
+  PropertyType.signature,
 ];
 
 /** A property as it is made: a tag of an initiative names the initiative,
  *  and a property its tool or collection (`owner`, `owner_id`). */
 export interface NewProperty {
   name: string;
-  type: MetadataType;
+  type: PropertyType;
   options?: PropertyOption[] | null;
   currency?: CurrencyCode | null;
   counter?: CounterSettingsInput | null;
@@ -69,7 +69,7 @@ export type CreateProperty<D extends PropertyDefinition = PropertyDefinition> = 
 export type DefinitionSettings = Pick<NewProperty, "type" | "options" | "currency" | "counter">;
 
 /** What a tag is defined as: a definition's settings, or no value (`null`). */
-export type TagSettings = Omit<DefinitionSettings, "type"> & { type: MetadataType | null };
+export type TagSettings = Omit<DefinitionSettings, "type"> & { type: PropertyType | null };
 
 /** Why a definition can't be made as it stands, or null: a select that
  *  offers no option with a label, or a counter whose settings don't hold. */
@@ -82,7 +82,7 @@ export const definitionProblem = ({
   if (typeRequiresOptions(type) && !(options ?? []).some((option) => option.label.trim())) {
     return "noOptions";
   }
-  if (type === MetadataType.counter && !counterSettingsValid(counter ?? {})) return "counter";
+  if (type === PropertyType.counter && !counterSettingsValid(counter ?? {})) return "counter";
   return null;
 };
 
@@ -114,7 +114,7 @@ export const DefinitionFields = <D extends TagSettings>({
   name: ReactNode;
   value: D;
   onChange: (next: D) => void;
-  types?: readonly (MetadataType | null)[];
+  types?: readonly (PropertyType | null)[];
   optionValue?: () => string;
   optionColors?: boolean;
 }) => {
@@ -124,7 +124,7 @@ export const DefinitionFields = <D extends TagSettings>({
   const options = value.options ?? [];
   const newOption = (): PropertyOption => ({ value: optionValue(), label: "" });
   const setOptions = (next: PropertyOption[]) => onChange({ ...value, options: next });
-  const setType = (type: MetadataType | null) =>
+  const setType = (type: PropertyType | null) =>
     onChange({
       ...value,
       type,
@@ -134,11 +134,11 @@ export const DefinitionFields = <D extends TagSettings>({
             ? options
             : [newOption()]
           : null,
-      currency: type === MetadataType.currency ? (value.currency ?? defaultCurrency) : null,
-      counter: type === MetadataType.counter ? (value.counter ?? {}) : null,
+      currency: type === PropertyType.currency ? (value.currency ?? defaultCurrency) : null,
+      counter: type === PropertyType.counter ? (value.counter ?? {}) : null,
       // Only among `types`, which a property's leave `null` out of.
     } as D);
-  const typeLabel = (type: MetadataType | null) =>
+  const typeLabel = (type: PropertyType | null) =>
     t(type === null ? "types.none" : `types.${type}`);
 
   return (
@@ -148,7 +148,7 @@ export const DefinitionFields = <D extends TagSettings>({
         <Field label={t("picker.typeLabel")}>
           <Select
             value={value.type ?? NO_VALUE}
-            onValueChange={(next) => setType(next === NO_VALUE ? null : (next as MetadataType))}
+            onValueChange={(next) => setType(next === NO_VALUE ? null : (next as PropertyType))}
             disabled={types.length < 2}
           >
             <SelectTrigger>
@@ -175,7 +175,7 @@ export const DefinitionFields = <D extends TagSettings>({
         </Field>
       </div>
 
-      {value.type === MetadataType.currency ? (
+      {value.type === PropertyType.currency ? (
         <Field label={t("currency.label")}>
           <CurrencySelect
             value={value.currency ?? defaultCurrency}
@@ -184,7 +184,7 @@ export const DefinitionFields = <D extends TagSettings>({
         </Field>
       ) : null}
 
-      {value.type === MetadataType.counter ? (
+      {value.type === PropertyType.counter ? (
         <CounterSettingsFields
           value={value.counter ?? {}}
           onChange={(counter) => onChange({ ...value, counter })}
@@ -266,7 +266,7 @@ export const NewPropertyForm = ({
   owner,
   create,
   name: startName = "",
-  type: startType = MetadataType.text,
+  type: startType = PropertyType.text,
   onCreated,
   onCancel,
   onPendingChange,
@@ -275,12 +275,12 @@ export const NewPropertyForm = ({
   initiativeId?: number;
   /** The tool or collection it is a property of; none for a tag of the
    *  initiative's, or a plug-in's own. */
-  owner?: MetadataOwner;
+  owner?: PropertyOwner;
   create: CreateProperty;
   /** What the name starts as: what was searched for, say. */
   name?: string;
   /** The type it starts as. */
-  type?: MetadataType;
+  type?: PropertyType;
   onCreated: (definition: PropertyDefinition) => void;
   onCancel: () => void;
   /** Told when creating starts and ends. */
@@ -292,8 +292,8 @@ export const NewPropertyForm = ({
   const [definition, setDefinition] = useState<DefinitionSettings>(() => ({
     type: startType,
     options: typeRequiresOptions(startType) ? [{ value: "", label: "" }] : null,
-    currency: startType === MetadataType.currency ? defaultCurrency : null,
-    counter: startType === MetadataType.counter ? {} : null,
+    currency: startType === PropertyType.currency ? defaultCurrency : null,
+    counter: startType === PropertyType.counter ? {} : null,
   }));
   const [pending, setPending] = useState(false);
   const canSubmit = newName.trim() !== "" && definitionProblem(definition) === null;
@@ -308,8 +308,8 @@ export const NewPropertyForm = ({
       ...(initiativeId === undefined ? {} : { initiative_id: initiativeId }),
       ...ownerColumns(owner),
       options: typeRequiresOptions(type) ? normalizeOptionList(options ?? []) : undefined,
-      ...(type === MetadataType.currency ? { currency } : {}),
-      ...(type === MetadataType.counter ? { counter } : {}),
+      ...(type === PropertyType.currency ? { currency } : {}),
+      ...(type === PropertyType.counter ? { counter } : {}),
     };
     setPending(true);
     onPendingChange?.(true);

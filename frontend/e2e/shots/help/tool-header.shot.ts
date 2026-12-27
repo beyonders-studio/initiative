@@ -18,7 +18,7 @@ test("tool header", async ({ page }) => {
   await expect(title).toBeVisible({ timeout: 30_000 });
   const header = page.locator("header").filter({ has: title });
   await expect(header.getByRole("link", { name: "Settings" })).toBeVisible();
-  await expect(header.getByText("Metadata", { exact: true })).toBeVisible();
+  await expect(header.getByText("Tags", { exact: true })).toBeVisible();
 
   const strip = (await bottomOf(header)) + 16;
   await shootHelp(page, "tools/tool-header", await pageDownTo(page, strip));

@@ -21,7 +21,7 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { MetadataType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { describingField, selectInstalledTools, toolOfKind } from "@/lib/toolPlugins";
 import { PostReactionsField } from "@/pages/community/tools/posts/PostReactionsField";
 
@@ -195,7 +195,7 @@ describe("DetailsPage tags with a value", () => {
     resetFactories();
     const budget = buildTagSummary({
       name: "Budget",
-      type: MetadataType.text,
+      type: PropertyType.text,
       value: "Small",
       initiative_id: 3,
     });

@@ -194,7 +194,7 @@ function TaskTable({
 }) {
   const { i18n } = useTranslation();
   const env = useProjectLayoutEnv(taskHref);
-  // A query of one project's tasks can show its metadata too.
+  // A query of one project's tasks can show its properties too.
   const { data: definitions = NO_DEFINITIONS } = useOwnedDefinitions({
     initiativeId: query.initiative_id,
     owner: query.project_id === null ? undefined : { kind: "project", id: query.project_id },

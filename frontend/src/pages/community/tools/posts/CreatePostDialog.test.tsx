@@ -17,7 +17,7 @@ import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { tagsHandler } from "@/__tests__/helpers/handlers/tag.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { type FormResponseWrite, MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { type FormResponseWrite, PropertyType } from "@/api/generated/initiativeAPI.schemas";
 
 import { CreatePostDialog } from "./CreatePostDialog";
 
@@ -49,7 +49,7 @@ describe("CreatePostDialog", () => {
       ),
       tagsHandler([
         buildTag({ id: 7, name: "News" }),
-        buildTag({ id: 12, name: "Audience", type: MetadataType.text, initiative_id: 1 }),
+        buildTag({ id: 12, name: "Audience", type: PropertyType.text, initiative_id: 1 }),
       ]),
       communityHttp.post("/posts", async ({ request }) => {
         sent = (await request.json()) as Record<string, unknown>;
@@ -115,7 +115,7 @@ describe("CreatePostDialog", () => {
                 questions: [
                   buildFormQuestion({
                     required: true,
-                    definition: { id: 701, name: "Stall", type: MetadataType.text },
+                    definition: { id: 701, name: "Stall", type: PropertyType.text },
                   }),
                 ],
               }),
