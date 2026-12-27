@@ -9,7 +9,7 @@
   "avatar_url": "/marketplace/core-bug-tracker.svg",
   "images": [],
   "version": "1.2.0",
-  "release_notes": "Bugs, feature requests and chores are each their own type, with a page of their own. A new bug starts with steps to reproduce, and a card shows its type beside its title. The project's fields are its own properties rather than the initiative's tags.",
+  "release_notes": "Bugs, feature requests and chores are each their own type, with a page of their own. A new bug starts with steps to reproduce, and a card shows its type beside its title. The project's fields are its own properties rather than the initiative's metadata.",
   "definition": {
     "type": "initiative-project",
     "schema_version": 1,

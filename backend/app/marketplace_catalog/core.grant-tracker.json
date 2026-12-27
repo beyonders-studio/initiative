@@ -9,7 +9,7 @@
   "avatar_url": "/marketplace/core-grant-tracker.svg",
   "images": [],
   "version": "1.2.0",
-  "release_notes": "Grants, appeals and reports are each their own type, with a page of their own, and each starts with a checklist of its steps. The project's fields are its own properties rather than the initiative's tags. The amounts are money, in US dollars. The due date is the deadline, so the separate Deadline field is gone.",
+  "release_notes": "Grants, appeals and reports are each their own type, with a page of their own, and each starts with a checklist of its steps. The project's fields are its own properties rather than the initiative's metadata. The amounts are money, in US dollars. The due date is the deadline, so the separate Deadline field is gone.",
   "definition": {
     "type": "initiative-project",
     "schema_version": 1,
