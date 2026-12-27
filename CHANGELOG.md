@@ -76,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Jira fields arrive as properties.** A Jira project's fields come in as the new project's own **Properties**, not as fields of the whole initiative.
 - **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
 - **WebP pictures in Word exports.** A WebP picture in a document shows in its Word copy, where there was only its alt text.

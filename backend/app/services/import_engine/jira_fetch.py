@@ -704,7 +704,7 @@ async def fetch_projects(
             report.dropped_nodes += mapped.dropped_nodes
             report.skipped_issues += mapped.skipped_rows
             # Summed across projects: the same field on two boards is one
-            # property in the initiative they land in.
+            # line of the review, though each project gets its own property.
             for name, (ptype, count) in mapped.properties.items():
                 _type, total = report.properties.get(name, (ptype, 0))
                 report.properties[name] = (ptype, total + count)

@@ -31,6 +31,8 @@ from app.testing.factories import (
     create_file,
     create_import_job,
     create_initiative,
+    create_property_definition,
+    create_property_value,
     create_tag,
     create_task,
     create_tool_entity,
@@ -3251,7 +3253,7 @@ async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     from app.services.import_engine.references import SOURCE_REF
     from app.services.tenant import collections as collections_service
     from app.services.tenant.relationships import Endpoint
-    from app.testing import create_collection, create_property_value
+    from app.testing import create_collection
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
@@ -4147,12 +4149,13 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
 ):
     """The review lists every field the import would add; one unticked there
     is not created and no task carries a value for it, and the issue type
-    becomes the task's type. Filled-in fields arrive as the initiative's tags,
-    and a person field is asked about in the people step and lands on
+    becomes the task's type. Filled-in fields arrive as the project's own
+    properties, not the initiative's tags, and a person field is asked about in the people step and lands on
     whoever it was mapped to."""
     from sqlmodel import select
 
-    from app.models.tenant.tag import Tag, TagValue
+    from app.models.tenant.property import PropertyDefinition, PropertyValue
+    from app.models.tenant.tag import Tag
     from app.models.tenant.task import Task, TaskType
     from app.services.import_engine import atlassian as atlassian_service
 
@@ -4180,23 +4183,33 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     assert done["status"] == DataJobStatus.done.value, done.get("error")
 
     session.expunge_all()
-    names = set(
-        await session.exec(select(Tag.name).where(Tag.initiative_id == a.initiative.id))
-    )
-    assert "Priority" not in names
-    assert "Jira key" in names
-    # The issue type is the task's own type rather than a tag.
-    assert "Issue type" not in names
-
     task = (await session.exec(select(Task).where(Task.title == "Fit the frame"))).one()
     values = (
         await session.exec(
-            select(TagValue, Tag)
-            .join(Tag, Tag.id == TagValue.tag_id)
-            .where(TagValue.entity_type == "task", TagValue.entity_id == task.id)
+            select(PropertyValue, PropertyDefinition)
+            .join(
+                PropertyDefinition, PropertyDefinition.id == PropertyValue.property_id
+            )
+            .where(
+                PropertyValue.entity_type == "task",
+                PropertyValue.entity_id == task.id,
+            )
         )
     ).all()
-    assert {tag.name for _value, tag in values} == {"Jira key"}
+    assert {d.name for _value, d in values} == {"Jira key"}
+    assert {(d.owner, d.owner_id) for _value, d in values} == {
+        ("project", task.project_id)
+    }
+    # Priority was unticked, and the issue type is the task's own type.
+    made = await session.exec(
+        select(PropertyDefinition.name).where(
+            PropertyDefinition.owner == "project",
+            PropertyDefinition.owner_id == task.project_id,
+        )
+    )
+    assert made.all() == ["Jira key"]
+    tags = await session.exec(select(Tag).where(Tag.initiative_id == a.initiative.id))
+    assert tags.all() == []
     task_type = await session.get(TaskType, task.task_type_id)
     assert task_type is not None and task_type.name == "Story"
 
@@ -4235,12 +4248,17 @@ async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     ).one()
     rows = (
         await session.exec(
-            select(TagValue, Tag)
-            .join(Tag, Tag.id == TagValue.tag_id)
-            .where(TagValue.entity_type == "task", TagValue.entity_id == task.id)
+            select(PropertyValue, PropertyDefinition)
+            .join(
+                PropertyDefinition, PropertyDefinition.id == PropertyValue.property_id
+            )
+            .where(
+                PropertyValue.entity_type == "task",
+                PropertyValue.entity_id == task.id,
+            )
         )
     ).all()
-    by_name = {tag.name: value for value, tag in rows}
+    by_name = {d.name: value for value, d in rows}
     assert by_name["Priority"].value_text == "Highest"
     assert by_name["Jira key"].value_text == "ACME-1"
     assert by_name["Reporter"].value_user_id == a.user.id
@@ -5183,11 +5201,12 @@ async def test_a_confluence_export_holds_room_and_becomes_a_wiki(
     assert file_parent(wiki, file.id) == pages["Home"].id
 
 
+@pytest.mark.parametrize("key_is_a_tag", [False, True])
 async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became(
-    client, acting_user, session, monkeypatch, role_session
+    client, acting_user, session, monkeypatch, role_session, key_is_a_tag
 ):
     """An issue the Jira import already brought over is found by the key it
-    recorded: the page's Jira macro becomes that task and its live status,
+    recorded, on its project's property or on the tag older imports left: the page's Jira macro becomes that task and its live status,
     and a plain link to it a mention of it. One that never came over keeps
     its link to Jira, and a status lozenge is a status in its colour."""
     from sqlmodel import select
@@ -5199,15 +5218,21 @@ async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    key_tag = await create_tag(
-        session,
-        a.guild,
-        initiative=a.initiative,
-        name="Jira key",
-        type=PropertyType.text,
-    )
     task = await create_task(session, a.project, title="Task 1")
-    await assign_tag(session, task, key_tag, commit=True, value_text="SCRUM-1")
+    if key_is_a_tag:
+        key_tag = await create_tag(
+            session,
+            a.guild,
+            initiative=a.initiative,
+            name="Jira key",
+            type=PropertyType.text,
+        )
+        await assign_tag(session, task, key_tag, commit=True, value_text="SCRUM-1")
+    else:
+        key = await create_property_definition(
+            session, a.initiative, project=a.project, name="Jira key"
+        )
+        await create_property_value(session, task, key, value_text="SCRUM-1")
 
     site = _confluence_site(
         pages=[

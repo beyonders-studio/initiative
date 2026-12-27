@@ -33,11 +33,9 @@ class ImportContext:
 
     links: LinkCollector = field(default_factory=LinkCollector)
     people: PeopleMap = field(default_factory=PeopleMap)
-    #: Property names somebody unticked on the review. Their definitions are
-    #: not created, and every value naming one falls away with it — the
-    #: review lists the properties an import would add to an initiative
-    #: somebody else runs, and this is the answer to that list. A project's
-    #: properties are the project's, made with it, and no name here touches it.
+    #: Property names somebody unticked on the review, which lists what an
+    #: import would add. Neither the initiative's tag nor a project's property
+    #: of that name is created, and every value naming one falls away with it.
     excluded_properties: frozenset[str] = frozenset()
     #: The site the bundle was read from — an Atlassian site, for a fetch. A
     #: link in a task to a page there becomes a mention of the page, once the

@@ -690,17 +690,16 @@ async def test_a_project_brings_its_properties_and_their_values(session: AsyncSe
             select(Task).where(Task.project_id == without_severity.entity_id)
         )
     ).one()
+    # An unticked name is left out as a tag and as the project's property.
     kept = await session.exec(
-        select(PropertyDefinition.owner_id, PropertyValue.value_number)
+        select(PropertyDefinition.name, PropertyValue.value_number)
         .join(PropertyValue, PropertyValue.property_id == PropertyDefinition.id)
         .where(
-            PropertyDefinition.owner == "project",
             PropertyValue.entity_type == "task",
             PropertyValue.entity_id == unticked_task.id,
-            PropertyDefinition.name == "Severity",
         )
     )
-    assert kept.all() == [(without_severity.entity_id, 3)]
+    assert kept.all() == [("Points", 5)]
     assert (
         await session.exec(
             select(Tag).where(Tag.initiative_id == unticked.id, Tag.name == "Severity")
