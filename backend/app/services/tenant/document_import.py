@@ -295,7 +295,7 @@ def _picture(
     width: int,
     height: int,
     wrap: dict[str, str] | None = None,
-) -> None:
+) -> Element:
     image = SubElement(parent, "ac:image")
     if alt:
         image.set("ac:alt", alt)
@@ -305,6 +305,30 @@ def _picture(
     for key, value in (wrap or {}).items():
         image.set(f"data-{key}", value)
     SubElement(image, "ri:attachment", {"ri:filename": name})
+    return image
+
+
+def _stack(layers: list[tuple[int, Element]]) -> None:
+    """Say which of the pictures and shapes behind or in front of the text is
+    over which, by the height each came with, where that is not the order the
+    text has them in."""
+    ordered = sorted(layers, key=lambda layer: layer[0])
+    if ordered != layers:
+        for place, (_, element) in enumerate(ordered, start=1):
+            element.set("data-order", str(place * 1024))
+
+
+def _part_wrap(group: dict[str, str], name: str, x: float, y: float) -> dict[str, str]:
+    """How text wraps around a part of the group ``name``, ``x`` and ``y`` px
+    from the corner of the group, which text wraps around as ``group`` says. The
+    parts of one in the text, or at its edge, are in the text on their own."""
+    if "x" not in group:
+        return {}
+    return group | {
+        "x": str(max(0, int(group["x"]) + round(x))),
+        "y": str(int(group["y"]) + round(y)),
+        "group": name,
+    }
 
 
 def _shape(
@@ -317,20 +341,23 @@ def _shape(
     weight: float = 0,
     rotation: float = 0,
     form: str = "",
+    flips: str = "",
     wrap: dict[str, str] | None = None,
 ) -> Element:
     """A shape for a text box's paragraphs to go in, its size and its
-    outline's ``weight`` in twips, its colors as hex, ``rotation`` in degrees
-    and its ``form`` as its preset's guides, ``name: value``."""
+    outline's ``weight`` in twips, its colors as hex, ``rotation`` in degrees,
+    its ``form`` as its preset's guides, ``name: value``, and which ways it
+    ``flips``, ``h`` and ``v``."""
     says = {
-        "ac:width": f"{min(_editor_px(width), _SHAPE_SIDE_MAX):.0f}",
-        "ac:height": f"{min(_editor_px(height), _SHAPE_SIDE_MAX):.0f}",
+        "ac:width": f"{min(max(_editor_px(width), 1), _SHAPE_SIDE_MAX):.0f}",
+        "ac:height": f"{min(max(_editor_px(height), 1), _SHAPE_SIDE_MAX):.0f}",
         "data-shape": preset,
         "data-fill": fill,
         "data-outline": outline,
         "data-outline-width": f"{_editor_px(weight):g}" if outline else "",
         "data-rotation": f"{rotation:g}" if rotation else "",
         "data-form": form,
+        **{f"data-flip-{way}": "true" for way in flips},
         **{f"data-{key}": value for key, value in (wrap or {}).items()},
     }
     return Element("ac:shape", {key: value for key, value in says.items() if value})
@@ -566,6 +593,8 @@ _WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 _WPS = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
+_WPG = "{http://schemas.microsoft.com/office/word/2010/wordprocessingGroup}"
+_PIC = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
 _RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
 #: About how wide a letter of 11pt text is, in twips.
@@ -741,6 +770,10 @@ class _Docx:
         ] = {}
         #: The colors its drawings name, as six hex digits.
         self.theme: dict[str, str] = {}
+        #: What is behind or in front of the text, as :func:`_stack` takes it.
+        self.layers: list[tuple[int, Element]] = []
+        #: How many groups of drawings it has.
+        self.groups = 0
         #: The text boxes in the paragraph being read, each with the shape its
         #: words go in, or none where they go after the paragraph.
         self.boxes: list[tuple[Element | None, Element]] = []
@@ -764,6 +797,7 @@ class _Docx:
                     self.block(self.body, block, 0)
         self.read_settings()
         self.read_headers()
+        _stack(self.layers)
         return self.body.element
 
     # -- the package's other parts -------------------------------------------
@@ -1557,6 +1591,14 @@ class _Docx:
 
     def drawing(self, target: Element, drawing: Element) -> None:
         for frame in drawing:
+            wrap = _docx_wrap(frame)
+            height = _int(frame.get("relativeHeight")) if "x" in wrap else None
+            data = frame.find(f"{_A}graphic/{_A}graphicData")
+            grouped = data.find(f"{_WPG}wgp") if data is not None else None
+            if grouped is not None and not self.aside:
+                self.group(target, frame, grouped, wrap, height)
+                continue
+            alone = data.find(f"{_WPS}wsp") if data is not None else None
             blip = next((e for e in _drawn(frame) if e.tag == f"{_A}blip"), None)
             name = (
                 self.images.get(blip.get(f"{_R}embed") or "")
@@ -1564,11 +1606,13 @@ class _Docx:
                 else None
             )
             boxes = _text_boxes(frame)
-            if not name and len(boxes) == 1:
-                shape = self.shape(frame, boxes[0])
-                if shape is not None:
-                    target.append(shape)
-                self.boxes.append((shape, boxes[0]))
+            extent = frame.find(f"{_WP}extent")
+            size = [
+                _int(extent.get(side)) if extent is not None else 0
+                for side in ("cx", "cy")
+            ]
+            if not name and alone is not None and len(boxes) < 2:
+                self.shape(target, alone, size, wrap, height)
                 continue
             self.boxes += [(None, box) for box in boxes]
             if not name:
@@ -1577,23 +1621,90 @@ class _Docx:
             alt = ""
             if properties is not None:
                 alt = properties.get("descr") or properties.get("title") or ""
-            extent = frame.find(f"{_WP}extent")
-            width = height = 0
-            if extent is not None:
-                width = round(_editor_px(_int(extent.get("cx")) / _EMU_PER_TWIP))
-                height = round(_editor_px(_int(extent.get("cy")) / _EMU_PER_TWIP))
-            if name not in self.pictures:
-                self.pictures.append(name)
-            _picture(target, name, alt.strip(), width, height, _docx_wrap(frame))
+            self.picture(target, name, alt, size, wrap, height)
 
-    def shape(self, frame: Element, content: Element) -> Element | None:
-        """The shape a text box is, for its ``content`` to go in; ``None``
-        where a shape's text cannot hold that, for one of several drawn
-        together, and in a header, whose words are its line's."""
-        shape = frame.find(f"{_A}graphic/{_A}graphicData/{_WPS}wsp")
+    def picture(
+        self,
+        target: Element,
+        name: str,
+        alt: str,
+        size: list[int],
+        wrap: dict[str, str],
+        height: int | None,
+    ) -> None:
+        if name not in self.pictures:
+            self.pictures.append(name)
+        across, down = (round(_editor_px(side / _EMU_PER_TWIP)) for side in size)
+        image = _picture(target, name, alt.strip(), across, down, wrap)
+        if height is not None:
+            self.layers.append((height, image))
+
+    def group(
+        self,
+        target: Element,
+        frame: Element,
+        group: Element,
+        wrap: dict[str, str],
+        height: int | None,
+    ) -> None:
+        """The pictures and shapes in a Word group, those of the groups in it
+        among them, as the parts of one group."""
+        self.groups += 1
         extent = frame.find(f"{_WP}extent")
-        if shape is None or extent is None or self.aside:
+        size = [
+            _int(extent.get(side)) if extent is not None else 0 for side in ("cx", "cy")
+        ]
+        for part, box in _docx_parts(group, (0, 0, *size)):
+            x, y = (_editor_px(at / _EMU_PER_TWIP) for at in box[:2])
+            own = _part_wrap(wrap, f"g{self.groups}", x, y)
+            sides = [round(side) for side in box[2:]]
+            if part.tag == f"{_WPS}wsp":
+                self.shape(target, part, sides, own, height)
+                continue
+            blip = part.find(f".//{_A}blip")
+            name = (
+                self.images.get(blip.get(f"{_R}embed") or "")
+                if blip is not None
+                else ""
+            )
+            if name:
+                named = part.find(f"{_PIC}nvPicPr/{_PIC}cNvPr")
+                alt = (named.get("descr") or "") if named is not None else ""
+                self.picture(target, name, alt, sides, own, height)
+
+    def shape(
+        self,
+        target: Element,
+        shape: Element,
+        size: list[int],
+        wrap: dict[str, str],
+        height: int | None,
+    ) -> None:
+        """A Word shape, its words to go in it, or after its paragraph where a
+        shape's text cannot hold them; one with no words is left out where it
+        shows nothing."""
+        content = next(iter(_text_boxes(shape)), None)
+        drawn = self.drawn_shape(shape, content, size, wrap)
+        if drawn is not None:
+            target.append(drawn)
+            if height is not None:
+                self.layers.append((height, drawn))
+        if content is not None:
+            self.boxes.append((drawn, content))
+
+    def drawn_shape(
+        self,
+        shape: Element,
+        content: Element | None,
+        size: list[int],
+        wrap: dict[str, str],
+    ) -> Element | None:
+        """A Word shape as the editor's, for its ``content`` to go in; ``None``
+        where a shape's text cannot hold that, in a header, whose words are its
+        line's, and for one with nothing to show."""
+        if self.aside:
             return None
+        content = Element(f"{_W}txbxContent") if content is None else content
         if any(each.tag in _DOCX_UNSHAPED for each in content.iter()):
             return None
         for paragraph in content.iter(f"{_W}p"):
@@ -1606,7 +1717,7 @@ class _Docx:
         look = Element(f"{_WPS}spPr") if look is None else look
         geometry = look.find(f"{_A}prstGeom")
         preset = "rect" if geometry is None else geometry.get("prst") or "rect"
-        if "onnector" in preset or preset.startswith("line"):
+        if len(content) and ("onnector" in preset or preset.startswith("line")):
             # A line has no inside.
             return None
         guides = look.iterfind(f"{_A}prstGeom/{_A}avLst/{_A}gd")
@@ -1615,12 +1726,16 @@ class _Docx:
         placed = look.find(f"{_A}xfrm")
         turned = (placed.get("rot") if placed is not None else None) or ""
         degrees = _int(turned.removeprefix("-")) / 60_000
+        fill = self.paint(look, shape.find(f"{_WPS}style/{_A}fillRef"))
+        outline = self.paint(line, shape.find(f"{_WPS}style/{_A}lnRef"))
+        if not len(content) and not fill and not outline:
+            return None
         return _shape(
             preset,
-            _int(extent.get("cx")) / _EMU_PER_TWIP,
-            _int(extent.get("cy")) / _EMU_PER_TWIP,
-            fill=self.paint(look, shape.find(f"{_WPS}style/{_A}fillRef")),
-            outline=self.paint(line, shape.find(f"{_WPS}style/{_A}lnRef")),
+            size[0] / _EMU_PER_TWIP,
+            size[1] / _EMU_PER_TWIP,
+            fill=fill,
+            outline=outline,
             # Three quarters of a point where it gives none.
             weight=_int(weight or "9525") / _EMU_PER_TWIP,
             rotation=(-degrees if turned.startswith("-") else degrees) % 360,
@@ -1628,7 +1743,13 @@ class _Docx:
                 f"{guide.get('name')}: {(guide.get('fmla') or '').removeprefix('val ')}"
                 for guide in guides
             ),
-            wrap=_docx_wrap(frame),
+            flips="".join(
+                way
+                for way in "hv"
+                if placed is not None
+                and placed.get(f"flip{way.upper()}") in ("1", "true")
+            ),
+            wrap=wrap,
         )
 
     def paint(self, look: Element | None, style: Element | None) -> str:
@@ -1672,6 +1793,48 @@ class _Docx:
                 light += share
         drawn = colorsys.hls_to_rgb(hue, min(light, 1), saturation)
         return "#" + "".join(f"{round(part * 255):02x}" for part in drawn)
+
+
+def _docx_box(place: Element | None, prefix: str = "") -> tuple[float, ...]:
+    """A drawing's corner and size within its group, or with ``ch``, those its
+    own parts are placed within."""
+    names = (("off", "x"), ("off", "y"), ("ext", "cx"), ("ext", "cy"))
+    box = []
+    for name, side in names:
+        named = f"{prefix}{name[0].upper()}{name[1:]}" if prefix else name
+        found = place.find(f"{_A}{named}") if place is not None else None
+        raw = (found.get(side) or "") if found is not None else ""
+        box.append(_int(raw.removeprefix("-")) * (-1 if raw.startswith("-") else 1))
+    return tuple(box)
+
+
+def _docx_parts(
+    group: Element, box: tuple[float, ...]
+) -> Iterator[tuple[Element, tuple[float, ...]]]:
+    """The pictures and shapes in a Word group drawn in ``box``, its left, top,
+    width and height, and in the groups in it, each with a box of its own."""
+    inner = _docx_box(group.find(f"{_WPG}grpSpPr/{_A}xfrm"), "ch")
+    across, down = (box[side] / inner[side] if inner[side] else 1.0 for side in (2, 3))
+    for part in group:
+        nested = part.tag == f"{_WPG}grpSp"
+        if not nested and part.tag not in (f"{_WPS}wsp", f"{_PIC}pic"):
+            continue
+        look = part.find(
+            f"{_WPG}grpSpPr" if nested else f"{part.tag.split('}')[0]}}}spPr"
+        )
+        left, top, width, height = _docx_box(
+            look.find(f"{_A}xfrm") if look is not None else None
+        )
+        own = (
+            box[0] + (left - inner[0]) * across,
+            box[1] + (top - inner[1]) * down,
+            width * across,
+            height * down,
+        )
+        if nested:
+            yield from _docx_parts(part, own)
+        else:
+            yield part, own
 
 
 def _drawn(element: Element) -> Iterator[Element]:
@@ -2057,6 +2220,10 @@ class _Odt:
         #: The text boxes in the paragraph being read, each with the shape its
         #: words go in, or none where they go after the paragraph.
         self.boxes: list[tuple[Element | None, Element]] = []
+        #: What is behind or in front of the text, as :func:`_stack` takes it.
+        self.layers: list[tuple[int, Element]] = []
+        #: How many groups of drawings it has.
+        self.groups = 0
         #: Whether what is being read goes in a shape, and whether it is a
         #: footnote's, which holds none.
         self.boxed = False
@@ -2088,6 +2255,7 @@ class _Odt:
                     self.read_styles(element)
                 else:
                     self.block(self.body, element, 0)
+        _stack(self.layers)
         return self.body.element
 
     def read_styles(self, styles: Element) -> None:
@@ -2501,27 +2669,55 @@ class _Odt:
                 self.inline(target, child, look)
             _add_words(target, look, child.tail or "")
 
-    def frame(self, target: Element, frame: Element, *, grouped: bool = False) -> None:
-        """A picture, or a text box, which is a shape unless it is ``grouped``
-        with others: those are placed by each other, which a line cannot do."""
+    def frame(
+        self,
+        target: Element,
+        frame: Element,
+        *,
+        group: dict[str, str] | None = None,
+        height: int = 0,
+    ) -> None:
+        """A picture, or a text box, which is a shape. One in a ``group`` that
+        is behind or in front of the text is a part of it; one in any other is
+        its words alone, as those are placed by each other, which a line cannot
+        do. ``height`` is how high its group is among the layers."""
         if frame.tag in (_ODT_GROUP, f"{_DRAW}a"):
+            if group is None:
+                self.groups += 1
+                group = self.wrap(frame)
+                group = group | {"group": f"g{self.groups}"} if "x" in group else {}
+                height = _int(frame.get(f"{_DRAW}z-index"))
             for child in frame:
                 if child.tag.startswith(_DRAW):
-                    self.frame(target, child, grouped=True)
+                    self.frame(target, child, group=group, height=height)
             return
+        if group:
+            x, y, _ = self.placed(frame)
+            wrap = group | {
+                "x": str(max(0, round(_editor_px(x)))),
+                "y": str(round(_editor_px(y))),
+            }
+        else:
+            wrap = self.wrap(frame)
+            height = _int(frame.get(f"{_DRAW}z-index"))
         image = frame.find(f"{_DRAW}image")
         href = (image.get(f"{_XLINK}href") or "") if image is not None else ""
         if not href or "://" in href or href.startswith("/"):
             box = frame.find(f"{_DRAW}text-box")
             if box is None and frame.tag != f"{_DRAW}frame":
                 box = frame
-            if box is not None and (
+            words = box is not None and (
                 "".join(box.itertext()).strip()
                 or box.find(f".//{_DRAW}image") is not None
-            ):
-                shape = None if grouped else self.shape(frame, box)
+            )
+            if box is not None and (words or group):
+                shape = None if group == {} else self.shape(frame, box, wrap)
                 if shape is not None:
                     target.append(shape)
+                    if "x" in wrap:
+                        self.layers.append((height, shape))
+                if not words:
+                    return
                 # More than its words come to, for one in a repeated cell.
                 self.spend(_CELL_BYTES)
                 self.boxes.append((shape, box))
@@ -2538,16 +2734,20 @@ class _Odt:
         )
         if name not in self.pictures:
             self.pictures.append(name)
-        _picture(
+        image = _picture(
             target,
             name,
             alt.strip(),
             round(_editor_px(_twips(frame.get(f"{_SVG}width")))),
             round(_editor_px(_twips(frame.get(f"{_SVG}height")))),
-            self.wrap(frame),
+            wrap,
         )
+        if "x" in wrap:
+            self.layers.append((height, image))
 
-    def shape(self, frame: Element, box: Element) -> Element | None:
+    def shape(
+        self, frame: Element, box: Element, wrap: dict[str, str]
+    ) -> Element | None:
         """The shape a text box's ``frame`` is, for its words to go in, or
         ``None`` where a shape's text cannot hold what is in the ``box``."""
         if self.aside or any(
@@ -2581,7 +2781,7 @@ class _Odt:
             outline=_css_hex(outline) or "",
             weight=weight or 15,
             rotation=self.placed(frame)[2],
-            wrap=self.wrap(frame),
+            wrap=wrap,
         )
 
     def framed(self, frame: Element) -> dict[str, str]:
@@ -2827,6 +3027,8 @@ class _Pages:
         self.package = package
         self.data = data
         self.pictures: list[str] = []
+        #: How many groups of drawings it has.
+        self.groups = 0
         self.page: dict[str, Any] = {}
         self.body = _Container(Element("div"))
         #: Its headers and footers, as :class:`ReadDocument` has them.
@@ -2868,9 +3070,11 @@ class _Pages:
             if "rows" in block:
                 self.table(container, block["rows"])
             elif "picture" in block:
-                self.picture(container, block["picture"])
+                self.picture(container.block("p"), block["picture"])
             elif "shape" in block:
                 self.shape(container, block["shape"], block["blocks"])
+            elif "group" in block:
+                self.group(container, block["blocks"])
             else:
                 self.paragraph(container, block)
 
@@ -2893,21 +3097,72 @@ class _Pages:
                 _styled(line, {"text-align": place})
         return root
 
+    def group(self, container: _Container, parts: list[dict[str, Any]]) -> None:
+        """The parts of a group, the last over the others, in front of the text
+        in a line of their own that leaves them room; in a header, one after
+        another. A part a shape or a picture cannot be goes after them."""
+        if container is not self.body:
+            for part in parts:
+                self.blocks(container, part["blocks"])
+            return
+        self.groups += 1
+        line = container.block("p")
+        after: list[dict[str, Any]] = []
+        for part in parts:
+            x, y, width, height = (_editor_px(at * 20) for at in part["at"])
+            wrap = _part_wrap(
+                {"wrap": "front", "x": "0", "y": "0"}, f"g{self.groups}", x, y
+            )
+            for block in part["blocks"]:
+                shape = None
+                if "picture" in block:
+                    self.picture(line, block["picture"], width, height, wrap)
+                    continue
+                if "shape" in block:
+                    shape = self.boxed(block["shape"], block["blocks"], wrap)
+                if shape is None:
+                    after.append(block)
+                elif (
+                    block["blocks"]
+                    or shape.get("data-fill")
+                    or shape.get("data-outline")
+                ):
+                    line.append(shape)
+        if not len(line):
+            container.element.remove(line)
+        else:
+            foot = max(
+                _editor_px((part["at"][1] + part["at"][3]) * 20) for part in parts
+            )
+            _styled(line, {"margin-bottom": f"{min(max(foot, 0), 400):.0f}px"})
+        self.blocks(container, after)
+
     def shape(
         self, container: _Container, box: dict[str, Any], held: list[dict[str, Any]]
     ) -> None:
         """A text box: a shape, or the text where a shape's cannot hold what is
         in it, and in a header."""
-        if container is not self.body or not all(
+        shape = self.boxed(box, held) if container is self.body and held else None
+        if shape is None:
+            self.blocks(container, held)
+        else:
+            container.block("p").append(shape)
+
+    def boxed(
+        self,
+        box: dict[str, Any],
+        held: list[dict[str, Any]],
+        wrap: dict[str, str] | None = None,
+    ) -> Element | None:
+        """The shape a text box is, with what is ``held`` in it, or ``None``
+        where a shape's text cannot hold that."""
+        if not all(
             "runs" in block
             and not block["list"]
             and all(isinstance(run, list) and not run[2] for run in block["runs"])
             for block in held
         ):
-            self.blocks(container, held)
-            return
-        if not held:
-            return
+            return None
         shape = _shape(
             box["preset"],
             max(box["width"], 0) * 20,
@@ -2916,10 +3171,12 @@ class _Pages:
             outline=box.get("outline", ""),
             weight=box.get("weight", 0) * 20,
             rotation=round(-box["angle"] % 360, 2),
+            wrap=wrap,
         )
-        container.block("p").append(shape)
         self.blocks(_Container(shape), held)
-        _make_room(shape)
+        if held:
+            _make_room(shape)
+        return shape
 
     def paragraph(self, container: _Container, block: dict[str, Any]) -> None:
         heading = block["heading"]
@@ -2970,12 +3227,19 @@ class _Pages:
                     cell.set("colspan", str(across))
                 self.text(SubElement(cell, "p"), text)
 
-    def picture(self, container: _Container, name: str) -> None:
+    def picture(
+        self,
+        target: Element,
+        name: str,
+        width: float = 0,
+        height: float = 0,
+        wrap: dict[str, str] | None = None,
+    ) -> None:
         # Pages writes UTF-8 names without the flag that says so, which
         # zipfile then reads as code page 437.
         for member in (name, name.encode().decode("cp437")):
             if member in self.package.NameToInfo:
                 if member not in self.pictures:
                     self.pictures.append(member)
-                _picture(container.block("p"), member, "", 0, 0)
+                _picture(target, member, "", round(width), round(height), wrap)
                 return

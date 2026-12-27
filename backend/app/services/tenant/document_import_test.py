@@ -846,6 +846,62 @@ def _text_box(words: str, look: str = "", frame: str = "wp:inline") -> str:
     )
 
 
+def test_a_word_groups_parts_are_placed_and_sized_by_it() -> None:
+    """The parts of a group in it among them, each to the group's own scale;
+    one with nothing to show is left out, and those of a group in line are in
+    line."""
+
+    def box(off: int, ext: int, inner: str = "") -> str:
+        return (
+            f'<a:xfrm flipH="1"><a:off x="{off}" y="0"/><a:ext cx="{ext}" cy="{ext}"/>'
+            f"{inner}</a:xfrm>"
+        )
+
+    def shape(off: int, ext: int, fill: str) -> str:
+        return f"<wps:wsp><wps:spPr>{box(off, ext)}{fill}</wps:spPr></wps:wsp>"
+
+    red = '<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>'
+    px = 11 * 12_700 // 16
+    # Drawn at twice the size its parts give, from 100 px in.
+    inner = f'<a:chOff x="{100 * px}" y="0"/><a:chExt cx="{100 * px}" cy="{100 * px}"/>'
+    own = f'<a:chOff x="0" y="0"/><a:chExt cx="{50 * px}" cy="{50 * px}"/>'
+    nested = (
+        f"<wpg:grpSp><wpg:grpSpPr>{box(150 * px, 50 * px, own)}</wpg:grpSpPr>"
+        f"{shape(10 * px, 10 * px, red)}</wpg:grpSp>"
+    )
+    group = (
+        f'<wp:extent cx="{200 * px}" cy="{200 * px}"/>{{}}<a:graphic><a:graphicData>'
+        f"<wpg:wgp><wpg:grpSpPr>{box(0, 200 * px, inner)}</wpg:grpSpPr>"
+        f"{shape(110 * px, 20 * px, red)}{shape(0, 20 * px, '')}{nested}"
+        "</wpg:wgp></a:graphicData></a:graphic>"
+    )
+    namespaces = (
+        f'{_TEXT_BOX_NAMESPACES} xmlns:wpg="{document_import._WPG.strip("{}")}"'
+    )
+    out = "<wp:wrapNone/>"
+    read = read_document(
+        FileType.docx,
+        _docx(
+            f"<w:p><w:r {namespaces}><w:drawing><wp:anchor>{group.format(out)}"
+            f"</wp:anchor></w:drawing><w:drawing><wp:inline>{group.format('')}"
+            "</wp:inline></w:drawing></w:r></w:p>"
+        ),
+    )
+    said = [
+        [
+            (re.search(rf'{key}="([^"]*)"', tag) or [None, None])[1]
+            for key in ("ac:width", "data-x", "data-group", "data-flip-h")
+        ]
+        for tag in re.findall("<ac:shape [^>]*>", read.xhtml)
+    ]
+    assert said == [
+        ["40", "20", "g1", "true"],
+        ["20", "120", "g1", "true"],
+        ["40", None, None, "true"],
+        ["20", None, None, "true"],
+    ]
+
+
 def _line(text: str, properties: str = "", more: str = "") -> str:
     return f"<w:p><w:pPr>{properties}</w:pPr><w:r><w:t>{text}</w:t></w:r>{more}</w:p>"
 
@@ -1325,6 +1381,62 @@ def test_opendocument_boxes_drawn_together_are_text_and_a_turned_one_is_turned()
     together = "<p>x</p><p>y</p><p>z</p>"
     assert _body(read).startswith(f"{together}<p>a</p>{together}<p><ac:shape ")
     assert 'data-rotation="90" data-wrap="front" data-x="-52" data-y="52"' in read.xhtml
+
+    # In front of the text they are a group, over what is lower on the page.
+    lifted = group.replace(
+        "<draw:g>",
+        '<draw:g draw:style-name="G" text:anchor-type="paragraph" draw:z-index="1">',
+        1,
+    )
+    over = f'<draw:frame draw:style-name="G" text:anchor-type="char" draw:z-index="4" {size}><draw:text-box><text:p>w</text:p></draw:text-box></draw:frame>'
+    read = read_document(
+        FileType.odt,
+        _odt(
+            f"<text:p>{over}{lifted}</text:p>",
+            automatic='<style:style style:name="G" style:family="graphic">'
+            '<style:graphic-properties style:wrap="run-through"/></style:style>',
+        ),
+    )
+    assert re.findall(r'data-(?:group|order)="([^"]*)"', read.xhtml) == [
+        *["4096", "g1", "1024", "g1", "2048", "g1", "3072"]
+    ]
+
+
+def test_a_pages_groups_parts_are_a_group_with_room_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    look = {"preset": "ellipse", "width": 44, "height": 22, "angle": 0}
+    red = look | {"fill": "#ff0000"}
+    words = {"runs": [["On it", None, None]], "heading": None, "list": None}
+    parts = [
+        {"at": [0, 0, 44, 22], "blocks": [{"shape": red, "blocks": []}]},
+        {"at": [11, 5.5, 22, 11], "blocks": [{"picture": "Data/a.png"}]},
+        {"at": [0, 0, 1, 1], "blocks": [{"shape": look, "blocks": []}]},
+        {"at": [0, 0, 44, 22], "blocks": [{"rows": [[["cell", False, 1, 1]]]}]},
+    ]
+    blocks = [{"group": True, "blocks": parts}, words]
+
+    class Reader:
+        def ask(self, _: object) -> dict[str, object]:
+            return {"blocks": blocks}
+
+    monkeypatch.setattr(document_import, "_the_pages_pool", Reader)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as package:
+        package.writestr("Index/Document.iwa", b"")
+        package.writestr("Data/a.png", b"png")
+    body = _body(read_document(FileType.pages, out.getvalue()))
+    line, _, rest = body.partition("</p>")
+    assert line.startswith('<p style="margin-bottom: 32px"><ac:shape ac:width="64"')
+    assert re.findall(r'data-(x|y|group)="([^"]*)"', line) == [
+        ("x", "0"),
+        ("y", "0"),
+        ("group", "g1"),
+        ("x", "16"),
+        ("y", "8"),
+        ("group", "g1"),
+    ]
+    assert rest == "<table><tr><td><p>cell</p></td></tr></table><p>On it</p>"
 
 
 def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:

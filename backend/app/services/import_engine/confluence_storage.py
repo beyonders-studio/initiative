@@ -1341,7 +1341,7 @@ class _Walker:
             return [_text(f"[{alt}]")] if alt else []
         # The caption's own editor holds plain paragraphs alone.
         root = _element("root", [_paragraph([_text(caption)])])
-        wrap = _image_wrap(element)
+        layer = _layer(element)
         return [
             {
                 "type": "image",
@@ -1355,7 +1355,7 @@ class _Walker:
                 "maxWidth": 800,
                 "showCaption": bool(caption),
                 **({"caption": {"editorState": {"root": root}}} if caption else {}),
-                **({"$": {"wrap": wrap}} if wrap else {}),
+                **({"$": layer} if layer else {}),
             }
         ]
 
@@ -1364,9 +1364,9 @@ class _Walker:
         fill is the same on a light page and a dark one, and its outline the
         preset it is like; a white fill is the page's own, but in front of the
         text it covers."""
-        wrap = _image_wrap(element)
+        layer = _layer(element)
         fill = _css_hex(element.attr("data-fill")) or ""
-        if fill == "#ffffff" and not (wrap and wrap["mode"] == "front"):
+        if fill == "#ffffff" and layer.get("wrap", {}).get("mode") != "front":
             fill = ""
         outline = _css_hex(element.attr("data-outline")) or ""
         if outline and _lightness(outline) <= 0.9:
@@ -1385,10 +1385,12 @@ class _Walker:
 
         guides = _declarations(element.attr("data-form")).items()
         look = {
-            "wrap": wrap,
+            **layer,
             "outline": outline,
             "outlineWidth": outline and number("data-outline-width", 100),
             "rotation": number("data-rotation", 360),
+            "flipHorizontal": element.attr("data-flip-h") == "true",
+            "flipVertical": element.attr("data-flip-v") == "true",
             "adjustments": {name: int(at) for name, at in guides if _is_whole(at)},
         }
         return {
@@ -1548,6 +1550,19 @@ def _image_wrap(image: _Element) -> dict[str, Any] | None:
             "y": int(image.attr("data-y")),
         }
     return None
+
+
+def _layer(element: _Element) -> dict[str, Any]:
+    """How text wraps around a picture or a shape, with its place among the
+    layers and the group it is in, as the editor keeps each; nothing for what
+    it does not have."""
+    order, group = element.attr("data-order"), element.attr("data-group")
+    kept = {
+        "wrap": _image_wrap(element),
+        "order": int(order) if order else 0,
+        "group": {"id": group, "name": ""} if group else None,
+    }
+    return {key: value for key, value in kept.items() if value}
 
 
 def _is_whole(raw: str) -> bool:
