@@ -337,10 +337,7 @@ class _Parser:
                 # paragraph: emit what we have, then it as its own block.
                 self._pending_runs.extend(runs)
                 runs = []
-                floats = wraps and (_wrap(node) or {}).get("mode") in (
-                    "behind",
-                    "front",
-                )
+                floats = wraps and _floats(node)
                 # One over or under the text takes no room in it: ahead of the
                 # words, it leaves them the paragraph's space before.
                 if self._pending_runs or not floats:
@@ -440,8 +437,8 @@ class _Parser:
             self._pending_runs = []
             spacing, self._splitting = self._splitting, {}
             aligning, self._aligning = self._aligning, {}
-            # One with nothing in it is a blank line.
-            if runs or not children:
+            # One with nothing in its text is a blank line.
+            if runs or all(top and _floats(each) for each in children):
                 self.blocks.append(
                     {
                         "type": "paragraph",
@@ -949,6 +946,12 @@ def _wrap(node: dict) -> dict | None:
             **({"group": named} if named and isinstance(named, str) else {}),
         }
     return None
+
+
+def _floats(node: dict) -> bool:
+    """Whether a picture or a shape is behind or in front of the text, taking no
+    room in it."""
+    return (_wrap(node) or {}).get("mode") in ("behind", "front")
 
 
 def _hidden(node: dict) -> bool:

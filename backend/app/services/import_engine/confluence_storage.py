@@ -1388,9 +1388,6 @@ class _Walker:
             **layer,
             "outline": outline,
             "outlineWidth": outline and number("data-outline-width", 100),
-            "rotation": number("data-rotation", 360),
-            "flipHorizontal": element.attr("data-flip-h") == "true",
-            "flipVertical": element.attr("data-flip-v") == "true",
             "adjustments": {name: int(at) for name, at in guides if _is_whole(at)},
         }
         return {
@@ -1554,13 +1551,17 @@ def _image_wrap(image: _Element) -> dict[str, Any] | None:
 
 def _layer(element: _Element) -> dict[str, Any]:
     """How text wraps around a picture or a shape, with its place among the
-    layers and the group it is in, as the editor keeps each; nothing for what
-    it does not have."""
+    layers, the group it is in, and how it is turned and flipped, as the editor
+    keeps each; nothing for what it does not have."""
     order, group = element.attr("data-order"), element.attr("data-group")
+    rotation = _px(f"{element.attr('data-rotation')}px") or 0
     kept = {
         "wrap": _image_wrap(element),
         "order": int(order) if order else 0,
         "group": {"id": group, "name": ""} if group else None,
+        "rotation": rotation if 0 < rotation <= 360 else 0,
+        "flipHorizontal": element.attr("data-flip-h") == "true",
+        "flipVertical": element.attr("data-flip-v") == "true",
     }
     return {key: value for key, value in kept.items() if value}
 

@@ -84,7 +84,8 @@
 #let width_of(b) = if "align" in b { 100% } else { auto }
 
 // What a block holds, in its paragraph's line spacing and alignment and with
-// its space before and after it and its indents.
+// its space before and after it and its indents, after the `markers` of the
+// pictures and shapes behind or in front of the text that are in it.
 // `line` is how tall its style's lines are.
 #let inside(b, body, line: 28 * px) = {
   let s = spacing_of(b)
@@ -102,19 +103,22 @@
   }
   body = in_lines(if "line" in s { 1.2em * s.line } else { line }, body)
   let (top, bottom, left, right) = pads(b)
+  let markers = b.at("markers", default: none)
   if left != 0pt or right != 0pt { body = pad(left: left, right: right, body) }
-  if top == 0pt and bottom == 0pt { return body }
+  if top == 0pt and bottom == 0pt { return markers + body }
   // Not in the pad, which would keep them clear on every page it goes on to.
   set par(spacing: 0pt)
   set block(spacing: 0pt)
   v(top)
+  markers
   body
   v(bottom)
 }
 
 // The pictures and shapes behind the text (`front: false`) or in front of
 // it on this page, each where its marker (`render_blocks`) was laid out,
-// moved by its `x` and `y`, one with a higher `order` over the others. One reaching past the page is cut at its edge.
+// moved by its `x` and `y`, one with a higher `order` over the others. One
+// reaching past the page is cut at its edge.
 #let layers(front) = context {
   for marker in query(<layer>).sorted(key: marker => marker.value.order) {
     let at = marker.location()
@@ -963,10 +967,11 @@
 
 // A document's blocks. A picture or a shape at an edge holds the `count`
 // blocks after it; one behind or in front of the text is a marker the page
-// draws it at (`layers`), taking no room.
+// draws it at (`layers`), taking no room, in the paragraph or heading it is in.
 #let render_blocks(blocks, theme: (:), offset: 0) = {
   set text(size: 16 * px)
   let i = 0
+  let markers = none
   while i < blocks.len() {
     let b = blocks.at(i)
     let wrap = b.at("wrap", default: none)
@@ -977,20 +982,25 @@
     // Nor has a table any space of its own, but between it and another.
     if i > 0 and b.type == "table" and blocks.at(i - 1).type == "table" { v(gap, weak: true) }
     if wrap == none {
+      if b.type in ("paragraph", "heading") { b.insert("markers", markers) } else { markers }
+      markers = none
       if (noted(b) or pads(b).top > 0pt) and b.type in ("paragraph", "heading") {
         held(b, blocks.at(i + 1, default: none), theme: theme, offset: offset)
       } else {
         render_block(b, theme: theme, offset: offset)
       }
     } else if wrap.mode == "left" or wrap.mode == "right" {
+      markers
+      markers = none
       count = calc.min(b.at("count", default: 0), blocks.len() - i - 1)
       wrap_around(b, blocks.slice(i + 1, i + 1 + count), theme: theme, offset: offset)
     } else {
       let body = render_block(b, theme: theme, offset: offset)
-      [#metadata((front: wrap.mode == "front", x: wrap.x, y: wrap.y, order: wrap.at("order", default: 0), body: body)) <layer>]
+      markers += [#metadata((front: wrap.mode == "front", x: wrap.x, y: wrap.y, order: wrap.at("order", default: 0), body: body)) <layer>]
     }
     i += 1 + count
   }
+  markers
 }
 
 // A table of rows under a header row that repeats on every page.

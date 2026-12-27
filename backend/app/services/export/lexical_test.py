@@ -1937,6 +1937,11 @@ def test_layers_keep_their_order_and_groups_and_hidden_ones_are_left_out(monkeyp
     state = _state(
         [{"type": "paragraph", "children": children, "$": {"spaceBefore": 4}}]
     )
+    alone = {"type": "paragraph", "children": [layer("shape", 0)]}
+    assert blocks_from_editor_state(_state([alone]), guild_id=GUILD)[0][-1] == {
+        "type": "paragraph",
+        "runs": [],
+    }
     blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
     assert [(b["type"], b.get("wrap")) for b in blocks] == [
         ("image", {"mode": "front", "x": 0, "y": 10, "order": 3}),

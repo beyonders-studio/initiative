@@ -848,12 +848,12 @@ def _text_box(words: str, look: str = "", frame: str = "wp:inline") -> str:
 
 def test_a_word_groups_parts_are_placed_and_sized_by_it() -> None:
     """The parts of a group in it among them, each to the group's own scale;
-    one with nothing to show is left out, and those of a group in line are in
-    line."""
+    turned and flipped with it; one with nothing to show is left out, and those
+    of a group in line are in line."""
 
-    def box(off: int, ext: int, inner: str = "") -> str:
+    def box(off: int, ext: int, inner: str = "", turn: int = 0) -> str:
         return (
-            f'<a:xfrm flipH="1"><a:off x="{off}" y="0"/><a:ext cx="{ext}" cy="{ext}"/>'
+            f'<a:xfrm flipH="1" rot="{turn}"><a:off x="{off}" y="0"/><a:ext cx="{ext}" cy="{ext}"/>'
             f"{inner}</a:xfrm>"
         )
 
@@ -866,7 +866,7 @@ def test_a_word_groups_parts_are_placed_and_sized_by_it() -> None:
     inner = f'<a:chOff x="{100 * px}" y="0"/><a:chExt cx="{100 * px}" cy="{100 * px}"/>'
     own = f'<a:chOff x="0" y="0"/><a:chExt cx="{50 * px}" cy="{50 * px}"/>'
     nested = (
-        f"<wpg:grpSp><wpg:grpSpPr>{box(150 * px, 50 * px, own)}</wpg:grpSpPr>"
+        f"<wpg:grpSp><wpg:grpSpPr>{box(150 * px, 50 * px, own, 90 * 60_000)}</wpg:grpSpPr>"
         f"{shape(10 * px, 10 * px, red)}</wpg:grpSp>"
     )
     group = (
@@ -890,15 +890,18 @@ def test_a_word_groups_parts_are_placed_and_sized_by_it() -> None:
     said = [
         [
             (re.search(rf'{key}="([^"]*)"', tag) or [None, None])[1]
-            for key in ("ac:width", "data-x", "data-group", "data-flip-h")
+            for key in (
+                *("ac:width", "data-x", "data-y", "data-group"),
+                *("data-flip-h", "data-rotation"),
+            )
         ]
         for tag in re.findall("<ac:shape [^>]*>", read.xhtml)
     ]
     assert said == [
-        ["40", "20", "g1", "true"],
-        ["20", "120", "g1", "true"],
-        ["40", None, None, "true"],
-        ["20", None, None, "true"],
+        ["40", "140", "0", "g1", None, None],
+        ["20", "0", "60", "g1", "true", "270"],
+        ["40", None, None, None, None, None],
+        ["20", None, None, None, "true", "270"],
     ]
 
 

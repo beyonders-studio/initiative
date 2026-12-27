@@ -308,6 +308,13 @@ def _picture(
     return image
 
 
+def _turned(rotation: float, flips: str) -> dict[str, str]:
+    """How far a picture or a shape is turned and which ways it is flipped, as
+    it is said beside how text wraps around it."""
+    turned = {"rotation": f"{rotation:g}"} if rotation else {}
+    return turned | {f"flip-{way}": "true" for way in flips}
+
+
 def _stack(layers: list[tuple[int, Element]]) -> None:
     """Say which of the pictures and shapes behind or in front of the text is
     over which, by the height each came with, where that is not the order the
@@ -355,10 +362,11 @@ def _shape(
         "data-fill": fill,
         "data-outline": outline,
         "data-outline-width": f"{_editor_px(weight):g}" if outline else "",
-        "data-rotation": f"{rotation:g}" if rotation else "",
+        **{
+            f"data-{key}": value
+            for key, value in (_turned(rotation, flips) | (wrap or {})).items()
+        },
         "data-form": form,
-        **{f"data-flip-{way}": "true" for way in flips},
-        **{f"data-{key}": value for key, value in (wrap or {}).items()},
     }
     return Element("ac:shape", {key: value for key, value in says.items() if value})
 
@@ -1654,12 +1662,12 @@ class _Docx:
         size = [
             _int(extent.get(side)) if extent is not None else 0 for side in ("cx", "cy")
         ]
-        for part, box in _docx_parts(group, (0, 0, *size)):
+        for part, box, turn in _docx_parts(group, (0, 0, *size)):
             x, y = (_editor_px(at / _EMU_PER_TWIP) for at in box[:2])
             own = _part_wrap(wrap, f"g{self.groups}", x, y)
             sides = [round(side) for side in box[2:]]
             if part.tag == f"{_WPS}wsp":
-                self.shape(target, part, sides, own, height)
+                self.shape(target, part, sides, own, height, turn)
                 continue
             blip = part.find(f".//{_A}blip")
             name = (
@@ -1670,7 +1678,7 @@ class _Docx:
             if name:
                 named = part.find(f"{_PIC}nvPicPr/{_PIC}cNvPr")
                 alt = (named.get("descr") or "") if named is not None else ""
-                self.picture(target, name, alt, sides, own, height)
+                self.picture(target, name, alt, sides, own | _turned(*turn), height)
 
     def shape(
         self,
@@ -1679,12 +1687,14 @@ class _Docx:
         size: list[int],
         wrap: dict[str, str],
         height: int | None,
+        turn: tuple[float, str] | None = None,
     ) -> None:
-        """A Word shape, its words to go in it, or after its paragraph where a
+        """A Word shape, turned as `_docx_turn` says of it or as its group has
+        it with ``turn``, its words to go in it, or after its paragraph where a
         shape's text cannot hold them; one with no words is left out where it
         shows nothing."""
         content = next(iter(_text_boxes(shape)), None)
-        drawn = self.drawn_shape(shape, content, size, wrap)
+        drawn = self.drawn_shape(shape, content, size, wrap, turn)
         if drawn is not None:
             target.append(drawn)
             if height is not None:
@@ -1698,6 +1708,7 @@ class _Docx:
         content: Element | None,
         size: list[int],
         wrap: dict[str, str],
+        turn: tuple[float, str] | None,
     ) -> Element | None:
         """A Word shape as the editor's, for its ``content`` to go in; ``None``
         where a shape's text cannot hold that, in a header, whose words are its
@@ -1723,9 +1734,7 @@ class _Docx:
         guides = look.iterfind(f"{_A}prstGeom/{_A}avLst/{_A}gd")
         line = look.find(f"{_A}ln")
         weight = line.get("w") if line is not None else None
-        placed = look.find(f"{_A}xfrm")
-        turned = (placed.get("rot") if placed is not None else None) or ""
-        degrees = _int(turned.removeprefix("-")) / 60_000
+        rotation, flips = turn or _docx_turn(look.find(f"{_A}xfrm"))
         fill = self.paint(look, shape.find(f"{_WPS}style/{_A}fillRef"))
         outline = self.paint(line, shape.find(f"{_WPS}style/{_A}lnRef"))
         if not len(content) and not fill and not outline:
@@ -1738,17 +1747,12 @@ class _Docx:
             outline=outline,
             # Three quarters of a point where it gives none.
             weight=_int(weight or "9525") / _EMU_PER_TWIP,
-            rotation=(-degrees if turned.startswith("-") else degrees) % 360,
+            rotation=rotation,
             form="; ".join(
                 f"{guide.get('name')}: {(guide.get('fmla') or '').removeprefix('val ')}"
                 for guide in guides
             ),
-            flips="".join(
-                way
-                for way in "hv"
-                if placed is not None
-                and placed.get(f"flip{way.upper()}") in ("1", "true")
-            ),
+            flips=flips,
             wrap=wrap,
         )
 
@@ -1808,13 +1812,28 @@ def _docx_box(place: Element | None, prefix: str = "") -> tuple[float, ...]:
     return tuple(box)
 
 
+def _docx_turn(place: Element | None) -> tuple[float, str]:
+    """How far a drawing is turned, in degrees clockwise, and which ways it is
+    flipped before that, of ``hv``."""
+    if place is None:
+        return 0, ""
+    raw = place.get("rot") or ""
+    degrees = _int(raw.removeprefix("-")) / 60_000 * (-1 if raw.startswith("-") else 1)
+    flips = (way for way in "hv" if place.get(f"flip{way.upper()}") in ("1", "true"))
+    return degrees % 360, "".join(flips)
+
+
 def _docx_parts(
     group: Element, box: tuple[float, ...]
-) -> Iterator[tuple[Element, tuple[float, ...]]]:
+) -> Iterator[tuple[Element, tuple[float, ...], tuple[float, str]]]:
     """The pictures and shapes in a Word group drawn in ``box``, its left, top,
-    width and height, and in the groups in it, each with a box of its own."""
-    inner = _docx_box(group.find(f"{_WPG}grpSpPr/{_A}xfrm"), "ch")
+    width and height, and in the groups in it, each with a box and a turn
+    (`_docx_turn`) of its own, the group's in them."""
+    place = group.find(f"{_WPG}grpSpPr/{_A}xfrm")
+    inner = _docx_box(place, "ch")
     across, down = (box[side] / inner[side] if inner[side] else 1.0 for side in (2, 3))
+    turn, mirrored = _docx_turn(place)
+    sin, cos = math.sin(math.radians(turn)), math.cos(math.radians(turn))
     for part in group:
         nested = part.tag == f"{_WPG}grpSp"
         if not nested and part.tag not in (f"{_WPS}wsp", f"{_PIC}pic"):
@@ -1822,19 +1841,29 @@ def _docx_parts(
         look = part.find(
             f"{_WPG}grpSpPr" if nested else f"{part.tag.split('}')[0]}}}spPr"
         )
-        left, top, width, height = _docx_box(
-            look.find(f"{_A}xfrm") if look is not None else None
-        )
+        placed = look.find(f"{_A}xfrm") if look is not None else None
+        left, top, width, height = _docx_box(placed)
         own = (
             box[0] + (left - inner[0]) * across,
             box[1] + (top - inner[1]) * down,
             width * across,
             height * down,
         )
-        if nested:
-            yield from _docx_parts(part, own)
-        else:
-            yield part, own
+        inside = _docx_parts(part, own) if nested else [(part, own, _docx_turn(placed))]
+        for each, (x, y, wide, high), (degrees, flips) in inside:
+            # From the group's middle to the part's, flipped and then turned.
+            dx = x + wide / 2 - box[0] - box[2] / 2
+            dy = y + high / 2 - box[1] - box[3] / 2
+            for way in mirrored:
+                dx, dy = (-dx, dy) if way == "h" else (dx, -dy)
+                degrees = -degrees
+            middle = (
+                box[0] + box[2] / 2 + dx * cos - dy * sin,
+                box[1] + box[3] / 2 + dx * sin + dy * cos,
+            )
+            at = (middle[0] - wide / 2, middle[1] - high / 2, wide, high)
+            both = "".join(way for way in "hv" if (way in flips) != (way in mirrored))
+            yield each, at, ((degrees + turn) % 360, both)
 
 
 def _drawn(element: Element) -> Iterator[Element]:
