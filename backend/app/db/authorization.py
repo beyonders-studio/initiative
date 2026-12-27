@@ -1917,6 +1917,7 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "fn_definition_values_first": "()",
     "form_answer_open": "(integer, integer)",
     "tag_reaches": "(integer, integer)",
+    "item_inside": "(text, text, integer, integer)",
     "tag_sets_up": "(integer)",
     "content_item_of": "(text, integer, jsonb)",
     "revision_readable": "(text, integer, integer, text, integer, text, jsonb, public.standing)",

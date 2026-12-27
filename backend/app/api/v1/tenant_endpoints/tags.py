@@ -284,6 +284,7 @@ _VALUES_REFUSED = refuses(
             PropertyMessages.SIGNER_ONLY,
         ],
         404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+        422: [CommonMessages.PERSON_CANNOT_READ],
     }
 )
 
@@ -401,7 +402,10 @@ async def get_tag(
     response_model=TagRead,
     responses=refuses(
         {
-            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
             404: [KindMessages.NOT_FOUND],
             409: [TagMessages.NAME_ALREADY_EXISTS],
             422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
@@ -449,7 +453,10 @@ async def update_tag(
     response_model=TagMovePreview,
     responses=refuses(
         {
-            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -480,6 +487,7 @@ async def preview_tag_move(
             400: [TagMessages.MERGE_INTO_ITSELF, TagMessages.MERGE_TYPES_DIFFER],
             403: [
                 GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                InitiativeMessages.MANAGER_REQUIRED,
                 TagMessages.MERGE_VALUE_NOT_EDITABLE,
             ],
             404: [KindMessages.NOT_FOUND],
@@ -515,7 +523,10 @@ async def merge_tag(
     status_code=status.HTTP_204_NO_CONTENT,
     responses=refuses(
         {
-            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                InitiativeMessages.MANAGER_REQUIRED,
+            ],
             404: [KindMessages.NOT_FOUND],
         }
     ),

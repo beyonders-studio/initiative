@@ -114,7 +114,9 @@ class TagSummary(SanitizedBaseModel):
     options: list[PropertyOption] | None = None
     """For a select or multi-select, its options."""
     currency: CurrencyCode | None = None
+    """The currency a money tag's amounts are in."""
     counter: CounterSettings | None = None
+    """A counter's step, bounds and reset value."""
     value: Any = None
     """Its value on the thing, shaped by its type as a property's is; none for
     a tag that holds none."""
@@ -197,8 +199,11 @@ class TagRead(TagBase):
     """What value it holds on each thing; none for a tag that holds none."""
     position: float = 0.0
     options: list[PropertyOption] | None = None
+    """For a select or multi-select, its options."""
     currency: CurrencyCode | None = None
+    """The currency a money tag's amounts are in."""
     counter: CounterSettings | None = None
+    """A counter's step, bounds and reset value."""
     uses: int = 0
     """How many things carry it, whoever may see them; counted where tags are
     listed."""

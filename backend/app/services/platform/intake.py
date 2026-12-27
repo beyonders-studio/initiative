@@ -989,7 +989,7 @@ async def claim_subject_guild(task_id: int, guild_id: int) -> ClaimOutcome:
         ).first()
         if found is None:
             return "other"
-        task, initiative_id, stream = found
+        _, initiative_id, stream = found
         tags = await _ensure_case_tags(
             session, initiative_id=initiative_id, stream=IntakeStream(stream)
         )
@@ -1008,8 +1008,16 @@ async def claim_subject_guild(task_id: int, guild_id: int) -> ClaimOutcome:
             await session.rollback()
             return "held" if int(named) == guild_id else "other"
         # This one value alone: everything else the team set on the case
-        # stays as it is.
-        await _case_values(session, task, tags, {CaseField.subject_guild: guild_id})
+        # stays as it is, and the task is not touched, as a hold being placed
+        # on it may hold it locked (:func:`case_locked`).
+        session.add(
+            TagValue(
+                entity_type="task",
+                entity_id=task_id,
+                tag_id=int(field.id or 0),
+                value_number=guild_id,
+            )
+        )
         await session.commit()
         return "named"
 

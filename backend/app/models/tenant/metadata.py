@@ -141,7 +141,15 @@ class MetadataDefinition(CreatedByMixin, table=True):
             name="ck_metadata_definitions_owner",
             info={FROM_REGISTRY: lambda tools: _owner_check(tools.property_owners)},
         ),
-        Index("ix_metadata_definitions_owner", "owner", "owner_id"),
+        # One name once in each tool or collection.
+        Index(
+            "ix_metadata_definitions_owner_lower_name",
+            "owner",
+            "owner_id",
+            text("lower(name)"),
+            unique=True,
+            postgresql_where=text("owner IS NOT NULL"),
+        ),
         # A property is in an initiative, a community's own tool holding none;
         # a plug-in's field and a form's question are in none.
         CheckConstraint(

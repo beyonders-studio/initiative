@@ -20,6 +20,7 @@ from app.models.platform.app_setting import AppSetting
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.comment import Comment, CommentAudience, said_on
 from app.models.tenant.intake import IntakeBinding, IntakeCase
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
 from app.services.platform import rules
 from app.testing import (
@@ -232,8 +233,6 @@ async def test_the_case_is_connected_to_who_asked_and_opens_with_their_words(
     even when one is named beside it. One account holds only so many open
     cases, read from the cases themselves, so closing one makes room at
     once."""
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
-
     member = await acting_user(guild_role=CommunityRole.member)
     await _set_support(session, member.guild.id, True)
     response = await _ask(
@@ -266,9 +265,9 @@ async def test_the_case_is_connected_to_who_asked_and_opens_with_their_words(
     assert task.project_id == operations["project"].id
     values = (
         await session.exec(
-            select(MetadataValue).where(
-                MetadataValue.entity_type == "task",
-                MetadataValue.entity_id == connected.task_id,
+            select(TagValue).where(
+                TagValue.entity_type == "task",
+                TagValue.entity_id == connected.task_id,
             )
         )
     ).all()
@@ -294,14 +293,11 @@ async def test_the_case_is_connected_to_who_asked_and_opens_with_their_words(
     named = dict(
         (
             await session.exec(
-                select(MetadataDefinition.name, MetadataValue.value_number)
-                .join(
-                    MetadataDefinition,
-                    MetadataDefinition.id == MetadataValue.property_id,
-                )
+                select(Tag.name, TagValue.value_number)
+                .join(Tag, Tag.id == TagValue.tag_id)
                 .where(
-                    MetadataValue.entity_type == "task",
-                    MetadataValue.entity_id == billing.task_id,
+                    TagValue.entity_type == "task",
+                    TagValue.entity_id == billing.task_id,
                 )
             )
         ).all()

@@ -76,7 +76,8 @@ _NAMED: dict[str, GuestAccess] = {
     "engagement_levels": GuestAccess.read,
     "metadata_values": GuestAccess.write,
     "tag_values": GuestAccess.write,
-    "tag_uses": GuestAccess.read,
+    # Written by the trigger on tag_values, as a guest tags what it edits.
+    "tag_uses": GuestAccess.write,
     "metadata_definitions": GuestAccess.read,
     # Read beside a task, and refused to a guest row by row (guest_rows).
     "intake_cases": GuestAccess.read,

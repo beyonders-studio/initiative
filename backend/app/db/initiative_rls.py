@@ -1432,13 +1432,9 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f" AND {_collection_writer('md.initiative_id')}"
         )
         # A tool's property is on an item inside that tool.
-        inside = " ".join(
-            f"WHEN md.owner = '{owner}' AND {t}.entity_type = '{kind}' THEN EXISTS"
-            f" (SELECT 1 FROM {table} it WHERE it.id = {t}.entity_id"
-            f" AND it.{column} = md.owner_id)"
-            for kind, (owner, table, column) in tools.property_items.items()
+        on_item = (
+            f"{ITEM_INSIDE_FN}(md.owner, {t}.entity_type, {t}.entity_id, md.owner_id)"
         )
-        on_item = f"CASE {inside} ELSE false END"
         answer = (
             f"{t}.entity_type = 'form_response'"
             f" AND {FORM_ANSWER_OPEN_FN}({t}.entity_id, md.form_version_id)"
@@ -1467,6 +1463,35 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f"{ENTITY_INITIATIVE_FN}({r}.entity_type, {r}.entity_id)"
         ),
     )
+
+
+#: Whether an item is inside the tool a property belongs to.
+ITEM_INSIDE_FN = "item_inside"
+
+
+def render_item_inside_fn(tools: ToolSet) -> str:
+    """:data:`ITEM_INSIDE_FN`, for each kind that carries its tool's
+    properties (:attr:`~app.core.tool_set.ToolSet.property_items`). A
+    function, run as the caller, so a value's policies name no tool plug-in's
+    table, which a guest's role cannot read: Postgres refuses a statement
+    whose policies name one."""
+    arms = "".join(
+        f"""
+    {"IF" if i == 0 else "ELSIF"} p_owner = '{owner}' AND p_kind = '{kind}' THEN
+        RETURN EXISTS (SELECT 1 FROM {table} it WHERE it.id = p_id AND it.{column} = p_owner_id);"""
+        for i, (kind, (owner, table, column)) in enumerate(tools.property_items.items())
+    )
+    return f"""
+CREATE OR REPLACE FUNCTION {ITEM_INSIDE_FN}(p_owner text, p_kind text, p_id integer, p_owner_id integer)
+    RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $item_inside$
+BEGIN{arms}
+    END IF;
+    RETURN false;
+END;
+$item_inside$;
+"""
 
 
 #: Whether a tag reaches a thing in an initiative: it is the community's,
@@ -1504,12 +1529,17 @@ def tag_values_path(tools: ToolSet) -> InitiativePath:
     or the thing's initiative's. ``initiative_id`` is the thing's, stamped
     by a trigger from :data:`ENTITY_INITIATIVE_FN`. Never through the tag,
     whose read policy reads these. The system engine reaches every one."""
-    tables = entity_tables(tools)
-    content = [(kind, tables[kind]) for kind in tools.content_kinds]
+    # A tool plug-in's kinds are asked through the call: its tables are not
+    # every reader's to name (:func:`_entity_readable`).
+    tables = entity_tables(BUILTIN_TOOLS)
+    content = [(kind, tables[kind]) for kind in BUILTIN_TOOLS.content_kinds]
+    asked = plugin_kinds(tools)
 
     def build(t: str, w: WriteFlag) -> str:
         if w is False:
-            readable = _entity_readable(f"{t}.entity_type", f"{t}.entity_id", content)
+            readable = _entity_readable(
+                f"{t}.entity_type", f"{t}.entity_id", content, asked=asked
+            )
             return f"({_P.system} OR {readable})"
         edit = _sql_bool(w)
         return (

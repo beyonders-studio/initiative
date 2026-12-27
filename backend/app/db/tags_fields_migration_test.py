@@ -1,4 +1,4 @@
-"""Migration 20261226_0676 makes each initiative's own field a tag under a new
+"""Migration 20261226_0677 makes each initiative's own field a tag under a new
 id; what named the field by its id names the tag (``_moved``, ``_embeds``). Its
 downgrade makes them fields again."""
 
@@ -26,7 +26,7 @@ from app.testing import (
 from app.testing.factories import assign_tag
 from app.testing.later_revisions import load_revision
 
-_REVISION = load_revision("20261226_0676_tags_take_the_initiatives_fields")
+_REVISION = load_revision("20261226_0677_tags_take_the_initiatives_fields")
 #: Field 5 became tag 105; field 6 is a project's, and stays.
 _MOVED = {5: 105}
 

@@ -48,7 +48,7 @@ class Tag(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
         Index(
             "ix_tags_name_unique",
             text("COALESCE(initiative_id, 0)"),
-            text("lower((name)::text)"),
+            text("lower(name)"),
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
         ),

@@ -89,6 +89,7 @@ from app.db.initiative_rls import (
     render_entity_access_fn,
     render_entity_initiative_fn,
     render_form_answer_open_fn,
+    render_item_inside_fn,
     render_plugin_field_shown_on_fn,
     render_revision_readable_fn,
     render_tag_reaches_fn,
@@ -1795,9 +1796,13 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
                 f" OR {_plugin_search_read(tools)})"
             )
         elif table == "tag_uses":
-            # Read by the tags' read policy, which a plug-in's reads take too:
-            # a tag on something reads as on nothing where its uses are hidden.
-            predicates["SELECT"] = "true"
+            # Read by the tags' read policy, which a plug-in reads with the
+            # tags' scope: a tag on something reads as on nothing where its
+            # uses are hidden.
+            predicates["SELECT"] = (
+                f"({_IID} IS NULL OR pg_trigger_depth() > 0"
+                f" OR {plugin_scope('tags', False, IN_POLICY)})"
+            )
         elif table == "initiative_pins":
             # A pin is read with the read scope of the tool it names, so a
             # project a plug-in reads says whether it is pinned.
@@ -2843,6 +2848,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_entity_initiative_fn(tools)
         + "\n"
         + render_tag_reaches_fn()
+        + "\n"
+        + render_item_inside_fn(tools)
         + "\n"
         + render_present_fns()
         + "\n"

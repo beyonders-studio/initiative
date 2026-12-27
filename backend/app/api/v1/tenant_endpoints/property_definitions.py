@@ -39,6 +39,7 @@ from app.core.messages import (
     KindMessages,
     PluginMessages,
     PropertyMessages,
+    TagMessages,
 )
 from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
@@ -342,7 +343,9 @@ async def list_property_definitions(
         description="With ``owner_id``, list this tool's or collection's"
         " properties alone: its kind (``project``, ``collection``).",
     ),
-    owner_id: int | None = Query(default=None),
+    owner_id: int | None = Query(
+        default=None, description="The id of the tool or collection ``owner`` names"
+    ),
 ) -> ItemList[Any]:
     """List the properties of the tools and collections the caller can open,
     in one initiative with ``initiative_id``, or with ``owner`` and
@@ -528,7 +531,7 @@ async def preview_property_deletion(
                 PropertyMessages.PROMOTE_VALUE_NOT_EDITABLE,
             ],
             404: [KindMessages.NOT_FOUND, PropertyMessages.DEFINITION_NOT_FOUND],
-            409: [PropertyMessages.NAME_ALREADY_EXISTS],
+            409: [TagMessages.NAME_ALREADY_EXISTS],
         }
     ),
 )
@@ -566,6 +569,7 @@ async def promote_property_definitions(
     status_code=status.HTTP_201_CREATED,
     responses=refuses(
         {
+            400: [PropertyMessages.COMMUNITY_TOOL],
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
                 KindMessages.NO_ACCESS,

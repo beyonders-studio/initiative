@@ -38,8 +38,8 @@ a community tag's value, a trashed tag of an initiative, a filter's condition
 on a community tag's value, and any tool's properties but a project's and a
 collection's.
 
-Revision ID: 20261226_0676
-Revises: 20261226_0675
+Revision ID: 20261226_0677
+Revises: 20261226_0676
 Create Date: 2026-12-26
 """
 
@@ -53,8 +53,8 @@ from alembic import op
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261226_0676"
-down_revision = "20261226_0675"
+revision = "20261226_0677"
+down_revision = "20261226_0676"
 branch_labels = None
 depends_on = None
 
@@ -199,9 +199,12 @@ def _owner_pair(bind: sa.engine.Connection) -> None:
         " (num_nonnulls(owner_id, install_id, form_version_id) = 1"
         " AND (owner IS NULL) = (owner_id IS NULL))"
     )
+    # Dropping the columns dropped the indexes that kept a name once in its
+    # project or collection.
     op.execute(
-        "CREATE INDEX ix_metadata_definitions_owner"
-        " ON metadata_definitions (owner, owner_id)"
+        "CREATE UNIQUE INDEX ix_metadata_definitions_owner_lower_name"
+        " ON metadata_definitions (owner, owner_id, lower((name)::text))"
+        " WHERE owner IS NOT NULL"
     )
 
 
@@ -649,6 +652,16 @@ def _owner_columns() -> None:
             f"CREATE INDEX ix_metadata_definitions_{column}"
             f" ON metadata_definitions ({column})"
         )
+        op.execute(
+            f"CREATE UNIQUE INDEX ix_metadata_definitions_{column.removesuffix('_id')}"
+            f"_lower_name ON metadata_definitions ({column}, lower((name)::text))"
+            f" WHERE {column} IS NOT NULL"
+        )
+    op.execute(
+        "CREATE UNIQUE INDEX ix_metadata_definitions_initiative_lower_name"
+        " ON metadata_definitions (initiative_id, lower((name)::text))"
+        " WHERE project_id IS NULL AND collection_id IS NULL AND install_id IS NULL"
+    )
 
 
 def _tags_to_fields(bind: sa.engine.Connection) -> dict[int, int]:
