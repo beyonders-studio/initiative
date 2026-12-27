@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Act on a community's activity.** Cards are newest first by day, ten to a page, and show what changed: the old and new date, the comment's words, a plug-in's report. A dashed card is waiting on you, with **Mark done**, **Approve**, **Respond** or **Reply** right on it. Green is finished, red is a problem and blue is a comment.
+
+  ![A community's activity under Today: a task and an approval waiting with their buttons, comments in blue and a finished task in green](docs/images/releases/activity-feed.webp)
+
 - **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
 - **Documents show their pages.** In **View** › **Layout** › **Page layout**, a document is laid out on separate sheets of its paper size, with the space between them, rather than on one long sheet. A table's header row repeats at the top of each page it runs onto.
 

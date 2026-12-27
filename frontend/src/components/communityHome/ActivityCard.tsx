@@ -23,6 +23,7 @@ import {
   Puzzle,
   Reply,
   Send,
+  UserCheck,
   UserPlus,
   X,
 } from "lucide-react";
@@ -64,7 +65,7 @@ import { useUpdateEventRSVP } from "@/hooks/useCalendarEvents";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useProjectTaskStatuses } from "@/hooks/useProjects";
 import { useAnswerApproval, useUpdateTask } from "@/hooks/useTasks";
-import { assigns, type CardTone, cardState } from "@/lib/activityCard";
+import { assigns, type CardState, type CardTone, cardState } from "@/lib/activityCard";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { commentAnchor } from "@/lib/entityResolver";
 import { reportedStates, StateBadge, usePluginsOnItems } from "@/lib/layouts/plugins";
@@ -114,7 +115,10 @@ const VERB_ICON: Record<Verb, LucideIcon> = {
 };
 
 /** The card's mark, which says the same as its color. */
-const markOf = (entry: ActivityEntry, tone: CardTone): LucideIcon => {
+const markOf = (entry: ActivityEntry, { tone, step }: CardState): LucideIcon => {
+  if (tone === "waiting" && step === "approval") return UserCheck;
+  if (tone === "waiting" && step === "rsvp") return CalendarClock;
+  if (tone === "waiting" && entry.latest_verb === Verb.created) return UserPlus;
   if (tone === "done") return Check;
   if (tone === "problem") return X;
   return assigns(entry) ? UserPlus : VERB_ICON[entry.latest_verb];
@@ -513,13 +517,14 @@ export const ActivityCard = ({
     ).values(),
   ];
 
-  const { tone, step: likely } = cardState(entry, user?.id, reports);
+  const state = cardState(entry, user?.id, reports);
+  const { tone, step: likely } = state;
   // A status is its project's editors' to change; an answer is the reader's own.
   const step =
     activeCommunityReadOnly || ((likely === "done" || likely === "start") && !entry.editable)
       ? null
       : likely;
-  const Mark = markOf(entry, tone);
+  const Mark = markOf(entry, state);
   const Kind = hitIcon(entry);
   const path = searchHitPath(entry);
   const place = [entry.tool_title, entry.initiative_name].filter(Boolean).join(" · ");
@@ -619,7 +624,7 @@ export const ActivityCard = ({
                   to={gp(path)}
                   hash={commentAnchor(said.id).slice(1)}
                   state={FROM_FEED}
-                  className="-my-1 inline-flex h-11 items-center gap-1.5 rounded-md px-2 text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:text-foreground"
+                  className="-my-2 inline-flex h-11 items-center gap-1.5 rounded-md px-2 text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:text-foreground"
                 >
                   <Reply className="size-4" aria-hidden="true" />
                   {t("comments:reply")}

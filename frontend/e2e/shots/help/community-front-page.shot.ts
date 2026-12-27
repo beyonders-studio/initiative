@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, request, test } from "@playwright/test";
 
 import { laterForUpdates } from "../../support";
-import { shootHelp } from "../shoot";
+import { shoot, shootHelp } from "../shoot";
 import { signInAs } from "../signedIn";
 
 test.beforeEach(async ({ page }) => laterForUpdates(page));
@@ -35,10 +35,10 @@ const COMMENTS: { email: string; target: Target; content: string }[] = [
 
 /** Primary Community's id, as the signed-in person's list has it. */
 async function primaryCommunity(page: Page) {
-  const communities: { id: number; name: string }[] = await (
+  const { items }: { items: { id: number; name: string }[] } = await (
     await page.request.get("/api/v1/communities")
   ).json();
-  const primary = communities.find((community) => community.name === "Primary Community");
+  const primary = items.find((community) => community.name === "Primary Community");
   if (!primary) throw new Error("Primary Community is not in the seed");
   return primary.id;
 }
@@ -66,22 +66,27 @@ async function resolve(api: APIRequestContext, base: string, target: Target) {
   throw new Error(`No wiki page named ${target.wikiPage}`);
 }
 
-/** Leave each comment as its author, unless they already have. Each author
- *  signs in on a request context of their own, without the run's session. */
+/** The API as one of the seeded people, on a request context of their own,
+ *  without the run's session. */
+async function apiAs(email: string) {
+  const storageState = { cookies: [], origins: [] };
+  const login = await request.newContext({ storageState });
+  const token = await login.post("/api/v1/auth/token", {
+    form: { username: email, password: "changeme" },
+  });
+  const { access_token } = await token.json();
+  await login.dispose();
+  return request.newContext({
+    storageState,
+    extraHTTPHeaders: { Authorization: `Bearer ${access_token}` },
+  });
+}
+
+/** Leave each comment as its author, unless they already have. */
 async function leaveComments(communityId: number) {
   const base = `/api/v1/c/${communityId}`;
-  const storageState = { cookies: [], origins: [] };
   for (const { email, target, content } of COMMENTS) {
-    const login = await request.newContext({ storageState });
-    const token = await login.post("/api/v1/auth/token", {
-      form: { username: email, password: "changeme" },
-    });
-    const { access_token } = await token.json();
-    await login.dispose();
-    const api = await request.newContext({
-      storageState,
-      extraHTTPHeaders: { Authorization: `Bearer ${access_token}` },
-    });
+    const api = await apiAs(email);
     try {
       const on = await resolve(api, base, target);
       const { comments } = await (
@@ -105,7 +110,7 @@ test("community front page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Primary Community", level: 1 })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText(/^thorn-ironforge#\d+ commented$/)).toBeVisible();
+  await expect(page.getByText("Thorn Ironforge commented").first()).toBeVisible();
   // Wide enough for the initiative cards' names, and tall enough to reach from
   // the banner to the first row of Coming up, with the floating buttons just
   // under it.
@@ -119,4 +124,49 @@ test("community front page", async ({ page }) => {
   if (!box) throw new Error("Coming up has nothing in it");
   await page.setViewportSize({ width: 1440, height: Math.ceil(box.y + box.height) + 96 });
   await shootHelp(page, "communities/community-front-page", page.getByRole("main"));
+});
+
+/** What a player puts beside the comments, unless it is there: a task to do,
+ *  an approval to give and one task finished. */
+async function giveWork(communityId: number, readerId: number) {
+  const base = `/api/v1/c/${communityId}`;
+  const api = await apiAs("user2@example.com");
+  const named = async (title: string) => {
+    const conditions = JSON.stringify([{ field: "title", op: "eq", value: title }]);
+    return (await (await api.get(`${base}/tasks`, { params: { conditions } })).json()).items[0];
+  };
+  try {
+    const { project_id } = await named("Destroy the shambling mound");
+    for (const { done, ...data } of [
+      { title: "Paint the wolves", done: true },
+      { title: "Letter from Strahd, final wording", approver_ids: [readerId], done: false },
+      { title: "Copy the map of Castle Ravenloft", assignee_ids: [readerId], done: false },
+    ]) {
+      if (await named(data.title)) continue;
+      const made = await api.post(`${base}/tasks`, { data: { project_id, ...data } });
+      expect(made.ok(), await made.text()).toBe(true);
+      if (!done) continue;
+      const { id } = await made.json();
+      const finished = await api.patch(`${base}/tasks/${id}`, {
+        data: { status_category: "done" },
+      });
+      expect(finished.ok(), await finished.text()).toBe(true);
+    }
+  } finally {
+    await api.dispose();
+  }
+}
+
+test("activity feed", async ({ page }) => {
+  const community = await primaryCommunity(page);
+  await leaveComments(community);
+  await signInAs(page, "user1@example.com");
+  const me = await (await page.request.get("/api/v1/me")).json();
+  await giveWork(community, me.id);
+  await page.getByRole("button", { name: "Switch to Primary Community" }).click();
+  await expect(page.getByRole("button", { name: "Mark done" }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.setViewportSize({ width: 1280, height: 1900 });
+  await shoot(page, "activity-feed", page.getByRole("region", { name: "Today" }));
 });
