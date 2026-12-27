@@ -88,6 +88,8 @@ export const Gallery = <Item extends string>({
   // The group jumped to, until the list is moved by hand: the last ones are too
   // short to reach the top of it.
   const [jumped, setJumped] = useState<string | null>(null);
+  // Scrolled by hand since an item was pointed at, which may leave it behind.
+  const [scrolled, setScrolled] = useState(false);
   const [kept] = useState(() => readRecent(recentKey));
   const query = search.trim();
 
@@ -138,10 +140,24 @@ export const Gallery = <Item extends string>({
   }, [query, virtualizer]);
 
   const rowOf = (item: Item) => rows.findIndex(({ items }) => items?.includes(item));
+  const range = virtualizer.range;
+  const inView = (index: number) =>
+    range !== null && index >= range.startIndex && index <= range.endIndex;
   const active =
-    pointed && (rowOf(pointed) >= 0 || recent.includes(pointed)) ? pointed : rows[1]?.items?.[0];
+    pointed && rowOf(pointed) >= 0 && !(scrolled && !inView(rowOf(pointed)))
+      ? pointed
+      : rows.find(({ items }, index) => items && (!scrolled || index > (range?.startIndex ?? 0)))
+          ?.items?.[0];
   const showing = jumped ?? rows[virtualizer.range?.startIndex ?? 0]?.group;
 
+  const point = (item: Item) => {
+    setPointed(item);
+    setScrolled(false);
+  };
+  const scrollByHand = () => {
+    setJumped(null);
+    setScrolled(true);
+  };
   const pick = (item: Item) => {
     remember(recentKey, item);
     onPick(item);
@@ -158,7 +174,7 @@ export const Gallery = <Item extends string>({
     const next = down
       ? beside[clamp(lines[line].indexOf(active), beside.length)]
       : all[clamp(all.indexOf(active) + along, all.length)];
-    setPointed(next);
+    point(next);
     setJumped(null);
     virtualizer.scrollToIndex(rowOf(next), { align: "auto" });
   };
@@ -187,7 +203,7 @@ export const Gallery = <Item extends string>({
     type: "button" as const,
     "aria-label": nameOf(item),
     title: nameOf(item),
-    onPointerMove: () => setPointed(item),
+    onPointerMove: () => point(item),
     onClick: () => pick(item),
     className: cn(
       "grid h-7 min-w-0 place-items-center rounded-sm text-base text-foreground leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -205,6 +221,7 @@ export const Gallery = <Item extends string>({
         onChange={(event) => {
           setSearch(event.target.value);
           setPointed(null);
+          setScrolled(false);
           setJumped(null);
         }}
         placeholder={words.find}
@@ -229,7 +246,7 @@ export const Gallery = <Item extends string>({
               title={label}
               aria-current={group === showing}
               onClick={() => {
-                setPointed(items[0]);
+                point(items[0]);
                 setJumped(group);
                 virtualizer.scrollToIndex(
                   rows.findIndex((row) => row.group === group),
@@ -254,7 +271,7 @@ export const Gallery = <Item extends string>({
           </p>
           <div {...recentRow.props} className="grid grid-cols-10">
             {recent.map((item) => (
-              <button key={item} {...cell(item)} onFocus={() => setPointed(item)} />
+              <button key={item} {...cell(item)} onFocus={() => point(item)} />
             ))}
           </div>
         </div>
@@ -267,9 +284,9 @@ export const Gallery = <Item extends string>({
           aria-label={words.all}
           aria-activedescendant={active && `${id}-${active}`}
           onKeyDown={onListKey}
-          onWheel={() => setJumped(null)}
-          onTouchMove={() => setJumped(null)}
-          onPointerDown={() => setJumped(null)}
+          onWheel={scrollByHand}
+          onTouchMove={scrollByHand}
+          onPointerDown={scrollByHand}
           className="max-h-64 overflow-y-auto rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div className="relative" style={{ height: virtualizer.getTotalSize() }}>

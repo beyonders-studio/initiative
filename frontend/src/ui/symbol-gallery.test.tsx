@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18n from "i18next";
 import { describe, expect, it, vi } from "vitest";
@@ -126,5 +126,20 @@ describe("the symbol gallery", () => {
     await user.keyboard("{ArrowDown}omega");
     expect(search).toHaveFocus();
     expect(search).toHaveValue("omega");
+  });
+
+  it("picks from what is in view once the list is scrolled by hand", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    render(<SymbolGallery onPick={onPick} />);
+    await user.keyboard("{ArrowDown}");
+    const list = screen.getByRole("listbox");
+    fireEvent.wheel(list);
+    act(() => list.scrollTo({ top: 2000 }));
+
+    const pointed = list.getAttribute("aria-activedescendant") ?? "";
+    expect(document.getElementById(pointed)).not.toBeNull();
+    await user.keyboard("{Enter}");
+    expect(onPick).not.toHaveBeenCalledWith("•");
   });
 });
