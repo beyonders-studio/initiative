@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { CellValue } from "./coords";
 import { createEvaluator } from "./formula";
+import { startEngineForTests } from "./formula-engine.testing";
+
+beforeAll(startEngineForTests);
 
 const sheet = (obj: Record<string, CellValue>) => createEvaluator(new Map(Object.entries(obj)));
 
@@ -214,7 +217,7 @@ describe("large sheets", () => {
     return sheet({ ...cells, ...extra });
   };
 
-  it("reads a whole column or row up to the last value on any sheet", () => {
+  it("reads a whole column or row", () => {
     // A2..A20001 hold 1..20000.
     const e = column(20_000, {
       "0:1": "=SUM(A:A)",
@@ -224,8 +227,8 @@ describe("large sheets", () => {
       "1:5": "=7",
     });
     expect(e.evaluate(0, 1).value).toBe(200_010_000);
-    // Column B is empty apart from B1, to the last filled row (20,001).
-    expect(e.evaluate(0, 2).value).toBe(20_000);
+    // Column B is empty apart from B1, down to a sheet's last row in Excel.
+    expect(e.evaluate(0, 2).value).toBe(1_048_575);
     expect(e.evaluate(0, 3).value).toBe(20_000);
     // Row 2 holds A2 = 1 and F2 = 7.
     expect(e.evaluate(0, 4).value).toBe(8);
@@ -244,14 +247,12 @@ describe("large sheets", () => {
     expect(e.evaluate(10_000, 1)).toEqual({ value: 50_005_000, error: null });
   });
 
-  it("shows #ERROR! once an evaluator has done its share of work", () => {
-    // 1,000 columns of 100,000 rows: more than the budget allows.
-    const e = column(10, { "0:1": "=SUM(A1:ALL100000)", "0:2": "=A2+1", "1:3": 5 });
-    expect(e.evaluate(0, 1).error).toBe("#ERROR!");
-    expect(e.evaluate(0, 2).error).toBe("#ERROR!");
-    expect(e.evaluate(1, 3)).toEqual({ value: 5, error: null });
-    // A fresh snapshot starts with a fresh budget.
-    expect(column(10, { "0:2": "=A2+1" }).evaluate(0, 2).value).toBe(2);
+  it("shows #ERROR! for the formulas it runs out of work for", () => {
+    const cells = new Map<string, CellValue>([["0:0", 5]]);
+    for (let r = 1; r <= 100; r++) cells.set(`${r}:0`, `=A1*${r}`);
+    const e = createEvaluator(cells, { maxWorkUnits: 10, maxEvalTimeMs: 6_000 });
+    expect(e.evaluate(100, 0).error).toBe("#ERROR!");
+    expect(e.evaluate(0, 0)).toEqual({ value: 5, error: null });
   });
 });
 
@@ -286,15 +287,136 @@ describe("a value another app computed", () => {
       ],
       activeSheetId: "s1",
     });
-    expect(e.evaluate(0, 0)).toEqual({ value: 10, error: null });
+    // It is marked, since it never updates; the formula reading it does.
+    expect(e.evaluate(0, 0)).toEqual({ value: 10, error: null, saved: true });
     expect(e.evaluate(0, 1)).toEqual({ value: 11, error: null });
     // An error it saved is an error here too.
-    expect(e.evaluate(1, 0)).toEqual({ value: null, error: "#N/A" });
+    expect(e.evaluate(1, 0)).toEqual({ value: null, error: "#N/A", saved: true });
     expect(e.evaluate(1, 1)).toEqual({ value: 0, error: null });
   });
 });
 
-describe("functions the library leaves unimplemented", () => {
+describe("results that fill several cells", () => {
+  const cells = { "0:0": 3, "1:0": 1, "2:0": 2, "0:2": "=SORT(A1:A3)", "0:4": "=SUM(C1:C3)" };
+  const column = (e: ReturnType<typeof sheet>) =>
+    [0, 1, 2].map((row) => e.evaluate(row, 2).error ?? e.evaluate(row, 2).value);
+
+  it("fill the empty cells below and beside, for other formulas too", () => {
+    const e = sheet(cells);
+    expect(column(e)).toEqual([1, 2, 3]);
+    expect(e.evaluate(0, 4).value).toBe(6);
+    expect([...e.results("s1").keys()].sort()).toEqual(["0:2", "0:4", "1:2", "2:2"]);
+  });
+
+  it("give #SPILL! while a cell in the way holds something", () => {
+    const e = sheet(cells);
+    const blocked = e.change([["s1", [["1:2", "x", undefined]]]]);
+    expect(column(e)).toEqual(["#SPILL!", "x", null]);
+    // The cells it filled are told to have none now.
+    expect(blocked.get("s1")?.get("2:2")).toBeNull();
+    e.change([["s1", [["1:2", null, undefined]]]]);
+    expect(column(e)).toEqual([1, 2, 3]);
+  });
+
+  it("say how far they reach as they grow from one", () => {
+    const e = sheet({ "0:0": 1, "0:2": "=SEQUENCE(A1)" });
+    e.change([["s1", [["0:0", 2, undefined]]]]);
+    expect(e.evaluate(0, 2).fills).toEqual([2, 1]);
+  });
+
+  it("give #SPILL! while a merge would hide some of them, and to what reads them", () => {
+    const e = createEvaluator({
+      sheets: [
+        {
+          id: "s1",
+          name: "Sheet1",
+          cells: new Map<string, CellValue>([
+            ["0:0", 3],
+            ["0:2", "=SEQUENCE(A1)"],
+            ["0:4", "=SUM(C1:C9)"],
+            ["0:5", "=COUNTA(C2:C9)"],
+          ]),
+          merges: { "1:1": { rows: 1, cols: 2 } },
+        },
+      ],
+      activeSheetId: "s1",
+    });
+    expect(column(e)).toEqual(["#SPILL!", null, null]);
+    expect(e.evaluate(0, 4).error).toBe("#SPILL!");
+    // One row reaches no hidden cell, and nothing is left behind in it.
+    e.change([["s1", [["0:0", 1, undefined]]]]);
+    expect(e.evaluate(0, 2)).toEqual({ value: 1, error: null });
+    expect(e.evaluate(0, 5).value).toBe(0);
+    e.change([["s1", [["0:0", 2, undefined]]]]);
+    expect(column(e)).toEqual(["#SPILL!", null, null]);
+    e.close();
+  });
+});
+
+describe("one edit at a time", () => {
+  it("answers as a fresh evaluator would", () => {
+    const e = sheet({ "0:0": 1, "1:0": "=A1*2", "2:0": "=A2+1" });
+    const changes = e.change([["s1", [["0:0", 5, undefined]]]]);
+    expect(changes.get("s1")?.get("2:0")).toEqual({ value: 11, error: null });
+    e.change([["s1", [["1:0", "=A1*", undefined]]]]);
+    expect([e.evaluate(1, 0).error, e.evaluate(2, 0).error]).toEqual(["#ERROR!", "#VALUE!"]);
+    e.change([["s1", [["1:0", null, undefined]]]]);
+    expect([e.evaluate(1, 0).value, e.evaluate(2, 0).value]).toEqual([null, 1]);
+  });
+});
+
+describe("dates and times", () => {
+  it("are the numbers our formats read, and text that looks like one is text", () => {
+    expect(evalA1("=DATE(2026,1,1)").value).toBe(46023);
+    expect(evalA1("=TIME(12,0,0)").value).toBe(0.5);
+    expect(evalA1("=EDATE(DATE(2026,1,31),1)").value).toBe(46081);
+    expect(evalA1('="12:00:00"').value).toBe("12:00:00");
+    // Worked out again with every edit, and so is what reads them.
+    expect(evalA1("=B1-B1", { "0:1": "=NOW()" }).value).toBe(0);
+    expect(evalA1("=YEAR(TODAY())").value).toBe(new Date().getFullYear());
+    expect(evalA1("=AND(RAND()>=0,RAND()<1)").value).toBe(true);
+  });
+});
+
+// Answers from each function's page on support.microsoft.com, or worked by hand.
+describe("functions people expect", () => {
+  // A: region, B: item, C: amount, in rows 2 to 6.
+  const rows = [
+    ["North", "Tea", 10],
+    ["South", "Tea", 20],
+    ["North", "Coffee", 30],
+    ["South", "Coffee", 40],
+    ["North", "Tea", 50],
+  ];
+  const table = Object.fromEntries(
+    rows.flatMap((row, r) => row.map((value, c) => [`${r + 1}:${c}`, value]))
+  );
+  it.each<[string, CellValue]>([
+    ['=SUMIFS(C2:C6,A2:A6,"North",B2:B6,"Tea")', 60],
+    ['=COUNTIFS(A2:A6,"North",C2:C6,">10")', 2],
+    ['=AVERAGEIFS(C2:C6,A2:A6,"South")', 30],
+    ['=MAXIFS(C2:C6,B2:B6,"Tea")', 50],
+    ['=XLOOKUP("Coffee",B2:B6,C2:C6)', 30],
+    ['=XLOOKUP("Milk",B2:B6,C2:C6,"none")', "none"],
+    ["=SUBTOTAL(9,C2:C6)", 150],
+    ['=SUM(FILTER(C2:C6,A2:A6="South"))', 60],
+    ["=COUNTA(UNIQUE(B2:B6))", 2],
+    ["=INDEX(SORT(C2:C6,1,-1),1)", 50],
+    ["=PERCENTILE(C2:C6,0.5)", 30],
+  ])("%s is %j", (formula, expected) => {
+    expect(evalA1(formula, table).value).toBe(expected);
+  });
+
+  it.each([
+    ["=PMT(0.08/12,10,10000)", -1037.03],
+    ["=NPV(0.1,-10000,3000,4200,6800)", 1188.44],
+    ["=IRR({-70000,12000,15000,18000,21000,26000})", 0.0866],
+  ])("%s is about %d", (formula, expected) => {
+    expect(evalA1(formula).value).toBeCloseTo(expected, 2);
+  });
+});
+
+describe("everyday functions", () => {
   // A2..A6 = 4, 8, 1, 9, 6 — a set with a clear median and no ties.
   const data = { "1:0": 4, "2:0": 8, "3:0": 1, "4:0": 9, "5:0": 6 };
 

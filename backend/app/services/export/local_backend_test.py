@@ -365,6 +365,31 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
                                 [[{"picture": {"asset": "gone.png", "alt": "CELLALT"}}]]
                             ],
                         },
+                        {
+                            "type": "callout",
+                            "variant": "note",
+                            "color": "#64748b",
+                            "blocks": [
+                                {
+                                    "type": "list",
+                                    "bullet": {"symbol": "➢"},
+                                    "items": [
+                                        {
+                                            "runs": [{"text": "OUTER"}],
+                                            "children": [
+                                                {
+                                                    "type": "list",
+                                                    "bullet": {"asset": "gone.png"},
+                                                    "items": [
+                                                        {"runs": [{"text": "INNER"}]}
+                                                    ],
+                                                }
+                                            ],
+                                        }
+                                    ],
+                                }
+                            ],
+                        },
                         {"type": "paragraph", "runs": [{"text": "AFTERWARDS"}]},
                     ],
                     "assets": [{"key": "gone.png", "name": "gone.png"}],
@@ -376,6 +401,8 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
     assert "GONEALT" in text  # degraded to alt text
     assert "CELLALT" in text
+    # A list's own bullet: one there is drawn, one gone is the usual one.
+    assert "➢" in text and "INNER" in text
     assert "AFTERWARDS" in text  # rest of the file survived
 
 
@@ -392,7 +419,7 @@ def _in_a_table_cell(picture: dict) -> dict:
 async def test_file_pdf_draws_a_formatted_picture():
     """A picture bordered, see-through, shadowed, turned and flipped compiles
     as its picture inside the SVG frame drawn around it, in a table cell
-    too."""
+    too; and one a list has for its bullet, beside its item."""
     import io
 
     from PIL import Image
@@ -400,8 +427,9 @@ async def test_file_pdf_draws_a_formatted_picture():
 
     from app.services.export.lexical import blocks_from_editor_state
 
-    picture = io.BytesIO()
+    picture, bullet = io.BytesIO(), io.BytesIO()
     Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    Image.new("RGB", (20, 20), "blue").save(bullet, format="PNG")
     look = {"outline": "#00ff00", "dash": "dash", "fillOpacity": 0.5}
     turn = {"rotation": 45, "flipHorizontal": True}
     blocks, _assets = blocks_from_editor_state(
@@ -416,6 +444,12 @@ async def test_file_pdf_draws_a_formatted_picture():
                     _in_a_table_cell(
                         {"type": "image", "src": "/uploads/1/pic.png", "$": look | turn}
                     ),
+                    {
+                        "type": "list",
+                        "listType": "bullet",
+                        "$": {"bullet": {"src": "/uploads/1/dot.png"}},
+                        "children": [{"type": "listitem", "children": []}],
+                    },
                 ],
             }
         },
@@ -430,12 +464,15 @@ async def test_file_pdf_draws_a_formatted_picture():
             RenderItem(
                 key="doc",
                 data={"title": "T", "blocks": blocks},
-                assets_inline={"pic.png": picture.getvalue()},
+                assets_inline={
+                    "pic.png": picture.getvalue(),
+                    "dot.png": bullet.getvalue(),
+                },
             ),
         ),
     )
     artifacts = await LocalRenderBackend().render(request)
-    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 3
+    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 4
 
 
 async def test_file_pdf_stretches_only_an_unlocked_picture():

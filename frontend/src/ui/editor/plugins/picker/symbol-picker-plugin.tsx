@@ -1,13 +1,19 @@
 import type { TFunction } from "i18next";
 import { CONTROLLED_TEXT_INSERTION_COMMAND, type LexicalEditor } from "lexical";
 import { OmegaIcon } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { type ComponentProps, lazy, Suspense } from "react";
 
 import { ComponentPickerOption } from "@/ui/editor/plugins/picker/component-picker-option";
 
 // The symbols load with the gallery, not with the editor.
-const SymbolGallery = lazy(() =>
+const LazyGallery = lazy(() =>
   import("@/ui/symbol-gallery").then(({ SymbolGallery }) => ({ default: SymbolGallery }))
+);
+
+export const SymbolGallery = (props: ComponentProps<typeof LazyGallery>) => (
+  <Suspense fallback={<div className="h-96 w-76" />}>
+    <LazyGallery {...props} />
+  </Suspense>
 );
 
 /** Insert › Symbol. The character picked goes in at the caret, as if typed; then
@@ -19,14 +25,12 @@ export const InsertSymbolGallery = ({
   editor: LexicalEditor;
   onInserted: () => void;
 }) => (
-  <Suspense fallback={<div className="h-96 w-76" />}>
-    <SymbolGallery
-      onPick={(symbol) => {
-        editor.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, symbol);
-        onInserted();
-      }}
-    />
-  </Suspense>
+  <SymbolGallery
+    onPick={(symbol) => {
+      editor.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, symbol);
+      onInserted();
+    }}
+  />
 );
 
 /** A symbol the keyboard lacks, picked from a dialog. */

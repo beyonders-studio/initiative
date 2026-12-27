@@ -44,8 +44,8 @@ import {
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import { kitRecords } from "@/lib/kitRecords";
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
-import type { CellValue } from "@/lib/spreadsheet/coords";
-import { createEvaluator, isFormula } from "@/lib/spreadsheet/formula";
+import { createEvaluator, evaluatorWorkbook } from "@/lib/spreadsheet/formula";
+import { startFormulaEngine } from "@/lib/spreadsheet/formula-engine";
 import { readRange } from "@/lib/spreadsheet/range";
 import { renderContent, sheetsRoot, writeWorkbook } from "@/lib/spreadsheet/workbookDoc";
 import { normalizeQueryRows } from "@/lib/widgets/normalize";
@@ -479,37 +479,43 @@ function sheetRange(content: string, range: string | null): string {
   return JSON.stringify(readRange(JSON.parse(content), range));
 }
 
+/** Start the formula engine from its WebAssembly module, base64-encoded. The
+ *  worker does this before the first spreadsheet it reads. It answers, as the server's engine
+ *  takes no call that gives nothing. */
+function startFormulas(wasm: string): boolean {
+  const { fromBase64 } = Uint8Array as unknown as {
+    fromBase64: (text: string) => Uint8Array<ArrayBuffer>;
+  };
+  startFormulaEngine(new WebAssembly.Module(fromBase64(wasm)));
+  return true;
+}
+
 /**
  * What each formula cell of a spreadsheet's stored content shows, as the grid
- * shows it: per sheet, in the content's order, `{value}` or `{error}` by
- * `"r:c"` key. Where the grid's evaluator does not know a function, the value
- * the app the workbook came from last computed (`cached`) stands in. `only`
- * names the one sheet whose cells are wanted; the others are left empty.
+ * shows it, and each cell its results fill: per sheet, in the content's order,
+ * `{value}` or `{error}` by `"r:c"` key, with `fills: [rows, cols]` where it is
+ * more than its own cell. Where the grid's evaluator does not know a function,
+ * the value the app the workbook came from last computed (`cached`) stands in.
+ * `only` names the one sheet whose cells are wanted; the others are left empty.
  */
 function sheetValues(content: string, only: number | null): string {
-  const workbook = parseSpreadsheetContent(JSON.parse(content));
-  const evaluator = createEvaluator({
-    sheets: workbook.sheets.map((sheet) => ({
-      id: sheet.id,
-      name: sheet.name,
-      cells: new Map(Object.entries(sheet.cells)),
-      cached: new Map(Object.entries(sheet.cached)),
-    })),
-    activeSheetId: workbook.sheets[0].id,
-  });
-  return JSON.stringify(
-    workbook.sheets.map((sheet, index) => {
-      const shown: Record<string, { value: CellValue } | { error: string }> = {};
-      if (only !== null && index !== only) return shown;
-      for (const [key, cell] of Object.entries(sheet.cells)) {
-        if (!isFormula(cell)) continue;
-        const [row, col] = key.split(":").map(Number);
-        const { value, error } = evaluator.evaluate(row, col, sheet.id);
-        shown[key] = error ? { error } : { value };
-      }
-      return shown;
-    })
-  );
+  const { sheets } = parseSpreadsheetContent(JSON.parse(content));
+  const evaluator = createEvaluator(evaluatorWorkbook(sheets, sheets[0].id));
+  try {
+    return JSON.stringify(
+      sheets.map(({ id }, index) => {
+        if (only !== null && index !== only) return {};
+        return Object.fromEntries(
+          Array.from(evaluator.results(id), ([key, { value, error, fills }]) => [
+            key,
+            { ...(error ? { error } : { value }), fills },
+          ])
+        );
+      })
+    );
+  } finally {
+    evaluator.close();
+  }
 }
 
 /** Dates written as the page writes them, at `now`, a moment as its reader's
@@ -629,5 +635,6 @@ function widgetTables(json: string): string {
   sheetRender,
   sheetValues,
   sheetWrite,
+  startFormulas,
   widgetTables,
 };

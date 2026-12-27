@@ -38,7 +38,11 @@ a spreadsheet: its Yjs state and its saved content (``render`` answers
 ``{"content": null}`` for a state holding no workbook).
 
 A request the editor refuses is answered ``{"error"}``; one that runs out of
-heap also carries ``"replace": true``, and the worker exits.
+heap also carries ``"replace": true``, and the worker exits. So does one that
+stops the formula engine, which can't go on from there.
+
+The formula engine is ``formulas.wasm`` beside the script, started for the first
+spreadsheet whose formulas are read.
 """
 
 from __future__ import annotations
@@ -50,6 +54,8 @@ from pathlib import Path
 from typing import Any
 
 from py_mini_racer import JSEvalException, JSOOMException, MiniRacer
+
+_FORMULA_OPS = ("sheet", "sheet_values")
 
 
 def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
@@ -154,7 +160,10 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
     except JSOOMException:
         return {"error": "the editor ran out of memory", "replace": True}
     except JSEvalException as error:
-        return {"error": str(error).splitlines()[0]}
+        refused: dict[str, Any] = {"error": str(error).splitlines()[0]}
+        if request["op"] in _FORMULA_OPS:
+            refused["replace"] = True
+        return refused
 
 
 def start(arguments: list[str]) -> Callable[[dict[str, Any]], dict[str, Any]]:
@@ -163,4 +172,14 @@ def start(arguments: list[str]) -> Callable[[dict[str, Any]], dict[str, Any]]:
     engine = MiniRacer()
     engine.set_hard_memory_limit(int(heap_bytes))
     engine.eval(Path(script).read_text(encoding="utf-8"))
-    return lambda request: answer(engine, request)
+    formulas: Path | None = Path(script).with_name("formulas.wasm")
+
+    def reply(request: dict[str, Any]) -> dict[str, Any]:
+        nonlocal formulas
+        if formulas is not None and request["op"] in _FORMULA_OPS:
+            wasm = base64.b64encode(formulas.read_bytes()).decode("ascii")
+            engine.call("serverEditor.startFormulas", wasm)
+            formulas = None
+        return answer(engine, request)
+
+    return reply

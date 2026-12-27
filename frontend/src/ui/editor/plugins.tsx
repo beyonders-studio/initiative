@@ -54,6 +54,7 @@ import {
 } from "@/ui/editor/plugins/picker/table-picker-plugin";
 import { DocumentRibbon } from "@/ui/editor/plugins/ribbon/document-ribbon";
 import type { Brand } from "@/ui/editor/plugins/ribbon/header-footer-groups";
+import type { HostPicture } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { TabFocusPlugin } from "@/ui/editor/plugins/tab-focus-plugin";
 import { TableActionMenuPlugin } from "@/ui/editor/plugins/table-action-menu-plugin";
 import { TableResizePlugin } from "@/ui/editor/plugins/table-resize-plugin";
@@ -206,7 +207,7 @@ export function Plugins({
    *  tab, after the core's. */
   insertActions?: readonly HostAction[];
   /** Where else a document's picture can come from than this device. */
-  pictureActions?: readonly HostAction[];
+  pictureActions?: readonly HostPicture[];
   /** What a document's link can go to, ahead of an address typed. */
   linkActions?: readonly HostAction[];
   /** The host's writing help, for a document's Tools tab. */

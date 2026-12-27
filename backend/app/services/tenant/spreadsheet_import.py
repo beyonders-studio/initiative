@@ -119,15 +119,15 @@ _FORMULA_PARTS = re.compile(
     r"|(?<![A-Za-z0-9_.\u007f-\U0010ffff])"
     r"[A-Za-z_\u007f-\U0010ffff][A-Za-z0-9_.\u007f-\U0010ffff]*+!?"
 )
-#: Excel's mark on a function newer than its file format, which the grid
-#: does not spell.
-_FUNCTION_PREFIXES = re.compile(r"^(?:_xl(?:fn|ws)\.)+")
+#: Excel's mark on a function newer than its file format, and on a name a LET
+#: or LAMBDA makes up, which the grid does not spell.
+_FUNCTION_PREFIXES = re.compile(r"^(?:_xl(?:fn|ws|pm|op|eta)\.)+")
 
 
 class _Renamed:
     """The names a workbook's sheets were given on import, by the names they
     had: ``rewrite`` points a formula's references at them and drops
-    Excel's prefixes from its function names."""
+    Excel's prefixes from its names."""
 
     def __init__(self, names: list[str], sheets: list[dict[str, Any]]) -> None:
         self.exact: dict[str, str] = {}

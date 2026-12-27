@@ -52,7 +52,10 @@ interface CellViewProps {
   /** This is the selection's bottom-right corner — renders the fill nub. */
   showFillHandle: boolean;
   display: string;
-  /** Tooltip text — used to surface a formula error token (e.g. #DIV/0!). */
+  /** Marks a value kept from the file it came from, which does not update. */
+  saved: boolean;
+  /** Tooltip text — a formula error token (e.g. #DIV/0!), or what the saved
+   *  value's mark means. */
   title?: string;
   booleanValue: boolean | null;
   readOnly: boolean;
@@ -129,6 +132,7 @@ export const CellView = memo(function CellView({
   inFillPreview,
   showFillHandle,
   display,
+  saved,
   title,
   booleanValue,
   readOnly,
@@ -279,6 +283,11 @@ export const CellView = memo(function CellView({
       onContextMenu={onContextMenu}
     >
       <span className="w-full truncate">{display}</span>
+      {saved && (
+        <span className="pointer-events-none absolute top-0 right-0 border-t-[7px] border-t-amber-500 border-l-[7px] border-l-transparent">
+          <span className="sr-only">{title}</span>
+        </span>
+      )}
       {selectionOverlay}
       {fillPreviewOverlay}
       {refOverlay}

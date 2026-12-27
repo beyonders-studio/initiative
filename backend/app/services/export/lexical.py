@@ -615,9 +615,19 @@ class _Parser:
             "items": items,
         }
         # The way the level counts, where the list chose one.
-        number_format = (node.get("$") or {}).get("numberFormat")
+        state = node.get("$") or {}
+        number_format = state.get("numberFormat")
         if list_type == "number" and number_format in _WORD_NUMBER_FORMATS:
             block["number_format"] = number_format
+        # Its own bullet: a character, or one of the community's pictures.
+        bullet = state.get("bullet")
+        if list_type == "bullet" and bullet:
+            if isinstance(bullet, dict):
+                picture = self.image_block(bullet)
+                if picture and picture["asset"]:
+                    block["bullet"] = {"asset": picture["asset"]}
+            elif isinstance(bullet, str) and len(bullet) == 1 and bullet.isprintable():
+                block["bullet"] = {"symbol": bullet}
         return block
 
     def table_block(self, node: dict) -> dict:
@@ -1414,7 +1424,8 @@ def render_markdown(data: dict, read_blob: ReadBlob) -> tuple[bytes, str, str | 
     (content, content_type, filename_override)."""
     stem = str(data.get("stem") or "document")
     md = _markdown_text(data)
-    assets = data.get("assets") or []
+    # A list's picture bullet is not among them: Markdown has one bullet.
+    assets = [a for a in data.get("assets") or [] if f"assets/{a['name']}" in md]
     if not assets:
         return md.encode("utf-8"), "text/markdown; charset=utf-8", None
 
@@ -1983,25 +1994,86 @@ def render_docx(
             fmt.right_indent = Pt(spacing["right"] * _PX_TO_PT)
         return paragraph
 
+    def own_level(style: str) -> tuple[Any, Any]:
+        """A new list of ``style``'s, and a copy of the style's level, its
+        indents kept, for the list to override."""
+        num_id = document.styles[style].element.pPr.numPr.numId.val
+        abstract = numbering.num_having_numId(num_id).abstractNumId.val
+        (level,) = numbering.xpath(
+            f'./w:abstractNum[@w:abstractNumId="{abstract}"]/w:lvl[@w:ilvl="0"]'
+        )
+        return numbering.add_num(abstract), deepcopy(level)
+
     def restarted(style: str, start: int, number_format: str | None) -> int:
         """A new count of ``style``'s numbered list, from ``start``, so each list
         numbers its own items rather than going on from the last; in the
         format the list chose, where it chose one."""
-        num_id = document.styles[style].element.pPr.numPr.numId.val
-        abstract = numbering.num_having_numId(num_id).abstractNumId.val
-        num = numbering.add_num(abstract)
+        num, level = own_level(style)
         override = num.add_lvlOverride(ilvl=0)
         override.add_startOverride(start)
         if number_format:
-            # The style's own level, its indents kept, counting another way.
-            (level,) = numbering.xpath(
-                f'./w:abstractNum[@w:abstractNumId="{abstract}"]/w:lvl[@w:ilvl="0"]'
-            )
-            level = deepcopy(level)
             level.find(qn("w:numFmt")).set(
                 qn("w:val"), _WORD_NUMBER_FORMATS[number_format]
             )
             override.append(level)
+        return num.numId
+
+    picture_bullets: dict[str, str | None] = {}
+
+    def picture_bullet(asset: str) -> str | None:
+        """The id of ``asset``'s picture among the file's picture bullets, as
+        tall as its text; ``None`` for one Word can't show."""
+        if asset not in picture_bullets:
+            picture_bullets[asset] = None
+            part = document.part.numbering_part
+            try:
+                image = part.package.get_or_add_image_part(
+                    io.BytesIO(read_blob(name_to_key[asset]))
+                )
+                width, height = image.image.px_width, image.image.px_height
+                scale = 12 / max(width, height)
+            except Exception:
+                return None
+            bullet_id = str(len(numbering.findall(qn("w:numPicBullet"))))
+            relation = part.relate_to(image, RELATIONSHIP_TYPE.IMAGE)
+            # They come first in the part.
+            numbering.insert(
+                int(bullet_id),
+                parse_xml(
+                    f"<w:numPicBullet {nsdecls('w', 'r')}"
+                    ' xmlns:v="urn:schemas-microsoft-com:vml"'
+                    ' xmlns:o="urn:schemas-microsoft-com:office:office"'
+                    f' w:numPicBulletId="{bullet_id}"><w:pict>'
+                    f'<v:shape id="bullet{bullet_id}" o:bullet="t"'
+                    f' style="width:{width * scale:g}pt;height:{height * scale:g}pt">'
+                    f'<v:imagedata r:id="{relation}" o:title=""/></v:shape>'
+                    "</w:pict></w:numPicBullet>"
+                ),
+            )
+            picture_bullets[asset] = bullet_id
+        return picture_bullets[asset]
+
+    def bulleted(style: str, bullet: dict) -> int | None:
+        """A list in ``style`` with a bullet of its own; ``None`` for a
+        picture that can't be one, which leaves the style's."""
+        picture = None
+        if "asset" in bullet and (picture := picture_bullet(bullet["asset"])) is None:
+            return None
+        num, level = own_level(style)
+        text = level.find(qn("w:lvlText"))
+        if picture is not None:
+            pointer = OxmlElement("w:lvlPicBulletId")
+            pointer.set(qn("w:val"), picture)
+            text.addnext(pointer)
+        else:
+            text.set(qn("w:val"), bullet["symbol"])
+            # The style's font, Symbol, draws its characters as others.
+            fonts = level.find(f"{qn('w:rPr')}/{qn('w:rFonts')}")
+            for name in list(fonts.attrib):
+                del fonts.attrib[name]
+            for name in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+                fonts.set(qn(name), "Segoe UI Symbol")
+        num.add_lvlOverride(ilvl=0).append(level)
         return num.numId
 
     def add_list(block: dict, level: int = 0) -> None:
@@ -2011,6 +2083,8 @@ def render_docx(
         num_id = (
             restarted(style, block.get("start", 1), block.get("number_format"))
             if block.get("ordered")
+            else bulleted(style, block["bullet"])
+            if block.get("bullet")
             else None
         )
         for item in block.get("items") or []:

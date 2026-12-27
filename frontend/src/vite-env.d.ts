@@ -14,6 +14,7 @@ declare const __PDFJS_WORKER_URL__: string;
 /** Directory the pdf.js worker fetches its WebAssembly image decoders from.
  *  Ends in a slash — pdf.js appends the bare filename. */
 declare const __PDFJS_WASM_URL__: string;
+declare const __FORMULA_ENGINE_URL__: string;
 
 // Vite's default client types cover common image/font asset URLs but not
 // .wav. Declare it so `import url from "@/assets/foo.wav"` resolves to a

@@ -5,9 +5,12 @@
  * what a statement's `sheet()` gets back: the cells, with formulas worked out,
  * named by the header or by their letters, and typed by their values.
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
+import { startEngineForTests } from "./formula-engine.testing";
 import { joinRange, readRange, splitRange } from "./range";
+
+beforeAll(startEngineForTests);
 
 const workbook = {
   sheets: [

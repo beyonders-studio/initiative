@@ -1,4 +1,3 @@
-import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { DRAG_DROP_PASTE } from "@lexical/rich-text";
 import {
   $createTextNode,
@@ -15,7 +14,7 @@ import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
-import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
+import { INSERT_IMAGE_COMMAND } from "@/ui/editor/extensions/images-extension";
 import { INSERT_SHAPE_COMMAND } from "@/ui/editor/extensions/shapes-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
 import { dateFormats, writeDate } from "@/ui/editor/field-date";
@@ -32,6 +31,7 @@ import {
   HeaderFooterCommands,
   type HeaderFooterCommandsProps,
 } from "@/ui/editor/plugins/ribbon/header-footer-groups";
+import { type HostPicture, usePictureChoices } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import {
@@ -42,11 +42,8 @@ import {
   useInsertTableDialog,
   useToggleLink,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
-import { host } from "@/ui/host";
-import { usePhotoCapture } from "@/ui/image-picker";
 import {
   RibbonButton,
-  type RibbonChoice,
   RibbonChoices,
   type RibbonGroup,
   type RibbonLook,
@@ -71,32 +68,14 @@ const TableMenu = () => {
 
 /** Word's Insert Picture From: this device, then wherever the host keeps
  *  pictures. */
-const PictureMenu = ({ from }: { from: readonly HostAction[] }) => {
+const PictureMenu = ({ from }: { from: readonly HostPicture[] }) => {
   const { t } = useTranslation("editor");
   const { activeEditor } = useToolbarContext();
-  const stores = useExtensionDependency(ImagesExtension).config.useUpload() !== null;
-  // Stored and put in at the caret, as pictures pasted into the page are.
-  const insert = (files: File[]) => activeEditor.dispatchCommand(DRAG_DROP_PASTE, files);
-  const { capture } = usePhotoCapture((file) => void insert([file]));
-  const browse = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*";
-    input.multiple = true;
-    input.onchange = () => insert([...(input.files ?? [])]);
-    input.click();
-  };
-  const source = (id: "camera" | "library" | "computer", run: () => void): RibbonChoice => ({
-    id,
-    label: t(`pictureFrom.${id}`),
-    note: id === "computer" ? t("pictureFrom.computerNote") : undefined,
-    icon: <RibbonIcon name={id} />,
-    run,
+  const choices = usePictureChoices(from, {
+    // Stored and put in at the caret, as pictures pasted into the page are.
+    onFiles: (files) => void activeEditor.dispatchCommand(DRAG_DROP_PASTE, files),
+    onPicture: (picture) => void activeEditor.dispatchCommand(INSERT_IMAGE_COMMAND, picture),
   });
-  const device = host.camera
-    ? (["camera", "library"] as const).map((id) => source(id, () => void capture(id)))
-    : [source("computer", browse)];
-  const choices = [...(stores ? device : []), ...useHostActions(from)];
   if (choices.length === 0) return null;
   return (
     <RibbonMenu icon={<RibbonIcon name="picture" />} label={t("picture")}>
@@ -331,7 +310,7 @@ const BlocksMenu = ({
 export interface HostInsertActions {
   inserts: readonly HostAction[];
   /** Where else a picture can come from. */
-  pictures: readonly HostAction[];
+  pictures: readonly HostPicture[];
   /** What a link can go to, ahead of an address typed. */
   links: readonly HostAction[];
 }

@@ -5,12 +5,14 @@ import {
   type ClipReader,
   clipFromSelection,
   clipMatchesClipboard,
+  filledCells,
   placeClip,
   rangeToHtml,
   rangeToTsv,
   readHtmlTable,
 } from "./clipboard";
 import type { CellRange, CellValue } from "./coords";
+import type { CellResult } from "./formula";
 import type { CellFmt } from "./styles";
 
 const readerOf = (
@@ -46,6 +48,23 @@ describe("rangeToTsv", () => {
   it("writes what a formula shows, not the formula", () => {
     const read = readerOf({ "0:0": "=1+1" }, {}, { "0:0": 2 });
     expect(rangeToTsv(range(0, 0, 0, 0), read.display)).toBe("2");
+  });
+});
+
+describe("filledCells", () => {
+  const results = new Map<string, CellResult>([
+    ["0:0", { value: "a", error: null, fills: [3, 1] }],
+    ["1:0", { value: "=b", error: null }],
+    ["2:0", { value: null, error: "#N/A" }],
+  ]);
+
+  it("gives the values a formula outside the copied cells fills them with", () => {
+    const filled = filledCells(results, range(1, 0, 3, 0));
+    expect([filled(1, 0), filled(2, 0), filled(3, 0)]).toEqual(["'=b", "#N/A", null]);
+  });
+
+  it("leaves them to the formula when it is copied too", () => {
+    expect(filledCells(results, range(0, 0, 2, 0))(1, 0)).toBeNull();
   });
 });
 

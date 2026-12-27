@@ -29,6 +29,7 @@ import {
   SpreadsheetToolbar,
   type ToolbarSelection,
 } from "@/components/tools/files/spreadsheet/SpreadsheetToolbar";
+import { useEvaluator } from "@/components/tools/files/spreadsheet/useEvaluator";
 import { useSpreadsheetAwareness } from "@/components/tools/files/spreadsheet/useSpreadsheetAwareness";
 import { useSpreadsheetCells } from "@/components/tools/files/spreadsheet/useSpreadsheetCells";
 import { useSpreadsheetClipboard } from "@/components/tools/files/spreadsheet/useSpreadsheetClipboard";
@@ -68,7 +69,7 @@ import {
   parseKey,
   rangeContains,
 } from "@/lib/spreadsheet/coords";
-import { createEvaluator, type EvaluatorSheet, isFormula } from "@/lib/spreadsheet/formula";
+import { type EvaluatorWorkbook, isFormula } from "@/lib/spreadsheet/formula";
 import { showFormula } from "@/lib/spreadsheet/formula-refs";
 import { joinRange } from "@/lib/spreadsheet/range";
 import {
@@ -306,19 +307,41 @@ export const SpreadsheetFileEditor = ({
     rowHeightRef.current = rowHeight;
   }, [colWidth, rowHeight]);
 
-  // Auto-grow dimensions when the cells or a widget reach past the canvas.
+  // The workbook's formulas, worked out again whenever any sheet's cells
+  // change (a local edit, a peer's, and undo and redo all yield fresh maps).
+  const evaluator = useEvaluator(
+    useMemo<EvaluatorWorkbook>(
+      () => ({
+        sheets: sheets.map((sheet) => ({
+          id: sheet.id,
+          name: sheet.name,
+          cells: cellsBySheet.get(sheet.id) ?? EMPTY_CELLS,
+          cached: views.get(sheet.id)?.cached,
+          merges: views.get(sheet.id)?.merges,
+        })),
+        activeSheetId: activeSheetId ?? "",
+      }),
+      [sheets, cellsBySheet, views, activeSheetId]
+    )
+  );
+
+  // Auto-grow dimensions when the cells, a widget or a formula's results
+  // reach past the canvas.
   // Local-only — each peer converges on the same size from the shared cells
   // without a round-trip per write.
   const { rows: extentRows, cols: extentCols } = useMemo(
     () =>
       extentOf(
-        Object.values(widgets).map((widget) => {
-          const { r2, c2 } = widgetRange(widget);
-          return keyOf(r2, c2);
-        }),
+        [
+          ...Object.values(widgets).map((widget) => {
+            const { r2, c2 } = widgetRange(widget);
+            return keyOf(r2, c2);
+          }),
+          ...evaluator.results(activeSheetId ?? "").keys(),
+        ],
         activeView?.extent
       ),
-    [widgets, activeView?.extent]
+    [widgets, evaluator, activeSheetId, activeView?.extent]
   );
   useEffect(() => {
     const nextRows = Math.min(Math.max(extentRows, dimensions.rows), MAX_ROWS);
@@ -327,25 +350,6 @@ export const SpreadsheetFileEditor = ({
       setDimensions({ rows: nextRows, cols: nextCols });
     }
   }, [extentRows, extentCols, dimensions, setDimensions]);
-
-  // Formula evaluator bound to the current workbook snapshot. Rebuilt
-  // whenever any sheet's cells change (local edit, remote peer write, and
-  // undo/redo all yield fresh maps), so computed values recalc
-  // automatically; each cell is evaluated at most once per snapshot via the
-  // evaluator's internal cache, and only for cells the virtualized grid
-  // actually renders.
-  const evaluator = useMemo(() => {
-    const evaluatorSheets: EvaluatorSheet[] = sheets.map((sheet) => ({
-      id: sheet.id,
-      name: sheet.name,
-      cells: cellsBySheet.get(sheet.id) ?? EMPTY_CELLS,
-      cached: views.get(sheet.id)?.cached,
-    }));
-    return createEvaluator({
-      sheets: evaluatorSheets,
-      activeSheetId: activeSheetId ?? "",
-    });
-  }, [sheets, cellsBySheet, views, activeSheetId]);
 
   // Emit the JSON snapshot to the parent on every change to a local doc so
   // the existing autosave hook can PATCH ``file.content``. Captured in
@@ -1019,18 +1023,22 @@ export const SpreadsheetFileEditor = ({
       // raw "=..." text is what ``beginEdit`` puts back in the input. The
       // computed result also drives number formatting and the red-negative
       // rule, exactly as a literal value would.
-      const evaluated = isFormula(value) ? evaluator.evaluate(r, c) : null;
+      const formula = isFormula(value);
+      // An empty cell shows what a formula's results fill it with.
+      const evaluated = formula || value == null ? evaluator.evaluate(r, c) : null;
       const error = evaluated?.error ?? null;
       const resolved = evaluated ? evaluated.value : (value ?? null);
       const display = isEditing
         ? ""
-        : error
-          ? error
-          : resolved == null
-            ? ""
-            : evaluated
-              ? formatCellValue(resolved, numberFormat)
-              : formatStoredValue(resolved, numberFormat);
+        : formula && !evaluator.results(activeSheetId ?? "").has(keyOf(r, c))
+          ? "…"
+          : error
+            ? error
+            : resolved == null
+              ? ""
+              : evaluated
+                ? formatCellValue(resolved, numberFormat)
+                : formatStoredValue(resolved, numberFormat);
       const isBoolean = typeof value === "boolean" && !numberFormat;
       const peer = peerSelectionsByCell.get(keyOf(r, c));
       const inCut =
@@ -1077,7 +1085,8 @@ export const SpreadsheetFileEditor = ({
           inFillPreview={inFillPreview}
           showFillHandle={isFillCorner}
           display={display}
-          title={error ?? undefined}
+          saved={evaluated?.saved ?? false}
+          title={evaluated?.saved ? t("spreadsheet.savedValue") : (error ?? undefined)}
           booleanValue={isBoolean ? (value as boolean) : null}
           readOnly={readOnly}
           editor={isEditing ? { draft, inputRef: attachCellInput, isRefOnScreen } : null}
@@ -1114,6 +1123,7 @@ export const SpreadsheetFileEditor = ({
       marks,
       grid,
       blockSize,
+      t,
     ]
   );
 

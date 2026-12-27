@@ -367,7 +367,8 @@
 )
 
 // A list, its nested lists inside the item they belong under. An ordered
-// list numbers each depth the way the editor does, or the way the list chose;
+// list numbers each depth the way the editor does, or the way the list chose,
+// and a bulleted one has a disc, or the character or picture it chose;
 // a checklist draws its boxes in a column of their own, so a line that wraps
 // keeps under its words. An item's left indent moves its marker with its
 // words, and not the lists inside it, as in Word: they are drawn `shift` back.
@@ -420,8 +421,11 @@
       ..items.map(item_body),
     )
   } else {
+    let bullet = lst.at("bullet", default: (:))
     list(
-      marker: marker(in_lines(item_line, h(1fr) + box(baseline: -3 * px, circle(radius: 2.75 * px, fill: black)))),
+      marker: marker(in_lines(item_line, if "symbol" in bullet { bullet.symbol } else if "asset" in bullet {
+        box(baseline: 3 * px, image("assets/" + bullet.asset, width: 16 * px, height: 16 * px, fit: "contain"))
+      } else { h(1fr) + box(baseline: -3 * px, circle(radius: 2.75 * px, fill: black)) })),
       body-indent: 8 * px,
       spacing: item_spacing,
       ..items.map(item_body),

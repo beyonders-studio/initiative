@@ -6,7 +6,7 @@
  * range alone for the first visible sheet. The sheet is everything before the
  * last `!`, which no range contains, so a sheet name needs quoting only in
  * Google's own form (`'Q1 Actuals'!A:C`), which is read too. An open end stops
- * at the sheet's last filled row or column.
+ * at the sheet's last row or column showing something.
  *
  * The server runs this in its build of the editor (`serverEditor.ts`), so the
  * range is read by the grid's own coordinates and its formulas by the grid's
@@ -19,9 +19,9 @@
  * date (and time of day) it shows.
  */
 
-import { parseSpreadsheetContent } from "./content";
+import { parseSpreadsheetContent, type SpreadsheetSheetContent } from "./content";
 import { boundingBox, type CellValue, colIndexToLetter, letterToColIndex } from "./coords";
-import { createEvaluator } from "./formula";
+import { createEvaluator, type Evaluator, evaluatorWorkbook } from "./formula";
 import { quoteSheetName, sheetNameKey, unquoteSheetName } from "./sheets";
 import { formatCellValue, type NumberFormat, resolveCellFormat } from "./styles";
 
@@ -130,21 +130,29 @@ export const readRange = (content: unknown, range: string | null): RangeRead => 
       ];
   if (!named) return { refused: "invalid_range", sheets };
   const [start, end] = named;
-  const filled = boundingBox(sheet.cells);
-  const [r1, r2] = span(start.row, end.row, filled.rows - 1);
-  const [c1, c2] = span(start.col, end.col, filled.cols - 1);
+  const evaluator = createEvaluator(evaluatorWorkbook(workbook.sheets, sheet.id));
+  try {
+    return readCells(evaluator, sheet, start, end, sheets);
+  } finally {
+    evaluator.close();
+  }
+};
+
+const readCells = (
+  evaluator: Evaluator,
+  sheet: SpreadsheetSheetContent,
+  start: Corner,
+  end: Corner,
+  sheets: string[]
+): RangeRead => {
+  const typed = boundingBox(sheet.cells);
+  const given = boundingBox(evaluator.results(sheet.id));
+  const [r1, r2] = span(start.row, end.row, Math.max(typed.rows, given.rows) - 1);
+  const [c1, c2] = span(start.col, end.col, Math.max(typed.cols, given.cols) - 1);
   const height = Math.max(0, r2 - r1 + 1);
   const width = Math.max(0, c2 - c1 + 1);
   if (height * width > MAX_RANGE_CELLS) return { refused: "too_large", sheets };
 
-  const evaluator = createEvaluator({
-    sheets: workbook.sheets.map((each) => ({
-      id: each.id,
-      name: each.name,
-      cells: new Map(Object.entries(each.cells)),
-    })),
-    activeSheetId: sheet.id,
-  });
   const read: CellValue[][] = [];
   for (let row = r1; row < r1 + height; row++) {
     const line: CellValue[] = [];

@@ -280,6 +280,21 @@ tr[data-page-push] > :is(td, th) {
   color: #dd4a68;
 }
 
+/* A list whose bullet is a picture, as tall as its item's first line. */
+[data-picture-bullet] > li {
+  position: relative;
+  list-style-type: none;
+}
+[data-picture-bullet] > li::before {
+  content: "";
+  position: absolute;
+  top: var(--first-line-shift, 0px);
+  inset-inline-end: calc(100% + 0.5rem);
+  width: 1em;
+  height: 1lh;
+  background: var(--picture-bullet) center / contain no-repeat;
+}
+
 .Collapsible__container {
   background-color: var(--background);
   border: 1px solid #ccc;

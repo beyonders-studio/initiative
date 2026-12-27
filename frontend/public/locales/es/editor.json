@@ -66,6 +66,18 @@
     "size": "Tabla de {{columns}} × {{rows}}",
     "custom": "Tamaño personalizado…"
   },
+  "bullets": {
+    "label": "Estilo de viñeta",
+    "disc": "Punto",
+    "circle": "Círculo",
+    "square": "Cuadrado",
+    "diamonds": "Rombos",
+    "arrow": "Flecha",
+    "check": "Marca de verificación",
+    "dash": "Guion",
+    "symbol": "Símbolo…",
+    "symbolTitle": "Símbolo de viñeta"
+  },
   "numberFormats": {
     "decimal": "1. 2. 3.",
     "lower-alpha": "a. b. c.",

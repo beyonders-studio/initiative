@@ -316,7 +316,7 @@ export function DocumentRibbon({
   useTrackBlockType();
   useLinkShortcut(setIsLinkEditMode, laidOut);
 
-  const home = useHomeGroups(!editing);
+  const home = useHomeGroups(!editing, inserts.pictures);
   const insert = useInsertGroups(inserts, setIsLinkEditMode, !editing, {
     headers,
     brand,
