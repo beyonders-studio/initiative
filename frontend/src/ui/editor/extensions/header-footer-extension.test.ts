@@ -1,15 +1,18 @@
 import { $getClipboardDataFromSelection } from "@lexical/clipboard";
 import { buildEditorFromExtensions } from "@lexical/extension";
 import {
+  $addUpdateTag,
   $createParagraphNode,
   $createTextNode,
   $getRoot,
   $getSelection,
   $isElementNode,
+  HISTORY_PUSH_TAG,
   type LexicalNode,
   SELECT_ALL_COMMAND,
+  UNDO_COMMAND,
 } from "lexical";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { documentExtension } from "@/ui/editor/document-extension";
 import {
@@ -18,6 +21,7 @@ import {
   $ensureHeaderFooter,
   $getHeaderFooter,
   $getHeaderFooterSetup,
+  $selectedHeaderFooter,
   $setHeaderFooterSetup,
   HeaderFooterNode,
   headerFooterOn,
@@ -135,6 +139,26 @@ describe("headers and footers", () => {
         type: "headerfooter",
         $: { part: "footer", pages: "first" },
       });
+    });
+  });
+
+  it("opens the one whose change is undone", () => {
+    const { editor } = setup();
+    // Lexical says where the caret is only for an editor on the page.
+    const root = editor.getRootElement() as HTMLElement;
+    document.body.append(root);
+    onTestFinished(() => root.remove());
+    const write = ($write: () => void) => editor.update($write, { discrete: true });
+    write(() => void $getHeaderFooter("header", "default")?.selectEnd());
+    write(() => {
+      $addUpdateTag(HISTORY_PUSH_TAG);
+      $getSelection()?.insertText("ped");
+    });
+    write(() => void $getRoot().selectEnd());
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    editor.read(() => {
+      expect($selectedHeaderFooter()?.getTextContent()).toBe("top");
+      expect($getSelection()).toMatchObject({ anchor: { offset: 3 } });
     });
   });
 
