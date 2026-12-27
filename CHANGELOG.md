@@ -81,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
 - **WebP pictures in Word exports.** A WebP picture in a document shows in its Word copy, where there was only its alt text.
 - **Captions in exports.** A picture's caption is under it in PDF, Word and Markdown copies.
+- **Space above text beside a layer.** A PDF or Word file keeps a paragraph's space above it when a picture or shape behind or in front of the text comes first in it.
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Taken initiative names on rename.** Renaming an initiative to the name of a private one you aren't in says the name is taken.
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, stays open while the table finishes loading.
