@@ -43,8 +43,8 @@ a community tag's value, a trashed tag of an initiative, a filter's condition
 on a community tag's value, and any tool's properties but a project's and a
 collection's. No install gets the properties scopes back.
 
-Revision ID: 20261226_0677
-Revises: 20261226_0676
+Revision ID: 20261226_0678
+Revises: 20261226_0677
 Create Date: 2026-12-26
 """
 
@@ -58,8 +58,8 @@ from alembic import op
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261226_0677"
-down_revision = "20261226_0676"
+revision = "20261226_0678"
+down_revision = "20261226_0677"
 branch_labels = None
 depends_on = None
 

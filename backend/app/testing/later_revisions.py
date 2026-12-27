@@ -60,8 +60,8 @@ NEWEST: tuple[str, ...] = (
     "20261130_0630_forms_asked_on_joining.py",
     "20261130_0631_forms_hold_their_shape.py",
     "20261207_0654_an_invite_names_where_it_leads.py",
-    "20261226_0677_tags_take_the_initiatives_fields.py",
-    "20261226_0678_properties_are_named_properties.py",
+    "20261226_0678_tags_take_the_initiatives_fields.py",
+    "20261226_0679_properties_are_named_properties.py",
 )
 
 
