@@ -288,3 +288,24 @@ async def test_the_index_answers_to_the_initiative_gate(
         )
     ]
     assert visible == [("tag", "urgent")]
+
+
+async def test_recents_are_read_through_their_index(session, acting_user):
+    """A request's plan is generic, so it uses an index only where no parameter
+    has to prove it may: a partial one on ``chunk_ix`` is never used."""
+    a = await acting_user(guild_role=CommunityRole.admin)
+    await route_system(session, guild_id=a.guild.id)
+    for statement in (
+        "SET LOCAL plan_cache_mode = force_generic_plan",
+        # The table is empty: only a plan that needs no sort is the index's.
+        "SET LOCAL enable_sort = off",
+        (
+            "PREPARE recents AS SELECT entity_id FROM search_entries"
+            " WHERE chunk_ix = $1"
+            " ORDER BY updated_at DESC, entity_type, entity_id LIMIT $2"
+        ),
+    ):
+        await session.exec(text(statement))
+    plan = (await session.exec(text("EXPLAIN EXECUTE recents(0, 10)"))).scalars().all()
+    await session.exec(text("DEALLOCATE recents"))
+    assert "ix_search_entries_recent" in "\n".join(plan)

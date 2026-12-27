@@ -46,6 +46,7 @@ import { NumberedListPickerPlugin } from "@/ui/editor/plugins/picker/numbered-li
 import { ParagraphPickerPlugin } from "@/ui/editor/plugins/picker/paragraph-picker-plugin";
 import { QuotePickerPlugin } from "@/ui/editor/plugins/picker/quote-picker-plugin";
 import { StatusPickerPlugin } from "@/ui/editor/plugins/picker/status-picker-plugin";
+import { SymbolPickerPlugin } from "@/ui/editor/plugins/picker/symbol-picker-plugin";
 import {
   DynamicTablePickerPlugin,
   TablePickerPlugin,
@@ -277,6 +278,7 @@ export function Plugins({
         DrawingPickerPlugin(t),
         DiagramPickerPlugin(t),
         StatusPickerPlugin(t),
+        SymbolPickerPlugin(t),
         ...pickerOptions,
         ...ColumnsLayoutPickerPlugins(t),
         AlignmentPickerPlugin({ alignment: "left", t }),

@@ -306,9 +306,10 @@ describe("buildNotices", () => {
     );
     expect(text).toContain("# Third-party artwork");
     // The MIT permission text appears once for the group, plus once per MIT
-    // text that differs and is printed in full.
+    // text that differs and is printed in full. Unicode's licence, in
+    // NOTICE.md, opens with the same words.
     expect(text.split("Permission is hereby granted, free of charge").length - 1).toBeLessThan(
-      counts.other + 2
+      counts.other + 3
     );
     expect(counts.plugins).toBeGreaterThan(0);
   });

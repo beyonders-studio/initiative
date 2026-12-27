@@ -12,6 +12,7 @@ import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
 import { CALLOUT_VARIANTS } from "@/ui/editor/nodes/callout-node";
 import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
+import { InsertSymbolGallery } from "@/ui/editor/plugins/picker/symbol-picker-plugin";
 import { TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import {
@@ -91,9 +92,18 @@ const ShapesPanel = () => {
       icon={<RibbonIcon name="shapes" />}
       label={t("shapes")}
       disabled={!takesShapes(activeEditor)}
-      contentClassName="w-80"
     >
       {(close) => <InsertShapeGallery editor={activeEditor} onInserted={close} />}
+    </RibbonPanel>
+  );
+};
+
+const SymbolPanel = () => {
+  const { t } = useTranslation("editor");
+  const { activeEditor } = useToolbarContext();
+  return (
+    <RibbonPanel icon={<RibbonIcon name="symbol" />} label={t("symbol")}>
+      {(close) => <InsertSymbolGallery editor={activeEditor} onInserted={close} />}
     </RibbonPanel>
   );
 };
@@ -212,16 +222,23 @@ export interface HostInsertActions {
   links: readonly HostAction[];
 }
 
+/** `slim` for suggesting, which carries words: the symbols alone. */
 export function useInsertGroups(
   { inserts, pictures, links }: HostInsertActions,
-  setIsLinkEditMode: (value: boolean) => void
+  setIsLinkEditMode: (value: boolean) => void,
+  slim: boolean
 ): RibbonGroup[] {
   const { t } = useTranslation("editor");
-  const group = (id: "tables" | "illustrations" | "live" | "text", node: JSX.Element) => ({
+  const group = (
+    id: "tables" | "illustrations" | "live" | "text" | "symbols",
+    node: JSX.Element
+  ) => ({
     id,
     label: t(`ribbon.${id}`),
     node,
   });
+  const symbols = group("symbols", <SymbolPanel />);
+  if (slim) return [symbols];
   return [
     group("tables", <TableMenu />),
     group(
@@ -247,5 +264,6 @@ export function useInsertGroups(
         <CalloutMenu />
       </>
     ),
+    symbols,
   ];
 }

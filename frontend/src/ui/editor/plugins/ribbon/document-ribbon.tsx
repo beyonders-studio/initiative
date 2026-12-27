@@ -309,7 +309,7 @@ export function DocumentRibbon({
   useLinkShortcut(setIsLinkEditMode, laidOut);
 
   const home = useHomeGroups(!editing);
-  const insert = useInsertGroups(inserts, setIsLinkEditMode);
+  const insert = useInsertGroups(inserts, setIsLinkEditMode, !editing);
   const layout = useLayoutGroups(view);
   const table = useTableGroups();
 
@@ -366,7 +366,11 @@ export function DocumentRibbon({
         }}
         tabs={[
           { id: "home", label: t("ribbon.home"), groups: writing && !view.source ? home : [] },
-          { id: "insert", label: t("ribbon.insert"), groups: laidOut ? insert : [] },
+          {
+            id: "insert",
+            label: t("ribbon.insert"),
+            groups: writing && !view.source ? insert : [],
+          },
           {
             id: "design",
             label: t("ribbon.design"),

@@ -53,12 +53,25 @@ Markdown shortcuts work as you type: `#` and a space starts a heading, `-` and a
 
 Type `/` at the start of a line, or anywhere, and keep typing to narrow the list. Pick an entry with the mouse or ++enter++.
 
-The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
+The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, symbols, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
 
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.webp#only-light)
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.dark.webp#only-dark)
 
 The **Insert** tab has the same things for people who'd rather click. Columns are on the **Layout** tab. In a post, **Insert** at the end of the toolbar holds pictures, tables, videos, smart chips, embeds and widgets.
+
+## Add a symbol
+
+For the characters your keyboard doesn't have: a bullet, a Greek letter, ©, ½, → or the é in *café*.
+
+1. Choose **Insert** › **Symbol**, or type `/symbol`.
+2. Type what it's called, like `degree` or `omega`, or select a group from the row under the search, like **Math** or **Greek**, to jump to it.
+3. Click the symbol.
+
+It goes in as ordinary text where your cursor is, so it takes the font, size and color around it. Point at a symbol to see its Unicode name and character code. If you already know the code, search for that (`00A9` finds ©). The last few you picked wait under **Recent**.
+
+![The Symbol panel open over a document at its math signs, showing the name and code of the not equal sign](../../images/releases/symbols.webp#only-light)
+![The Symbol panel open over a document at its math signs, showing the name and code of the not equal sign](../../images/releases/symbols.dark.webp#only-dark)
 
 ## Add a callout
 
@@ -255,7 +268,7 @@ A document has no page to start with: its text runs the width of the window. Set
 1. Open the **Layout** tab.
 2. Pick the **Paper size**, **Orientation** and **Margins**.
 
-You see each page as its own sheet, and a new one starts when the text reaches the bottom. A heading stays with the text under it, and a table carries on from one page to the next between its rows.
+You see each page as its own sheet, and a new one starts when the text reaches the bottom. A heading stays with the text under it, and a table carries on from one page to the next between its rows, with its header row again at the top of each.
 
 A PDF of the document comes out as you see it here, with its text the same size and its pages ending in the same places. A Word copy has the same paper, orientation and margins, but Word lays out the text itself, so its pages can end elsewhere. Sizes are in inches and paper starts as US Letter; turn on **Metric units** in your [preferences](../account/profile-and-preferences.md#preferences) for centimeters and A4.
 
@@ -296,7 +309,7 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 2. Select **Editing** in the top row, then **Suggesting**.
 3. Edit.
 
-What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
+What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. **Insert** keeps **Symbol**. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
 
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.webp#only-light)
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.dark.webp#only-dark)

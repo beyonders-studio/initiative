@@ -632,10 +632,8 @@
           // Around the words, the cell's padding and half its line.
           inset: (x: 16.5 * px, y: 8.5 * px),
           stroke: 1 * px + line_color,
-          // A widget's repeats its header on each page.
-          ..(if head > 0 {
-            (table.header(repeat: b.at("repeat_header", default: false), ..cells.slice(0, head).flatten()),)
-          } else { () }),
+          // Repeated on each page the table runs onto.
+          ..(if head > 0 { (table.header(..cells.slice(0, head).flatten()),) } else { () }),
           ..cells.slice(head).flatten(),
         ))
         // Beside the next block's own space, not shared with it.
