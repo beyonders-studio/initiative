@@ -105,6 +105,7 @@ __all__ = [
     "plugin_scope",
     "render_guild_authorization_functions",
     "scope_name",
+    "shared_to_read",
     "standing_arg",
     "tool_switched_on",
 ]
@@ -1200,42 +1201,46 @@ $function$
 #: reader sub-selects inside it: the roles they hold and the initiatives they
 #: are in are the same for every row.
 
+
 #: A row that belongs to the whole community, for a holder of its tool's
 #: community surface (``ToolSpec.community_rows``): the job is the whole right
 #: to the tool's community rows, as the admin rung's is to everything.
-COMMUNITY_JOB = f"""(p_initiative_id IS NULL
-            AND COALESCE((CASE p_tool {
-    " ".join(
-        f"WHEN '{tool.kind}' THEN {_B.holds(community_surface(tool))}"
-        for tool in BUILTIN_TOOLS
-        if tool.spec.community_rows is not None
+def _community_job(b: Legs, tool: str, initiative: str) -> str:
+    arms = " ".join(
+        f"WHEN '{record.kind}' THEN {b.holds(community_surface(record))}"
+        for record in BUILTIN_TOOLS
+        if record.spec.community_rows is not None
     )
-} END), false))"""
+    return f"""({initiative} IS NULL
+            AND COALESCE((CASE {tool} {arms} END), false))"""
+
 
 #: The legs that answer the whole question before sharing is consulted. A row
 #: that carries no sharing identity (guild vocabulary) has nothing to decide;
 #: the system engine, the community's admin, a reader holding "Full access"
 #: in the row's initiative and a holder of a community row's job reach it
 #: whatever its grants say.
-FULL_ACCESS = f"""\
-p_tool IS NULL
-        OR {_B.system}
-        OR {_B.admin}
-        OR ({_B.this_guild}
-            AND p_initiative_id = ANY ({_B.field("override_initiatives")}))
-        OR {COMMUNITY_JOB}"""
+def _full_access(b: Legs, tool: str, initiative: str) -> str:
+    return f"""\
+{tool} IS NULL
+        OR {b.system}
+        OR {b.admin}
+        OR ({b.this_guild}
+            AND {initiative} = ANY ({b.field("override_initiatives")}))
+        OR {_community_job(b, tool, initiative)}"""
 
-#: The grant rows on ``(p_tool, p_resource_id)`` that reach this reader: one
-#: naming them, one on an initiative role they hold, one shared with every
-#: member of an initiative they are in (or of the community, on a row that
-#: belongs to no initiative, unless they are a guest), or one naming the
-#: installed plug-in the request is for, when it acts as itself: a member
-#: token (``p_user_id`` set) reaches the member's own grants alone. Written
-#: over the row alias ``g``.
-GRANT_REACHES_READER = f"""\
-g.resource_type = p_tool
-              AND g.resource_id = p_resource_id
-              AND (
+
+FULL_ACCESS = _full_access(_B, "p_tool", "p_initiative_id")
+
+
+#: The grant rows that reach this reader: one naming them, one on an
+#: initiative role they hold, one shared with every member of an initiative
+#: they are in (or of the community, on a row that belongs to no initiative,
+#: unless they are a guest), or one naming the installed plug-in the request is
+#: for, when it acts as itself: a member token (``p_user_id`` set) reaches the
+#: member's own grants alone. Written over the row alias ``g``.
+_REACHES_READER = f"""\
+(
                    g.user_id = p_user_id
                 OR ({_B.this_guild}
                     AND g.role_id = ANY ({_B.field("member_role_ids")}))
@@ -1247,6 +1252,12 @@ g.resource_type = p_tool
                     AND g.plugin_install_id IS NOT NULL
                     AND g.plugin_install_id = {_B.install_id})
               )"""
+
+#: Those of them on the one row ``(p_tool, p_resource_id)``.
+GRANT_REACHES_READER = f"""\
+g.resource_type = p_tool
+              AND g.resource_id = p_resource_id
+              AND {_REACHES_READER}"""
 
 
 def _highest_rung_case() -> str:
@@ -1323,6 +1334,36 @@ END
 $function$
 
 """
+
+#: Everything shared with the reader, for :func:`shared_to_read`.
+RESOURCES_SHARED = f"""\
+CREATE OR REPLACE FUNCTION resources_shared(p_user_id integer, p_st standing)
+ RETURNS TABLE(tool text, id integer)
+ LANGUAGE plpgsql
+ STABLE
+AS $function$
+BEGIN
+    RETURN QUERY
+        SELECT g.resource_type::text, g.resource_id FROM resource_grants g
+        WHERE {_REACHES_READER};
+END
+$function$
+
+"""
+
+
+def shared_to_read(tool: str, resource_id: str, initiative: str) -> str:
+    """What ``resource_access`` answers for a read, as a policy's expression:
+    the reader's shares are read once for the statement and each row is looked
+    up among them, where the call probes the grants again for every row. For a
+    table whose reads pass over many rows of many resources."""
+    return (
+        f"({_full_access(IN_POLICY, tool, initiative)}"
+        f" OR {IN_POLICY.pam_any}"
+        f" OR ({tool}, {resource_id}) IN"
+        f" (SELECT s.tool, s.id FROM resources_shared({gucs.USER_ID}, {STANDING}) s))"
+    )
+
 
 #: A tool's own row, read: its initiative, the tool's switch and scope, the
 #: reader's role and the row's sharing, the four its read policy asks, in that
@@ -1827,6 +1868,7 @@ def guild_authorization_functions(tools: ToolSet) -> tuple[tuple[str, str], ...]
         ("initiative_role_permits", _initiative_role_permits(tools)),
         ("resource_level", RESOURCE_LEVEL),
         ("resource_access", RESOURCE_ACCESS),
+        ("resources_shared", RESOURCES_SHARED),
         ("resource_open", RESOURCE_OPEN),
         ("resource_actions", _resource_actions(tools)),
         ("resource_shares", _resource_shares(tools)),
@@ -1855,6 +1897,7 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "initiative_role_permits": "(integer, integer, text, boolean, public.standing)",
     "resource_level": "(text, integer, integer, integer, public.standing)",
     "resource_access": "(text, integer, integer, integer, boolean, public.standing)",
+    "resources_shared": "(integer, public.standing)",
     "resource_open": "(text, text, text, boolean, integer, integer, integer, public.standing)",
     "resource_actions": "(text, integer, integer, integer, timestamp with time zone, timestamp with time zone, public.standing)",
     "resource_shares": "(text, integer, integer, integer, public.standing)",
