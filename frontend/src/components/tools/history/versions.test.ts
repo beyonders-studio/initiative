@@ -24,17 +24,10 @@ const newestFirst = (...revisions: RevisionRead[]) => [...revisions].reverse();
 const tagEdge = (tagId: number, action: "created" | "deleted", minutes: number) =>
   buildRevision({
     occurred_at: at(minutes),
-    source: "relationships",
+    source: "tag_values",
     action,
     changes: null,
-    source_row: {
-      source_type: "task",
-      source_id: TASK.id,
-      target_type: "tag",
-      target_id: tagId,
-      relationship_type: "tagged_with",
-      removed_at: null,
-    },
+    source_row: { entity_type: "task", entity_id: TASK.id, tag_id: tagId, value_boolean: true },
   });
 
 describe("groupVersions", () => {

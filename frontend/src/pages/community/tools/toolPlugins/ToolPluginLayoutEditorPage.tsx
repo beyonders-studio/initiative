@@ -90,8 +90,16 @@ const TableLayoutEditor = ({
     parentId === null ? { initiative_id: initiativeId } : { parent_id: parentId }
   );
   const rows = listed.data?.items ?? [];
-  // Its rows hold none of the initiative's properties, so none is made here.
-  const { definitions } = usePropertyEnv({ initiativeId, enabled: true });
+  // Its rows hold none of the initiative's properties, so none is made here;
+  // a row right under the tool's own holds that tool's.
+  const { definitions } = usePropertyEnv({
+    initiativeId,
+    owner:
+      table.parent === table.tool && parentId !== null
+        ? { kind: table.tool, id: parentId }
+        : undefined,
+    enabled: true,
+  });
   const propertyEnv = useMemo(() => ({ definitions }), [definitions]);
   const fields = useMemo(() => toolFields(table, language), [table, language]);
 

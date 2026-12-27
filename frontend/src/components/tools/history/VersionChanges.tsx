@@ -329,7 +329,8 @@ const UploadLine = ({ upload, item }: { upload: Upload; item: HistoryItem }) => 
 /** The sentence a thing filed on the item reads as, by what it is. */
 const filedKey = (end: Filed, kind: string): string => {
   const way = end.is ? "added" : "removed";
-  if (end.source === "relationships") return `filed.${end.kind === "tag" ? "tag" : "link"}.${way}`;
+  if (end.source === "tag_values") return `filed.tag.${way}`;
+  if (end.source === "relationships") return `filed.link.${way}`;
   if (end.source === "collection_files") {
     return `filed.${kind === "collection" ? "collectionFile" : "inCollection"}.${way}`;
   }

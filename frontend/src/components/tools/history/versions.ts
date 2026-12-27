@@ -248,6 +248,12 @@ const filedBy = (revision: RevisionRead, row: Row, item: ItemRef): Filed | null 
       }),
     };
   }
+  if (source === "tag_values") {
+    const id = numberIn(row, "tag_id");
+    // A value changed is no tag that came or went.
+    const kept = action === "updated" && { was: true, is: true };
+    return id === null ? null : { source, kind: "tag", id, ...there, ...kept };
+  }
   if (Object.hasOwn(PEOPLE_ON, source)) {
     const id = numberIn(row, "user_id");
     return id === null ? null : { source, kind: "user", id, ...there };
@@ -376,4 +382,4 @@ export const setAt = (
 };
 
 /** Whether a filed end is a tag on the item. */
-export const isTag = (end: Filed): boolean => end.source === "relationships" && end.kind === "tag";
+export const isTag = (end: Filed): boolean => end.source === "tag_values";

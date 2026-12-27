@@ -17,7 +17,7 @@ import { BookmarkButton } from "@/components/tools/BookmarkButton";
 import { PinButton } from "@/components/tools/PinButton";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import type { GridToggleOptions } from "@/hooks/useGridSelection";
-import { useProperties } from "@/hooks/useProperties";
+import { useTagDefinitions } from "@/hooks/useProperties";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toolDetailRoute, toolRouteSegment } from "@/lib/tools";
@@ -113,8 +113,9 @@ export const ToolIndexTable = ({
   const communityId = useActiveCommunityId();
   const unread = useUnreadTree();
 
-  const { data: definitions = [] } = useProperties({
-    initiativeId: initiativeId ?? undefined,
+  // A tool's own fields are its initiative's tags that hold a value.
+  const { data: definitions = [] } = useTagDefinitions({
+    initiativeId,
     enabled: !laidOut && initiativeId !== null,
   });
   // Property columns start hidden; the column menu turns them on.
