@@ -35,6 +35,8 @@
   "clearFormatting": "Effacer la mise en forme",
   "collapseCallout": "Replier l'encadré",
   "columnsLayout": "Colonnes",
+  "footnote": "Note de bas de page",
+  "footnoteNotHere": "Pas dans un en-tête, un pied de page ou une autre note de bas de page",
   "tableCommands": {
     "insertRowsAbove_one": "Insérer une ligne au-dessus",
     "insertRowsAbove_other": "Insérer {{count}} lignes au-dessus",

@@ -23,6 +23,7 @@ import re
 from enum import Enum
 from typing import Any
 
+from app.core.editor_nodes import nodes_in
 from app.core.search import SearchEntityType
 
 #: How the parts of a reference are joined: ``task:12``, ``task:12:status``.
@@ -215,10 +216,8 @@ def references_in_body(content: Any) -> set[tuple[str, int]]:
             entity_id = node.get(field)
             if kind is not None and isinstance(entity_id, int) and entity_id > 0:
                 found.add((kind, entity_id))
-        children = node.get("children")
-        if isinstance(children, list):
-            for child in children:
-                walk(child)
+        for child in nodes_in(node):
+            walk(child)
 
     root = content.get("root")
     if isinstance(root, dict):
@@ -249,10 +248,7 @@ def unlink_references(
         nonlocal changed
         if not isinstance(node, dict):
             return
-        children = node.get("children")
-        if not isinstance(children, list):
-            return
-        for index, child in enumerate(children):
+        for index, child in enumerate(node.get("children") or []):
             field = (
                 REFERENCE_NODES.get(child.get("type"))
                 if isinstance(child, dict)
@@ -263,10 +259,10 @@ def unlink_references(
                 and child.get(field) == entity_id
                 and reference_node_kind(child) == entity_type
             ):
-                children[index] = reference_as_text(child)
+                node["children"][index] = reference_as_text(child)
                 changed = True
-            else:
-                walk(child)
+        for child in nodes_in(node):
+            walk(child)
 
     walk(content.get("root"))
     return changed

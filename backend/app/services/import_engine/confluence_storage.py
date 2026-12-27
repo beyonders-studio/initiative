@@ -1162,6 +1162,10 @@ class _Walker:
             return [_linebreak()]
         if element.attr("data-field") in FIELDS:
             return [_field(element, fmt)]
+        if "data-footnote" in element.attrs:
+            words = self.blocks(element.children) or [_paragraph([])]
+            note = _element("footnotetext", words)
+            return [{"type": "footnote", "version": 1, "$slots": {"note": note}}]
         if tag == "a":
             return self.anchor(element, fmt=fmt, in_link=in_link)
         if tag == "ac:link":

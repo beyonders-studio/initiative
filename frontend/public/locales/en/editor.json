@@ -35,6 +35,8 @@
   "clearFormatting": "Clear Formatting",
   "collapseCallout": "Collapse callout",
   "columnsLayout": "Columns",
+  "footnote": "Footnote",
+  "footnoteNotHere": "Not in a header, a footer or another footnote",
   "tableCommands": {
     "insertRowsAbove_one": "Insert row above",
     "insertRowsAbove_other": "Insert {{count}} rows above",

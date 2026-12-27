@@ -14,6 +14,8 @@ import {
   type LexicalNode,
 } from "lexical";
 
+import { $readFootnotes } from "@/ui/editor/transformers/markdown-footnotes";
+
 /** The lists an import has read as `1)`. */
 const parenLists = new WeakSet<LexicalNode>();
 
@@ -61,7 +63,10 @@ export function $importMarkdown(
   transformers: Transformer[],
   container: ElementNode = $getRoot()
 ): void {
-  $convertFromMarkdownString(markdown, transformers, container);
+  $readFootnotes(markdown, transformers, (body) => {
+    $convertFromMarkdownString(body, transformers, container);
+    return container.getChildren();
+  });
   for (const node of container.getChildren()) {
     if ($isNumberedList(node) && $isNumberedList(node.getPreviousSibling())) {
       node.insertBefore($createParagraphNode());

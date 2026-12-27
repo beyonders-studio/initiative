@@ -27,6 +27,7 @@ from typing import Any, Protocol
 
 from pycrdt import Doc, Map
 
+from app.core.editor_nodes import nodes_in
 from app.core.file_types import FileType
 from app.services import editor_engine
 
@@ -108,7 +109,7 @@ def holds_suggestions(value: Any) -> bool:
         state = value.get("$")
         if isinstance(state, dict) and "suggestion" in state:
             return True
-        return any(holds_suggestions(child) for child in value.get("children") or ())
+        return any(holds_suggestions(child) for child in nodes_in(value))
     return False
 
 

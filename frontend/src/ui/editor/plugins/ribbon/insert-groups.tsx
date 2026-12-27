@@ -12,8 +12,10 @@ import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/ui/checkbox";
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
+import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
+import { $takesFootnote, INSERT_FOOTNOTE_COMMAND } from "@/ui/editor/extensions/footnote-extension";
 import { INSERT_IMAGE_COMMAND } from "@/ui/editor/extensions/images-extension";
 import { INSERT_SHAPE_COMMAND } from "@/ui/editor/extensions/shapes-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
@@ -137,6 +139,23 @@ const Insert = ({
       icon={<RibbonIcon name={icon} />}
       label={label}
       onClick={() => activeEditor.dispatchCommand(command, undefined)}
+    />
+  );
+};
+
+/** Word's Insert Footnote. */
+const FootnoteButton = () => {
+  const { t } = useTranslation("editor");
+  const { activeEditor } = useToolbarContext();
+  const [takes, setTakes] = useState(true);
+  useUpdateToolbarHandler(() => setTakes($takesFootnote()));
+  return (
+    <RibbonButton
+      icon={<RibbonIcon name="footnote" />}
+      label={t("footnote")}
+      disabled={!takes}
+      title={takes ? undefined : t("footnoteNotHere")}
+      onClick={() => activeEditor.dispatchCommand(INSERT_FOOTNOTE_COMMAND, undefined)}
     />
   );
 };
@@ -349,6 +368,7 @@ export function useInsertGroups(
       "text",
       <>
         <BlocksMenu links={links} setIsLinkEditMode={setIsLinkEditMode} />
+        <FootnoteButton />
         <SymbolPanel />
       </>
     ),
