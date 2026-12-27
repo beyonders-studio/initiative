@@ -826,6 +826,107 @@ def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
         assert document_import._docx_wrap(frame) == wrap, xml
 
 
+_TEXT_BOX_NAMESPACES = " ".join(
+    f'xmlns:{prefix}="{getattr(document_import, name).strip("{}")}"'
+    for prefix, name in (("wp", "_WP"), ("a", "_A"), ("wps", "_WPS"), ("mc", "_MC"))
+)
+
+
+def _text_box(words: str, look: str = "", frame: str = "wp:inline") -> str:
+    """A run with a text box two inches wide and an inch tall, and what
+    stands in for it in an older Word."""
+    return (
+        f"<w:r {_TEXT_BOX_NAMESPACES}><mc:AlternateContent><mc:Choice><w:drawing>"
+        f'<{frame}><wp:extent cx="1828800" cy="914400"/><a:graphic><a:graphicData>'
+        f"<wps:wsp><wps:spPr>{look}</wps:spPr><wps:txbx><w:txbxContent>{words}"
+        "</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic>"
+        f"</{frame.split()[0]}></w:drawing></mc:Choice><mc:Fallback><w:pict>"
+        f"<w:txbxContent>{words}</w:txbxContent></w:pict></mc:Fallback>"
+        "</mc:AlternateContent></w:r>"
+    )
+
+
+def _line(text: str, properties: str = "", more: str = "") -> str:
+    return f"<w:p><w:pPr>{properties}</w:pPr><w:r><w:t>{text}</w:t></w:r>{more}</w:p>"
+
+
+def test_a_word_text_box_is_a_shape_with_its_words_in_it() -> None:
+    """In its form, size and colors, the theme's among them; its words single
+    spaced where the file says nothing of it, and room made for them."""
+    look = (
+        '<a:xfrm rot="-5400000"/><a:prstGeom prst="roundRect"><a:avLst>'
+        '<a:gd name="adj" fmla="val 9000"/></a:avLst></a:prstGeom><a:solidFill>'
+        '<a:schemeClr val="accent1"><a:lumMod val="40000"/><a:lumOff val="60000"/>'
+        '</a:schemeClr></a:solidFill><a:ln w="12700"><a:solidFill>'
+        '<a:prstClr val="black"/></a:solidFill></a:ln>'
+    )
+    data = _docx(
+        _line("before", more=_text_box(_line("In", '<w:jc w:val="right"/>'), look))
+        + _line("tall", more=_text_box(_line("word " * 100)))
+        + _line("empty", more=_text_box("<w:p/>"))
+    )
+    out = io.BytesIO(data)
+    with zipfile.ZipFile(out, "a") as package:
+        package.writestr(
+            "word/theme/theme1.xml",
+            f"<a:theme {_TEXT_BOX_NAMESPACES}><a:themeElements><a:clrScheme>"
+            '<a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme>'
+            "</a:themeElements></a:theme>",
+        )
+    body = _body(read_document(FileType.docx, out.getvalue()))
+
+    single = "margin-top: 0px; margin-bottom: 0px; line-height: 100%"
+    assert body.startswith(
+        '<p>before<ac:shape ac:width="209" ac:height="105" data-shape="roundRect"'
+        ' data-fill="#b4c7e7" data-outline="#000000" data-outline-width="1.45"'
+        f' data-rotation="270" data-form="adj: 9000"><p style="text-align: right;'
+        f' {single}">In</p></ac:shape></p><p>tall<ac:shape ac:width="209"'
+    )
+    assert f'<p style="text-align: left; {single}">word' in body
+    # A hundred words need more than an inch.
+    tall = body.partition("tall<ac:shape")[2].partition('ac:height="')[2]
+    assert int(tall.partition('"')[0]) > 300
+    assert body.endswith("<p>empty</p>")
+
+
+def test_a_word_text_box_a_shape_cannot_hold_goes_after_its_paragraph() -> None:
+    """One with a list, a link or a footnote in it, and one in a footnote; a
+    text box beside a footnote stays the paragraph's."""
+    note = '<w:r><w:footnoteReference w:id="1"/></w:r>'
+    link = "<w:hyperlink><w:r><w:t>link</w:t></w:r></w:hyperlink>"
+    plain = _text_box(_line("box"))
+    parts = {
+        "numbering": '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
+        '<w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:num w:numId="1">'
+        '<w:abstractNumId w:val="0"/></w:num>'
+    }
+    footnotes = f'<w:footnote w:id="1">{_line("note", more=plain)}</w:footnote>'
+    numbered = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+    for words, after in (
+        (_line("item", numbered), "<ul><li><p>item</p></li></ul>"),
+        (_line("a ", more=link), "<p>a link</p>"),
+    ):
+        read = read_document(
+            FileType.docx, _docx(_line("one", more=_text_box(words)), **parts)
+        )
+        assert _body(read) == f"<p>one</p>{after}"
+
+    noted = '<span data-footnote=""><p>note</p><p>box</p></span>'
+    read = read_document(
+        FileType.docx, _docx(_line("one", more=plain + note), footnotes=footnotes)
+    )
+    body = _body(read)
+    assert body.startswith("<p>one<ac:shape ")
+    assert body.endswith(f">box</p></ac:shape>{noted}</p>")
+    read = read_document(
+        FileType.docx,
+        _docx(
+            _line("one", more=_text_box(_line("in", more=note))), footnotes=footnotes
+        ),
+    )
+    assert _body(read) == f"<p>one</p><p>in{noted}</p>"
+
+
 # ── OpenDocument ─────────────────────────────────────────────────────────────
 
 
@@ -1095,6 +1196,46 @@ def test_an_opendocument_file_keeps_its_look() -> None:
     )
 
 
+def test_an_opendocument_text_box_is_a_shape_or_goes_after_its_paragraph() -> None:
+    size = 'svg:width="1.1in" svg:height="1.1in"'
+    drawn = (
+        f'<draw:custom-shape draw:style-name="G2" {size}><text:p>in</text:p>'
+        '<draw:enhanced-geometry draw:type="ooxml-hexagon"/></draw:custom-shape>'
+    )
+    listed = (
+        "<text:list><text:list-item><text:p>item</text:p></text:list-item></text:list>"
+    )
+    read = read_document(
+        FileType.odt,
+        _odt(
+            f'<text:p>a<draw:frame draw:style-name="G1" {size}><draw:text-box>'
+            f"<text:p>in</text:p></draw:text-box></draw:frame></text:p><text:p>b{drawn}"
+            f"</text:p><text:p>c<draw:frame {size}><draw:text-box>{listed}"
+            "</draw:text-box></draw:frame></text:p>",
+            automatic=(
+                '<style:style style:name="G1" style:family="graphic">'
+                '<style:graphic-properties fo:background-color="#ffff00"'
+                ' fo:border="0.75pt solid #ff0000"/></style:style>'
+                '<style:style style:name="G2" style:family="graphic">'
+                '<style:graphic-properties draw:fill="solid"'
+                ' draw:fill-color="#00ff00" draw:stroke="none"/></style:style>'
+            ),
+        ),
+    )
+
+    words = (
+        '<p style="text-align: left; margin-top: 0px; margin-bottom: 0px;'
+        ' line-height: 100%">in</p>'
+        "</ac:shape></p>"
+    )
+    assert _body(read) == (
+        '<p>a<ac:shape ac:width="115" ac:height="115" data-shape="rect"'
+        ' data-fill="#ffff00" data-outline="#ff0000" data-outline-width="1.09">'
+        f'{words}<p>b<ac:shape ac:width="115" ac:height="115" data-shape="hexagon"'
+        f' data-fill="#00ff00">{words}<p>c</p><ul><li><p>item</p></li></ul>'
+    )
+
+
 # ── Refusals ─────────────────────────────────────────────────────────────────
 
 
@@ -1153,6 +1294,37 @@ def test_a_file_this_cannot_read_or_hold_is_refused(monkeypatch) -> None:
         read_document(FileType.docx, _docx("<w:p/>"))
     assert refused.value.code == FileMessages.TOO_LARGE_TO_CONVERT
     assert refused.value.status_code == 413
+
+
+def test_opendocument_boxes_drawn_together_are_text_and_a_turned_one_is_turned() -> (
+    None
+):
+    size = 'svg:width="2in" svg:height="1in"'
+    boxes = "".join(
+        f"<draw:frame {size}><draw:text-box><text:p>{words}</text:p></draw:text-box>"
+        "</draw:frame>"
+        for words in "xy"
+    )
+    group = f"<draw:g>{boxes}<draw:g><draw:rect {size}><text:p>z</text:p></draw:rect></draw:g></draw:g>"
+    # A quarter turn clockwise about its corner, then moved right by its
+    # height, so its corner is where it would be from (-0.5in, 0.5in).
+    turned = (
+        f'<text:p><draw:custom-shape draw:style-name="G" text:anchor-type="char" {size}'
+        ' draw:transform="rotate (-1.5707963267949) translate (1in 0in)"><text:p>t</text:p>'
+        "</draw:custom-shape></text:p>"
+    )
+    read = read_document(
+        FileType.odt,
+        _odt(
+            f"{group}<text:p>a{group}</text:p>{turned}",
+            automatic='<style:style style:name="G" style:family="graphic">'
+            '<style:graphic-properties style:wrap="run-through" draw:stroke="none"/>'
+            "</style:style>",
+        ),
+    )
+    together = "<p>x</p><p>y</p><p>z</p>"
+    assert _body(read).startswith(f"{together}<p>a</p>{together}<p><ac:shape ")
+    assert 'data-rotation="90" data-wrap="front" data-x="-52" data-y="52"' in read.xhtml
 
 
 def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:
@@ -1216,6 +1388,93 @@ def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> Non
         "<table><tr><th><p>Item</p></th><th><p>Cost</p></th></tr></table>"
     )
     assert read.pictures == {"shot.png": b"picture"}
+
+
+def test_a_pages_files_notes_boxes_and_headers_are_the_documents() -> None:
+    """A box a shape can hold is one, and any other's words are the text's."""
+    sf = "http://developer.apple.com/namespaces/sf"
+
+    def box(paragraphs: str, path: str = "M 0 0 L 9 0") -> str:
+        return (
+            '<sf:drawable-shape><sf:geometry sf:angle="-90"><sf:size sfa:w="110"'
+            ' sfa:h="110"/></sf:geometry><sf:style><sf:graphic-style-ref sfa:IDREF="g"/>'
+            f'</sf:style><sf:path><sf:bezier-path><sf:bezier sfa:path="{path}"/>'
+            "</sf:bezier-path></sf:path><sf:text><sf:text-storage><sf:text-body>"
+            f"{paragraphs}</sf:text-body></sf:text-storage></sf:text></sf:drawable-shape>"
+        )
+
+    def part(kind: str, name: str, words: str, style: str = "") -> str:
+        return (
+            f'<sf:{kind} sf:name="{name}"><sf:text-body>'
+            f'<sf:p sf:style="{style}">{words}</sf:p>'
+            f"</sf:text-body></sf:{kind}>"
+        )
+
+    index = f"""<sl:document xmlns:sl="http://developer.apple.com/namespaces/sl"
+      xmlns:sf="{sf}" xmlns:sfa="http://developer.apple.com/namespaces/sfa"><sf:styles>
+      <sf:sectionstyle sf:ident="s"><sf:property-map><sf:pageMasterFirstPageDifferent>
+        <sf:number sfa:number="1"/></sf:pageMasterFirstPageDifferent><sf:firstPageMaster>
+        <sf:pagemaster sl:header="own"/></sf:firstPageMaster></sf:property-map>
+      </sf:sectionstyle><sf:graphic-style sf:ident="base"><sf:property-map><sf:fill>
+        <sf:color sfa:r="0" sfa:g="1" sfa:b="0" sfa:a="1"/></sf:fill><sf:stroke><sf:stroke
+        sf:width="1"><sf:color sfa:w="0"/><sf:pattern sf:type="empty"/></sf:stroke>
+        </sf:stroke></sf:property-map></sf:graphic-style>
+      <sf:graphic-style sfa:ID="g" sf:parent-ident="base"/>
+      <sf:paragraphstyle sf:ident="tabbed"><sf:property-map><sf:tabs><sf:tabs>
+        <sf:tabstop sf:pos="9" sf:align="center"/><sf:tabstop sf:pos="480"
+        sf:align="right"/></sf:tabs></sf:tabs></sf:property-map></sf:paragraphstyle>
+      <sf:paragraphstyle sfa:ID="p" sf:parent-ident="tabbed"><sf:property-map><sf:tabs/>
+        </sf:property-map></sf:paragraphstyle>
+      <sf:paragraphstyle sfa:ID="mid"><sf:property-map><sf:alignment>
+        <sf:number sfa:number="2"/></sf:alignment></sf:property-map></sf:paragraphstyle>
+      <sf:liststyle sf:ident="u"><sf:list-label-typeinfo sf:type="text"><sf:text-label
+        sf:type="bullet" sf:format="•"/></sf:list-label-typeinfo></sf:liststyle></sf:styles>
+      {box("<sf:p>in</sf:p>", "M 0 0 C 1 1 2 2 3 3")}{box("")}
+      {box('<sf:p sf:list-style="u">item</sf:p>')}
+      {part("header", "SFWPDefaultOddHeaderIdentifier", "every<sf:tab/><sf:page-number/>", "p")}
+      {part("header", "SFWPDefaultEvenHeaderIdentifier", "unused")}
+      {part("header", "own", "first")}
+      {part("footer", "SFWPDefaultOddFooterIdentifier", "a<sf:tab/>b", "mid")}
+      <sf:text-storage><sf:footnotes><sf:text-body>
+        <sf:p><sf:footnote-mark/> one</sf:p><sf:p>more</sf:p>
+        <sf:p><sf:footnote-mark/> one</sf:p></sf:text-body></sf:footnotes>
+      <sf:text-body><sf:section sf:style="s"><sf:p>a<sf:footnote/>b<sf:footnote/></sf:p>
+      </sf:section></sf:text-body></sf:text-storage></sl:document>"""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as package:
+        package.writestr("index.xml", index)
+
+    read = read_document(FileType.pages, out.getvalue())
+
+    assert _body(read) == (
+        '<p><ac:shape ac:width="160" ac:height="160" data-shape="ellipse"'
+        ' data-fill="#00ff00" data-rotation="90"><p style="text-align: left;'
+        ' margin-top: 0px; margin-bottom: 0px; line-height: 100%">in</p></ac:shape></p>'
+        "<ul><li><p>item</p></li></ul>"
+        '<p>a<span data-footnote=""><p>one</p><p>more</p></span>'
+        'b<span data-footnote=""><p>one</p></span></p>'
+    )
+    sides = ("top", "right", "bottom", "left", "insideH", "insideV")
+    bare = "; ".join(f"border-{side}: none" for side in sides)
+    assert read.headers == [
+        # The first stop is behind the words, so the number is at the second.
+        (
+            "header",
+            "default",
+            (
+                f'<div><table data-auto-fit="window"><tr><td style="{bare}"><p>every</p></td>'
+                f'<td style="{bare}"><p style="text-align: right"><span data-field="PAGE" />'
+                "</p></td></tr></table></div>"
+            ),
+        ),
+        (
+            "footer",
+            "default",
+            '<div><p style="text-align: center">a\tb</p></div>',
+        ),
+        ("header", "first", "<div><p>first</p></div>"),
+    ]
+    assert read.page == {"titlePg": True}
 
 
 def test_a_word_note_that_refers_to_itself_is_read_once() -> None:

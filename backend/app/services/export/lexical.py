@@ -2493,6 +2493,7 @@ def render_docx(
             paragraph = Paragraph(OxmlElement("w:p"), run._parent)
             content.append(paragraph._p)
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            spaced(paragraph, inner)
             add_runs(paragraph, [{**look, **each} for each in inner.get("runs") or []])
 
     def text_box(inline: Any, picture: Any, caption: Any) -> Any:

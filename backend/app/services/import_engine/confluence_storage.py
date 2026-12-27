@@ -1172,6 +1172,8 @@ class _Walker:
             return self.ac_link(element, fmt=fmt, in_link=in_link)
         if tag in ("ac:image", "img"):
             return self.image_node(element)
+        if tag == "ac:shape":
+            return [self.shape_node(element)]
         if tag == "ac:emoticon":
             glyph = _emoticon(element)
             return [_text(glyph, fmt)] if glyph else []
@@ -1357,6 +1359,51 @@ class _Walker:
             }
         ]
 
+    def shape_node(self, element: _Element) -> dict:
+        """A file's text box as a shape with its paragraphs inside it. Its
+        fill is the same on a light page and a dark one, and its outline the
+        preset it is like; a white fill is the page's own, but in front of the
+        text it covers."""
+        wrap = _image_wrap(element)
+        fill = _css_hex(element.attr("data-fill")) or ""
+        if fill == "#ffffff" and not (wrap and wrap["mode"] == "front"):
+            fill = ""
+        outline = _css_hex(element.attr("data-outline")) or ""
+        if outline and _lightness(outline) <= 0.9:
+            outline = preset_like(outline)
+        outer, self.filled = self.filled, bool(fill)
+        words = [
+            _settled(line)
+            for each in element.elements()
+            for line in self.lines(each, _paragraph([]), fmt=0)
+        ]
+        self.filled = outer
+
+        def number(name: str, most: float) -> float | None:
+            value = _px(f"{element.attr(name)}px")
+            return value if value is not None and 0 < value <= most else None
+
+        guides = _declarations(element.attr("data-form")).items()
+        look = {
+            "wrap": wrap,
+            "outline": outline,
+            "outlineWidth": outline and number("data-outline-width", 100),
+            "rotation": number("data-rotation", 360),
+            "adjustments": {name: int(at) for name, at in guides if _is_whole(at)},
+        }
+        return {
+            "type": "shape",
+            "version": 1,
+            "shape": element.attr("data-shape"),
+            "width": _dimension(element.attr("ac:width")),
+            "height": _dimension(element.attr("ac:height")),
+            "fill": fill,
+            "textBody": {
+                "editorState": {"root": _element("root", words or [_paragraph([])])}
+            },
+            "$": {key: value for key, value in look.items() if value},
+        }
+
     def inline_macro(self, macro: _Element, *, fmt: int, in_link: bool) -> list[dict]:
         name = macro.attr("ac:name")
         params = _parameters(macro)
@@ -1501,6 +1548,10 @@ def _image_wrap(image: _Element) -> dict[str, Any] | None:
             "y": int(image.attr("data-y")),
         }
     return None
+
+
+def _is_whole(raw: str) -> bool:
+    return raw.removeprefix("-").isdecimal() and len(raw) < 11
 
 
 def _embed(url: str) -> dict[str, Any] | None:

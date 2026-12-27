@@ -64,9 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document in Page layout, its equipment table going on to a second page under the same header row](docs/images/releases/table-header-repeat.webp)
 - **PDFs match the page.** A PDF of a document or wiki comes out as **Page layout** shows it: the same text size, line spacing and page ends, with its blank lines, italics and callout icons. It's no longer smaller and tighter, so it can take more pages, and it prints only the headers and footers you write, not your community's name and a page count.
-- **Imported documents keep their look.** Convert a Word, OpenDocument or Pages file, or import a Confluence space, and its fonts, spacing, bullets and Mermaid diagrams come over. Its colors become the nearest ready-made ones, which suit light and dark pages.
+- **Imported documents keep their look.** Converted Word, OpenDocument and Pages files and imported Confluence spaces keep their fonts, spacing and bullets, with text boxes as shapes. Colors become the nearest ready-made ones, which suit light and dark pages.
 
   ![A Word file converted to a document: red headings, candle bullets, text wrapped around a picture, and two columns](docs/images/releases/imported-look.webp)
+  ![A converted Word file with two text boxes beside its text, one outlined and one blue with round corners](docs/images/releases/imported-boxes.webp)
 
 - **Less space under tables.** What follows a table in a document or wiki sits at its usual distance, on the page and in PDFs, so some pages end a little later.
 - **Values that don't update are marked.** An imported cell whose function we don't have shows the value its file was saved with, now with an orange corner to say so. `MMULT`, `MDETERM`, `MUNIT`, `BAHTTEXT` and `DBCS` no longer work, and show `#NAME?` in sheets that use them.

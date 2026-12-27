@@ -1711,6 +1711,14 @@ def test_a_drawn_shape_is_an_svg_and_a_word_preset(monkeypatch):
     assert len(list(body.iter(qn("a:outerShdw")))) == 1
     (words,) = body.iter(qn("w:txbxContent"))
     assert [text.text for text in words.iter(qn("w:t"))] == ["Hi"]
+    # Centered, unless they say otherwise.
+    assert [jc.get(qn("w:val")) for jc in words.iter(qn("w:jc"))] == ["center"]
+    (shape,) = [block for block in blocks if block["type"] == "shape"]
+    shape["blocks"][0] |= {"align": "left", "spacing": {"line": 1}}
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    (words,) = docx.Document(io.BytesIO(out)).element.body.iter(qn("w:txbxContent"))
+    assert [jc.get(qn("w:val")) for jc in words.iter(qn("w:jc"))] == ["left"]
+    assert [each.get(qn("w:line")) for each in words.iter(qn("w:spacing"))] == ["240"]
 
 
 def test_a_shape_the_editor_cannot_draw_is_its_words(monkeypatch):
