@@ -164,15 +164,15 @@ def _export_headers() -> tuple[
     """The headers the export writes, in every language it writes them: the
     fixed ones by name, each numbered one as the text either side of its
     number, with the field and the part of it the column holds, and a tag's
-    value as the text either side of the tag's name, also as an export from
-    before tags held values headed an initiative's field."""
+    value as the text either side of the tag's name."""
     fixed: dict[str, Target] = {}
     numbered: list[tuple[str, str, str, str]] = []
     valued: list[tuple[str, str]] = []
     for locale in sorted(SUPPORTED_EMAIL_LOCALES):
-        for heading in ("contacts.tag", "contacts.metadata"):
-            before, _, after = _norm(et(heading, locale, name=_SLOT)).partition(_SLOT)
-            valued.append((before, after))
+        before, _, after = _norm(et("contacts.tag", locale, name=_SLOT)).partition(
+            _SLOT
+        )
+        valued.append((before, after))
         fixed[_norm(et("contacts.name", locale))] = Target.name
         fixed[_norm(et("contacts.type", locale))] = Target.type
         fixed[_norm(et("contacts.partOf", locale))] = Target.organization

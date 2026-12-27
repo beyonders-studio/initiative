@@ -164,7 +164,7 @@ The gear beside each calendar in that list opens its settings. While one calenda
 
 ## Switch views and filter
 
-Pick **Day**, **Week**, **Month**, **Year** or **List** beside the title. **Today** jumps back to now.
+Pick **Day**, **Week**, **Month**, **Year** or **List** under **View**, beside **Filters**. **Today** jumps back to now.
 
 **Filters** narrows what's shown:
 
