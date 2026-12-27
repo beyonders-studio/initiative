@@ -31,7 +31,7 @@ from app.core.collection_shapes import FieldDisplay
 from app.schemas.tenant import tool_layout
 from app.services.marketplace import contract, service_plugins, tool_plugins
 from app.services.marketplace.definitions import normalize_listing_definition
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 
 pytestmark = pytest.mark.always
 
@@ -1206,7 +1206,7 @@ def test_every_declared_field_survives_a_publish_and_nothing_else_is_stored(
     # fixtures themselves are checked: every object the contract defines with
     # fields is one these manifests reach. A change, and a list's element, is
     # what a ``write`` answers rather than a term a manifest stores, and the
-    # changes engine holds an answer to it (``metadata.apply_changes``), an
+    # changes engine holds an answer to it (``properties.apply_changes``), an
     # element's every term. A tool action's change is an answer too, read once
     # tool actions run.
     reached = {owner for owner, _ in nodes} - {"other"}
@@ -1218,7 +1218,7 @@ def test_every_declared_field_survives_a_publish_and_nothing_else_is_stored(
         "toolChange",
         "toolItemChange",
     }
-    assert set(metadata_service._ELEMENT_TERMS) == set(contract.fields("listElement"))
+    assert set(properties_service._ELEMENT_TERMS) == set(contract.fields("listElement"))
 
 
 def test_every_inline_term_survives_a_publish(published):
@@ -1320,7 +1320,7 @@ def test_the_stored_columns_match_the_contract():
     assert UID_LENGTH == contract.cap("uidLength")
     assert frozenset(UID_ALPHABET) == contract.charset("uid")
 
-    # A plug-in's metadata key and an element's ref are column widths, and the
+    # A plug-in's property key and an element's ref are column widths, and the
     # items it keeps values on are the table's CHECK. So are a setting's key
     # and a unique setting's value, which an install claims.
     from app.core.tools import ITEM_KINDS
@@ -1328,12 +1328,12 @@ def test_the_stored_columns_match_the_contract():
         SETTING_KEY_LENGTH,
         SETTING_VALUE_LENGTH,
     )
-    from app.models.tenant.metadata import REF_LENGTH, MetadataDefinition
+    from app.models.tenant.property import REF_LENGTH, PropertyDefinition
 
-    assert MetadataDefinition.__table__.c.key.type.length == contract.cap(
-        "metadataKeyLength"
+    assert PropertyDefinition.__table__.c.key.type.length == contract.cap(
+        "propertyKeyLength"
     )
-    assert REF_LENGTH == contract.cap("metadataLookupLength")
+    assert REF_LENGTH == contract.cap("propertyLookupLength")
     assert frozenset(ITEM_KINDS) == contract.enum("itemKind")
     assert SETTING_KEY_LENGTH == contract.cap("identifierLength")
     assert SETTING_VALUE_LENGTH == contract.cap("uniqueSettingValueLength")

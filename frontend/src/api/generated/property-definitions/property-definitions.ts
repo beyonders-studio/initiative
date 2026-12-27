@@ -34,6 +34,7 @@ import type {
   PropertyDefinitionUpdate,
   PropertyDefinitionUpdateResponse,
   PropertyDeletePreview,
+  TagRead,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -57,11 +58,9 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List the custom properties of one initiative, or of every initiative the caller
- * can see.
- *
- * With ``project_id`` or ``collection_id`` it lists that project's or collection's own
- * metadata instead, which takes being able to open it.
+ * List the properties of the tools and collections the caller can open,
+ * in one initiative with ``initiative_id``, or with ``owner`` and
+ * ``owner_id`` that one's alone.
  * @summary List property definitions
  */
 export const listPropertyDefinitions = (
@@ -206,15 +205,12 @@ export function useListPropertyDefinitions<
 }
 
 /**
- * Create a new property definition on an initiative, or with
- * ``project_id`` or ``collection_id`` that project's or collection's
- * metadata.
+ * Create a property of a tool, on the items inside it, or of a collection,
+ * on its files (``owner`` and ``owner_id``).
  *
- * A property requires the caller to be in the target initiative (or a community
- * admin); an installed plug-in also needs ``properties:write``. A project's
- * metadata requires the right to write the project's tasks (and
- * ``projects:write`` of a plug-in); a collection's the right to change the
- * collection (and ``files:write`` of a plug-in).
+ * A tool's requires the right to write the tool (and its write scope of a plug-in);
+ * a collection's the right to change the collection (and ``files:write`` of a
+ * plug-in).
  * @summary Create property definition
  */
 export const createPropertyDefinition = (
@@ -306,15 +302,12 @@ export const useCreatePropertyDefinition = <TError = ErrorType<Problem>, TContex
   return useMutation(getCreatePropertyDefinitionMutationOptions(options), queryClient);
 };
 /**
- * The initiative's metadata, then the properties of each of its projects
- * and each of its collections, under the owner's name.
+ * The properties of each of the initiative's tools and each of its
+ * collections, under the owner's name.
  *
- * A project's or a collection's are listed only to whoever may edit them,
- * as making, changing and removing one asks; a role that reaches every
- * project and collection (the community's admin, a live grant) is listed
- * them all. ``can_edit`` says whether the reader may rename, reorder and
- * delete a group's: a project's and a collection's always, as listed, and
- * the initiative's for its managers and the community's admin.
+ * They are listed only to whoever may edit them, as making, changing and
+ * removing one asks; a role that reaches every project and collection (the
+ * community's admin, a live grant) is listed them all.
  * @summary List property definitions by owner
  */
 export const listPropertyDefinitionsByOwner = (
@@ -720,15 +713,15 @@ export function usePreviewPropertyDeletion<
 }
 
 /**
- * Merge properties of one type, from the initiative's projects and collections,
- * into one of its metadata named ``name``, and answer it.
+ * Make properties of one type, from the initiative's projects and
+ * collections, one of its tags named ``name``, and answer it.
  *
- * It is the initiative's metadata of that name and type if there is one, or a new one.
- * Its options gain theirs, their values move to it, every layout and saved filter that
+ * It is the initiative's tag of that name and type if there is one, or a new one. Its
+ * options gain theirs, their values move to it, every layout and saved filter that
  * names one of them names it instead, and they are deleted.
  *
- * It takes what deleting each of them takes, and what adding to the initiative's
- * metadata does. An installed plug-in also needs ``properties:write``.
+ * It takes what deleting each of them takes, and what adding a tag to the initiative
+ * does. An installed plug-in also needs ``tags:write``.
  * @summary Promote property definitions
  */
 export const promotePropertyDefinitions = (
@@ -737,7 +730,7 @@ export const promotePropertyDefinitions = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PropertyDefinitionRead>(
+  return apiMutator<TagRead>(
     {
       url: `/api/v1/c/${communityId}/property-definitions/promote`,
       method: "POST",
@@ -821,11 +814,11 @@ export const usePromotePropertyDefinitions = <TError = ErrorType<Problem>, TCont
   return useMutation(getPromotePropertyDefinitionsMutationOptions(options), queryClient);
 };
 /**
- * Change a property definition. Its type can't change.
+ * Change a property. Its type can't change.
  *
  * Taking an option off a select or multi-select leaves the values that hold it:
- * ``orphaned_value_count`` says how many. A project's or a collection's metadata is
- * changed by whoever may define it.
+ * ``orphaned_value_count`` says how many. A property is changed by whoever may
+ * define it.
  * @summary Update property definition
  */
 export const updatePropertyDefinition = (
@@ -919,11 +912,10 @@ export const useUpdatePropertyDefinition = <TError = ErrorType<Problem>, TContex
   return useMutation(getUpdatePropertyDefinitionMutationOptions(options), queryClient);
 };
 /**
- * Delete a property definition. Cascades to remove all attached values,
- * and every saved filter's conditions on it go with it
- * (``saved_filters.follow``). A project's or a collection's metadata is
- * removed by whoever may define it. A person's to do: an installed plug-in
- * deletes nothing.
+ * Delete a property. Cascades to remove all attached values, and every
+ * saved filter's conditions on it go with it (``saved_filters.follow``). It
+ * is removed by whoever may define it. A person's to do: an installed
+ * plug-in deletes nothing.
  * @summary Delete property definition
  */
 export const deletePropertyDefinition = (

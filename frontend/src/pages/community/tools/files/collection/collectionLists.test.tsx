@@ -8,7 +8,7 @@ import {
   buildPropertySummary,
 } from "@/__tests__/factories";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { collectionFileFields } from "@/lib/layouts/files";
 import type { LayoutNode } from "@/ui/layouts/tree";
 
@@ -19,25 +19,26 @@ const moods = ["calm", "grey", "windy"].map((value) =>
 );
 const fields = collectionFileFields(
   [
-    buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 }),
+    buildPropertyDefinition({ id: 21, name: "Caption", owner: "collection", owner_id: 5 }),
     buildPropertyDefinition({
       id: 22,
       name: "Mood",
-      type: MetadataType.multi_select,
+      type: PropertyType.multi_select,
       options: moods,
-      collection_id: 5,
+      owner: "collection",
+      owner_id: 5,
     }),
   ],
   []
 );
 const harbour = buildCollectionFile({
   name: "Harbour",
-  metadata: [
+  collection_properties: [
     buildPropertySummary({ property_id: 21, name: "Caption", value: "Dusk on the water" }),
     buildPropertySummary({
       property_id: 22,
       name: "Mood",
-      type: MetadataType.multi_select,
+      type: PropertyType.multi_select,
       options: moods,
       value: ["calm", "grey", "windy"],
     }),

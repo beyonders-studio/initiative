@@ -24,7 +24,7 @@ from app.db.session import set_rls_context
 from app.models.platform.guild import Guild
 from app.models.platform.user import User
 from app.models.tenant.intake import IdeaVote, IntakeBinding
-from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+from app.models.tenant.property import PropertyDefinition, PropertyValue
 from app.models.tenant.task import Task, TaskPriority, TaskStatus, TaskType
 from app.services.platform import ideas as ideas_service
 from app.services.tenant.task_completion import sync_completed_at
@@ -159,8 +159,8 @@ async def seed(session: AsyncSession, guild: Guild, users: dict[str, User]) -> i
         option["label"]: option["value"]
         for option in (
             await session.exec(
-                select(MetadataDefinition.options).where(
-                    MetadataDefinition.id == binding.category_field_id
+                select(PropertyDefinition.options).where(
+                    PropertyDefinition.id == binding.category_field_id
                 )
             )
         ).one()
@@ -169,7 +169,7 @@ async def seed(session: AsyncSession, guild: Guild, users: dict[str, User]) -> i
 
     def value(field_id: int | None, task: Task, text: str) -> None:
         session.add(
-            MetadataValue(
+            PropertyValue(
                 entity_type="task",
                 entity_id=task.id,
                 property_id=field_id,

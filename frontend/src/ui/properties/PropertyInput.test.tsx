@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildPropertyDefinition, buildPropertyOption } from "@/__tests__/factories/properties";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import { MetadataType, type PropertyDefinitionRead } from "@/api/generated/initiativeAPI.schemas";
+import { type PropertyDefinitionRead, PropertyType } from "@/api/generated/initiativeAPI.schemas";
 
 import { PropertyInput as KitInput, type PropertyInputProps } from "./PropertyInput";
 
@@ -31,7 +31,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.user_reference, initiative_id: 4 })}
+          definition={def({ type: PropertyType.user_reference, initiative_id: 4 })}
           value={null}
           onChange={onChange}
           searchMembers={searchMembers}
@@ -54,7 +54,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.text, name: "Owner" })}
+          definition={def({ type: PropertyType.text, name: "Owner" })}
           value=""
           onChange={onChange}
         />
@@ -71,7 +71,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.number, name: "Count" })}
+          definition={def({ type: PropertyType.number, name: "Count" })}
           value={null}
           onChange={onChange}
         />
@@ -90,7 +90,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.currency, name: "Price", currency: "EUR" })}
+          definition={def({ type: PropertyType.currency, name: "Price", currency: "EUR" })}
           value={null}
           onChange={onChange}
         />
@@ -106,7 +106,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.scale, name: "Score" })}
+          definition={def({ type: PropertyType.scale, name: "Score" })}
           value={null}
           onChange={onChange}
         />
@@ -122,7 +122,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.scale, name: "Score" })}
+          definition={def({ type: PropertyType.scale, name: "Score" })}
           value={61}
           onChange={onChange}
           display="stars"
@@ -142,7 +142,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.scale, name: "Score" })}
+          definition={def({ type: PropertyType.scale, name: "Score" })}
           value={30}
           onChange={onChange}
           display="bar"
@@ -158,7 +158,7 @@ describe("PropertyInput", () => {
   describe("counter type", () => {
     const seats = () =>
       def({
-        type: MetadataType.counter,
+        type: PropertyType.counter,
         name: "Seats",
         counter: { step: 2, min: 0, max: 5, initial: 1, look: "number" },
       });
@@ -189,7 +189,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       const onStep = vi.fn();
       const barred = def({
-        type: MetadataType.counter,
+        type: PropertyType.counter,
         name: "Seats",
         counter: { step: 2, min: 0, max: 5, initial: 1, look: "bar" },
       });
@@ -236,7 +236,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.checkbox, name: "Done" })}
+          definition={def({ type: PropertyType.checkbox, name: "Done" })}
           value={false}
           onChange={onChange}
         />
@@ -248,8 +248,8 @@ describe("PropertyInput", () => {
   });
 
   it.each([
-    [MetadataType.date, /pick a date/i],
-    [MetadataType.datetime, /pick a date and time/i],
+    [PropertyType.date, /pick a date/i],
+    [PropertyType.datetime, /pick a date and time/i],
   ])("draws a %s as a date picker", (type, name) => {
     renderWithProviders(
       <PropertyInput definition={def({ type, name: "When" })} value="" onChange={vi.fn()} />
@@ -262,7 +262,7 @@ describe("PropertyInput", () => {
       const onChange = vi.fn();
       renderWithProviders(
         <PropertyInput
-          definition={def({ type: MetadataType.url, name: "Website" })}
+          definition={def({ type: PropertyType.url, name: "Website" })}
           value=""
           onChange={onChange}
         />
@@ -276,7 +276,7 @@ describe("PropertyInput", () => {
 
   describe("select type", () => {
     const selectDef = def({
-      type: MetadataType.select,
+      type: PropertyType.select,
       name: "Status",
       options: [
         buildPropertyOption({ value: "draft", label: "Draft" }),
@@ -308,7 +308,7 @@ describe("PropertyInput", () => {
   describe("multi_select type", () => {
     it("renders a multi-select and emits an array of slugs on change", async () => {
       const multiDef = def({
-        type: MetadataType.multi_select,
+        type: PropertyType.multi_select,
         name: "Tags",
         options: [
           buildPropertyOption({ value: "alpha", label: "Alpha" }),
@@ -326,10 +326,10 @@ describe("PropertyInput", () => {
   });
 
   it.each([
-    [MetadataType.text, "", () => screen.getByPlaceholderText("Empty")],
-    [MetadataType.checkbox, false, () => screen.getByRole("checkbox")],
-    [MetadataType.select, "", () => screen.getByRole("button", { name: /Select/i })],
-    [MetadataType.number, null, () => screen.getByPlaceholderText("0")],
+    [PropertyType.text, "", () => screen.getByPlaceholderText("Empty")],
+    [PropertyType.checkbox, false, () => screen.getByRole("checkbox")],
+    [PropertyType.select, "", () => screen.getByRole("button", { name: /Select/i })],
+    [PropertyType.number, null, () => screen.getByPlaceholderText("0")],
   ])("disables a %s input", (type, value, control) => {
     renderWithProviders(
       <PropertyInput
@@ -347,7 +347,7 @@ describe("PropertyInput", () => {
       const draft = buildPropertyOption({ value: "draft", label: "Draft" });
       const definition = def({
         id: 33,
-        type: MetadataType.select,
+        type: PropertyType.select,
         name: "Status",
         options: [draft],
       });
@@ -377,7 +377,7 @@ describe("PropertyInput", () => {
 
     it("does NOT offer Create when the typed label matches an existing option (case-insensitive)", async () => {
       const definition = def({
-        type: MetadataType.select,
+        type: PropertyType.select,
         options: [buildPropertyOption({ value: "live", label: "Live" })],
       });
       renderWithProviders(<PropertyInput definition={definition} value="" onChange={vi.fn()} />);
@@ -391,7 +391,7 @@ describe("PropertyInput", () => {
 
     it("offers no Create where its options are fixed", async () => {
       const definition = def({
-        type: MetadataType.select,
+        type: PropertyType.select,
         options: [buildPropertyOption({ value: "live", label: "Live" })],
       });
       renderWithProviders(

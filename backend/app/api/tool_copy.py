@@ -22,7 +22,7 @@ from typing import Any, cast
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_
-from sqlmodel import col, select
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
@@ -44,7 +44,6 @@ from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
 from app.models.tenant.file import File
 from app.models.tenant.form import Form, FormResponse, FormVersion
-from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.post import Post
 from app.models.tenant.post_poll import PostPoll, PostPollOption
 from app.models.tenant.project import Project
@@ -68,8 +67,8 @@ from app.services.tenant import files as files_service
 from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant import task_types as task_types_service
@@ -210,15 +209,15 @@ async def _copy_extras(
     copies = {source.id: copy.id for source, copy in pairs}
     spec = tags_service.tag_links(tools).get(kind or "")
     if spec is not None:
-        await tags_service.copy_entity_tags(session, spec, copies)
+        await tags_service.copy_entity_tags(session, spec, copies, beside=beside)
         await relationships.copy_links(session, spec.kind, copies)
     await _record_references(session, [copy for _, copy in pairs])
     # Definitions belong to an initiative, so values only go where they apply.
     if beside and (
         isinstance(source, ToolRow)
-        or type(source) in metadata_service.PROPERTY_LINKS_BY_MODEL
+        or type(source) in properties_service.PROPERTY_LINKS_BY_MODEL
     ):
-        await metadata_service.copy_values(session, source, copies)
+        await properties_service.copy_values(session, source, copies)
 
 
 async def _copy_children(
@@ -453,9 +452,11 @@ async def _copy_items(
 async def _installed_contents(
     session: AsyncSession, source: ToolRow, copy: ToolRow, actor: ActorContext
 ) -> list[Any]:
-    """The items under a tool plug-in's tool's row."""
+    """The items under a tool plug-in's tool's row, and its properties."""
     tools = routed_tools(session)
     located = plugin_tool_rows.located_kind(tools, tools.table_kinds[source.table.name])
+    if located.kind in tools.property_owners:
+        await properties_service.copy_owned(session, located.kind, source.id, copy)
     await _copy_items(
         session, located, source.id, copy.id, beside=_beside(source, copy)
     )
@@ -500,17 +501,8 @@ async def _project_contents(
     types = await task_types_service.ensure_default_types(
         session, copy.id, locale=locale
     )
-    metadata = await metadata_service.copy_definitions(
-        session,
-        (
-            await session.exec(
-                select(MetadataDefinition)
-                .where(MetadataDefinition.project_id == source.id)
-                .order_by(col(MetadataDefinition.position), col(MetadataDefinition.id))
-            )
-        ).all(),
-        initiative_id=copy.initiative_id,
-        project_id=copy.id,
+    owned = await properties_service.copy_owned(
+        session, Tool.project.value, source.id, copy
     )
     # A plug-in's copy has the shipped layouts: they are the initiative's own
     # drawing of its tools, which plug-ins do not read.
@@ -521,7 +513,7 @@ async def _project_contents(
             tool_layouts_service.Target(Tool.project, copy.id, copy.initiative_id),
             status_mapping=status_mapping,
             type_mapping=type_mapping,
-            fields=metadata,
+            fields=owned,
         )
     return await task_creation.copy_project_tasks(
         session,
@@ -618,6 +610,7 @@ async def _copy_events(
 async def _calendar_contents(
     session: AsyncSession, source: Calendar, copy: Calendar, actor: ActorContext
 ) -> list[CalendarEvent]:
+    await properties_service.copy_owned(session, Tool.calendar.value, source.id, copy)
     events = (
         await session.exec(
             select(CalendarEvent).where(
@@ -641,6 +634,7 @@ async def _wiki_contents(
     """Its published pages, each under its nearest published ancestor, with
     the borrowed files filed the same way, and the home and template pages
     pointed at their copies. Drafts stay behind."""
+    await properties_service.copy_owned(session, Tool.wiki.value, source.id, copy)
     pages = (
         await session.exec(select(WikiPage).where(WikiPage.wiki_id == source.id))
     ).all()

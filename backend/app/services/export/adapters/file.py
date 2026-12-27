@@ -27,7 +27,7 @@ time (before a job is created, so a mismatch is an immediate 400):
 
 Every ``initiative-file`` envelope carries the file's ``tags`` (by
 name) and custom ``properties`` (flat, by name — the shared encoding in
-``export/property_values.py``), so backups don't shed metadata.
+``export/property_values.py``), so backups don't shed them.
 
 Access: READ suffices (exporting is a formatted read), enforced by the
 ``ToolExportAdapter.fetch`` seam at both count and build time under the

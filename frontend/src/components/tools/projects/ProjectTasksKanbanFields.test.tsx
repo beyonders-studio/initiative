@@ -243,9 +243,8 @@ describe("a grouped board", () => {
     );
     const user = userEvent.setup();
     board();
-    await screen.findAllByText("Draw the map");
-
-    await user.click(screen.getByRole("button", { name: "Medium" }));
+    // The card can show before the layout groups it.
+    await user.click(await screen.findByRole("button", { name: "Medium" }));
 
     expect(screen.getByRole("button", { name: "Medium" })).toHaveAttribute(
       "aria-expanded",

@@ -17,7 +17,7 @@ import { BookmarkButton } from "@/components/tools/BookmarkButton";
 import { PinButton } from "@/components/tools/PinButton";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import type { GridToggleOptions } from "@/hooks/useGridSelection";
-import { useProperties } from "@/hooks/useProperties";
+import { useProperties, useTagDefinitions } from "@/hooks/useProperties";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toolDetailRoute, toolRouteSegment } from "@/lib/tools";
@@ -113,10 +113,15 @@ export const ToolIndexTable = ({
   const communityId = useActiveCommunityId();
   const unread = useUnreadTree();
 
-  const { data: definitions = [] } = useProperties({
+  // What a row holds beside its tags' chips: the tags that hold a value and
+  // reach it (the community's alone outside an initiative), and its tool's
+  // properties, as a file holds its collections'.
+  const valued = useTagDefinitions({ initiativeId, enabled: !laidOut }).data;
+  const owned = useProperties({
     initiativeId: initiativeId ?? undefined,
     enabled: !laidOut && initiativeId !== null,
-  });
+  }).data;
+  const definitions = useMemo(() => [...(owned ?? []), ...(valued ?? [])], [owned, valued]);
   // Property columns start hidden; the column menu turns them on.
   const hiddenByDefault = useMemo(() => propertyColumnIds(definitions), [definitions]);
   // A property column nobody chose about starts hidden.
@@ -253,7 +258,11 @@ export const ToolIndexTable = ({
               size: 150,
               enableSorting: false,
             },
-            ...buildPropertyColumns<ToolIndexRow>(definitions, (row) => row.properties),
+            ...buildPropertyColumns<ToolIndexRow>(
+              definitions,
+              (row) => row.properties,
+              (row) => row.tags
+            ),
             ...columns,
           ] satisfies AppColumnDef<ToolIndexRow>[])),
     ];

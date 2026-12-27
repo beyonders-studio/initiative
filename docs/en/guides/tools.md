@@ -119,7 +119,7 @@ Each tool's tab on the initiative's page lists everything of that kind you can r
 
 - **View** switches between **Grid** (cards side by side) and **List** (one row each, quicker to scan when there are lots). Tick **Folders** or **Tags** to show the [folders](#folders) or the [tag](tags.md) tree beside either one, or along the top on a phone. Select a tag to see what carries it, and ++ctrl++-click more tags (++cmd++-click on a Mac) to add them. A tag includes the tags filed under it.
 - **Show** switches between **Active** and **Archived**, and for projects and files **Templates** too, each with how many are in it.
-- **Filters** narrows the list by name, by tag and by the initiative's [metadata](initiatives.md#metadata). **Clear all** takes the filters off.
+- **Filters** narrows the list by name, by tag and by the value of any [tag that holds one](tags.md#tags-that-hold-a-value). **Clear all** takes the filters off.
 
 Your view and filters are remembered for each tool in each initiative, and they're yours alone. Some cards show what's inside without opening anything: a dashboard's card is a small copy of the dashboard, and a counter group's shows its first few counters.
 
@@ -145,7 +145,7 @@ Drag one onto the folder. On a phone, or with a lot of them:
 2. Tick the ones to move.
 3. Select **Move to folder** and pick the folder.
 
-From a thing's own page, use **Folder** in the strip at the top. A wiki has no strip, so move it from the list.
+From a thing's own page, use **Folder** in the strip at the top. A wiki's strip sits under its name, above the page list.
 
 ### Rename, move or delete a folder
 
@@ -190,9 +190,9 @@ Open a project, a dashboard or most other tools and the top of the page is laid 
 
 - **A band in the initiative's color**, so you always know which initiative you're standing in. It holds the way back to the list, and **Settings** across from it if you can change things. If you can only read it, **Ask to edit** is there instead.
 - **The name and description.** Select the name to rename it (files and calendars are renamed elsewhere). The bookmark beside it adds it to your [Bookmarks](your-space.md#bookmarks), and the bell beside that [subscribes](your-space.md#subscribing) you to it.
-- **A strip underneath**, starting with **Status** (**Active** or **Archived**, plus **Template** for projects and files), then whatever only this tool has (a project's progress and dates), then **Tags** and **Metadata**. You can change them right there.
+- **A strip underneath**, starting with **Status** (**Active** or **Archived**, plus **Template** for projects and files), then whatever only this tool has (a project's progress and dates), then **Folder**, where the tool has folders, and **Tags**. You can change them right there. A [tag that holds a value](tags.md#tags-that-hold-a-value) gets a row of its own under the strip.
 
-A wiki and a calendar are laid out differently. See [Wikis](wikis.md) and [Calendar](calendar.md).
+A wiki and a calendar are laid out differently. A calendar shows the strip while it's the only calendar in view, and a wiki's sits under its name above the page list, one part to a row. See [Wikis](wikis.md) and [Calendar](calendar.md).
 
 ![The top of a project's page](../images/tools/tool-header.webp#only-light)
 ![The top of a project's page](../images/tools/tool-header.dark.webp#only-dark)
@@ -203,10 +203,11 @@ Select **Settings** at the top of the tool's page. You need edit access; the **A
 
 | Tab | What's on it |
 |---|---|
-| **Details** | The name and description, **Template** (projects and files), **Tags**, **Metadata** and **Comments**. |
+| **Details** | The name and description, **Template** (projects and files), **Tags** and **Comments**. |
 | **Access** | Who can see and edit it. See [Sharing](../sharing/sharing-projects-and-files.md). |
 | **Layouts** | Projects only. See [Layouts](layouts.md). |
-| The tool's own tabs | A project's **Task statuses**, **Task types** and **Properties**, for instance. |
+| The tool's own tabs | A project's **Task statuses** and **Task types**, for instance. |
+| **Properties** | On a tool in an initiative that holds items, the fields those items have of their own. See [Give a tool's items fields of their own](#properties). |
 | **Advanced** | **Duplicate**, **Export**, **Archive** and the **Danger Zone**. |
 
 ### Turn comments off
@@ -215,6 +216,41 @@ Select **Settings** at the top of the tool's page. You need edit access; the **A
 2. Under **Comments**, switch off **Enable comments**.
 
 Everything already posted is kept, and it comes back when you switch comments on again. A wiki has no switch of its own, because its pages carry the conversations.
+
+## Give a tool's items fields of their own { #properties }
+
+A **property** is a field that belongs to one tool and turns up on what's inside it alone: the van on one project's deliveries, the room on a calendar's bookings, who last checked each page of the handbook. For a field anything in the initiative can carry, make a [tag that holds a value](tags.md#tags-that-hold-a-value) instead.
+
+A tool in an initiative has properties when it holds items: a project's tasks, a calendar's events, a wiki's pages and the rows of a plug-in's tool. A collection's files get theirs from its layout editor (see [Collections](collections.md#a-collections-properties)). Everywhere else, a community's own calendar included, tags do the job.
+
+You need edit access to the tool.
+
+1. Open the tool and select **Settings**.
+2. Select the **Properties** tab.
+3. Select **New property**.
+4. Type a **Name** and pick a **Type**, any of the kinds a [tag can hold](tags.md#what-a-tag-can-hold). A **Select** or **Multi-select** asks for its **Options**, **Money** for its currency, and a **Counter** for its step and limits.
+5. Pick a **Color** if you like, then select **Save**.
+
+Each item's page shows its properties where its [layout](layouts.md) puts them, with **Add property** to put one on that it doesn't have yet. A wiki page shows its properties above the text, and you fill them in while you edit.
+
+On the **Properties** tab, the arrows reorder them, the pencil edits one, and the bin deletes one. A property keeps the type it was made with. Deleting one deletes every value of it in that tool, so it asks first.
+
+### See every tool's properties in one place { #everything-in-one-place }
+
+**Initiative settings** › **Tags** lists, under **Tool properties**, the properties of each tool and collection in the initiative that you can change, under its name. The tab is for the initiative's managers and community admins, and a community admin sees every tool's.
+
+- Edit one with its pencil: its name, its options and their colors, its currency, a counter's step and limits.
+- Tick several and select **Delete** to delete them at once. Each takes all its values with it, so it asks first.
+- **Make it a tag** turns properties into one of the initiative's tags.
+
+That last one is for the day four projects each grow a "Budget" box and somebody notices.
+
+1. Tick the properties to merge. They must all be the same type, and money in one currency, but they can come from any number of tools and collections.
+2. Select **Make it a tag**.
+3. Type a **Name** for the tag.
+4. Select **Make it a tag**.
+
+The properties become one tag of the initiative, or join its tag of that name if that one holds the same type. Options are pooled, values move across, every layout and saved filter that showed one of them shows the tag instead, and the properties are deleted. Where one thing held values for two of them, the most recently changed value wins. You need to be able to edit everything holding those values; if you can't, nothing changes and it says so.
 
 ## Duplicate a tool { #duplicating }
 
@@ -226,7 +262,7 @@ Every tool but a post can be copied.
 4. Change the **Name** if you like. It starts as the original's name with "(Copy)" after it.
 5. Select **Duplicate**.
 
-The copy brings everything inside it, with tags and links: a project its tasks, a calendar its events and repeats, a wiki its published pages. It keeps its sharing while it stays in the same initiative, and metadata values only carry over within the same initiative too. Anyone who can read a template can copy it. An initiative set to keep its content in won't copy anything out to another initiative.
+The copy brings everything inside it, with tags and links: a project its tasks, a calendar its events and repeats, a wiki its published pages. It keeps its sharing while it stays in the same initiative, and its property values and the initiative's own tags only carry over within the same initiative too. Anyone who can read a template can copy it. An initiative set to keep its content in won't copy anything out to another initiative.
 
 A post is published once, and the next one is a new post. The things inside a tool (a task, an event, a wiki page) copy on their own as well, with "(Copy)" on the name; each tool's page says where.
 

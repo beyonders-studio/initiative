@@ -114,11 +114,11 @@ describe("the layout editor's ?layout=", () => {
 });
 
 describe("a ready-made type's page", () => {
-  it("is its shape's, with its fields at the end of the side's first section", () => {
+  it("is its shape's, with its tags at the end of the side's first section", () => {
     const page = taskPageWithFields("dates", [7, 9]);
     const [first, ...rest] = page.side ?? [];
     const placed = (first as { children?: { props?: { field?: string } }[] }).children ?? [];
-    expect(placed.slice(-2).map((node) => node.props?.field)).toEqual(["property:7", "property:9"]);
+    expect(placed.slice(-2).map((node) => node.props?.field)).toEqual(["tag:7", "tag:9"]);
     // The shape's own lead comes first, and nothing else moves.
     expect(placed[1]?.props?.field ?? (placed[1] as { type?: string }).type).toBe("dates");
     expect(rest).toEqual(taskPageWithFields("dates", []).side?.slice(1));

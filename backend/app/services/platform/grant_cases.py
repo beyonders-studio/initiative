@@ -55,7 +55,7 @@ from app.models.platform.access_grant_activity import AccessGrantActivity
 from app.models.platform.user import User
 from app.models.tenant.case_grant import CaseGrant
 from app.models.tenant.intake import IntakeBinding, IntakeCase
-from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import Task, TaskAssignee, TaskStatus, TaskStatusCategory
 from app.services.platform import case_activity
 from app.services.platform.intake import configured_operations_guild_id
@@ -126,11 +126,11 @@ async def cases_required() -> bool:
 def _subject_guild():
     """The case's ``subject_guild`` reference, as a correlated read."""
     return (
-        select(MetadataValue.value_number)
-        .join(MetadataDefinition, MetadataDefinition.id == MetadataValue.property_id)
-        .where(MetadataDefinition.name == CaseField.subject_guild.value)
-        .where(MetadataValue.entity_type == "task")
-        .where(MetadataValue.entity_id == IntakeCase.task_id)
+        select(TagValue.value_number)
+        .join(Tag, Tag.id == TagValue.tag_id)
+        .where(Tag.name == CaseField.subject_guild.value)
+        .where(TagValue.entity_type == "task")
+        .where(TagValue.entity_id == IntakeCase.task_id)
         .correlate(IntakeCase)
         .limit(1)
         .scalar_subquery()

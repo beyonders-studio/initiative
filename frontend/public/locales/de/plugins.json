@@ -301,7 +301,6 @@
       "comments": "Kommentare",
       "relationships": "Verknüpfungen",
       "tags": "Tags",
-      "properties": "Metadaten",
       "sharing": "Freigaben",
       "members": "Mitglieder",
       "initiatives": "Initiativen",
@@ -351,10 +350,6 @@
       "tags": {
         "read": "Tags lesen",
         "write": "Tags lesen und ändern"
-      },
-      "properties": {
-        "read": "Metadaten der Initiative und ihre Optionen lesen",
-        "write": "Metadaten der Initiative lesen, anlegen und ändern"
       },
       "sharing": {
         "read": "Sehen, wer worauf Zugriff hat",

@@ -15,7 +15,7 @@ import {
   listCollectionFiles,
   moveCollectionFile,
   removeCollectionFiles,
-  setCollectionFileMetadata,
+  setCollectionFileProperties,
   updateCollection,
   uploadFile,
   useGetCollectionFilesTimeline,
@@ -131,28 +131,28 @@ export const useCollectionFilesTimeline = (
   });
 };
 
-const metadataSaves = new Map<number, FieldSaveKind<{ properties: PropertySummary[] }, never>>();
+const collectionSaves = new Map<number, FieldSaveKind<{ properties: PropertySummary[] }, never>>();
 
 /**
- * How a file's values of a collection's metadata are saved, one at a time:
+ * How a file's values of a collection's properties are saved, one at a time:
  * they are the collection's, so whoever may change it sets them, and its
  * lists and the file's own read show them.
  */
-export const collectionMetadataSaves = (collectionId: number) => {
-  let kind = metadataSaves.get(collectionId);
+export const collectionPropertySaves = (collectionId: number) => {
+  let kind = collectionSaves.get(collectionId);
   if (!kind) {
-    const name = `collection-metadata-${collectionId}`;
+    const name = `collection-properties-${collectionId}`;
     kind = {
       name,
       readKey: (communityId, id) => heldKey(name, communityId, id),
-      patch: () => Promise.reject(new Error("a file's collection metadata takes no patch")),
+      patch: () => Promise.reject(new Error("a file's collection properties take no patch")),
       properties: ContentKind.file,
       setProperties: (communityId, fileId, body) =>
-        setCollectionFileMetadata(communityId, collectionId, fileId, body).then(itemsOf),
+        setCollectionFileProperties(communityId, collectionId, fileId, body).then(itemsOf),
       lists: () => q.allCollections(),
       itself: (fileId) => q.file(fileId),
     };
-    metadataSaves.set(collectionId, kind);
+    collectionSaves.set(collectionId, kind);
   }
   return kind;
 };
@@ -192,11 +192,11 @@ export const useDeleteCollection = (options?: MutationOpts<void, number>) =>
     options
   );
 
-/** Files to put in a collection, and the values of its metadata each starts
+/** Files to put in a collection, and the values of its properties each starts
  *  with: what its file page requires. */
 export interface FilesToAdd {
   fileIds: number[];
-  metadata?: PropertyValueInput[];
+  properties?: PropertyValueInput[];
 }
 
 /** Put files in a collection. One already in it stays as it is. */
@@ -206,8 +206,8 @@ export const useAddCollectionFiles = (
 ) =>
   useCommunityMutation<CollectionRead, FilesToAdd>(
     {
-      mutationFn: (communityId, { fileIds, metadata }) =>
-        addCollectionFiles(communityId, collectionId, { file_ids: fileIds, metadata }),
+      mutationFn: (communityId, { fileIds, properties }) =>
+        addCollectionFiles(communityId, collectionId, { file_ids: fileIds, properties }),
       invalidate: invalidateCollectionContents,
       errorKey: "files:collections.error",
     },
@@ -292,11 +292,11 @@ export const useMoveCollectionFile = (collectionId: number, params: CollectionFi
   );
 };
 
-/** A file to upload into a collection, with the values of its metadata it
+/** A file to upload into a collection, with the values of its properties it
  *  starts with there. */
 export interface FileToUpload {
   file: File;
-  metadata?: PropertyValueInput[];
+  properties?: PropertyValueInput[];
 }
 
 /**
@@ -315,7 +315,7 @@ export const useUploadToCollection = (
 ) =>
   useCommunityMutation<FileRead, FileToUpload>(
     {
-      mutationFn: async (communityId, { file, metadata }) => {
+      mutationFn: async (communityId, { file, properties }) => {
         if (!collection) throw new Error("no collection to upload into");
         const uploaded = await uploadFile(communityId, {
           file,
@@ -324,7 +324,7 @@ export const useUploadToCollection = (
         });
         await addCollectionFiles(communityId, collection.id, {
           file_ids: [uploaded.id],
-          metadata,
+          properties,
         });
         return uploaded;
       },

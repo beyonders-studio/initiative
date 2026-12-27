@@ -48,13 +48,13 @@ from app.schemas.recurrence import validate_task_recurrence
 from app.schemas.tenant.task import ChecklistItemInput, TaskCreate
 from app.services import notifications as notifications_service
 from app.services.tenant import descriptions as descriptions_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import (
     named_people,
     relationships,
     task_approvals,
     task_completion,
 )
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_checklist as checklist_service
 from app.services.tenant import task_statuses as task_statuses_service
@@ -260,7 +260,7 @@ async def insert_task(
             "approver_ids",
             "task_status_id",
             "task_type_id",
-            "tag_ids",
+            "tags",
             "properties",
             "checklist",
             "tz",
@@ -317,13 +317,13 @@ async def insert_task(
     # mutate the session without committing; a raised HTTPException (invalid
     # tag/property) rolls back so no orphan task is persisted.
     try:
-        if task_in.tag_ids:
+        if task_in.tags:
             await tags_service.set_entity_tags(
                 session,
                 tags_service.TAG_LINKS["task"],
                 guild_id=guild_context.guild_id,
                 entity_id=task.id,
-                tag_ids=task_in.tag_ids,
+                tags=task_in.tags,
             )
     except HTTPException, CodedError:
         await session.rollback()
@@ -344,7 +344,7 @@ async def insert_task(
         )
 
     project.updated_at = datetime.now(UTC)
-    await metadata_service.write_on_create(session, task, task_in.properties)
+    await properties_service.write_on_create(session, task, task_in.properties)
     await ideas_service.fill_category(session, task)
     return task
 
@@ -632,12 +632,15 @@ async def copy_tasks(
                 session, copy, author_id=author_id
             )
     copied_ids = {s.id: c.id for s, c in zip(sources, copies)}
-    await tags_service.copy_entity_tags(
-        session, tags_service.TAG_LINKS["task"], copied_ids
-    )
     origin = await session.get(Project, sources[0].project_id) if sources else None
-    if origin is not None and origin.initiative_id == target.initiative_id:
-        await metadata_service.copy_values(session, Task, copied_ids)
+    same_initiative = (
+        origin is not None and origin.initiative_id == target.initiative_id
+    )
+    await tags_service.copy_entity_tags(
+        session, tags_service.TAG_LINKS["task"], copied_ids, beside=same_initiative
+    )
+    if same_initiative:
+        await properties_service.copy_values(session, Task, copied_ids)
     await relationships.copy_links(session, SearchEntityType.task, copied_ids)
     await task_approvals.copy(
         session,

@@ -115,9 +115,12 @@ ALLOWED_DYNAMIC_SQL: dict[str, str] = {
         "test harness: int-derived guild_<id> schema, the provisioning login "
         "quoted by the dialect, and relation names read from pg_class"
     ),
-    "app/models/tenant/metadata.py::MetadataValue": (
+    "app/models/tenant/property.py::PropertyValue": (
         "model DDL: the CHECK lists the PROPERTY_TARGETS constant, the partial "
         "indexes name the model's own value columns"
+    ),
+    "app/models/tenant/tag.py::TagValue": (
+        "model DDL: the partial indexes name the model's own value columns"
     ),
     "app/models/tenant/initiative.py::InitiativeRule": (
         "model DDL: the partial index names the CLOSED_TO_AI constant"

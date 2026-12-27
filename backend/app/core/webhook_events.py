@@ -106,7 +106,7 @@ def _vocabulary(tools: ToolSet = BUILTIN_TOOLS) -> dict[str, frozenset[str]]:
             # brings its whole vocabulary: an edge says ``tags`` or
             # ``attachments`` depending on what it is, and both are nameable.
             # A label the row decides may name fewer of them: a value's
-            # ``metadata`` is on only the kinds that carry an owner's. A
+            # ``properties`` is on only the kinds that carry an owner's. A
             # junction whose direction is news names both ways beside it.
             for label in {
                 *(spec.facet_values or {spec.facet}),

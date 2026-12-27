@@ -14,10 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![An initiative's files with the Folders and Tags panel beside them, open on Maps and the Castle Ravenloft folder inside it](docs/images/releases/file-folders.webp)
 
+- **Tags that hold a value.** A tag can hold a date, a number, a choice, a person and more, set on each thing it's on, and belongs to the community or to one initiative. A choice tag lists each choice as a row, such as "Approval: Draft".
+
+  ![A task's tags, one holding the choice Difficulty: Deadly, above the initiative's Deadline, Owner and XP Reward](docs/images/releases/tags-hold-values.webp)
+  ![The tag picker searched for Difficulty, listing each of its choices as a row, with the task's choice ticked](docs/images/releases/tag-picker-choices.webp)
+  ![An initiative's settings on the Tags tab, listing its tags with each one's type and how many things carry it](docs/images/releases/initiative-tags.webp)
+
 - **Save a task as a task type.** In a task's **⋯**, **Save as task type** gives new tasks its layout, description, checklist, priority and repeat. **Copy from a project** brings the type to your other projects.
 - **Ask somebody to approve a task.** Under **Approval**, ask whoever has to sign off, and the task can't be finished or moved to another project until each of them selects **Approve**. **Request changes** takes a comment that goes on the task, and cards and tables show how many have approved.
 - **Write a widget's number in.** A **Chart**, **Stat** or **Progress** widget's number can be written in by hand rather than queried: pick **Written in** under **Data** in **Configure**. Each number keeps the day it was written, so a **Chart** draws them over time and says whether you're on track for its target.
 - **Edit Pages and Numbers files.** **Edit** on one turns it into a document or a spreadsheet, a sheet for each of its tables, formulas included. They and Keynote files you upload from now on show with documents, spreadsheets and presentations; upload an older one again as a new version.
+- **Properties on every tool.** Calendars, wikis and tool plug-ins in an initiative get fields of their own for their events, pages and rows, as projects and collections have: add them under **Properties** in the tool's settings.
 - **Text after a plug-in setting's box.** A plug-in can show text after one of its settings, such as `.myshopify.com` after the Shopify plug-in's **Store**, so you type only the store's name.
 
 - **More than 400 spreadsheet functions.** `SUMIFS`, `COUNTIFS`, `XLOOKUP`, `FILTER`, `SORT`, `UNIQUE`, `PMT`, `IRR`, `SUBTOTAL` and many more now work, in dashboards and exports too. `FILTER`, `SORT` and `UNIQUE` fill the cells below and beside them.
@@ -42,8 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Metadata is tags.** An initiative's metadata becomes its own tags, values and all, under **Tags** in its settings. Renaming, recoloring or deleting a tag takes a community admin, or one of the initiative's managers for its own tags. A dashboard widget that added up that metadata reads **Tag values** now: switch its data to them.
 - **Plug-ins show in a community's activity.** What a plug-in creates, moves or finishes gets a card with the plug-in's name, after the things people changed.
 - **One View menu for lists.** **View** picks **Grid** or **List**, or a calendar's **Week** or **Month**. **Tags** shows the tag tree beside either layout, so you can browse a table by tag.
+- **Status and tags on calendars and wikis.** A calendar, while it's the one in view, and a wiki's page tree show its status and tags at the top, as other tools do.
 - **Documents show their pages.** In **View** › **Layout** › **Page layout**, a document is laid out on separate sheets of its paper size, with the space between them, rather than on one long sheet. A table's header row repeats at the top of each page it runs onto.
 
   ![A document in Page layout, its equipment table going on to a second page under the same header row](docs/images/releases/table-header-repeat.webp)
@@ -55,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Less space under tables.** What follows a table in a document or wiki sits at its usual distance, on the page and in PDFs, so some pages end a little later.
 - **Values that don't update are marked.** An imported cell whose function we don't have shows the value its file was saved with, now with an orange corner to say so. `MMULT`, `MDETERM`, `MUNIT`, `BAHTTEXT` and `DBCS` no longer work, and show `#NAME?` in sheets that use them.
 - **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example. An error code now has the same HTTP status on every route, so some statuses changed: a query that can't run is a `422`, and a file that's too large a `413`.
+- **Plug-in API 13.0.** This release serves plug-in API 13.0, so a plug-in installs or updates only from a release built with initiative-plugin-sdk 13, in which tags hold values and what a plug-in keeps on items is its properties. A plug-in no longer asks for access to **Properties**: it reaches a tool's properties with its access to that tool. Automations and other plug-ins that keep values on items need their release built for it.
 
 ### Fixed
 

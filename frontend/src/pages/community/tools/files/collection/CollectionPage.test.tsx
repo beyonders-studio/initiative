@@ -37,7 +37,7 @@ import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { layOutVirtualList } from "@/__tests__/helpers/layOutVirtualList";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { queryClient } from "@/lib/queryClient";
 import { numberFormat } from "@/ui/lib/intl";
 
@@ -285,22 +285,23 @@ describe("a collection's page", () => {
     const price = buildPropertyDefinition({
       id: 22,
       name: "Price",
-      type: MetadataType.currency,
+      type: PropertyType.currency,
       currency: "EUR",
-      collection_id: 5,
+      owner: "collection",
+      owner_id: 5,
     });
     serve(
-      buildCollection({ id: 5, metadata: [price] }),
+      buildCollection({ id: 5, file_properties: [price] }),
       [
         buildCollectionFile({
           id: 4,
           name: "Lamp",
           file_size: 2048,
-          metadata: [
+          collection_properties: [
             buildPropertySummary({
               property_id: 22,
               name: "Price",
-              type: MetadataType.currency,
+              type: PropertyType.currency,
               currency: "EUR",
               value: 12.5,
             }),
@@ -356,14 +357,21 @@ describe("a collection's page", () => {
 
   it("opens a file that is not a picture beside its table, with its values there", async () => {
     let propertiesServed = false;
-    const caption = buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 });
+    const caption = buildPropertyDefinition({
+      id: 21,
+      name: "Caption",
+      owner: "collection",
+      owner_id: 5,
+    });
     serve(
-      buildCollection({ id: 5, metadata: [caption] }),
+      buildCollection({ id: 5, file_properties: [caption] }),
       [
         buildCollectionFile({
           id: 4,
           name: "Price list",
-          metadata: [buildPropertySummary({ property_id: 21, name: "Caption", value: "Spring" })],
+          collection_properties: [
+            buildPropertySummary({ property_id: 21, name: "Caption", value: "Spring" }),
+          ],
         }),
       ],
       tableOf(["name", "property:21"]),

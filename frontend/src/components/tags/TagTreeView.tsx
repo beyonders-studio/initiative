@@ -4,10 +4,12 @@ import { useTranslation } from "react-i18next";
 
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { getItem, setItem } from "@/lib/storage";
+import { tagRows } from "@/lib/tags";
 import { buildTagTree, countFilesForNode, type TagTreeNode } from "@/lib/tagTree";
 import { Button } from "@/ui/button";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
+import { holdsChoices } from "@/ui/properties/propertyHelpers";
 import { ScrollArea } from "@/ui/scroll-area";
 
 export const UNTAGGED_PATH = "__untagged__";
@@ -36,6 +38,9 @@ function saveExpandedState(state: Record<string, boolean>) {
 interface TagTreeViewProps {
   tags: TagSummary[];
   tagCounts: Record<number, number>;
+  /** How many hold each option of a choice tag, by tag: such a tag is a row
+   *  per choice, picked by the row's key. */
+  choiceCounts?: Record<string, Record<string, number>>;
   /** Offers "Not tagged" with this count; left off for a list that cannot be
    *  narrowed to the untagged. */
   untaggedCount?: number | null;
@@ -43,9 +48,12 @@ interface TagTreeViewProps {
   onToggleTag: (fullPath: string, ctrlKey: boolean) => void;
 }
 
+const NO_CHOICE_COUNTS: Record<string, Record<string, number>> = {};
+
 export const TagTreeView = ({
   tags,
   tagCounts,
+  choiceCounts = NO_CHOICE_COUNTS,
   untaggedCount,
   selectedTagPaths,
   onToggleTag,
@@ -104,6 +112,7 @@ export const TagTreeView = ({
             node={node}
             depth={0}
             docCountByTagId={docCountByTagId}
+            choiceCounts={choiceCounts}
             selectedTagPaths={selectedTagPaths}
             expandedState={expandedState}
             onToggleExpand={toggleExpanded}
@@ -137,6 +146,7 @@ interface TagTreeFilterNodeProps {
   node: TagTreeNode;
   depth: number;
   docCountByTagId: Map<number, number>;
+  choiceCounts: Record<string, Record<string, number>>;
   selectedTagPaths: Set<string>;
   expandedState: Record<string, boolean>;
   onToggleExpand: (fullPath: string) => void;
@@ -147,6 +157,7 @@ const TagTreeFilterNode = ({
   node,
   depth,
   docCountByTagId,
+  choiceCounts,
   selectedTagPaths,
   expandedState,
   onToggleExpand,
@@ -173,9 +184,43 @@ const TagTreeFilterNode = ({
     onToggleTag(node.fullPath, e.ctrlKey || e.metaKey);
   };
 
+  // A choice tag's rows, "Approval: Draft", one per choice.
+  const { tag } = node;
+  const choiceRows =
+    tag && holdsChoices(tag) && tag.options?.length
+      ? tagRows([tag]).map((row) => (
+          <button
+            key={row.key}
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              onToggleTag(row.key, e.ctrlKey || e.metaKey);
+            }}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+              "hover:bg-accent",
+              selectedTagPaths.has(row.key) && "bg-accent"
+            )}
+          >
+            <span
+              className="h-3 w-3 shrink-0 rounded-full"
+              style={{ backgroundColor: colorCss(tag.color) ?? "var(--muted-foreground)" }}
+            />
+            <span className="min-w-0 flex-1 truncate text-left">
+              {node.segment}
+              {row.label.slice(tag.name.length)}
+            </span>
+            <span className="shrink-0 text-muted-foreground text-xs">
+              {choiceCounts[tag.id]?.[row.option ?? ""] ?? 0}
+            </span>
+          </button>
+        ))
+      : null;
+
   // Leaf node
   if (!hasChildren) {
     if (!node.tag) return null;
+    if (choiceRows) return choiceRows;
     return (
       <button
         type="button"
@@ -233,12 +278,14 @@ const TagTreeFilterNode = ({
           className={cn("space-y-0.5 border-l pl-2", depth < MAX_INDENT && "ml-3")}
           style={{ borderColor: colorCss(nodeColor) }}
         >
+          {choiceRows}
           {node.children.map((child) => (
             <TagTreeFilterNode
               key={child.fullPath}
               node={child}
               depth={depth + 1}
               docCountByTagId={docCountByTagId}
+              choiceCounts={choiceCounts}
               selectedTagPaths={selectedTagPaths}
               expandedState={expandedState}
               onToggleExpand={onToggleExpand}

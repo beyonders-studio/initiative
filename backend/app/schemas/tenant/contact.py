@@ -14,6 +14,7 @@ from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.folder import FolderOnCreate, FolderSummaryBase
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
+from app.schemas.tenant.tag import TagsIn
 
 #: The longest label a detail takes: "Office", "Mobile", "Billing".
 LABEL_MAX_LENGTH = 40
@@ -100,7 +101,7 @@ class ContactCreate(FolderOnCreate):
     """Their websites, in the order they are shown."""
     initiative_id: int | None = None
     """The initiative the contact belongs to, or ``null`` for one of the community's."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
     """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
     initiative, or of the community, can read it."""

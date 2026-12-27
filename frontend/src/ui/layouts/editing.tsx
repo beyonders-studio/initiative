@@ -16,6 +16,8 @@ import type {
   PropertyStep,
   PropertySummary,
   PropertyValueInput,
+  TagBulkEditRequest,
+  TagSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
@@ -42,7 +44,15 @@ export type ItemEdit<I, P> = { shows: Partial<I> } & (
   | {
       properties: { values: PropertyValueInput[]; removed?: number[]; steps?: PropertyStep[] };
     }
+  | { tags: TagEdit }
 );
+
+/** A change to an item's tags, which names only those it changes, so one
+ *  person's leaves another's standing: those put on or given another value,
+ *  those taken off, and options of a multi-select or steps of a counter
+ *  changed from what each holds. Its `shows` names the item's tags as they
+ *  then read. */
+export type TagEdit = Pick<TagBulkEditRequest, "add_tags" | "remove_tag_ids" | "options" | "steps">;
 
 /** One field's save, and how a change is sent: `undo`, where given, is the
  *  change that puts it back. Settles true once the change is saved. */
@@ -116,6 +126,15 @@ export const useItemDraft = <I extends DraftItem, P>(
         held.item = { ...held.item, ...(edit.shows as Partial<I>) };
         if ("patch" in edit) {
           held.fields = { ...held.fields, ...(edit.patch as Partial<P>) };
+        } else if ("tags" in edit) {
+          // Nothing is saved yet to change from: it is given its tags whole.
+          const tags = (edit.shows as { tags?: TagSummary[] }).tags ?? [];
+          held.fields = {
+            ...held.fields,
+            tags: tags.map((tag) =>
+              tag.type ? { tag_id: tag.id, value: tag.value } : { tag_id: tag.id }
+            ),
+          } as Partial<P>;
         } else {
           for (const { property_id, value } of edit.properties.values) {
             held.values.set(property_id, value);

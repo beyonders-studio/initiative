@@ -3,11 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildRevision, buildUser } from "@/__tests__/factories";
+import { buildRevision, buildTag, buildTagSummary, buildUser } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
+import { tagsHandler } from "@/__tests__/helpers/handlers/tag.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import type { RevisionRead } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType, type RevisionRead } from "@/api/generated/initiativeAPI.schemas";
 import { activityLastVisitKey } from "@/lib/activityLastVisit";
 import { setItem } from "@/lib/storage";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
@@ -59,7 +60,7 @@ const serve = (revisions: RevisionRead[] = REVISIONS) =>
     )
   );
 
-const Page = (props: Omit<VersionHistoryProps, "kind" | "item">) => {
+const Page = (props: Omit<VersionHistoryProps, "kind" | "item"> & Partial<VersionHistoryProps>) => {
   const history = useVersionHistoryMenu({
     kind: "file",
     item: { id: FILE },
@@ -236,6 +237,75 @@ describe("version history with a body", () => {
 
     await waitFor(() => expect(body.save).toHaveBeenCalledWith(doc("First draft")));
     expect(save).toHaveBeenCalledWith({ name: "Old" });
+  });
+
+  it("puts a tag back with its value, and empties one whose value was given since", async () => {
+    // At eleven Stage came off, holding Draft, and Notes, on it with no
+    // value, was written again holding one.
+    const tagRow = (tag_id: number, value_text: string | null) => ({
+      entity_type: "file",
+      entity_id: FILE,
+      tag_id,
+      value_text,
+    });
+    const edit = (id: number, action: string, row: Record<string, unknown>) =>
+      buildRevision({
+        id,
+        occurred_at: at(3),
+        editors: [],
+        source: "tag_values",
+        action,
+        changes: null,
+        source_row: row,
+      });
+    serve([
+      edit(42, "created", tagRow(5, "Later")),
+      edit(41, "deleted", tagRow(5, null)),
+      edit(40, "deleted", tagRow(4, "Draft")),
+      ...REVISIONS,
+    ]);
+    const sent: unknown[] = [];
+    server.use(
+      tagsHandler([
+        buildTag({ id: 4, name: "Stage", type: PropertyType.text }),
+        buildTag({ id: 5, name: "Notes", type: PropertyType.text }),
+      ]),
+      communityHttp.put(`/tags/values/file/${FILE}`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ items: [] });
+      })
+    );
+    const notes = buildTagSummary({
+      id: 5,
+      name: "Notes",
+      type: PropertyType.text,
+      value: "Later",
+    });
+    const user = userEvent.setup();
+    const file = { id: FILE, tags: [notes] };
+    renderWithProviders(<Page save={vi.fn()} item={file} />);
+
+    const sheet = await openHistory(user);
+    // Notes, on it throughout, lists its value; Stage, its going.
+    const [latest] = await versionsIn(sheet);
+    await user.click(latest);
+    expect(await within(sheet).findByText("Notes")).toBeVisible();
+    expect(within(sheet).queryByText("Nothing here you can see changed.")).toBeNull();
+    const menus = within(sheet).getAllByRole("button", { name: /Options for the version/ });
+    await user.click(menus[1]);
+    await user.click(await screen.findByRole("menuitem", { name: "Restore this version" }));
+    await user.click(await screen.findByRole("button", { name: "Restore" }));
+
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          tags: [
+            { tag_id: 5, value: null },
+            { tag_id: 4, value: "Draft" },
+          ],
+        },
+      ])
+    );
   });
 
   it("makes a copy holding a version's body", async () => {

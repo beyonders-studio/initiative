@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildInitiative,
+  buildPropertySummary,
   buildWiki,
   buildWikiPage,
   initiativeCan,
@@ -345,5 +346,22 @@ describe("moderating a page", () => {
     expect(await screen.findByRole("menuitem", { name: "Warn…" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Clear reactions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Lock comments" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a wiki page's properties", () => {
+  it("are read under its title, not in the drawer its tags open in", async () => {
+    reading();
+    pages["11"] = {
+      ...pages["11"],
+      properties: [
+        buildPropertySummary({ name: "Reviewed by", value: "Ada", owner: "wiki", owner_id: 3 }),
+      ],
+    };
+    renderPageView();
+
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Properties" })).toHaveTextContent("Reviewed by");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

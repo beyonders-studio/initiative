@@ -1,16 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
-import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
-import { TagPicker } from "@/components/tags";
-import { itemSaves } from "@/hooks/useFieldSave";
+import { type ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { TagsField } from "@/components/tags/TagsField";
+import { type FieldSaveKind, itemSaves, useHeldItem } from "@/hooks/useFieldSave";
 import { pluginToolRowSaves } from "@/hooks/usePluginToolRows";
-import { propertySaves } from "@/hooks/useProperties";
-import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useServerForm } from "@/hooks/useServerForm";
 import { useSetToolComments } from "@/hooks/useToolComments";
-import { useSetToolTags } from "@/hooks/useToolTags";
+import { type TagHolder, type TagsPatch, tagSaves } from "@/hooks/useToolTags";
 import { toast } from "@/lib/mascotToast";
 import { toolText } from "@/lib/toolPlugins";
 import { isBuiltInTool } from "@/lib/tools";
@@ -18,7 +15,6 @@ import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
-import { PropertiesField } from "@/ui/layouts/fieldEditors";
 import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 
@@ -65,13 +61,12 @@ const ToolTemplateCard = () => {
 };
 
 export const DetailsPage = () => {
-  const { t, i18n } = useTranslation(["common", "properties"]);
+  const { t, i18n } = useTranslation("common");
   const { tool, plugin, entity, update, detailsExtra, detailsInline } = useToolSettings();
   // A tool plug-in's description is the text field that describes its rows,
   // named as it names it; one with none has only a name here.
   const describes = plugin ? plugin.description : true;
   const canManage = entity.can.edit;
-  const propertyEnv = usePropertyEnv({ initiativeId: entity.initiative_id, enabled: canManage });
 
   // Name and description wait for Save, so a refetch arriving mid-sentence
   // must not take the sentence away.
@@ -86,17 +81,20 @@ export const DetailsPage = () => {
 
   // The rest are written the moment they are changed, so the local copy is
   // only the preview and the server stays the truth.
-  const [tags, setTags] = useState<TagSummary[]>(entity.tags ?? []);
   const [commentsEnabled, setCommentsEnabled] = useState(entity.comments_enabled);
 
   const [prevEntity, setPrevEntity] = useState(entity);
   if (prevEntity !== entity) {
     setPrevEntity(entity);
-    setTags(entity.tags ?? []);
     setCommentsEnabled(entity.comments_enabled);
   }
 
-  const setToolTags = useSetToolTags(tool);
+  const tagsSaves: FieldSaveKind<TagHolder, TagsPatch> = isBuiltInTool(tool)
+    ? tagSaves[tool as ContentKind]
+    : pluginToolRowSaves(tool);
+  // What was saved shows until the page reads the tool again.
+  const holder = useMemo(() => ({ tags: entity.tags ?? [] }), [entity.tags]);
+  const tags = useHeldItem(tagsSaves, entity.id, holder).tags ?? [];
   const setToolComments = useSetToolComments(tool);
   // A wiki's switch governs the threads on its PAGES, which is not what a
   // card labelled with the wiki's name reads as. Held back until it is
@@ -171,53 +169,23 @@ export const DetailsPage = () => {
           <CardDescription>{t("toolSettings.tagsDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
-          {canManage ? (
-            <TagPicker
-              selectedTags={tags}
-              onChange={(newTags) => {
-                // Tags persist on pick rather than with a Save button, so the
-                // picker shows the new selection immediately and puts the old
-                // one back if the write fails.
-                const previous = tags;
-                setTags(newTags);
-                setToolTags.mutate(
-                  { id: entity.id, tagIds: newTags.map((tag) => tag.id) },
-                  { onError: () => setTags(previous) }
-                );
-              }}
-            />
-          ) : (
-            <p className="text-muted-foreground text-sm">{t("toolSettings.tagsNoAccess")}</p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Definitions belong to an initiative, so a community-level tool has none
-          to offer. */}
-      {entity.initiative_id !== null && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("properties:title")}</CardTitle>
-            <CardDescription>{t("toolSettings.propertiesDescription")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <PropertiesField
-              saves={itemSaves(
-                isBuiltInTool(tool) ? propertySaves[ContentKind[tool]] : pluginToolRowSaves(tool),
-                entity.id
-              )}
-              env={propertyEnv}
+          {canManage || tags.length ? (
+            <TagsField
               id={entity.id}
-              properties={entity.properties ?? []}
+              label={t("toolSettings.tags")}
+              tags={tags}
+              saves={itemSaves(tagsSaves, entity.id)}
               readOnly={!canManage}
               initiativeId={entity.initiative_id}
               canOpen={{ tool, id: entity.id }}
               updatedAt={entity.updated_at}
               hideLabel
             />
-          </CardContent>
-        </Card>
-      )}
+          ) : (
+            <p className="text-muted-foreground text-sm">{t("toolSettings.tagsNoAccess")}</p>
+          )}
+        </CardContent>
+      </Card>
 
       {showsCommentSwitch && (
         <Card>
@@ -231,7 +199,7 @@ export const DetailsPage = () => {
               checked={commentsEnabled}
               onCheckedChange={(value) => {
                 // Saved on flip rather than behind the Save button above, like
-                // the tag picker: the switch shows the new state immediately and
+                // the tags: the switch shows the new state immediately and
                 // puts the old one back if the write fails.
                 const previous = commentsEnabled;
                 setCommentsEnabled(value);

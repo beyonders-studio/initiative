@@ -34,7 +34,7 @@ The notice goes to the top of the board, under anything pinned, and everyone it'
 
 The body is written in the same editor as a text document, with a shorter toolbar and the full `/` menu, up to 10,000 characters. Pictures, links and [smart chips](editor.md#smart-chips) all work, so "the field trip forms are due" can carry a chip showing that task's status long after you wrote it. A notice can have no body at all: a headline and a poll is a perfectly good notice.
 
-If the initiative's notices [require](layouts.md#required-fields) tags or metadata, the dialog asks for them under the editor and waits until they're in.
+If the initiative's notices [require](layouts.md#required-fields) tags, or a value for a tag, the dialog asks for them under the editor and waits until they're in.
 
 ![An initiative's board, with a pinned post, a poll and who has read each post](../images/tools/posts.webp#only-light)
 ![An initiative's board, with a pinned post, a poll and who has read each post](../images/tools/posts.dark.webp#only-dark)

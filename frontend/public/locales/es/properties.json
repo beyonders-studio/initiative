@@ -1,10 +1,6 @@
 {
-  "title": "Metadatos",
-  "titleWithMetadata": "Propiedades y metadatos",
-  "addMetadata": "Añadir metadatos",
-  "addPropertyOrMetadata": "Añadir propiedad o metadatos",
-  "noMetadata": "Sin metadatos",
-  "noPropertiesOrMetadata": "Sin propiedades ni metadatos",
+  "title": "Propiedades",
+  "addProperty": "Añadir propiedad",
   "saving": "Guardando…",
   "saved": "Guardado",
   "remove": "Quitar",
@@ -26,19 +22,14 @@
     "signature": "Firma",
     "link": "Enlace",
     "badge": "Insignia",
-    "json": "Datos"
+    "json": "Datos",
+    "none": "Sin valor"
   },
   "picker": {
     "placeholder": "Buscar…",
     "empty": "Nada coincide",
-    "createHeading": "Nuevos metadatos",
     "createPropertyHeading": "Nueva propiedad",
-    "ownerLabel": "Pertenece a",
-    "owner": {
-      "project": "Propiedades de este proyecto",
-      "collection": "Propiedades de esta colección",
-      "initiative": "Metadatos de la iniciativa"
-    },
+    "createTagHeading": "Etiqueta nueva",
     "namePlaceholder": "Nombre",
     "typeLabel": "Tipo",
     "createButton": "Crear",
@@ -85,17 +76,10 @@
     "updatedAfterSigning": "Actualizado después de la firma"
   },
   "manager": {
-    "title": "Metadatos",
-    "description": "Los metadatos guardan valores en todo lo que hay en esta iniciativa: sus tareas, archivos, eventos y lo demás.",
-    "newDefinition": "Nuevos metadatos",
-    "editDefinition": "Editar metadatos",
     "nameLabel": "Nombre",
     "typeLabel": "Tipo",
     "optionsLabel": "Opciones",
     "colorLabel": "Color",
-    "delete": "Eliminar metadatos",
-    "deleteConfirmTitle": "¿Eliminar estos metadatos?",
-    "deleteConfirmBody": "Se eliminarán junto con todos los valores que tengan en esta iniciativa.",
     "deleteSavedViews_one": "{{count}} vista guardada filtra por este campo; se le quitará ese filtro.",
     "deleteSavedViews_other": "{{count}} vistas guardadas filtran por este campo; se les quitarán esos filtros.",
     "orphanedWarning": "{{count}} valores existentes hacen referencia a opciones eliminadas. Se mostrarán como 'Opción desconocida' hasta que se actualicen.",
@@ -105,23 +89,12 @@
     "setValuesError": "No se pudo guardar el valor",
     "moveUp": "Subir {{name}}",
     "moveDown": "Bajar {{name}}",
-    "toolsTitle": "Propiedades de proyectos y colecciones",
-    "toolsDescription": "Las propiedades propias de cada proyecto y colección que puedes editar. También se crean, editan y eliminan en su editor de diseño.",
+    "toolsTitle": "Propiedades de las herramientas",
+    "toolsDescription": "Las propiedades propias de cada herramienta y colección que puedes editar. Las de una herramienta también se crean, editan y eliminan en su configuración; las de una colección, en su editor de diseño.",
     "noTools": "No hay propiedades que puedas editar",
-    "owner": {
-      "project": "Proyecto",
-      "collection": "Colección"
-    },
     "select": "Seleccionar {{name}}",
     "selected_one": "{{count}} seleccionado",
     "selected_other": "{{count}} seleccionados",
-    "promote": "Convertir en metadatos",
-    "promoteBody_one": "Pasa a ser metadatos de esta iniciativa, en todo lo que contiene. Sus valores se trasladan, cada diseño que la muestra muestra los metadatos en su lugar, y se elimina.",
-    "promoteBody_other": "Pasan a ser un solo campo de metadatos de esta iniciativa, en todo lo que contiene. Sus valores se trasladan, cada diseño que muestra una de ellas muestra los metadatos en su lugar, y se eliminan. Si algo tiene valores de varias, se conserva el modificado más recientemente.",
-    "promoteInto": "Se combina con los metadatos «{{name}}», que son del mismo tipo.",
-    "promoteTaken": "Esta iniciativa ya tiene metadatos con este nombre, de otro tipo.",
-    "promoteHint": "Selecciona propiedades de un mismo tipo para convertirlas en metadatos.",
-    "promoted": "Convertido en «{{name}}»",
     "promoteError": "No se pudieron convertir",
     "bulkDeleteTitle_one": "¿Eliminar {{count}} campo?",
     "bulkDeleteTitle_other": "¿Eliminar {{count}} campos?",
@@ -131,7 +104,20 @@
     "deletePreviewError": "No pudimos comprobar qué vistas guardadas filtran por esto.",
     "bulkDeleted_one": "{{count}} campo eliminado",
     "bulkDeleted_other": "{{count}} campos eliminados",
-    "bulkDeleteError": "No se pudieron eliminar"
+    "bulkDeleteError": "No se pudieron eliminar",
+    "create": "Nueva propiedad",
+    "edit": "Editar propiedad",
+    "delete": "Eliminar propiedad",
+    "deleteTitle": "¿Eliminar esta propiedad?",
+    "none": "Aún no hay propiedades",
+    "ofTool": {
+      "description": "Lo que pueden tener {{kinds}} en {{thisKind}}, además de sus etiquetas.",
+      "deleteBody": "Se eliminarán la propiedad y todos sus valores en {{thisKind}}."
+    },
+    "ofPlugin": {
+      "description": "Lo que sus elementos pueden tener además de sus etiquetas.",
+      "deleteBody": "Se eliminarán la propiedad y todos sus valores aquí."
+    }
   },
   "filter": {
     "addFilter": "Añadir filtro",

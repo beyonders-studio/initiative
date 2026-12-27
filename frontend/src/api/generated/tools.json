@@ -138,35 +138,40 @@
       "parent": "project",
       "standalone": false,
       "commentable": true,
-      "archivable": true
+      "archivable": true,
+      "properties": true
     },
     "calendar_event": {
       "code": 2,
       "parent": "calendar",
       "standalone": false,
       "commentable": false,
-      "archivable": false
+      "archivable": false,
+      "properties": true
     },
     "wiki_page": {
       "code": 16,
       "parent": "wiki",
       "standalone": false,
       "commentable": true,
-      "archivable": false
+      "archivable": false,
+      "properties": true
     },
     "collection": {
       "code": 17,
       "parent": "file",
       "standalone": true,
       "commentable": true,
-      "archivable": true
+      "archivable": true,
+      "properties": false
     },
     "form_response": {
       "code": 21,
       "parent": "form",
       "standalone": false,
       "commentable": false,
-      "archivable": true
+      "archivable": true,
+      "properties": false
     }
   },
   "finishing_kinds": ["task", "calendar_event", "project", "form_response", "form"],

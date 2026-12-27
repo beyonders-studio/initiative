@@ -54,8 +54,8 @@ from app.services.marketplace.manifest_values import (
     MAX_PATH_LENGTH,
     check_identifier,
     check_json_size,
-    check_metadata_key,
     check_path,
+    check_property_key,
     check_public_id,
     check_single_line,
     check_uid,
@@ -3280,7 +3280,7 @@ def _item_field(
     declarative: bool,
 ) -> dict[str, Any]:
     field = require_mapping(raw, "field")
-    key = check_metadata_key(field.get("key"), what="field key")
+    key = check_property_key(field.get("key"), what="field key")
     what = f"field {key!r}"
     kind = field.get("kind")
     if not isinstance(kind, str) or kind not in FIELD_KINDS:
@@ -3656,7 +3656,7 @@ def _part_tree(
             if props.get("wrap") is not None:
                 kept["wrap"] = _flag(props["wrap"], what=f"{at} wrap")
         elif node_type in ("field", "value"):
-            key = check_metadata_key(props.get("field"), what=f"{at} field")
+            key = check_property_key(props.get("field"), what=f"{at} field")
             offered(key, field_kinds.get(key), block="fields", at=at)
             kept["field"] = key
         elif node_type == "text":

@@ -32,7 +32,7 @@ import { renderPage } from "@/__tests__/helpers/render";
 import {
   type InitiativeMemberRead,
   type InitiativeRead,
-  MetadataType,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { queryClient } from "@/lib/queryClient";
 
@@ -393,7 +393,7 @@ describe("MembersPage", () => {
         join_form_id: 9,
       });
       const question = buildFormQuestion({
-        definition: { id: 601, name: "Why join?", type: MetadataType.text },
+        definition: { id: 601, name: "Why join?", type: PropertyType.text },
       });
       server.use(
         communityHttp.get("/initiatives/:id/join-requests", () =>
@@ -409,7 +409,7 @@ describe("MembersPage", () => {
                   answers: [
                     buildPropertySummary({
                       property_id: 601,
-                      type: MetadataType.text,
+                      type: PropertyType.text,
                       value: "To build things",
                     }),
                   ],

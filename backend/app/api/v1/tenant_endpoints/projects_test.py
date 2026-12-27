@@ -22,6 +22,7 @@ from app.models.platform.guild import CommunityRole
 from app.models.tenant.initiative import InitiativeRoleModel
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
+from app.schemas.tenant.tag import TagValueInput
 from app.services.tenant import tags as tags_service
 from app.testing import (
     checklist_items,
@@ -924,7 +925,7 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
             tags_service.TAG_LINKS["task"],
             guild_id=admin.guild.id,
             entity_id=task.id,
-            tag_ids=[tag.id],
+            tags=[TagValueInput(tag_id=tag.id)],
         )
     await session.commit()
     outside = await create_task(session, elsewhere, title="Outside")
@@ -957,11 +958,7 @@ async def test_a_copy_carries_its_task_relations_tags_files_and_types(
     tasks = await _tasks_by_title(client, admin, response.json()["id"])
     new_first, new_second = tasks["Design"], tasks["Build"]
     relations = await _relations_of(client, admin, new_first["id"])
-    assert sorted(
-        (r["relationship_type"], r["other"]["id"])
-        for r in relations
-        if r["relationship_type"] != RelationshipType.tagged_with
-    ) == [
+    assert sorted((r["relationship_type"], r["other"]["id"]) for r in relations) == [
         ("depends_on", new_second["id"]),
         ("related_to", outside.id),
     ]

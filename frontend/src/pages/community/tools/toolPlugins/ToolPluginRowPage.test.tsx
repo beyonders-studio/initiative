@@ -543,7 +543,7 @@ describe("a tool plug-in's row and its items", () => {
     await user.click(picker);
     await user.click(await screen.findByRole("option", { name: "Classics" }));
 
-    await waitFor(() => expect(sent).toEqual({ tag_ids: [99] }));
+    await waitFor(() => expect(sent).toEqual({ tags: [{ tag_id: 99 }] }));
   });
 });
 

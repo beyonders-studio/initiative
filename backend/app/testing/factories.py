@@ -88,19 +88,19 @@ from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_secret import GuildPluginSecret
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.initiative import Initiative, InitiativeMember
-from app.models.tenant.metadata import (
-    MetadataDefinition,
-    MetadataType,
-    MetadataValue,
-)
 from app.models.tenant.plugin_connection_secret import PluginConnectionSecret
 from app.models.tenant.post import Post
 from app.models.tenant.post_poll import PostPoll, PostPollOption
 from app.models.tenant.project import Project
+from app.models.tenant.property import (
+    PropertyDefinition,
+    PropertyType,
+    PropertyValue,
+)
 from app.models.tenant.reaction import Reaction
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
-from app.models.tenant.tag import Tag
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import (
     Task,
     TaskAssignee,
@@ -1054,26 +1054,27 @@ async def create_property_definition(
     initiative: Initiative | None,
     *,
     name: str | None = None,
-    type: MetadataType = MetadataType.text,
+    type: PropertyType = PropertyType.text,
     options: list[dict] | None = None,
     color: str | None = None,
     position: float = 0.0,
     project: Project | None = None,
     collection: Collection | None = None,
+    tool: tuple[str, int] | None = None,
     plugin: GuildPlugin | None = None,
     key: str | None = None,
     commit: bool = True,
     **overrides: Any,
-) -> MetadataDefinition:
+) -> PropertyDefinition:
     """
-    Create a test metadata definition with sensible defaults.
+    Create a test property definition with sensible defaults.
 
     Auto-generates a unique name if not provided. When ``type`` is a
     select/multi_select and ``options`` is None, seeds a default option
     list so the definition is valid; money is in US dollars. With
     ``project`` or ``collection``, it is that project's or collection's
-    metadata. With ``plugin`` (and no ``initiative``), it is the install's
-    metadata under ``key``, named by it; ``list`` and ``shown_on`` go in
+    property, and with ``tool`` (a kind and an id) that tool's. With ``plugin`` (and no ``initiative``), it is the install's
+    property under ``key``, named by it; ``list`` and ``shown_on`` go in
     ``overrides``.
 
     Args:
@@ -1088,26 +1089,35 @@ async def create_property_definition(
         **overrides: Override any default field values
 
     Returns:
-        Created MetadataDefinition instance
+        Created PropertyDefinition instance
     """
+    if project is not None:
+        tool = (Tool.project.value, int(project.id or 0))
+    elif collection is not None:
+        tool = ("collection", int(collection.id or 0))
+    if (tool, plugin, overrides.get("form_version_id")) == (None, None, None):
+        raise TypeError(
+            "a property is a project's, a collection's, a plug-in's or a form's:"
+            " an initiative's own field is a tag (create_tag)"
+        )
     await route_session_to_guild(session, guild_of(initiative or plugin))
 
     if name is None:
         name = key or f"Prop {datetime.now(UTC).timestamp()}"
 
-    if type in {MetadataType.select, MetadataType.multi_select} and options is None:
+    if type in {PropertyType.select, PropertyType.multi_select} and options is None:
         options = [
             {"value": "a", "label": "A"},
             {"value": "b", "label": "B"},
         ]
-    elif type not in {MetadataType.select, MetadataType.multi_select}:
+    elif type not in {PropertyType.select, PropertyType.multi_select}:
         # Non-select types don't store options.
         options = None
 
     defaults = {
         "initiative_id": initiative.id if initiative is not None else None,
-        "project_id": project.id if project is not None else None,
-        "collection_id": collection.id if collection is not None else None,
+        "owner": tool[0] if tool is not None else None,
+        "owner_id": tool[1] if tool is not None else None,
         "install_id": plugin.id if plugin is not None else None,
         "key": key,
         "name": name,
@@ -1115,14 +1125,14 @@ async def create_property_definition(
         "position": position,
         "color": color,
         "options": options,
-        "currency": "USD" if type is MetadataType.currency else None,
+        "currency": "USD" if type is PropertyType.currency else None,
         "counter": {"step": 1, "min": None, "max": None, "initial": 0}
-        if type is MetadataType.counter
+        if type is PropertyType.counter
         else None,
     }
 
     data = {**defaults, **overrides}
-    definition = MetadataDefinition(**data)
+    definition = PropertyDefinition(**data)
     session.add(definition)
 
     if commit:
@@ -1135,13 +1145,13 @@ async def create_property_definition(
 async def create_property_value(
     session: AsyncSession,
     entity: Any,
-    definition: MetadataDefinition,
+    definition: PropertyDefinition,
     *,
     commit: bool = True,
     **value_kwargs: Any,
-) -> MetadataValue:
+) -> PropertyValue:
     """
-    Attach a typed metadata value to any tool or sub-tool row.
+    Attach a typed property value to any tool or sub-tool row.
 
     Accepts any of ``value_text``, ``value_number``, ``value_boolean``,
     ``value_date``, ``value_datetime``, ``value_user_id``, ``value_json``,
@@ -1150,18 +1160,18 @@ async def create_property_value(
     Args:
         session: Database session
         entity: The row to attach the value to (a task, a file, a counter, …)
-        definition: MetadataDefinition the value references
+        definition: PropertyDefinition the value references
         commit: Whether to commit the transaction (default True)
         **value_kwargs: Typed column values
 
     Returns:
-        Created MetadataValue instance
+        Created PropertyValue instance
     """
-    from app.services.tenant.metadata import link_for
+    from app.services.tenant.properties import link_for
 
     await route_session_to_guild(session, guild_of(entity))
 
-    row = MetadataValue(
+    row = PropertyValue(
         entity_type=link_for(entity).target,
         entity_id=entity.id,
         property_id=definition.id,
@@ -2388,14 +2398,28 @@ async def create_tag(
     guild: Guild,
     *,
     name: str | None = None,
+    initiative: Initiative | None = None,
+    type: PropertyType | None = None,
     commit: bool = True,
     **overrides: Any,
 ) -> Tag:
-    """Create a guild-scoped tag."""
+    """Create a tag: the community's, or with ``initiative`` that
+    initiative's. With ``type`` it holds a value of that type, with the
+    options, currency or counter it needs, as ``create_property_definition``
+    seeds them; without, none."""
     await route_session_to_guild(session, guild.id)
 
     defaults = {
         "name": name or f"tag-{datetime.now(UTC).timestamp()}",
+        "initiative_id": initiative.id if initiative is not None else None,
+        "type": type,
+        "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]
+        if type in {PropertyType.select, PropertyType.multi_select}
+        else None,
+        "currency": "USD" if type is PropertyType.currency else None,
+        "counter": {"step": 1, "min": None, "max": None, "initial": 0}
+        if type is PropertyType.counter
+        else None,
     }
     tag = Tag(**{**defaults, **overrides})
     session.add(tag)
@@ -2407,16 +2431,22 @@ async def create_tag(
     return tag
 
 
-async def assign_tag(session, entity, tag, *, commit: bool = False):
-    """Put a tag on something — the edge a tagging surface writes.
+async def assign_tag(session, entity, tag, *, commit: bool = False, **value: Any):
+    """Put a tag on something, as a tagging surface does: one that holds no
+    value, or with ``value`` its typed columns (``value_text="laser"``).
 
     The session is routed from the tag's own community first: a tenant write
-    has to land in a schema, and the edge itself names no community.
+    has to land in a schema, and the row itself names no community.
     """
     from app.services.tenant import tags as tags_service
 
     await route_session_to_guild(session, guild_of(tag))
-    row = tags_service.tag_edge(tags_service.spec_for(entity), entity.id, tag.id)
+    spec = tags_service.spec_for(entity)
+    row = (
+        TagValue(entity_type=spec.kind, entity_id=entity.id, tag_id=tag.id, **value)
+        if value
+        else tags_service.tag_value(spec, entity.id, tag.id)
+    )
     session.add(row)
     if commit:
         await session.commit()
@@ -2942,7 +2972,7 @@ async def create_form(
 
 #: The question a version asks when a test names none.
 _ONE_QUESTION: tuple[dict[str, Any], ...] = (
-    {"name": "Your answer", "type": MetadataType.text},
+    {"name": "Your answer", "type": PropertyType.text},
 )
 
 
@@ -2971,7 +3001,7 @@ async def create_form_version(
     await session.flush()
     asked = []
     for position, spec in enumerate(questions):
-        definition = MetadataDefinition(
+        definition = PropertyDefinition(
             form_version_id=version.id,
             initiative_id=None,
             name=spec["name"],
@@ -3027,7 +3057,7 @@ async def create_form_response(
     """Create ``respondent``'s response to ``version`` of ``form`` (its
     newest published one, made with one text question if it has none), with
     ``answers`` by question id, submitted unless ``submitted`` is false."""
-    from app.services.tenant.metadata import _validate_value_for_type
+    from app.services.tenant.properties import _validate_value_for_type
 
     await route_session_to_guild(session, guild_of(form))
     if version is None:
@@ -3053,10 +3083,10 @@ async def create_form_response(
     session.add(response)
     await session.flush()
     for property_id, value in (answers or {}).items():
-        definition = await session.get(MetadataDefinition, property_id)
+        definition = await session.get(PropertyDefinition, property_id)
         assert definition is not None
         session.add(
-            MetadataValue(
+            PropertyValue(
                 entity_type="form_response",
                 entity_id=response.id,
                 property_id=property_id,

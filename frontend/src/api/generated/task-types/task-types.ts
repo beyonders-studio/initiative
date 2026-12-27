@@ -190,8 +190,8 @@ export function useListTaskTypes<
  * of the project's types, it takes that type's shape, colour, icon and
  * starting values unless it names its own, and a copy of its page. Started
  * from the gallery, it takes the gallery type's, and its fields: the
- * initiative's properties of those names, made where it has none, which its
- * page is then given (``field_ids``).
+ * initiative's tags of those names, made where it has none, which its page
+ * is then given (``tag_ids``).
  * @summary Create task type
  */
 export const createTaskType = (
@@ -436,7 +436,7 @@ export function useListTaskTypeGallery<
  * look, its starting values and its page, after this project's own. One
  * whose name this project has is left out, and so is any past the limit;
  * the response is the copies made. A page from another initiative leaves out
- * the properties it placed, which are that initiative's.
+ * the properties it placed and that initiative's tags.
  * @summary Copy task types
  */
 export const copyTaskTypes = (

@@ -96,7 +96,7 @@ import {
   type Written,
 } from "@/ui/layouts/editing";
 import { TitleField, type TypeaheadField } from "@/ui/layouts/fieldEditors";
-import { PROPERTY_FIELD_PREFIX } from "@/ui/layouts/fields";
+import { PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX } from "@/ui/layouts/fields";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
 import { fromPickerValue, toPickerValue } from "@/ui/lib/localDateTime";
 import { dateTimePattern } from "@/ui/lib/timeFormat";
@@ -180,13 +180,14 @@ const PlainTitleEditor = ({ item: task, label }: EditorProps) => {
  */
 const SmartTitleEditor = ({ item: task, label }: EditorProps) => {
   const { t } = useTranslation("tasks");
-  const { readOnly, askScope } = useTaskLayout();
+  const { readOnly, askScope, initiativeId } = useTaskLayout();
   const drafting = useContext(ItemDraftContext);
   const save = useTaskFieldSave(task, label, askScope);
   // The field shows the title as typed; the task is added as it reads.
   const smart = useSmartTitle({
     text: task.title,
     communityId: useActiveCommunityId(),
+    initiativeId,
     projectId: task.project_id,
     enabled: true,
   });
@@ -360,7 +361,9 @@ export const withoutValues = (task: TaskRead, keys: readonly string[]): TaskRead
     ...(asked.has("approvals") ? { approvals: [] } : {}),
     ...(asked.has("checklist") ? { checklist: [] } : {}),
     ...(asked.has("recurrence") ? { recurrence: null } : {}),
-    ...(asked.has("tags") ? { tags: [] } : {}),
+    tags: asked.has("tags")
+      ? []
+      : task.tags.filter((tag) => !asked.has(`${TAG_FIELD_PREFIX}${tag.id}`)),
     ...(asked.has("dates") ? { start_date: null, due_date: null } : {}),
     properties: task.properties.filter(
       (each) => !asked.has(`${PROPERTY_FIELD_PREFIX}${each.property_id}`)
@@ -435,7 +438,7 @@ const filledInList = filledBy<TaskListRead, TaskUpdate>(
       sentOr(sent, "start_date", task.start_date) != null ||
       sentOr(sent, "due_date", task.due_date) != null,
   },
-  (task) => task.properties
+  (task) => task
 );
 
 /** Asks for what a type's page requires before a task becomes one, and makes
@@ -755,16 +758,25 @@ const ApprovalsEditor = ({ item: task, label }: EditorProps) => {
   );
 };
 
+/** A task's fields' saves, by label, asking which of a series they change. */
+const fieldSaves = (task: TaskRead, askScope: TaskLayoutContext["askScope"]) => ({
+  useSave: (label: string) => useTaskFieldSave(task, label, askScope),
+});
+
 const TagsEditor = ({ item: task, label }: EditorProps) => {
   const { t } = useTranslation("tasks");
-  const { readOnly, askScope } = useTaskLayout();
+  const { readOnly, askScope, initiativeId } = useTaskLayout();
   return (
     <TagsField
+      id={task.id}
       label={label}
       tags={task.tags}
-      save={useTaskFieldSave(task, label, askScope)}
+      saves={fieldSaves(task, askScope)}
       readOnly={readOnly}
       placeholder={t("taskForm.tagsPlaceholder")}
+      initiativeId={initiativeId}
+      canOpen={{ tool: Tool.project, id: task.project_id }}
+      updatedAt={task.updated_at}
     />
   );
 };
@@ -1088,13 +1100,13 @@ export const TASK_DETAIL: InitiativeDetail<TaskRead, TaskLayoutContext, TaskUpda
       approvals: (task, sent) => hasAny(task.approvals) || hasAny(sent.add_approver_ids),
       checklist: (task, sent) => hasAny(sentOr(sent, "checklist", task.checklist)),
       recurrence: (task, sent) => sentOr(sent, "recurrence", task.recurrence) != null,
-      tags: (task, sent) => hasAny(sentOr(sent, "tag_ids", task.tags)),
+      tags: (task, sent) => hasAny(sentOr(sent, "tags", task.tags)),
       // Either date fills them.
       dates: (task, sent) =>
         sentOr(sent, "start_date", task.start_date) != null ||
         sentOr(sent, "due_date", task.due_date) != null,
     },
-    (task) => task.properties
+    (task) => task
   ),
   // A task held for an approval says by whom, wherever its layout leaves the
   // field out.

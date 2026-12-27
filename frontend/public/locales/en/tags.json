@@ -38,7 +38,9 @@
     "bulkDeleteDescription_other": "{{count}} tags will be sent to the trash and hidden from all tasks, projects, and files that use them. You can restore them from Settings → Trash before the retention period ends.",
     "bulkDeleted_one": "{{count}} tag deleted.",
     "bulkDeleted_other": "{{count}} tags deleted.",
-    "selectAll": "Select all tags"
+    "selectAll": "Select all tags",
+    "merged": "Tags merged.",
+    "mergeError": "Couldn't merge the tags."
   },
   "picker": {
     "defaultPlaceholder": "Add tags...",
@@ -49,7 +51,9 @@
     "searchPlaceholder": "Search or create tags...",
     "createTag": "Create \"{{name}}\"",
     "filterLabel": "Tags",
-    "anyTag": "Any tag"
+    "anyTag": "Any tag",
+    "community": "Community",
+    "level": "Level"
   },
   "tree": {
     "notTagged": "Not tagged",
@@ -65,5 +69,38 @@
   "createError": "Unable to create tag.",
   "updateError": "Unable to update tag.",
   "deleteError": "Unable to delete tag.",
-  "toolTagsError": "Unable to update tags."
+  "toolTagsError": "Unable to update tags.",
+  "settings": {
+    "title": "Tags",
+    "description": "Every tag in the community: its own, which go on anything, and each initiative's, which go on what is in it.",
+    "initiativeDescription": "This initiative's own tags, which go on anything in it. The community's tags are set up in its settings.",
+    "none": "No tags yet.",
+    "initiativeNone": "This initiative has no tags of its own yet.",
+    "uses": "Items",
+    "actions": "Actions for {{name}}",
+    "move": "Move…",
+    "moveTitle": "Move {{name}}",
+    "moveTo": "Move to",
+    "pickPlace": "Pick where",
+    "moveSubmit": "Move",
+    "toCommunity": "As the community's, it can go on anything in every initiative.",
+    "leaving_one": "{{count}} item outside {{place}} carries it and will lose it.",
+    "leaving_other": "{{count}} items outside {{place}} carry it and will lose it.",
+    "nothingLeaving": "Nothing outside {{place}} carries it.",
+    "previewError": "We couldn't check what it would come off.",
+    "merge": "Merge into…",
+    "mergeTitle": "Merge {{name}}",
+    "mergeInto": "Into",
+    "pickTag": "Pick a tag",
+    "mergeBody": "“{{into}}” takes its values, its options and the filters naming it, and “{{name}}” goes to the trash.",
+    "mergeNone": "No other tag here holds the same kind of value.",
+    "mergeSubmit": "Merge",
+    "promote": "Make it a tag",
+    "promoteBody_one": "It becomes one of this initiative's tags, on anything in it. Its values move across, every layout that shows it shows the tag instead, and it is deleted.",
+    "promoteBody_other": "They become one of this initiative's tags, on anything in it. Their values move across, every layout that shows one shows the tag instead, and they are deleted. Where something holds values of several, the most recently changed one is kept.",
+    "promoteInto": "Merges into the tag “{{name}}”, which holds the same type.",
+    "promoteTaken": "This initiative already has a tag of this name holding another type.",
+    "promoteHint": "Select properties of one type to make them a tag.",
+    "promoted": "“{{name}}” is a tag now"
+  }
 }

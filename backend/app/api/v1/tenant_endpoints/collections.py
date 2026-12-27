@@ -6,8 +6,8 @@ role creates files in its initiative. Adding a file also takes being able to
 open it. What is in a collection is listed by the Files list itself
 (``GET /collections/{id}/files``, in ``tool_lists``).
 
-A collection's metadata is defined at ``/property-definitions`` with
-``collection_id``; its values on the collection's files are written here, by
+A collection's properties are defined at ``/property-definitions`` with
+``owner=collection``; its values on the collection's files are written here, by
 whoever may change the collection.
 """
 
@@ -60,7 +60,7 @@ from app.schemas.tenant.collection import (
     CollectionFileMove,
     CollectionFilesAdd,
     CollectionListResponse,
-    CollectionMetadataBulkSetRequest,
+    CollectionPropertiesBulkSetRequest,
     CollectionRead,
     CollectionShapeGroup,
     CollectionUpdate,
@@ -71,7 +71,7 @@ from app.schemas.tenant.share_request import HiddenFiles
 from app.services.permissions import Action
 from app.services.tenant import archive as archive_service
 from app.services.tenant import collections as collections_service
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import required_fields
 from app.services.tenant import share_requests as share_requests_service
 from app.services.tenant import tags as tags_service
@@ -166,7 +166,7 @@ async def list_collection_shapes(
     guild_context: FilesRead,
 ) -> ItemList[CollectionShapeGroup]:
     """The ready-made shapes a new collection can start as, grouped, in the
-    reader's language: the lists each shows and opens on, and its metadata."""
+    reader's language: the lists each shows and opens on, and its properties."""
     return ItemList(
         items=collections_service.shapes(getattr(current_user, "locale", None) or "en")
     )
@@ -245,7 +245,7 @@ async def create_collection(
     """Make a collection of files. It starts with the files named, each one a
     file of the initiative the reader can open. Takes the initiative role's
     right to create files. It starts blank, as a ready-made ``shape`` with
-    its words in the maker's language, or with the metadata and lists of
+    its words in the maker's language, or with the properties and lists of
     ``shape_from``, a collection of the same initiative the maker sees."""
     initiative = await resource_access.prepare_create(
         session, Tool.file, payload.initiative_id, current_user, guild_context
@@ -277,15 +277,14 @@ async def create_collection(
         )
     elif source is not None:
         await collections_service.copy_shape(session, source, collection)
-    if payload.tag_ids:
+    if payload.tags:
         await tags_service.set_entity_tags(
             session,
             _TAGS,
             guild_id=guild_context.guild_id,
             entity_id=collection.id,
-            tag_ids=payload.tag_ids,
+            tags=payload.tags,
         )
-    await metadata_service.write_on_create(session, collection, payload.properties)
     await session.commit()
     return await _read(session, collection.id, guild_context)
 
@@ -412,7 +411,7 @@ async def add_collection_files(
     guild_context: FilesWrite,
 ) -> CollectionRead:
     """Put files in a collection: each a file of its initiative the reader can
-    open, starting with ``metadata``'s values of the collection's metadata.
+    open, starting with ``properties``' values of the collection's properties.
     They go at the top of its order, as listed here. One already in it stays
     as it is. A person gives each value the collection's file page requires."""
     collection = await resource_access.load_child(
@@ -425,10 +424,10 @@ async def add_collection_files(
     files = (await session.exec(select(File).where(ids_in(col(File.id), added)))).all()
     try:
         for file in files:
-            await metadata_service.set_values(
+            await properties_service.set_values(
                 session,
                 file,
-                payload.metadata,
+                payload.properties,
                 initiative_id=collection.initiative_id,
                 removed=[],
                 collection_id=collection.id,
@@ -481,35 +480,35 @@ async def move_collection_file(
 
 
 @router.get(
-    "/{collection_id}/files/{file_id}/metadata",
+    "/{collection_id}/files/{file_id}/properties",
     response_model=ItemList[PropertySummary],
     responses=refuses({404: [KindMessages.NOT_FOUND]}),
 )
-async def get_collection_file_metadata(
+async def get_collection_file_properties(
     collection_id: int,
     file_id: int,
     session: ActorSessionDep,
     guild_context: FilesRead,
 ) -> ItemList[PropertySummary]:
-    """One file's values of the collection's metadata, for a file in the
+    """One file's values of the collection's properties, for a file in the
     collection the reader can open."""
     collection = await resource_access.load_child(session, Collection, collection_id)
     if not await collections_service.holds(session, collection.id, file_id):
         raise Tool.file.not_found()
-    summaries = await metadata_service.summaries_by_id(
+    summaries = await properties_service.summaries_by_id(
         session, Tool.file.value, [file_id], collection_id=collection.id
     )
     return ItemList(items=summaries.get(file_id, []))
 
 
-async def _write_metadata(
+async def _write_properties(
     session: AsyncSession,
     collection_id: int,
     file_ids: list[int],
     payload: PropertyValuesSetRequest,
     guild_context: ActorContext,
 ) -> None:
-    """Write ``payload`` as the collection's metadata on each file named and
+    """Write ``payload`` as the collection's properties on each file named and
     commit, or roll every one back when any one is refused. Each file is one
     in the collection the reader can open, and the values are the
     collection's: they take the right to change the collection, not to edit
@@ -532,7 +531,7 @@ async def _write_metadata(
             required = await required_fields.required_of(
                 session, guild_context, file, collection_id=collection.id
             )
-            await metadata_service.set_values(
+            await properties_service.set_values(
                 session,
                 file,
                 payload.values,
@@ -549,9 +548,9 @@ async def _write_metadata(
     await session.commit()
 
 
-# Before the single form, so ``metadata`` is never read as a file's id.
+# Before the single form, so ``properties`` is never read as a file's id.
 @router.put(
-    "/{collection_id}/files/metadata",
+    "/{collection_id}/files/properties",
     response_model=BulkResponse,
     responses=refuses(
         {
@@ -575,25 +574,25 @@ async def _write_metadata(
         }
     ),
 )
-async def set_collection_metadata_in_bulk(
+async def set_collection_properties_in_bulk(
     collection_id: int,
-    payload: CollectionMetadataBulkSetRequest,
+    payload: CollectionPropertiesBulkSetRequest,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FilesWrite,
 ) -> BulkResponse:
-    """What ``PUT /collections/{collection_id}/files/{file_id}/metadata`` does,
+    """What ``PUT /collections/{collection_id}/files/{file_id}/properties`` does,
     to each of many files in the collection: every one of them, or none when
     any one is refused. With ``merge``, each keeps the values the request
     does not name."""
-    await _write_metadata(
+    await _write_properties(
         session, collection_id, payload.file_ids, payload, guild_context
     )
     return BulkResponse(updated_count=len(set(payload.file_ids)))
 
 
 @router.put(
-    "/{collection_id}/files/{file_id}/metadata",
+    "/{collection_id}/files/{file_id}/properties",
     response_model=ItemList[PropertySummary],
     responses=refuses(
         {
@@ -617,7 +616,7 @@ async def set_collection_metadata_in_bulk(
         }
     ),
 )
-async def set_collection_file_metadata(
+async def set_collection_file_properties(
     collection_id: int,
     file_id: int,
     payload: PropertyValuesSetRequest,
@@ -625,13 +624,13 @@ async def set_collection_file_metadata(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
 ) -> ItemList[PropertySummary]:
-    """Replace one file's values of the collection's metadata, or with
+    """Replace one file's values of the collection's properties, or with
     ``merge`` write only the ones named, as ``PUT /properties`` does for a
     property. The file is one in the collection the reader can open, and the
     values are the collection's: they take the right to change the
     collection, not to edit the file. An empty list clears them all."""
-    await _write_metadata(session, collection_id, [file_id], payload, guild_context)
-    summaries = await metadata_service.summaries_by_id(
+    await _write_properties(session, collection_id, [file_id], payload, guild_context)
+    summaries = await properties_service.summaries_by_id(
         session, Tool.file.value, [file_id], collection_id=collection_id
     )
     return ItemList(items=summaries.get(file_id, []))

@@ -1,7 +1,7 @@
-import type { PropertyDefinitionRead } from "@/api/generated/initiativeAPI.schemas";
 import { at, detailLayoutSpec, type Region } from "@/ui/layouts/detailLayout";
 import { type FieldDef, propertyFields } from "@/ui/layouts/fields";
 import type { LayoutNode } from "@/ui/layouts/tree";
+import type { PropertyDefinition } from "@/ui/properties/propertyHelpers";
 
 /** A notice's fields, each with its label's key. Its title, tags and
  *  properties are changed in its tool's header; here its tags are drawn where
@@ -13,7 +13,7 @@ export const POST_FIELDS = {
 /** A notice's fields as the editor names them, then the initiative's
  *  properties, then the plug-ins'. */
 export const postFields = (
-  definitions: PropertyDefinitionRead[] = [],
+  definitions: PropertyDefinition[] = [],
   plugins: FieldDef[] = []
 ): Map<string, FieldDef> =>
   new Map(

@@ -21,7 +21,6 @@ import {
   CounterLook,
   type DetailLayoutDefinitionInput,
   type GetLayoutsParams,
-  type MetadataType,
   type PluginToolActionRead,
   type PluginToolCounterRead,
   type PluginToolFieldRead,
@@ -30,6 +29,7 @@ import {
   type PluginToolRowUpdateFields,
   type PluginToolStep,
   type PropertySummary,
+  type PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { initiativeRoute } from "@/lib/tools";
 import type { ListLayoutDefinition } from "@/ui/layouts/layoutSet";
@@ -180,6 +180,8 @@ export interface ToolTable {
   layouts: ToolLayoutsDecl;
   /** The kind of the table its rows sit under; null for the tool's own. */
   parent: string | null;
+  /** The kind of the tool's own table. */
+  tool: string;
   /** The kinds of the item tables right under it, in declared order. */
   items: string[];
   /** The actions run on its rows. */
@@ -240,6 +242,7 @@ export const installedTool = (
       fields,
       layouts,
       parent: parent === null ? null : kindOf(parent),
+      tool: kindOf(tool.key),
       items: items
         .filter((item) => (item.parent ?? tool.key) === key)
         .map((item) => kindOf(item.key)),
@@ -451,9 +454,9 @@ export const fieldSummary = (
 ): PropertySummary => ({
   property_id: 0,
   name: toolText(field.name, language),
-  type: field.kind as MetadataType,
-  project_id: null,
-  collection_id: null,
+  type: field.kind as PropertyType,
+  owner: null,
+  owner_id: null,
   install_id: null,
   key: field.key,
   options:

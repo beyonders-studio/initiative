@@ -3,8 +3,8 @@ import { type ComponentType, type FunctionComponent, memo, type ReactNode } from
 
 import {
   type DisplayFrom,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Badge } from "@/ui/badge";
 import { DateCell } from "@/ui/date-cell";
@@ -30,6 +30,11 @@ export type FieldKind = "title" | "excerpt" | "date" | "count" | "property";
  *  the property keeps every view that shows it. */
 export const PROPERTY_FIELD_PREFIX = "property:";
 export const propertyFieldId = (definitionId: number) => `${PROPERTY_FIELD_PREFIX}${definitionId}`;
+/** A field that is a tag holding a value, by the tag's id. */
+export const TAG_FIELD_PREFIX = "tag:";
+/** The field a definition is, a property's or a tag's. */
+export const fieldIdOf = (definition: Pick<PropertyDefinition, "id" | "tag">) =>
+  definition.tag ? `${TAG_FIELD_PREFIX}${definition.id}` : propertyFieldId(definition.id);
 
 /** Fields of one owner, under the heading a list of them shows. */
 export type FieldGroup = {
@@ -44,24 +49,24 @@ export type FieldGroup = {
 /** The owners a field may have, in the order they are listed, by heading. */
 const OWNER_GROUPS = [
   ["builtIn", "layouts:builtIn"],
-  ["projectMetadata", "layouts:projectProperties"],
-  ["collectionMetadata", "layouts:collectionProperties"],
-  ["properties", "layouts:initiativeMetadata"],
+  ["toolProperties", "layouts:toolProperties"],
+  ["collectionProperties", "layouts:collectionProperties"],
+  ["properties", "layouts:tags"],
 ] as const;
 
 const ownerOf = (field: FieldDef): (typeof OWNER_GROUPS)[number][0] =>
   field.source === "builtin"
     ? "builtIn"
-    : field.property?.project_id
-      ? "projectMetadata"
-      : field.property?.collection_id
-        ? "collectionMetadata"
+    : field.property?.owner === "collection"
+      ? "collectionProperties"
+      : field.property?.owner
+        ? "toolProperties"
         : "properties";
 
 /**
- * `fields` grouped by who they belong to: the tool's own, a project's or a
- * collection's metadata, the initiative's properties, then each plug-in's
- * under its name. A group with nothing in it is left out.
+ * `fields` grouped by who they belong to: the tool's built-in ones, its
+ * properties or a collection's, the tags, then each plug-in's under its name.
+ * A group with nothing in it is left out.
  */
 export const groupFields = (fields: readonly FieldDef[]): FieldGroup[] => {
   const installs = new Map<number, FieldGroup>();
@@ -200,13 +205,13 @@ export const propertyFields = <I,>(
   read: (item: I, definition: PropertyDefinition) => unknown
 ): FieldDef<I>[] =>
   namePropertyColumns(definitions).map(({ definition, label }) => ({
-    id: propertyFieldId(definition.id),
+    id: fieldIdOf(definition),
     kind: "property",
     source: "property",
     label,
     hideable: true,
     // A checkbox is always on or off, so never empty.
-    requireable: definition.type !== MetadataType.checkbox,
+    requireable: definition.type !== PropertyType.checkbox,
     icon: iconForPropertyType(definition.type),
     value: (item) => read(item, definition),
     property: definition,
@@ -302,7 +307,7 @@ const CountField = ({ value, field, variant, env }: FieldRendererProps) => {
 
 const PropertyField = ({ value, item, field, variant, env, oneLine }: FieldRendererProps) => {
   const summary = (value as PropertySummary | null) ?? undefined;
-  const step = summary?.type === MetadataType.counter ? env.stepCounter?.(item, summary) : null;
+  const step = summary?.type === PropertyType.counter ? env.stepCounter?.(item, summary) : null;
   return (
     <PropertyValueCell
       summary={summary}

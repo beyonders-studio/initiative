@@ -119,6 +119,11 @@ type EditorProps = { item: CalendarEventRead; label: string };
 const useSave = (event: CalendarEventRead, label: string) =>
   useEventFieldSave(event, label, useEventLayout());
 
+/** Its fields' saves, by label, for the page it is on. */
+const fieldSaves = (event: CalendarEventRead) => ({
+  useSave: (label: string) => useSave(event, label),
+});
+
 const RSVP_LABEL_KEYS: Record<
   string,
   "rsvpPending" | "rsvpAccepted" | "rsvpDeclined" | "rsvpTentative"
@@ -621,16 +626,17 @@ const MyAnswer = ({ event }: { event: CalendarEventRead }) => {
 const TagsEditor = ({ item: event, label }: EditorProps) => {
   const { t } = useTranslation("calendars");
   const { readOnly } = useEventLayout();
-  const save = useSave(event, label);
-  // A reader sees the tags it has, and none where it has none.
-  if (readOnly && event.tags.length === 0) return null;
   return (
     <TagsField
+      id={event.id}
       label={label}
       tags={event.tags}
-      save={save}
+      saves={fieldSaves(event)}
       readOnly={readOnly}
       placeholder={t("eventPage.tagsPlaceholder")}
+      initiativeId={event.initiative_id}
+      canOpen={{ tool: Tool.calendar, id: event.calendar_id }}
+      updatedAt={event.updated_at}
     />
   );
 };
@@ -659,14 +665,17 @@ export const EVENT_DETAIL: InitiativeDetail<CalendarEventRead, EventLayoutContex
       location: (event, sent) => hasText(sentOr(sent, "location", event.location)),
       recurrence: (event, sent) => sentOr(sent, "recurrence", event.recurrence) != null,
       attendees: (event, sent) => hasAny(sentOr(sent, "attendee_ids", event.attendees)),
-      tags: (event, sent) => hasAny(sentOr(sent, "tag_ids", event.tags)),
+      tags: (event, sent) => hasAny(sentOr(sent, "tags", event.tags)),
     },
-    (event) => event.properties
+    (event) => event
   ),
   home: (event, context) => ({
     saves: itemSaves(eventSaves(context.occurrence), event.id),
     readOnly: context.readOnly,
     initiativeId: event.initiative_id,
+    // A community's own calendar holds no properties.
+    owner:
+      event.initiative_id === null ? undefined : { kind: Tool.calendar, id: event.calendar_id },
     canOpen: { tool: Tool.calendar, id: event.calendar_id },
     links: {
       entity: event,

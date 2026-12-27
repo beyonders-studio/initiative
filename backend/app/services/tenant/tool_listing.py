@@ -141,7 +141,6 @@ def base_conditions(
                 tags_service.tagged_entity_ids(
                     tags_service.TOOL_TAG_LINKS[tool],
                     tuple(tag_ids),
-                    guild_id=context.guild_id,
                 )
             )
         )

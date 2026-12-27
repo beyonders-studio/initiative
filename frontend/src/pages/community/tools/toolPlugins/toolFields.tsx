@@ -6,7 +6,7 @@
 import { Tags } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ActorKind, MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { ActorKind, PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { TagsFieldBadges } from "@/components/tags/TagBadge";
 import { useActorName } from "@/hooks/useActorName";
 import {
@@ -83,7 +83,7 @@ const universal = (): FieldDef<ToolRow>[] => [
     render: Creator,
     source: "builtin",
     label: "plugins:tool.fields.createdBy",
-    icon: iconForPropertyType(MetadataType.user_reference),
+    icon: iconForPropertyType(PropertyType.user_reference),
     hideable: true,
     requireable: false,
     // A member by id; whoever else added it by their kind.
@@ -126,18 +126,18 @@ const declared = (field: ToolFieldDecl, language: string): FieldDef<ToolRow> => 
   if (field.kind === "color") {
     return { ...base, render: ColorSwatch, value: (row) => fieldValue(row, field) };
   }
-  if (field.kind === MetadataType.text) {
+  if (field.kind === PropertyType.text) {
     return {
       ...base,
       kind: "excerpt",
-      icon: iconForPropertyType(MetadataType.text),
+      icon: iconForPropertyType(PropertyType.text),
       value: (row) => fieldValue(row, field) || null,
     };
   }
   return {
     ...base,
     kind: "property",
-    icon: iconForPropertyType(field.kind as MetadataType),
+    icon: iconForPropertyType(field.kind as PropertyType),
     // The kit draws a property from its summary, which carries its value.
     value: (row) => {
       const summary = fieldSummary(field, row, language);

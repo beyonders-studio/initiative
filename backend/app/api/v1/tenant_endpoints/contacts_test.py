@@ -23,23 +23,24 @@ from app.core.messages import (
     KindMessages,
 )
 from app.core.tools import Tool
+from app.core.user_display import handle_of
 from app.models.platform.guild import AdminSurface, CommunityRole
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.contact import Contact
 from app.models.tenant.custom_role import CustomRole, CustomRoleMember
-from app.models.tenant.metadata import MetadataType
 from app.models.tenant.plugin_member_consent import ConsentAccess, PluginMemberConsent
+from app.models.tenant.property import PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
+from app.models.tenant.tag import TagValue
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
 from app.testing import (
+    assign_tag,
     create_contact,
     create_folder,
     create_guest,
     create_guild_plugin,
     create_initiative,
-    create_property_definition,
-    create_property_value,
     create_resource_grant,
     create_tag,
     create_task,
@@ -226,8 +227,8 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
     ).status_code == 404
 
     # One row a contact, each phone a pair of columns, several tags or choices
-    # in one cell one a line, and metadata headed as metadata, so one named
-    # ``Name`` is not the contact's name. Imported into another initiative
+    # in one cell one a line, and a tag holding a value headed as a tag, so one
+    # named ``Name`` is not the contact's name. Imported into another initiative
     # with the columns its preview reads, it comes back as it went out, and a
     # row whose email is not one, or whose tag is too long to be one, is left
     # out and named.
@@ -238,15 +239,21 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
         {"value": "brunch", "label": "Brunch"},
         {"value": "dinner", "label": "Dinner, late"},
     ]
-    meal = await create_property_definition(
+    meal = await create_tag(
         session,
-        a.initiative,
+        a.guild,
+        initiative=a.initiative,
         name="Name",
-        type=MetadataType.multi_select,
+        type=PropertyType.multi_select,
         options=meals,
     )
-    await create_property_definition(
-        session, other, name="Name", type=MetadataType.multi_select, options=meals
+    await create_tag(
+        session,
+        a.guild,
+        initiative=other,
+        name="Name",
+        type=PropertyType.multi_select,
+        options=meals,
     )
     lodge = await client.post(
         a.g("/contacts"),
@@ -268,8 +275,11 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
                 {"label": "Mobile", "value": "+44 7700 900123"},
                 {"label": "Office", "value": "020 7946 0000"},
             ],
-            "tag_ids": [venue.id, food.id],
-            "properties": [{"property_id": meal.id, "value": ["brunch", "dinner"]}],
+            "tags": [
+                {"tag_id": venue.id},
+                {"tag_id": food.id},
+                {"tag_id": meal.id, "value": ["brunch", "dinner"]},
+            ],
         },
     )
     linked = await client.post(
@@ -305,7 +315,7 @@ async def test_an_initiative_contact_is_made_read_changed_and_trashed(
             "Phone 2 label",
             "Organization",
             "Tags",
-            "Metadata: Name",
+            "Tag: Name",
         ],
         [
             "Priya Shah",
@@ -379,7 +389,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     on it does. A task links to it across the initiative line, seen from
     either end, and an initiative's contact moves into the community's
     contacts: owned by the plug-in's install and shared with everyone, its
-    initiative's values left behind. Not out of an initiative that keeps its
+    initiative's tags left behind and the community's kept. Not out of an initiative that keeps its
     content in, and only once."""
     admin = await acting_user(
         guild_role=CommunityRole.admin, initiative=True, project=True
@@ -487,8 +497,16 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     moving = await create_contact(
         session, admin.initiative, admin.user, name="Peony Supply"
     )
-    order = await create_property_definition(session, admin.initiative, name="Order")
-    await create_property_value(session, moving, order, value_text="Peonies")
+    order = await create_tag(
+        session,
+        admin.guild,
+        initiative=admin.initiative,
+        name="Order",
+        type=PropertyType.text,
+    )
+    florist = await create_tag(session, admin.guild, name="Florist")
+    await assign_tag(session, moving, order, value_text="Peonies")
+    await assign_tag(session, moving, florist, commit=True)
     folder = await create_folder(
         session, admin.initiative, admin.user, tool=Tool.contact
     )
@@ -516,7 +534,7 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     )
     assert moved.status_code == 200, moved.text
     assert moved.json()["initiative_id"] is None
-    assert moved.json()["properties"] == []
+    assert [tag["name"] for tag in moved.json()["tags"]] == ["Florist"]
     assert moved.json()["folder_id"] is None
     assert await _sharing(session, admin.guild.id, moving.id) == {
         (plugin.id, None, "owner", False, None),
@@ -624,3 +642,40 @@ async def test_an_installed_plugin_makes_a_community_contact(
         (holder.id, None, "owner", False, None),
         (None, None, "read", True, None),
     }
+
+
+async def test_a_community_contacts_person_is_one_of_its_members(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A spreadsheet of the community's contacts names a person by handle
+    among the community's members, who need be in no initiative."""
+    admin = await acting_user(guild_role=CommunityRole.admin)
+    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    await _install(session, admin)
+    owner = await create_tag(
+        session, admin.guild, name="Owner", type=PropertyType.user_reference
+    )
+    rows = io.StringIO()
+    csv.writer(rows).writerows(
+        [["Name", "Tag: Owner"], ["Bloom & Co", handle_of(member.user)]]
+    )
+    preview = await client.post(
+        admin.g("/imports/contacts/preview"),
+        headers={**admin.headers, "Content-Type": "text/plain"},
+        content=rows.getvalue(),
+    )
+    assert preview.status_code == 200, preview.text
+    imported = await client.post(
+        admin.g("/imports/contacts"),
+        headers=admin.headers,
+        json={"content": rows.getvalue(), "columns": preview.json()["columns"]},
+    )
+    assert imported.status_code == 201, imported.text
+    assert imported.json()["result"]["failed_rows"] == []
+
+    await route_session_to_guild(session, admin.guild.id)
+    assert (
+        await session.exec(
+            select(TagValue.value_user_id).where(TagValue.tag_id == owner.id)
+        )
+    ).all() == [member.user.id]

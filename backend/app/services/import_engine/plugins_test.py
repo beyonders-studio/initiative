@@ -31,8 +31,8 @@ from app.models.platform.guild import CommunityRole
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.data_job import DataJobStatus
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
 from app.models.tenant.plugin_placement import PluginPlacement
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.task import Task
 from app.services.export import backup_extras
 from app.testing import COUNTERS_UID, add_counter, install_tool_plugin
@@ -96,16 +96,16 @@ async def _community(client: Any, session: Any, acting_user: Any) -> Any:
     )
     task = await create_task(session, seat.project, title="Count the gold")
     await route_session_to_guild(session, seat.guild.id)
-    score = MetadataDefinition(
+    score = PropertyDefinition(
         install_id=installs[COUNTERS_UID].id,
         key="score",
         name="score",
-        type=MetadataType.json,
+        type=PropertyType.json,
     )
     session.add(score)
     await session.flush()
     session.add(
-        MetadataValue(
+        PropertyValue(
             entity_type="task",
             entity_id=task.id,
             property_id=score.id,
@@ -281,15 +281,15 @@ async def test_a_backup_holds_every_install_and_a_restore_installs_what_is_ticke
     ).one()
     value, key = (
         await session.exec(
-            select(MetadataValue, MetadataDefinition.key)
+            select(PropertyValue, PropertyDefinition.key)
             .join(
-                MetadataDefinition,
-                col(MetadataDefinition.id) == MetadataValue.property_id,
+                PropertyDefinition,
+                col(PropertyDefinition.id) == PropertyValue.property_id,
             )
             .where(
-                MetadataValue.entity_type == "task",
-                MetadataValue.entity_id == restored_task.id,
-                MetadataDefinition.install_id == installs[COUNTERS_UID].id,
+                PropertyValue.entity_type == "task",
+                PropertyValue.entity_id == restored_task.id,
+                PropertyDefinition.install_id == installs[COUNTERS_UID].id,
             )
         )
     ).one()
@@ -411,11 +411,11 @@ async def test_values_in_parts_restore_whole_and_a_part_unread_is_said(
     await route_session_to_guild(session, seat.guild.id)
     score = (
         await session.exec(
-            select(MetadataDefinition).where(MetadataDefinition.key == "score")
+            select(PropertyDefinition).where(PropertyDefinition.key == "score")
         )
     ).one()
     session.add(
-        MetadataValue(
+        PropertyValue(
             entity_type="task",
             entity_id=second.id,
             property_id=score.id,
@@ -468,8 +468,8 @@ async def test_values_in_parts_restore_whole_and_a_part_unread_is_said(
     kept = (
         await session.exec(
             select(Task.title)
-            .join(MetadataValue, col(MetadataValue.entity_id) == Task.id)
-            .where(MetadataValue.entity_type == "task")
+            .join(PropertyValue, col(PropertyValue.entity_id) == Task.id)
+            .where(PropertyValue.entity_type == "task")
         )
     ).all()
     assert kept == [task.title]
@@ -495,17 +495,17 @@ async def test_a_person_named_only_in_a_plugin_value_is_asked_about_and_placed(
     )
     task = await create_task(session, seat.project, title="Who has the keys")
     await route_session_to_guild(session, seat.guild.id)
-    owner = MetadataDefinition(
+    owner = PropertyDefinition(
         install_id=plugin.id,
         key="owner",
         name="owner",
-        type=MetadataType.user_reference,
+        type=PropertyType.user_reference,
         shown_on=["task"],
     )
     session.add(owner)
     await session.flush()
     session.add(
-        MetadataValue(
+        PropertyValue(
             entity_type="task",
             entity_id=task.id,
             property_id=owner.id,
@@ -536,10 +536,10 @@ async def test_a_person_named_only_in_a_plugin_value_is_asked_about_and_placed(
     await route_session_to_guild(session, other.guild.id)
     placed = (
         await session.exec(
-            select(MetadataValue.value_user_id)
-            .join(Task, col(Task.id) == MetadataValue.entity_id)
+            select(PropertyValue.value_user_id)
+            .join(Task, col(Task.id) == PropertyValue.entity_id)
             .where(
-                MetadataValue.entity_type == "task", Task.title == "Who has the keys"
+                PropertyValue.entity_type == "task", Task.title == "Who has the keys"
             )
         )
     ).one()

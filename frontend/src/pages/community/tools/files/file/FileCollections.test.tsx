@@ -25,13 +25,20 @@ describe("FileCollections", () => {
             buildCollection({
               id: 5,
               name: "Shop",
-              metadata: [buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 })],
+              file_properties: [
+                buildPropertyDefinition({
+                  id: 21,
+                  name: "Caption",
+                  owner: "collection",
+                  owner_id: 5,
+                }),
+              ],
             }),
             buildCollection({ id: 6, name: "Plain" }),
           ],
         })
       ),
-      communityHttp.put("/collections/:id/files/:fileId/metadata", async ({ request }) => {
+      communityHttp.put("/collections/:id/files/:fileId/properties", async ({ request }) => {
         sent = (await request.json()) as PropertyValuesSetRequest;
         return HttpResponse.json({ items: [] });
       })
@@ -44,13 +51,14 @@ describe("FileCollections", () => {
             id: 4,
             initiative_id: 1,
             collection_ids: [5, 6],
-            // The file's read carries each collection's metadata beside its
+            // The file's read carries each collection's properties beside its
             // properties.
             properties: [
               buildPropertySummary({
                 property_id: 21,
                 name: "Caption",
-                collection_id: 5,
+                owner: "collection",
+                owner_id: 5,
                 value: "Brass lamp",
               }),
             ],
@@ -99,8 +107,18 @@ describe("FileCollections", () => {
             initiative_id: 1,
             collection_ids: [5, 6, 7],
             properties: [
-              buildPropertySummary({ property_id: 21, collection_id: 5, value: "Brass lamp" }),
-              buildPropertySummary({ property_id: 22, collection_id: 6, value: null }),
+              buildPropertySummary({
+                property_id: 21,
+                owner: "collection",
+                owner_id: 5,
+                value: "Brass lamp",
+              }),
+              buildPropertySummary({
+                property_id: 22,
+                owner: "collection",
+                owner_id: 6,
+                value: null,
+              }),
             ],
           }}
         />
@@ -125,7 +143,8 @@ describe("FileCollections", () => {
     const empty = buildPropertySummary({
       property_id: 21,
       name: "Caption",
-      collection_id: 5,
+      owner: "collection",
+      owner_id: 5,
       value: null,
     });
     let removed = false;
@@ -136,12 +155,19 @@ describe("FileCollections", () => {
             buildCollection({
               id: 5,
               name: "Shop",
-              metadata: [buildPropertyDefinition({ id: 21, name: "Caption", collection_id: 5 })],
+              file_properties: [
+                buildPropertyDefinition({
+                  id: 21,
+                  name: "Caption",
+                  owner: "collection",
+                  owner_id: 5,
+                }),
+              ],
             }),
           ],
         })
       ),
-      communityHttp.put("/collections/:id/files/:fileId/metadata", () =>
+      communityHttp.put("/collections/:id/files/:fileId/properties", () =>
         HttpResponse.json({ items: [{ ...empty, value: "Brass lamp" }] })
       ),
       communityHttp.delete("/collections/:id/files", () => {

@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   type ContentKind,
+  type FilterCondition,
   type InitiativeRead,
   type TaggedEntity,
   type TaskListRead,
@@ -72,16 +73,25 @@ export const toolTabCount = (tool: Tool, counts: Record<string, number>): number
   (counts[tool] ?? 0) + TAGGED_CHILDREN[tool].reduce((sum, kind) => sum + (counts[kind] ?? 0), 0);
 
 const FIRST_PAGE_SIZE = 20;
+
+/** The things holding one choice of a choice tag, as a list's condition. */
+const holdsChoice = (tagId: number, choice: string): FilterCondition => ({
+  field: "tag_values",
+  op: "eq",
+  value: { tag_id: tagId, value: choice },
+});
 /** A child kind's table has no sort control of its own: rows come by name. */
 const NO_SORT_FIELDS: readonly never[] = [];
 
 interface TagToolTabProps {
   tool: Tool;
   tagId: number;
+  /** The choice of a choice tag the page is narrowed to. */
+  choice?: string;
   counts: Record<string, number>;
 }
 
-export const TagToolTab = ({ tool, tagId, counts }: TagToolTabProps) => {
+export const TagToolTab = ({ tool, tagId, choice, counts }: TagToolTabProps) => {
   const { t } = useTranslation(["tags", "nav"]);
   const { data: initiatives = [] } = useInitiatives();
   const sections = TAGGED_CHILDREN[tool].filter((kind) => (counts[kind] ?? 0) > 0);
@@ -96,7 +106,7 @@ export const TagToolTab = ({ tool, tagId, counts }: TagToolTabProps) => {
               count: counts[tool],
             })}
           </h2>
-          <TagToolTable tool={tool} tagId={tagId} initiatives={initiatives} />
+          <TagToolTable tool={tool} tagId={tagId} choice={choice} initiatives={initiatives} />
         </section>
       ) : null}
       {sections.map((kind) => (
@@ -105,9 +115,9 @@ export const TagToolTab = ({ tool, tagId, counts }: TagToolTabProps) => {
             {t("detail.toolTab", { tool: t(`detail.children.${kind}`), count: counts[kind] })}
           </h2>
           {kind === "task" ? (
-            <TagTasksTable tagId={tagId} />
+            <TagTasksTable tagId={tagId} choice={choice} />
           ) : (
-            <TagEntityTable kind={kind} tagId={tagId} initiatives={initiatives} />
+            <TagEntityTable kind={kind} tagId={tagId} choice={choice} initiatives={initiatives} />
           )}
         </section>
       ))}
@@ -119,10 +129,12 @@ export const TagToolTab = ({ tool, tagId, counts }: TagToolTabProps) => {
 const TagToolTable = ({
   tool,
   tagId,
+  choice,
   initiatives,
 }: {
   tool: Tool;
   tagId: number;
+  choice?: string;
   initiatives: InitiativeRead[];
 }) => {
   const [page, setPage] = useState(1);
@@ -139,7 +151,7 @@ const TagToolTable = ({
       search,
       sortBy,
       sortDir,
-      tagIds: [tagId],
+      ...(choice ? { conditions: [holdsChoice(tagId, choice)] } : { tagIds: [tagId] }),
     }
   );
 
@@ -181,7 +193,7 @@ const TagToolTable = ({
  * row does not say which of them the reader may change, so a control here
  * could only offer what the server then refuses. A task is changed on its
  * own page, a click away. */
-const TagTasksTable = ({ tagId }: { tagId: number }) => {
+const TagTasksTable = ({ tagId, choice }: { tagId: number; choice?: string }) => {
   const { t } = useTranslation("tasks");
   const { t: viewT } = useTranslation(LAYOUT_NAMESPACES);
   const communityPath = useCommunityPath();
@@ -191,7 +203,9 @@ const TagTasksTable = ({ tagId }: { tagId: number }) => {
 
   const { data, isLoading, isError, isPlaceholderData, refetch } = useTasks(
     {
-      conditions: [{ field: "tag_ids", op: "in_", value: [tagId] }],
+      conditions: [
+        choice ? holdsChoice(tagId, choice) : { field: "tag_ids", op: "in_", value: [tagId] },
+      ],
       page,
       page_size: pageSize,
       sort: sortParam(taskSortFields(sorting)),
@@ -320,10 +334,12 @@ const TagTasksTable = ({ tagId }: { tagId: number }) => {
 const TagEntityTable = ({
   kind,
   tagId,
+  choice,
   initiatives,
 }: {
   kind: ChildKind;
   tagId: number;
+  choice?: string;
   initiatives: InitiativeRead[];
 }) => {
   const { t } = useTranslation(["tags", "communityHome"]);
@@ -333,6 +349,7 @@ const TagEntityTable = ({
     kind: kind as ContentKind,
     page: params.page,
     page_size: params.page_size,
+    ...(choice ? { choice } : {}),
   });
   const initiativeNames = useMemo(
     () => new Map(initiatives.map((initiative) => [initiative.id, initiative.name])),

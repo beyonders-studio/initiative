@@ -54,9 +54,9 @@ from app.services import notifications as notifications_service
 from app.services.notifications import PluginAuthor
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import content_references
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import post_polls as post_polls_service
 from app.services.tenant import posts as posts_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.relationships import Endpoint
 
@@ -249,7 +249,7 @@ async def publish_due_posts(session: AsyncSession, *, now: datetime) -> list[int
         .all()
     )
     await tags_service.annotate_tags(session, posts)
-    await metadata_service.annotate_properties(session, posts)
+    await properties_service.annotate_properties(session, posts)
     for post in posts:
         author = await notifications_service.recorded_author(session, post)
         if author is None:

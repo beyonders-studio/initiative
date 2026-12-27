@@ -34,6 +34,7 @@ keep in step. :mod:`app.api.v1.tenant_endpoints.tool_grants` reads it.
 # have to be real objects for FastAPI to read them.
 
 import inspect
+from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -142,8 +143,8 @@ from app.services.tenant import files as files_service
 from app.services.tenant import folders as folders_service
 from app.services.tenant import forms as forms_service
 from app.services.tenant import list_conditions as list_conditions_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import posts as posts_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import timeline as timeline_service
 from app.services.tenant import tool_listing
@@ -519,7 +520,7 @@ def _summaries(
 
     async def serialize(spec: ToolListSpec, req: ListRequest, rows: list) -> list:
         await tags_service.annotate_tags(req.session, rows)
-        await metadata_service.annotate_properties(req.session, rows)
+        await properties_service.annotate_properties(req.session, rows)
         if "comment_count" in schema.model_fields:
             await comments_service.annotate_comment_counts(
                 req.session, rows, kind=spec.tool.value
@@ -1467,6 +1468,12 @@ async def get_tool_counts(
         link = tags_service.tag_links(guild_context.tools)[spec.kind]
         rows = (await session.exec(tags_service.tag_counts_for(link, tagged))).all()
         counts.tag_counts = dict(rows)
+        choice_counts: dict[int, dict[str, int]] = defaultdict(dict)
+        for tag_id, option, count in await session.exec(
+            tags_service.choice_counts_for(link, tagged)
+        ):
+            choice_counts[tag_id][option] = count
+        counts.choice_counts = choice_counts
         subq = tagged.subquery()
         counts.untagged_count = await session.scalar(
             select(func.count())
@@ -1511,12 +1518,12 @@ async def _serialize_collection_files(
     collection_id = req.values["collection_id"]
     ids = [row.id for row in rows]
     added = await collections_service.added_at_of(req.session, collection_id, ids)
-    fields = await metadata_service.summaries_by_id(
+    fields = await properties_service.summaries_by_id(
         req.session, Tool.file.value, ids, collection_id=collection_id
     )
     for row in rows:
         object.__setattr__(row, "added_at", added[row.id])
-        object.__setattr__(row, "metadata", fields.get(row.id, []))
+        object.__setattr__(row, "collection_properties", fields.get(row.id, []))
     return await files_endpoints.serialize_file_page(
         req.session, req.user_id, rows, CollectionFileSummary
     )

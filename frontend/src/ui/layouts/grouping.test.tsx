@@ -14,7 +14,7 @@ import {
   type GroupsResponse,
   type LayoutGrouping,
   type ListLayoutReadKind,
-  MetadataType,
+  PropertyType,
   type TaskListRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { BOARD_COLUMNS, groupingName, taskGroups } from "@/lib/layouts/taskGroupings";
@@ -52,11 +52,11 @@ const BUILT_INS = [
 
 const sprint = buildPropertyDefinition({
   name: "Sprint",
-  type: MetadataType.multi_select,
+  type: PropertyType.multi_select,
   options: [buildPropertyOption({ value: "s1" }), buildPropertyOption({ value: "s2" })],
 });
-const note = buildPropertyDefinition({ name: "Note", type: MetadataType.text });
-const owner = buildPropertyDefinition({ name: "Owner", type: MetadataType.user_reference });
+const note = buildPropertyDefinition({ name: "Note", type: PropertyType.text });
+const owner = buildPropertyDefinition({ name: "Owner", type: PropertyType.user_reference });
 const sprintField = propertyFieldId(sprint.id);
 
 const all = groupables(
@@ -229,7 +229,7 @@ describe("a drop into another group", () => {
         properties: [
           buildPropertySummary({
             property_id: owner.id,
-            type: MetadataType.user_reference,
+            type: PropertyType.user_reference,
             value: { id },
           }),
         ],

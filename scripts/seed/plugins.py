@@ -17,7 +17,7 @@ from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.schemas.tenant.resource_grant import initiative_readable
 from app.services.marketplace import catalog as catalog_service
 from app.services.marketplace.installs import resolve_listing_install
@@ -224,7 +224,7 @@ TABLE_REQUEST = {
         {
             "key": "night",
             "name": "Which night?",
-            "type": MetadataType.select,
+            "type": PropertyType.select,
             "required": True,
             "options": [
                 {"value": "game-night", "label": "Open game night"},
@@ -232,14 +232,14 @@ TABLE_REQUEST = {
                 {"value": "meetup", "label": "Community meetup"},
             ],
         },
-        {"key": "system", "name": "What are you running?", "type": MetadataType.text},
+        {"key": "system", "name": "What are you running?", "type": PropertyType.text},
         {
             "key": "players",
             "name": "How many players?",
-            "type": MetadataType.number,
+            "type": PropertyType.number,
             "required": True,
         },
-        {"key": "gm", "name": "Do you need a GM?", "type": MetadataType.checkbox},
+        {"key": "gm", "name": "Do you need a GM?", "type": PropertyType.checkbox},
     ],
     "responses": [
         (
@@ -295,9 +295,9 @@ async def _table_request(c: Community, install: GuildPlugin) -> None:
     )
     c.session.add(version)
     await c.session.flush()
-    asked: dict[str, MetadataDefinition] = {}
+    asked: dict[str, PropertyDefinition] = {}
     for position, question in enumerate(spec["questions"]):
-        definition = MetadataDefinition(
+        definition = PropertyDefinition(
             form_version_id=version.id,
             initiative_id=None,
             name=question["name"],
@@ -346,13 +346,13 @@ async def _table_request(c: Community, install: GuildPlugin) -> None:
         for key, value in answers.items():
             definition = asked[key]
             columns = {
-                MetadataType.select: "value_text",
-                MetadataType.text: "value_text",
-                MetadataType.number: "value_number",
-                MetadataType.checkbox: "value_boolean",
+                PropertyType.select: "value_text",
+                PropertyType.text: "value_text",
+                PropertyType.number: "value_number",
+                PropertyType.checkbox: "value_boolean",
             }[definition.type]
             c.session.add(
-                MetadataValue(
+                PropertyValue(
                     entity_type="form_response",
                     entity_id=response.id,
                     property_id=definition.id,

@@ -37,17 +37,17 @@ export function buildCollection(overrides: Partial<CollectionRead> = {}): Collec
     comment_count: 0,
     tags: [],
     properties: [],
-    metadata: [],
+    file_properties: [],
     can: { edit: true, unarchive: false },
     ...overrides,
   };
 }
 
 /** A file as its collection lists it: added to it when it was made, holding
- *  no values of the collection's metadata. */
+ *  no values of the collection's properties. */
 export function buildCollectionFile(
   overrides: Partial<CollectionFileSummary> = {}
 ): CollectionFileSummary {
   const file = buildFileSummary(overrides);
-  return { ...file, added_at: file.created_at, metadata: [], ...overrides };
+  return { ...file, added_at: file.created_at, collection_properties: [], ...overrides };
 }

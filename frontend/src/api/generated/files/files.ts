@@ -33,7 +33,7 @@ import type {
   CollectionFileMove,
   CollectionFilesAdd,
   CollectionListResponse,
-  CollectionMetadataBulkSetRequest,
+  CollectionPropertiesBulkSetRequest,
   CollectionRead,
   CollectionUpdate,
   FileCreate,
@@ -474,7 +474,7 @@ export function useListCollectionFiles<
 
 /**
  * Put files in a collection: each a file of its initiative the reader can
- * open, starting with ``metadata``'s values of the collection's metadata.
+ * open, starting with ``properties``' values of the collection's properties.
  * They go at the top of its order, as listed here. One already in it stays
  * as it is. A person gives each value the collection's file page requires.
  * @summary Add collection files
@@ -2027,7 +2027,7 @@ export const useImportSpreadsheetFile = <TError = ErrorType<Problem>, TContext =
 };
 /**
  * The ready-made shapes a new collection can start as, grouped, in the
- * reader's language: the lists each shows and opens on, and its metadata.
+ * reader's language: the lists each shows and opens on, and its properties.
  * @summary List collection shapes
  */
 export const listCollectionShapes = (
@@ -2294,7 +2294,7 @@ export function useListCollections<
  * Make a collection of files. It starts with the files named, each one a
  * file of the initiative the reader can open. Takes the initiative role's
  * right to create files. It starts blank, as a ready-made ``shape`` with
- * its words in the maker's language, or with the metadata and lists of
+ * its words in the maker's language, or with the properties and lists of
  * ``shape_from``, a collection of the same initiative the maker sees.
  * @summary Create collection
  */
@@ -2796,11 +2796,11 @@ export const useMoveCollectionFile = <TError = ErrorType<Problem>, TContext = un
   return useMutation(getMoveCollectionFileMutationOptions(options), queryClient);
 };
 /**
- * One file's values of the collection's metadata, for a file in the
+ * One file's values of the collection's properties, for a file in the
  * collection the reader can open.
- * @summary Get collection file metadata
+ * @summary Get collection file properties
  */
-export const getCollectionFileMetadata = (
+export const getCollectionFileProperties = (
   communityId: number,
   collectionId: number,
   fileId: number,
@@ -2809,7 +2809,7 @@ export const getCollectionFileMetadata = (
 ) => {
   return apiMutator<ItemListPropertySummary>(
     {
-      url: `/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/metadata`,
+      url: `/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/properties`,
       method: "GET",
       signal,
     },
@@ -2817,16 +2817,18 @@ export const getCollectionFileMetadata = (
   );
 };
 
-export const getGetCollectionFileMetadataQueryKey = (
+export const getGetCollectionFilePropertiesQueryKey = (
   communityId: number,
   collectionId: number,
   fileId: number
 ) => {
-  return [`/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/metadata`] as const;
+  return [
+    `/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/properties`,
+  ] as const;
 };
 
-export const getGetCollectionFileMetadataQueryOptions = <
-  TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
+export const getGetCollectionFilePropertiesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCollectionFileProperties>>,
   TError = ErrorType<Problem>,
 >(
   communityId: number,
@@ -2834,7 +2836,7 @@ export const getGetCollectionFileMetadataQueryOptions = <
   fileId: number,
   options?: {
     query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileMetadata>>, TError, TData>
+      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileProperties>>, TError, TData>
     >;
     request?: SecondParameter<typeof apiMutator>;
   }
@@ -2843,11 +2845,11 @@ export const getGetCollectionFileMetadataQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getGetCollectionFileMetadataQueryKey(communityId, collectionId, fileId);
+    getGetCollectionFilePropertiesQueryKey(communityId, collectionId, fileId);
 
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCollectionFileMetadata>>> = ({
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCollectionFileProperties>>> = ({
     signal,
-  }) => getCollectionFileMetadata(communityId, collectionId, fileId, requestOptions, signal);
+  }) => getCollectionFileProperties(communityId, collectionId, fileId, requestOptions, signal);
 
   return {
     queryKey,
@@ -2860,18 +2862,18 @@ export const getGetCollectionFileMetadataQueryOptions = <
       fileId !== null &&
       fileId !== undefined,
     ...queryOptions,
-  } as UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileMetadata>>, TError, TData> & {
+  } as UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileProperties>>, TError, TData> & {
     queryKey: DataTag<QueryKey, TData, TError>;
   };
 };
 
-export type GetCollectionFileMetadataQueryResult = NonNullable<
-  Awaited<ReturnType<typeof getCollectionFileMetadata>>
+export type GetCollectionFilePropertiesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCollectionFileProperties>>
 >;
-export type GetCollectionFileMetadataQueryError = ErrorType<Problem>;
+export type GetCollectionFilePropertiesQueryError = ErrorType<Problem>;
 
-export function useGetCollectionFileMetadata<
-  TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
+export function useGetCollectionFileProperties<
+  TData = Awaited<ReturnType<typeof getCollectionFileProperties>>,
   TError = ErrorType<Problem>,
 >(
   communityId: number,
@@ -2879,13 +2881,13 @@ export function useGetCollectionFileMetadata<
   fileId: number,
   options: {
     query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileMetadata>>, TError, TData>
+      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileProperties>>, TError, TData>
     > &
       Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getCollectionFileMetadata>>,
+          Awaited<ReturnType<typeof getCollectionFileProperties>>,
           TError,
-          Awaited<ReturnType<typeof getCollectionFileMetadata>>
+          Awaited<ReturnType<typeof getCollectionFileProperties>>
         >,
         "initialData"
       >;
@@ -2893,8 +2895,8 @@ export function useGetCollectionFileMetadata<
   },
   queryClient?: QueryClient
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useGetCollectionFileMetadata<
-  TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
+export function useGetCollectionFileProperties<
+  TData = Awaited<ReturnType<typeof getCollectionFileProperties>>,
   TError = ErrorType<Problem>,
 >(
   communityId: number,
@@ -2902,13 +2904,13 @@ export function useGetCollectionFileMetadata<
   fileId: number,
   options?: {
     query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileMetadata>>, TError, TData>
+      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileProperties>>, TError, TData>
     > &
       Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getCollectionFileMetadata>>,
+          Awaited<ReturnType<typeof getCollectionFileProperties>>,
           TError,
-          Awaited<ReturnType<typeof getCollectionFileMetadata>>
+          Awaited<ReturnType<typeof getCollectionFileProperties>>
         >,
         "initialData"
       >;
@@ -2916,8 +2918,8 @@ export function useGetCollectionFileMetadata<
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useGetCollectionFileMetadata<
-  TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
+export function useGetCollectionFileProperties<
+  TData = Awaited<ReturnType<typeof getCollectionFileProperties>>,
   TError = ErrorType<Problem>,
 >(
   communityId: number,
@@ -2925,18 +2927,18 @@ export function useGetCollectionFileMetadata<
   fileId: number,
   options?: {
     query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileMetadata>>, TError, TData>
+      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileProperties>>, TError, TData>
     >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get collection file metadata
+ * @summary Get collection file properties
  */
 
-export function useGetCollectionFileMetadata<
-  TData = Awaited<ReturnType<typeof getCollectionFileMetadata>>,
+export function useGetCollectionFileProperties<
+  TData = Awaited<ReturnType<typeof getCollectionFileProperties>>,
   TError = ErrorType<Problem>,
 >(
   communityId: number,
@@ -2944,13 +2946,13 @@ export function useGetCollectionFileMetadata<
   fileId: number,
   options?: {
     query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileMetadata>>, TError, TData>
+      UseQueryOptions<Awaited<ReturnType<typeof getCollectionFileProperties>>, TError, TData>
     >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getGetCollectionFileMetadataQueryOptions(
+  const queryOptions = getGetCollectionFilePropertiesQueryOptions(
     communityId,
     collectionId,
     fileId,
@@ -2965,14 +2967,14 @@ export function useGetCollectionFileMetadata<
 }
 
 /**
- * Replace one file's values of the collection's metadata, or with
+ * Replace one file's values of the collection's properties, or with
  * ``merge`` write only the ones named, as ``PUT /properties`` does for a
  * property. The file is one in the collection the reader can open, and the
  * values are the collection's: they take the right to change the
  * collection, not to edit the file. An empty list clears them all.
- * @summary Set collection file metadata
+ * @summary Set collection file properties
  */
-export const setCollectionFileMetadata = (
+export const setCollectionFileProperties = (
   communityId: number,
   collectionId: number,
   fileId: number,
@@ -2982,7 +2984,7 @@ export const setCollectionFileMetadata = (
 ) => {
   return apiMutator<ItemListPropertySummary>(
     {
-      url: `/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/metadata`,
+      url: `/api/v1/c/${communityId}/collections/${collectionId}/files/${fileId}/properties`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       data: propertyValuesSetRequest,
@@ -2992,26 +2994,27 @@ export const setCollectionFileMetadata = (
   );
 };
 
-export const getSetCollectionFileMetadataMutationKey = () => ["setCollectionFileMetadata"] as const;
+export const getSetCollectionFilePropertiesMutationKey = () =>
+  ["setCollectionFileProperties"] as const;
 
-export const getSetCollectionFileMetadataMutationOptions = <
+export const getSetCollectionFilePropertiesMutationOptions = <
   TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof setCollectionFileMetadata>>,
+    Awaited<ReturnType<typeof setCollectionFileProperties>>,
     TError,
-    SetCollectionFileMetadataMutationVariables,
+    SetCollectionFilePropertiesMutationVariables,
     TContext
   >;
   request?: SecondParameter<typeof apiMutator>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof setCollectionFileMetadata>>,
+  Awaited<ReturnType<typeof setCollectionFileProperties>>,
   TError,
-  SetCollectionFileMetadataMutationVariables,
+  SetCollectionFilePropertiesMutationVariables,
   TContext
 > => {
-  const mutationKey = getSetCollectionFileMetadataMutationKey();
+  const mutationKey = getSetCollectionFilePropertiesMutationKey();
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
       ? options
@@ -3019,23 +3022,23 @@ export const getSetCollectionFileMetadataMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof setCollectionFileMetadata>>,
-    SetCollectionFileMetadataMutationVariables
+    Awaited<ReturnType<typeof setCollectionFileProperties>>,
+    SetCollectionFilePropertiesMutationVariables
   > = (props) => {
     const { communityId, collectionId, fileId, data } = props ?? {};
 
-    return setCollectionFileMetadata(communityId, collectionId, fileId, data, requestOptions);
+    return setCollectionFileProperties(communityId, collectionId, fileId, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type SetCollectionFileMetadataMutationResult = NonNullable<
-  Awaited<ReturnType<typeof setCollectionFileMetadata>>
+export type SetCollectionFilePropertiesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setCollectionFileProperties>>
 >;
-export type SetCollectionFileMetadataMutationBody = BodyType<PropertyValuesSetRequest>;
-export type SetCollectionFileMetadataMutationError = ErrorType<Problem>;
-export type SetCollectionFileMetadataMutationVariables = {
+export type SetCollectionFilePropertiesMutationBody = BodyType<PropertyValuesSetRequest>;
+export type SetCollectionFilePropertiesMutationError = ErrorType<Problem>;
+export type SetCollectionFilePropertiesMutationVariables = {
   communityId: number;
   collectionId: number;
   fileId: number;
@@ -3043,74 +3046,74 @@ export type SetCollectionFileMetadataMutationVariables = {
 };
 
 /**
- * @summary Set collection file metadata
+ * @summary Set collection file properties
  */
-export const useSetCollectionFileMetadata = <TError = ErrorType<Problem>, TContext = unknown>(
+export const useSetCollectionFileProperties = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof setCollectionFileMetadata>>,
+      Awaited<ReturnType<typeof setCollectionFileProperties>>,
       TError,
-      SetCollectionFileMetadataMutationVariables,
+      SetCollectionFilePropertiesMutationVariables,
       TContext
     >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseMutationResult<
-  Awaited<ReturnType<typeof setCollectionFileMetadata>>,
+  Awaited<ReturnType<typeof setCollectionFileProperties>>,
   TError,
-  SetCollectionFileMetadataMutationVariables,
+  SetCollectionFilePropertiesMutationVariables,
   TContext
 > => {
-  return useMutation(getSetCollectionFileMetadataMutationOptions(options), queryClient);
+  return useMutation(getSetCollectionFilePropertiesMutationOptions(options), queryClient);
 };
 /**
- * What ``PUT /collections/{collection_id}/files/{file_id}/metadata`` does,
+ * What ``PUT /collections/{collection_id}/files/{file_id}/properties`` does,
  * to each of many files in the collection: every one of them, or none when
  * any one is refused. With ``merge``, each keeps the values the request
  * does not name.
- * @summary Set collection metadata in bulk
+ * @summary Set collection properties in bulk
  */
-export const setCollectionMetadataInBulk = (
+export const setCollectionPropertiesInBulk = (
   communityId: number,
   collectionId: number,
-  collectionMetadataBulkSetRequest: BodyType<CollectionMetadataBulkSetRequest>,
+  collectionPropertiesBulkSetRequest: BodyType<CollectionPropertiesBulkSetRequest>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<BulkResponse>(
     {
-      url: `/api/v1/c/${communityId}/collections/${collectionId}/files/metadata`,
+      url: `/api/v1/c/${communityId}/collections/${collectionId}/files/properties`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      data: collectionMetadataBulkSetRequest,
+      data: collectionPropertiesBulkSetRequest,
       signal,
     },
     options
   );
 };
 
-export const getSetCollectionMetadataInBulkMutationKey = () =>
-  ["setCollectionMetadataInBulk"] as const;
+export const getSetCollectionPropertiesInBulkMutationKey = () =>
+  ["setCollectionPropertiesInBulk"] as const;
 
-export const getSetCollectionMetadataInBulkMutationOptions = <
+export const getSetCollectionPropertiesInBulkMutationOptions = <
   TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+    Awaited<ReturnType<typeof setCollectionPropertiesInBulk>>,
     TError,
-    SetCollectionMetadataInBulkMutationVariables,
+    SetCollectionPropertiesInBulkMutationVariables,
     TContext
   >;
   request?: SecondParameter<typeof apiMutator>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+  Awaited<ReturnType<typeof setCollectionPropertiesInBulk>>,
   TError,
-  SetCollectionMetadataInBulkMutationVariables,
+  SetCollectionPropertiesInBulkMutationVariables,
   TContext
 > => {
-  const mutationKey = getSetCollectionMetadataInBulkMutationKey();
+  const mutationKey = getSetCollectionPropertiesInBulkMutationKey();
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
       ? options
@@ -3118,49 +3121,50 @@ export const getSetCollectionMetadataInBulkMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
-    SetCollectionMetadataInBulkMutationVariables
+    Awaited<ReturnType<typeof setCollectionPropertiesInBulk>>,
+    SetCollectionPropertiesInBulkMutationVariables
   > = (props) => {
     const { communityId, collectionId, data } = props ?? {};
 
-    return setCollectionMetadataInBulk(communityId, collectionId, data, requestOptions);
+    return setCollectionPropertiesInBulk(communityId, collectionId, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type SetCollectionMetadataInBulkMutationResult = NonNullable<
-  Awaited<ReturnType<typeof setCollectionMetadataInBulk>>
+export type SetCollectionPropertiesInBulkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setCollectionPropertiesInBulk>>
 >;
-export type SetCollectionMetadataInBulkMutationBody = BodyType<CollectionMetadataBulkSetRequest>;
-export type SetCollectionMetadataInBulkMutationError = ErrorType<Problem>;
-export type SetCollectionMetadataInBulkMutationVariables = {
+export type SetCollectionPropertiesInBulkMutationBody =
+  BodyType<CollectionPropertiesBulkSetRequest>;
+export type SetCollectionPropertiesInBulkMutationError = ErrorType<Problem>;
+export type SetCollectionPropertiesInBulkMutationVariables = {
   communityId: number;
   collectionId: number;
-  data: BodyType<CollectionMetadataBulkSetRequest>;
+  data: BodyType<CollectionPropertiesBulkSetRequest>;
 };
 
 /**
- * @summary Set collection metadata in bulk
+ * @summary Set collection properties in bulk
  */
-export const useSetCollectionMetadataInBulk = <TError = ErrorType<Problem>, TContext = unknown>(
+export const useSetCollectionPropertiesInBulk = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+      Awaited<ReturnType<typeof setCollectionPropertiesInBulk>>,
       TError,
-      SetCollectionMetadataInBulkMutationVariables,
+      SetCollectionPropertiesInBulkMutationVariables,
       TContext
     >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseMutationResult<
-  Awaited<ReturnType<typeof setCollectionMetadataInBulk>>,
+  Awaited<ReturnType<typeof setCollectionPropertiesInBulk>>,
   TError,
-  SetCollectionMetadataInBulkMutationVariables,
+  SetCollectionPropertiesInBulkMutationVariables,
   TContext
 > => {
-  return useMutation(getSetCollectionMetadataInBulkMutationOptions(options), queryClient);
+  return useMutation(getSetCollectionPropertiesInBulkMutationOptions(options), queryClient);
 };
 /**
  * The initiative's folders the caller is shown, by name: those with

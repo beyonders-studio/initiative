@@ -11,6 +11,7 @@ from pydantic import (
     PrivateAttr,
     SerializerFunctionWrapHandler,
     model_serializer,
+    model_validator,
 )
 
 from app.core.identity_boundary import (
@@ -230,25 +231,34 @@ class FilterLinked(SanitizedBaseModel):
 
 class NamingItems(SanitizedBaseModel):
     """The items a ``named_in`` condition reads: those of ``kind`` that match
-    ``conditions``, whose number property ``property_id`` holds a row's id."""
+    ``conditions``, whose number tag ``tag_id`` or number property
+    ``property_id`` holds a row's id."""
 
     kind: str
     """The kind of the items that name it."""
-    property_id: int
-    """Their number property that holds the id."""
+    tag_id: int | None = None
+    """Their number tag that holds the id."""
+    property_id: int | None = None
+    """Or their number property that holds it."""
     conditions: list[FilterCondition | FilterGroup] = []
     """What those items have to match, all of it."""
 
+    @model_validator(mode="after")
+    def _one_field(self) -> NamingItems:
+        if (self.tag_id is None) == (self.property_id is None):
+            raise ValueError("named_in names a tag_id or a property_id")
+        return self
+
 
 class FilterNamedIn(SanitizedBaseModel):
-    """A row whose id is the value of a number property on an item that
-    matches its own conditions::
+    """A row whose id is the value of a number tag or property on an item
+    that matches its own conditions::
 
-        # tasks an "Idea" field (property 31) names on a task in initiative 7
+        # tasks an "Idea" tag (tag 31) names on a task in initiative 7
         FilterNamedIn(
             named_in=NamingItems(
                 kind="task",
-                property_id=31,
+                tag_id=31,
                 conditions=[
                     FilterCondition(field="initiative_ids", op=FilterOp.in_, value=[7])
                 ],
@@ -277,16 +287,19 @@ FilterGroup.model_rebuild()
 #: What every list's ``conditions`` takes beyond fields and groups, for each
 #: description of the parameter.
 CONDITION_FORMS = (
-    'A custom property or metadata is {"field": "property_values", "op": "eq", '
-    '"value": {"property_id": <id>, "value": <value>}}, five at most. '
+    'A tag\'s value is {"field": "tag_values", "op": "eq", "value": {"tag_id": '
+    '<id>, "value": <value>}}, and a property\'s {"field": "property_values", '
+    '"op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of '
+    "them at most. "
     'A date value may be {"relative": <days>}: whole days from now, negative '
     'for the past. {"linked": {"kind": <kind>, "type": <link type>, '
     '"conditions": [...]}} matches a row with a live link of that type, at '
     "either end, to an item of that kind matching those conditions, and "
     '"direction": "outbound" beside "type" only where the link runs from the '
     'row (it is part_of the item), "inbound" only where it runs to it; '
-    '{"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} '
-    "matches a row whose id is that number property's value on an item of that "
+    '{"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or '
+    '"property_id" for a property, matches a row whose id is that number tag\'s '
+    "or property's value on an item of that "
     'kind matching them. Both take "negate"; their conditions name the other '
     "kind's fields and hold no linked or named_in. A kind is one of "
     f"{', '.join(CONTENT_KINDS)} or an installed tool's; a link type one of "

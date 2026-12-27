@@ -14,8 +14,8 @@ import { useTranslation } from "react-i18next";
 import {
   type CommunityPluginRead,
   ItemKind,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { PluginDataParam } from "@/api/pluginData";
 import { PluginParamControl } from "@/components/plugins/PluginParamControl";
@@ -238,17 +238,17 @@ export const pluginFieldId = (install: number, key: string) => `plugin:${install
 /** The type each kind of plug-in field is filtered like: by its words, or by
  *  its number (a scale's figure, an amount, a date's day). A kind not here is
  *  not offered as a filter. */
-const FILTERED_AS: Partial<Record<PluginFieldKind, MetadataType>> = {
-  text: MetadataType.text,
-  badge: MetadataType.text,
-  link: MetadataType.text,
-  url: MetadataType.text,
-  number: MetadataType.number,
-  currency: MetadataType.number,
-  scale: MetadataType.scale,
-  checkbox: MetadataType.checkbox,
-  date: MetadataType.date,
-  datetime: MetadataType.datetime,
+const FILTERED_AS: Partial<Record<PluginFieldKind, PropertyType>> = {
+  text: PropertyType.text,
+  badge: PropertyType.text,
+  link: PropertyType.text,
+  url: PropertyType.text,
+  number: PropertyType.number,
+  currency: PropertyType.number,
+  scale: PropertyType.scale,
+  checkbox: PropertyType.checkbox,
+  date: PropertyType.date,
+  datetime: PropertyType.datetime,
 };
 
 /** The plug-in fields a task list can be filtered by, as the reader is drawn
@@ -263,7 +263,7 @@ export const pluginFilterFields = (
       .map((field) => ({
         id: pluginFieldId(id, field.key),
         name: localized(field.name, language) ?? field.key,
-        type: FILTERED_AS[field.kind] as MetadataType,
+        type: FILTERED_AS[field.kind] as PropertyType,
       }))
   );
 
@@ -532,9 +532,9 @@ const PluginScalar = ({
           summary={{
             property_id: kept?.property_id ?? 0,
             name: kept?.name ?? field.key,
-            type: field.kind as MetadataType,
-            project_id: null,
-            collection_id: null,
+            type: field.kind as PropertyType,
+            owner: null,
+            owner_id: null,
             install_id: kept?.install_id ?? null,
             key: field.key,
             options: kept?.options ?? null,

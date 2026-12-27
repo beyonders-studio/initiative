@@ -38,7 +38,9 @@
     "bulkDeleteDescription_other": "{{count}} étiquettes seront envoyées à la corbeille et masquées de toutes les tâches, projets et fichiers qui les utilisent. Vous pouvez les restaurer depuis Paramètres → Corbeille avant la fin de la période de rétention.",
     "bulkDeleted_one": "{{count}} étiquette supprimée.",
     "bulkDeleted_other": "{{count}} étiquettes supprimées.",
-    "selectAll": "Sélectionner toutes les étiquettes"
+    "selectAll": "Sélectionner toutes les étiquettes",
+    "merged": "Étiquettes fusionnées.",
+    "mergeError": "Impossible de fusionner les étiquettes."
   },
   "picker": {
     "defaultPlaceholder": "Ajouter des étiquettes…",
@@ -49,7 +51,9 @@
     "searchPlaceholder": "Rechercher ou créer des étiquettes…",
     "createTag": "Créer « {{name}} »",
     "filterLabel": "Tags",
-    "anyTag": "N'importe quel tag"
+    "anyTag": "N'importe quel tag",
+    "community": "Communauté",
+    "level": "Niveau"
   },
   "tree": {
     "notTagged": "Sans étiquette",
@@ -65,5 +69,38 @@
   "createError": "Impossible de créer l'étiquette.",
   "updateError": "Impossible de mettre à jour l'étiquette.",
   "deleteError": "Impossible de supprimer l'étiquette.",
-  "toolTagsError": "Impossible de mettre à jour les étiquettes."
+  "toolTagsError": "Impossible de mettre à jour les étiquettes.",
+  "settings": {
+    "title": "Étiquettes",
+    "description": "Toutes les étiquettes de la communauté : les siennes, qui vont sur tout, et celles de chaque initiative, qui vont sur ce qu'elle contient.",
+    "initiativeDescription": "Les étiquettes propres à cette initiative, qui vont sur tout ce qu'elle contient. Les étiquettes de la communauté se configurent dans ses paramètres.",
+    "none": "Aucune étiquette pour l'instant.",
+    "initiativeNone": "Cette initiative n'a pas encore d'étiquettes à elle.",
+    "uses": "Éléments",
+    "actions": "Actions pour {{name}}",
+    "move": "Déplacer…",
+    "moveTitle": "Déplacer {{name}}",
+    "moveTo": "Déplacer vers",
+    "pickPlace": "Choisir où",
+    "moveSubmit": "Déplacer",
+    "toCommunity": "Étiquette de la communauté, elle peut aller sur tout, dans chaque initiative.",
+    "leaving_one": "{{count}} élément hors de {{place}} la porte et la perdra.",
+    "leaving_other": "{{count}} éléments hors de {{place}} la portent et la perdront.",
+    "nothingLeaving": "Rien hors de {{place}} ne la porte.",
+    "previewError": "Nous n'avons pas pu vérifier ce dont elle serait retirée.",
+    "merge": "Fusionner avec…",
+    "mergeTitle": "Fusionner {{name}}",
+    "mergeInto": "Avec",
+    "pickTag": "Choisir une étiquette",
+    "mergeBody": "« {{into}} » reprend ses valeurs, ses options et les filtres qui la nomment, et « {{name}} » va à la corbeille.",
+    "mergeNone": "Aucune autre étiquette ici ne porte le même genre de valeur.",
+    "mergeSubmit": "Fusionner",
+    "promote": "En faire une étiquette",
+    "promoteBody_one": "Elle devient une des étiquettes de cette initiative, sur tout ce qu'elle contient. Ses valeurs suivent, chaque mise en page qui l'affiche affiche l'étiquette à sa place, et elle est supprimée.",
+    "promoteBody_other": "Elles deviennent une des étiquettes de cette initiative, sur tout ce qu'elle contient. Leurs valeurs suivent, chaque mise en page qui en affiche une affiche l'étiquette à sa place, et elles sont supprimées. Là où quelque chose porte des valeurs de plusieurs, la plus récemment modifiée est gardée.",
+    "promoteInto": "Fusionne avec l'étiquette « {{name}} », qui porte le même type.",
+    "promoteTaken": "Cette initiative a déjà une étiquette de ce nom portant un autre type.",
+    "promoteHint": "Sélectionnez des propriétés d'un même type pour en faire une étiquette.",
+    "promoted": "« {{name}} » est maintenant une étiquette"
+  }
 }

@@ -12,7 +12,7 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { type FormDraftUpdate, MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { type FormDraftUpdate, PropertyType } from "@/api/generated/initiativeAPI.schemas";
 
 import { FormBuilder } from "./FormBuilder";
 
@@ -31,7 +31,7 @@ const showBuilder = () => {
           buildFormQuestion({
             key: "question-a",
             required: true,
-            definition: { id: 55, name: "Venue", type: MetadataType.text },
+            definition: { id: 55, name: "Venue", type: PropertyType.text },
           }),
         ],
       }),
@@ -74,7 +74,7 @@ describe("the form builder", () => {
       help: "",
       definition: {
         name: "Venue name",
-        type: MetadataType.text,
+        type: PropertyType.text,
         options: null,
         currency: null,
         counter: null,
@@ -85,7 +85,7 @@ describe("the form builder", () => {
     expect(added.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(added.definition).toEqual({
       name: "Date",
-      type: MetadataType.text,
+      type: PropertyType.text,
       options: null,
       currency: null,
       counter: null,

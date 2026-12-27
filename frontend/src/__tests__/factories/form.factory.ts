@@ -6,7 +6,7 @@ import {
   type FormResponseRead,
   type FormSectionRead,
   type FormVersionRead,
-  MetadataType,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 
 import { ownerCan } from "./can";
@@ -67,7 +67,7 @@ export function buildFormQuestion(
     definition: {
       id: counter,
       name: `Question ${counter}`,
-      type: MetadataType.text,
+      type: PropertyType.text,
       options: null,
       currency: null,
       counter: null,

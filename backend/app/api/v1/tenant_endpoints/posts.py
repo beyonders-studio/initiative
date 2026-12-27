@@ -100,9 +100,9 @@ from app.services.tenant import (
     required_fields,
     tool_listing,
 )
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import post_polls as post_polls_service
 from app.services.tenant import posts as posts_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import timeline as timeline_service
 from app.services.tenant.list_conditions import (
@@ -183,7 +183,7 @@ async def annotate_post_rows(
     the rest stay at their empty defaults.
     """
     await tags_service.annotate_tags(session, rows)
-    await metadata_service.annotate_properties(session, rows)
+    await properties_service.annotate_properties(session, rows)
     await comments_service.annotate_comment_counts(session, rows, kind="post")
     if user_id is None:
         return
@@ -432,7 +432,6 @@ async def create_post(
     )
     session.add(post)
     await session.flush()
-    await metadata_service.write_on_create(session, post, post_in.properties)
 
     await resource_access.grant_initial_sharing(
         session,
@@ -454,13 +453,13 @@ async def create_post(
     )
     await attachments_service.claim_uploads(session, post)
 
-    if post_in.tag_ids:
+    if post_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.post],
             guild_id=guild_context.guild_id,
             entity_id=post.id,
-            tag_ids=post_in.tag_ids,
+            tags=post_in.tags,
         )
 
     if post_in.poll is not None:

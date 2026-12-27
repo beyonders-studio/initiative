@@ -1,5 +1,5 @@
-"""Pydantic schemas for metadata definitions and values: an initiative's
-properties, and a project's, a collection's or a plug-in's metadata."""
+"""Pydantic schemas for property definitions and values: a tool's or a
+collection's properties, and a plug-in's."""
 
 from datetime import datetime
 from enum import Enum, StrEnum
@@ -16,7 +16,7 @@ from pydantic import (
 from app.core.currencies import CURRENCY_CODES
 from app.core.identity_boundary import names_withheld, responding_to_install
 from app.core.messages import PropertyMessages
-from app.models.tenant.metadata import CHOICE_TYPES, PLUGIN_ONLY_TYPES, MetadataType
+from app.models.tenant.property import CHOICE_TYPES, PLUGIN_ONLY_TYPES, PropertyType
 from app.schemas.base import SanitizedBaseModel
 from app.schemas.color import ColorStr
 from app.schemas.kinds import BULK_IDS_MAX
@@ -86,9 +86,38 @@ class CounterSettings(SanitizedBaseModel):
         return self
 
 
+def shaped[T: Any](made: T) -> T:
+    """``made``, a property's or a tag's type and what that type needs, held
+    to it: a select's options, a money value's currency, a counter's settings,
+    each dropped for every other type; none of them for a tag with no
+    value."""
+    kind = made.type
+    if kind in PLUGIN_ONLY_TYPES:
+        raise ValueError("only a plug-in's properties are of this type")
+    if kind in CHOICE_TYPES:
+        if not made.options:
+            raise ValueError(PropertyMessages.OPTIONS_REQUIRED)
+        slugs = [opt.value for opt in made.options]
+        if len(slugs) != len(set(slugs)):
+            raise ValueError(PropertyMessages.DUPLICATE_OPTION_VALUE)
+    else:
+        # Silently coerce away options on non-select types so create
+        # calls from the client don't trip confusing errors.
+        made.options = None
+    if kind is not PropertyType.currency:
+        made.currency = None
+    elif made.currency is None:
+        raise ValueError(PropertyMessages.CURRENCY_REQUIRED)
+    if kind is not PropertyType.counter:
+        made.counter = None
+    elif made.counter is None:
+        made.counter = CounterSettings()
+    return made
+
+
 class PropertyDefinitionBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    type: MetadataType
+    type: PropertyType
     """What it holds."""
     position: float = 0.0
     color: ColorStr = None
@@ -110,43 +139,16 @@ class PropertyDefinitionBase(SanitizedBaseModel):
 
     @model_validator(mode="after")
     def _validate_options(self) -> PropertyDefinitionBase:
-        if self.type in PLUGIN_ONLY_TYPES:
-            raise ValueError("only a plug-in's metadata is of this type")
-        if self.type in CHOICE_TYPES:
-            if not self.options:
-                raise ValueError(PropertyMessages.OPTIONS_REQUIRED)
-            slugs = [opt.value for opt in self.options]
-            if len(slugs) != len(set(slugs)):
-                raise ValueError(PropertyMessages.DUPLICATE_OPTION_VALUE)
-        else:
-            # Silently coerce away options on non-select types so create
-            # calls from the client don't trip confusing errors.
-            self.options = None
-        if self.type is not MetadataType.currency:
-            self.currency = None
-        elif self.currency is None:
-            raise ValueError(PropertyMessages.CURRENCY_REQUIRED)
-        if self.type is not MetadataType.counter:
-            self.counter = None
-        elif self.counter is None:
-            self.counter = CounterSettings()
-        return self
+        return shaped(self)
 
 
 class PropertyDefinitionCreate(PropertyDefinitionBase):
-    initiative_id: int
-    project_id: int | None = None
-    """Make it this project's metadata rather than one of the initiative's properties:
-    its values on the project's tasks. The project is in ``initiative_id``."""
-    collection_id: int | None = None
-    """Make it this collection's metadata: shown only with the collection, its values on
-    the collection's files. The collection is in ``initiative_id``."""
-
-    @model_validator(mode="after")
-    def _one_owner(self) -> PropertyDefinitionCreate:
-        if self.project_id is not None and self.collection_id is not None:
-            raise ValueError("a definition has one owner")
-        return self
+    owner: str = Field(..., max_length=64)
+    """Whose property it is: a tool's kind (``project``, ``calendar``, ``wiki``, a tool
+    plug-in's), its values on the items inside the tool, or ``collection``, its values on
+    the collection's files, shown only with the collection."""
+    owner_id: int
+    """The tool's or the collection's id. The property is in its initiative."""
 
 
 class PropertyDefinitionUpdate(SanitizedBaseModel):
@@ -197,21 +199,13 @@ class PropertyDefinitionRead(PropertyDefinitionBase):
 
     id: int
     initiative_id: int
-    project_id: int | None = None
-    """The project whose metadata it is, where it is one's."""
-    collection_id: int | None = None
-    """The collection whose metadata it is, where it is one's."""
+    """Its tool's or collection's initiative."""
+    owner: str
+    """Whose property it is: a tool's kind, or ``collection``."""
+    owner_id: int
+    """The tool's or the collection's id."""
     created_at: datetime
     updated_at: datetime
-
-
-class MetadataOwnerKind(str, Enum):
-    """Who owns a definition people define: the initiative (its metadata), or
-    a project or a collection (its properties)."""
-
-    initiative = "initiative"
-    project = "project"
-    collection = "collection"
 
 
 class PropertyDefinitionGroup(SanitizedBaseModel):
@@ -219,24 +213,22 @@ class PropertyDefinitionGroup(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    owner: MetadataOwnerKind
-    """What the properties belong to: the initiative, a project or a collection."""
-    owner_id: int | None = None
-    """The project's or the collection's id; none for the initiative."""
-    name: str | None = None
-    """The project's or the collection's name; none for the initiative."""
-    can_edit: bool
-    """Whether the reader may rename, reorder and delete these."""
+    owner: str
+    """What the properties belong to: a tool's kind, or ``collection``."""
+    owner_id: int
+    """The tool's or the collection's id."""
+    name: str
+    """The tool's or the collection's name."""
     definitions: list[PropertyDefinitionRead]
     """The properties."""
 
 
 class PropertyDefinitionGroups(SanitizedBaseModel):
-    """An initiative's metadata, then the properties of each project and each
-    collection in it the reader may edit, each under its owner."""
+    """The properties of each tool and each collection in an initiative the
+    reader may edit, each under its owner."""
 
     groups: list[PropertyDefinitionGroup]
-    """The initiative's, then each project's and each collection's."""
+    """Each tool's, by kind, then each collection's."""
 
 
 class PropertyDefinitionBulkDelete(SanitizedBaseModel):
@@ -255,7 +247,7 @@ class PropertyDeletePreview(SanitizedBaseModel):
 
 class PropertyDefinitionPromote(SanitizedBaseModel):
     """Properties of one type, from the initiative's projects and
-    collections, merged into one of its metadata, named ``name``."""
+    collections, made one of its tags, named ``name``."""
 
     initiative_id: int
     ids: list[int] = Field(..., min_length=1, max_length=MAX_BULK_DEFINITIONS)
@@ -384,12 +376,13 @@ class PropertySummary(SanitizedBaseModel):
     property_id: int
     """The property."""
     name: str
-    type: MetadataType
+    type: PropertyType
     """What it holds."""
-    project_id: int | None = None
-    """The project whose metadata it is, where it is one's."""
-    collection_id: int | None = None
-    """The collection whose metadata it is, where it is one's."""
+    owner: str | None = None
+    """Whose property it is, where it is a tool's or a collection's: a tool's kind, or
+    ``collection``."""
+    owner_id: int | None = None
+    """The tool's or the collection's id."""
     install_id: int | None = None
     """The installed plug-in that added it; ``null`` for one people made."""
     key: str | None = None
@@ -423,9 +416,9 @@ class PropertySummary(SanitizedBaseModel):
         :class:`PluginPerson`."""
         if not isinstance(value, dict) or not responding_to_install():
             return value
-        if self.type is MetadataType.user_reference:
+        if self.type is PropertyType.user_reference:
             return PluginPerson.model_validate(value).for_install()
-        if self.type is MetadataType.signature:
+        if self.type is PropertyType.signature:
             # The typed name is a name, so it goes where names do.
             signer = value["user"]
             return {
@@ -437,7 +430,7 @@ class PropertySummary(SanitizedBaseModel):
 
 
 def annotated_properties(entity: Any) -> list[PropertySummary]:
-    """The summaries ``metadata_service.annotate_properties`` put on this
+    """The summaries ``properties_service.annotate_properties`` put on this
     entity — read rather than recomputed, since a page's values are fetched for
     the whole page at once."""
     return list(getattr(entity, "properties", None) or [])

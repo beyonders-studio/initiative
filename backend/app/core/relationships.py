@@ -56,7 +56,6 @@ class RelationshipType(str, Enum):
       finishes.
     - ``finishes_after_start``: the source can't finish until the target starts.
     - ``part_of``: the source is a piece of the target.
-    - ``tagged_with``: the source carries the target, a tag.
     - ``references``: the source's text names the target.
     - ``related_to``: the two belong together.
     """
@@ -74,9 +73,6 @@ class RelationshipType(str, Enum):
     #: X is a piece of Y. Composition — a different fact from precedence, and
     #: they predict different things.
     part_of = "part_of"
-    #: X carries the label Y. Directional: a tag is a label, so the edge
-    #: describes the thing carrying it.
-    tagged_with = "tagged_with"
     #: X's own words name Y. Directional, and the only primitive nobody asserts
     #: by hand: it is read out of a body on save and withdrawn the same way.
     #: Two things naming each other is ordinary rather than contradictory, which
@@ -147,7 +143,6 @@ SPECS: dict[RelationshipType, RelationshipSpec] = {
     RelationshipType.attached: RelationshipSpec(symmetric=True),
     **{t: RelationshipSpec(transitive=True, asymmetric=True) for t in DEPENDENCIES},
     RelationshipType.part_of: RelationshipSpec(transitive=True, asymmetric=True),
-    RelationshipType.tagged_with: RelationshipSpec(asymmetric=True),
     RelationshipType.references: RelationshipSpec(),
     RelationshipType.related_to: RelationshipSpec(symmetric=True),
 }
@@ -166,14 +161,11 @@ DERIVED_TYPES: frozenset[RelationshipType] = frozenset({RelationshipType.referen
 #: thing it describes — the label an outbox event carries in ``changed``.
 #:
 #: The name comes from the PRIMITIVE rather than from the table, which is what
-#: lets storage move without a subscriber noticing: a junction named
-#: ``task_tags`` derived ``tags`` from its own name, and a ``tagged_with`` edge
-#: says ``tags`` because that is what the relation is, wherever it is kept.
+#: lets storage move without a subscriber noticing.
 FACETS: dict[RelationshipType, str] = {
     RelationshipType.attached: "attachments",
     **dict.fromkeys(DEPENDENCIES, "dependencies"),
     RelationshipType.part_of: "parts",
-    RelationshipType.tagged_with: "tags",
     RelationshipType.references: "references",
     RelationshipType.related_to: "relationships",
 }
