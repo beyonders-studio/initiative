@@ -1942,19 +1942,20 @@ def test_headers_and_footers_are_words_own_fields():
     assert rest and not any(each.different_first_page_header_footer for each in rest)
 
     read = read_document(FileType.docx, made)
+    spaced = "margin-top: 0px; margin-bottom: 14.55px; line-height: 115%"
     assert read.page.items() >= setup.items()
     assert read.headers == [
         (
             "header",
             "default",
-            '<div><p><strong><span data-field="PAGE" /></strong></p></div>',
+            f'<div><p style="{spaced}"><strong><span data-field="PAGE" /></strong></p></div>',
         ),
         (
             "footer",
             "first",
             (
-                '<div><p><strong><span data-field="DATE" data-format="d. MMMM yyyy"'
-                ' lang="de" /></strong> of <strong><span data-field="NUMPAGES" />'
+                f'<div><p style="{spaced}"><strong><span data-field="DATE"'
+                ' data-format="d. MMMM yyyy" lang="de" /></strong> of <strong><span data-field="NUMPAGES" />'
                 "</strong></p></div>"
             ),
         ),

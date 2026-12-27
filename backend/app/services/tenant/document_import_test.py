@@ -30,11 +30,9 @@ def _png() -> bytes:
 
 
 def _saved(document) -> bytes:
-    """``document``'s file, without the spacing python-docx's template gives
-    every paragraph."""
-    defaults = document.styles.element.find(f".//{qn('w:pPrDefault')}")
-    if defaults is not None:
-        defaults.getparent().remove(defaults)
+    """``document``'s file, without the spacing its template's styles give."""
+    for spacing in list(document.styles.element.iter(qn("w:spacing"))):
+        spacing.getparent().remove(spacing)
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()

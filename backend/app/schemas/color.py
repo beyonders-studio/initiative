@@ -161,7 +161,7 @@ _HUES = (
     (165, "green"),
     (182, "teal"),
     (199, "cyan"),
-    (235, "blue"),
+    (245, "blue"),
     (255, "indigo"),
     (290, "purple"),
     (335, "pink"),
