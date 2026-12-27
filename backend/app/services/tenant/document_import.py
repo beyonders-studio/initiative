@@ -45,6 +45,7 @@ from app.core.file_types import FileType
 from app.core.messages import FileMessages
 from app.services.export.lexical import (
     _PX_TO_PT,
+    _SPACING,
     _WORD_NUMBER_FORMATS,
     FIELDS,
     page_setup,
@@ -84,11 +85,16 @@ _FORMATS = _BOLD, _ITALIC, _UNDERLINE, _STRIKE, _SUB, _SUP = (
 Look = dict[str, bool | str]
 _TEXT_CSS = ("color", "background-color", "font-family", "font-size")
 #: The size of the editor's own text, which a paragraph needn't say.
-_OWN_SIZE = ("font-size", "16px")
+_TEXT_SIZE = 16
+_OWN_SIZE = ("font-size", f"{_TEXT_SIZE}px")
+#: A single line, as a multiple of its text's size (``SINGLE_LINE``,
+#: `paragraph-spacing-extension.ts`).
+_SINGLE_LINE = 1.2
 #: Bullets by the characters other apps write them as; the page's own is empty.
 #: The private ones are Symbol's and Wingdings'.
 _BULLETS = {
     "\u2022": "",
+    "\u25cf": "",
     "\uf0b7": "",
     "o": "\u25e6",
     "\uf0a7": "\u25aa",
@@ -210,6 +216,13 @@ def _add_text(parent: Element, text: str) -> None:
         parent.text = (parent.text or "") + text
 
 
+def _text_look(look: Look, *, heading: bool) -> Look:
+    """``look`` without what the text is anyway: a heading bold, any other
+    the size of the editor's own."""
+    name, own = (_BOLD, True) if heading else _OWN_SIZE
+    return {key: on for key, on in look.items() if (key, on) != (name, own)}
+
+
 def _formatted(parent: Element, look: Look) -> Element:
     """Where text that looks like ``look`` goes inside ``parent``: one element
     per format, nested, and one for its CSS."""
@@ -292,10 +305,11 @@ class _Container:
         marker: str = "",
         *,
         again: bool = False,
+        picture: str = "",
     ) -> Element:
         """A new list item at ``level`` (0 outermost) of the source list
         ``key`` names, bulleted or counted ``number`` as ``marker`` says (CSS's
-        ``list-style-type``), nested under the last
+        ``list-style-type``) or bulleted with ``picture``, nested under the last
         item of a shallower list. A different list at the same level starts a
         list of its own, as does one other blocks came between, from the
         number it has reached, and one whose count starts ``again``."""
@@ -316,6 +330,8 @@ class _Container:
             if number not in (None, 1):
                 listed.set("start", str(number))
             _styled(listed, {"list-style-type": marker} if marker else {})
+            if picture:
+                listed.set("data-bullet", picture)
             self.lists.append((level, key, listed, None))
         current_level, _, listed, _ = self.lists[-1]
         entry = SubElement(listed, "li")
@@ -367,10 +383,35 @@ def _styled(element: Element, css: dict[str, str]) -> Element:
     return element
 
 
-def _line_css(align: str, layout: dict[str, float], *, breaks: bool) -> dict[str, str]:
+#: A line height in twips, as a layout's ``rule``: the line's, or its least.
+_EXACT, _AT_LEAST = 1, 2
+#: The line spacings a paragraph here can have, in 240ths of a single line.
+_LINE_LIMITS = tuple(240 * limit for limit in _SPACING["lineSpacing"][1:])
+
+
+_FONT_SIZE = re.compile(r"font-size: ([\d.]+)px")
+
+
+def _tallest(element: Element, size: float = _TEXT_SIZE) -> float:
+    """The size of the largest text in ``element``, in the editor's pixels;
+    0 where it has none."""
+    if own := _FONT_SIZE.search(element.get("style") or ""):
+        size = float(own.group(1))
+    sizes = [size] if (element.text or "").strip() else []
+    for child in element:
+        sizes.append(_tallest(child, size))
+        if (child.tail or "").strip():
+            sizes.append(size)
+    return max(sizes, default=0)
+
+
+def _line_css(
+    align: str, layout: dict[str, float], *, breaks: bool, words: Element
+) -> dict[str, str]:
     """A paragraph's alignment, its indents and the space around it, given in
     twips, in the editor's pixels, its line spacing, given in 240ths of a
-    single line, and whether it starts a page, as CSS."""
+    single line, and whether it starts a page, as CSS. A line height in twips
+    is the spacing that gives ``words``, the paragraph's, that height."""
     css = {"text-align": align} if align else {}
     for side in ("left", "right"):
         if layout.get(side, 0) > 0:
@@ -378,15 +419,20 @@ def _line_css(align: str, layout: dict[str, float], *, breaks: bool) -> dict[str
     for key, side in (("before", "top"), ("after", "bottom")):
         if key in layout:
             css[f"margin-{side}"] = f"{_editor_px(layout[key]):g}px"
-    if "line" in layout:
-        css["line-height"] = f"{round(layout['line'] / 2.4, 1):g}%"
+    if line := layout.get("line"):
+        if rule := layout.get("rule"):
+            size = _tallest(words) or _TEXT_SIZE
+            line = 240 * _editor_px(line) / (size * _SINGLE_LINE)
+            line = max(line, 240) if rule == _AT_LEAST else line
+            line = min(max(line, _LINE_LIMITS[0]), _LINE_LIMITS[1])
+        css["line-height"] = f"{round(line / 2.4, 1):g}%"
     if breaks:
         css["break-before"] = "page"
     return css
 
 
 #: What a paragraph's layout says of the space around its lines.
-_SPACE = ("before", "after", "line")
+_SPACE = ("before", "after", "line", "rule")
 
 
 def _spaced(layout: dict[str, float]) -> dict[str, float]:
@@ -438,6 +484,7 @@ _EMU_PER_TWIP = 635
 #: margin: where a picture is measured from, before its section is read.
 _DOCX_TEXT_WIDTH = 9360
 _DOCX_MARGIN = 1440
+_HEADING = re.compile(r"h[1-6]$")
 _HEADING_NAME = re.compile(r"^heading (\d)$")
 _DOCX_TITLES = ("title", "subtitle")
 #: How a date field writes its date.
@@ -536,6 +583,8 @@ class _Level:
     start: int | None = None
     left: float = 0
     marker: str = ""
+    #: The picture it is bulleted with, by its path in the zip.
+    picture: str = ""
 
 
 class _Docx:
@@ -544,6 +593,7 @@ class _Docx:
         self.pictures: list[str] = []
         self.links: dict[str, str] = {}
         self.images: dict[str, str] = {}
+        self.fonts: dict[str, str] = {}
         self.styles: dict[str, _WordStyle] = {}
         #: The styles of a table and of a paragraph that name none.
         self.default_table = ""
@@ -564,10 +614,15 @@ class _Docx:
         #: Whether a page break in the paragraph being read is one: the page
         #: breaks between blocks, not inside a table or a list.
         self.breaks = False
+        self.in_heading = False
         #: The headers and footers of each section that names some, with how
         #: they are set.
         self.sections: list[tuple[list[Element], dict[str, Any]]] = []
         self.headers: list[tuple[str, str, Element]] = []
+        #: Where in the body the section being read starts, and where a new
+        #: column does.
+        self.section_start = 0
+        self.column_starts: list[int] = []
         self.header_parts: dict[str, str] = {}
         #: The codes of the fields being read, innermost last, each with
         #: whether its words are left out, as the page writes its own: not
@@ -575,9 +630,11 @@ class _Docx:
         self.fields: list[tuple[str, bool | None]] = []
 
     def read(self) -> Element:
-        self.read_relationships("word/document.xml")
-        self.read_styles()
+        self.read_relationships("word/numbering.xml")
         self.read_numbering()
+        self.read_relationships("word/document.xml")
+        self.read_fonts()
+        self.read_styles()
         with self.package.open("word/document.xml") as handle:
             for element in _elements(handle, f"{_W}body"):
                 for block in _unwrapped(element):
@@ -655,16 +712,38 @@ class _Docx:
                 elif default and element.get(f"{_W}type") == "paragraph":
                     self.default_paragraph = style_id
 
+    def read_fonts(self) -> None:
+        """The fonts Word draws in place of ones it couldn't find."""
+        handle = _part(self.package, "word/fontTable.xml")
+        if handle is None:
+            return
+        with handle:
+            for element in _elements(handle):
+                if other := _val(element.find(f"{_W}altName")):
+                    # It may list several.
+                    self.fonts[element.get(f"{_W}name") or ""] = other.split(",")[0]
+
     def read_numbering(self) -> None:
         handle = _part(self.package, "word/numbering.xml")
         if handle is None:
             return
         abstract: dict[str, dict[int, _Level]] = {}
+        bullets: dict[str, str] = {}
         with handle:
             for element in _elements(handle):
-                if element.tag == f"{_W}abstractNum":
+                if element.tag == f"{_W}numPicBullet":
+                    # These come first in the part.
+                    names = (
+                        self.images.get(shown.get(f"{_R}{key}") or "")
+                        for shown in element.iter()
+                        for key in ("id", "embed")
+                    )
+                    bullets[element.get(f"{_W}numPicBulletId") or ""] = next(
+                        filter(None, names), ""
+                    )
+                elif element.tag == f"{_W}abstractNum":
                     abstract[element.get(f"{_W}abstractNumId") or ""] = {
-                        _int(level.get(f"{_W}ilvl")): _docx_level(level)
+                        _int(level.get(f"{_W}ilvl")): _docx_level(level, bullets)
                         for level in element.findall(f"{_W}lvl")
                     }
                 elif element.tag == f"{_W}num":
@@ -676,7 +755,7 @@ class _Docx:
                         ilvl = _int(override.get(f"{_W}ilvl"))
                         own = override.find(f"{_W}lvl")
                         if own is not None:
-                            levels[ilvl] = _docx_level(own)
+                            levels[ilvl] = _docx_level(own, bullets)
                         start = override.find(f"{_W}startOverride")
                         level = levels.get(ilvl)
                         if start is not None and level and level.start is not None:
@@ -731,6 +810,7 @@ class _Docx:
         """The paper and margins of the first section the body ends, which
         are the document's."""
         if section is not None:
+            self.columns(section)
             references = [
                 each
                 for each in section
@@ -758,6 +838,38 @@ class _Docx:
                 for side in ("top", "right", "bottom", "left")
             },
         )
+
+    def columns(self, section: Element) -> None:
+        """Lay the section just read out side by side, where it is in columns
+        and says where each starts: at a column break, or at a heading, one to
+        a column. In any other the text runs on from column to column, which
+        is one column here."""
+        body = self.body.element
+        blocks = list(body)[self.section_start :]
+        starts = [at - self.section_start for at in self.column_starts]
+        self.section_start = len(body)
+        self.column_starts = []
+        setup = section.find(f"{_W}cols")
+        count = _int(setup.get(f"{_W}num")) if setup is not None else 0
+        if not starts:
+            starts = [i for i, b in enumerate(blocks) if _HEADING.match(b.tag)]
+            if starts[:1] != [0] or len(starts) != count:
+                return
+        starts = sorted({0, *starts} - {len(blocks)})
+        # A page breaks between blocks, never in a column.
+        paged = any(
+            "break-" in (e.get("style") or "") for b in blocks for e in b.iter()
+        )
+        if not 1 < len(starts) <= count or paged:
+            return
+        layout = SubElement(SubElement(body, "ac:layout"), "ac:layout-section")
+        for start, end in zip(starts, [*starts[1:], len(blocks)], strict=True):
+            column = SubElement(layout, "ac:layout-cell")
+            for block in blocks[start:end]:
+                body.remove(block)
+                column.append(block)
+        self.body.lists.clear()
+        self.section_start = len(body)
 
     def chain(self, style_id: str) -> Iterator[_WordStyle]:
         """A style, then the styles it is based on."""
@@ -794,15 +906,16 @@ class _Docx:
         layout = dict(own)
         for style in styles:
             layout = style.layout | layout
-        # A heading's look is its level; a paragraph's style formats its text.
-        base: list[Element] = []
+        layout = _spaced(self.default_layout | self.table_layout | layout)
+        base = [
+            *self.default_run,
+            *(s.run for s in reversed(styles) if s.run is not None),
+        ]
+        self.in_heading = bool(heading)
         self.breaks = container is self.body
         # No field the page writes goes on past its paragraph.
         self.fields = [(code, False) for code, _ in self.fields]
         if heading:
-            for key in _SPACE:
-                if key not in own:
-                    layout.pop(key, None)
             if heading in _DOCX_TITLES:
                 target = container.block("p")
                 target.set("data-style", heading)
@@ -817,11 +930,6 @@ class _Docx:
                 target.set("id", " ".join(marks))
             styled = target
         else:
-            layout = _spaced(self.default_layout | self.table_layout | layout)
-            base = [
-                *self.default_run,
-                *(s.run for s in reversed(styles) if s.run is not None),
-            ]
             numbered = self.list_level(properties, styles)
             if numbered is None:
                 target = styled = container.block("p")
@@ -832,7 +940,10 @@ class _Docx:
                     self.counts.next(num_id, ilvl, level.start),
                     num_id,
                     level.marker,
+                    picture=level.picture,
                 )
+                if level.picture and level.picture not in self.pictures:
+                    self.pictures.append(level.picture)
                 target = SubElement(styled, "p")
                 # The list indents its items; what an item adds is its own.
                 layout["left"] = own.get("left", 0) - level.left
@@ -849,19 +960,21 @@ class _Docx:
             else None,
             *(style.close for style in styles),
         ]
+        count = len(self.body.element)
+        self.inline(target, paragraph, base)
         self.neighbours.write(
             styled,
             _line_css(
                 align,
                 layout,
+                words=target,
                 breaks=next((on for on in starts if on is not None), False)
                 and self.breaks
-                and len(self.body.element) > 1,
+                and count > 1,
             ),
             style_id,
             next((on for on in close if on is not None), False),
         )
-        self.inline(target, paragraph, base)
         if properties is not None:
             self.section(properties.find(f"{_W}sectPr"))
 
@@ -1061,9 +1174,9 @@ class _Docx:
                 on[_SUP] = align == "superscript"
                 on[_SUB] = align == "subscript"
             on |= _docx_text_css(layer)
-        if base and _OWN_SIZE in on.items():
-            del on["font-size"]
-        return on
+        if on.get("font-family") in self.fonts:
+            on["font-family"] = self.fonts[str(on["font-family"])]
+        return _text_look(on, heading=self.in_heading)
 
     def run(self, target: Element, run: Element, base: list[Element]) -> None:
         look = self.look(run, base)
@@ -1097,6 +1210,12 @@ class _Docx:
                 SubElement(target, "br")
             elif tag == f"{_W}br" and child.get(f"{_W}type") == "page" and self.breaks:
                 SubElement(target, "br", style="break-after: page")
+            elif (
+                tag == f"{_W}br" and child.get(f"{_W}type") == "column" and self.breaks
+            ):
+                # Before this paragraph, or after what it has said.
+                said = bool("".join(target.itertext()).strip())
+                self.column_starts.append(len(self.body.element) - (not said))
             elif tag == f"{_W}drawing":
                 self.drawing(target, child)
             elif tag == f"{_MC}AlternateContent":
@@ -1185,12 +1304,13 @@ def _docx_text_css(properties: Element) -> dict[str, str]:
     return css
 
 
-def _docx_level(level: Element) -> _Level:
-    """One level of a list, from its definition."""
+def _docx_level(level: Element, bullets: dict[str, str]) -> _Level:
+    """One level of a list, from its definition and the picture ``bullets``."""
     left = _docx_layout(level.find(f"{_W}pPr")).get("left", 0)
     kind = _val(level.find(f"{_W}numFmt"))
     if kind in ("", "bullet", "none"):
-        return _Level(None, left, _marker(_val(level.find(f"{_W}lvlText"))))
+        picture = bullets.get(_val(level.find(f"{_W}lvlPicBulletId")), "")
+        return _Level(None, left, _marker(_val(level.find(f"{_W}lvlText"))), picture)
     start = list_start(_val(level.find(f"{_W}start")))
     return _Level(start, left, _DOCX_COUNTS.get(kind, ""))
 
@@ -1315,7 +1435,7 @@ def _docx_cell_css(properties: Element | None, bare: set[str]) -> dict[str, str]
 def _docx_layout(properties: Element | None) -> dict[str, float]:
     """The left and right indents and the space before and after a
     paragraph's properties set, in twips, and its line spacing, in 240ths of a
-    line. Lines of a height in points say nothing of the text's."""
+    line, or in twips where its ``rule`` says so."""
     if properties is None:
         return {}
     layout: dict[str, float] = {}
@@ -1328,10 +1448,12 @@ def _docx_layout(properties: Element | None) -> dict[str, float]:
     spacing = properties.find(f"{_W}spacing")
     if spacing is not None:
         for key in _SPACE:
-            raw = spacing.get(f"{_W}{key}")
-            exact = spacing.get(f"{_W}lineRule") in ("exact", "atLeast")
-            if raw is not None and not (key == "line" and exact):
+            if (raw := spacing.get(f"{_W}{key}")) is not None:
                 layout[key] = _int(raw)
+        if "line" in layout:
+            layout["rule"] = {"exact": _EXACT, "atLeast": _AT_LEAST}.get(
+                spacing.get(f"{_W}lineRule") or "", 0
+            )
     return layout
 
 
@@ -1560,6 +1682,7 @@ class _Odt:
                     if level.isdigit():
                         counts = level_style.get(f"{_STYLE}num-format")
                         bullet = level_style.get(f"{_TEXT}bullet-char") or ""
+                        shown = level_style.get(f"{_XLINK}href") or ""
                         levels[int(level)] = (
                             _Level(
                                 list_start(level_style.get(f"{_TEXT}start-value")),
@@ -1567,7 +1690,9 @@ class _Odt:
                             )
                             if level_style.tag == f"{_TEXT}list-level-style-number"
                             and counts
-                            else _Level(marker=_marker(bullet))
+                            else _Level(
+                                marker=_marker(bullet), picture=shown.lstrip("./")
+                            )
                         )
                 self.styles[name] = _OdtStyle(levels=levels)
 
@@ -1621,20 +1746,17 @@ class _Odt:
         return on
 
     def laid_out(
-        self, container: _Container, target: Element, element: Element, *, heading: bool
-    ) -> Element:
+        self, container: _Container, target: Element, element: Element
+    ) -> None:
         """``target``, just put in ``container``, aligned, indented, spaced and
-        starting a page as the paragraph ``element``'s style says. A heading's
-        spacing is its level's; a list item's first paragraph is the item."""
+        starting a page as the paragraph ``element``'s style says. A list
+        item's first paragraph is the item."""
         name = element.get(f"{_TEXT}style-name") or ""
         styles = [style for _, style in self.chain(name)]
         layout: dict[str, float] = {}
         for style in styles:
             layout = style.layout | layout
-        if heading:
-            layout = {k: v for k, v in layout.items() if k not in _SPACE}
-        else:
-            layout = _spaced(self.default.layout | layout)
+        layout = _spaced(self.default.layout | layout)
         styled = target
         if container.element.tag == "li":
             # The list indents its items.
@@ -1646,6 +1768,7 @@ class _Odt:
             _line_css(
                 next((style.align for style in styles if style.align), ""),
                 layout,
+                words=target,
                 breaks=next((s.breaks for s in styles if s.breaks is not None), False)
                 and container is self.body
                 and len(container.element) > 1,
@@ -1653,7 +1776,6 @@ class _Odt:
             name,
             next((s.close for s in styles if s.close is not None), False),
         )
-        return target
 
     # -- blocks ---------------------------------------------------------------
 
@@ -1671,8 +1793,10 @@ class _Odt:
             ]
             if marks:
                 target.set("id", " ".join(marks))
-            self.laid_out(container, target, element, heading=True)
-            self.inline(target, element, {})
+            style = element.get(f"{_TEXT}style-name") or ""
+            look = _text_look(self.look(style, self.default.look), heading=True)
+            self.inline(target, element, look)
+            self.laid_out(container, target, element)
         elif tag == f"{_TEXT}p":
             style = element.get(f"{_TEXT}style-name") or ""
             target = container.block("p")
@@ -1684,15 +1808,11 @@ class _Odt:
                 ),
                 "",
             )
-            look: Look = {}
             if named:
                 target.set("data-style", named)
-            else:
-                look = self.look(style, self.default.look)
-                if _OWN_SIZE in look.items():
-                    del look["font-size"]
-            self.laid_out(container, target, element, heading=bool(named))
+            look = _text_look(self.look(style, self.default.look), heading=bool(named))
             self.inline(target, element, look)
+            self.laid_out(container, target, element)
         elif tag == f"{_TEXT}list":
             if element.get(f"{_TEXT}continue-numbering") != "true" and not (
                 element.get(f"{_TEXT}continue-list")
@@ -1737,8 +1857,17 @@ class _Odt:
                 if entry is None:
                     number = self.counts.next(key, level, first, again=again)
                     entry = _Container(
-                        container.item(level, number, key, at.marker, again=again)
+                        container.item(
+                            level,
+                            number,
+                            key,
+                            at.marker,
+                            again=again,
+                            picture=at.picture,
+                        )
                     )
+                    if at.picture and at.picture not in self.pictures:
+                        self.pictures.append(at.picture)
                 self.block(entry, child, depth)
 
     def table(self, container: _Container, table: Element, depth: int) -> None:
@@ -1995,7 +2124,11 @@ def _odt_layout(properties: Element) -> dict[str, float]:
     }
     line = properties.get(f"{_FO}line-height") or ""
     if line.endswith("%") and line[:-1].isdigit():
-        layout["line"] = int(line[:-1]) * 2.4
+        layout |= {"line": int(line[:-1]) * 2.4, "rule": 0}
+    elif height := _twips(line):
+        layout |= {"line": height, "rule": _EXACT}
+    elif height := _twips(properties.get(f"{_STYLE}line-height-at-least")):
+        layout |= {"line": height, "rule": _AT_LEAST}
     return layout
 
 
@@ -2054,6 +2187,8 @@ _PAGES_FORMATS = {
     "sub": _SUB,
     "super": _SUP,
 }
+#: The font its templates' body text is in, by the version, or none.
+_PAGES_FONTS = (None, "", "Helvetica", "Helvetica Neue")
 #: Where Pages breaks a line inside a paragraph.
 _PAGES_LINE = re.compile("[\n\v\u2028]")
 #: Its marks for page and section breaks, which XML can't hold.
@@ -2091,6 +2226,22 @@ def shutdown() -> None:
         pool, _pages_pool = _pages_pool, None
     if pool is not None:
         pool.shutdown()
+
+
+def _pages_look(says: dict[str, Any]) -> Look:
+    """What ``pages_worker`` says of a run. Pages has no text without a font
+    and a color: its templates' own are the document's."""
+    look: Look = {
+        tag: on for key, tag in _PAGES_FORMATS.items() if (on := says.get(key))
+    }
+    if (font := says.get("font")) not in _PAGES_FONTS:
+        look["font-family"] = font
+    if size := says.get("size"):
+        look["font-size"] = f"{_editor_px(size * 20):g}px"
+    if (color := says.get("color")) != "#000000":
+        look["color"] = color or ""
+    look["background-color"] = says.get("fill") or ""
+    return look
 
 
 class _Pages:
@@ -2131,11 +2282,12 @@ class _Pages:
         else:
             heading = block["heading"]
             target = self.body.block(_heading_tag(heading) if heading else "p")
-        for text, formats, link in block["runs"]:
+        for text, says, link in block["runs"]:
+            look = _pages_look(says or {})
             self.text(
                 SubElement(target, "a", href=link) if link else target,
                 text,
-                {_PAGES_FORMATS[name]: True for name in formats},
+                _text_look(look, heading=target.tag != "p"),
             )
 
     def text(self, target: Element, text: str, look: Look | None = None) -> None:

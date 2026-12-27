@@ -510,7 +510,11 @@ class _Parser:
         elif ntype == "image":
             if picture := self.image_block(node, wrap=wrap):
                 self.blocks.append(picture)
-                if caption := _caption(node):
+                caption = _caption(node)
+                if caption and wrap:
+                    # The text goes around them both.
+                    picture["caption"] = caption
+                elif caption:
                     # Under it, where the paragraph it is in is aligned.
                     self.blocks.append(
                         {
@@ -1560,9 +1564,12 @@ def _md_block(block: dict, indent: str = "", *, escape: bool) -> list[str]:
         return []
     if btype == "image":
         alt = _md_escape(block.get("alt") or "")
-        if block.get("asset"):
-            return [f"![{alt}](assets/{block['asset']})"]
-        return [f"![{alt}](<{block.get('url') or ''}>)"]
+        to = f"assets/{block['asset']}" if block.get("asset") else ""
+        shown = f"![{alt}]({to or '<' + (block.get('url') or '') + '>'})"
+        if words := block.get("caption"):
+            caption = _md_runs([{"text": words, "italic": True}], escape=escape)
+            return [shown, "", caption]
+        return [shown]
     if btype == "list":
         return _md_list(block, indent, escape=escape)
     if btype == "table":
@@ -2531,7 +2538,22 @@ def render_docx(
         waiting = None
         wrap = top.get("wrap")
         inline = added[-1].find(f".//{qn('wp:inline')}") if wrap and added else None
-        if inline is not None:
+        if inline is not None and top.get("caption"):
+            add_runs(story.add_paragraph(), [{"text": top["caption"], "italic": True}])
+            if wrap["mode"] in ("left", "right"):
+                # A frame holds the two of them, which text goes around.
+                extent = int(inline.find(qn("wp:extent")).get("cx"))
+                for framed in (added[-1], body[-2]):
+                    framed.get_or_add_pPr().insert_element_before(
+                        parse_xml(
+                            f'<w:framePr {nsdecls("w")} w:w="{extent // 635}"'
+                            ' w:hSpace="220" w:wrap="around" w:vAnchor="text"'
+                            f' w:hAnchor="margin" w:xAlign="{wrap["mode"]}" w:y="1"/>'
+                        ),
+                        *_AFTER_FRAME,
+                    )
+                clear_at = index + int(top.get("count") or 0)
+        elif inline is not None:
             inline.addprevious(_anchor(inline, wrap))
             inline.getparent().remove(inline)
             at_edge = wrap["mode"] in ("left", "right")
@@ -2551,6 +2573,30 @@ def render_docx(
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
+
+
+#: What comes after ``w:framePr`` in a paragraph's properties, whose children
+#: keep the schema's order.
+_AFTER_FRAME = tuple(
+    f"w:{name}"
+    for name in (
+        "widowControl",
+        "numPr",
+        "suppressLineNumbers",
+        "pBdr",
+        "shd",
+        "tabs",
+        "suppressAutoHyphens",
+        "bidi",
+        "adjustRightInd",
+        "snapToGrid",
+        "spacing",
+        "ind",
+        "contextualSpacing",
+        "jc",
+        "rPr",
+    )
+)
 
 
 #: What comes before ``w:embedTrueTypeFonts`` in Word's settings, whose

@@ -281,6 +281,8 @@ UserResolver = Callable[[str], str | None]
 UploadResolver = Callable[[str], str | None]
 #: ``filename`` → the ref of the file the attachment became, or ``None``.
 FileResolver = Callable[[str], str | None]
+#: ``filename`` → the Mermaid source an attachment holds, or ``None``.
+DiagramResolver = Callable[[str], str | None]
 #: The block listing the pages beneath this one, or ``None`` when it has none.
 ChildrenResolver = Callable[[], dict[str, Any] | None]
 
@@ -448,6 +450,10 @@ def _in_style(node: dict, outer: dict[str, str]) -> dict:
     return {**node, "style": "".join(f"{k}: {v};" for k, v in style.items())}
 
 
+def _all_in_style(nodes: list[dict], outer: dict[str, str]) -> list[dict]:
+    return [_in_style(node, outer) for node in nodes] if outer else nodes
+
+
 def _linebreak() -> dict[str, Any]:
     return {"type": "linebreak", "version": 1}
 
@@ -532,8 +538,10 @@ class _Walker:
         site_url: str | None,
         children: ChildrenResolver | None = None,
         file: FileResolver | None = None,
+        diagram: DiagramResolver | None = None,
     ) -> None:
         self.children = children
+        self.diagram = diagram
         self.file = file
         self.page = page
         self.user = user
@@ -676,6 +684,7 @@ class _Walker:
             line = _tidy_inline(self.inline(part, fmt=fmt))
             # Confluence leaves empty ones about; a Word file's are blank lines.
             if line or element.attr("data-blank"):
+                line = _all_in_style(line, _text_style(element, filled=self.filled))
                 out.append({**block, **_placed(element), "children": line})
         return out
 
@@ -707,6 +716,14 @@ class _Walker:
         kind = node.attr("type") if node is not None else ""
         attrs = _adf_attributes(node) if node is not None else {}
         content = node.first("ac:adf-content") if node is not None else None
+        if content is not None and "mermaid" in attrs.get("extension-key", "").lower():
+            # Its source is a code block inside it.
+            source = next(
+                (e for e in _descendants(content) if e.tag == "ac:plain-text-body"),
+                None,
+            )
+            if source is not None:
+                return [self.code(_text_of(source), "mermaid")]
         if node is not None and kind == "panel":
             body = self.blocks(content.children, fmt=fmt) if content else []
             return [
@@ -774,10 +791,17 @@ class _Walker:
                     inline.append(grandchild)
             added = self.list_items(inline, nested, value)
             added[0] |= _placed(child)
+            added[0]["children"] = _all_in_style(
+                added[0]["children"], _text_style(child, filled=self.filled)
+            )
             items.extend(added)
         if not items:
             return None
-        return self.list_wrapper(list_type, items, start, _marker(element, list_type))
+        marker: dict[str, Any] = _marker(element, list_type)
+        picture = element.attr("data-bullet")
+        if picture and self.image and (src := self.image(picture)):
+            marker = {"bullet": {"src": src}}
+        return self.list_wrapper(list_type, items, start, marker)
 
     def list_items(
         self,
@@ -803,7 +827,7 @@ class _Walker:
         list_type: str,
         items: list[dict],
         start: int = 1,
-        marker: dict[str, str] | None = None,
+        marker: dict[str, Any] | None = None,
     ) -> dict:
         return _element(
             "list",
@@ -1018,6 +1042,17 @@ class _Walker:
                     params.get("language", "") if name == "code" else "",
                 )
             ]
+        if "mermaid" in name.lower():
+            # Each app that draws them names its macro its own way, and keeps
+            # the source in it or in a file attached to the page.
+            filename = params.get("filename", "")
+            source = _text_of(plain or rich) if plain or rich else ""
+            if not source.strip() and self.diagram:
+                source = self.diagram(filename) or ""
+            if source.strip():
+                return [self.code(source, "mermaid")]
+            self.drop(name)
+            return [_paragraph([_text(filename)])] if filename else []
         if name in _CALLOUT_MACROS:
             body = self.blocks(rich.children) if rich else []
             title = params.get("title", "")
@@ -1092,6 +1127,16 @@ class _Walker:
     def inline_element(
         self, element: _Element, *, fmt: int, in_link: bool
     ) -> list[dict]:
+        """An element inside a line, its words in the style it sets."""
+        content = self.inline_content(element, fmt=fmt, in_link=in_link)
+        if self.is_block(element):
+            # Its lines have it already.
+            return content
+        return _all_in_style(content, _text_style(element, filled=self.filled))
+
+    def inline_content(
+        self, element: _Element, *, fmt: int, in_link: bool
+    ) -> list[dict]:
         tag = element.tag
         if tag in _FORMAT_TAGS:
             return self.inline(
@@ -1127,9 +1172,7 @@ class _Walker:
                     line.extend(content)
             return [*line, _linebreak()] if line else []
         # span, ac:inline-comment-marker, anything unknown: its content.
-        content = self.inline(element.children, fmt=fmt, in_link=in_link)
-        style = _text_style(element, filled=self.filled)
-        return [_in_style(node, style) for node in content] if style else content
+        return self.inline(element.children, fmt=fmt, in_link=in_link)
 
     def link(self, url: str, children: list[dict], in_link: bool) -> list[dict]:
         # The ones here go to a heading (`heading_url`).
@@ -1371,6 +1414,18 @@ def _descendants(element: _Element):
     for child in element.elements():
         yield child
         yield from _descendants(child)
+
+
+def diagram_files(xhtml: str) -> set[str]:
+    """The attachments a page body's Mermaid macros keep their source in."""
+    if "mermaid" not in xhtml.lower():
+        return set()
+    return {
+        _parameters(macro).get("filename", "")
+        for macro in _descendants(_parse(xhtml))
+        if macro.tag == "ac:structured-macro"
+        and "mermaid" in macro.attr("ac:name").lower()
+    } - {""}
 
 
 def _adf_attributes(node: _Element) -> dict[str, str]:
@@ -1677,6 +1732,7 @@ def storage_to_lexical(
     site_url: str | None = None,
     children: ChildrenResolver | None = None,
     file: FileResolver | None = None,
+    diagram: DiagramResolver | None = None,
 ) -> StorageResult:
     """Convert one page body.
 
@@ -1686,8 +1742,8 @@ def storage_to_lexical(
     ``image`` and ``attachment`` give the URL an attachment is served from
     here, by filename; an image nobody can place becomes its alt text and is
     counted. ``file`` names the file an attachment became, and a link to
-    one becomes a mention of it. ``site_url`` is where a Jira issue macro
-    links to.
+    one becomes a mention of it. ``diagram`` reads the Mermaid source an
+    attachment holds. ``site_url`` is where a Jira issue macro links to.
 
     A wiki-page mention is written with ``entityId`` 0 and an ``importSlug``:
     the apply swaps in the imported page's id, or turns it back into text if
@@ -1702,6 +1758,7 @@ def storage_to_lexical(
         site_url=site_url,
         children=children,
         file=file,
+        diagram=diagram,
     )
     tree = _parse(xhtml if isinstance(xhtml, str) else "")
     walker.headings = _headings(tree)
