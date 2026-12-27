@@ -1332,8 +1332,20 @@ async def drop_values(
 ) -> None:
     """Remove every value on these rows, as they are purged; or once they
     have ``moved`` to another initiative, whose definitions are not theirs,
-    every value but a plug-in's, whose definitions are no initiative's."""
+    every value but a plug-in's, whose definitions are no initiative's, and a
+    tool's own properties, made in the initiative it left."""
     ids = list(entity_ids)
+    if ids and moved:
+        # Their values go first (``tr_properties_values_first``).
+        await session.exec(
+            delete(PropertyDefinition)
+            .where(
+                col(PropertyDefinition.owner) == target,
+                ids_in(col(PropertyDefinition.owner_id), ids),
+                col(PropertyDefinition.own),
+            )
+            .execution_options(synchronize_session=False)
+        )
     if ids:
         await session.exec(
             delete(PropertyValue).where(

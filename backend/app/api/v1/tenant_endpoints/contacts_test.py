@@ -29,7 +29,7 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.contact import Contact
 from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.plugin_member_consent import ConsentAccess, PluginMemberConsent
-from app.models.tenant.property import PropertyType
+from app.models.tenant.property import PropertyDefinition, PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.models.tenant.tag import TagValue
 from app.services.platform import app_settings as app_settings_service
@@ -41,6 +41,8 @@ from app.testing import (
     create_guest,
     create_guild_plugin,
     create_initiative,
+    create_property_definition,
+    create_property_value,
     create_resource_grant,
     create_tag,
     create_task,
@@ -507,6 +509,11 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     florist = await create_tag(session, admin.guild, name="Florist")
     await assign_tag(session, moving, order, value_text="Peonies")
     await assign_tag(session, moving, florist, commit=True)
+    # Its own property, made in the initiative it leaves.
+    supplier = await create_property_definition(
+        session, admin.initiative, tool=("contact", moving.id), own=True
+    )
+    await create_property_value(session, moving, supplier, value_text="Since 2019")
     folder = await create_folder(
         session, admin.initiative, admin.user, tool=Tool.contact
     )
@@ -536,6 +543,9 @@ async def test_the_communitys_contacts_are_its_surface_holders_to_make(
     assert moved.json()["initiative_id"] is None
     assert [tag["name"] for tag in moved.json()["tags"]] == ["Florist"]
     assert moved.json()["folder_id"] is None
+    assert moved.json()["properties"] == []
+    gone = select(PropertyDefinition.id).where(PropertyDefinition.id == supplier.id)
+    assert (await session.exec(gone)).first() is None
     assert await _sharing(session, admin.guild.id, moving.id) == {
         (plugin.id, None, "owner", False, None),
         (None, None, "read", True, None),
