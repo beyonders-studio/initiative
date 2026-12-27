@@ -95,6 +95,32 @@ def test_a_plugins_definition_asks_for_no_properties_scope():
     }
 
 
+def test_a_dashboard_reads_the_renamed_dataset_and_keeps_its_words():
+    widget = {
+        "title": "metadata_values",
+        "binding": {
+            "source": "query",
+            "sql": "SELECT count(*) FROM metadata_values"
+            " WHERE value_text = 'metadata_values'",
+            "spec": {"dataset": "metadata_values", "columns": [{"field": "id"}]},
+        },
+    }
+    read = load_revision("20261226_0678_properties_are_named_properties")._read_as(
+        {"widgets": [widget]}, "metadata_values", "property_values"
+    )
+    assert read["widgets"] == [
+        {
+            "title": "metadata_values",
+            "binding": {
+                "source": "query",
+                "sql": "SELECT count(*) FROM property_values"
+                " WHERE value_text = 'metadata_values'",
+                "spec": {"dataset": "property_values", "columns": [{"field": "id"}]},
+            },
+        }
+    ]
+
+
 def test_only_a_documents_embedded_task_lists_change():
     body = {
         "root": {

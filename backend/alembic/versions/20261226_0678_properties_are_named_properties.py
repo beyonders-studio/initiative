@@ -8,7 +8,9 @@ sequence, constraints, indexes and triggers take the new names with them,
 those the registries render included, so the next boot's render finds them
 under the names it gives and adds no second copy. An item's history names the
 table a change came from (``revisions.source``), and a dashboard's statements
-read the datasets by the tables' names: both are respelled.
+read the datasets by the tables' names: both are respelled, a statement's
+words outside its quoted literals and the dataset a built one reads, so a
+title or a literal spelled as a table stays as it was written.
 ``public.metadata_type`` is ``public.property_type``.
 
 Revision ID: 20261226_0678
@@ -16,8 +18,11 @@ Revises: 20261226_0677
 Create Date: 2026-12-26
 """
 
+import json
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 from alembic import op
 from sqlalchemy import text
@@ -108,17 +113,50 @@ def _unforced(*tables: str) -> Iterator[None]:
         op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
 
 
+def _read_as(value: Any, old: str, new: str) -> Any:
+    """A dashboard's definition reading the dataset ``old`` as ``new``: in a
+    binding's statement (``sql``), the word outside a quoted literal, and the
+    dataset its builder's description (``spec``) reads."""
+    if isinstance(value, list):
+        return [_read_as(each, old, new) for each in value]
+    if not isinstance(value, dict):
+        return value
+    read = {key: _read_as(each, old, new) for key, each in value.items()}
+    if isinstance(read.get("sql"), str):
+        read["sql"] = re.sub(
+            rf"'(?:[^']|'')*'|\b{old}\b",
+            lambda found: new if found.group(0) == old else found.group(0),
+            read["sql"],
+        )
+    spec = read.get("spec")
+    if isinstance(spec, dict) and spec.get("dataset") == old:
+        read["spec"] = {**spec, "dataset": new}
+    return read
+
+
 def _respell(names: tuple[tuple[str, str], ...]) -> None:
     """What names a table by its name, under ``names``' second names."""
+    bind = op.get_bind()
     with _unforced("revisions", "dashboards"):
         for old, new in names:
             op.execute(f"UPDATE revisions SET source = '{new}' WHERE source = '{old}'")
-            pattern = rf"\m{old}\M"
-            op.execute(
-                "UPDATE dashboards SET definition = CAST(regexp_replace(CAST("
-                f"definition AS text), '{pattern}', '{new}', 'g') AS jsonb) "
-                f"WHERE CAST(definition AS text) ~ '{pattern}'"
-            )
+            rows = bind.execute(
+                text(
+                    "SELECT id, definition FROM dashboards"
+                    " WHERE CAST(definition AS text) ~ :word"
+                ),
+                {"word": rf"\m{old}\M"},
+            ).all()
+            for row in rows:
+                read = _read_as(row.definition, old, new)
+                if read != row.definition:
+                    bind.execute(
+                        text(
+                            "UPDATE dashboards SET definition = CAST(:d AS jsonb)"
+                            " WHERE id = :id"
+                        ),
+                        {"d": json.dumps(read), "id": row.id},
+                    )
 
 
 def _apply_upgrade() -> None:
