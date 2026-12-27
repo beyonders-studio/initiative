@@ -24,10 +24,8 @@ import { renderRecentIcon } from "@/lib/recentIcon";
 import { recentRoute } from "@/lib/recentRoute";
 import { chipAspect, referenceRef, SMART_CHIP_KINDS } from "@/lib/smartChips";
 import { CHIP_TONE_CLASSES } from "@/ui/editor/editor-ui/chip-tones";
-import {
-  INSERT_IMAGE_COMMAND,
-  type InsertImagePayload,
-} from "@/ui/editor/extensions/images-extension";
+import type { InsertImagePayload } from "@/ui/editor/extensions/images-extension";
+import type { HostPicture } from "@/ui/editor/plugins/ribbon/picture-choices";
 import type { HostAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { cn } from "@/ui/lib/utils";
 import { RibbonIcon } from "@/ui/ribbon-icons";
@@ -100,21 +98,21 @@ export const insertActions = (
 export const pictureActions = (
   t: TFunction<"editor">,
   initiativeId: number | null
-): HostAction[] => {
+): HostPicture[] => {
   const from = (
     id: "initiative" | "web",
     icon: "files" | "globe",
     Body: (props: { onClick: (payload: InsertImagePayload) => void }) => React.JSX.Element
-  ): HostAction => ({
+  ): HostPicture => ({
     id,
     label: t(`pictureFrom.${id}`),
     note: t(`pictureFrom.${id}Note`),
     icon: <RibbonIcon name={icon} />,
-    run: (editor, showModal) =>
+    run: (showModal, onPick) =>
       showModal(t("insertImage"), (onClose) => (
         <Body
           onClick={(payload) => {
-            editor.dispatchCommand(INSERT_IMAGE_COMMAND, payload);
+            onPick(payload);
             onClose();
           }}
         />

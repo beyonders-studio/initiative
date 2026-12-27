@@ -325,6 +325,23 @@ def _compile_with_assets(
             natural = naturals.get(picture.get("asset") or "")
             return {**picture, "natural": natural} if natural else picture
 
+        def bulleted(block: dict) -> dict:
+            """A list whose own bullet didn't stage has the usual one."""
+            asset = (block.get("bullet") or {}).get("asset")
+            return {
+                **block,
+                "bullet": {}
+                if asset and asset not in staged
+                else block.get("bullet") or {},
+                "items": [
+                    {
+                        **item,
+                        "children": [bulleted(c) for c in item.get("children") or []],
+                    }
+                    for item in block.get("items") or []
+                ],
+            }
+
         def degrade(blocks: list) -> list:
             out = []
             for b in blocks:
@@ -349,7 +366,9 @@ def _compile_with_assets(
                             for row in b.get("rows") or []
                         ],
                     }
-                elif b.get("type") == "callout":
+                elif b.get("type") == "list":
+                    b = bulleted(b)
+                elif b.get("type") in ("callout", "shape"):
                     b = {**b, "blocks": degrade(b.get("blocks") or [])}
                 elif b.get("type") == "columns":
                     b = {**b, "columns": [degrade(c) for c in b.get("columns") or []]}

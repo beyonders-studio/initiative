@@ -18,7 +18,7 @@ A text document or wiki page has tabs along the top, with each command where Wor
 - **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
 - **Highlight color** and **Text Color**, each with a bar under it in the color the selected words already have.
 - **Clear Formatting**.
-- **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs, and the arrow beside **Numbered list** picks how it counts and, with **Start at…**, the number it starts from.
+- **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs, and the arrow beside **Numbered list** picks how it counts and, with **Start at…**, the number it starts from. The arrow beside **Bulleted list** has [bullets to pick from](#bullets).
 - Alignment, and **Line & paragraph spacing**.
 - The styles, each drawn as it will look: **Normal text**, **Title**, **Subtitle**, **Heading 1** to **Heading 6**, **Quote** and **Code block**.
 
@@ -59,6 +59,15 @@ The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a di
 ![The list that opens after typing a slash on a new line of a wiki page](../images/editor/slash-menu.dark.webp#only-dark)
 
 The **Insert** tab has the same things for people who'd rather click. Columns are on the **Layout** tab. In a post, **Insert** at the end of the toolbar holds pictures, tables, videos, smart chips, embeds and widgets.
+
+## Change a list's bullets { #bullets }
+
+Open the arrow beside **Bulleted list** on the **Home** tab and pick a bullet. For one of your own:
+
+- **Symbol…** opens the same panel as **Insert** › **Symbol**, to search by name.
+- **Picture** takes one from your computer, from the initiative's files or from a web address, and draws it as tall as the text.
+
+A bullet belongs to the level your cursor is in, so a list inside a list can have its own. PDF and Word copies keep your bullets. Both show the usual one in place of a picture from a web address, as Word does for a WebP picture, and Markdown has only one kind.
 
 ## Add a symbol
 

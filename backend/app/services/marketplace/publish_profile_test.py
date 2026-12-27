@@ -179,6 +179,18 @@ def test_a_listing_carries_nobody():
     paragraph = strip_for_listing(Tool.post, post)["body"]["root"]["children"][0]
     assert paragraph["children"] == [{"type": "image", "src": kept}]
 
+    # So does one a list has for its bullet, and a bullet that is a symbol.
+    bullets = [{"src": kept}, {"src": "/uploads/3/elsewhere.png"}, "→"]
+    post["body"] = _editor(
+        *({"type": "list", "$": {"bullet": bullet}} for bullet in bullets)
+    )
+    paragraph = strip_for_listing(Tool.post, post)["body"]["root"]["children"][0]
+    assert [node["$"] for node in paragraph["children"]] == [
+        {"bullet": {"src": kept}},
+        {},
+        {"bullet": "→"},
+    ]
+
 
 def test_dates_travel_by_whole_days():
     anchored = anchor_dates(Tool.project, strip_for_listing(Tool.project, _project()))

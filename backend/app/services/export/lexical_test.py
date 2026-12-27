@@ -1232,6 +1232,80 @@ def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
     assert (done.style.name, done.text) == ("List Paragraph", "☑ done")
 
 
+def test_word_draws_a_lists_own_bullets():
+    """A character in the list's level, a picture among the file's picture
+    bullets, once however many lists it marks; a picture it can't read, one
+    from elsewhere and anything else leave the usual bullet."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    def bulleted(bullet):
+        listed = {**_numbered("x"), "listType": "bullet"}
+        return {**listed, "$": {"bullet": bullet}}
+
+    raven, gone = (f"/uploads/{GUILD}/{name}.png" for name in ("raven", "gone"))
+    bullets = [
+        "➢",
+        {"src": raven},
+        {"src": raven},
+        {"src": gone},
+        {"src": "https://example.com/a.png"},
+        "words",
+    ]
+    blocks, assets = blocks_from_editor_state(
+        _state([bulleted(bullet) for bullet in bullets]), guild_id=GUILD
+    )
+    assert [block.get("bullet") for block in blocks] == [
+        {"symbol": "➢"},
+        {"asset": "raven.png"},
+        {"asset": "raven.png"},
+        {"asset": "gone.png"},
+        None,
+        None,
+    ]
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    out = render_docx(
+        {"title": "", "blocks": blocks, "assets": assets},
+        lambda key: {"raven.png": picture.getvalue()}[key],
+    )
+    document = docx.Document(io.BytesIO(out))
+    numbering = document.part.numbering_part.element
+    # They come before every list, as the format has them.
+    assert numbering[0].tag == qn("w:numPicBullet")
+    assert len(numbering.findall(qn("w:numPicBullet"))) == 1
+    (relation,) = (
+        image.get(qn("r:id")) for image in numbering[0].iter() if image.get(qn("r:id"))
+    )
+    assert (
+        document.part.numbering_part.related_parts[relation].blob == picture.getvalue()
+    )
+
+    def level(paragraph):
+        num_pr = paragraph._p.pPr.numPr
+        if num_pr is None:
+            return None
+        (found,) = numbering.xpath(
+            f'./w:num[@w:numId="{num_pr.numId.val}"]/w:lvlOverride/w:lvl'
+        )
+        return (
+            found.find(qn("w:lvlText")).get(qn("w:val")),
+            [i.get(qn("w:val")) for i in found.findall(qn("w:lvlPicBulletId"))],
+        )
+
+    # Markdown has one bullet, so there is no picture to send along.
+    _, content_type, _ = render_markdown(
+        {"blocks": blocks, "assets": assets}, lambda key: b""
+    )
+    assert content_type.startswith("text/markdown")
+
+    first, second, third, *usual = map(level, document.paragraphs)
+    assert first == ("➢", [])
+    assert second[1] == third[1] == ["0"]
+    assert usual == [None, None, None]
+
+
 def test_a_table_cells_cell_style_reaches_word_in_the_theme():
     """Heading 1 as picked, then recolored: its look in the theme, without
     its name."""

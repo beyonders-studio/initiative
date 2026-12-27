@@ -103,6 +103,12 @@ def _clean_editor_state(content: Any) -> Any:
             return text_node(_mention_text(node), node.get("format") or 0)
         if kind in REFERENCE_NODES:
             return reference_as_text(node)
+        bullet = (node.get("$") or {}).get("bullet")
+        if isinstance(bullet, dict) and not _in_marketplace(bullet.get("src")):
+            node = {
+                **node,
+                "$": {k: v for k, v in node["$"].items() if k != "bullet"},
+            }
         children = node.get("children")
         if isinstance(children, list):
             return {

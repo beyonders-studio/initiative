@@ -15,7 +15,12 @@ import { describe, expect, it } from "vitest";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 
 import { documentExtension } from "./document-extension";
-import { $setNumberFormat } from "./extensions/list-extension";
+import {
+  $setBullet,
+  $setNumberFormat,
+  type Bullet,
+  parseBullet,
+} from "./extensions/list-extension";
 
 function Grab({ take }: { take: (editor: LexicalEditor) => void }): null {
   const [editor] = useLexicalComposerContext();
@@ -115,6 +120,24 @@ describe("a document's lists", () => {
     press("Digit8");
     expect(editor.read(() => $list()?.getListType())).toBe("bullet");
     expect(root.querySelector("ul")?.style.listStyleType).toBe("");
+
+    // A bullet of its own is a character or a picture, and nothing else.
+    const mark = (bullet: unknown) =>
+      act(() => editor.update(() => $setBullet($list()!, bullet as Bullet), { discrete: true }));
+    const bulleted = () => {
+      const list = root.querySelector("ul")!;
+      return [list.style.listStyleType, list.style.getPropertyValue("--picture-bullet")];
+    };
+    mark("→");
+    expect(bulleted()).toEqual(['"→\u00a0\u00a0"', ""]);
+    expect(JSON.stringify(editor.getEditorState())).toContain('"bullet":"→"');
+    mark({ src: '/uploads/1/a")b.png' });
+    expect(bulleted()).toEqual(["", 'url("/uploads/1/a%22)b.png?size=display")']);
+    mark(undefined);
+    expect(bulleted()).toEqual(["", ""]);
+    for (const refused of ["two words", " ", { src: "javascript:alert(1)" }, { src: "" }, 7]) {
+      expect(parseBullet(refused)).toBeUndefined();
+    }
 
     // Its own keys end it.
     press("Digit8");
