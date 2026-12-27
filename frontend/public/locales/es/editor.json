@@ -35,6 +35,8 @@
   "clearFormatting": "Limpiar formato",
   "collapseCallout": "Contraer aviso",
   "columnsLayout": "Columnas",
+  "footnote": "Nota al pie",
+  "footnoteNotHere": "No en un encabezado, un pie de página u otra nota al pie",
   "tableCommands": {
     "insertRowsAbove_one": "Insertar fila arriba",
     "insertRowsAbove_other": "Insertar {{count}} filas arriba",

@@ -1393,3 +1393,68 @@ async def test_file_pdf_prints_its_own_headers_and_footers():
     assert "EVEN" in even and "LogoPlan" in even and "ODD" not in even
     assert "ODD" in odd and f"7/{len(drawn)}" in odd
     assert "Acme" not in "".join(drawn)
+
+
+@pytest.mark.parametrize(
+    "spacing",
+    [{}, {"before": 0, "after": 11, "line": 1.1}, {"before": 30, "left": 40}],
+)
+async def test_file_pdf_puts_a_footnote_at_the_foot_of_its_numbers_page(spacing):
+    """Wherever on the page the line with its number falls, the last of the
+    page too, and in the first lines of a paragraph kept with the next."""
+    import io
+
+    from pypdf import PdfReader
+
+    blocks = []
+    for n in range(150):
+        note = {
+            "type": "paragraph",
+            "runs": [{"text": f"Note{n}. " * (n % 4 * 12 + 1)}],
+        }
+        runs = [
+            {"text": f"Text{n}. "},
+            {"text": "", "footnote": [note]},
+            {"text": "word " * (n * 37 % 90)},
+        ]
+        blocks.append({"type": "paragraph", "runs": runs, "spacing": spacing})
+    artifacts = await LocalRenderBackend().render(
+        RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(RenderItem(key="doc", data={"title": "Plan", "blocks": blocks}),),
+        )
+    )
+    pages = [
+        page.extract_text()
+        for page in PdfReader(io.BytesIO(artifacts[0].content)).pages
+    ]
+    for n in range(150):
+        (page,) = [page for page in pages if f"Text{n}." in page]
+        assert page.count(f"Note{n}.") == n % 4 * 12 + 1
+        assert page.index(f"Text{n}.") < page.index(f"Note{n}.")
+
+
+async def test_file_pdf_keeps_a_paragraphs_space_after_out_of_its_other_pages():
+    """It comes after the last line, and takes no room from a page before."""
+    import io
+
+    from pypdf import PdfReader
+
+    async def first_page(spacing: dict) -> str:
+        runs = [{"text": "word " * 1500}]
+        blocks = [{"type": "paragraph", "runs": runs, "spacing": spacing}]
+        artifacts = await LocalRenderBackend().render(
+            RenderRequest(
+                guild_id=1,
+                template_id="document",
+                format="pdf",
+                batch=(
+                    RenderItem(key="doc", data={"title": "Plan", "blocks": blocks}),
+                ),
+            )
+        )
+        return PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
+
+    assert await first_page({"after": 300}) == await first_page({})

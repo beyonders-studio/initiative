@@ -33,6 +33,9 @@ export interface Piece {
   /** How tall the header rows are that its table repeats above it where it
    *  starts a page. */
   header?: number;
+  /** The footnotes referred to in it: where each reference is, and how tall
+   *  its note is. */
+  notes?: readonly { at: number; height: number }[];
 }
 
 /** Where a piece goes: the page it starts on, how far down it is pushed to
@@ -43,6 +46,8 @@ interface Place {
   push: number;
   header?: number;
   cuts: { line: number; by: number }[];
+  /** The page each of its footnotes is on. */
+  notes?: number[];
 }
 
 /** A table's header rows as they repeat at the top of a page: a copy to show,
@@ -65,6 +70,8 @@ export interface PageArea {
   /** How much of it a tall header and footer take. */
   above?: number;
   below?: number;
+  /** How much of it its footnotes take, at its end. */
+  noted?: number;
 }
 
 /** The room a tall header and footer take from the text, past the margins. */
@@ -89,6 +96,11 @@ const SLACK = 0.5;
  *  each side. */
 const LEAST_LINES = 2;
 
+/** The space over a page's footnotes, a line in it, and over each of them, as
+ *  the PDF has it (`document.typ`, change them together). */
+const OVER_NOTES = 17;
+const OVER_NOTE = 4;
+
 /** Put `pieces` on pages with `height` px of text each and `between` px from
  *  the end of one's to the start of the next's. One that cannot part and is
  *  taller than a page makes its page taller. */
@@ -107,30 +119,53 @@ export function placeOnPages(
   let page = pages[0];
   let empty = true;
   let breaks = false;
-  const end = () => page.top + page.height;
+  /** Where the text ends on a page that takes `more` px of footnotes. */
+  const end = (more = 0) => {
+    const noted = (page.noted ?? 0) + more;
+    return page.top + page.height - (page.noted || !more ? noted : noted + OVER_NOTES);
+  };
+  const note = (height: number) => {
+    if (height) page.noted = (page.noted || OVER_NOTES) + height;
+  };
+  /** The footnotes of a piece referred to between two places in it. */
+  const notesIn = ({ notes = [] }: Piece, from: number, to: number) =>
+    notes.reduce(
+      (sum, { at, height }) => sum + (at >= from && at < to ? height + OVER_NOTE : 0),
+      0
+    );
   const turn = () => {
-    page = area(end() + (page.below ?? 0) + between + (others?.above ?? 0), others);
+    page = area(
+      page.top + page.height + (page.below ?? 0) + between + (others?.above ?? 0),
+      others
+    );
     pages.push(page);
   };
-  /** How far the least of a piece that can stand on a page reaches. */
-  const reach = (index: number): number => {
+  /** How far the least of a piece that can stand on a page reaches, and what
+   *  its footnotes take. */
+  const reach = (index: number): [bottom: number, notes: number] => {
     const piece = pieces[index];
     const next = pieces[index + 1];
-    if (piece.keepNext && next && !next.breaksPage) return reach(index + 1);
-    if (piece.bottom + shift <= end() || !piece.lines) return piece.bottom;
+    const all = notesIn(piece, -Infinity, Infinity);
+    if (piece.keepNext && next && !next.breaksPage) {
+      const [bottom, notes] = reach(index + 1);
+      return [bottom, all + notes];
+    }
+    if (piece.bottom + shift <= end(all) || !piece.lines) return [piece.bottom, all];
     const lines = piece.lines();
-    return lines.length < 2 * LEAST_LINES ? piece.bottom : lines[LEAST_LINES];
+    if (lines.length < 2 * LEAST_LINES) return [piece.bottom, all];
+    return [lines[LEAST_LINES], notesIn(piece, -Infinity, lines[LEAST_LINES])];
   };
 
   const places = pieces.map((piece, index): Place => {
     const place: Place = { page: pages.length - 1, push: 0, cuts: [] };
-    const least = reach(index) + shift;
+    const [reached, noted] = reach(index);
+    const least = reached + shift;
     // What a heading is kept with may not fit on any page beside it.
     const over =
       least - (piece.top + shift) <= area(0, others).height
         ? least
         : Math.min(least, piece.bottom + shift);
-    if (!empty && (breaks || over > end() + SLACK)) {
+    if (!empty && (breaks || over > end(noted) + SLACK)) {
       turn();
       empty = true;
       place.page = pages.length - 1;
@@ -146,18 +181,35 @@ export function placeOnPages(
       return place;
     }
     empty = false;
-    if (piece.bottom + shift <= end() + SLACK) return place;
+    const all = notesIn(piece, -Infinity, Infinity);
+    if (piece.bottom + shift <= end(all) + SLACK) {
+      note(all);
+      place.notes = piece.notes?.map(() => pages.length - 1);
+      return place;
+    }
     const lines = piece.lines?.() ?? [piece.top];
+    // A note belongs to the last line that starts above its reference.
+    const from = (line: number) => (line ? lines[line] : -Infinity);
+    const notesOn = (line: number) => notesIn(piece, from(line), lines[line + 1] ?? Infinity);
     let first = 0;
     for (let line = 0; line < lines.length; line++) {
       const bottom = lines[line + 1] ?? piece.bottom;
-      if (bottom + shift <= end() + SLACK) continue;
+      const taken = notesOn(line);
+      if (bottom + shift <= end(taken) + SLACK) {
+        note(taken);
+        continue;
+      }
       if (line === first) {
-        page.height = bottom + shift - page.top;
+        page.height += bottom + shift - end(taken);
+        note(taken);
         continue;
       }
       const alone = lines.length - line < LEAST_LINES && line - first > LEAST_LINES;
-      if (alone) line--;
+      if (alone) {
+        line--;
+        page.noted = (page.noted ?? 0) - notesOn(line);
+        if (page.noted <= OVER_NOTES) page.noted = 0;
+      }
       turn();
       const by = page.top - (lines[line] + shift);
       place.cuts.push({ line, by });
@@ -166,6 +218,9 @@ export function placeOnPages(
       // The line itself may be taller than the page it was moved to.
       line--;
     }
+    place.notes = piece.notes?.map(
+      ({ at }) => place.page + place.cuts.filter(({ line }) => at >= lines[line]).length
+    );
     return place;
   });
   return { places, pages };
@@ -196,6 +251,8 @@ interface Block extends Piece {
   end: number;
   /** How far down it a picture an earlier one holds runs beside it. */
   beside: number;
+  /** Its footnotes' references. */
+  refs: HTMLElement[];
 }
 
 const HEADING = /^H[1-6]$/;
@@ -220,6 +277,13 @@ const itemsOf = (list: Element): HTMLElement[] =>
     return nested ? itemsOf(nested) : [item as HTMLElement];
   });
 
+const REFERENCE = "[data-footnote]";
+
+/** The words of the footnote a reference holds. */
+const noteOf = (reference: HTMLElement) => reference.firstElementChild as HTMLElement | null;
+
+const referencesIn = (element: Element) => [...element.querySelectorAll<HTMLElement>(REFERENCE)];
+
 /** Where an element's lines are, as drawn: each one's top and bottom. */
 function drawnLines(element: HTMLElement, y: (at: number) => number): [number, number][] {
   const range = document.createRange();
@@ -228,6 +292,9 @@ function drawnLines(element: HTMLElement, y: (at: number) => number): [number, n
     .filter((child) => !(child instanceof HTMLElement && child.querySelector("[data-wrap]")))
     .filter((child) => !(child instanceof HTMLElement && child.dataset.wrap))
     .flatMap((child) => {
+      // Its number is in the line, and its note is not.
+      if (child instanceof HTMLElement && (child.matches(REFERENCE) || referencesIn(child).length))
+        return [...child.getClientRects()];
       range.selectNode(child);
       return [...range.getClientRects()];
     })
@@ -275,7 +342,14 @@ function readBlocks(root: HTMLElement): Block[] {
   const add = (
     element: HTMLElement,
     pushes: HTMLElement,
-    { parts, ...more }: Pick<Block, "row" | "keepNext" | "breaksPage"> & { parts?: boolean } = {}
+    {
+      parts,
+      refs = referencesIn(element),
+      ...more
+    }: Pick<Block, "row" | "keepNext" | "breaksPage"> & {
+      parts?: boolean;
+      refs?: HTMLElement[];
+    } = {}
   ) => {
     const box = (more.row ?? element).getBoundingClientRect();
     const was = drawn.get(element);
@@ -290,24 +364,34 @@ function readBlocks(root: HTMLElement): Block[] {
     for (const cut of cuts) moved += cut.by;
     const floats = holders.get(element) ?? [];
     const own = Math.max(0, ...floats.map((each) => y(each.getBoundingClientRect().bottom)));
+    // The space after a paragraph can run past the end of a page.
+    const after = more.row ? 0 : parseFloat(element.style.paddingBottom) || 0;
     const block: Block = {
       element,
       pushes,
       top: start,
       inner: pushes === element ? 0 : top - y(pushes.getBoundingClientRect().top),
-      bottom: Math.max(bottomDrawn, own) - moved,
+      bottom: Math.max(bottomDrawn - after, own) - moved,
       end: bottomDrawn - moved,
       beside: Math.max(0, beside - start),
+      refs,
       ...more,
     };
+    /** Where something drawn at `at` is without the parts moved. */
+    const unmoved = (at: number) =>
+      at - cuts.reduce((sum, cut) => sum + (at >= top + cut.end - 2 ? cut.by : 0), before);
+    block.notes = refs.map((reference) => {
+      const box = reference.getClientRects()[0] ?? reference.getBoundingClientRect();
+      return {
+        at: unmoved(y((box.top + box.bottom) / 2)),
+        height: noteOf(reference)?.offsetHeight ?? 0,
+      };
+    });
     if (parts && !floats.length) {
       block.lines = () => {
         const kept = lineTops.get(element);
         if (kept) return kept.map((line) => line + block.top);
-        const read = drawnLines(element, y).map(([a, b]) => {
-          const by = cuts.reduce((sum, cut) => sum + (a >= top + cut.end - 2 ? cut.by : 0), before);
-          return [a - by, b - by];
-        });
+        const read = drawnLines(element, y).map(([a, b]) => [unmoved(a), b - (a - unmoved(a))]);
         // Each line takes half the space between its words and the next's.
         const lines = read.map(([a], index) => (index ? (read[index - 1][1] + a) / 2 : block.top));
         lineTops.set(
@@ -338,8 +422,10 @@ function readBlocks(root: HTMLElement): Block[] {
       }
       const isHeader = (row: HTMLTableRowElement) =>
         [...row.cells].every((cell) => cell.tagName === "TH");
-      for (const [index, [row]] of groups.entries()) {
-        add(row, index ? row : child, { row, keepNext: isHeader(row) });
+      for (const [index, rows] of groups.entries()) {
+        const [row] = rows;
+        const refs = rows.flatMap(referencesIn);
+        add(row, index ? row : child, { row, refs, keepNext: isHeader(row) });
       }
       // A row ends where the next starts, whatever its cells span.
       const last = blocks.length - 1;
@@ -419,6 +505,14 @@ function clearPages(root: HTMLElement) {
 /** Lay the document in `root` out on pages once, telling whether anything
  *  moved. */
 function layOnce(root: HTMLElement, room: PageRoom) {
+  // Lines to read again are read without the parts moved, which were moved
+  // from where the lines were.
+  for (const element of root.querySelectorAll<HTMLElement>(`[${CUT}]`)) {
+    const was = drawn.get(element);
+    if (!was || lineTops.has(element)) continue;
+    element.removeAttribute(CUT);
+    drawn.set(element, { ...was, cuts: [] });
+  }
   const blocks = readBlocks(root);
   const { places, pages } = placeOnPages(blocks, room);
   let changed = false;
@@ -458,7 +552,9 @@ function layOnce(root: HTMLElement, room: PageRoom) {
     bottom = block.end + shift;
     if (!same(drawn.get(element), own)) {
       changed = true;
-      drawOn(element, own, margin, block.beside);
+      // The outline starts under the space before the paragraph, too.
+      const inside = Math.max(block.beside, parseFloat(element.style.paddingTop) || 0);
+      drawOn(element, own, margin, inside);
     }
     if (pushes !== element) {
       const outer: Drawn = { push, cuts: [] };
@@ -468,7 +564,79 @@ function layOnce(root: HTMLElement, room: PageRoom) {
       }
     }
   });
+  const notes = pages.map((): HTMLElement[] => []);
+  blocks.forEach(({ refs }, index) => {
+    for (const [each, reference] of refs.entries()) {
+      notes[places[index].notes?.[each] ?? 0].push(reference);
+    }
+  });
+  for (const [index, { top: from, height, noted = 0 }] of pages.entries()) {
+    if (notes[index].length) stackNotes(root, notes[index], from + height - noted);
+  }
   return { changed, pages };
+}
+
+const setPx = (element: HTMLElement, name: string, value: number) => {
+  const px = `${Math.round(value * 100) / 100}px`;
+  if (element.style.getPropertyValue(name) !== px) element.style.setProperty(name, px);
+};
+
+/** Number the footnotes, and have them as wide as the text, which says how
+ *  tall each is. */
+function readyNotes(root: HTMLElement) {
+  const references = referencesIn(root);
+  if (!references.length) return;
+  for (const [index, reference] of references.entries()) {
+    const number = JSON.stringify(String(index + 1));
+    if (reference.style.getPropertyValue("--footnote") !== number) {
+      reference.style.setProperty("--footnote", number);
+    }
+  }
+  const { paddingLeft, paddingRight } = getComputedStyle(root);
+  setPx(
+    root,
+    "--note-width",
+    root.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+  );
+}
+
+/** Put a footnote `at` px down the text, across all of it, wherever its
+ *  reference is; `opens` where it is the first of its page's. */
+function putNote(root: HTMLElement, reference: HTMLElement, at: number, opens: boolean) {
+  const note = noteOf(reference);
+  if (!note) return;
+  const zoom = calculateZoomLevel(root, true);
+  const from = root.getBoundingClientRect();
+  const frame = (note.offsetParent ?? root).getBoundingClientRect();
+  note.toggleAttribute("data-opens", opens);
+  setPx(note, "--note-top", at + (from.top - frame.top) / zoom);
+  const left = parseFloat(getComputedStyle(root).paddingLeft);
+  setPx(note, "--note-left", left + (from.left - frame.left) / zoom);
+}
+
+/** Put footnotes one under another from `at` down, under a line. */
+function stackNotes(root: HTMLElement, references: readonly HTMLElement[], at: number): number {
+  let y = at + OVER_NOTES;
+  for (const [index, reference] of references.entries()) {
+    y += OVER_NOTE;
+    putNote(root, reference, y, index === 0);
+    y += noteOf(reference)?.offsetHeight ?? 0;
+  }
+  return y;
+}
+
+/** Footnotes where there are no pages: after the text, which leaves room for
+ *  them. */
+function layNotesLast(root: HTMLElement) {
+  const references = referencesIn(root);
+  const last = root.lastElementChild;
+  readyNotes(root);
+  const end = last
+    ? (last.getBoundingClientRect().bottom - root.getBoundingClientRect().top) /
+      calculateZoomLevel(root, true)
+    : 0;
+  const room = references.length ? stackNotes(root, references, end) - end : 0;
+  setPx(root, "--notes-room", room);
 }
 
 /** Moving one thing can change how what follows it lies (a picture beside
@@ -476,6 +644,7 @@ function layOnce(root: HTMLElement, room: PageRoom) {
 const MOST_PASSES = 5;
 
 export function layOnPages(root: HTMLElement, room: PageRoom) {
+  readyNotes(root);
   let laid = layOnce(root, room);
   for (let pass = 1; laid.changed && pass < MOST_PASSES; pass++) laid = layOnce(root, room);
   return laid.pages;
@@ -518,6 +687,8 @@ function copyRows(rows: HTMLTableRowElement[], root: HTMLElement): HTMLElement {
   const body = copy.appendChild(document.createElement("tbody"));
   for (const row of rows) {
     const copied = body.appendChild(row.cloneNode(true) as HTMLTableRowElement);
+    // Its footnotes are not repeated.
+    for (const reference of referencesIn(copied)) reference.replaceChildren();
     [...copied.cells].forEach((cell, index) => {
       Object.assign(cell.style, { minWidth: "0", width: width(row.cells[index]) });
     });
@@ -628,11 +799,15 @@ export function usePages(
   const [laid, setLaid] = useState(NOT_LAID);
   const { top, bottom } = margins;
   useEffect(() => {
-    if (!onPage || typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return;
     return editor.registerRootListener((root) => {
       if (!root) return;
       let frame = 0;
       const lay = () => {
+        if (!onPage) {
+          layNotesLast(root);
+          return;
+        }
         const setup = editor.getEditorState().read($getHeaderFooterSetup);
         const parts = partsOf(root);
         const taken = takenBy(parts, setup, { height, margins: { top, bottom } });
@@ -687,6 +862,7 @@ export function usePages(
         sizes.disconnect();
         blocks.disconnect();
         unregister();
+        root.style.removeProperty("--notes-room");
         clearPages(root);
         for (const field of root.querySelectorAll<HTMLElement>("[data-field]")) {
           field.style.removeProperty("--field-page");

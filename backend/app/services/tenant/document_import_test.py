@@ -889,7 +889,8 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
             (
                 '<p data-style="title">Fete plan</p><h2>Stalls</h2>'
                 "<p><strong>All bold</strong></p>"
-                "<p>Bring <em>jam</em> x<sup>2</sup> and "
+                "<p>Bring <em>jam</em> x<sup>2</sup>"
+                '<span data-footnote=""><p>A note</p></span> and '
                 '<a href="https://example.org/">a link</a></p>'
                 '<ol start="2" style="list-style-type: decimal"><li><p>One</p><ul><li><p>One a</p></li></ul></li>'
                 '<li><p>Two</p></li></ol><ol start="7" style="list-style-type: decimal">'
@@ -1215,3 +1216,37 @@ def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> Non
         "<table><tr><th><p>Item</p></th><th><p>Cost</p></th></tr></table>"
     )
     assert read.pictures == {"shot.png": b"picture"}
+
+
+def test_a_word_note_that_refers_to_itself_is_read_once() -> None:
+    itself = '<w:p><w:r><w:endnoteReference w:id="2"/><w:t>Words</w:t></w:r></w:p>'
+    read = read_document(
+        FileType.docx,
+        _docx(itself, endnotes=f'<w:endnote w:id="2">{itself}</w:endnote>'),
+    )
+    assert _body(read) == '<p><span data-footnote=""><p>Words</p></span>Words</p>'
+
+
+def test_a_word_note_keeps_its_look_and_leaves_its_paragraphs_alone() -> None:
+    """A note's own size and spacing are the page's; anything else it is given
+    stays, and nothing of it goes on in the text its number is in."""
+    styles = (
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
+        '<w:rPr><w:b/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Note">'
+        '<w:name w:val="footnote text"/><w:pPr><w:spacing w:after="0" w:line="240"/>'
+        '<w:ind w:left="200"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>'
+    )
+    note = (
+        '<w:footnote w:id="1"><w:p><w:pPr><w:pStyle w:val="Note"/></w:pPr><w:r>'
+        '<w:t>Plain </w:t></w:r><w:r><w:rPr><w:color w:val="C00000"/><w:sz w:val="36"/>'
+        "</w:rPr><w:t>red</w:t></w:r></w:p></w:footnote>"
+    )
+    text = (
+        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>One</w:t></w:r>'
+        '<w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:t>two</w:t></w:r></w:p>'
+    )
+    read = read_document(FileType.docx, _docx(text, styles=styles, footnotes=note))
+    assert _body(read) == (
+        '<h1>One<span data-footnote=""><p>Plain '
+        '<span style="color: #c00000; font-size: 26.18px">red</span></p></span>two</h1>'
+    )

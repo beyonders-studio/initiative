@@ -13,8 +13,9 @@ file is built by the same rules an imported page is. A picture is named by its p
 attachment by its filename, and handed back with its bytes for the caller to
 store. The paper, margins and hyphenation of its first section are handed back
 too, as the editor's document keeps them, and so are a Word file's headers and
-footers, with the page numbers, dates and file names in them. Footnotes, comments, text boxes and embedded objects are not read. A tracked insertion reads as written and a
-tracked deletion as gone.
+footers, with the page numbers, dates and file names in them. An endnote reads as
+a footnote. Comments, text boxes and embedded objects are not read. A tracked
+insertion reads as written and a tracked deletion as gone.
 
 The XML is read through defusedxml, one top-level block at a time, and
 nothing is opened before the zip's declared sizes are checked.
@@ -89,6 +90,10 @@ _TEXT_CSS = ("color", "background-color", "font-family", "font-size")
 #: The size of the editor's own text, which a paragraph needn't say.
 _TEXT_SIZE = 16
 _OWN_SIZE = ("font-size", f"{_TEXT_SIZE}px")
+#: What kind of paragraph a footnote's is, and the sizes that are its own: the
+#: editor's 14px, which Word rounds to 9.5pt, and other apps' 10pt.
+_NOTE = "footnote"
+_NOTE_SIZES = ("14px", "13.82px", "14.55px")
 #: A single line, as a multiple of its text's size (``SINGLE_LINE``,
 #: `paragraph-spacing-extension.ts`).
 _SINGLE_LINE = 1.2
@@ -220,9 +225,13 @@ def _add_text(parent: Element, text: str) -> None:
 
 def _text_look(look: Look, kind: str) -> Look:
     """``look`` without what the text is anyway: the size of the editor's own
-    in ordinary text, of no ``kind``; bold in a title or a heading."""
+    in ordinary text, of no ``kind``; a footnote's; bold in a title or a
+    heading."""
     if kind == "subtitle":
         return look
+    if kind == _NOTE:
+        own = look.get("font-size") in _NOTE_SIZES
+        return {key: on for key, on in look.items() if key != "font-size" or not own}
     name, own = (_BOLD, True) if kind else _OWN_SIZE
     return {key: on for key, on in look.items() if (key, on) != (name, own)}
 
@@ -403,7 +412,8 @@ def _tallest(element: Element, size: float = _TEXT_SIZE) -> float:
         size = float(own.group(1))
     sizes = [size] if (element.text or "").strip() else []
     for child in element:
-        sizes.append(_tallest(child, size))
+        if "data-footnote" not in child.attrib:
+            sizes.append(_tallest(child, size))
         if (child.tail or "").strip():
             sizes.append(size)
     return max(sizes, default=0)
@@ -433,6 +443,17 @@ def _line_css(
     if breaks:
         css["break-before"] = "page"
     return css
+
+
+def _note_css(css: dict[str, str]) -> dict[str, str]:
+    """A footnote's paragraph's CSS without what it is anyway: single lines
+    with no space between, and the indent other apps hang its number in."""
+    own = {"margin-top": "0px", "margin-bottom": "0px", "line-height": "100%"}
+    return {
+        key: value
+        for key, value in css.items()
+        if own.get(key) != value and key != "margin-left"
+    }
 
 
 #: What a paragraph's layout says of the space around its lines.
@@ -637,8 +658,15 @@ class _Docx:
         #: whether its words are left out, as the page writes its own: not
         #: known (``None``) until the first of them says how they look.
         self.fields: list[tuple[str, bool | None]] = []
+        #: Its footnotes and endnotes, by the tag and id of what refers to
+        #: one, each with what its part links to and shows.
+        self.notes: dict[
+            tuple[str, str], tuple[Element, dict[str, str], dict[str, str]]
+        ] = {}
 
     def read(self) -> Element:
+        for kind in ("footnote", "endnote"):
+            self.read_notes(kind)
         self.read_relationships("word/numbering.xml")
         self.read_numbering()
         self.read_relationships("word/document.xml")
@@ -782,6 +810,38 @@ class _Docx:
                     self.page["autoHyphenation"] = _on(element)
                 elif element.tag == f"{_W}evenAndOddHeaders":
                     self.page["evenAndOddHeaders"] = _on(element)
+
+    def read_notes(self, kind: str) -> None:
+        name = f"word/{kind}s.xml"
+        handle = _part(self.package, name)
+        if handle is None:
+            return
+        self.read_relationships(name)
+        with handle:
+            for element in _elements(handle):
+                key = (f"{_W}{kind}Reference", element.get(f"{_W}id") or "")
+                self.notes[key] = (deepcopy(element), self.links, self.images)
+
+    def note(self, target: Element, reference: Element) -> None:
+        """The footnote ``reference`` names, whose words go in with it."""
+        key = (reference.tag, reference.get(f"{_W}id") or "")
+        # Taken out, so one that refers to itself is read once.
+        note = self.notes.pop(key, None)
+        if note is None:
+            return
+        element, links, images = note
+        words = _Container(SubElement(target, "span", {"data-footnote": ""}))
+        outer = (
+            *(self.links, self.images, self.fields, self.breaks),
+            *(self.kind, self.table_layout, self.neighbours),
+        )
+        self.links, self.images, self.fields = links, images, []
+        self.table_layout, self.neighbours = {}, _Neighbours()
+        for child in element:
+            for block in _unwrapped(child):
+                self.block(words, block, 0)
+        self.links, self.images, self.fields, self.breaks, *rest = outer
+        self.kind, self.table_layout, self.neighbours = rest
 
     def read_headers(self) -> None:
         """The headers and footers of the first section that says something in
@@ -1004,7 +1064,8 @@ class _Docx:
             *self.default_run,
             *(s.run for s in reversed(styles) if s.run is not None),
         ]
-        self.kind = heading
+        noted = "data-footnote" in container.element.attrib
+        self.kind = heading or (_NOTE if noted else "")
         self.breaks = container is self.body
         # No field the page writes goes on past its paragraph.
         self.fields = [(code, False) for code, _ in self.fields]
@@ -1064,6 +1125,8 @@ class _Docx:
             words, after = "" if mark is None else mark.tail, target[at + 1 :]
             del target[at:]
             css = _line_css(align, layout, words=target, breaks=breaks)
+            if noted:
+                css = _note_css(css)
             self.neighbours.write(styled, css, style_id, closes)
             if mark is None:
                 break
@@ -1323,6 +1386,8 @@ class _Docx:
                     SubElement(target, "br", {"data-column": "true"})
             elif tag == f"{_W}drawing":
                 self.drawing(target, child)
+            elif tag in (f"{_W}footnoteReference", f"{_W}endnoteReference"):
+                self.note(target, child)
             elif tag == f"{_MC}AlternateContent":
                 choice = child.find(f"{_MC}Choice")
                 if choice is not None:
@@ -1658,10 +1723,9 @@ _ODT_COUNTS = {
 _ODT_LINKS = frozenset({"Internet_20_link", "Visited_20_Internet_20_Link"})
 #: The most columns whose widths are read.
 _ODT_MAX_COLUMNS = 1000
-#: Inline content that isn't the text: notes, comments, tracked-change marks.
+#: Inline content that isn't the text: comments, tracked-change marks.
 _ODT_SKIPPED_INLINE = frozenset(
     {
-        f"{_TEXT}note",
         f"{_OFFICE}annotation",
         f"{_OFFICE}annotation-end",
         f"{_TEXT}change",
@@ -1868,16 +1932,17 @@ class _Odt:
             layout = {k: v for k, v in layout.items() if k in _SPACE}
             if len(container.element) == 1:
                 styled = container.element
+        css = _line_css(
+            next((style.align for style in styles if style.align), ""),
+            layout,
+            words=target,
+            breaks=next((s.breaks for s in styles if s.breaks is not None), False)
+            and container is self.body
+            and len(container.element) > 1,
+        )
         self.neighbours.write(
             styled,
-            _line_css(
-                next((style.align for style in styles if style.align), ""),
-                layout,
-                words=target,
-                breaks=next((s.breaks for s in styles if s.breaks is not None), False)
-                and container is self.body
-                and len(container.element) > 1,
-            ),
+            _note_css(css) if "data-footnote" in container.element.attrib else css,
             name,
             next((s.close for s in styles if s.close is not None), False),
         )
@@ -1915,7 +1980,10 @@ class _Odt:
             )
             if named:
                 target.set("data-style", named)
-            look = _text_look(self.look(style, self.default.look), named)
+            kind = named or (
+                _NOTE if "data-footnote" in container.element.attrib else ""
+            )
+            look = _text_look(self.look(style, self.default.look), kind)
             self.inline(target, element, look)
             self.laid_out(container, target, element)
         elif tag == f"{_TEXT}list":
@@ -2102,6 +2170,12 @@ class _Odt:
                 _add_text(target, "\t")
             elif tag == f"{_TEXT}line-break":
                 SubElement(target, "br")
+            elif tag == f"{_TEXT}note":
+                words = _Container(SubElement(target, "span", {"data-footnote": ""}))
+                outer, self.neighbours = self.neighbours, _Neighbours()
+                for block in child.iterfind(f"{_TEXT}note-body/*"):
+                    self.block(words, block, 0)
+                self.neighbours = outer
             elif tag == f"{_DRAW}frame":
                 self.frame(target, child)
             elif tag == f"{_DRAW}a":

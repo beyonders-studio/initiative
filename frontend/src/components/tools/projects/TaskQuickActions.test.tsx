@@ -161,6 +161,7 @@ describe("a board card's menu", () => {
       "Move to",
       "Move to project",
       "Duplicate task",
+      "Save as task type",
       "Version history",
       "Copy link",
       "Archive",
