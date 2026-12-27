@@ -379,9 +379,8 @@ const propertyWrites = <I extends { properties?: PropertySummary[] }, P>(
   };
 };
 
-/** How a tag that holds a value is changed on an item carrying `tags`: its
- *  value on its own, so another's change to another tag stands; taken off
- *  and put back with the rest of its tags, as adding or removing a tag is. */
+/** How a tag that holds a value is changed on an item carrying `tags`: on
+ *  its own, so another's change to another tag stands. */
 export const tagWrites = <I extends { tags?: TagSummary[] | null }, P>(
   tags: TagSummary[],
   tag: TagSummary,
@@ -393,22 +392,21 @@ export const tagWrites = <I extends { tags?: TagSummary[] | null }, P>(
         ? tags.map((each) => (each.id === tag.id ? { ...each, value } : each))
         : [...tags, { ...tag, value }],
     }) as Partial<I>;
-  const whole = (list: TagSummary[]): ItemEdit<I, P> => ({
-    patch: {
-      tags: list.map((each) =>
-        each.type ? { tag_id: each.id, value: each.value } : { tag_id: each.id }
-      ),
-    } as P,
-    shows: { tags: list } as Partial<I>,
+  const set = (value: unknown): ItemEdit<I, P> => ({
+    tags: { add_tags: [{ tag_id: tag.id, value }] },
+    shows: shown(value),
   });
   return {
-    set: (value) => ({ tags: { add_tags: [{ tag_id: tag.id, value }] }, shows: shown(value) }),
+    set,
     step: (up) => ({
       tags: { steps: [{ tag_id: tag.id, up }] },
       shows: shown(steppedCount(tag.counter, saved, up)),
     }),
-    remove: () => whole(tags.filter((each) => each.id !== tag.id)),
-    restore: () => whole(tags),
+    remove: () => ({
+      tags: { remove_tag_ids: [tag.id] },
+      shows: { tags: tags.filter((each) => each.id !== tag.id) } as Partial<I>,
+    }),
+    restore: () => ({ ...set(saved), shows: { tags } as Partial<I> }),
   };
 };
 

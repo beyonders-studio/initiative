@@ -1,19 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { MetadataType, type TagSummary } from "@/api/generated/initiativeAPI.schemas";
+import { buildTagSummary } from "@/__tests__/factories";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { tagsIn } from "@/lib/tags";
 
-const tag = (id: number, type: MetadataType | null, value: unknown): TagSummary => ({
-  id,
-  name: `Tag ${id}`,
-  color: "#000000",
-  initiative_id: null,
-  type,
-  options: null,
-  currency: null,
-  counter: null,
-  value,
-});
+const tag = (id: number, type: PropertyType | null, value: unknown) =>
+  buildTagSummary({ id, type, value });
 
 describe("tagsIn", () => {
   it("sends a person or file by id, and a signature only as typed or cleared", () => {
@@ -21,11 +13,11 @@ describe("tagsIn", () => {
     expect(
       tagsIn([
         tag(1, null, true),
-        tag(2, MetadataType.user_reference, { id: 7, display_name: "Ada" }),
-        tag(3, MetadataType.file, { id: 9, name: "Plan.pdf" }),
-        tag(4, MetadataType.signature, signed),
-        tag(5, MetadataType.signature, "Grace"),
-        tag(6, MetadataType.signature, null),
+        tag(2, PropertyType.user_reference, { id: 7, display_name: "Ada" }),
+        tag(3, PropertyType.file, { id: 9, name: "Plan.pdf" }),
+        tag(4, PropertyType.signature, signed),
+        tag(5, PropertyType.signature, "Grace"),
+        tag(6, PropertyType.signature, null),
       ])
     ).toEqual([
       { tag_id: 1 },
