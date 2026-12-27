@@ -66,6 +66,18 @@
     "size": "Tableau {{columns}} × {{rows}}",
     "custom": "Taille personnalisée…"
   },
+  "bullets": {
+    "label": "Style de puce",
+    "disc": "Point",
+    "circle": "Cercle",
+    "square": "Carré",
+    "diamonds": "Losanges",
+    "arrow": "Flèche",
+    "check": "Coche",
+    "dash": "Tiret",
+    "symbol": "Symbole…",
+    "symbolTitle": "Symbole de la puce"
+  },
   "numberFormats": {
     "decimal": "1. 2. 3.",
     "lower-alpha": "a. b. c.",

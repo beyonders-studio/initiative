@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document's Insert tab with Symbol open at its math signs, the not equal sign's name and code below](docs/images/releases/symbols.webp)
 
+- **Pick a list's bullets.** In a document's **Home** tab, the arrow beside **Bulleted list** has circles, squares, arrows and check marks, and any symbol or picture you'd rather use. PDF and Word exports keep them.
+
+  ![A document's Bullet style menu open beside a list whose bullets are a picture, and one inside it with arrows](docs/images/releases/bullets.webp)
+
 - **Start a numbered list at any number.** In a document's **Home** tab, open the arrow beside **Numbered list** and pick **Start at…**. PDF, Word and Markdown exports keep the number, and so does converting a Word or OpenDocument file.
 
   ![A document's Number style menu open on Start at…, its second list carrying on from 4 after a paragraph](docs/images/releases/list-start.webp)

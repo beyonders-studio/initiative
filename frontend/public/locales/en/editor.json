@@ -66,6 +66,18 @@
     "size": "{{columns}} × {{rows}} table",
     "custom": "Custom size…"
   },
+  "bullets": {
+    "label": "Bullet style",
+    "disc": "Disc",
+    "circle": "Circle",
+    "square": "Square",
+    "diamonds": "Diamonds",
+    "arrow": "Arrow",
+    "check": "Check mark",
+    "dash": "Dash",
+    "symbol": "Symbol…",
+    "symbolTitle": "Bullet symbol"
+  },
   "numberFormats": {
     "decimal": "1. 2. 3.",
     "lower-alpha": "a. b. c.",
