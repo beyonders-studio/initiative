@@ -316,6 +316,8 @@ class _Parser:
                 # A picture in a table cell or a header stays in its line.
                 if picture := self.image_block(node):
                     runs.append({"picture": picture})
+                    if caption := _caption(node):
+                        runs.extend([{"text": "\n"}, {"text": caption, "italic": True}])
                 continue
             if ntype in ("image", "excalidraw", "shape"):
                 # A picture, a drawing or a shape in the text splits the
@@ -508,6 +510,15 @@ class _Parser:
         elif ntype == "image":
             if picture := self.image_block(node, wrap=wrap):
                 self.blocks.append(picture)
+                if caption := _caption(node):
+                    # Under it, where the paragraph it is in is aligned.
+                    self.blocks.append(
+                        {
+                            "type": "paragraph",
+                            "runs": [{"text": caption, "italic": True}],
+                            **self._aligning,
+                        }
+                    )
         elif ntype == "excalidraw":
             # A drawing's scene travels as it is: markdown keeps it, and a
             # format that cannot draw it leaves it out.
@@ -1052,6 +1063,18 @@ def _shape_text(node: dict) -> list:
     state = body.get("editorState") if isinstance(body, dict) else None
     root = state.get("root") if isinstance(state, dict) else None
     return (root.get("children") or []) if isinstance(root, dict) else []
+
+
+def _caption(image: dict) -> str:
+    """The words under a picture that shows its caption, a line for each of
+    its paragraphs."""
+    caption = image.get("caption")
+    state = caption.get("editorState") if isinstance(caption, dict) else None
+    root = state.get("root") if isinstance(state, dict) else None
+    if image.get("showCaption") is not True or not isinstance(root, dict):
+        return ""
+    lines = [_code_text(line.get("children")) for line in root.get("children") or []]
+    return "\n".join(lines).strip()
 
 
 def _image_size(node: dict) -> dict:

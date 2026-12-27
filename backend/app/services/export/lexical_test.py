@@ -369,6 +369,39 @@ def test_docx_renders_and_embeds_image():
     assert len(document.inline_shapes) == 1  # the embedded upload image
 
 
+def test_a_pictures_caption_is_under_it_where_it_shows_one():
+    caption = _state([{"type": "paragraph", "children": [_text("The hall")]}])
+    image = {
+        "type": "image",
+        "src": f"/uploads/{GUILD}/hall.png",
+        "altText": "",
+        "caption": {"editorState": caption},
+        "showCaption": True,
+    }
+    words = {"text": "The hall", "italic": True}
+
+    def exported(node: dict) -> list[dict]:
+        paragraph = {"type": "paragraph", "format": "center", "children": [node]}
+        return blocks_from_editor_state(_state([paragraph]), guild_id=GUILD)[0]
+
+    picture, under = exported(image)[:2]
+    assert picture["type"] == "image"
+    assert under == {"type": "paragraph", "runs": [words], "align": "center"}
+    assert words not in [
+        run
+        for b in exported({**image, "showCaption": False})
+        for run in b.get("runs", [])
+    ]
+
+    cell = {
+        "type": "tablecell",
+        "children": [{"type": "paragraph", "children": [image]}],
+    }
+    table = {"type": "table", "children": [{"type": "tablerow", "children": [cell]}]}
+    (block,) = blocks_from_editor_state(_state([table]), guild_id=GUILD)[0]
+    assert block["rows"][0][0][1:] == [{"text": "\n"}, words]
+
+
 def test_image_resize_carried_and_honored_in_docx():
     """The editor's resize (width px on the node) must survive into the
     block and set the DOCX picture width — not the fixed 6-inch default."""

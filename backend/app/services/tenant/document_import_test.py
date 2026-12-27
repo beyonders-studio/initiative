@@ -6,6 +6,7 @@ import io
 import zipfile
 
 import pytest
+from defusedxml.ElementTree import fromstring
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -29,6 +30,11 @@ def _png() -> bytes:
 
 
 def _saved(document) -> bytes:
+    """``document``'s file, without the spacing python-docx's template gives
+    every paragraph."""
+    defaults = document.styles.element.find(f".//{qn('w:pPrDefault')}")
+    if defaults is not None:
+        defaults.getparent().remove(defaults)
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
@@ -278,15 +284,20 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
     pictured = Document()
     pictured.add_picture(io.BytesIO(_png()), width=Inches(1))
 
+    def widths(columns: int, px: float) -> str:
+        column = f'<col style="width: {px}px" />'
+        return f'data-auto-fit="fixed"><colgroup>{column * columns}</colgroup>'
+
+    decimal = 'style="list-style-type: decimal"'
     cases: dict[str, tuple[bytes, str, dict[str, bytes]]] = {
         "headings, formatting, lists and links": (
             _saved(document),
             (
-                "<h1>Fete plan</h1><h2>Stalls</h2>"
+                '<p data-style="title">Fete plan</p><h2>Stalls</h2>'
                 "<p>Bring <strong>cakes</strong> and <em><u>jam</u></em></p>"
                 "<ul><li><p>Tombola</p><ul><li><p>Raffle tickets</p></li></ul></li>"
                 "<li><p>Bins</p></li></ul>"
-                "<ol><li><p>First</p></li><li><p>Second</p></li></ol>"
+                f"<ol {decimal}><li><p>First</p></li><li><p>Second</p></li></ol>"
                 '<p>See <a href="https://example.org/fete">the site</a></p>'
             ),
             {},
@@ -318,16 +329,16 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
                 ),
             ),
             (
-                '<ol start="3"><li><p>c</p></li><li><p>d</p></li></ol><p>aside</p>'
-                '<ol start="5"><li><p>e</p></li></ol>'
-                '<ol start="7"><li><p>g</p></li></ol>'
+                f'<ol start="3" {decimal}><li><p>c</p></li><li><p>d</p></li></ol>'
+                f'<p>aside</p><ol start="5" {decimal}><li><p>e</p></li></ol>'
+                f'<ol start="7" {decimal}><li><p>g</p></li></ol>'
             ),
             {},
         ),
         "a table": (
             _saved(tabled),
             (
-                "<table>"
+                f"<table {widths(3, 209.45)}"
                 '<tr><th colspan="2"><p>00</p><p>01</p></th><th><p>02</p></th></tr>'
                 '<tr><td><p>10</p></td><td><p>11</p></td><td rowspan="2"><p>12</p><p>22</p></td></tr>'
                 "<tr><td><p>20</p></td><td><p>21</p></td></tr>"
@@ -338,20 +349,22 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
         "a table's own borders": (
             _saved(ruled),
             (
-                '<table><tr><td style="border-top: none; border-right: none;'
+                f"<table {widths(1, 628.36)}"
+                '<tr><td style="border-top: none; border-right: none;'
                 ' border-left: none"><p>Table Grid</p></td></tr>'
                 '<tr><td style="border-right: none; border-bottom: none;'
-                ' border-left: none"><p /></td></tr></table>'
-                "<table><tr><td><p>Light Shading</p></td></tr>"
-                "<tr><td><p /></td></tr></table>"
-                "<table><tr><td><p /></td></tr></table>"
+                ' border-left: none"><p data-blank="true" /></td></tr></table>'
+                f"<table {widths(1, 628.36)}<tr><td><p>Light Shading</p></td></tr>"
+                '<tr><td><p data-blank="true" /></td></tr></table>'
+                f"<table {widths(1, 628.36)}"
+                '<tr><td><p data-blank="true" /></td></tr></table>'
             ),
             {},
         ),
         "a picture": (
             _saved(pictured),
             (
-                '<p><ac:image ac:width="96" ac:height="48">'
+                '<p><ac:image ac:width="105" ac:height="52">'
                 '<ri:attachment ri:filename="word/media/image1.png" /></ac:image></p>'
             ),
             {"word/media/image1.png": _png()},
@@ -503,6 +516,157 @@ def test_a_word_file_keeps_its_first_sections_page_breaks_and_indents() -> None:
     assert read_document(FileType.docx, _docx(paragraph("No page"))).page == {}
 
 
+def test_a_word_file_keeps_its_look() -> None:
+    """Colors, highlights, fonts and sizes, but for a theme's font and the
+    editor's own size; spacing, with none between paragraphs of a style that
+    asks for none; how lists count and are marked, an override's too; column
+    widths; blank lines; and a link to a heading."""
+
+    def level(kind: str, text: str) -> str:
+        return (
+            f'<w:lvl w:ilvl="0"><w:numFmt w:val="{kind}"/><w:lvlText w:val="{text}"/>'
+            "</w:lvl>"
+        )
+
+    def number(num_id: int, abstract: int, own: str = "") -> str:
+        return (
+            f'<w:num w:numId="{num_id}"><w:abstractNumId w:val="{abstract}"/>{own}'
+            "</w:num>"
+        )
+
+    def run(properties: str, text: str) -> str:
+        return f"<w:r><w:rPr>{properties}</w:rPr><w:t>{text}</w:t></w:r>"
+
+    space = '<w:spacing w:before="110" w:after="220" w:line="{}" w:lineRule="{}"/>'
+    styles = (
+        "<w:docDefaults><w:rPrDefault><w:rPr>"
+        '<w:rFonts w:asciiTheme="minorHAnsi"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>'
+        '<w:pPrDefault><w:pPr><w:spacing w:after="110"/></w:pPr></w:pPrDefault>'
+        "</w:docDefaults>"
+        '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">'
+        '<w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Georgia"/></w:rPr></w:style>'
+        '<w:style w:type="paragraph" w:styleId="Close"><w:pPr><w:contextualSpacing/>'
+        f"{space.format(360, 'auto')}</w:pPr></w:style>"
+        '<w:style w:type="character" w:styleId="Link"><w:name w:val="Hyperlink"/>'
+        '<w:rPr><w:color w:val="0563C1"/></w:rPr></w:style>'
+        '<w:style w:type="table" w:styleId="Grid"><w:pPr><w:spacing w:after="0"/>'
+        "</w:pPr></w:style>"
+    )
+    close = (
+        '<w:p><w:pPr><w:pStyle w:val="Close"/></w:pPr><w:r><w:t>{}</w:t></w:r></w:p>'
+    )
+    top = run('<w:sz w:val="22"/>', "Top")
+    override = (
+        f'<w:lvlOverride w:ilvl="0">{level("bullet", chr(0x2605))}</w:lvlOverride>'
+    )
+    read = read_document(
+        FileType.docx,
+        _docx(
+            '<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr>'
+            f'<w:bookmarkStart w:name="_Top"/>{top}</w:p><w:p>'
+            + run("", "a")
+            + run('<w:rFonts w:asciiTheme="minorHAnsi"/>', "b")
+            + run('<w:color w:val="C00000"/><w:sz w:val="40"/>', "c")
+            + run('<w:highlight w:val="yellow"/><w:color w:val="auto"/>', "d")
+            + '<w:hyperlink w:anchor="_Top">'
+            + run('<w:rStyle w:val="Link"/>', "e")
+            + "</w:hyperlink></w:p>"
+            + close.format("one")
+            + close.format("two")
+            + f"<w:p><w:pPr>{space.format(480, 'exact')}</w:pPr></w:p>"
+            + _numbered("1", "i")
+            + _numbered("2", "box")
+            + _numbered("3", "own")
+            + '<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/></w:tblPr><w:tblGrid>'
+            '<w:gridCol w:w="1100"/><w:gridCol w:w="2200"/></w:tblGrid><w:tr>'
+            + "<w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc>" * 2
+            + "</w:tr></w:tbl>",
+            styles=styles,
+            numbering=(
+                f'<w:abstractNum w:abstractNumId="0">{level("lowerRoman", "%1.")}'
+                '</w:abstractNum><w:abstractNum w:abstractNumId="1">'
+                f"{level('bullet', chr(0xF0A7))}</w:abstractNum>"
+                + number(1, 0)
+                + number(2, 1)
+                + number(3, 1, override)
+            ),
+        ),
+    )
+
+    georgia = "font-family: Georgia"
+    after = "margin-top: 0px; margin-bottom: 8px; line-height: 100%"
+    bare = "; ".join(f"border-{side}: none" for side in document_import._DOCX_SIDES)
+    bare = bare.partition("; border-inside")[0]
+    cell = (
+        f'<td style="{bare}"><p style="margin-top: 0px; margin-bottom: 0px;'
+        f' line-height: 100%"><span style="{georgia}">x</span></p></td>'
+    )
+
+    def spaced(before: int, after: int, text: str) -> str:
+        return (
+            f'<p style="margin-top: {before}px; margin-bottom: {after}px;'
+            f' line-height: 150%"><span style="{georgia}">{text}</span></p>'
+        )
+
+    def item(tag: str, marker: str, text: str) -> str:
+        return (
+            f'<{tag} style="list-style-type: {marker}"><li style="{after}"><p>'
+            f'<span style="{georgia}">{text}</span></p></li></{tag}>'
+        )
+
+    # The style of the two close ones is based on none, so it isn't in Georgia.
+    plain = [
+        spaced(8, 0, "one").replace(f'<span style="{georgia}">one</span>', "one"),
+        spaced(0, 16, "two").replace(f'<span style="{georgia}">two</span>', "two"),
+    ]
+    assert _body(read) == (
+        '<h1 id="_Top"><span style="font-size: 16px">Top</span></h1>'
+        f'<p style="{after}"><span style="{georgia}">a</span>b'
+        f'<span style="color: #c00000; {georgia}; font-size: 29.09px">c</span>'
+        f'<span style="background-color: #ffff00; {georgia}">d</span>'
+        f'<a href="#_Top"><span style="{georgia}">e</span></a></p>'
+        + "".join(plain)
+        + '<p style="margin-top: 8px; margin-bottom: 16px; line-height: 100%"'
+        ' data-blank="true" />'
+        + item("ol", "lower-roman", "i")
+        + item("ul", "&quot;\u25aa&quot;", "box")
+        + item("ul", "&quot;\u2605&quot;", "own")
+        + '<table data-auto-fit="fixed"><colgroup><col style="width: 80px" />'
+        f'<col style="width: 160px" /></colgroup><tr>{cell}{cell}</tr></table>'
+    )
+
+
+def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
+    """At the side it is nearer, or behind or in front of the text; in line
+    where the text is only above and below it, or it is in the middle."""
+
+    def anchor(across: str, wrap: str, *, relative: str = "column") -> str:
+        return (
+            '<wp:anchor behindDoc="1"><wp:positionH relativeFrom="'
+            f'{relative}">{across}</wp:positionH><wp:positionV relativeFrom="paragraph">'
+            "<wp:posOffset>-139700</wp:posOffset></wp:positionV>"
+            f'<wp:extent cx="914400" cy="914400"/><wp:{wrap}/></wp:anchor>'
+        )
+
+    def offset(emu: int) -> str:
+        return f"<wp:posOffset>{emu}</wp:posOffset>"
+
+    behind = {"wrap": "behind", "x": "16", "y": "-16"}
+    namespace = document_import._WP.strip("{}")
+    for xml, wrap in (
+        (anchor("<wp:align>right</wp:align>", "wrapSquare"), {"wrap": "right"}),
+        (anchor(offset(0), "wrapTight"), {"wrap": "left"}),
+        (anchor(offset(4_000_000), "wrapThrough"), {"wrap": "right"}),
+        (anchor("<wp:align>center</wp:align>", "wrapSquare"), {}),
+        (anchor(offset(0), "wrapTopAndBottom"), {}),
+        (anchor(offset(139_700), "wrapNone"), behind),
+        (anchor(offset(1_054_100), "wrapNone", relative="page"), behind),
+        ("<wp:inline/>", {}),
+    ):
+        (frame,) = fromstring(f'<d xmlns:wp="{namespace}">{xml}</d>')
+        assert document_import._docx_wrap(frame) == wrap, xml
+
+
 # ── OpenDocument ─────────────────────────────────────────────────────────────
 
 
@@ -564,11 +728,13 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                 ),
             ),
             (
-                "<h1>Fete plan</h1><h2>Stalls</h2><p><strong>All bold</strong></p>"
+                '<p data-style="title">Fete plan</p><h2>Stalls</h2>'
+                "<p><strong>All bold</strong></p>"
                 "<p>Bring <em>jam</em> x<sup>2</sup> and "
                 '<a href="https://example.org/">a link</a></p>'
-                '<ol start="2"><li><p>One</p><ul><li><p>One a</p></li></ul></li>'
-                '<li><p>Two</p></li></ol><ol start="7"><li><p>Seven</p></li></ol>'
+                '<ol start="2" style="list-style-type: decimal"><li><p>One</p><ul><li><p>One a</p></li></ul></li>'
+                '<li><p>Two</p></li></ol><ol start="7" style="list-style-type: decimal">'
+                "<li><p>Seven</p></li></ol>"
                 "<table><tr><th><p>H1</p></th><th><p>H2</p></th></tr>"
                 '<tr><td colspan="2"><p>wide</p></td></tr></table>'
             ),
@@ -638,7 +804,7 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                 pictures={"Pictures/a.png": _png()},
             ),
             (
-                '<p><ac:image ac:alt="A red box" ac:width="96" ac:height="48">'
+                '<p><ac:image ac:alt="A red box" ac:width="105" ac:height="52">'
                 '<ri:attachment ri:filename="Pictures/a.png" /></ac:image></p>'
             ),
             {"Pictures/a.png": _png()},
@@ -698,6 +864,67 @@ def test_an_opendocument_file_keeps_its_first_page_style_breaks_and_indents() ->
         "pgMar": {"top": 1440, "right": 1440, "bottom": 1440, "left": 1440},
         "autoHyphenation": True,
     }
+
+
+def test_an_opendocument_file_keeps_its_look() -> None:
+    """As a Word file does; the font of its default style, which nobody picked,
+    is the document's own."""
+    read = read_document(
+        FileType.odt,
+        _odt(
+            '<text:h text:outline-level="1"><text:bookmark-start text:name="Top"/>Top'
+            "</text:h>"
+            '<text:p text:style-name="P1">a<text:span text:style-name="T1">b</text:span>'
+            '<text:a xlink:href="#Top|outline">c</text:a></text:p>'
+            '<text:p text:style-name="P1"/>'
+            '<text:p text:style-name="Subtitle">Sub</text:p>'
+            '<text:list text:style-name="L1"><text:list-item><text:p>d</text:p>'
+            '</text:list-item></text:list><table:table table:style-name="Tb">'
+            '<table:table-column table:style-name="C1" table:number-columns-repeated="2"/>'
+            "<table:table-row><table:table-cell/><table:table-cell/></table:table-row>"
+            '</table:table><text:p><draw:frame draw:style-name="G1"'
+            ' text:anchor-type="paragraph" svg:width="1.1in" svg:height="1.1in">'
+            '<draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>',
+            pictures={"Pictures/a.png": _png()},
+            common=(
+                '<style:default-style style:family="paragraph"><style:text-properties'
+                ' style:font-name="Liberation Serif" fo:font-size="11pt"/>'
+                "</style:default-style>"
+                '<style:style style:name="Subtitle" style:family="paragraph"/>'
+            ),
+            automatic=(
+                '<style:style style:name="P1" style:family="paragraph">'
+                '<style:paragraph-properties fo:margin-top="5.5pt" fo:line-height="150%"'
+                ' style:contextual-spacing="true"/></style:style>'
+                '<style:style style:name="T1" style:family="text"><style:text-properties'
+                ' fo:color="#0070c0" fo:background-color="#ffff00"'
+                ' style:font-name="Arial" fo:font-size="22pt"/></style:style>'
+                '<text:list-style style:name="L1"><text:list-level-style-bullet'
+                ' text:level="1" text:bullet-char="\u27a2"/></text:list-style>'
+                '<style:style style:name="Tb" style:family="table">'
+                '<style:table-properties table:align="margins"/></style:style>'
+                '<style:style style:name="C1" style:family="table-column">'
+                '<style:table-column-properties style:column-width="1.1in"/></style:style>'
+                '<style:style style:name="G1" style:family="graphic">'
+                '<style:graphic-properties style:wrap="left"/></style:style>'
+            ),
+        ),
+    )
+
+    assert _body(read) == (
+        '<h1 id="Top">Top</h1>'
+        '<p style="margin-top: 8px; margin-bottom: 0px; line-height: 150%">a'
+        '<span style="color: #0070c0; background-color: #ffff00;'
+        ' font-family: Arial; font-size: 32px">b</span><a href="#Top">c</a></p>'
+        '<p style="margin-top: 0px; margin-bottom: 0px; line-height: 150%"'
+        ' data-blank="true" />'
+        '<p data-style="subtitle">Sub</p>'
+        '<ul style="list-style-type: &quot;\u27a2&quot;"><li><p>d</p></li></ul>'
+        '<table data-auto-fit="window"><colgroup><col style="width: 115.2px" />'
+        '<col style="width: 115.2px" /></colgroup><tr><td /><td /></tr></table>'
+        '<p><ac:image ac:width="115" ac:height="115" data-wrap="right">'
+        '<ri:attachment ri:filename="Pictures/a.png" /></ac:image></p>'
+    )
 
 
 # ── Refusals ─────────────────────────────────────────────────────────────────
