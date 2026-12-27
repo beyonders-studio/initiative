@@ -49,7 +49,7 @@ def validate_avatar(data: bytes) -> ValidatedImage:
         return validate_image(AVATAR_SPEC, data)
     except ImageRejected as rejected:
         raise ImageRejected(
-            AVATAR_REJECTIONS.get(rejected.code, rejected.code)
+            AVATAR_REJECTIONS.get(rejected.code, rejected.code), rejected.status_code
         ) from None
 
 

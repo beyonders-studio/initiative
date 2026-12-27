@@ -236,7 +236,7 @@ async def _resolve_scope(
     initiative = (await session.exec(statement)).one_or_none()
     if initiative is None:
         # Unreachable initiative — indistinguishable from absent.
-        raise ExportError(ExportMessages.EXPORT_INVALID_PARAMS, status_code=404)
+        raise ExportError(InitiativeMessages.NOT_FOUND, status_code=404)
     # An initiative's export is its settings' to take: those who manage it.
     if "manage" not in (initiative.actions or ()):
         raise ExportError(InitiativeMessages.MANAGER_REQUIRED, status_code=403)

@@ -236,7 +236,7 @@ async def settle_report(
 @router.get(
     "/initiatives/{initiative_id}/sharing",
     response_model=InitiativeSharingRead,
-    responses=refuses({404: [ModerationMessages.NOT_A_MODERATOR]}),
+    responses=refuses({403: [ModerationMessages.NOT_A_MODERATOR]}),
 )
 async def read_initiative_sharing(
     initiative_id: int,
@@ -254,7 +254,7 @@ async def read_initiative_sharing(
     """
     if not (guild_context.overrides_sharing(initiative_id) or guild_context.is_admin):
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=ModerationMessages.NOT_A_MODERATOR,
         )
     items = await sharing_overview.initiative_sharing(

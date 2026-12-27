@@ -259,15 +259,11 @@ async def create_plugin_service(
     response_model=PluginServiceRegistrationRead,
     responses=refuses(
         {
-            400: [
-                *_VENDOR_CODES,
-                *PLUGIN_SERVICE_CODES,
-                GuildMessages.COMMUNITY_NOT_FOUND,
-            ],
-            404: [PluginServiceMessages.NOT_FOUND],
+            400: [*PLUGIN_SERVICE_CODES, *_VENDOR_CODES],
+            404: [GuildMessages.COMMUNITY_NOT_FOUND, PluginServiceMessages.NOT_FOUND],
             409: [
-                PluginServiceMessages.VENDOR_VALUES_CHANGED,
                 PluginServiceMessages.NOT_BETA,
+                PluginServiceMessages.VENDOR_VALUES_CHANGED,
             ],
             422: [PluginServiceMessages.STATED_BY_LISTING],
         }

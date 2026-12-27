@@ -84,6 +84,7 @@ from app.core.encryption import (
 )
 from app.core.errors import CodedError
 from app.core.messages import (
+    CommonMessages,
     GuildPluginMessages,
     NativeMessages,
     PluginChannelMessages,
@@ -2178,7 +2179,7 @@ async def check_typed(
         # somebody else while the plug-in checked.
         await _not_kept(session, typed, config, secrets)
         raise plugin_config_service.PluginConfigError(
-            GuildPluginMessages.CONNECTION_NOT_CHECKED, status_code=409
+            CommonMessages.CONTENT_CHANGED, status_code=409
         )
     entries = _replace_entry(plugin.config, typed.connection_id, config)
     try:

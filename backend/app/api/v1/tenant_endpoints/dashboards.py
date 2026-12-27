@@ -162,7 +162,7 @@ async def read_widget_catalog(
     response_model=DashboardRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -329,7 +329,7 @@ async def create_dashboard(
         {
             403: [
                 DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -378,11 +378,11 @@ async def update_dashboard(
         {
             403: [
                 DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
-            404: [MarketplaceMessages.LISTING_NOT_FOUND, KindMessages.NOT_FOUND],
+            404: [KindMessages.NOT_FOUND, MarketplaceMessages.LISTING_NOT_FOUND],
             409: [
                 *LISTING_CODES,
                 MarketplaceMessages.ALREADY_LATEST_VERSION,
@@ -454,9 +454,9 @@ async def upgrade_dashboard(
     response_model=DashboardDataResponse,
     responses=refuses(
         {
-            400: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.MISSING_RELATION],
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [QueryMessages.CONTROL_PICK_INVALID, QueryMessages.MISSING_RELATION],
             429: [QueryMessages.BUSY],
         }
     ),
@@ -491,7 +491,7 @@ async def load_dashboard_data(
         {
             403: [
                 DashboardMessages.VIEW_MODE_NOT_ALLOWED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

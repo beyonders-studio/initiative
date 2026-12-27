@@ -161,7 +161,7 @@ async def create_tag(
             400: [TagMessages.INVALID_TAG_IDS],
             403: [
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

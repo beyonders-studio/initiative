@@ -245,6 +245,15 @@ client that knows only `query` and `item` can leave it out.
 
 - GET /api/v1/c/{community_id}/dashboards/widget-catalog added the new `values` enum value to the `widgets/items/sources/items/` response property for the response status `200`
 
+### The token endpoint documents its own 429
+
+A plug-in asking for tokens too often was always answered in RFC 6749's shape,
+as its other errors are. The document said it was a problem document.
+
+- POST /api/v1/plugin-platform/oauth/token media type `application/problem+json` was changed to a more general media type `application/json` for the response status `429`
+- POST /api/v1/plugin-platform/oauth/token removed the required property `status` from the response with the `429` status
+- POST /api/v1/plugin-platform/oauth/token removed the required property `title` from the response with the `429` status
+
 ## After 0.84.1
 
 ### Refusals are problem documents

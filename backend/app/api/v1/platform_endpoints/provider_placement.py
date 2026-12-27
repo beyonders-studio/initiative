@@ -86,11 +86,8 @@ async def list_placement_communities(
     response_model=ItemList[PlacementInitiativeRead],
     responses=refuses(
         {
-            404: [
-                AuthProviderMessages.NOT_FOUND,
-                AuthProviderMessages.PLACEMENT_NOT_ACCEPTED,
-                GuildMessages.COMMUNITY_NOT_FOUND,
-            ]
+            400: [AuthProviderMessages.PLACEMENT_NOT_ACCEPTED],
+            404: [AuthProviderMessages.NOT_FOUND, GuildMessages.COMMUNITY_NOT_FOUND],
         }
     ),
 )

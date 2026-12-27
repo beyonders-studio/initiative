@@ -304,7 +304,6 @@ async def _project_read_for_user(
                 InitiativeMessages.CONTENT_KEPT_IN,
                 KindMessages.COMMUNITY_PLUGIN_REQUIRED,
                 KindMessages.CREATE_PERMISSION_REQUIRED,
-                KindMessages.NOT_FOUND,
                 KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 PluginMessages.SHARING_NOT_AVAILABLE,
@@ -442,7 +441,7 @@ async def create_project(
     response_model=ProjectRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -468,7 +467,6 @@ async def read_project(
         {
             403: [
                 InitiativeMessages.MANAGER_REQUIRED,
-                KindMessages.NOT_FOUND,
                 KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,

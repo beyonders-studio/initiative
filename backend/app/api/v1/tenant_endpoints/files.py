@@ -628,7 +628,7 @@ async def _store_file(
                 FileMessages.VERSION_TYPE_MISMATCH,
             ],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -705,6 +705,7 @@ async def upload_file_version(
             400: [
                 FileMessages.INVALID_FILE,
                 FileMessages.NOT_CONVERTIBLE,
+                FileMessages.PASSWORD_PROTECTED,
                 FileMessages.REFUSED_BY_SCAN,
                 FileMessages.SPREADSHEET_FILE_TOO_LARGE,
                 FileMessages.SPREADSHEET_INVALID_PAYLOAD,
@@ -712,7 +713,6 @@ async def upload_file_version(
                 FileMessages.UNREADABLE_TEXT,
             ],
             403: [
-                KindMessages.NOT_FOUND,
                 KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
@@ -767,7 +767,7 @@ _FRAME_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
         {
             400: [FileMessages.INVALID_FILE, FileMessages.REFUSED_BY_SCAN],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -849,7 +849,7 @@ async def put_video_thumbnail(
     responses=refuses(
         {
             400: [FileMessages.NOT_AN_UPLOADED_FILE],
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -888,7 +888,7 @@ async def list_file_versions(
                 FileMessages.NOT_AN_UPLOADED_FILE,
             ],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.OWNER_REQUIRED,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
@@ -929,7 +929,7 @@ async def delete_file_version(
     response_model=FileRead,
     responses=refuses(
         {
-            403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+            403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
             404: [KindMessages.NOT_FOUND],
         }
     ),
@@ -986,7 +986,6 @@ async def read_file(
                 FileMessages.SPREADSHEET_INVALID_PAYLOAD,
             ],
             403: [
-                KindMessages.NOT_FOUND,
                 KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
@@ -1034,7 +1033,7 @@ async def update_file(
     responses=refuses(
         {
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],
@@ -1091,7 +1090,7 @@ async def notify_mentions(
                     FileMessages.AI_NATIVE_ONLY,
                 ],
                 402: [AIMessages.NO_CREDITS],
-                403: [KindMessages.NOT_FOUND, KindMessages.TOOL_NOT_ENABLED],
+                403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
                 404: [KindMessages.NOT_FOUND],
                 429: [AIMessages.BUSY],
                 502: AI_PROVIDER_CODES,
@@ -1325,7 +1324,7 @@ async def download_file_version(
                 FileMessages.SPREADSHEET_UNREADABLE_FILE,
             ],
             403: [
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
                 KindMessages.WRITE_ACCESS_REQUIRED,
             ],

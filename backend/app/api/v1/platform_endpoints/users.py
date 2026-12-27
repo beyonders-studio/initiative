@@ -548,7 +548,7 @@ def _membership_standing(role: CommunityRole | None) -> dict[str, object]:
         {
             403: [
                 InitiativeMessages.NOT_A_MEMBER,
-                KindMessages.NOT_FOUND,
+                KindMessages.NO_ACCESS,
                 KindMessages.TOOL_NOT_ENABLED,
             ],
             404: [KindMessages.NOT_FOUND],
@@ -2526,7 +2526,6 @@ async def read_member_avatar(
         {
             400: [
                 ImageMessages.IMAGE_EMPTY,
-                ImageMessages.IMAGE_TOO_LARGE,
                 UserMessages.AVATAR_INVALID_IMAGE,
                 UserMessages.AVATAR_NOT_SQUARE,
                 UserMessages.AVATAR_TOO_LARGE_DIMENSIONS,

@@ -152,7 +152,6 @@ def _mount(
             {
                 403: [
                     KindMessages.GRANT_CANNOT_MANAGE_MEMBERS,
-                    KindMessages.NOT_FOUND,
                     KindMessages.NO_ACCESS,
                     KindMessages.OWNER_REQUIRED,
                     KindMessages.TOOL_NOT_ENABLED,
