@@ -36,6 +36,7 @@ import math
 import re
 import zipfile
 from collections.abc import Callable, Iterator
+from copy import deepcopy
 from typing import Any
 from xml.etree.ElementTree import Element, SubElement
 
@@ -71,6 +72,9 @@ from numbers_parser.generated.TSWPArchives_pb2 import (
 #: The reader keeps the first six of a character style, and nothing of a
 #: paragraph's, so a run's look is read here and travels as its formatting.
 _Look = dict[str, Any]
+
+#: About how wide a letter of a header is, in points.
+_POINTS_PER_LETTER = 5
 
 _CAMEL_CASE = re.compile("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
@@ -315,25 +319,29 @@ class _Reader(pages_iwa.PagesReader):
                 marks[entry.character_index] = _mark(field=field)
         notes: list[tuple[str, IWAObject]] = []
         for entry in read.table_footnote.entries:
-            words = self._note_words(entry.object.identifier)
-            if words is not None:
+            note = self._note_words(entry.object.identifier)
+            if note is not None:
                 marks[entry.character_index], opens = _note()
-                notes.append((opens, words))
+                notes.append((opens, note))
         # Each takes the place of the one character it is anchored at, which
         # the file counts in UTF-16.
-        text = _MARK.sub("\ufffd", "".join(read.text)).encode("utf-16-le")
+        text = "".join(read.text).encode("utf-16-le")
+
+        def words(start: int, end: int | None = None) -> str:
+            return _MARK.sub("\ufffd", text[start:end].decode("utf-16-le", "replace"))
+
         pieces: list[str] = []
         reached = 0
         for at, mark in sorted(marks.items()):
-            pieces += text[reached : 2 * at].decode("utf-16-le", "replace"), mark
+            pieces += words(reached, 2 * at), mark
             reached = 2 * at + 2
-        pieces.append(text[reached:].decode("utf-16-le", "replace"))
+        pieces.append(words(reached))
         read.text[:] = ["".join(pieces)]
         blocks = super().storage_blocks(
             storage._replace(payload=read.SerializePartialToString())
         )
-        for opens, words in notes:
-            self._apart += _group(opens, self.storage_blocks(words))
+        for opens, note in notes:
+            self._apart += _group(opens, self.storage_blocks(note))
         return blocks
 
     def _field(self, identifier: int) -> str | None:
@@ -591,6 +599,59 @@ def _xml_masters(style: Element) -> _Look:
     return look
 
 
+def _xml_line(style: Element) -> _Look:
+    """Where a paragraph style puts a line's words: its side, and its tab
+    stops, each how far along it is and its side."""
+    look: _Look = {}
+    for said in style.find(_sf("property-map")) or ():
+        value = next(iter(said), None)
+        if value is None:
+            continue
+        if said.tag == _sf("alignment"):
+            look["side"] = {"1": "right", "2": "center"}.get(
+                _sfa(value, "number") or "", "left"
+            )
+        elif said.tag == _sf("tabs"):
+            look["stops"] = sorted(
+                (float(stop.get(_sf("pos")) or 0), stop.get(_sf("align")) or "left")
+                for stop in value.iter(_sf("tabstop"))
+            )
+    return look
+
+
+def _xml_at(place: str, paragraph: Element, line: _Look) -> Element:
+    """A header's ``paragraph`` with only the words its tabs put at ``place``."""
+    own = deepcopy(paragraph)
+    at = line.get("side", "left")
+    ahead = list(line.get("stops", ()))
+    reached = 0.0
+
+    def keep(words: str | None) -> str | None:
+        nonlocal reached
+        reached += len(words or "") * _POINTS_PER_LETTER
+        return words if at == place else None
+
+    def walk(element: Element) -> None:
+        nonlocal at
+        if element.tag == _sf("tab"):
+            # Words that reach past a stop go on to the next.
+            while ahead and at == "left" and ahead[0][0] < reached:
+                ahead.pop(0)
+            side = ahead.pop(0)[1] if ahead else ""
+            if side in ("center", "right"):
+                at = side
+                element.text = None
+        element.text = keep(element.text)
+        for child in list(element):
+            walk(child)
+            child.tail = keep(child.tail)
+            if at != place and not len(child) and not (child.text or child.tail):
+                element.remove(child)
+
+    walk(own)
+    return own
+
+
 def _xml_headers(root: Element, into: Element) -> None:
     """Moves the headers and footers of the first section that says something
     in one ``into`` the text, each in its group."""
@@ -599,9 +660,11 @@ def _xml_headers(root: Element, into: Element) -> None:
         for part in ("header", "footer")
         for each in root.iter(_sf(part))
     }
+    styled = legacy.SF_ATTR_STYLE
     styles = _xml_styles(root, _sf("sectionstyle"), _xml_masters)
+    lines = _xml_styles(root, legacy.SF_PARAGRAPH_STYLE, _xml_line)
     for section in root.iterfind(f"{_sf('text-storage')}//{_sf('section')}"):
-        says = styles.get(section.get(legacy.SF_ATTR_STYLE), {})
+        says = styles.get(section.get(styled), {})
         first = says.get(_sf("pageMasterFirstPageDifferent"), False)
         even = says.get(_sf("pageMasterLeftRightPagesDifferent"), False)
         said = False
@@ -617,9 +680,14 @@ def _xml_headers(root: Element, into: Element) -> None:
                 holder = parts.get((part, named.get(part) or default)) if has else None
                 if holder is None or not "".join(holder.itertext()).strip():
                     continue
-                opens = {"part": part, "pages": pages, "place": _PLACES[0]}
-                paragraphs = list(holder.iter(legacy.SF_PARAGRAPH))
-                _xml_group(into, _mark(opens=opens), paragraphs)
+                for place in _PLACES:
+                    opens = {"part": part, "pages": pages, "place": place}
+                    paragraphs = [
+                        _xml_at(place, paragraph, lines.get(paragraph.get(styled), {}))
+                        for paragraph in holder.iter(legacy.SF_PARAGRAPH)
+                    ]
+                    if any("".join(each.itertext()).strip() for each in paragraphs):
+                        _xml_group(into, _mark(opens=opens), paragraphs)
                 said = True
         if said:
             page = {"titlePg": first, "evenAndOddHeaders": even}

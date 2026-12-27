@@ -141,9 +141,10 @@ def test_notes_boxes_headers_and_page_numbers_are_where_they_stand(
         )
     )
     body = text(
-        # The file counts an emoji as two.
-        "Tea \U0001f375\ufffc is\nhot \U000f0000",
-        table_footnote=[(6, add(archives.TSWP_NOTE, note))],
+        # The file counts an emoji as two, and so a character of its own that
+        # looks like a mark.
+        "Tea \U0001f375\U000f0000\ufffc is\nhot",
+        table_footnote=[(8, add(archives.TSWP_NOTE, note))],
         table_section=[(0, add(pages_iwa.TP_PAGE_MASTER, master))],
     )
     drawables = add(10010, _field(1, add(archives.TSWP_SHAPE_INFO, box)))
@@ -163,13 +164,12 @@ def test_notes_boxes_headers_and_page_numbers_are_where_they_stand(
     [first, *rest] = pages_worker.answer({"path": str(file)}, 10**6, 100)["blocks"]
     noted = first["runs"][1]["note"]
     assert first == plain(
-        ["Tea \U0001f375", None, None],
+        ["Tea \U0001f375\ufffd", None, None],
         {"note": noted, "look": None},
         [" is", None, None],
     )
     assert rest == [
-        # A character of the file's own is never taken for a mark.
-        plain(["hot \ufffd", None, None]),
+        plain(["hot", None, None]),
         {
             "shape": {
                 "width": 100,

@@ -1403,9 +1403,10 @@ def test_a_pages_files_notes_boxes_and_headers_are_the_documents() -> None:
             f"{paragraphs}</sf:text-body></sf:text-storage></sf:text></sf:drawable-shape>"
         )
 
-    def part(kind: str, name: str, words: str) -> str:
+    def part(kind: str, name: str, words: str, style: str = "") -> str:
         return (
-            f'<sf:{kind} sf:name="{name}"><sf:text-body><sf:p>{words}</sf:p>'
+            f'<sf:{kind} sf:name="{name}"><sf:text-body>'
+            f'<sf:p sf:style="{style}">{words}</sf:p>'
             f"</sf:text-body></sf:{kind}>"
         )
 
@@ -1419,13 +1420,21 @@ def test_a_pages_files_notes_boxes_and_headers_are_the_documents() -> None:
         sf:width="1"><sf:color sfa:w="0"/><sf:pattern sf:type="empty"/></sf:stroke>
         </sf:stroke></sf:property-map></sf:graphic-style>
       <sf:graphic-style sfa:ID="g" sf:parent-ident="base"/>
+      <sf:paragraphstyle sf:ident="tabbed"><sf:property-map><sf:tabs><sf:tabs>
+        <sf:tabstop sf:pos="9" sf:align="center"/><sf:tabstop sf:pos="480"
+        sf:align="right"/></sf:tabs></sf:tabs></sf:property-map></sf:paragraphstyle>
+      <sf:paragraphstyle sfa:ID="p" sf:parent-ident="tabbed"><sf:property-map><sf:tabs/>
+        </sf:property-map></sf:paragraphstyle>
+      <sf:paragraphstyle sfa:ID="mid"><sf:property-map><sf:alignment>
+        <sf:number sfa:number="2"/></sf:alignment></sf:property-map></sf:paragraphstyle>
       <sf:liststyle sf:ident="u"><sf:list-label-typeinfo sf:type="text"><sf:text-label
         sf:type="bullet" sf:format="•"/></sf:list-label-typeinfo></sf:liststyle></sf:styles>
       {box("<sf:p>in</sf:p>", "M 0 0 C 1 1 2 2 3 3")}{box("")}
       {box('<sf:p sf:list-style="u">item</sf:p>')}
-      {part("header", "SFWPDefaultOddHeaderIdentifier", "every<sf:tab/><sf:page-number/>")}
+      {part("header", "SFWPDefaultOddHeaderIdentifier", "every<sf:tab/><sf:page-number/>", "p")}
       {part("header", "SFWPDefaultEvenHeaderIdentifier", "unused")}
       {part("header", "own", "first")}
+      {part("footer", "SFWPDefaultOddFooterIdentifier", "a<sf:tab/>b", "mid")}
       <sf:text-storage><sf:footnotes><sf:text-body>
         <sf:p><sf:footnote-mark/> one</sf:p><sf:p>more</sf:p>
         <sf:p><sf:footnote-mark/> one</sf:p></sf:text-body></sf:footnotes>
@@ -1445,8 +1454,24 @@ def test_a_pages_files_notes_boxes_and_headers_are_the_documents() -> None:
         '<p>a<span data-footnote=""><p>one</p><p>more</p></span>'
         'b<span data-footnote=""><p>one</p></span></p>'
     )
+    sides = ("top", "right", "bottom", "left", "insideH", "insideV")
+    bare = "; ".join(f"border-{side}: none" for side in sides)
     assert read.headers == [
-        ("header", "default", '<div><p>every\t<span data-field="PAGE" /></p></div>'),
+        # The first stop is behind the words, so the number is at the second.
+        (
+            "header",
+            "default",
+            (
+                f'<div><table data-auto-fit="window"><tr><td style="{bare}"><p>every</p></td>'
+                f'<td style="{bare}"><p style="text-align: right"><span data-field="PAGE" />'
+                "</p></td></tr></table></div>"
+            ),
+        ),
+        (
+            "footer",
+            "default",
+            '<div><p style="text-align: center">a\tb</p></div>',
+        ),
         ("header", "first", "<div><p>first</p></div>"),
     ]
     assert read.page == {"titlePg": True}

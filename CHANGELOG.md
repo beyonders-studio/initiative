@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![A document in Page layout, its equipment table going on to a second page under the same header row](docs/images/releases/table-header-repeat.webp)
 - **PDFs match the page.** A PDF of a document or wiki comes out as **Page layout** shows it: the same text size, line spacing and page ends, with its blank lines, italics and callout icons. It's no longer smaller and tighter, so it can take more pages, and it prints only the headers and footers you write, not your community's name and a page count.
-- **Imported documents keep their look.** Convert a Word, OpenDocument or Pages file, or import a Confluence space, and its fonts, spacing, bullets and Mermaid diagrams come over, with text boxes as shapes. A Pages file brings its footnotes, headers and footers too. Its colors become the nearest ready-made ones, which suit light and dark pages.
+- **Imported documents keep their look.** Converted Word, OpenDocument and Pages files and imported Confluence spaces keep their fonts, spacing and bullets, with text boxes as shapes. Colors become the nearest ready-made ones, which suit light and dark pages.
 
   ![A Word file converted to a document: red headings, candle bullets, text wrapped around a picture, and two columns](docs/images/releases/imported-look.webp)
   ![A converted Word file with two text boxes beside its text, one outlined and one blue with round corners](docs/images/releases/imported-boxes.webp)
