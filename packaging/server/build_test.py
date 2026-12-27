@@ -23,6 +23,7 @@ class AssetIntegrityTest(unittest.TestCase):
         (self.assets / "browser/index.html").write_text("browser")
         (self.assets / "browser/THIRD_PARTY_NOTICES.txt").write_text("licenses")
         (self.assets / "editor/editor.js").write_text("editor")
+        (self.assets / "editor/formulas.wasm").write_text("formulas")
         with zipfile.ZipFile(self.assets / "ota/bundle.zip", "w") as archive:
             archive.writestr("index.html", "mobile")
         self.sign_statement("1.2.3")

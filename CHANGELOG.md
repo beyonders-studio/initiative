@@ -21,6 +21,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Properties on every tool.** Calendars, wikis and tool plug-ins in an initiative get fields of their own for their events, pages and rows, as projects and collections have: add them under **Properties** in the tool's settings.
 - **Text after a plug-in setting's box.** A plug-in can show text after one of its settings, such as `.myshopify.com` after the Shopify plug-in's **Store**, so you type only the store's name.
 
+- **More than 400 spreadsheet functions.** `SUMIFS`, `COUNTIFS`, `XLOOKUP`, `FILTER`, `SORT`, `UNIQUE`, `PMT`, `IRR`, `SUBTOTAL` and many more now work, in dashboards and exports too. `FILTER`, `SORT` and `UNIQUE` fill the cells below and beside them.
+- **Headers, footers and page numbers.** **Insert** has ready-made ones with your community's name and icon, the file's name or the page number, or double-click the top or bottom of a page to write your own. PDF and Word files carry them, and Word files you convert bring theirs.
+
+  ![A document's Insert tab with Header open on small pages, each showing a ready-made header](docs/images/releases/document-headers.webp)
+
+- **Dates that keep themselves current.** **Insert › Blocks › Date & Time** in a document shows today's date written several ways. Tick **Update automatically** and it's always today's.
+- **Insert symbols by name.** **Insert › Symbol** in a document, or `/symbol` anywhere you write, finds bullets, Greek letters, math signs, arrows and more by name or Unicode code. The one you pick goes in as ordinary text. **Symbol** and **Shapes** both have a row of groups to jump by.
+
+  ![A document's Insert tab with Symbol open at its math signs, the not equal sign's name and code below](docs/images/releases/symbols.webp)
+
+- **Pick a list's bullets.** In a document's **Home** tab, the arrow beside **Bulleted list** has circles, squares, arrows and check marks, and any symbol or picture you'd rather use. PDF and Word exports keep them.
+
+  ![A document's Bullet style menu open beside a list whose bullets are a picture, and one inside it with arrows](docs/images/releases/bullets.webp)
+
 - **Start a numbered list at any number.** In a document's **Home** tab, open the arrow beside **Numbered list** and pick **Start at…**. PDF, Word and Markdown exports keep the number, and so does converting a Word or OpenDocument file.
 
   ![A document's Number style menu open on Start at…, its second list carrying on from 4 after a paragraph](docs/images/releases/list-start.webp)
@@ -34,7 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Documents show their pages.** In **View** › **Layout** › **Page layout**, a document is laid out on separate sheets of its paper size, with the space between them, rather than on one long sheet. A table's header row repeats at the top of each page it runs onto.
 
   ![A document in Page layout, its equipment table going on to a second page under the same header row](docs/images/releases/table-header-repeat.webp)
-- **PDFs match the page.** A PDF of a document or wiki comes out as **Page layout** shows it: the same text size, line spacing and page ends, with its blank lines, italics and callout icons. It's no longer smaller and tighter, so it can take more pages, and the file's name is in the footer rather than over the text.
+- **PDFs match the page.** A PDF of a document or wiki comes out as **Page layout** shows it: the same text size, line spacing and page ends, with its blank lines, italics and callout icons. It's no longer smaller and tighter, so it can take more pages, and it prints only the headers and footers you write, not your community's name and a page count.
+- **Values that don't update are marked.** An imported cell whose function we don't have shows the value its file was saved with, now with an orange corner to say so. `MMULT`, `MDETERM`, `MUNIT`, `BAHTTEXT` and `DBCS` no longer work, and show `#NAME?` in sheets that use them.
 - **Errors for every API route.** The API reference lists every error each route can answer, with its code and an example. An error code now has the same HTTP status on every route, so some statuses changed: a query that can't run is a `422`, and a file that's too large a `413`.
 - **Plug-in API 13.0.** This release serves plug-in API 13.0, so a plug-in installs or updates only from a release built with initiative-plugin-sdk 13, in which tags hold values and what a plug-in keeps on items is its properties. A plug-in no longer asks for access to **Properties**: it reaches a tool's properties with its access to that tool. Automations and other plug-ins that keep values on items need their release built for it.
 
@@ -42,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
+- **WebP pictures in Word exports.** A WebP picture in a document shows in its Word copy, where there was only its alt text.
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Taken initiative names on rename.** Renaming an initiative to the name of a private one you aren't in says the name is taken.
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, stays open while the table finishes loading.

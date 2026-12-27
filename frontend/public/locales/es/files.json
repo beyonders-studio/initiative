@@ -194,6 +194,7 @@
     "maxRowsReached": "Insertar aquí empujaría celdas más allá de la última fila posible.",
     "maxColumnsReached": "Insertar aquí empujaría celdas más allá de la última columna posible.",
     "sortMergedBlocked": "Separa las celdas combinadas que abarcan más de una fila antes de ordenar.",
+    "savedValue": "Esta fórmula usa una función que aquí no existe. Puede mostrar el valor guardado en el archivo de origen, que no se actualiza.",
     "cutUnderWidget": "Mueve el widget fuera de estas celdas antes de moverlas.",
     "widget": {
       "insert": "Widget"

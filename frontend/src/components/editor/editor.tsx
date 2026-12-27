@@ -18,6 +18,7 @@ import {
   useWritingActions,
 } from "@/components/editor/plugins/ai-writing-plugin";
 import { EntityMentionsPlugin } from "@/components/editor/plugins/entity-mentions-plugin";
+import { useUploadImage } from "@/components/editor/plugins/images-plugin";
 import { MentionsPlugin } from "@/components/editor/plugins/mentions-plugin";
 import { ContinueWritingPickerPlugin } from "@/components/editor/plugins/picker/continue-writing-picker-plugin";
 import {
@@ -28,7 +29,8 @@ import { WidgetPickerPlugin, WidgetPlugin } from "@/components/editor/plugins/wi
 import { WikilinksPlugin } from "@/components/editor/plugins/wikilinks-plugin";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
-import { useSelfInCommunity } from "@/hooks/useCommunities";
+import { useCommunities, useSelfInCommunity } from "@/hooks/useCommunities";
+import { resolveUploadUrl } from "@/lib/uploadUrl";
 import { getUserDisplayName } from "@/lib/userDisplay";
 import type { CollaborationProvider } from "@/lib/yjs/CollaborationProvider";
 import { Editor as CoreEditor, type EditorProps as CoreEditorProps } from "@/ui/editor/editor";
@@ -51,6 +53,7 @@ export interface EditorProps
     | "readImport"
     | "suggestions"
     | "aside"
+    | "brand"
   > {
   collaborative?: boolean;
   providerFactory?: ((id: string, yjsDocMap: Map<string, Y.Doc>) => CollaborationProvider) | null;
@@ -126,6 +129,22 @@ export function Editor({
   const aiWriting = aiEnabled && !readOnly && communityId > 0;
 
   const writingActions = useWritingActions();
+  const { activeCommunity } = useCommunities();
+  const upload = useUploadImage();
+  const icon = resolveUploadUrl(activeCommunity?.icon_url);
+  const brand = activeCommunity
+    ? {
+        name: activeCommunity.name,
+        icon: icon ?? undefined,
+        // A copy of its own, so the document keeps it whatever becomes of the
+        // community's.
+        picture: async () => {
+          if (!icon || !upload) return null;
+          const blob = await (await fetch(icon)).blob();
+          return upload(new File([blob], "icon", { type: blob.type }));
+        },
+      }
+    : undefined;
   const linkActions = useLinkActions(initiativeId, subject ?? null);
   const writes = supportsEntityMentions && !readOnly;
 
@@ -218,6 +237,7 @@ export function Editor({
           aiActions={aiWriting ? writingActions : []}
           selectionActions={aiWriting ? <AIWritingMenu /> : null}
           readImport={readExport}
+          brand={brand}
         />
       </EditorSubjectContext.Provider>
     </EditorInitiativeContext.Provider>

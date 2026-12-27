@@ -101,4 +101,21 @@ describe("placeOnPages", () => {
     ]);
     expect(places.map(({ page }) => page)).toEqual([0, 1, 2]);
   });
+
+  it("gives a tall header and footer room, the first page's apart", () => {
+    const taken = [
+      { above: 40, below: 0 },
+      { above: 10, below: 20 },
+    ] as const;
+    const { places, pages } = placeOnPages(stack({ height: 60 }, { height: 70 }, { height: 10 }), {
+      ...ROOM,
+      taken,
+    });
+    expect(pages).toEqual([
+      { top: 0, height: 60, above: 40, below: 0 },
+      { top: 100, height: 70, above: 10, below: 20 },
+      { top: 230, height: 70, above: 10, below: 20 },
+    ]);
+    expect(places.map(({ page }) => page)).toEqual([0, 1, 2]);
+  });
 });

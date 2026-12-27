@@ -66,6 +66,18 @@
     "size": "Tabla de {{columns}} × {{rows}}",
     "custom": "Tamaño personalizado…"
   },
+  "bullets": {
+    "label": "Estilo de viñeta",
+    "disc": "Punto",
+    "circle": "Círculo",
+    "square": "Cuadrado",
+    "diamonds": "Rombos",
+    "arrow": "Flecha",
+    "check": "Marca de verificación",
+    "dash": "Guion",
+    "symbol": "Símbolo…",
+    "symbolTitle": "Símbolo de viñeta"
+  },
   "numberFormats": {
     "decimal": "1. 2. 3.",
     "lower-alpha": "a. b. c.",
@@ -127,6 +139,7 @@
   "strikethrough": "Tachado",
   "subscript": "Subíndice",
   "superscript": "Superíndice",
+  "symbol": "Símbolo",
   "table": "Tabla",
   "tableActions": "Acciones de tabla",
   "textColor": "Color de texto",
@@ -476,7 +489,7 @@
     "code": "Código",
     "tables": "Tablas",
     "illustrations": "Ilustraciones",
-    "live": "Desde Initiative",
+    "live": "Conexiones de Initiative",
     "text": "Texto",
     "pageSetup": "Configurar página",
     "arrange": "Organizar",
@@ -487,7 +500,8 @@
     "rowsAndColumns": "Filas y columnas",
     "merge": "Combinar",
     "cellSize": "Tamaño de celda",
-    "data": "Datos"
+    "data": "Datos",
+    "headerFooter": "Encabezado y pie de página"
   },
   "largerText": "Texto más grande",
   "smallerText": "Texto más pequeño",
@@ -508,6 +522,12 @@
     "recent": "Recientes",
     "address": "Dirección web",
     "addressNote": "Escribe o pega un enlace"
+  },
+  "blocks": {
+    "label": "Bloques",
+    "textBox": "Cuadro de texto",
+    "date": "Fecha y hora",
+    "dateUpdates": "Actualizar automáticamente"
   },
   "page": {
     "margins": "Márgenes",
@@ -547,6 +567,57 @@
     "after": "Después",
     "indentLeft": "Sangría izquierda",
     "indentRight": "Sangría derecha"
+  },
+  "headerFooter": {
+    "header": "Encabezado",
+    "footer": "Pie de página",
+    "pageNumber": "Número de página",
+    "edit": {
+      "header": "Editar encabezado",
+      "footer": "Editar pie de página"
+    },
+    "remove": {
+      "header": "Quitar encabezado",
+      "footer": "Quitar pie de página"
+    },
+    "fileName": "Nombre del archivo",
+    "pageOf": "Página {{page}} de {{pages}}",
+    "numberAt": {
+      "header": {
+        "center": "Arriba, en el centro",
+        "right": "Arriba, a la derecha"
+      },
+      "footer": {
+        "center": "Abajo, en el centro",
+        "right": "Abajo, a la derecha"
+      }
+    },
+    "firstPage": "Primera página diferente",
+    "evenPages": "Páginas pares e impares diferentes",
+    "startAt": "Iniciar en",
+    "startAtName": "Número de la primera página",
+    "close": "Cerrar",
+    "headerOn": {
+      "default": "Encabezado",
+      "first": "Encabezado de la primera página",
+      "even": "Encabezado de páginas pares"
+    },
+    "footerOn": {
+      "default": "Pie de página",
+      "first": "Pie de la primera página",
+      "even": "Pie de páginas pares"
+    },
+    "atCaret": {
+      "PAGE": "Número de página en el cursor",
+      "NUMPAGES": "Cantidad de páginas en el cursor"
+    },
+    "designs": {
+      "brand": "Nombre e icono de la comunidad",
+      "fileName": "Nombre del archivo",
+      "fileNameAndPage": "Nombre del archivo y número de página",
+      "page": "Número de página",
+      "pageOf": "Número y cantidad de páginas"
+    }
   },
   "autoFit": {
     "label": "Autoajustar",

@@ -10,11 +10,14 @@ const LOCALE_MAP: Record<string, Locale> = {
   de: de,
 };
 
+/** The date-fns Locale of a language, `enUS` for one it has none for. */
+export const dateLocale = (language: string): Locale => LOCALE_MAP[language] ?? enUS;
+
 /**
  * Returns the date-fns Locale matching the current i18n language.
  * Falls back to `enUS` for unknown languages.
  */
 export const useDateLocale = (): Locale => {
   const { i18n } = useTranslation();
-  return useMemo(() => LOCALE_MAP[i18n.language] ?? enUS, [i18n.language]);
+  return useMemo(() => dateLocale(i18n.language), [i18n.language]);
 };

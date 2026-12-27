@@ -283,10 +283,9 @@ def document_item(
     """One document's render item: ``content``, the editor's state, on the
     page it sets, in ``theme``, its widgets as the export prepared them for
     the document ``ref`` names."""
-    from app.services.export.i18n import et, export_locale
+    from app.services.export.i18n import export_locale
     from app.services.export.lexical import blocks_from_editor_state, page_setup
 
-    loc = export_locale(ctx.user)
     stem = export_stem(name, ctx.date)
     widgets = ctx.prepared or DocumentWidgets()
     blocks, assets = blocks_from_editor_state(
@@ -299,12 +298,10 @@ def document_item(
     return RenderItem(
         key=stem,
         data={
-            # Title/footer are the document's own name (user data).
             "title": name,
-            "footer": name,
-            "page_of": et("pageOf", loc),
+            "now": ctx.clock,
             "page": page_setup(content.get("root", {}).get("$")),
-            "lang": loc[:2],
+            "lang": export_locale(ctx.user)[:2],
             "stem": stem,
             "blocks": blocks,
             "assets": assets,

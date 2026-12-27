@@ -89,6 +89,17 @@ describe("the suggestion modes", () => {
     expect(content).not.toHaveClass("suggestions-hidden");
   });
 
+  it("keeps the symbols on Insert while suggesting, being words", async () => {
+    const user = userEvent.setup();
+    const suggestions = { ...writing(), canSuggest: true, mode: "suggesting" as const };
+    renderPage(() => <Editor editorSerializedState={SUGGESTED} suggestions={suggestions} />);
+    await drawn("Hi");
+
+    await user.click(await screen.findByRole("tab", { name: "Insert" }));
+    expect(screen.getByRole("button", { name: "Symbol" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Shapes" })).toBeNull();
+  });
+
   it("opens in the mode the page has it in, and names it", async () => {
     renderPage(() => <Editor editorSerializedState={SUGGESTED} suggestions={writing("viewing")} />);
     const content = await drawn("Hi");

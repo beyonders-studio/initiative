@@ -4,6 +4,9 @@
 // import it; it is never compiled as a template of its own (a template id
 // cannot start with "_").
 
+// Everything a template prints, as the export wrote it.
+#let payload = json(bytes(sys.inputs.at("data", default: "{}")))
+
 // The editor's CSS pixel on the printed page: its 16px text is 11pt, as its
 // Page layout and a Word file have it. A document prints as Page layout shows
 // it, so every size and space of its blocks below is the editor's own
@@ -126,16 +129,16 @@
 #let text_height() = page.height - margin_at("top") - margin_at("bottom")
 
 // The page: its paper, in twips, and the margins the document sets, else
-// `margin`; the brand band and the footer on every page; the export's
-// metadata (who exported it, when, and its title) in the file. A margin too
-// small for the band or the footer grows to hold it, as in Word.
-#let page_setup(payload, margin: (x: 1.8cm, y: 2cm), size: 10pt, body) = {
+// `margin`; the export's metadata (who exported it, when, and its title) in
+// the file; and on every page of a `report` the brand band and the footer. A
+// margin too small for those grows to hold them, as in Word.
+#let page_setup(payload, margin: (x: 1.8cm, y: 2cm), size: 10pt, report: true, body) = {
   let exported = payload.at("exported", default: (:))
   let own = payload.at("page", default: (:))
   let paper = own.at("pgSz", default: (w: 12240, h: 15840))
   let margins = own.at("pgMar", default: (:)).pairs().map(((side, n)) => (side, n * 0.05pt)).to-dict()
-  let head = calc.max(margins.at("top", default: margin.y), 36pt)
-  let foot = calc.max(margins.at("bottom", default: margin.y), 24pt)
+  let head = calc.max(margins.at("top", default: margin.y), if report { 36pt } else { 0pt })
+  let foot = calc.max(margins.at("bottom", default: margin.y), if report { 24pt } else { 0pt })
   set document(
     title: payload.at("title", default: none),
     author: exported.at("by", default: ()),
@@ -154,7 +157,7 @@
     header-ascent: calc.min(0.3 * head, head - 30pt),
     background: layers(false),
     foreground: layers(true),
-    header: context {
+    header: if report { context {
       // The page's band and footer are the app's, in its font, whatever font
       // the template sets its body in.
       set text(font: "Outfit")
@@ -171,8 +174,8 @@
         )
         line(length: 100%, stroke: 0.4pt + luma(220))
       }
-    },
-    footer: context {
+    } },
+    footer: if report { context {
       set text(font: "Outfit", size: 8pt, fill: luma(120))
       grid(
         columns: (1fr, auto),
@@ -183,7 +186,7 @@
         // symbols (e.g. Italian "di" contains roman-numeral "i").
         [#counter(page).display() #payload.at("page_of", default: "of") #counter(page).final().first()],
       )
-    },
+    } },
   )
   set text(font: "Outfit", size: size)
   set text(hyphenate: true, lang: payload.at("lang", default: "en")) if "autoHyphenation" in own
@@ -301,19 +304,28 @@
   picture(b, "assets/" + asset, size, alt)
 }
 
+// What a field says: its page's number, how many pages there are, the name of
+// the file, or a date the export wrote.
+#let field_text(r) = if r.field == "PAGE" {
+  let first = payload.at("page", default: (:)).at("pgNumType", default: (start: 1)).start
+  context str(first + here().page() - 1)
+} else if r.field == "NUMPAGES" {
+  context str(counter(page).final().first())
+} else if r.field == "FILENAME" { payload.at("title", default: "") } else { r.text }
+
 #let render_runs(runs) = {
   // A paragraph with no words, or one that ends in a line break, has an empty
   // line there.
   if runs.len() == 0 or runs.last().at("text", default: "") == "\n" { runs.push((text: sym.zws)) }
   runs
     .map(r => {
-      // A picture in a table cell, as wide as the cell holds at most.
-      if "picture" in r { return layout(region => render_picture(r.picture, region.width)) }
+      // A picture in a table cell or a header, no wider than its line.
+      if "picture" in r { return box(layout(region => render_picture(r.picture, region.width))) }
       let t = r.at("text", default: "")
       // A "\n" run is a hard break (Lexical linebreak nodes); rendering it as
       // text would collapse to a space.
       if t == "\n" { return linebreak() }
-      let body = if r.at("code", default: false) {
+      let body = if "field" in r { field_text(r) } else if r.at("code", default: false) {
         // Typst sets raw text at 0.8 of the size around it.
         h(4 * px) + highlight(fill: wash, extent: 4 * px, radius: 6 * px, text(size: 1.25em, raw(t))) + h(4 * px)
       } else { [#t] }
@@ -355,7 +367,8 @@
 )
 
 // A list, its nested lists inside the item they belong under. An ordered
-// list numbers each depth the way the editor does, or the way the list chose;
+// list numbers each depth the way the editor does, or the way the list chose,
+// and a bulleted one has a disc, or the character or picture it chose;
 // a checklist draws its boxes in a column of their own, so a line that wraps
 // keeps under its words. An item's left indent moves its marker with its
 // words, and not the lists inside it, as in Word: they are drawn `shift` back.
@@ -408,8 +421,11 @@
       ..items.map(item_body),
     )
   } else {
+    let bullet = lst.at("bullet", default: (:))
     list(
-      marker: marker(in_lines(item_line, h(1fr) + box(baseline: -3 * px, circle(radius: 2.75 * px, fill: black)))),
+      marker: marker(in_lines(item_line, if "symbol" in bullet { bullet.symbol } else if "asset" in bullet {
+        box(baseline: 3 * px, image("assets/" + bullet.asset, width: 16 * px, height: 16 * px, fit: "contain"))
+      } else { h(1fr) + box(baseline: -3 * px, circle(radius: 2.75 * px, fill: black)) })),
       body-indent: 8 * px,
       spacing: item_spacing,
       ..items.map(item_body),

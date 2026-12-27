@@ -120,6 +120,96 @@ def _numbered(num_id: str, text: str) -> str:
     )
 
 
+def test_a_words_field_is_the_pages_or_its_last_words() -> None:
+    """A page number Word writes in parts is one field, without the number it
+    last showed; a field the page has none of keeps its words, and one never
+    ended hides nothing after its paragraph."""
+
+    def run(inner: str) -> str:
+        return f"<w:r>{inner}</w:r>"
+
+    def char(kind: str) -> str:
+        return run(f'<w:fldChar w:fldCharType="{kind}"/>')
+
+    def complex_field(code: str, shown: str, end: str = char("end")) -> str:
+        code = run(f"<w:instrText>{code}</w:instrText>")
+        shown = run(f"<w:t>{shown}</w:t>")
+        return f"{char('begin')}{code}{char('separate')}{shown}{end}"
+
+    read = read_document(
+        FileType.docx,
+        _docx(
+            f"<w:p>{complex_field(' PAGE  \\* roman ', 'iv')}</w:p>"
+            f"<w:p>{complex_field(' REF there ', 'Chapter 2')}</w:p>"
+            f"<w:p>{complex_field('PAGE', '9', end='')}</w:p>"
+            f"<w:p>{run('<w:t>After</w:t>')}</w:p>"
+        ),
+    )
+
+    field = '<span data-field="PAGE" />'
+    assert _body(read) == (f"<p>{field}</p><p>Chapter 2</p><p>{field}</p><p>After</p>")
+
+
+def test_a_words_field_looks_as_what_it_shows() -> None:
+    """Its first word's format and language, not those of the marks around it."""
+
+    def char(kind: str) -> str:
+        return f'<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>'
+
+    read = read_document(
+        FileType.docx,
+        _docx(
+            f"<w:p>{char('begin')}<w:r><w:instrText>DATE \\@ &quot;d MMMM&quot;"
+            f"</w:instrText></w:r>{char('separate')}"
+            '<w:r><w:rPr><w:b/><w:lang w:val="de-DE"/></w:rPr><w:t>3</w:t></w:r>'
+            f"<w:r><w:t> Mai</w:t></w:r>{char('end')}</w:p>"
+        ),
+    )
+    assert _body(read) == (
+        '<p><strong><span data-field="DATE" data-format="d MMMM" lang="de" />'
+        "</strong></p>"
+    )
+
+
+def test_a_header_is_found_wherever_its_file_says_it_is() -> None:
+    """By a path from the package's root or from the document's folder, with
+    the links of its own part."""
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    rels = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+    def related(name: str, target: str, mode: str = "") -> str:
+        return (
+            f'<Relationships xmlns="{rels}"><Relationship Id="r1"'
+            f' Type="{kind}/{name}" Target="{target}"{mode}/></Relationships>'
+        )
+
+    for target, part in (
+        ("/word/header1.xml", "word/header1.xml"),
+        ("./parts/../parts/header1.xml", "word/parts/header1.xml"),
+    ):
+        folder, name = part.rsplit("/", 1)
+        out = io.BytesIO(
+            _docx(
+                "<w:p><w:r><w:t>Text</w:t></w:r></w:p><w:sectPr>"
+                f'<w:headerReference xmlns:r="{kind}" w:type="default" r:id="r1"/>'
+                "</w:sectPr>"
+            )
+        )
+        with zipfile.ZipFile(out, "a") as package:
+            package.writestr("word/_rels/document.xml.rels", related("header", target))
+            package.writestr(
+                part,
+                f'<w:hdr {_W} xmlns:r="{kind}"><w:p><w:hyperlink r:id="r1"><w:r>'
+                "<w:t>Us</w:t></w:r></w:hyperlink></w:p></w:hdr>",
+            )
+            package.writestr(
+                f"{folder}/_rels/{name}.rels",
+                related("hyperlink", "https://a.test/", ' TargetMode="External"'),
+            )
+        [(_, _, words)] = read_document(FileType.docx, out.getvalue()).headers
+        assert words == ('<div><p><a href="https://a.test/">Us</a></p></div>')
+
+
 def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:
     """Headings, formatting, lists and links. A paragraph style formats its
     text and a run can undo it; separate lists stay separate; a table keeps its

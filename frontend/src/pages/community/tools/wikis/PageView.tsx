@@ -675,6 +675,7 @@ export const PageView = () => {
                           // are words with no margin — so it takes the same gutter a
                           // document's editor does.
                           compact={!isEditing}
+                          fileName={isEditing ? draftTitle : page?.title}
                           menus={
                             isEditing
                               ? {

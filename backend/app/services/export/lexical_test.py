@@ -4,6 +4,7 @@ import io
 import json
 import zipfile
 
+from app.core.file_types import FileType
 from app.core.palette import PRESET_HEX
 from app.schemas.color import theme_hex
 from app.schemas.tenant.brand import Theme
@@ -15,7 +16,9 @@ from app.services.export.lexical import (
     page_setup,
     render_docx,
     render_markdown,
+    write_dates,
 )
+from app.services.tenant.document_import import read_document
 
 GUILD = 7
 THEME = Theme.model_validate(
@@ -1232,6 +1235,80 @@ def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
     assert (done.style.name, done.text) == ("List Paragraph", "☑ done")
 
 
+def test_word_draws_a_lists_own_bullets():
+    """A character in the list's level, a picture among the file's picture
+    bullets, once however many lists it marks; a picture it can't read, one
+    from elsewhere and anything else leave the usual bullet."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    def bulleted(bullet):
+        listed = {**_numbered("x"), "listType": "bullet"}
+        return {**listed, "$": {"bullet": bullet}}
+
+    raven, gone = (f"/uploads/{GUILD}/{name}.png" for name in ("raven", "gone"))
+    bullets = [
+        "➢",
+        {"src": raven},
+        {"src": raven},
+        {"src": gone},
+        {"src": "https://example.com/a.png"},
+        "words",
+    ]
+    blocks, assets = blocks_from_editor_state(
+        _state([bulleted(bullet) for bullet in bullets]), guild_id=GUILD
+    )
+    assert [block.get("bullet") for block in blocks] == [
+        {"symbol": "➢"},
+        {"asset": "raven.png"},
+        {"asset": "raven.png"},
+        {"asset": "gone.png"},
+        None,
+        None,
+    ]
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    out = render_docx(
+        {"title": "", "blocks": blocks, "assets": assets},
+        lambda key: {"raven.png": picture.getvalue()}[key],
+    )
+    document = docx.Document(io.BytesIO(out))
+    numbering = document.part.numbering_part.element
+    # They come before every list, as the format has them.
+    assert numbering[0].tag == qn("w:numPicBullet")
+    assert len(numbering.findall(qn("w:numPicBullet"))) == 1
+    (relation,) = (
+        image.get(qn("r:id")) for image in numbering[0].iter() if image.get(qn("r:id"))
+    )
+    assert (
+        document.part.numbering_part.related_parts[relation].blob == picture.getvalue()
+    )
+
+    def level(paragraph):
+        num_pr = paragraph._p.pPr.numPr
+        if num_pr is None:
+            return None
+        (found,) = numbering.xpath(
+            f'./w:num[@w:numId="{num_pr.numId.val}"]/w:lvlOverride/w:lvl'
+        )
+        return (
+            found.find(qn("w:lvlText")).get(qn("w:val")),
+            [i.get(qn("w:val")) for i in found.findall(qn("w:lvlPicBulletId"))],
+        )
+
+    # Markdown has one bullet, so there is no picture to send along.
+    _, content_type, _ = render_markdown(
+        {"blocks": blocks, "assets": assets}, lambda key: b""
+    )
+    assert content_type.startswith("text/markdown")
+
+    first, second, third, *usual = map(level, document.paragraphs)
+    assert first == ("➢", [])
+    assert second[1] == third[1] == ["0"]
+    assert usual == [None, None, None]
+
+
 def test_a_table_cells_cell_style_reaches_word_in_the_theme():
     """Heading 1 as picked, then recolored: its look in the theme, without
     its name."""
@@ -1787,3 +1864,65 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     ]
     assert breaks == [("more", "textWrapping", "all")]
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
+
+
+def test_headers_and_footers_are_words_own_fields():
+    """A document's headers and footers, with the page numbers and dates in
+    them, go to Word as its own and come back as they were; Markdown, which
+    has no pages, leaves them out."""
+    import docx
+
+    def field(name, **more):
+        text = _text("\u200b", 1)
+        return {**text, "type": "field", "$": {"field": name, **more}}
+
+    def part(which, pages, *children):
+        paragraph = {"type": "paragraph", "children": list(children)}
+        state = {"part": which, "pages": pages}
+        return {"type": "headerfooter", "$": state, "children": [paragraph]}
+
+    date = field("DATE", date={"format": "d. MMMM yyyy", "lang": "de"})
+    state = _state(
+        [
+            # A state's defaults are not written: this is every page's header,
+            # and its field a page number.
+            {**part("", "", {**field(""), "$": {}}), "$": {}},
+            part("footer", "first", date, _text(" of "), field("NUMPAGES")),
+            {"type": "paragraph", "children": [_text("Body")]},
+        ]
+    )
+    setup = {"titlePg": True, "evenAndOddHeaders": True, "pgNumType": {"start": 3}}
+    assert page_setup(setup) == setup
+    assert page_setup({"titlePg": 1, "pgNumType": {"start": -1}}) == {}
+
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    write_dates(blocks, "2026-12-05T09:00:00")
+    assert [block["type"] for block in blocks] == ["paragraph", *["headerfooter"] * 2]
+    assert blocks[2]["blocks"][0]["runs"][0]["text"] == "5. Dezember 2026"
+    assert editor_markdown(state) == "Body"
+
+    columns = {"type": "columns", "widths": [50, 50], "columns": [[], []]}
+    made = render_docx({"blocks": [columns, *blocks], "page": setup}, lambda key: b"")
+    first, *rest = docx.Document(io.BytesIO(made)).sections
+    assert first.different_first_page_header_footer
+    # Columns lay out on the same page, so they start no pages of their own.
+    assert rest and not any(each.different_first_page_header_footer for each in rest)
+
+    read = read_document(FileType.docx, made)
+    assert read.page.items() >= setup.items()
+    assert read.headers == [
+        (
+            "header",
+            "default",
+            '<div><p><strong><span data-field="PAGE" /></strong></p></div>',
+        ),
+        (
+            "footer",
+            "first",
+            (
+                '<div><p><strong><span data-field="DATE" data-format="d. MMMM yyyy"'
+                ' lang="de" /></strong> of <strong><span data-field="NUMPAGES" />'
+                "</strong></p></div>"
+            ),
+        ),
+    ]

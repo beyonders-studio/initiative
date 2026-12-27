@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ContentEditable } from "@/ui/editor/editor-ui/content-editable";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { useHeaderFooter } from "@/ui/editor/header-footer";
 import { usePages } from "@/ui/editor/page-flow";
 import { PageSheet, pageRoom, usePageView } from "@/ui/editor/page-view";
 import { ActionsPlugin } from "@/ui/editor/plugins/actions/actions-plugin";
@@ -46,11 +47,14 @@ import { NumberedListPickerPlugin } from "@/ui/editor/plugins/picker/numbered-li
 import { ParagraphPickerPlugin } from "@/ui/editor/plugins/picker/paragraph-picker-plugin";
 import { QuotePickerPlugin } from "@/ui/editor/plugins/picker/quote-picker-plugin";
 import { StatusPickerPlugin } from "@/ui/editor/plugins/picker/status-picker-plugin";
+import { SymbolPickerPlugin } from "@/ui/editor/plugins/picker/symbol-picker-plugin";
 import {
   DynamicTablePickerPlugin,
   TablePickerPlugin,
 } from "@/ui/editor/plugins/picker/table-picker-plugin";
 import { DocumentRibbon } from "@/ui/editor/plugins/ribbon/document-ribbon";
+import type { Brand } from "@/ui/editor/plugins/ribbon/header-footer-groups";
+import type { HostPicture } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { TabFocusPlugin } from "@/ui/editor/plugins/tab-focus-plugin";
 import { TableActionMenuPlugin } from "@/ui/editor/plugins/table-action-menu-plugin";
 import { TableResizePlugin } from "@/ui/editor/plugins/table-resize-plugin";
@@ -173,6 +177,8 @@ export function Plugins({
   suggestions = null,
   aside,
   menus,
+  fileName,
+  brand,
 }: {
   showToolbar?: boolean;
   readOnly?: boolean;
@@ -201,7 +207,7 @@ export function Plugins({
    *  tab, after the core's. */
   insertActions?: readonly HostAction[];
   /** Where else a document's picture can come from than this device. */
-  pictureActions?: readonly HostAction[];
+  pictureActions?: readonly HostPicture[];
   /** What a document's link can go to, ahead of an address typed. */
   linkActions?: readonly HostAction[];
   /** The host's writing help, for a document's Tools tab. */
@@ -219,6 +225,10 @@ export function Plugins({
   /** What the page adds to a document's menus. With them, its reader sees the
    *  menus too, for what the page offers them. */
   menus?: PageMenus;
+  /** What the document is called, for the File name field. */
+  fileName?: string;
+  /** Whose document it is, for its ready-made header. */
+  brand?: Brand;
 }) {
   const { t } = useTranslation("editor");
   const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
@@ -247,7 +257,8 @@ export function Plugins({
   const view = usePageView(editor, rich ? floatingAnchorElem : null, menus?.measure);
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
   const onPage = rich && view.layout === "page";
-  const pages = usePages(editor, pageRoom(view), onPage);
+  const laid = usePages(editor, pageRoom(view), onPage);
+  const headers = useHeaderFooter(editor, view, laid, rich && editing);
   // Enforce read-only mode. Viewing reads the document as it stands, so it
   // takes no writing either.
   useEffect(() => {
@@ -277,6 +288,7 @@ export function Plugins({
         DrawingPickerPlugin(t),
         DiagramPickerPlugin(t),
         StatusPickerPlugin(t),
+        SymbolPickerPlugin(t),
         ...pickerOptions,
         ...ColumnsLayoutPickerPlugins(t),
         AlignmentPickerPlugin({ alignment: "left", t }),
@@ -316,6 +328,9 @@ export function Plugins({
         mode={mode}
         readOnly={readOnly}
         view={view}
+        headers={headers}
+        brand={brand}
+        fileName={fileName}
         sheet={sheet}
         surface={editorRoot}
         inserts={{ inserts: insertActions, pictures: pictureActions, links: linkActions }}
@@ -408,7 +423,13 @@ export function Plugins({
               ref={onRef}
             >
               {rich ? (
-                <PageSheet view={view} pages={pages} onSheet={setSheet}>
+                <PageSheet
+                  view={view}
+                  laid={laid}
+                  headers={headers}
+                  fileName={fileName}
+                  onSheet={setSheet}
+                >
                   {text}
                 </PageSheet>
               ) : (

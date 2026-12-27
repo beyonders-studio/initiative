@@ -3,8 +3,7 @@
  *
  * Kept separate from ``formula.ts`` (the evaluator) so the shared document,
  * the server's rendering and the clipboard can rewrite references without
- * pulling the ``fast-formula-parser`` / ``chevrotain`` dependency into their
- * import graph. The only thing shared between the two is the trivial
+ * pulling the formula engine into their import graph. The only thing shared between the two is the trivial
  * {@link isFormula} predicate.
  *
  * References may be sheet-qualified (``Sheet2!A1``, ``'Q1 Actuals'!A1:B3``),

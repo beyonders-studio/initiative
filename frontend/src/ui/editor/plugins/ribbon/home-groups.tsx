@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
+import { BulletMenu } from "@/ui/editor/plugins/ribbon/bullet-menu";
+import type { HostPicture } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { CodeLanguageToolbarPlugin } from "@/ui/editor/plugins/toolbar/code-language-toolbar-plugin";
 import { useCurrentAlignment } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
 import { FontColorToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-color-toolbar-plugin";
@@ -73,7 +75,7 @@ const FontGroup = () => {
   );
 };
 
-const ParagraphGroup = () => {
+const ParagraphGroup = ({ pictures }: { pictures: readonly HostPicture[] }) => {
   const { t } = useTranslation("editor");
   const lists = useBlockFormatActions(LIST_TYPES);
   const numberFormats = useNumberFormatActions();
@@ -82,7 +84,9 @@ const ParagraphGroup = () => {
   return (
     <RibbonRows>
       <RibbonRow>
-        <Icons actions={lists.slice(0, 2)} />
+        <Icons actions={lists.slice(0, 1)} />
+        <BulletMenu pictures={pictures} />
+        <Icons actions={lists.slice(1, 2)} />
         <RibbonMenu
           look="icon"
           icon={null}
@@ -152,8 +156,12 @@ const StylesGroup = () => {
 };
 
 /** Home: how words and paragraphs look. While suggesting, only what a
- *  suggestion carries; in a code block, the language it is written in. */
-export function useHomeGroups(suggesting: boolean): RibbonGroup[] {
+ *  suggestion carries; in a code block, the language it is written in.
+ *  `pictures` is where the host keeps pictures, for a list's bullet. */
+export function useHomeGroups(
+  suggesting: boolean,
+  pictures: readonly HostPicture[]
+): RibbonGroup[] {
   const { t } = useTranslation("editor");
   const { blockType } = useToolbarContext();
   const group = (id: "font" | "paragraph" | "styles" | "code", node: JSX.Element) => ({
@@ -167,7 +175,7 @@ export function useHomeGroups(suggesting: boolean): RibbonGroup[] {
   }
   return [
     group("font", <FontGroup />),
-    group("paragraph", <ParagraphGroup />),
+    group("paragraph", <ParagraphGroup pictures={pictures} />),
     group("styles", <StylesGroup />),
   ];
 }

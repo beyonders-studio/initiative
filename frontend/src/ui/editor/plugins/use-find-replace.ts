@@ -23,6 +23,7 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { $bodyBlocks } from "@/ui/editor/extensions/header-footer-extension";
 import { $suggestionOf, type SuggestionKind } from "@/ui/editor/suggestions/suggestion";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import type { Find } from "@/ui/find-bar";
@@ -69,7 +70,9 @@ function $findAll(query: string, matchCase: boolean, gone: SuggestionKind): Text
     }
     run = [];
   };
-  for (const { node } of $dfsIterator()) {
+  // In the text: a header's words are seen only while it is written in.
+  const nodes = $bodyBlocks().flatMap((block) => [...$dfsIterator(block)]);
+  for (const { node } of nodes) {
     if (
       $isTextNode(node) &&
       !node.isToken() &&

@@ -194,6 +194,7 @@
     "maxRowsReached": "Insérer ici pousserait des cellules au-delà de la dernière ligne possible.",
     "maxColumnsReached": "Insérer ici pousserait des cellules au-delà de la dernière colonne possible.",
     "sortMergedBlocked": "Annulez la fusion des cellules qui couvrent plusieurs lignes avant de trier.",
+    "savedValue": "Cette formule utilise une fonction qui n’existe pas ici. Elle peut afficher la valeur enregistrée dans le fichier d’origine, qui ne se met pas à jour.",
     "cutUnderWidget": "Déplacez le widget hors de ces cellules avant de les déplacer.",
     "widget": {
       "insert": "Widget"

@@ -8,15 +8,20 @@ import {
   $isElementNode,
   $isTextNode,
   $setSelection,
+  configExtension,
+  defineExtension,
   type LexicalEditor,
   type SerializedEditorState,
 } from "lexical";
 import { useEffect } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { layOutVirtualList } from "@/__tests__/helpers/layOutVirtualList";
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
+import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { $wrapActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { host } from "@/ui/host";
 
 const textOf = (text: string, format = 0) => ({
   type: "text",
@@ -159,6 +164,83 @@ describe("the document's tabs", () => {
       "Layout",
       "Tools",
     ]);
+  });
+});
+
+describe("Bulleted list's bullets", () => {
+  layOutVirtualList((element) => element.getAttribute("role") === "listbox", {
+    height: 256,
+    rowHeight: 28,
+  });
+  const uploads = (upload: (file: File) => Promise<string>) =>
+    defineExtension({
+      name: "test/uploads",
+      dependencies: [configExtension(ImagesExtension, { useUpload: () => upload })],
+    });
+
+  it("make a list with the one picked, a symbol or a picture among them", async () => {
+    const user = userEvent.setup();
+    const upload = vi.fn(async (_: File) => "/uploads/1/skull.png");
+    const extension = uploads(upload);
+    const fromFiles = {
+      id: "initiative",
+      label: "This initiative",
+      run: (_: unknown, onPick: (picture: { src: string; altText: string }) => void) =>
+        onPick({ src: "/uploads/1/raven.png", altText: "" }),
+    };
+    renderPage(() => (
+      <Editor
+        editorSerializedState={BOLD}
+        extension={extension}
+        pictureActions={[fromFiles]}
+        plugins={() => <CaretInFirstWord />}
+      />
+    ));
+    await waitFor(() => expect(body()?.textContent).toContain("Hi"));
+    const list = () => body()?.querySelector("ul")?.style;
+    const open = async () => user.click(screen.getByRole("button", { name: "Bullet style" }));
+
+    const picture = async (from: RegExp) => {
+      await open();
+      await choose(user, await screen.findByRole("menuitem", { name: "Picture" }));
+      await choose(user, await screen.findByRole("menuitem", { name: from }));
+    };
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
+      this: HTMLInputElement
+    ) {
+      Object.defineProperty(this, "files", { value: [new File(["png"], "skull.png")] });
+      this.onchange?.(new Event("change"));
+    });
+
+    // One that can't be stored leaves the words as they are.
+    const refused = vi.spyOn(host.toast, "error").mockImplementation(() => "");
+    upload.mockRejectedValueOnce(new Error("full"));
+    await picture(/My computer/);
+    await waitFor(() => expect(refused).toHaveBeenCalled());
+    expect(list()).toBeUndefined();
+
+    await open();
+    await choose(user, await screen.findByRole("menuitemradio", { name: "Arrow" }));
+    await waitFor(() => expect(list()?.listStyleType).toContain("➢"));
+
+    await open();
+    expect(await screen.findByRole("menuitemradio", { name: "Arrow" })).toBeChecked();
+    await choose(user, screen.getByRole("menuitem", { name: "Symbol…" }));
+    await user.type(await screen.findByRole("textbox", { name: /Find a symbol/ }), "2192{Enter}");
+    await waitFor(() => expect(list()?.listStyleType).toContain("→"));
+
+    await picture(/This initiative/);
+    await waitFor(() =>
+      expect(list()?.getPropertyValue("--picture-bullet")).toContain("/uploads/1/raven.png")
+    );
+    expect(list()?.listStyleType).toBe("");
+
+    // One from this device, once it is stored.
+    await picture(/My computer/);
+    click.mockRestore();
+    await waitFor(() =>
+      expect(list()?.getPropertyValue("--picture-bullet")).toContain("/uploads/1/skull.png")
+    );
   });
 });
 

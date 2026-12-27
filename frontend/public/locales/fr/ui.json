@@ -513,7 +513,7 @@
   "presetShapes": {
     "find": "Rechercher une forme",
     "noMatch": "Aucune forme ne correspond à votre recherche.",
-    "recent": "Récentes",
+    "all": "Formes",
     "groups": {
       "lines": "Lignes",
       "rectangles": "Rectangles",
@@ -713,6 +713,27 @@
       "actionButtonSound": "Bouton d'action : son",
       "actionButtonHelp": "Bouton d'action : aide",
       "actionButtonBlank": "Bouton d'action : vide"
+    }
+  },
+  "gallery": {
+    "recent": "Récentes",
+    "jump": "Aller à un groupe"
+  },
+  "symbols": {
+    "find": "Rechercher un symbole par nom ou code",
+    "noMatch": "Aucun symbole ne correspond à votre recherche.",
+    "all": "Symboles",
+    "code": "Code du caractère : {{code}}",
+    "groups": {
+      "punctuation": "Ponctuation et puces",
+      "currency": "Devises",
+      "math": "Mathématiques",
+      "arrows": "Flèches",
+      "shapes": "Formes",
+      "signs": "Signes et marques",
+      "greek": "Grec",
+      "letters": "Lettres accentuées",
+      "cyrillic": "Cyrillique"
     }
   },
   "find": {

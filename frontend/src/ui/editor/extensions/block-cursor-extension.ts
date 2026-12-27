@@ -1,12 +1,13 @@
 import {
   $createRangeSelection,
-  $getRoot,
   $needsBlockCursorBeside,
   $setSelection,
   CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
   defineExtension,
 } from "lexical";
+
+import { $bodyBlocks, $headersAndFooters } from "@/ui/editor/extensions/header-footer-extension";
 
 /**
  * A click in the space between two blocks of the page that hold no caret of
@@ -22,7 +23,7 @@ export const BlockCursorExtension = defineExtension({
       CLICK_COMMAND,
       (event) => {
         if (!editor.isEditable() || event.target !== editor.getRootElement()) return false;
-        const blocks = $getRoot().getChildren();
+        const blocks = $bodyBlocks();
         const rect = (index: number) =>
           editor.getElementByKey(blocks[index]?.getKey() ?? "")?.getBoundingClientRect();
         // The first block below the click, which the caret goes before.
@@ -36,8 +37,9 @@ export const BlockCursorExtension = defineExtension({
         const closed = (block: typeof before) => block === null || $needsBlockCursorBeside(block);
         if (blocks.length === 0 || !closed(before) || !closed(after)) return false;
         const selection = $createRangeSelection();
-        selection.anchor.set("root", index, "element");
-        selection.focus.set("root", index, "element");
+        const at = index + $headersAndFooters().length;
+        selection.anchor.set("root", at, "element");
+        selection.focus.set("root", at, "element");
         $setSelection(selection);
         return true;
       },

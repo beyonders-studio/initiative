@@ -2,6 +2,14 @@ import { calculateZoomLevel } from "@lexical/utils";
 import type { LexicalEditor } from "lexical";
 import { useEffect, useState } from "react";
 
+import {
+  $getHeaderFooterSetup,
+  type HeaderFooterPart,
+  type HeaderFooterSetup,
+  type HeaderFooterType,
+} from "@/ui/editor/extensions/header-footer-extension";
+import { PX_PER_TWIP } from "@/ui/lib/length";
+
 /**
  * Lays a document out on separate pages, as it prints. The document stays one
  * run of blocks: what starts a page is pushed down to it, and a paragraph
@@ -54,6 +62,24 @@ export interface PageArea {
    *  draw on between the two: from the end of its last row there, across it,
    *  and the line it closes and opens with. */
   table?: { top: number; left: number; width: number; line: string; header?: RepeatedHeader };
+  /** How much of it a tall header and footer take. */
+  above?: number;
+  below?: number;
+}
+
+/** The room a tall header and footer take from the text, past the margins. */
+interface Taken {
+  above: number;
+  below: number;
+}
+
+/** What a page has for its text, and how far the next page's starts below it:
+ *  past both margins and the desk between the sheets. */
+export interface PageRoom {
+  height: number;
+  between: number;
+  /** What its headers and footers take: the first page's, and the others'. */
+  taken?: readonly [Taken, Taken];
 }
 
 /** Less than this over the end of a page is rounding. */
@@ -68,16 +94,22 @@ const LEAST_LINES = 2;
  *  taller than a page makes its page taller. */
 export function placeOnPages(
   pieces: readonly Piece[],
-  { height, between }: { height: number; between: number }
+  { height, between, taken }: PageRoom
 ): { places: Place[]; pages: PageArea[] } {
-  const pages: PageArea[] = [{ top: 0, height }];
+  const [first, others] = taken ?? [];
+  const area = (top: number, of?: Taken): PageArea => ({
+    top,
+    height: height - (of ? of.above + of.below : 0),
+    ...of,
+  });
+  const pages: PageArea[] = [area(0, first)];
   let shift = 0;
   let page = pages[0];
   let empty = true;
   let breaks = false;
   const end = () => page.top + page.height;
   const turn = () => {
-    page = { top: end() + between, height };
+    page = area(end() + (page.below ?? 0) + between + (others?.above ?? 0), others);
     pages.push(page);
   };
   /** How far the least of a piece that can stand on a page reaches. */
@@ -95,14 +127,16 @@ export function placeOnPages(
     const least = reach(index) + shift;
     // What a heading is kept with may not fit on any page beside it.
     const over =
-      least - (piece.top + shift) <= height ? least : Math.min(least, piece.bottom + shift);
+      least - (piece.top + shift) <= area(0, others).height
+        ? least
+        : Math.min(least, piece.bottom + shift);
     if (!empty && (breaks || over > end() + SLACK)) {
       turn();
       empty = true;
       place.page = pages.length - 1;
       const header = piece.header ?? 0;
       // One that leaves its row no room on a page does not repeat.
-      if (header + piece.bottom - piece.top <= height) place.header = header;
+      if (header + piece.bottom - piece.top <= page.height) place.header = header;
       place.push = page.top + (place.header ?? 0) - (piece.top + shift);
       shift += place.push;
     }
@@ -288,7 +322,7 @@ function readBlocks(root: HTMLElement): Block[] {
   };
 
   for (const child of root.children) {
-    if (!(child instanceof HTMLElement)) continue;
+    if (!(child instanceof HTMLElement) || child.dataset.headerFooter) continue;
     const table = child.tagName === "TABLE" ? child : child.firstElementChild;
     if (child.tagName === "UL" || child.tagName === "OL") {
       for (const [index, item] of itemsOf(child).entries()) {
@@ -384,7 +418,7 @@ function clearPages(root: HTMLElement) {
 
 /** Lay the document in `root` out on pages once, telling whether anything
  *  moved. */
-function layOnce(root: HTMLElement, room: { height: number; between: number }) {
+function layOnce(root: HTMLElement, room: PageRoom) {
   const blocks = readBlocks(root);
   const { places, pages } = placeOnPages(blocks, room);
   let changed = false;
@@ -441,7 +475,7 @@ function layOnce(root: HTMLElement, room: { height: number; between: number }) {
  *  other lines, say), so it is laid out until nothing moves. */
 const MOST_PASSES = 5;
 
-export function layOnPages(root: HTMLElement, room: { height: number; between: number }) {
+export function layOnPages(root: HTMLElement, room: PageRoom) {
   let laid = layOnce(root, room);
   for (let pass = 1; laid.changed && pass < MOST_PASSES; pass++) laid = layOnce(root, room);
   return laid.pages;
@@ -491,9 +525,93 @@ function copyRows(rows: HTMLTableRowElement[], root: HTMLElement): HTMLElement {
   return copy;
 }
 
+/** How far from the edge of the page a header starts and a footer ends: half
+ *  an inch, as Word's do. */
+export const HEADER_DISTANCE = 720 * PX_PER_TWIP;
+
+type PartKey = `${HeaderFooterPart}-${HeaderFooterType}`;
+
+/** A document as laid out: its pages, and its headers and footers, copied to
+ *  show on them. */
+export interface Laid {
+  pages: PageArea[];
+  parts: Partial<Record<PartKey, HTMLElement>>;
+  setup: HeaderFooterSetup;
+}
+
+const NOT_LAID: Laid = {
+  pages: [],
+  parts: {},
+  setup: { firstPage: false, evenPages: false, start: 1 },
+};
+
+const partsOf = (root: HTMLElement) => {
+  const parts: Laid["parts"] = {};
+  for (const part of root.querySelectorAll<HTMLElement>(":scope > [data-header-footer]")) {
+    parts[`${part.dataset.headerFooter}-${part.dataset.pages}` as PartKey] ??= part;
+  }
+  return parts;
+};
+
+/** The most of the text's height a header or a footer takes. */
+export const mostTaken = (height: number) => height / 3;
+
+/** What the headers and footers take from the text. Pages after the first all
+ *  leave room for the taller of theirs, and the first page's footer has at
+ *  least that, as the PDF lays them out. */
+function takenBy(
+  parts: Laid["parts"],
+  { firstPage, evenPages }: HeaderFooterSetup,
+  { height, margins }: { height: number; margins: { top: number; bottom: number } }
+): PageRoom["taken"] {
+  const past = (part: HeaderFooterPart, pages: HeaderFooterType) => {
+    const over =
+      HEADER_DISTANCE +
+      (parts[`${part}-${pages}`]?.offsetHeight ?? 0) -
+      margins[part === "header" ? "top" : "bottom"];
+    return parts[`${part}-${pages}`] ? Math.min(Math.max(0, over), mostTaken(height)) : 0;
+  };
+  const each = (part: HeaderFooterPart) =>
+    Math.max(past(part, "default"), evenPages ? past(part, "even") : 0);
+  const others = { above: each("header"), below: each("footer") };
+  if (!firstPage) return [others, others];
+  return [
+    { above: past("header", "first"), below: Math.max(past("footer", "first"), others.below) },
+    others,
+  ];
+}
+
+/** Which of `pages` is at `y`, in px from the top of the first one's text. */
+export const pageAt = (pages: readonly PageArea[], y: number): number =>
+  Math.max(0, pages.filter(({ top, above = 0 }) => top - above <= y).length - 1);
+
+/** Tell each page number in the text which page it is on, telling whether any
+ *  changed. */
+function numberFields(root: HTMLElement, pages: readonly PageArea[], start: number): boolean {
+  const zoom = calculateZoomLevel(root, true);
+  const from = root.getBoundingClientRect().top;
+  let changed = false;
+  for (const field of root.querySelectorAll<HTMLElement>('[data-field="PAGE"]')) {
+    if (field.closest("[data-header-footer]")) continue;
+    const page = pageAt(pages, (field.getBoundingClientRect().top - from) / zoom);
+    const number = JSON.stringify(String(start + page));
+    if (field.style.getPropertyValue("--field-page") === number) continue;
+    field.style.setProperty("--field-page", number);
+    changed = true;
+  }
+  return changed;
+}
+
+/** A header or footer as it shows on each of its pages. */
+const copyPart = (part: HTMLElement): HTMLElement => {
+  const copy = document.createElement("div");
+  copy.append(...part.cloneNode(true).childNodes);
+  return copy;
+};
+
 /** Pages as text, to tell whether any changed. */
-const written = (pages: PageArea[]) =>
-  JSON.stringify(pages, (_, value) => (value instanceof Element ? value.outerHTML : value));
+const written = (laid: Laid) =>
+  JSON.stringify(laid, (_, value) => (value instanceof Element ? value.outerHTML : value));
 
 const forgetLines = (block: Element) => {
   lineTops.delete(block as HTMLElement);
@@ -504,18 +622,27 @@ const forgetLines = (block: Element) => {
  *  written, resized and loaded; none while it is not shown on them. */
 export function usePages(
   editor: LexicalEditor,
-  { height, between }: { height: number; between: number },
+  { height, between, margins }: PageRoom & { margins: { top: number; bottom: number } },
   onPage: boolean
-): PageArea[] {
-  const [pages, setPages] = useState<PageArea[]>([]);
+): Laid {
+  const [laid, setLaid] = useState(NOT_LAID);
+  const { top, bottom } = margins;
   useEffect(() => {
     if (!onPage || typeof ResizeObserver === "undefined") return;
     return editor.registerRootListener((root) => {
       if (!root) return;
       let frame = 0;
       const lay = () => {
-        const next = layOnPages(root, { height, between });
-        setPages((was) => (written(was) === written(next) ? was : next));
+        const setup = editor.getEditorState().read($getHeaderFooterSetup);
+        const parts = partsOf(root);
+        const taken = takenBy(parts, setup, { height, margins: { top, bottom } });
+        const room = { height, between, taken };
+        let pages = layOnPages(root, room);
+        // A longer number can move the words after it.
+        if (numberFields(root, pages, setup.start)) pages = layOnPages(root, room);
+        const copies = Object.entries(parts).map(([key, part]) => [key, copyPart(part)]);
+        const next: Laid = { pages, parts: Object.fromEntries(copies), setup };
+        setLaid((was) => (written(was) === written(next) ? was : next));
       };
       // What was written is laid out before it is painted; what grew by
       // itself, as a picture that loads does, in the next frame.
@@ -561,8 +688,11 @@ export function usePages(
         blocks.disconnect();
         unregister();
         clearPages(root);
+        for (const field of root.querySelectorAll<HTMLElement>("[data-field]")) {
+          field.style.removeProperty("--field-page");
+        }
       };
     });
-  }, [editor, height, between, onPage]);
-  return pages;
+  }, [editor, height, between, top, bottom, onPage]);
+  return laid;
 }

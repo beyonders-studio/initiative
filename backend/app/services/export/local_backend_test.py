@@ -365,6 +365,31 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
                                 [[{"picture": {"asset": "gone.png", "alt": "CELLALT"}}]]
                             ],
                         },
+                        {
+                            "type": "callout",
+                            "variant": "note",
+                            "color": "#64748b",
+                            "blocks": [
+                                {
+                                    "type": "list",
+                                    "bullet": {"symbol": "➢"},
+                                    "items": [
+                                        {
+                                            "runs": [{"text": "OUTER"}],
+                                            "children": [
+                                                {
+                                                    "type": "list",
+                                                    "bullet": {"asset": "gone.png"},
+                                                    "items": [
+                                                        {"runs": [{"text": "INNER"}]}
+                                                    ],
+                                                }
+                                            ],
+                                        }
+                                    ],
+                                }
+                            ],
+                        },
                         {"type": "paragraph", "runs": [{"text": "AFTERWARDS"}]},
                     ],
                     "assets": [{"key": "gone.png", "name": "gone.png"}],
@@ -376,7 +401,70 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
     assert "GONEALT" in text  # degraded to alt text
     assert "CELLALT" in text
+    # A list's own bullet: one there is drawn, one gone is the usual one.
+    assert "➢" in text and "INNER" in text
     assert "AFTERWARDS" in text  # rest of the file survived
+
+
+async def test_word_shows_a_webp_and_its_bullet(monkeypatch, tmp_path, caplog):
+    """Word holds no WebP: one in the page, and one a list has for its bullet,
+    go in as a picture it can show; bytes that are no picture leave the alt
+    text."""
+    import io
+
+    import docx
+    from PIL import Image
+
+    from app.core.config import settings
+    from app.services.export.lexical import blocks_from_editor_state
+    from app.services.storage import get_guild_storage
+    from app.services.tenant import thumbnails
+
+    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
+    webp = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(webp, format="WEBP")
+    stored = {"pic.webp": webp.getvalue(), "broken.webp": webp.getvalue()[:40]}
+    for name, data in stored.items():
+        get_guild_storage(1).write(name, data, content_type="image/webp")
+    images = [
+        {"type": "image", "src": f"/uploads/1/{name}", "altText": name}
+        for name in stored
+    ]
+    bulleted = {
+        "type": "list",
+        "listType": "bullet",
+        "$": {"bullet": {"src": "/uploads/1/pic.webp"}},
+        "children": [{"type": "listitem", "children": []}],
+    }
+    blocks, assets = blocks_from_editor_state(
+        {"root": {"type": "root", "children": [*images, bulleted]}}, guild_id=1
+    )
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="docx",
+        batch=(
+            RenderItem(
+                key="doc", data={"title": "", "blocks": blocks, "assets": assets}
+            ),
+        ),
+    )
+    try:
+        (artifact,) = await LocalRenderBackend().render(request)
+    finally:
+        thumbnails.shutdown()
+    document = docx.Document(io.BytesIO(artifact.content))
+    shown, broken, _listed = document.paragraphs
+    assert len(shown._p.xpath(".//pic:pic")) == 1
+    assert broken.text == "broken.webp"
+    assert "picture_not_drawn_for_word broken.webp" in caplog.text
+    types = [
+        image.content_type
+        for part in (document.part, document.part.numbering_part)
+        for image in part.related_parts.values()
+        if image.content_type.startswith("image/")
+    ]
+    assert types == ["image/jpeg", "image/jpeg"]
 
 
 def _in_a_table_cell(picture: dict) -> dict:
@@ -392,7 +480,7 @@ def _in_a_table_cell(picture: dict) -> dict:
 async def test_file_pdf_draws_a_formatted_picture():
     """A picture bordered, see-through, shadowed, turned and flipped compiles
     as its picture inside the SVG frame drawn around it, in a table cell
-    too."""
+    too; and one a list has for its bullet, beside its item."""
     import io
 
     from PIL import Image
@@ -400,8 +488,9 @@ async def test_file_pdf_draws_a_formatted_picture():
 
     from app.services.export.lexical import blocks_from_editor_state
 
-    picture = io.BytesIO()
+    picture, bullet = io.BytesIO(), io.BytesIO()
     Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    Image.new("RGB", (20, 20), "blue").save(bullet, format="PNG")
     look = {"outline": "#00ff00", "dash": "dash", "fillOpacity": 0.5}
     turn = {"rotation": 45, "flipHorizontal": True}
     blocks, _assets = blocks_from_editor_state(
@@ -416,6 +505,12 @@ async def test_file_pdf_draws_a_formatted_picture():
                     _in_a_table_cell(
                         {"type": "image", "src": "/uploads/1/pic.png", "$": look | turn}
                     ),
+                    {
+                        "type": "list",
+                        "listType": "bullet",
+                        "$": {"bullet": {"src": "/uploads/1/dot.png"}},
+                        "children": [{"type": "listitem", "children": []}],
+                    },
                 ],
             }
         },
@@ -430,12 +525,15 @@ async def test_file_pdf_draws_a_formatted_picture():
             RenderItem(
                 key="doc",
                 data={"title": "T", "blocks": blocks},
-                assets_inline={"pic.png": picture.getvalue()},
+                assets_inline={
+                    "pic.png": picture.getvalue(),
+                    "dot.png": bullet.getvalue(),
+                },
             ),
         ),
     )
     artifacts = await LocalRenderBackend().render(request)
-    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 3
+    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 4
 
 
 async def test_file_pdf_stretches_only_an_unlocked_picture():
@@ -728,7 +826,6 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
                 key="doc",
                 data={
                     "title": "T",
-                    "brand": {"name": "Acme"},
                     "theme": {
                         "name": "Classic",
                         "colors": {"primary": "#1f3a5f"},
@@ -791,7 +888,6 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
         "Cousine",
         "DejaVuSans",
         "FiraSans",
-        "Outfit",
     } <= families
 
 
@@ -1226,3 +1322,68 @@ async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_p
         if name.startswith("word/media/")
     }
     assert sizes == {(100, 300), (200, 100)}
+
+
+def _part(part, pages, *runs):
+    return {
+        "type": "headerfooter",
+        "part": part,
+        "pages": pages,
+        "blocks": [{"type": "paragraph", "runs": list(runs)}],
+    }
+
+
+async def test_file_pdf_prints_its_own_headers_and_footers():
+    """Each page has the header and the footer that are for it, and the app
+    adds none of its own; a tall one takes its room from the text."""
+    import io
+
+    from pypdf import PdfReader
+
+    lines = [{"type": "paragraph", "runs": [{"text": f"Line{n}."}]} for n in range(60)]
+    number = ({"text": "", "field": "PAGE"}, {"text": "/"})
+    parts = [
+        _part("header", "default", {"text": "ODD"}),
+        _part("header", "even", {"text": "EVEN"}),
+        _part("header", "first", *[{"text": "\n"}] * 9, {"text": "COVER"}),
+        _part("footer", "default", *number, {"text": "", "field": "NUMPAGES"}),
+        # A picture stays in the line; one gone from storage is its alt text.
+        _part(
+            "footer",
+            "even",
+            {"picture": {"type": "image", "asset": "gone.png", "alt": "Logo"}},
+            {"text": "", "field": "FILENAME"},
+        ),
+    ]
+    page = {"titlePg": True, "evenAndOddHeaders": True, "pgNumType": {"start": 5}}
+
+    async def pages(blocks):
+        data = {
+            "title": "Plan",
+            "footer": "X",
+            "brand": {"name": "Acme"},
+            "assets": [{"key": "gone.png", "name": "gone.png"}],
+        }
+        artifacts = await LocalRenderBackend().render(
+            RenderRequest(
+                guild_id=1,
+                template_id="document",
+                format="pdf",
+                batch=(
+                    RenderItem(
+                        key="doc", data={**data, "page": page, "blocks": blocks}
+                    ),
+                ),
+            )
+        )
+        reader = PdfReader(io.BytesIO(artifacts[0].content))
+        return ["".join(each.extract_text().split()) for each in reader.pages]
+
+    bare = await pages(lines)
+    assert bare[0].startswith("Line0.") and bare[0].endswith(".")
+    cover, even, odd, *_ = drawn = await pages([*lines, *parts])
+    assert "COVER" in cover and "ODD" not in cover
+    assert cover.count("Line") < bare[0].count("Line") == even.count("Line")
+    assert "EVEN" in even and "LogoPlan" in even and "ODD" not in even
+    assert "ODD" in odd and f"7/{len(drawn)}" in odd
+    assert "Acme" not in "".join(drawn)

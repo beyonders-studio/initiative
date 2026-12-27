@@ -1,5 +1,6 @@
 import path from "path";
 import fs from "fs";
+import { gzipSync } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
@@ -191,6 +192,46 @@ const pdfjsPlugin = () => ({
   },
 });
 
+// Formualizer, which works out a spreadsheet's formulas: 15 MB of WebAssembly
+// that gzip takes to under 5 MB. It is served gzipped, as a file rather than an
+// encoding, so it is that small from any server and in the apps, and the worker
+// unpacks it (src/lib/spreadsheet/formula.worker.ts). The version is in the
+// name, so a browser downloads it again only when the engine changes.
+const FORMUALIZER_DIR = path.resolve(import.meta.dirname, "node_modules/formualizer");
+const FORMUALIZER_VERSION: string = JSON.parse(
+  fs.readFileSync(path.join(FORMUALIZER_DIR, "package.json"), "utf-8")
+).version;
+const FORMULA_ENGINE_FILE = `assets/formualizer-${FORMUALIZER_VERSION}.bin`;
+const FORMULA_ENGINE_URL = `/${FORMULA_ENGINE_FILE}`;
+
+const formulaEngine = () =>
+  gzipSync(fs.readFileSync(path.join(FORMUALIZER_DIR, "pkg/formualizer_wasm_bg.wasm")), {
+    level: 9,
+  });
+
+const formulaEnginePlugin = () => ({
+  name: "initiative-formula-engine",
+  // Dev: answer the same URL the build will, packed once.
+  configureServer(server: { middlewares: { use: (fn: unknown) => void } }) {
+    let packed: Buffer | undefined;
+    server.middlewares.use(
+      (
+        req: { url?: string },
+        res: { setHeader: (k: string, v: string) => void; end: (body?: unknown) => void },
+        next: () => void
+      ) => {
+        if (req.url !== FORMULA_ENGINE_URL) return next();
+        packed ??= formulaEngine();
+        res.setHeader("Content-Type", "application/octet-stream");
+        res.end(packed);
+      }
+    );
+  },
+  generateBundle(this: { emitFile: (f: unknown) => void }) {
+    this.emitFile({ type: "asset", fileName: FORMULA_ENGINE_FILE, source: formulaEngine() });
+  },
+});
+
 // The licence notices of everything third-party the app ships — every
 // production package, the native libraries in the phone apps, fonts and
 // artwork — written into each build as THIRD_PARTY_NOTICES.txt, because a
@@ -241,6 +282,7 @@ export default defineConfig({
     // Absolute for the same reason as the emoji dataset above.
     __PDFJS_WORKER_URL__: JSON.stringify(PDFJS_WORKER_URL),
     __PDFJS_WASM_URL__: JSON.stringify(PDFJS_WASM_URL),
+    __FORMULA_ENGINE_URL__: JSON.stringify(FORMULA_ENGINE_URL),
   },
   plugins: [
     // A route's tests sit beside it and export no Route of their own, so the
@@ -260,6 +302,7 @@ export default defineConfig({
     tailwindcss(),
     emojibasePlugin(),
     pdfjsPlugin(),
+    formulaEnginePlugin(),
     thirdPartyNoticesPlugin(),
     // The device apps load index.html from the bundle, so it carries their
     // content policy, ahead of everything the page loads.
@@ -289,7 +332,7 @@ export default defineConfig({
   worker: {
     // Worker bundles land in their own directory so a served response can be
     // matched by path. The backend keys the WebAssembly workers' policy off
-    // `assets/workers/sandbox.worker-` and `assets/workers/ratchet.worker-` —
+    // `assets/workers/` and the names of the sandbox, ratchet and formula workers —
     // see `_WASM_WORKER_ASSET_PREFIXES` in backend/app/core/static_files.py, which is pinned
     // by tests on both sides.
     rolldownOptions: {
