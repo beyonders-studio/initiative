@@ -80,6 +80,7 @@ __all__ = [
     "first_tag_name",
     "flush_named",
     "held_values",
+    "kept_tag_ids",
     "leaving_count",
     "merge",
     "moved",
@@ -361,6 +362,19 @@ async def active_tag_ids(
     return list(found.all())
 
 
+async def kept_tag_ids(
+    session: AsyncSession, spec: TagLinkSpec, entity_id: int, named: Sequence[int]
+) -> list[int]:
+    """The ids of the tags the entity carries once a write names ``named``:
+    those, and its signatures ``named`` leaves out, which stay."""
+    signed = await session.exec(
+        _joined(TagValue.tag_id).where(
+            *_on(spec, entity_id), Tag.type == PropertyType.signature
+        )
+    )
+    return list(dict.fromkeys([*named, *signed.all()]))
+
+
 # ---------------------------------------------------------------------------
 # Writes
 # ---------------------------------------------------------------------------
@@ -613,25 +627,28 @@ async def carry_tags(
     spec: TagLinkSpec,
     source_id: int,
     target_ids: Sequence[int],
-    tag_ids: Sequence[int],
+    tag_ids: Sequence[int] | None,
     restated: Collection[int] = (),
 ) -> None:
     """Give each of ``target_ids`` exactly the tags of ``tag_ids`` the reader
     still sees that reach it: what a series of tasks shares. A value a target
     has stays, but for the tags of ``restated``, whose value an edit of them
     all changed; one it lacks comes from ``source_id``, or goes on empty, as a
-    signature always does: a target's signatures are its own, and stay. Does
-    not commit."""
+    signature always does: a target's signatures are its own, and stay. With
+    ``tag_ids`` None the targets keep the tags they have, and take the tags
+    of ``restated`` alone. Does not commit."""
+    named = list(restated) if tag_ids is None else tag_ids
     live = {
         tag.id: tag
-        for tag in (await session.exec(select(Tag).where(ids_in(Tag.id, tag_ids))))
+        for tag in (await session.exec(select(Tag).where(ids_in(Tag.id, named))))
     }
     targets = list(dict.fromkeys(target_ids))
+    dropped = ids_in(TagValue.tag_id, list(restated))
+    if tag_ids is not None:
+        dropped = col(TagValue.tag_id).not_in(list(live)) | dropped
     await session.exec(
         _drop(spec, targets, None).where(
-            col(TagValue.tag_id).not_in(list(live))
-            | ids_in(TagValue.tag_id, list(restated)),
-            col(TagValue.tag_id).not_in(_SIGNATURES),
+            dropped, col(TagValue.tag_id).not_in(_SIGNATURES)
         )
     )
     have = set(

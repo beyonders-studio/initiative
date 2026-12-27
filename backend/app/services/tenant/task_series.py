@@ -670,8 +670,9 @@ async def apply_to_others(
     revalued: Collection[int] = (),
 ) -> None:
     """Give every other task of the series ``task``'s new :data:`SHARED`
-    values, and the values of the tags of ``revalued`` it changed. The
-    caller has checked it may change each one."""
+    values, and the values of the tags of ``revalued`` it changed: their
+    own tags stay where only values changed. The caller has checked it may
+    change each one."""
     fields = fields & SHARED
     if not fields and not revalued:
         return
@@ -681,7 +682,7 @@ async def apply_to_others(
             _TAGS,
             task.id,
             [member.id for member in members],
-            after["tag_ids"],
+            after["tag_ids"] if "tag_ids" in fields else None,
             revalued,
         )
     # A type is its project's: a task of the series that was moved to another

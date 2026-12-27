@@ -2043,18 +2043,35 @@ async def test_a_task_changes_alone_or_with_its_series(
         "Grace",
         "Ada",
     ]
-    # A value edited on all reaches the series though each task has the tag.
+    # A value edited on all reaches the series though each task has the tag,
+    # and a task's own tag stays.
     stage = await create_tag(session, a.guild, name="Stage", type=PropertyType.text)
+    lore = await create_tag(session, a.guild, name="Lore")
     for value in ("Draft", "Done"):
         await patch(
             third_id,
             tags=[{"tag_id": tag.id}, {"tag_id": stage.id, "value": value}],
             scope="all",
         )
+        if value == "Draft":
+            own = await client.put(
+                a.g(f"/tags/values/task/{first.id}"),
+                headers=a.headers,
+                json={
+                    "tags": [
+                        {"tag_id": tag.id},
+                        {"tag_id": stage.id, "value": "Draft"},
+                        {"tag_id": lore.id},
+                    ]
+                },
+            )
+            assert own.status_code == 200, own.text
+    series = await live(project)
     assert {
         next(on["value"] for on in task["tags"] if on["id"] == stage.id)
-        for task in (await live(project)).values()
+        for task in series.values()
     } == {"Done"}
+    assert lore.id in {on["id"] for on in series[first.id]["tags"]}
     skipped = await client.post(a.g(f"/tasks/{third_id}/skip"), headers=a.headers)
     assert skipped.json()["due_date"].startswith("2026-05-07T12:00")
     refused = await client.post(a.g(f"/tasks/{first.id}/skip"), headers=a.headers)

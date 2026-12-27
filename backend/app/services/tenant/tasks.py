@@ -237,7 +237,12 @@ async def apply_update(
             assignee_ids=assignee_ids,
             tag_ids=None
             if changes.tags is None
-            else [entry.tag_id for entry in changes.tags],
+            else await tags_service.kept_tag_ids(
+                session,
+                tags_service.TAG_LINKS["task"],
+                task.id,
+                [entry.tag_id for entry in changes.tags],
+            ),
         )
     start = task.due_date or task.start_date
     if previous_repeat != (
