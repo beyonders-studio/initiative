@@ -574,6 +574,130 @@ export interface AccountsWithoutFactor {
   everyone: number;
 }
 
+/**
+ * How a profile is dressed: a banner, a frame, trophies under it.
+ *
+ * Every value is an **id naming a catalog entry**, never an image. The client
+ * resolves an id to artwork it already ships, so a decorated profile takes up
+ * none of a community's upload allowance. An id this deployment's catalog doesn't
+ * know simply renders nothing, which is what lets a profile keep wearing
+ * something the store stopped offering.
+ *
+ * ``extra="forbid"``: the set of things a profile can wear is this list, and
+ * a client sending a key that isn't here is told so rather than having it
+ * quietly stored and never rendered.
+ */
+export interface ProfileDecorationsOutput {
+  banner: string | null;
+  frame: string | null;
+  /**
+   * The colors picked for a frame that takes them; ignored for any other.
+   * @maxItems 2
+   */
+  frame_tint: string[];
+  /** @maxItems 6 */
+  trophies: string[];
+  /** The year on a decoration that carries one; ignored otherwise. */
+  grad_year: number | null;
+}
+
+/**
+ * How a person appears to everyone else.
+ *
+ * Both halves of one idea, which is why it is one enum: what a person picks
+ * for themselves, and what a reader of their name is shown. The picked value
+ * is a standing preference on the account; the shown value is that preference
+ * narrowed by what the process can see — whether they have Initiative open at
+ * all, and whether anyone has touched it lately — which is decided in one
+ * place (``app.services.platform.presence``).
+ *
+ * ``idle`` is the one a person may either pick or be given: left on
+ * ``online``, an account that goes quiet is shown it anyway, and picking it
+ * outright is how someone says they would rather look that way regardless.
+ *
+ * Not to be confused with ``UserStatus`` (the account's standing, which is not
+ * the account holder's to write) or ``custom_status`` (the line they wrote).
+ */
+export type Presence = (typeof Presence)[keyof typeof Presence];
+
+export const Presence = {
+  online: "online",
+  idle: "idle",
+  busy: "busy",
+  offline: "offline",
+} as const;
+
+/**
+ * Who wrote a comment.
+ *
+ * An address never reaches a community, so there is none here; the handle names
+ * the author, and ``display_name`` is the name they set in this community.
+ *
+ * It carries what a picture needs to be drawn the way it is drawn everywhere
+ * else — the decorations and how they are appearing — because a comment is
+ * one of the places a person appears at a size where both are legible.
+ * Neither is private: the same two are on the public profile.
+ */
+export interface CommentAuthor {
+  /** Its id. */
+  id: number;
+  username: string;
+  discriminator: number;
+  display_name?: string | null;
+  avatar_url?: string | null;
+  profile_decorations?: ProfileDecorationsOutput;
+  /**
+   * How they appear, at the moment this was serialized.
+   *
+   * Computed rather than stamped by each endpoint: a comment author is
+   * built in nine places, and what a reader is shown is not a column
+   * anything could select — it is what the account picked narrowed by which
+   * sockets are open. So it is read where the shape is made rather than
+   * passed down to it.
+   */
+  readonly presence: Presence;
+}
+
+/**
+ * Who reacted, named the way comment authors are named.
+ */
+export interface ReactionUser {
+  /** Its id. */
+  id: number;
+  username: string;
+  discriminator: number;
+  display_name?: string | null;
+  avatar_url?: string | null;
+}
+
+/**
+ * One emoji on one target, and who chose it.
+ */
+export interface ReactionGroup {
+  /** The emoji. */
+  emoji: string;
+  /** How many people chose it. */
+  count: number;
+  /** Whether the reader is one of them. */
+  reacted: boolean;
+  /**
+   * The first few people who reacted, oldest first; ``count`` is how
+   * many there are.
+   */
+  users: ReactionUser[];
+}
+
+/**
+ * The newest comment somebody else made on an item.
+ */
+export interface ActivityComment {
+  /** Its id. */
+  id: number;
+  content: string;
+  author: CommentAuthor | null;
+  reactions: ReactionGroup[];
+}
+
 export type SearchEntityType = (typeof SearchEntityType)[keyof typeof SearchEntityType];
 
 export const SearchEntityType = {
@@ -621,6 +745,7 @@ export const Verb = {
   moved: "moved",
   scheduled: "scheduled",
   published: "published",
+  reported: "reported",
 } as const;
 
 /**
@@ -635,6 +760,698 @@ export interface UserPublic {
   avatar_url: string | null;
   status: UserStatus;
   display_name: string | null;
+}
+
+/**
+ * Who did something to a row: what its ``created_by`` (made it) or
+ * ``deleted_by`` (put it in the trash) names.
+ */
+export type ActorKind = (typeof ActorKind)[keyof typeof ActorKind];
+
+export const ActorKind = {
+  member: "member",
+  plugin: "plugin",
+  system: "system",
+} as const;
+
+export type TaskPriority = (typeof TaskPriority)[keyof typeof TaskPriority];
+
+export const TaskPriority = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  urgent: "urgent",
+} as const;
+
+/**
+ * How a repeating task's next date is counted.
+ */
+export type RecurrenceStrategy = (typeof RecurrenceStrategy)[keyof typeof RecurrenceStrategy];
+
+export const RecurrenceStrategy = {
+  fixed: "fixed",
+  rolling: "rolling",
+} as const;
+
+export type TaskStatusCategory = (typeof TaskStatusCategory)[keyof typeof TaskStatusCategory];
+
+export const TaskStatusCategory = {
+  backlog: "backlog",
+  todo: "todo",
+  in_progress: "in_progress",
+  done: "done",
+} as const;
+
+export interface TaskStatusRead {
+  /**
+   * Its name.
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  /** Where it stands in the work, from backlog to done. */
+  category: TaskStatusCategory;
+  /**
+   * Where it goes: lower comes first.
+   * @minimum 0
+   */
+  position: number;
+  /** Whether new tasks start in it. */
+  is_default: boolean;
+  /**
+   * Its color: a hex color, or the name of a preset such as `red`.
+   * @minLength 3
+   * @maxLength 9
+   */
+  color: string;
+  /**
+   * Its icon's name.
+   * @minLength 1
+   * @maxLength 64
+   */
+  icon: string;
+  /** Its id. */
+  id: number;
+  /** The project it is in. */
+  project_id: number;
+}
+
+/**
+ * What a new task of a type starts with, field by field, where whoever
+ * makes it leaves that field empty. A repeat starts only on a task with a
+ * date to count from.
+ */
+export interface TaskTypeStartingValues {
+  /** Its description. */
+  description?: string | null;
+  /**
+   * Its checklist.
+   * @maxItems 50
+   * @items.minLength 1
+   * @items.maxLength 2000
+   */
+  checklist?: string[];
+  /** Its priority. */
+  priority?: TaskPriority | null;
+  /** How it repeats. */
+  recurrence?: string | null;
+  /**
+   * Whether the next one is counted from the due date (``fixed``) or from when this
+   * one was finished (``rolling``).
+   */
+  recurrence_strategy?: RecurrenceStrategy | null;
+  /** The most times a day one that repeats by the hour may be done. */
+  recurrence_limit?: number | null;
+}
+
+/**
+ * One kind of task in a project, and the shape its page is drawn as until
+ * the page is changed.
+ */
+export interface TaskTypeRead {
+  /** Its id. */
+  id: number;
+  /** The project it is in. */
+  project_id: number;
+  /** Its name. */
+  name: string;
+  /** Where it goes: lower comes first. */
+  position: number;
+  /** Whether new tasks are of it. */
+  is_default: boolean;
+  /** Its color: a hex color, or the name of a preset such as `red`. */
+  color: string;
+  /** Its icon's name. */
+  icon: string;
+  /** The layout its tasks' page starts with. */
+  layout_preset: string;
+  /** What a new task of it starts with. */
+  starting_values: TaskTypeStartingValues | null;
+}
+
+/**
+ * Minimal assignee data for task lists.
+ *
+ * A person appears here, so it follows the same two rules every other
+ * community-scoped shape does: the handle is always present and is what renders
+ * when there is no name to show, and ``display_name`` is the name the person
+ * set in this community.
+ */
+export interface TaskAssigneeSummary {
+  /** Its id. */
+  id: number;
+  username: string;
+  discriminator: number;
+  display_name: string | null;
+  avatar_url: string | null;
+  status: UserStatus;
+}
+
+/**
+ * What somebody asked to approve a task answered.
+ */
+export type ApprovalAnswer = (typeof ApprovalAnswer)[keyof typeof ApprovalAnswer];
+
+export const ApprovalAnswer = {
+  approved: "approved",
+  changes_requested: "changes_requested",
+} as const;
+
+/**
+ * Somebody asked to approve a task, and their answer. ``created_by`` is who
+ * asked.
+ */
+export interface TaskApprovalRead {
+  /** The person who made it; ``null`` when a plug-in or Initiative did. */
+  created_by: number | null;
+  /** Whether a member, a plug-in or Initiative made it. */
+  created_by_kind: ActorKind;
+  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
+  created_by_install: number | null;
+  /** Its id. */
+  id: number;
+  /**
+   * Who is asked; ``null`` once they have left, until somebody asks another in
+   * their place.
+   */
+  approver: TaskAssigneeSummary | null;
+  /** What they answered; ``null`` until they answer. */
+  answer: ApprovalAnswer | null;
+  /** When they answered. */
+  answered_at: string | null;
+}
+
+export interface ChecklistProgress {
+  /** How many items are ticked. */
+  completed: number;
+  /** How many items there are. */
+  total: number;
+}
+
+/**
+ * The task a task is part of: the target of its ``part_of`` edge.
+ */
+export interface TaskParentSummary {
+  /** Its id. */
+  id: number;
+  /** Its title. */
+  title: string;
+}
+
+/**
+ * What a property's values are.
+ *
+ * The property types, which every owner may define, and beside them the
+ * kinds only a plug-in's definitions take: ``link`` and ``badge``, and
+ * ``json`` for a key its manifest declares no field for.
+ */
+export type PropertyType = (typeof PropertyType)[keyof typeof PropertyType];
+
+export const PropertyType = {
+  text: "text",
+  number: "number",
+  checkbox: "checkbox",
+  date: "date",
+  datetime: "datetime",
+  url: "url",
+  select: "select",
+  multi_select: "multi_select",
+  user_reference: "user_reference",
+  currency: "currency",
+  scale: "scale",
+  counter: "counter",
+  file: "file",
+  signature: "signature",
+  link: "link",
+  badge: "badge",
+  json: "json",
+} as const;
+
+/**
+ * One option entry for select / multi_select property definitions.
+ */
+export interface PropertyOption {
+  /**
+   * What a value stores.
+   * @minLength 1
+   * @maxLength 64
+   * @pattern ^[A-Za-z0-9][A-Za-z0-9_\-]*$
+   */
+  value: string;
+  /**
+   * What people read.
+   * @minLength 1
+   * @maxLength 100
+   */
+  label: string;
+  /** Its color: a hex color, or the name of a preset such as `red`. */
+  color?: string | null;
+}
+
+/**
+ * The ISO 4217 code a money property's amounts are in.
+ */
+export type CurrencyCode = (typeof CurrencyCode)[keyof typeof CurrencyCode];
+
+export const CurrencyCode = {
+  AED: "AED",
+  AFN: "AFN",
+  ALL: "ALL",
+  AMD: "AMD",
+  AOA: "AOA",
+  ARS: "ARS",
+  AUD: "AUD",
+  AWG: "AWG",
+  AZN: "AZN",
+  BAM: "BAM",
+  BBD: "BBD",
+  BDT: "BDT",
+  BHD: "BHD",
+  BIF: "BIF",
+  BMD: "BMD",
+  BND: "BND",
+  BOB: "BOB",
+  BRL: "BRL",
+  BSD: "BSD",
+  BTN: "BTN",
+  BWP: "BWP",
+  BYN: "BYN",
+  BZD: "BZD",
+  CAD: "CAD",
+  CDF: "CDF",
+  CHF: "CHF",
+  CLP: "CLP",
+  CNY: "CNY",
+  COP: "COP",
+  CRC: "CRC",
+  CUP: "CUP",
+  CVE: "CVE",
+  CZK: "CZK",
+  DJF: "DJF",
+  DKK: "DKK",
+  DOP: "DOP",
+  DZD: "DZD",
+  EGP: "EGP",
+  ERN: "ERN",
+  ETB: "ETB",
+  EUR: "EUR",
+  FJD: "FJD",
+  FKP: "FKP",
+  GBP: "GBP",
+  GEL: "GEL",
+  GHS: "GHS",
+  GIP: "GIP",
+  GMD: "GMD",
+  GNF: "GNF",
+  GTQ: "GTQ",
+  GYD: "GYD",
+  HKD: "HKD",
+  HNL: "HNL",
+  HTG: "HTG",
+  HUF: "HUF",
+  IDR: "IDR",
+  ILS: "ILS",
+  INR: "INR",
+  IQD: "IQD",
+  IRR: "IRR",
+  ISK: "ISK",
+  JMD: "JMD",
+  JOD: "JOD",
+  JPY: "JPY",
+  KES: "KES",
+  KGS: "KGS",
+  KHR: "KHR",
+  KMF: "KMF",
+  KPW: "KPW",
+  KRW: "KRW",
+  KWD: "KWD",
+  KYD: "KYD",
+  KZT: "KZT",
+  LAK: "LAK",
+  LBP: "LBP",
+  LKR: "LKR",
+  LRD: "LRD",
+  LSL: "LSL",
+  LYD: "LYD",
+  MAD: "MAD",
+  MDL: "MDL",
+  MGA: "MGA",
+  MKD: "MKD",
+  MMK: "MMK",
+  MNT: "MNT",
+  MOP: "MOP",
+  MRU: "MRU",
+  MUR: "MUR",
+  MVR: "MVR",
+  MWK: "MWK",
+  MXN: "MXN",
+  MYR: "MYR",
+  MZN: "MZN",
+  NAD: "NAD",
+  NGN: "NGN",
+  NIO: "NIO",
+  NOK: "NOK",
+  NPR: "NPR",
+  NZD: "NZD",
+  OMR: "OMR",
+  PAB: "PAB",
+  PEN: "PEN",
+  PGK: "PGK",
+  PHP: "PHP",
+  PKR: "PKR",
+  PLN: "PLN",
+  PYG: "PYG",
+  QAR: "QAR",
+  RON: "RON",
+  RSD: "RSD",
+  RUB: "RUB",
+  RWF: "RWF",
+  SAR: "SAR",
+  SBD: "SBD",
+  SCR: "SCR",
+  SDG: "SDG",
+  SEK: "SEK",
+  SGD: "SGD",
+  SHP: "SHP",
+  SLE: "SLE",
+  SOS: "SOS",
+  SRD: "SRD",
+  SSP: "SSP",
+  STN: "STN",
+  SVC: "SVC",
+  SYP: "SYP",
+  SZL: "SZL",
+  THB: "THB",
+  TJS: "TJS",
+  TMT: "TMT",
+  TND: "TND",
+  TOP: "TOP",
+  TRY: "TRY",
+  TTD: "TTD",
+  TWD: "TWD",
+  TZS: "TZS",
+  UAH: "UAH",
+  UGX: "UGX",
+  USD: "USD",
+  UYU: "UYU",
+  UZS: "UZS",
+  VED: "VED",
+  VES: "VES",
+  VND: "VND",
+  VUV: "VUV",
+  WST: "WST",
+  XAF: "XAF",
+  XCD: "XCD",
+  XCG: "XCG",
+  XOF: "XOF",
+  XPF: "XPF",
+  YER: "YER",
+  ZAR: "ZAR",
+  ZMW: "ZMW",
+  ZWG: "ZWG",
+} as const;
+
+/**
+ * How a counter field is drawn: a number, a progress bar or a segmented
+ * clock. A bar and a clock need both bounds; a counter without them is
+ * drawn as a number.
+ */
+export type CounterLook = (typeof CounterLook)[keyof typeof CounterLook];
+
+export const CounterLook = {
+  number: "number",
+  bar: "bar",
+  clock: "clock",
+} as const;
+
+/**
+ * How a counter field moves: by ``step`` a tap, never past ``min`` or
+ * ``max``, and back to ``initial`` on a reset. A counter with no value
+ * holds ``initial``. ``look`` is how it is drawn wherever a list's layout
+ * says nothing else.
+ */
+export interface CounterSettingsOutput {
+  /**
+   * How far one step moves it.
+   * @exclusiveMinimum 0
+   */
+  step: number;
+  /** The lowest it goes; ``null`` for no limit. */
+  min: number | null;
+  /** The highest it goes; ``null`` for no limit. */
+  max: number | null;
+  /** What it starts at, and goes back to on a reset. */
+  initial: number;
+  /** How it is drawn. */
+  look: CounterLook;
+}
+
+/**
+ * A tag on a thing, and its value there.
+ */
+export interface TagSummary {
+  /** Its id. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** Its color: a hex color, or the name of a preset such as `red`. */
+  color: string;
+  /** The initiative whose tag it is; none for the community's. */
+  initiative_id: number | null;
+  /** What value it holds; none for a tag that holds none. */
+  type: PropertyType | null;
+  /** For a select or multi-select, its options. */
+  options: PropertyOption[] | null;
+  /** The currency a money tag's amounts are in. */
+  currency: CurrencyCode | null;
+  /** A counter's step, bounds and reset value. */
+  counter: CounterSettingsOutput | null;
+  /**
+   * Its value on the thing, shaped by its type as a property's is; none for
+   * a tag that holds none.
+   */
+  value: unknown;
+}
+
+/**
+ * A custom property and the value it has on something.
+ */
+export interface PropertySummary {
+  /** The property. */
+  property_id: number;
+  /** Its name. */
+  name: string;
+  /** What it holds. */
+  type: PropertyType;
+  /**
+   * Whose property it is, where it is a tool's or a collection's: a tool's kind, or
+   * ``collection``.
+   */
+  owner: string | null;
+  /** The tool's or the collection's id. */
+  owner_id: number | null;
+  /** The installed plug-in that added it; ``null`` for one people made. */
+  install_id: number | null;
+  /** What that plug-in calls it. */
+  key: string | null;
+  /** For a select or multi-select, its options. */
+  options: PropertyOption[] | null;
+  /** A money property's currency. */
+  currency: CurrencyCode | null;
+  /** A counter's step, bounds and reset value. */
+  counter: CounterSettingsOutput | null;
+  /** Shaped by the definition's type. For user_reference, a person: id, username, discriminator, display_name and avatar_url, or an PluginPerson when the reader is an installed plug-in. For file, a file: id, name, file_type and smart_link_url, or its id alone where the reader cannot open it. For signature, the signer as user (a person, shaped as user_reference's), the name they typed and when they signed: user, name and signed_at. A plug-in's value is as the plug-in wrote it: a list field's an array of its elements, newest first, each with its ref, and a value with a state the state beside it. */
+  value: unknown;
+}
+
+/**
+ * What a link means.
+ *
+ * - ``attached``: the two are kept together.
+ * - ``depends_on``: the source can't go ahead until the target is finished.
+ *   The next four are kinds of it, for a task that waits on a task, an event
+ *   or a project. Asking for ``depends_on`` finds them too, and two things
+ *   have one of the five at most each way: making another changes it.
+ * - ``starts_after_finish``: the source can't start until the target finishes.
+ * - ``starts_after_start``: the source can't start until the target starts.
+ * - ``finishes_after_finish``: the source can't finish until the target
+ *   finishes.
+ * - ``finishes_after_start``: the source can't finish until the target starts.
+ * - ``part_of``: the source is a piece of the target.
+ * - ``references``: the source's text names the target.
+ * - ``related_to``: the two belong together.
+ */
+export type RelationshipType = (typeof RelationshipType)[keyof typeof RelationshipType];
+
+export const RelationshipType = {
+  attached: "attached",
+  depends_on: "depends_on",
+  starts_after_finish: "starts_after_finish",
+  starts_after_start: "starts_after_start",
+  finishes_after_finish: "finishes_after_finish",
+  finishes_after_start: "finishes_after_start",
+  part_of: "part_of",
+  references: "references",
+  related_to: "related_to",
+} as const;
+
+/**
+ * One edge from or to a task of a project, as it is stored: the source
+ * depends on, is part of, or is related to the target.
+ */
+export interface TaskEdgeRead {
+  /** Its id. */
+  id: number;
+  /** The task that waits on, or is part of, the other. */
+  source_id: number;
+  /** The task it waits on, or is part of. */
+  target_id: number;
+  /** How the source is tied to the target. */
+  relationship_type: RelationshipType;
+}
+
+/**
+ * Lightweight schema for task list endpoints - excludes heavy nested data
+ */
+export interface TaskListRead {
+  /** The person who made it; ``null`` when a plug-in or Initiative did. */
+  created_by: number | null;
+  /** Whether a member, a plug-in or Initiative made it. */
+  created_by_kind: ActorKind;
+  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
+  created_by_install: number | null;
+  /** Its title. */
+  title: string;
+  /** How pressing it is. */
+  priority: TaskPriority;
+  /** When work on it starts. */
+  start_date: string | null;
+  /** When it is due. */
+  due_date: string | null;
+  /** How it repeats, as RFC 5545 lines; ``null`` for one that doesn't. */
+  recurrence: string | null;
+  /**
+   * Whether the next one is counted from the due date (``fixed``) or from when this
+   * one was finished (``rolling``).
+   */
+  recurrence_strategy: RecurrenceStrategy;
+  /** The most times a day a task that repeats by the hour may be done. */
+  recurrence_limit: number | null;
+  /**
+   * The description's opening words, as plain text. The whole text is on one task's
+   * own read.
+   */
+  description_excerpt: string | null;
+  /** Whether it has a description. */
+  has_description: boolean;
+  /** Its id. */
+  id: number;
+  /** The project it is in. */
+  project_id: number;
+  /** Its status. */
+  task_status_id: number;
+  /** Its status, to show. */
+  task_status: TaskStatusRead;
+  /** Which of its project's task types the task is. */
+  task_type_id: number;
+  /** Its type. */
+  task_type: TaskTypeRead;
+  /** When it was made. */
+  created_at: string;
+  /** When it last changed. */
+  updated_at: string;
+  /** When it was finished; ``null`` while it isn't. */
+  completed_at: string | null;
+  /** Where it goes: lower comes first. */
+  position: number;
+  /** When it was archived; `null` while it is live. */
+  archived_at: string | null;
+  /** The people on it. */
+  assignees: TaskAssigneeSummary[];
+  /** Who it asks to approve it, in the order they were asked. */
+  approvals: TaskApprovalRead[];
+  /** How many of its series came before it. */
+  recurrence_occurrence_count: number;
+  /** How many minutes the start is moved by to land on the rule's days. */
+  recurrence_shift: number;
+  /** The start its ``fixed`` series is counted from. */
+  recurrence_anchor: string | null;
+  /**
+   * How many of the series came before that start.
+   * @minimum 0
+   */
+  recurrence_anchor_count: number;
+  /** No occurrence of the series starts after this; None while it goes on. */
+  recurrence_until: string | null;
+  /** How many comments it has. */
+  comment_count: number;
+  /** How many things it depends on are not finished. */
+  blocked_by_open_count: number;
+  /** The community it is in. */
+  community_id: number | null;
+  /** What its community is called. */
+  community_name: string | null;
+  /** What its project is called. */
+  project_name: string | null;
+  /** The initiative it is in. */
+  initiative_id: number | null;
+  /** What its initiative is called. */
+  initiative_name: string | null;
+  /** Its initiative's color. */
+  initiative_color: string | null;
+  /** How much of its checklist is ticked; ``null`` for a task with none. */
+  checklist_progress: ChecklistProgress | null;
+  /** The task this one is part of, where the reader can open it. */
+  parent: TaskParentSummary | null;
+  /**
+   * How many of its subtasks are done, of those not archived; ``null`` for a task
+   * with none.
+   */
+  subtask_progress: ChecklistProgress | null;
+  /** Its tags, each with its value. */
+  tags: TagSummary[];
+  /** Its custom property values. */
+  properties: PropertySummary[];
+  /**
+   * Its dependencies and part-of links to other tasks, either way, oldest
+   * first, where the reader can open the other task too. A link between two
+   * listed tasks is on both rows.
+   */
+  relations: TaskEdgeRead[];
+}
+
+export type RSVPStatus = (typeof RSVPStatus)[keyof typeof RSVPStatus];
+
+export const RSVPStatus = {
+  pending: "pending",
+  accepted: "accepted",
+  declined: "declined",
+  tentative: "tentative",
+} as const;
+
+/**
+ * An event as its card shows it.
+ */
+export interface ActivityEvent {
+  start_at: string;
+  end_at: string;
+  all_day: boolean;
+  /**
+   * The reader's answer; ``null`` where they aren't asked, or the event
+   * repeats and is answered a date at a time.
+   */
+  rsvp_status: RSVPStatus | null;
+}
+
+/**
+ * What an item's latest move took it from. A value it did not move is
+ * ``null``.
+ */
+export interface ActivityWas {
+  task_status: TaskStatusRead | null;
+  start_date: string | null;
+  due_date: string | null;
+  start_at: string | null;
 }
 
 /**
@@ -657,6 +1474,15 @@ export interface ActivityEntry {
   latest: string;
   /** What happened, each once. */
   verbs: Verb[];
+  /** The latest of it. */
+  latest_verb: Verb;
+  /** What the latest change touched, by the names the change log gives. */
+  latest_changed: string[];
+  /**
+   * The plug-in that made the latest change, by install; ``null`` when a
+   * person did.
+   */
+  latest_install: number | null;
   /**
    * What was edited on it, each once: its fields by name, ``body``
    * for its text.
@@ -673,6 +1499,16 @@ export interface ActivityEntry {
   installs: number[];
   /** How many people and plug-ins did, the ones named included. */
   actor_count: number;
+  /** The task it is, as it is now. */
+  task: TaskListRead | null;
+  /** The event it is, as it is now. */
+  event: ActivityEvent | null;
+  /** Whether it has a conversation. */
+  commentable: boolean;
+  /** The newest comment on it by somebody else, where it was commented on. */
+  comment: ActivityComment | null;
+  /** What its latest move took it from, for whoever can read its history. */
+  was: ActivityWas | null;
 }
 
 export interface ActivityFeedPage {
@@ -682,18 +1518,6 @@ export interface ActivityFeedPage {
   page_size: number;
   has_next: boolean;
 }
-
-/**
- * Who did something to a row: what its ``created_by`` (made it) or
- * ``deleted_by`` (put it in the trash) names.
- */
-export type ActorKind = (typeof ActorKind)[keyof typeof ActorKind];
-
-export const ActorKind = {
-  member: "member",
-  plugin: "plugin",
-  system: "system",
-} as const;
 
 /**
  * A part of administering a community, held as a whole.
@@ -1065,16 +1889,6 @@ export interface AppConfig {
   /** The newest desktop app release this server's web app runs on. */
   min_desktop_version: string;
 }
-
-/**
- * What somebody asked to approve a task answered.
- */
-export type ApprovalAnswer = (typeof ApprovalAnswer)[keyof typeof ApprovalAnswer];
-
-export const ApprovalAnswer = {
-  approved: "approved",
-  changes_requested: "changes_requested",
-} as const;
 
 /**
  * Many things of one kind to archive, or to take back out, together: every
@@ -1814,312 +2628,6 @@ export interface CalendarCreate {
 }
 
 /**
- * What a property's values are.
- *
- * The property types, which every owner may define, and beside them the
- * kinds only a plug-in's definitions take: ``link`` and ``badge``, and
- * ``json`` for a key its manifest declares no field for.
- */
-export type PropertyType = (typeof PropertyType)[keyof typeof PropertyType];
-
-export const PropertyType = {
-  text: "text",
-  number: "number",
-  checkbox: "checkbox",
-  date: "date",
-  datetime: "datetime",
-  url: "url",
-  select: "select",
-  multi_select: "multi_select",
-  user_reference: "user_reference",
-  currency: "currency",
-  scale: "scale",
-  counter: "counter",
-  file: "file",
-  signature: "signature",
-  link: "link",
-  badge: "badge",
-  json: "json",
-} as const;
-
-/**
- * One option entry for select / multi_select property definitions.
- */
-export interface PropertyOption {
-  /**
-   * What a value stores.
-   * @minLength 1
-   * @maxLength 64
-   * @pattern ^[A-Za-z0-9][A-Za-z0-9_\-]*$
-   */
-  value: string;
-  /**
-   * What people read.
-   * @minLength 1
-   * @maxLength 100
-   */
-  label: string;
-  /** Its color: a hex color, or the name of a preset such as `red`. */
-  color?: string | null;
-}
-
-/**
- * The ISO 4217 code a money property's amounts are in.
- */
-export type CurrencyCode = (typeof CurrencyCode)[keyof typeof CurrencyCode];
-
-export const CurrencyCode = {
-  AED: "AED",
-  AFN: "AFN",
-  ALL: "ALL",
-  AMD: "AMD",
-  AOA: "AOA",
-  ARS: "ARS",
-  AUD: "AUD",
-  AWG: "AWG",
-  AZN: "AZN",
-  BAM: "BAM",
-  BBD: "BBD",
-  BDT: "BDT",
-  BHD: "BHD",
-  BIF: "BIF",
-  BMD: "BMD",
-  BND: "BND",
-  BOB: "BOB",
-  BRL: "BRL",
-  BSD: "BSD",
-  BTN: "BTN",
-  BWP: "BWP",
-  BYN: "BYN",
-  BZD: "BZD",
-  CAD: "CAD",
-  CDF: "CDF",
-  CHF: "CHF",
-  CLP: "CLP",
-  CNY: "CNY",
-  COP: "COP",
-  CRC: "CRC",
-  CUP: "CUP",
-  CVE: "CVE",
-  CZK: "CZK",
-  DJF: "DJF",
-  DKK: "DKK",
-  DOP: "DOP",
-  DZD: "DZD",
-  EGP: "EGP",
-  ERN: "ERN",
-  ETB: "ETB",
-  EUR: "EUR",
-  FJD: "FJD",
-  FKP: "FKP",
-  GBP: "GBP",
-  GEL: "GEL",
-  GHS: "GHS",
-  GIP: "GIP",
-  GMD: "GMD",
-  GNF: "GNF",
-  GTQ: "GTQ",
-  GYD: "GYD",
-  HKD: "HKD",
-  HNL: "HNL",
-  HTG: "HTG",
-  HUF: "HUF",
-  IDR: "IDR",
-  ILS: "ILS",
-  INR: "INR",
-  IQD: "IQD",
-  IRR: "IRR",
-  ISK: "ISK",
-  JMD: "JMD",
-  JOD: "JOD",
-  JPY: "JPY",
-  KES: "KES",
-  KGS: "KGS",
-  KHR: "KHR",
-  KMF: "KMF",
-  KPW: "KPW",
-  KRW: "KRW",
-  KWD: "KWD",
-  KYD: "KYD",
-  KZT: "KZT",
-  LAK: "LAK",
-  LBP: "LBP",
-  LKR: "LKR",
-  LRD: "LRD",
-  LSL: "LSL",
-  LYD: "LYD",
-  MAD: "MAD",
-  MDL: "MDL",
-  MGA: "MGA",
-  MKD: "MKD",
-  MMK: "MMK",
-  MNT: "MNT",
-  MOP: "MOP",
-  MRU: "MRU",
-  MUR: "MUR",
-  MVR: "MVR",
-  MWK: "MWK",
-  MXN: "MXN",
-  MYR: "MYR",
-  MZN: "MZN",
-  NAD: "NAD",
-  NGN: "NGN",
-  NIO: "NIO",
-  NOK: "NOK",
-  NPR: "NPR",
-  NZD: "NZD",
-  OMR: "OMR",
-  PAB: "PAB",
-  PEN: "PEN",
-  PGK: "PGK",
-  PHP: "PHP",
-  PKR: "PKR",
-  PLN: "PLN",
-  PYG: "PYG",
-  QAR: "QAR",
-  RON: "RON",
-  RSD: "RSD",
-  RUB: "RUB",
-  RWF: "RWF",
-  SAR: "SAR",
-  SBD: "SBD",
-  SCR: "SCR",
-  SDG: "SDG",
-  SEK: "SEK",
-  SGD: "SGD",
-  SHP: "SHP",
-  SLE: "SLE",
-  SOS: "SOS",
-  SRD: "SRD",
-  SSP: "SSP",
-  STN: "STN",
-  SVC: "SVC",
-  SYP: "SYP",
-  SZL: "SZL",
-  THB: "THB",
-  TJS: "TJS",
-  TMT: "TMT",
-  TND: "TND",
-  TOP: "TOP",
-  TRY: "TRY",
-  TTD: "TTD",
-  TWD: "TWD",
-  TZS: "TZS",
-  UAH: "UAH",
-  UGX: "UGX",
-  USD: "USD",
-  UYU: "UYU",
-  UZS: "UZS",
-  VED: "VED",
-  VES: "VES",
-  VND: "VND",
-  VUV: "VUV",
-  WST: "WST",
-  XAF: "XAF",
-  XCD: "XCD",
-  XCG: "XCG",
-  XOF: "XOF",
-  XPF: "XPF",
-  YER: "YER",
-  ZAR: "ZAR",
-  ZMW: "ZMW",
-  ZWG: "ZWG",
-} as const;
-
-/**
- * How a counter field is drawn: a number, a progress bar or a segmented
- * clock. A bar and a clock need both bounds; a counter without them is
- * drawn as a number.
- */
-export type CounterLook = (typeof CounterLook)[keyof typeof CounterLook];
-
-export const CounterLook = {
-  number: "number",
-  bar: "bar",
-  clock: "clock",
-} as const;
-
-/**
- * How a counter field moves: by ``step`` a tap, never past ``min`` or
- * ``max``, and back to ``initial`` on a reset. A counter with no value
- * holds ``initial``. ``look`` is how it is drawn wherever a list's layout
- * says nothing else.
- */
-export interface CounterSettingsOutput {
-  /**
-   * How far one step moves it.
-   * @exclusiveMinimum 0
-   */
-  step: number;
-  /** The lowest it goes; ``null`` for no limit. */
-  min: number | null;
-  /** The highest it goes; ``null`` for no limit. */
-  max: number | null;
-  /** What it starts at, and goes back to on a reset. */
-  initial: number;
-  /** How it is drawn. */
-  look: CounterLook;
-}
-
-/**
- * A custom property and the value it has on something.
- */
-export interface PropertySummary {
-  /** The property. */
-  property_id: number;
-  /** Its name. */
-  name: string;
-  /** What it holds. */
-  type: PropertyType;
-  /**
-   * Whose property it is, where it is a tool's or a collection's: a tool's kind, or
-   * ``collection``.
-   */
-  owner: string | null;
-  /** The tool's or the collection's id. */
-  owner_id: number | null;
-  /** The installed plug-in that added it; ``null`` for one people made. */
-  install_id: number | null;
-  /** What that plug-in calls it. */
-  key: string | null;
-  /** For a select or multi-select, its options. */
-  options: PropertyOption[] | null;
-  /** A money property's currency. */
-  currency: CurrencyCode | null;
-  /** A counter's step, bounds and reset value. */
-  counter: CounterSettingsOutput | null;
-  /** Shaped by the definition's type. For user_reference, a person: id, username, discriminator, display_name and avatar_url, or an PluginPerson when the reader is an installed plug-in. For file, a file: id, name, file_type and smart_link_url, or its id alone where the reader cannot open it. For signature, the signer as user (a person, shaped as user_reference's), the name they typed and when they signed: user, name and signed_at. A plug-in's value is as the plug-in wrote it: a list field's an array of its elements, newest first, each with its ref, and a value with a state the state beside it. */
-  value: unknown;
-}
-
-/**
- * A tag on a thing, and its value there.
- */
-export interface TagSummary {
-  /** Its id. */
-  id: number;
-  /** Its name. */
-  name: string;
-  /** Its color: a hex color, or the name of a preset such as `red`. */
-  color: string;
-  /** The initiative whose tag it is; none for the community's. */
-  initiative_id: number | null;
-  /** What value it holds; none for a tag that holds none. */
-  type: PropertyType | null;
-  /** For a select or multi-select, its options. */
-  options: PropertyOption[] | null;
-  /** The currency a money tag's amounts are in. */
-  currency: CurrencyCode | null;
-  /** A counter's step, bounds and reset value. */
-  counter: CounterSettingsOutput | null;
-  /**
-   * Its value on the thing, shaped by its type as a property's is; none for
-   * a tag that holds none.
-   */
-  value: unknown;
-}
-
-/**
  * What the caller may do to a piece of content: each flag is the check the route
  * that does it runs.
  */
@@ -2207,336 +2715,6 @@ export interface CalendarEventSummary {
   attendee_previews: CalendarEventAttendeePreview[];
   /** The other calendars it is part of, which show it too. */
   part_of_calendar_ids: number[];
-}
-
-export type TaskPriority = (typeof TaskPriority)[keyof typeof TaskPriority];
-
-export const TaskPriority = {
-  low: "low",
-  medium: "medium",
-  high: "high",
-  urgent: "urgent",
-} as const;
-
-/**
- * How a repeating task's next date is counted.
- */
-export type RecurrenceStrategy = (typeof RecurrenceStrategy)[keyof typeof RecurrenceStrategy];
-
-export const RecurrenceStrategy = {
-  fixed: "fixed",
-  rolling: "rolling",
-} as const;
-
-export type TaskStatusCategory = (typeof TaskStatusCategory)[keyof typeof TaskStatusCategory];
-
-export const TaskStatusCategory = {
-  backlog: "backlog",
-  todo: "todo",
-  in_progress: "in_progress",
-  done: "done",
-} as const;
-
-export interface TaskStatusRead {
-  /**
-   * Its name.
-   * @minLength 1
-   * @maxLength 100
-   */
-  name: string;
-  /** Where it stands in the work, from backlog to done. */
-  category: TaskStatusCategory;
-  /**
-   * Where it goes: lower comes first.
-   * @minimum 0
-   */
-  position: number;
-  /** Whether new tasks start in it. */
-  is_default: boolean;
-  /**
-   * Its color: a hex color, or the name of a preset such as `red`.
-   * @minLength 3
-   * @maxLength 9
-   */
-  color: string;
-  /**
-   * Its icon's name.
-   * @minLength 1
-   * @maxLength 64
-   */
-  icon: string;
-  /** Its id. */
-  id: number;
-  /** The project it is in. */
-  project_id: number;
-}
-
-/**
- * What a new task of a type starts with, field by field, where whoever
- * makes it leaves that field empty. A repeat starts only on a task with a
- * date to count from.
- */
-export interface TaskTypeStartingValues {
-  /** Its description. */
-  description?: string | null;
-  /**
-   * Its checklist.
-   * @maxItems 50
-   * @items.minLength 1
-   * @items.maxLength 2000
-   */
-  checklist?: string[];
-  /** Its priority. */
-  priority?: TaskPriority | null;
-  /** How it repeats. */
-  recurrence?: string | null;
-  /**
-   * Whether the next one is counted from the due date (``fixed``) or from when this
-   * one was finished (``rolling``).
-   */
-  recurrence_strategy?: RecurrenceStrategy | null;
-  /** The most times a day one that repeats by the hour may be done. */
-  recurrence_limit?: number | null;
-}
-
-/**
- * One kind of task in a project, and the shape its page is drawn as until
- * the page is changed.
- */
-export interface TaskTypeRead {
-  /** Its id. */
-  id: number;
-  /** The project it is in. */
-  project_id: number;
-  /** Its name. */
-  name: string;
-  /** Where it goes: lower comes first. */
-  position: number;
-  /** Whether new tasks are of it. */
-  is_default: boolean;
-  /** Its color: a hex color, or the name of a preset such as `red`. */
-  color: string;
-  /** Its icon's name. */
-  icon: string;
-  /** The layout its tasks' page starts with. */
-  layout_preset: string;
-  /** What a new task of it starts with. */
-  starting_values: TaskTypeStartingValues | null;
-}
-
-/**
- * Minimal assignee data for task lists.
- *
- * A person appears here, so it follows the same two rules every other
- * community-scoped shape does: the handle is always present and is what renders
- * when there is no name to show, and ``display_name`` is the name the person
- * set in this community.
- */
-export interface TaskAssigneeSummary {
-  /** Its id. */
-  id: number;
-  username: string;
-  discriminator: number;
-  display_name: string | null;
-  avatar_url: string | null;
-  status: UserStatus;
-}
-
-/**
- * Somebody asked to approve a task, and their answer. ``created_by`` is who
- * asked.
- */
-export interface TaskApprovalRead {
-  /** The person who made it; ``null`` when a plug-in or Initiative did. */
-  created_by: number | null;
-  /** Whether a member, a plug-in or Initiative made it. */
-  created_by_kind: ActorKind;
-  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
-  created_by_install: number | null;
-  /** Its id. */
-  id: number;
-  /**
-   * Who is asked; ``null`` once they have left, until somebody asks another in
-   * their place.
-   */
-  approver: TaskAssigneeSummary | null;
-  /** What they answered; ``null`` until they answer. */
-  answer: ApprovalAnswer | null;
-  /** When they answered. */
-  answered_at: string | null;
-}
-
-export interface ChecklistProgress {
-  /** How many items are ticked. */
-  completed: number;
-  /** How many items there are. */
-  total: number;
-}
-
-/**
- * The task a task is part of: the target of its ``part_of`` edge.
- */
-export interface TaskParentSummary {
-  /** Its id. */
-  id: number;
-  /** Its title. */
-  title: string;
-}
-
-/**
- * What a link means.
- *
- * - ``attached``: the two are kept together.
- * - ``depends_on``: the source can't go ahead until the target is finished.
- *   The next four are kinds of it, for a task that waits on a task, an event
- *   or a project. Asking for ``depends_on`` finds them too, and two things
- *   have one of the five at most each way: making another changes it.
- * - ``starts_after_finish``: the source can't start until the target finishes.
- * - ``starts_after_start``: the source can't start until the target starts.
- * - ``finishes_after_finish``: the source can't finish until the target
- *   finishes.
- * - ``finishes_after_start``: the source can't finish until the target starts.
- * - ``part_of``: the source is a piece of the target.
- * - ``references``: the source's text names the target.
- * - ``related_to``: the two belong together.
- */
-export type RelationshipType = (typeof RelationshipType)[keyof typeof RelationshipType];
-
-export const RelationshipType = {
-  attached: "attached",
-  depends_on: "depends_on",
-  starts_after_finish: "starts_after_finish",
-  starts_after_start: "starts_after_start",
-  finishes_after_finish: "finishes_after_finish",
-  finishes_after_start: "finishes_after_start",
-  part_of: "part_of",
-  references: "references",
-  related_to: "related_to",
-} as const;
-
-/**
- * One edge from or to a task of a project, as it is stored: the source
- * depends on, is part of, or is related to the target.
- */
-export interface TaskEdgeRead {
-  /** Its id. */
-  id: number;
-  /** The task that waits on, or is part of, the other. */
-  source_id: number;
-  /** The task it waits on, or is part of. */
-  target_id: number;
-  /** How the source is tied to the target. */
-  relationship_type: RelationshipType;
-}
-
-/**
- * Lightweight schema for task list endpoints - excludes heavy nested data
- */
-export interface TaskListRead {
-  /** The person who made it; ``null`` when a plug-in or Initiative did. */
-  created_by: number | null;
-  /** Whether a member, a plug-in or Initiative made it. */
-  created_by_kind: ActorKind;
-  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
-  created_by_install: number | null;
-  /** Its title. */
-  title: string;
-  /** How pressing it is. */
-  priority: TaskPriority;
-  /** When work on it starts. */
-  start_date: string | null;
-  /** When it is due. */
-  due_date: string | null;
-  /** How it repeats, as RFC 5545 lines; ``null`` for one that doesn't. */
-  recurrence: string | null;
-  /**
-   * Whether the next one is counted from the due date (``fixed``) or from when this
-   * one was finished (``rolling``).
-   */
-  recurrence_strategy: RecurrenceStrategy;
-  /** The most times a day a task that repeats by the hour may be done. */
-  recurrence_limit: number | null;
-  /**
-   * The description's opening words, as plain text. The whole text is on one task's
-   * own read.
-   */
-  description_excerpt: string | null;
-  /** Whether it has a description. */
-  has_description: boolean;
-  /** Its id. */
-  id: number;
-  /** The project it is in. */
-  project_id: number;
-  /** Its status. */
-  task_status_id: number;
-  /** Its status, to show. */
-  task_status: TaskStatusRead;
-  /** Which of its project's task types the task is. */
-  task_type_id: number;
-  /** Its type. */
-  task_type: TaskTypeRead;
-  /** When it was made. */
-  created_at: string;
-  /** When it last changed. */
-  updated_at: string;
-  /** When it was finished; ``null`` while it isn't. */
-  completed_at: string | null;
-  /** Where it goes: lower comes first. */
-  position: number;
-  /** When it was archived; `null` while it is live. */
-  archived_at: string | null;
-  /** The people on it. */
-  assignees: TaskAssigneeSummary[];
-  /** Who it asks to approve it, in the order they were asked. */
-  approvals: TaskApprovalRead[];
-  /** How many of its series came before it. */
-  recurrence_occurrence_count: number;
-  /** How many minutes the start is moved by to land on the rule's days. */
-  recurrence_shift: number;
-  /** The start its ``fixed`` series is counted from. */
-  recurrence_anchor: string | null;
-  /**
-   * How many of the series came before that start.
-   * @minimum 0
-   */
-  recurrence_anchor_count: number;
-  /** No occurrence of the series starts after this; None while it goes on. */
-  recurrence_until: string | null;
-  /** How many comments it has. */
-  comment_count: number;
-  /** How many things it depends on are not finished. */
-  blocked_by_open_count: number;
-  /** The community it is in. */
-  community_id: number | null;
-  /** What its community is called. */
-  community_name: string | null;
-  /** What its project is called. */
-  project_name: string | null;
-  /** The initiative it is in. */
-  initiative_id: number | null;
-  /** What its initiative is called. */
-  initiative_name: string | null;
-  /** Its initiative's color. */
-  initiative_color: string | null;
-  /** How much of its checklist is ticked; ``null`` for a task with none. */
-  checklist_progress: ChecklistProgress | null;
-  /** The task this one is part of, where the reader can open it. */
-  parent: TaskParentSummary | null;
-  /**
-   * How many of its subtasks are done, of those not archived; ``null`` for a task
-   * with none.
-   */
-  subtask_progress: ChecklistProgress | null;
-  /** Its tags, each with its value. */
-  tags: TagSummary[];
-  /** Its custom property values. */
-  properties: PropertySummary[];
-  /**
-   * Its dependencies and part-of links to other tasks, either way, oldest
-   * first, where the reader can open the other task too. A link between two
-   * listed tasks is on both rows.
-   */
-  relations: TaskEdgeRead[];
 }
 
 export interface ProjectCan {
@@ -2693,119 +2871,6 @@ export interface ToolCan {
   unarchive: boolean;
 }
 
-/**
- * How a profile is dressed: a banner, a frame, trophies under it.
- *
- * Every value is an **id naming a catalog entry**, never an image. The client
- * resolves an id to artwork it already ships, so a decorated profile takes up
- * none of a community's upload allowance. An id this deployment's catalog doesn't
- * know simply renders nothing, which is what lets a profile keep wearing
- * something the store stopped offering.
- *
- * ``extra="forbid"``: the set of things a profile can wear is this list, and
- * a client sending a key that isn't here is told so rather than having it
- * quietly stored and never rendered.
- */
-export interface ProfileDecorationsOutput {
-  banner: string | null;
-  frame: string | null;
-  /**
-   * The colors picked for a frame that takes them; ignored for any other.
-   * @maxItems 2
-   */
-  frame_tint: string[];
-  /** @maxItems 6 */
-  trophies: string[];
-  /** The year on a decoration that carries one; ignored otherwise. */
-  grad_year: number | null;
-}
-
-/**
- * How a person appears to everyone else.
- *
- * Both halves of one idea, which is why it is one enum: what a person picks
- * for themselves, and what a reader of their name is shown. The picked value
- * is a standing preference on the account; the shown value is that preference
- * narrowed by what the process can see — whether they have Initiative open at
- * all, and whether anyone has touched it lately — which is decided in one
- * place (``app.services.platform.presence``).
- *
- * ``idle`` is the one a person may either pick or be given: left on
- * ``online``, an account that goes quiet is shown it anyway, and picking it
- * outright is how someone says they would rather look that way regardless.
- *
- * Not to be confused with ``UserStatus`` (the account's standing, which is not
- * the account holder's to write) or ``custom_status`` (the line they wrote).
- */
-export type Presence = (typeof Presence)[keyof typeof Presence];
-
-export const Presence = {
-  online: "online",
-  idle: "idle",
-  busy: "busy",
-  offline: "offline",
-} as const;
-
-/**
- * Who wrote a comment.
- *
- * An address never reaches a community, so there is none here; the handle names
- * the author, and ``display_name`` is the name they set in this community.
- *
- * It carries what a picture needs to be drawn the way it is drawn everywhere
- * else — the decorations and how they are appearing — because a comment is
- * one of the places a person appears at a size where both are legible.
- * Neither is private: the same two are on the public profile.
- */
-export interface CommentAuthor {
-  /** Its id. */
-  id: number;
-  username: string;
-  discriminator: number;
-  display_name?: string | null;
-  avatar_url?: string | null;
-  profile_decorations?: ProfileDecorationsOutput;
-  /**
-   * How they appear, at the moment this was serialized.
-   *
-   * Computed rather than stamped by each endpoint: a comment author is
-   * built in nine places, and what a reader is shown is not a column
-   * anything could select — it is what the account picked narrowed by which
-   * sockets are open. So it is read where the shape is made rather than
-   * passed down to it.
-   */
-  readonly presence: Presence;
-}
-
-/**
- * Who reacted, named the way comment authors are named.
- */
-export interface ReactionUser {
-  /** Its id. */
-  id: number;
-  username: string;
-  discriminator: number;
-  display_name?: string | null;
-  avatar_url?: string | null;
-}
-
-/**
- * One emoji on one target, and who chose it.
- */
-export interface ReactionGroup {
-  /** The emoji. */
-  emoji: string;
-  /** How many people chose it. */
-  count: number;
-  /** Whether the reader is one of them. */
-  reacted: boolean;
-  /**
-   * The first few people who reacted, oldest first; ``count`` is how
-   * many there are.
-   */
-  users: ReactionUser[];
-}
-
 export interface PollOptionRead {
   /** Its id. */
   id: number;
@@ -2946,15 +3011,6 @@ export interface CalendarEntriesResponse {
   /** The published notices whose poll closes in the window. */
   polls: PostRead[];
 }
-
-export type RSVPStatus = (typeof RSVPStatus)[keyof typeof RSVPStatus];
-
-export const RSVPStatus = {
-  pending: "pending",
-  accepted: "accepted",
-  declined: "declined",
-  tentative: "tentative",
-} as const;
 
 export interface CalendarEventAttendeeRead {
   /** Who was asked. */
