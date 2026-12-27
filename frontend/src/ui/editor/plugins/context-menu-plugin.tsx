@@ -39,7 +39,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
-import { $isObjectNode, $press, $selectedObjects } from "@/ui/editor/layers";
+import { $isObjectNode, $press, $selectedObjects, $selectObjects } from "@/ui/editor/layers";
 import { WRAP_MODES } from "@/ui/editor/nodes/format-state";
 import {
   $arrangeActions,
@@ -363,6 +363,8 @@ export function ContextMenuPlugin(): JSX.Element {
       new NodeContextMenuSeparator({ $showOn: $isObjectNode }),
       new NodeContextMenuOption(t("contextMenu.editAltText"), {
         $onSelect: () => {
+          // One's own words: not its group's, nor all that is selected.
+          if (decoratorKeyRef.current) $selectObjects([decoratorKeyRef.current]);
           // After the click: the menu hands focus back as it closes, which the
           // alt text field would lose.
           setTimeout(() => {

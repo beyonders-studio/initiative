@@ -89,7 +89,8 @@ const DashChoices = ({
   onChange,
 }: {
   labelledBy: string;
-  dash: Format["dash"];
+  /** None where what is selected has different ones. */
+  dash: Format["dash"] | null;
   onChange: FormatChange;
 }) => {
   const { t } = useTranslation("editor");
@@ -98,7 +99,7 @@ const DashChoices = ({
       type="single"
       aria-labelledby={labelledBy}
       className="grid grid-cols-2"
-      value={now}
+      value={now ?? ""}
       onValueChange={(dash) => dash && onChange({ dash: dash as Format["dash"] })}
     >
       {DASHES.map((dash) => (
@@ -118,7 +119,15 @@ const DashChoices = ({
 
 /** A line's arrowheads, at its start and at its end side by side, each drawn
  *  on a short line as it would end. */
-export const LineEnds = ({ format, onChange }: { format: Format; onChange: FormatChange }) => {
+export const LineEnds = ({
+  format,
+  varies = [],
+  onChange,
+}: {
+  format: Format;
+  varies?: Formatted["varies"];
+  onChange: FormatChange;
+}) => {
   const { t } = useTranslation("editor");
   const id = useId();
   const ends = (["headEnd", "tailEnd"] as const).map((end) => (
@@ -130,7 +139,7 @@ export const LineEnds = ({ format, onChange }: { format: Format; onChange: Forma
         type="single"
         aria-labelledby={`${id}-${end}`}
         className="grid grid-cols-2"
-        value={format[end]?.type ?? "none"}
+        value={varies.includes(end) ? "" : (format[end]?.type ?? "none")}
         onValueChange={(type) =>
           type &&
           onChange({
@@ -495,8 +504,12 @@ export interface Formatted {
   /** How the first of them is formatted, which what is picked changes on all
    *  of them. */
   format: ObjectFormat;
+  /** What of it is not the same on all of them. */
+  varies: readonly (keyof ObjectFormat)[];
   /** How many there are. */
   count: number;
+  /** Any of them has an outline. */
+  outlined: boolean;
   /** Among them, shapes a fill shows in, a line or a connector, and pictures. */
   filled: boolean;
   lines: boolean;
@@ -516,7 +529,7 @@ export interface Formatted {
  * is dragged and kept when it is let go.
  */
 export function FormatPanel({
-  about: { format, count, filled, lines, pictures, place, together, sample },
+  about: { format, varies, count, outlined, filled, lines, pictures, place, together, sample },
   wraps,
   arrange,
   altTextFocused,
@@ -607,13 +620,13 @@ export function FormatPanel({
           value={format.outline}
           onPick={(outline) => onChange({ outline })}
         />
-        {format.outline || lines ? (
+        {outlined || lines ? (
           <>
             <ToggleGroup
               type="single"
               aria-label={t("outlineWeight")}
               className="grid grid-cols-7"
-              value={String(points)}
+              value={varies.includes("outlineWidth") ? "" : String(points)}
               onValueChange={(value) =>
                 value && onChange({ outlineWidth: (Number(value) * 4) / 3 })
               }
@@ -637,10 +650,14 @@ export function FormatPanel({
             <span id={`${id}-dashes`} className="sr-only">
               {t("outlineDashes")}
             </span>
-            <DashChoices labelledBy={`${id}-dashes`} dash={format.dash} onChange={onChange} />
+            <DashChoices
+              labelledBy={`${id}-dashes`}
+              dash={varies.includes("dash") ? null : format.dash}
+              onChange={onChange}
+            />
           </>
         ) : null}
-        {lines ? <LineEnds format={format} onChange={onChange} /> : null}
+        {lines ? <LineEnds format={format} varies={varies} onChange={onChange} /> : null}
       </Section>
       <Section title={t("wrap.label")}>
         <WrapChoices tiles actions={wraps} />
@@ -680,7 +697,7 @@ export function FormatPanel({
               <div className="flex items-center gap-2">
                 <NumberField
                   label={t("wrap.fromLeft")}
-                  sign="X"
+                  sign={t("formatPanel.leftSign")}
                   value={place.x / unit.px}
                   min={0}
                   step={unit.step}
@@ -689,7 +706,7 @@ export function FormatPanel({
                 />
                 <NumberField
                   label={t("wrap.fromLine")}
-                  sign="Y"
+                  sign={t("formatPanel.lineSign")}
                   value={place.y / unit.px}
                   step={unit.step}
                   unit={sign}
@@ -762,7 +779,7 @@ export function FormatPanel({
           type="single"
           aria-label={t("formatPanel.shadow")}
           className="grid grid-cols-2"
-          value={format.shadow ? "shadow" : "none"}
+          value={varies.includes("shadow") ? "" : format.shadow ? "shadow" : "none"}
           onValueChange={(value) => value && onChange({ shadow: value === "shadow" })}
         >
           {([false, true] as const).map((shadowed) => (

@@ -478,6 +478,8 @@
     "sizeAndPosition": "Größe und Position",
     "widthSign": "B",
     "heightSign": "H",
+    "leftSign": "X",
+    "lineSign": "Y",
     "quarterTurn": "Um 90° nach rechts drehen",
     "effects": "Effekte",
     "noShadow": "Kein Schatten"

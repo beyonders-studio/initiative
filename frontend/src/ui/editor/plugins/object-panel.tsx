@@ -31,6 +31,7 @@ import {
   $selectObjects,
   $units,
   boxOf,
+  type ObjectFormat,
   type ObjectNode,
   pageAt,
 } from "@/ui/editor/layers";
@@ -278,11 +279,18 @@ const FormatTab = ({ altTextFocused }: { altTextFocused: boolean }) => {
     const nodes = $selectedObjects(true);
     const [first] = nodes;
     if (!first) return null;
+    const formats = nodes.map((node) => $objectFormat(editor, node));
+    const [format] = formats;
+    const said = Object.keys(format) as (keyof ObjectFormat)[];
     const presets = nodes.filter($isShapeNode).map((node) => presetOf(node.__shape));
     return {
       key: nodes.map((node) => node.getKey()).join(),
       look: $lookOf(first),
-      format: $objectFormat(editor, first),
+      format,
+      varies: said.filter((name) =>
+        formats.some((other) => JSON.stringify(other[name]) !== JSON.stringify(format[name]))
+      ),
+      outlined: formats.some(({ outline }) => Boolean(outline)),
       count: nodes.length,
       filled: presets.some((preset) => !isOpenPresetShape(preset)),
       lines: presets.some(isLinePresetShape),

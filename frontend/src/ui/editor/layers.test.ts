@@ -9,6 +9,8 @@ import {
   $isObjectNode,
   $layers,
   $moveLayers,
+  $nudge,
+  $putAt,
   $selectObjects,
   $ungroup,
   $wrapAs,
@@ -103,6 +105,33 @@ describe("layers", () => {
     expect(stacks()).toBe("ab|d|c");
     move("b", { side: "text", group: null });
     expect(stacks()).toBe("a|bd|c");
+  });
+
+  it("puts several past the one they are dropped on, one of them under it", () => {
+    const { stacks, move } = open({}, {}, {}, {});
+    move("db", { side: "front", before: "b", group: null });
+    expect(stacks()).toBe("cdba||");
+  });
+
+  it("nudges several as far as the first at the edge can go", () => {
+    const { editor, run, $named } = open({}, {}, {});
+    run(() => $nudge($named("bc"), -15, 0));
+    expect(editor.read(() => $named("abc").map((node) => $getFormat(node).wrap))).toMatchObject([
+      { x: 0 },
+      { x: 0 },
+      { x: 10 },
+    ]);
+  });
+
+  it("takes what is hidden of a group along with the rest", () => {
+    const group = { id: "g", name: "" };
+    const { editor, run, $named } = open({ group }, { group, hidden: true });
+    editor.getRootElement()?.classList.add("ContentEditable__root");
+    run(() => $putAt(editor, [{ node: $named("a")[0], left: 50, top: 0 }]));
+    expect(editor.read(() => $layers().front.map((node) => $getFormat(node).wrap))).toMatchObject([
+      { x: 60 },
+      { x: 50 },
+    ]);
   });
 
   it("gives the whole stack places again once none is left between two", () => {

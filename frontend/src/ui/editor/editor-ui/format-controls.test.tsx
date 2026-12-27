@@ -47,7 +47,9 @@ const renderPanel = (
     <FormatPanel
       about={{
         format: OBJECT,
+        varies: [],
         count: 1,
+        outlined: false,
         filled: true,
         lines: false,
         pictures: false,
@@ -115,5 +117,16 @@ describe("the Format panel", () => {
     expect(screen.queryByRole("spinbutton", { name: "Width" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Line up top edges" }));
     expect(onLineUp.mock.calls).toEqual([["center"], ["top"]]);
+  });
+
+  it("sets what several have different, to the first's too", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderPanel({ count: 2, outlined: true, varies: ["shadow", "dash"] }, { onChange });
+
+    await user.click(screen.getByRole("radio", { name: "No shadow" }));
+    await user.click(screen.getByRole("radio", { name: "Solid" }));
+
+    expect(onChange.mock.calls).toEqual([[{ shadow: false }], [{ dash: "solid" }]]);
   });
 });

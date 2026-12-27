@@ -357,20 +357,28 @@ export function boundsOf(editor: LexicalEditor, nodes: readonly ObjectNode[]): D
   );
 }
 
+/** The farthest a layer is put from its line, in px. */
+const FAR = 10_000;
+
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
 /** Put layers where they are to be on the screen, each kept by the paragraph
  *  or heading under its top edge, and a group's all by the one under the
- *  group's. */
+ *  group's. What is hidden of a group goes along with the rest, `scale` times
+ *  as far from it as it was. */
 export function $putAt(
   editor: LexicalEditor,
-  places: readonly { node: ObjectNode; left: number; top: number }[]
+  places: readonly { node: ObjectNode; left: number; top: number }[],
+  scale = 1
 ): void {
   const root = editor.getRootElement();
-  if (!root) return;
+  if (!root || !places.length) return;
   const zoom = calculateZoomLevel(root, true);
   const units = $units(places.map(({ node }) => node));
   const at = new Map(places.map((place) => [place.node.getKey(), place]));
+  // Past the column's left edge, all of them stop as far from each other as
+  // they were.
+  const out = Math.min(0, ...places.map(({ left }) => fromColumn(root, left)));
   // Measured before any of them moves.
   const moves = units.flatMap((unit) => {
     const block = blockAt(root, Math.min(...unit.map((node) => at.get(node.getKey())?.top ?? 0)));
@@ -378,15 +386,21 @@ export function $putAt(
     if (!block || !$isElementNode(target)) return [];
     const line =
       block.getBoundingClientRect().top + parseFloat(getComputedStyle(block).paddingTop) * zoom;
-    return unit.map((node) => {
+    const shown = unit.map((node) => {
       const { left = 0, top = 0 } = at.get(node.getKey()) ?? {};
-      return {
-        node,
-        target,
-        x: clamp(Math.round(fromColumn(root, left)), 0, 10_000),
-        y: clamp(Math.round((top - line) / zoom), -10_000, 10_000),
-      };
+      return { node, target, x: fromColumn(root, left) - out, y: (top - line) / zoom };
     });
+    const [first] = shown;
+    const from = $placeOf(first.node);
+    const others = $unitOf(first.node).filter((node) => !at.has(node.getKey()));
+    if (!from || others.some((node) => !$getFormat(node).hidden)) return shown;
+    const hidden = others.flatMap((node) => {
+      const place = $placeOf(node);
+      if (!place || !node.getParent()?.is(first.node.getParent())) return [];
+      const x = first.x + (place.x - from.x) * scale;
+      return [{ node, target, x, y: first.y + (place.y - from.y) * scale }];
+    });
+    return [...shown, ...hidden];
   });
   for (const { node, target, x, y } of moves) {
     // Before the words, after the layers there already.
@@ -402,22 +416,25 @@ export function $putAt(
       else target.append(node);
     }
     const mode = $getFormat(node).wrap?.mode === "behind" ? "behind" : "front";
-    $setFormat(node, { wrap: { mode, x, y } });
+    $setFormat(node, {
+      wrap: { mode, x: clamp(Math.round(x), 0, FAR), y: clamp(Math.round(y), -FAR, FAR) },
+    });
   }
 }
 
-/** Move layers by the arrow keys' step, from where they are. */
+/** Move layers by the arrow keys' step, from where they are, all of them as
+ *  far as the first to reach the edge. */
 export function $nudge(nodes: readonly ObjectNode[], dx: number, dy: number): void {
-  for (const node of nodes) {
+  const placed = nodes.flatMap((node) => {
     const place = $placeOf(node);
-    if (!place) continue;
-    $setFormat(node, {
-      wrap: {
-        ...place,
-        x: clamp(place.x + dx, 0, 10_000),
-        y: clamp(place.y + dy, -10_000, 10_000),
-      },
-    });
+    return place ? [{ node, place }] : [];
+  });
+  const xs = placed.map(({ place }) => place.x);
+  const ys = placed.map(({ place }) => place.y);
+  const x = clamp(dx, -Math.min(...xs), FAR - Math.max(...xs));
+  const y = clamp(dy, -FAR - Math.min(...ys), FAR - Math.max(...ys));
+  for (const { node, place } of placed) {
+    $setFormat(node, { wrap: { ...place, x: place.x + x, y: place.y + y } });
   }
 }
 
@@ -554,8 +571,13 @@ export function $moveLayers(
     return;
   }
   const isMoving = (node: ObjectNode) => moving.some((each) => each.is(node));
-  const stack = $layers()[side].filter((node) => !isMoving(node));
-  const at = stack.findIndex((node) => node.getKey() === before);
+  const all = $layers()[side];
+  const stack = all.filter((node) => !isMoving(node));
+  // The one below where they go, or the next that is not going with them.
+  const under = all
+    .slice(all.findIndex((node) => node.getKey() === before))
+    .find((node) => !isMoving(node));
+  const at = before && under ? stack.indexOf(under) : -1;
   const parts = stack.filter((node) => $groupIdOf(node) === group && group !== null);
   // Several that were one group stay one, wherever they go.
   const kept = $isOneGroup(moving) ? $getFormat(moving[0]).group : null;

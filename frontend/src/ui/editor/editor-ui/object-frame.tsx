@@ -454,12 +454,19 @@ export function ObjectsFrame({ editing }: { editing: boolean }) {
     };
     const onMove = (move: globalThis.PointerEvent) => {
       setScaling(true);
-      const { x } = snapToGrid(
+      const dx = move.clientX - down.clientX;
+      const dy = move.clientY - down.clientY;
+      const corner = snapToGrid(
         move.altKey ? [] : grids,
-        (across > 0 ? bounds.right : bounds.left) + move.clientX - down.clientX,
-        fixed.y
+        (across > 0 ? bounds.right : bounds.left) + dx,
+        (vertical > 0 ? bounds.bottom : bounds.top) + dy
       );
-      scale = Math.min(Math.max(((x - fixed.x) * across) / bounds.width, least), most);
+      // In proportion, by the side the pointer has moved more of.
+      const to =
+        Math.abs(dx) / bounds.width >= Math.abs(dy) / bounds.height
+          ? ((corner.x - fixed.x) * across) / bounds.width
+          : ((corner.y - fixed.y) * vertical) / bounds.height;
+      scale = Math.min(Math.max(to, least), most);
       for (const { key, box } of boxes) show(editor.getElementByKey(key), box);
       show(frame.current, bounds);
     };
@@ -483,11 +490,13 @@ export function ObjectsFrame({ editing }: { editing: boolean }) {
           const found = boxes.find(({ key }) => key === node.getKey());
           return found ? { node, ...at(found.box) } : [];
         });
-        for (const { node } of places) {
+        // What is hidden among them too, where its size is known.
+        for (const node of $selectedObjects(true)) {
           const { width, height } = $objectFormat(editor, node);
+          if (!width || !height) continue;
           $changeFormat(editor, node, { width: width * scale, height: height * scale });
         }
-        $putAt(editor, places);
+        $putAt(editor, places, scale);
       });
     };
     document.addEventListener("pointermove", onMove);

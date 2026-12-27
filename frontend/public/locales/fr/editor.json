@@ -478,6 +478,8 @@
     "sizeAndPosition": "Taille et position",
     "widthSign": "L",
     "heightSign": "H",
+    "leftSign": "X",
+    "lineSign": "Y",
     "quarterTurn": "Tourner d’un quart à droite",
     "effects": "Effets",
     "noShadow": "Sans ombre"
