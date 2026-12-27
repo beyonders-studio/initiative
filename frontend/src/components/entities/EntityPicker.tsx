@@ -7,6 +7,7 @@ import {
   type SearchSuggestion,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useCommunityPickerSuggestions } from "@/hooks/useSearch";
+import { folderPathText } from "@/lib/folders";
 import type { ItemEndKind } from "@/lib/relationships";
 import { hitIcon } from "@/lib/searchResults";
 import { Combobox } from "@/ui/combobox";
@@ -64,9 +65,11 @@ export const whereItLives = (
   item: SearchSuggestion,
   initiativeId: number | null
 ): string | undefined => {
-  const parts = [initiativeId == null ? item.initiative_name : null, item.tool_title].filter(
-    (part): part is string => Boolean(part?.trim())
-  );
+  const parts = [
+    initiativeId == null ? item.initiative_name : null,
+    item.tool_title,
+    item.folder_path ? folderPathText(item.folder_path) : null,
+  ].filter((part): part is string => Boolean(part?.trim()));
   return parts.length ? parts.join(" · ") : undefined;
 };
 

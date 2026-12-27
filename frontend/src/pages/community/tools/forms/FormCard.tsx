@@ -2,6 +2,7 @@ import { ClipboardList } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { type FormSummary, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { isAnswered } from "@/lib/forms";
 import { toolDetailRoute } from "@/lib/tools";
@@ -21,6 +22,13 @@ export const FormCard = ({ form }: { form: FormSummary }) => {
       name={form.name}
       description={form.description}
       tags={form.tags}
+      folder={
+        <RowFolderPath
+          tool={Tool.form}
+          initiativeId={form.initiative_id}
+          folderId={form.folder_id}
+        />
+      }
       mark={
         <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted text-muted-foreground transition group-hover:text-foreground">
           <ClipboardList className="size-5" aria-hidden />

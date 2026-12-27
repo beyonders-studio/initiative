@@ -6,8 +6,13 @@
 
 import { memo } from "react";
 
-import type { CollectionFileSummary, FileSummary } from "@/api/generated/initiativeAPI.schemas";
+import {
+  type CollectionFileSummary,
+  type FileSummary,
+  Tool,
+} from "@/api/generated/initiativeAPI.schemas";
 import { FileTypeBadge } from "@/components/tools/files/fileColumns";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { at, detailLayoutSpec, type Region } from "@/ui/layouts/detailLayout";
 import type { ListShape } from "@/ui/layouts/draft";
 import {
@@ -27,10 +32,14 @@ import {
 
 // A file's own fields hold the file, or its size, as their value.
 const NameField = memo(function NameField({ value, variant }: FieldRendererProps) {
-  return (
-    <p className={cn("min-w-0 truncate", variant === "card" ? "font-medium text-sm" : "text-sm")}>
-      {(value as FileSummary).name}
-    </p>
+  const file = value as CollectionFileSummary;
+  return variant === "card" ? (
+    <div className="min-w-0">
+      <p className="truncate font-medium text-sm">{file.name}</p>
+      <RowFolderPath tool={Tool.file} initiativeId={file.initiative_id} folderId={file.folder_id} />
+    </div>
+  ) : (
+    <p className="min-w-0 truncate text-sm">{file.name}</p>
   );
 });
 

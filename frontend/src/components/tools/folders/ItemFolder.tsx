@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useFolders } from "@/hooks/useFolders";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { folderPath } from "@/lib/folders";
+import { folderPath, folderPathText } from "@/lib/folders";
 import { folderRoute } from "@/lib/tools";
 
 import { MoveToFolderButton } from "./MoveToFolderButton";
@@ -36,7 +36,7 @@ export const ItemFolder = ({
           to={gp(folderRoute(initiativeId, path[path.length - 1].id))}
           className="min-w-0 truncate hover:underline"
         >
-          {path.map(({ name }) => name).join(" / ")}
+          {folderPathText(path.map(({ name }) => name))}
         </Link>
       ) : (
         <span className="text-muted-foreground">{t("folders.unfiled")}</span>

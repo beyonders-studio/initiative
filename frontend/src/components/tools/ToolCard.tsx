@@ -14,6 +14,8 @@ interface ToolCardProps {
   name: string;
   description?: string | null;
   tags: TagSummary[];
+  /** Where it is, under its name: the folders it is in (`RowFolderPath`). */
+  folder?: ReactNode;
   /** What it is, beside its name: an icon or a face. */
   mark?: ReactNode;
   /** A picture of what is in it, across the top. */
@@ -32,6 +34,7 @@ export const ToolCard = ({
   name,
   description,
   tags,
+  folder,
   mark,
   preview,
   children,
@@ -56,6 +59,7 @@ export const ToolCard = ({
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
+          {folder}
           {description ? (
             <p className="line-clamp-2 text-muted-foreground text-sm">{description}</p>
           ) : null}

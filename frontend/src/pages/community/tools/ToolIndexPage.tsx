@@ -65,6 +65,7 @@ import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
 import { useAddToCollection } from "@/components/tools/files/collections/AddToCollectionButton";
 import { CollectionFilterField } from "@/components/tools/files/collections/CollectionFilterField";
 import { useFileColumns } from "@/components/tools/files/fileColumns";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { useMoveToFolder } from "@/components/tools/folders/MoveToFolderButton";
 import { useMoveItems } from "@/components/tools/folders/MoveToFolderDialog";
 import { PinButton } from "@/components/tools/PinButton";
@@ -190,6 +191,8 @@ export type ToolIndexRow = BulkAccessItem & {
   tags?: TagSummary[];
   /** The initiative's properties, as the table's property columns read them. */
   properties?: PropertySummary[];
+  /** The folder it is in, for a tool with folders. */
+  folder_id?: number | null;
   card: ReactNode;
   /** What the row is, in front of its name where the tool's icon would be: a
    *  contact's person or organization. */
@@ -1217,7 +1220,14 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
                       {row.mark ?? (
                         <ToolIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                       )}
-                      <span className="min-w-0 truncate font-medium text-sm">{row.name}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-sm">{row.name}</span>
+                        <RowFolderPath
+                          tool={builtIn}
+                          initiativeId={row.initiative_id}
+                          folderId={row.folder_id}
+                        />
+                      </span>
                       {unread.hasResource(communityId, tool, row.id) ? <UnreadDot /> : null}
                       <span className="flex-1" />
                       {row.tags?.length ? (
