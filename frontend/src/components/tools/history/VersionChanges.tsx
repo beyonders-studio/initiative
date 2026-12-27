@@ -13,6 +13,7 @@ import {
   type PropertySummary,
   PropertyType,
   type RevisionRead,
+  type TagSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useActorName } from "@/hooks/useActorName";
@@ -33,7 +34,7 @@ import type { TranslateFn } from "@/types/i18n";
 import { formatDate, formatDateTime } from "@/ui/lib/formatDate";
 import { listFormat, numberFormat } from "@/ui/lib/intl";
 import { PropertyValueCell } from "@/ui/properties/PropertyValueCell";
-import type { PropertyOwner } from "@/ui/properties/propertyHelpers";
+import { type PropertyOwner, tagAsProperty } from "@/ui/properties/propertyHelpers";
 import { fromStored, summarizeRecurrence } from "@/ui/recurrence/recurrence";
 
 import { textOf } from "./bodies";
@@ -385,13 +386,16 @@ const OwnFields = ({
   });
 };
 
-/** The property values that changed, each under its property's name. */
+/** The property values or the tags' values that changed, each under its
+ *  property's or tag's name. */
 const PropertyRows = ({
+  of,
   properties,
   item,
   initiativeId,
   owner,
 }: {
+  of: "properties" | "tags";
   properties: [number, { from: unknown; to: unknown }][];
   item: HistoryItem;
   initiativeId?: number | null;
@@ -406,8 +410,8 @@ const PropertyRows = ({
   const summaries = useMemo(() => {
     const known = new Map<number, PropertySummary>();
     for (const definition of definitions.data ?? []) {
-      // A tag's id is not a property's: its changes are its tags'.
-      if (definition.tag) continue;
+      // A tag's id is not a property's.
+      if (Boolean(definition.tag) !== (of === "tags")) continue;
       known.set(definition.id, {
         property_id: definition.id,
         name: definition.name,
@@ -422,12 +426,13 @@ const PropertyRows = ({
         value: null,
       });
     }
-    const current = itemField(item, "properties");
-    for (const summary of Array.isArray(current) ? (current as PropertySummary[]) : []) {
+    const current = itemField(item, of);
+    for (const held of Array.isArray(current) ? current : []) {
+      const summary = of === "tags" ? tagAsProperty(held as TagSummary) : (held as PropertySummary);
       known.set(summary.property_id, summary);
     }
     return known;
-  }, [definitions.data, item]);
+  }, [definitions.data, item, of]);
   return properties.map(([property, { from, to }]) => {
     const summary = summaries.get(property);
     return (
@@ -471,6 +476,8 @@ export const VersionChanges = ({
   });
   const filed = [...changes.filed.values()];
   const properties = [...changes.properties];
+  // A tag that came or went has its line; one that stayed, its value.
+  const tagValues = [...changes.tags].filter(([, { from, to }]) => from !== null && to !== null);
   const lines = [
     ...(changes.created ? [t("change.created")] : []),
     ...changes.lifecycle.map((action) => t(`change.${action}`)),
@@ -486,20 +493,29 @@ export const VersionChanges = ({
     ...changes.uploads.map((upload) => <UploadLine key={upload.id} upload={upload} item={item} />),
     ...(changes.other ? [t("change.other")] : []),
   ];
-  if (!fields.length && !properties.length && !lines.length) {
+  if (!fields.length && !properties.length && !tagValues.length && !lines.length) {
     return <p className="text-muted-foreground text-sm">{t("change.none")}</p>;
   }
   return (
     <div className="flex flex-col gap-3">
-      {fields.length || properties.length ? (
+      {fields.length || properties.length || tagValues.length ? (
         <dl className="flex flex-col gap-3">
           {table && fields.length ? <OwnFields table={table} fields={fields} item={item} /> : null}
           {properties.length ? (
             <PropertyRows
+              of="properties"
               properties={properties}
               item={item}
               initiativeId={initiativeId}
               owner={owner}
+            />
+          ) : null}
+          {tagValues.length ? (
+            <PropertyRows
+              of="tags"
+              properties={tagValues}
+              item={item}
+              initiativeId={initiativeId}
             />
           ) : null}
         </dl>

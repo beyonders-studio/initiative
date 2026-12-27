@@ -153,6 +153,27 @@ describe("heldAt", () => {
     expect(held.fields).toEqual({});
   });
 
+  it("holds a tag at the value it had when its row was written again", () => {
+    const stage = (action: "created" | "deleted", text: string, minutes: number) =>
+      buildRevision({
+        occurred_at: at(minutes),
+        source: "tag_values",
+        action,
+        changes: null,
+        source_row: { entity_type: "task", entity_id: TASK.id, tag_id: 4, value_text: text },
+      });
+    const revisions = newestFirst(
+      buildRevision({ occurred_at: at(0) }),
+      stage("deleted", "Draft", 60),
+      stage("created", "Done", 60)
+    );
+    const oldest = groupVersions(revisions).at(-1);
+    if (!oldest) throw new Error("no versions");
+    const held = heldAt(revisions, oldest, TASK);
+    expect(held.filed).toEqual([]);
+    expect([...held.tags]).toEqual([[4, "Draft"]]);
+  });
+
   it("holds each property at what its value was, none for one set since", () => {
     const value = (property: number, text: string | null) => ({
       entity_type: "task",

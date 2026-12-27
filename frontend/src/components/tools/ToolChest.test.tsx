@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { buildTag, buildTagSummary } from "@/__tests__/factories";
+import { buildProject, buildTag, buildTagSummary } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { tagsHandler } from "@/__tests__/helpers/handlers/tag.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
@@ -40,14 +40,7 @@ describe("ToolChest tags", () => {
         return HttpResponse.json({ updated_count: 1 });
       })
     );
-    const project = {
-      id: 5,
-      name: "Launch",
-      initiative_id: 1,
-      archived_at: null,
-      tags: [budget],
-      can: { edit: true, unarchive: true },
-    };
+    const project = buildProject({ id: 5, name: "Launch", initiative_id: 1, tags: [budget] });
     renderPage(() => <ToolChest tool={Tool.project} entity={project} />);
     const user = userEvent.setup();
 

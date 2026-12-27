@@ -20,7 +20,12 @@ import {
   readVersionBody,
   useNameVersion as useNameVersionMutation,
 } from "@/api/generated/history/history";
-import { ContentKind, type TagSummary, type Tool } from "@/api/generated/initiativeAPI.schemas";
+import {
+  ContentKind,
+  PropertyType,
+  type TagSummary,
+  type Tool,
+} from "@/api/generated/initiativeAPI.schemas";
 import { type Held, isTag, PEOPLE_ON, setAt } from "@/components/tools/history/versions";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { type FieldSaveKind, useItemFieldSave } from "@/hooks/useFieldSave";
@@ -292,15 +297,25 @@ export const useVersionRestore = ({
       ]);
     }
     const tags = idsOf(item, "tags");
-    const tagIds = tags && setAt(tags, held.filed, isTag);
+    const current = itemField(item, "tags");
+    const carried = new Map(
+      (Array.isArray(current) ? (current as TagSummary[]) : []).map((tag) => [tag.id, tag])
+    );
+    // A tag on it then and now whose value moved since takes that value back,
+    // but a signature, which is its signer's alone.
+    const revalued = new Map(
+      [...held.tags].filter(([id, value]) => {
+        const tag = carried.get(id);
+        return value !== null && tag !== undefined && tag.type !== PropertyType.signature;
+      })
+    );
+    const tagIds = tags && (setAt(tags, held.filed, isTag) ?? (revalued.size ? tags : null));
     if (tagIds) {
-      // A tag it still carries keeps its value; one put back holds none.
-      const held = itemField(item, "tags");
-      const carried = new Map(
-        (Array.isArray(held) ? (held as TagSummary[]) : []).map((tag) => [tag.id, tag])
-      );
+      // A tag it still carries keeps its value, or takes back the one it
+      // held; one put back holds none.
       const given = [
-        ...tagsIn(tagIds.flatMap((id) => carried.get(id) ?? [])),
+        ...tagsIn(tagIds.flatMap((id) => (revalued.has(id) ? [] : (carried.get(id) ?? [])))),
+        ...[...revalued].map(([tag_id, value]) => ({ tag_id, value })),
         ...tagIds.filter((id) => !carried.has(id)).map((id) => ({ tag_id: id })),
       ];
       // A tool's tags are set on the tags route; anything inside one sets
