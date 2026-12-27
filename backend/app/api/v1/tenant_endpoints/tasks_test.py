@@ -2028,6 +2028,18 @@ async def test_a_task_changes_alone_or_with_its_series(
         "Grace",
         "Ada",
     ]
+    # A value edited on all reaches the series though each task has the tag.
+    stage = await create_tag(session, a.guild, name="Stage", type=PropertyType.text)
+    for value in ("Draft", "Done"):
+        await patch(
+            third_id,
+            tags=[{"tag_id": tag.id}, {"tag_id": stage.id, "value": value}],
+            scope="all",
+        )
+    assert {
+        next(on["value"] for on in task["tags"] if on["id"] == stage.id)
+        for task in (await live(project)).values()
+    } == {"Done"}
     skipped = await client.post(a.g(f"/tasks/{third_id}/skip"), headers=a.headers)
     assert skipped.json()["due_date"].startswith("2026-05-07T12:00")
     refused = await client.post(a.g(f"/tasks/{first.id}/skip"), headers=a.headers)

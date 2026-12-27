@@ -28,6 +28,7 @@ Nothing here commits.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime, time, timedelta
 from types import EllipsisType
 from typing import Any
@@ -666,15 +667,22 @@ async def apply_to_others(
     *,
     now: datetime,
     author_id: int | None,
+    revalued: Collection[int] = (),
 ) -> None:
     """Give every other task of the series ``task``'s new :data:`SHARED`
-    values. The caller has checked it may change each one."""
+    values, and the values of the tags of ``revalued`` it changed. The
+    caller has checked it may change each one."""
     fields = fields & SHARED
-    if not fields:
+    if not fields and not revalued:
         return
-    if "tag_ids" in fields:
+    if "tag_ids" in fields or revalued:
         await tags_service.carry_tags(
-            session, _TAGS, task.id, [member.id for member in members], after["tag_ids"]
+            session,
+            _TAGS,
+            task.id,
+            [member.id for member in members],
+            after["tag_ids"],
+            revalued,
         )
     # A type is its project's: a task of the series that was moved to another
     # project keeps its own.

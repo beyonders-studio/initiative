@@ -309,15 +309,32 @@ async def apply_update(
     # Replace tags/properties when the client sent them (PATCH semantics:
     # absent/None = leave unchanged; a list = replace-all). Both services
     # mutate the session without committing; roll back on validation errors.
+    revalued: set[int] = set()
     try:
         if changes.tags is not None:
+            spec = tags_service.TAG_LINKS["task"]
+            held = (
+                await tags_service.held_values(session, spec, task.id) if series else {}
+            )
             await tags_service.set_entity_tags(
                 session,
-                tags_service.TAG_LINKS["task"],
+                spec,
                 guild_id=context.guild_id,
                 entity_id=task.id,
                 tags=changes.tags,
             )
+            # The tags the task kept whose value changed, which an edit of
+            # the whole series gives the rest of it; written first, as the
+            # session does not autoflush.
+            if series:
+                await session.flush()
+                revalued = {
+                    tag_id
+                    for tag_id, value in (
+                        await tags_service.held_values(session, spec, task.id)
+                    ).items()
+                    if held.get(tag_id, value) != value
+                }
         await properties_service.write_on_update(
             session, task, changes.properties, merge=changes.merge_properties
         )
@@ -341,6 +358,7 @@ async def apply_update(
             moved,
             now=now,
             author_id=user.id if user is not None else None,
+            revalued=revalued,
         )
     # Once the task has everything this edit gives it, so a completion's next
     # task is copied from what was saved.

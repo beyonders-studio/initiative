@@ -25,7 +25,7 @@ filter here agrees on that.
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -79,6 +79,7 @@ __all__ = [
     "copy_entity_tags",
     "first_tag_name",
     "flush_named",
+    "held_values",
     "leaving_count",
     "merge",
     "moved",
@@ -595,16 +596,30 @@ async def copy_entity_tags(
     )
 
 
+#: A tag value's columns that are not what it holds.
+_NOT_THE_VALUE = {"entity_id", "initiative_id", "created_at", "updated_at"}
+
+
+async def held_values(
+    session: AsyncSession, spec: TagLinkSpec, entity_id: int
+) -> dict[int, dict[str, Any]]:
+    """What each tag on the entity holds there, by tag id."""
+    rows = await session.exec(select(TagValue).where(*_on(spec, entity_id)))
+    return {row.tag_id: row.model_dump(exclude=_NOT_THE_VALUE) for row in rows}
+
+
 async def carry_tags(
     session: AsyncSession,
     spec: TagLinkSpec,
     source_id: int,
     target_ids: Sequence[int],
     tag_ids: Sequence[int],
+    restated: Collection[int] = (),
 ) -> None:
     """Give each of ``target_ids`` exactly the tags of ``tag_ids`` the reader
     still sees that reach it: what a series of tasks shares. A value a target
-    has stays; one it lacks comes from ``source_id``, or goes on empty, as a
+    has stays, but for the tags of ``restated``, whose value an edit of them
+    all changed; one it lacks comes from ``source_id``, or goes on empty, as a
     signature always does: a target's signatures are its own, and stay. Does
     not commit."""
     live = {
@@ -614,7 +629,8 @@ async def carry_tags(
     targets = list(dict.fromkeys(target_ids))
     await session.exec(
         _drop(spec, targets, None).where(
-            col(TagValue.tag_id).not_in(list(live)),
+            col(TagValue.tag_id).not_in(list(live))
+            | ids_in(TagValue.tag_id, list(restated)),
             col(TagValue.tag_id).not_in(_SIGNATURES),
         )
     )
@@ -656,9 +672,7 @@ async def carry_tags(
                 continue
             found = source.get(tag_id)
             if found is not None and tag.type != PropertyType.signature:
-                columns = found.model_dump(
-                    exclude={"entity_id", "initiative_id", "created_at", "updated_at"}
-                )
+                columns = found.model_dump(exclude=_NOT_THE_VALUE)
                 session.add(TagValue(**columns, entity_id=target))
             else:
                 session.add(
