@@ -318,6 +318,8 @@ To take it off the other project, [remove the link](mentions-and-links.md#remove
 
 The copy appears at the end of the same project with "(Copy)" after its name, and opens. It keeps the assignees, tags, links and properties, and its checklist starts unticked, because the copy hasn't done any of it yet. For the same reason it asks the same people to approve it, with no answers yet.
 
+To make the same task again and again, [save it as a task type](project-setup.md#save-a-task-as-a-type) instead.
+
 ## Archive or delete a task
 
 **Archive** a finished task to clear it off the board while keeping the record. Open it, then **More actions**, then **Archive**. To archive every finished task at once, use **Archive done tasks** at the bottom of the board's done column or under the table. Archived tasks come back into view with **Show archived** under **Filters**, and **Unarchive** in the same menu puts one back.

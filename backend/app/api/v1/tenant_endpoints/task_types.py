@@ -29,7 +29,7 @@ from app.core.messages import KindMessages, PluginMessages, TaskTypeMessages
 from app.core.task_type_gallery import GALLERY_BY_KEY
 from app.core.task_types import MAX_TASK_TYPES
 from app.core.tools import Tool
-from app.db import gucs
+from app.db import gucs, post_commit
 from app.db.query import ids_in
 from app.db.session import raise_flag
 from app.models.platform.user import User
@@ -47,6 +47,7 @@ from app.schemas.tenant.task_type import (
     TaskTypeReorderRequest,
     TaskTypeUpdate,
 )
+from app.services.tenant import attachments as attachments_service
 from app.services.tenant import task_types as task_types_service
 from app.services.tenant import tool_layouts as tool_layouts_service
 
@@ -389,8 +390,18 @@ async def update_task_type(
         if changes.get(field) is not None:
             setattr(target, field, changes[field])
     if "starting_values" in changes:
+        previous = target.starting_values
         target.starting_values = task_types_service.stored_starting_values(
             type_in.starting_values
+        )
+        attachments_service.release_after_commit(
+            session,
+            guild_context.guild_id,
+            attachments_service.upload_urls_in_starting_values(previous)
+            - attachments_service.upload_urls_in_starting_values(
+                target.starting_values
+            ),
+            pasted_only=True,
         )
     if changes.get("is_default"):
         for other in types:
@@ -403,6 +414,7 @@ async def update_task_type(
     task_types_service.resequence(types)
     task_types_service.ensure_one_default(types)
     await session.commit()
+    await post_commit.settle(session)
     await session.refresh(target)
     return target
 
@@ -523,8 +535,15 @@ async def delete_task_type(
         )
     if target.is_default:
         fallback.is_default = True
+    attachments_service.release_after_commit(
+        session,
+        guild_context.guild_id,
+        attachments_service.upload_urls_in_starting_values(target.starting_values),
+        pasted_only=True,
+    )
     await session.delete(target)
     await session.flush()
     task_types_service.resequence(others)
     task_types_service.ensure_one_default(others)
     await session.commit()
+    await post_commit.settle(session)

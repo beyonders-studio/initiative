@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 
 import pytest
@@ -208,6 +209,62 @@ def test_a_header_is_found_wherever_its_file_says_it_is() -> None:
             )
         [(_, _, words)] = read_document(FileType.docx, out.getvalue()).headers
         assert words == ('<div><p><a href="https://a.test/">Us</a></p></div>')
+
+
+def test_a_headers_tabs_put_its_words_at_the_left_center_and_right() -> None:
+    """At the stops of its style and its own, past those its words reach; a
+    line at one place is aligned there, and a tab to no such stop stays."""
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    rels = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+    def words(text: str) -> str:
+        return f"<w:t>{text}</w:t>"
+
+    def header(*pieces: str, own: str = "") -> str:
+        out = io.BytesIO(
+            _docx(
+                f'<w:sectPr><w:headerReference xmlns:r="{kind}" r:id="r1"/></w:sectPr>',
+                styles='<w:style w:type="paragraph" w:styleId="Header"><w:pPr><w:tabs>'
+                '<w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/>'
+                "</w:tabs></w:pPr></w:style>",
+            )
+        )
+        with zipfile.ZipFile(out, "a") as package:
+            package.writestr(
+                "word/_rels/document.xml.rels",
+                f'<Relationships xmlns="{rels}"><Relationship Id="r1"'
+                f' Type="{kind}/header" Target="header1.xml"/></Relationships>',
+            )
+            package.writestr(
+                "word/header1.xml",
+                f'<w:hdr {_W}><w:p><w:pPr><w:pStyle w:val="Header"/>'
+                f"<w:tabs>{own}</w:tabs></w:pPr><w:r><w:rPr><w:b/></w:rPr>"
+                f"{''.join(pieces)}</w:r></w:p></w:hdr>",
+            )
+        [(_, _, read)] = read_document(FileType.docx, out.getvalue()).headers
+        return re.sub(r' style="border[^"]*"', "", read)
+
+    def cells(*texts: str) -> str:
+        tds = "".join(
+            f'<td><p style="text-align: {side}">{f"<strong>{t}</strong>" if t else ""}</p></td>'
+            for side, t in zip(
+                ("left", "center", "right") if len(texts) == 3 else ("left", "right"),
+                texts,
+            )
+        )
+        return f'<div><table data-auto-fit="window"><tr>{tds}</tr></table></div>'
+
+    tab = "<w:tab/>"
+    a, b, c = map(words, "abc")
+    assert header(a, tab, b, tab, c) == cells("a", "b", "c")
+    assert header(a, tab, tab, c) == cells("a", "c")
+    assert header(words("long " * 12), tab, c) == cells("long " * 12, "c")
+    assert header(a, '<w:ptab w:alignment="right"/>', c) == cells("a", "c")
+    assert header(tab, b) == (
+        '<div><p style="text-align: center"><strong>b</strong></p></div>'
+    )
+    left = '<w:tab w:val="left" w:pos="720"/><w:tab w:val="clear" w:pos="4680"/>'
+    assert header(a, tab, b, tab, c, own=left).count("<td>") == 2
 
 
 def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:

@@ -9,6 +9,7 @@ import {
   $getRoot,
   $getSelection,
   $getState,
+  $hasUpdateTag,
   $isElementNode,
   $isRangeSelection,
   $isTextNode,
@@ -23,6 +24,7 @@ import {
   defineExtension,
   type EditorConfig,
   ElementNode,
+  HISTORIC_TAG,
   type LexicalEditor,
   type LexicalNode,
   mergeRegister,
@@ -292,6 +294,8 @@ function $selectSide() {
  *  stays in the one it started in. Only the one the page shows is
  *  selected: a browser's own Select all can start in one it does not show. */
 function $keepApart(editor: LexicalEditor) {
+  // Undo puts the caret where the change was, and that opens it.
+  if ($hasUpdateTag(HISTORIC_TAG)) return;
   const selection = $getSelection();
   if (!$isRangeSelection(selection)) return;
   const { anchor, focus } = selection;

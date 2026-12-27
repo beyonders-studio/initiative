@@ -57,8 +57,9 @@ from app.models.tenant.comment import Comment, said_on
 from app.models.tenant.file import File
 from app.models.tenant.folder import Folder
 from app.models.tenant.initiative import Initiative
+from app.models.tenant.project import Project
 from app.models.tenant.property import PropertyDefinition
-from app.models.tenant.task import Task
+from app.models.tenant.task import Task, TaskType
 from app.services.tenant.held import refuse_if_held
 from app.services.tenant.lifecycle_tree import (
     CASCADE_CHILDREN,
@@ -577,11 +578,17 @@ async def hard_purge_entities(
                 ).all()
             )
 
-    # Pictures pasted into a task's description or a comment go with it,
-    # unless something that stays still shows them.
-    released |= await purge_pasted_images(
-        session, [*loaded.get(Task, ()), *loaded.get(Comment, ())]
-    )
+    # Pictures pasted into a task's description or a comment go with it, as do
+    # those a doomed project's task types start tasks with, unless something
+    # that stays still shows them.
+    pasted_into = [*loaded.get(Task, ()), *loaded.get(Comment, ())]
+    if projects := _doomed(doomed, Project):
+        pasted_into += (
+            await session.exec(
+                select(TaskType).where(ids_in(col(TaskType.project_id), projects))
+            )
+        ).all()
+    released |= await purge_pasted_images(session, pasted_into)
 
     if loaded.get(File):
         released |= await purge_file_uploads(session, loaded[File])
