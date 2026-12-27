@@ -149,6 +149,8 @@ describe("headers and footers", () => {
     document.body.append(root);
     onTestFinished(() => root.remove());
     const write = ($write: () => void) => editor.update($write, { discrete: true });
+    const header = root.querySelector<HTMLElement>("[data-header-footer=header]");
+    if (header) header.dataset.editing = "";
     write(() => void $getHeaderFooter("header", "default")?.selectEnd());
     write(() => {
       $addUpdateTag(HISTORY_PUSH_TAG);
