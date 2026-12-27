@@ -22,6 +22,7 @@ import {
 } from "@/ui/editor/extensions/page-setup-extension";
 import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
 import { HEADER_DISTANCE, type Laid, mostTaken, type PageArea } from "@/ui/editor/page-flow";
+import { GRID_CHOICES, PageGrid, useGridSpacings } from "@/ui/editor/page-grid";
 import { $isMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { host, useMetric } from "@/ui/host";
 import { PX_PER_TWIP, useLengthUnit } from "@/ui/lib/length";
@@ -42,7 +43,13 @@ export const ZOOM_LIMITS = [0.5, 2] as const;
 /** What a reader has chosen to see around every document, kept on the device. */
 interface Shown {
   ruler: boolean;
+  /** The lines of a table's cells that have none of their own. */
   gridlines: boolean;
+  /** The page grid, by which of its spacings it has (`useGridSpacings`), so
+   *  it fits the reader's unit; null for none. */
+  grid: number | null;
+  /** Whether what is moved or resized over the page grid snaps to it. */
+  snap: boolean;
   zoom: Zoom;
 }
 
@@ -55,10 +62,15 @@ const readShown = (): Shown => {
   } catch {
     // Written by something else: the defaults stand.
   }
-  const { zoom } = kept;
+  const { zoom, grid } = kept;
   return {
     ruler: kept.ruler === true,
     gridlines: kept.gridlines !== false,
+    grid:
+      typeof grid === "number" && Number.isInteger(grid) && grid >= 0 && grid < GRID_CHOICES
+        ? grid
+        : null,
+    snap: kept.snap !== false,
     zoom:
       zoom === "width" ||
       (typeof zoom === "number" && zoom >= ZOOM_LIMITS[0] && zoom <= ZOOM_LIMITS[1])
@@ -212,7 +224,8 @@ export function PageSheet({
   children: ReactNode;
 }) {
   const { t, i18n } = useTranslation("editor");
-  const { layout, size, margins, scale, setup, gridlines, column } = view;
+  const { layout, size, margins, scale, setup, gridlines, grid, snap, column } = view;
+  const spacings = useGridSpacings();
   const px = (twips: number) => `${twips * PX_PER_TWIP}px`;
   const { top, right, bottom, left } = margins;
   const { height } = pageRoom(view);
@@ -292,8 +305,21 @@ export function PageSheet({
               key={sheet.top}
               data-page-sheet
               className="absolute inset-x-0 bg-background shadow-md"
-              style={{ top: sheet.sheetTop, height: sheet.sheetHeight }}
-            />
+              style={{
+                top: sheet.sheetTop,
+                height: sheet.sheetHeight,
+                padding: `${head + sheet.above}px ${px(right)} 0 ${px(left)}`,
+              }}
+            >
+              {grid === null ? null : (
+                <PageGrid
+                  step={spacings[grid].px}
+                  width={(size.w - left - right) * PX_PER_TWIP}
+                  height={sheet.height}
+                  snap={snap}
+                />
+              )}
+            </div>
           ))
         : null}
       {onPage

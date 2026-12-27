@@ -152,6 +152,16 @@ The same choice is under **Layout** › **Wrap text**, and in the menu you get b
 
 To move one, select it and drag it. In line, it goes where you let go in the text. At an edge, it goes to the start of the paragraph or heading you drop it on, and to the edge on the side you dropped it. Behind or in front, it stays exactly where you drop it, and ++ctrl++ (++cmd++ on a Mac) with an arrow key nudges it a pixel at a time (++shift++ makes that ten). **Format** gives its exact place too, as **From the left** and **From the line**.
 
+### Line things up on a grid
+
+1. Choose **View** › **Layout** › **Page layout**.
+2. Choose **View** › **Page grid** and pick how far apart the lines are.
+3. Drag a picture or shape that is behind or in front of the text. Its top left corner jumps to the nearest lines.
+
+Resizing works the same way for any picture or shape that isn't in line with the text or turned: the side you drag stops at a line. Hold ++alt++ while you drag to put something between the lines, or untick **Snap to grid** in the same menu. The grid is for your eyes only and never prints.
+
+### What else to know about wrapping
+
 Text wraps only around a picture or shape in a plain paragraph or heading. One in a list, a table, a quote, a callout or a column stays in line, and **Text wrapping** is greyed out there with the reason. On a narrow screen, like a phone, everything sits in line so the words have room, and goes back to its layout on a wider one.
 
 PDF and Word exports keep the layout. Markdown has no way to say it, so there the picture sits where it was in the text.
@@ -338,6 +348,7 @@ Everything in **View** is for your eyes only. Nobody else's copy changes.
 |---|---|
 | **Layout** | The document on its pages, text across the whole window (**Web layout**), a narrow column for reading (**Read mode**), or its [Markdown source](#see-a-page-as-markdown) |
 | **Ruler** | A ruler above the page |
+| **Page grid** | Evenly spaced lines over each page, in **Page layout**. [Pictures and shapes line up with them](#line-things-up-on-a-grid). |
 | **Table gridlines** | Where the cells are in a table without borders |
 | **Zoom** and **Page width** | Everything bigger or smaller |
 | **Light or dark** | This document light or dark, whatever the rest of the app is |
