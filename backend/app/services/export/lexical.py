@@ -286,6 +286,8 @@ class _Parser:
         them."""
         runs: list[dict] = []
         for node in children or []:
+            if _hidden(node):
+                continue
             ntype = node.get("type")
             if ntype in ("link", "autolink"):
                 runs.extend(
@@ -335,7 +337,14 @@ class _Parser:
                 # paragraph: emit what we have, then it as its own block.
                 self._pending_runs.extend(runs)
                 runs = []
-                self.flush_paragraph()
+                floats = wraps and (_wrap(node) or {}).get("mode") in (
+                    "behind",
+                    "front",
+                )
+                # One over or under the text takes no room in it: ahead of the
+                # words, it leaves them the paragraph's space before.
+                if self._pending_runs or not floats:
+                    self.flush_paragraph()
                 self.block(node, top=wraps)
                 continue
             text = node.get("text")
@@ -418,8 +427,10 @@ class _Parser:
     def block(self, node: dict, *, top: bool = False) -> None:
         """``node`` as blocks; ``top`` where it is at the top level, or a
         picture or a shape directly in a paragraph or a heading there."""
+        if _hidden(node):
+            return
         ntype = node.get("type")
-        children = node.get("children") or []
+        children = [each for each in node.get("children") or [] if not _hidden(each)]
         wrap = _wrap(node) if top else None
         if ntype == "paragraph":
             self._splitting = _spacing(node).get("spacing", {})
@@ -909,7 +920,9 @@ def _wrap(node: dict) -> dict | None:
     (node state, ``$``; `format-state.ts`, ``wrap``): ``{"mode": "left"}`` or
     ``"right"``, at that edge with the text around it; or ``"behind"`` or
     ``"front"`` of the text, whole px ``x`` from the column's left edge and
-    ``y`` from the top of its line. ``None``, in line, for anything else."""
+    ``y`` from the top of its line, with its ``order`` in its stack where it
+    has one and the ``group`` it is in, by its id. ``None``, in line, for
+    anything else."""
     state = node.get("$")
     wrap = state.get("wrap") if isinstance(state, dict) else None
     if not isinstance(wrap, dict):
@@ -922,8 +935,31 @@ def _wrap(node: dict) -> dict | None:
         and _whole(x, 0, 10_000)
         and _whole(y, -10_000, 10_000)
     ):
-        return {"mode": mode, "x": int(x), "y": int(y)}
+        order, group = state.get("order"), state.get("group")
+        named = group.get("id") if isinstance(group, dict) else None
+        return {
+            "mode": mode,
+            "x": int(x),
+            "y": int(y),
+            **(
+                {"order": int(order)}
+                if order and _whole(order, -1_000_000_000, 1_000_000_000)
+                else {}
+            ),
+            **({"group": named} if named and isinstance(named, str) else {}),
+        }
     return None
+
+
+def _hidden(node: dict) -> bool:
+    """Whether a picture or a shape is hidden in the editor's layers, and so
+    left out of what is exported."""
+    state = node.get("$")
+    return (
+        node.get("type") in ("image", "shape")
+        and isinstance(state, dict)
+        and state.get("hidden") is True
+    )
 
 
 #: How the editor aligns a paragraph (Lexical's element format), as the
@@ -1225,11 +1261,12 @@ def _emu(px: float) -> int:
 _WRAP_GAP = 16
 
 
-def _anchor(inline: Any, wrap: dict) -> Any:
+def _anchor(inline: Any, wrap: dict, height: int) -> Any:
     """A Word drawing in line (``wp:inline``) as one out of the line, laid
     out as ``wrap`` says: at the left or right of the column, the text
     around it, or behind or in front of the text at ``x`` and ``y`` from the
-    column and its paragraph. Its parts keep the order ECMA-376 gives them
+    column and its paragraph. Of two, the one with the greater ``height`` is
+    over the other. Its parts keep the order ECMA-376 gives them
     (``CT_Anchor``)."""
     from docx.oxml import parse_xml
     from docx.oxml.ns import nsdecls, qn
@@ -1247,11 +1284,10 @@ def _anchor(inline: Any, wrap: dict) -> Any:
         across = f"<wp:posOffset>{_emu(wrap['x'])}</wp:posOffset>"
         down = f"<wp:posOffset>{_emu(wrap['y'])}</wp:posOffset>"
         how = "<wp:wrapNone/>"
-    number = int(inline.find(qn("wp:docPr")).get("id") or 0)
     anchor = parse_xml(
         f'<wp:anchor {nsdecls("wp")} distT="0" distB="{dist_b}"'
         f' distL="{dist["L"]}" distR="{dist["R"]}" simplePos="0"'
-        f' relativeHeight="{251_658_240 + number}"'
+        f' relativeHeight="{251_658_240 + height}"'
         f' behindDoc="{1 if mode == "behind" else 0}" locked="0" layoutInCell="1"'
         ' allowOverlap="1">'
         '<wp:simplePos x="0" y="0"/>'
@@ -1267,6 +1303,62 @@ def _anchor(inline: Any, wrap: dict) -> Any:
         if (found := inline.find(qn(part))) is not None:
             anchor.append(found)
     return anchor
+
+
+#: What Word calls a drawing's parts, in the group they are put in.
+_WPG = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
+_WPS = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+
+
+def _group_anchors(anchors: list[Any], wraps: list[dict]) -> None:
+    """Make several drawings behind or in front of the text one Word group,
+    anchored where the last of them, which is over the others, was. ``wraps``
+    has where each is, in their order."""
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
+
+    left, top = (min(_emu(wrap[axis]) for wrap in wraps) for axis in "xy")
+    parts, right, bottom = [], 0, 0
+    for anchor, wrap in zip(anchors, wraps, strict=True):
+        x, y = _emu(wrap["x"]) - left, _emu(wrap["y"]) - top
+        extent, named = anchor.find(qn("wp:extent")), anchor.find(qn("wp:docPr"))
+        right = max(right, x + int(extent.get("cx")))
+        bottom = max(bottom, y + int(extent.get("cy")))
+        part = anchor.find(f"{qn('a:graphic')}/{qn('a:graphicData')}")[0]
+        place = part.find(f".//{qn('a:xfrm')}/{qn('a:off')}")
+        place.set("x", str(x))
+        place.set("y", str(y))
+        # Its name and its alt text were its anchor's.
+        own = part.find(f".//{qn('pic:cNvPr')}") if part.tag == qn("pic:pic") else None
+        if own is None:
+            own = parse_xml(f'<wps:cNvPr xmlns:wps="{_WPS}"/>')
+            part.insert(0, own)
+        for key in ("id", "name", "descr"):
+            own.set(key, named.get(key) or "")
+        parts.append(part)
+    *others, anchor = anchors
+    box = f'<a:off x="0" y="0"/><a:ext cx="{right}" cy="{bottom}"/>'
+    data = parse_xml(
+        f'<a:graphicData {nsdecls("a")} uri="{_WPG}"><wpg:wgp xmlns:wpg="{_WPG}">'
+        f"<wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm>{box}"
+        f'<a:chOff x="0" y="0"/><a:chExt cx="{right}" cy="{bottom}"/></a:xfrm>'
+        "</wpg:grpSpPr></wpg:wgp></a:graphicData>"
+    )
+    data[0].extend(parts)
+    graphic = anchor.find(qn("a:graphic"))
+    graphic[:] = [data]
+    anchor.find(qn("wp:extent")).set("cx", str(right))
+    anchor.find(qn("wp:extent")).set("cy", str(bottom))
+    if (effect := anchor.find(qn("wp:effectExtent"))) is not None:
+        anchor.remove(effect)
+    named = anchor.find(qn("wp:docPr"))
+    named.set("name", f"Group {named.get('id')}")
+    named.attrib.pop("descr", None)
+    for axis, at in (("H", left), ("V", top)):
+        anchor.find(f"{qn(f'wp:position{axis}')}/{qn('wp:posOffset')}").text = str(at)
+    for other in others:
+        run = other.getparent().getparent()
+        run.getparent().remove(run)
 
 
 def _solid_fill(color: str | None, opacity: float = 1) -> str:
@@ -2612,6 +2704,20 @@ def render_docx(
     # what follows below it, as the page does.
     waiting: Any = None
     clear_at = -1
+    # Which is over which: what is at an edge under the rest, then by the place
+    # each has in its stack, and of two the same the later over the other.
+    wraps = [top["wrap"] for top in blocks if top.get("wrap")]
+    heights = {
+        id(wrap): height
+        for height, wrap in enumerate(
+            sorted(
+                wraps,
+                key=lambda wrap: wrap.get("order", 0) if "x" in wrap else -math.inf,
+            ),
+            start=1,
+        )
+    }
+    groups: dict[str, list[tuple[Any, dict]]] = {}
     for index, top in enumerate(blocks):
         start = len(body) - 1  # what is added goes in before the sectPr
         if top.get("type") == "columns" and top.get("columns"):
@@ -2635,8 +2741,11 @@ def render_docx(
                 inline = text_box(inline, added[-1], under._p)
                 added[-1] = body[-2]
         if inline is not None:
-            inline.addprevious(_anchor(inline, wrap))
+            anchor = _anchor(inline, wrap, heights[id(wrap)])
+            inline.addprevious(anchor)
             inline.getparent().remove(inline)
+            if "group" in wrap:
+                groups.setdefault(wrap["group"], []).append((anchor, wrap))
             at_edge = wrap["mode"] in ("left", "right")
             if not at_edge or top.get("count"):
                 waiting = added[-1]
@@ -2648,6 +2757,14 @@ def render_docx(
                     f'<w:r {nsdecls("w")}><w:br w:type="textWrapping" w:clear="all"/></w:r>'
                 )
             )
+
+    for parts in groups.values():
+        # Each part's own paragraph was dropped for the one after it, which the
+        # parts of a group share.
+        held = {id(anchor.getparent().getparent().getparent()) for anchor, _ in parts}
+        if len(parts) > 1 and len(held) == 1:
+            parts.sort(key=lambda part: heights[id(part[1])])
+            _group_anchors([a for a, _ in parts], [wrap for _, wrap in parts])
 
     if fonts:
         _embed_fonts(document, fonts)

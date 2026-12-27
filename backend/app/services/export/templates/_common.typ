@@ -114,9 +114,9 @@
 
 // The pictures and shapes behind the text (`front: false`) or in front of
 // it on this page, each where its marker (`render_blocks`) was laid out,
-// moved by its `x` and `y`. One reaching past the page is cut at its edge.
+// moved by its `x` and `y`, one with a higher `order` over the others. One reaching past the page is cut at its edge.
 #let layers(front) = context {
-  for marker in query(<layer>) {
+  for marker in query(<layer>).sorted(key: marker => marker.value.order) {
     let at = marker.location()
     let layer = marker.value
     if at.page() == here().page() and layer.front == front {
@@ -987,7 +987,7 @@
       wrap_around(b, blocks.slice(i + 1, i + 1 + count), theme: theme, offset: offset)
     } else {
       let body = render_block(b, theme: theme, offset: offset)
-      [#metadata((front: wrap.mode == "front", x: wrap.x, y: wrap.y, body: body)) <layer>]
+      [#metadata((front: wrap.mode == "front", x: wrap.x, y: wrap.y, order: wrap.at("order", default: 0), body: body)) <layer>]
     }
     i += 1 + count
   }
