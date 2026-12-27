@@ -53,10 +53,7 @@
     if found != none {
       block(width: width, {
         set heading(outlined: false, bookmarked: false)
-        // A table that ends one needs no space for what follows it.
-        let blocks = found.blocks
-        if blocks.len() > 0 { blocks.last().insert("ends", true) }
-        render_blocks(blocks, theme: theme)
+        render_blocks(found.blocks, theme: theme)
       })
     }
   }

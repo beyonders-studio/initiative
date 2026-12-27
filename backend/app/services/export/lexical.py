@@ -316,6 +316,8 @@ class _Parser:
                 # A picture in a table cell or a header stays in its line.
                 if picture := self.image_block(node):
                     runs.append({"picture": picture})
+                    if caption := _caption(node):
+                        runs.extend([{"text": "\n"}, {"text": caption, "italic": True}])
                 continue
             if ntype == "footnote":
                 note = (node.get("$slots") or {}).get("note") or {}
@@ -519,6 +521,19 @@ class _Parser:
         elif ntype == "image":
             if picture := self.image_block(node, wrap=wrap):
                 self.blocks.append(picture)
+                caption = _caption(node)
+                if caption and wrap:
+                    # The text goes around them both.
+                    picture["caption"] = caption
+                elif caption:
+                    # Under it, where the paragraph it is in is aligned.
+                    self.blocks.append(
+                        {
+                            "type": "paragraph",
+                            "runs": [{"text": caption, "italic": True}],
+                            **self._aligning,
+                        }
+                    )
         elif ntype == "excalidraw":
             # A drawing's scene travels as it is: markdown keeps it, and a
             # format that cannot draw it leaves it out.
@@ -1065,6 +1080,18 @@ def _shape_text(node: dict) -> list:
     return (root.get("children") or []) if isinstance(root, dict) else []
 
 
+def _caption(image: dict) -> str:
+    """The words under a picture that shows its caption, a line for each of
+    its paragraphs."""
+    caption = image.get("caption")
+    state = caption.get("editorState") if isinstance(caption, dict) else None
+    root = state.get("root") if isinstance(state, dict) else None
+    if image.get("showCaption") is not True or not isinstance(root, dict):
+        return ""
+    lines = [_code_text(line.get("children")) for line in root.get("children") or []]
+    return "\n".join(lines).strip()
+
+
 def _image_size(node: dict) -> dict:
     """The editor stores a resize as width/height px on the node ("inherit"
     when untouched). A picture keeps its proportions unless it was unlocked
@@ -1555,9 +1582,12 @@ def _md_block(block: dict, indent: str = "", *, escape: bool) -> list[str]:
         return []
     if btype == "image":
         alt = _md_escape(block.get("alt") or "")
-        if block.get("asset"):
-            return [f"![{alt}](assets/{block['asset']})"]
-        return [f"![{alt}](<{block.get('url') or ''}>)"]
+        to = f"assets/{block['asset']}" if block.get("asset") else ""
+        shown = f"![{alt}]({to or '<' + (block.get('url') or '') + '>'})"
+        if words := block.get("caption"):
+            caption = _md_runs([{"text": words, "italic": True}], escape=escape)
+            return [shown, "", caption]
+        return [shown]
     if btype == "list":
         return _md_list(block, indent, escape=escape)
     if btype == "table":
@@ -2465,6 +2495,37 @@ def render_docx(
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             add_runs(paragraph, [{**look, **each} for each in inner.get("runs") or []])
 
+    def text_box(inline: Any, picture: Any, caption: Any) -> Any:
+        """The ``picture`` and ``caption`` paragraphs in a box in line in their
+        place, so that the two go out of the line together. Word sets the box's
+        height once its words change; until then it has room for them."""
+        extent = inline.find(qn("wp:extent"))
+        cx, cy = int(extent.get("cx")), int(extent.get("cy"))
+        letters = max(1, cx // Pt(6))
+        said = "".join(caption.itertext())
+        lines = sum(1 + len(line) // letters for line in said.split("\n"))
+        cy += Pt(18) * lines + Pt(20)
+        run = story.add_paragraph().add_run()
+        number = document.part.next_id
+        shape = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+        run._r.append(
+            parse_xml(
+                f'<w:drawing {nsdecls("w", "wp", "a")} xmlns:wps="{shape}">'
+                f'<wp:inline><wp:extent cx="{cx}" cy="{cy}"/>'
+                f'<wp:docPr id="{number}" name="Text Box {number}"/>'
+                f'<a:graphic><a:graphicData uri="{shape}"><wps:wsp>'
+                '<wps:cNvSpPr txBox="1"/><wps:spPr>'
+                f'<a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+                '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>'
+                "</wps:spPr><wps:txbx><w:txbxContent/></wps:txbx>"
+                '<wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/>'
+                "</wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:inline>"
+                "</w:drawing>"
+            )
+        )
+        run._r.find(f".//{qn('w:txbxContent')}").extend([picture, caption])
+        return run._r.find(f".//{qn('wp:inline')}")
+
     def add_block(block: dict) -> None:
         btype = block.get("type")
         if btype == "heading":
@@ -2566,6 +2627,12 @@ def render_docx(
         waiting = None
         wrap = top.get("wrap")
         inline = added[-1].find(f".//{qn('wp:inline')}") if wrap and added else None
+        if caption := top.get("caption"):
+            under = story.add_paragraph()
+            add_runs(under, [{"text": caption, "italic": True}])
+            if inline is not None:
+                inline = text_box(inline, added[-1], under._p)
+                added[-1] = body[-2]
         if inline is not None:
             inline.addprevious(_anchor(inline, wrap))
             inline.getparent().remove(inline)

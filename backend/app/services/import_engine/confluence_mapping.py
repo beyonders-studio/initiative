@@ -302,6 +302,7 @@ def build_wiki_envelope(
                 file=lambda name, files=files: (
                     file_ref(files.files[name]) if name in files.files else None
                 ),
+                diagram=files.diagrams.get,
                 site_url=site_url,
                 # Confluence's "children" macro draws the pages beneath this
                 # one; so does this list.
@@ -443,6 +444,7 @@ def _comment_entry(
         image=files.images.get,
         attachment=files.images.get,
         file=lambda name: file_ref(files.files[name]) if name in files.files else None,
+        diagram=files.diagrams.get,
         site_url=site_url,
     )
     dropped.update(result.dropped)

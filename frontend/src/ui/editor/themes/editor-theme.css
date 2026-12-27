@@ -91,7 +91,10 @@
   overflow-x: scroll;
   table-layout: fixed;
   width: 100%;
-  margin: 0px 0px 30px 0px;
+}
+/* What follows a table sets its own space over it, but another table has none. */
+:has(> .EditorTheme__table) + :has(> .EditorTheme__table) {
+  margin-top: 1.5rem;
 }
 /* Where a new page starts: a dashed line, with its name in the middle in the
    reader's language. */
@@ -175,10 +178,6 @@ tr[data-page-push] > :is(td, th) {
   & + * {
     margin-top: 0;
   }
-}
-/* A table that ends one needs no space for what follows it. */
-:is([data-header-footer], [data-page-part] > * > *) > :last-child > .EditorTheme__table {
-  margin-bottom: 0;
 }
 [data-editing-part] > .ContentEditable__root > :not([data-header-footer]) {
   opacity: 0.5;

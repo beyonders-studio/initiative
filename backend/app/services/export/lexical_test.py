@@ -370,6 +370,39 @@ def test_docx_renders_and_embeds_image():
     assert len(document.inline_shapes) == 1  # the embedded upload image
 
 
+def test_a_pictures_caption_is_under_it_where_it_shows_one():
+    caption = _state([{"type": "paragraph", "children": [_text("The hall")]}])
+    image = {
+        "type": "image",
+        "src": f"/uploads/{GUILD}/hall.png",
+        "altText": "",
+        "caption": {"editorState": caption},
+        "showCaption": True,
+    }
+    words = {"text": "The hall", "italic": True}
+
+    def exported(node: dict) -> list[dict]:
+        paragraph = {"type": "paragraph", "format": "center", "children": [node]}
+        return blocks_from_editor_state(_state([paragraph]), guild_id=GUILD)[0]
+
+    picture, under = exported(image)[:2]
+    assert picture["type"] == "image"
+    assert under == {"type": "paragraph", "runs": [words], "align": "center"}
+    assert words not in [
+        run
+        for b in exported({**image, "showCaption": False})
+        for run in b.get("runs", [])
+    ]
+
+    cell = {
+        "type": "tablecell",
+        "children": [{"type": "paragraph", "children": [image]}],
+    }
+    table = {"type": "table", "children": [{"type": "tablerow", "children": [cell]}]}
+    (block,) = blocks_from_editor_state(_state([table]), guild_id=GUILD)[0]
+    assert block["rows"][0][0][1:] == [{"text": "\n"}, words]
+
+
 def test_image_resize_carried_and_honored_in_docx():
     """The editor's resize (width px on the node) must survive into the
     block and set the DOCX picture width — not the fixed 6-inch default."""
@@ -1867,6 +1900,50 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
 
 
+def test_a_wrapped_pictures_caption_goes_with_it():
+    """Out of the line, the two of them go in a text box in Word; without the
+    picture, the caption is there still."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    line = {"type": "paragraph", "children": [_text("The mill")]}
+    caption = {"editorState": {"root": {"type": "root", "children": [line]}}}
+    captioned = {"caption": caption, "showCaption": True}
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+
+    def missing(key: str) -> bytes:
+        raise FileNotFoundError(key)
+
+    for wrap in ({"mode": "left"}, {"mode": "front", "x": 5, "y": 5}):
+        children = [_wrapped("a", wrap) | captioned, _text("beside")]
+        state = _state([{"type": "paragraph", "children": children}])
+        blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
+        assert [(b["type"], b.get("caption")) for b in blocks] == [
+            ("image", "The mill"),
+            ("paragraph", None),
+        ]
+        assert "*The mill*" in editor_markdown(state)
+
+        data = {"title": "", "blocks": blocks, "assets": assets}
+        out = render_docx(data, lambda key: picture.getvalue())
+        body = docx.Document(io.BytesIO(out)).element.body
+        (anchor,) = body.iter(qn("wp:anchor"))
+        (inside,) = anchor.iter(qn("w:txbxContent"))
+        assert [p.find(f".//{qn('pic:pic')}") is not None for p in inside] == [
+            True,
+            False,
+        ]
+        assert "".join(t.text for t in inside.iter(qn("w:t"))) == "The mill"
+        # It is at the start of the paragraph beside it.
+        assert len(body.findall(qn("w:p"))) == 1
+
+        out = render_docx(data, missing)
+        paragraphs = docx.Document(io.BytesIO(out)).paragraphs
+        assert [p.text.strip() for p in paragraphs][-2:] == ["The mill", "beside"]
+
+
 def test_headers_and_footers_are_words_own_fields():
     """A document's headers and footers, with the page numbers and dates in
     them, go to Word as its own and come back as they were; Markdown, which
@@ -1910,19 +1987,20 @@ def test_headers_and_footers_are_words_own_fields():
     assert rest and not any(each.different_first_page_header_footer for each in rest)
 
     read = read_document(FileType.docx, made)
+    spaced = "margin-top: 0px; margin-bottom: 14.55px; line-height: 115%"
     assert read.page.items() >= setup.items()
     assert read.headers == [
         (
             "header",
             "default",
-            '<div><p><strong><span data-field="PAGE" /></strong></p></div>',
+            f'<div><p style="{spaced}"><strong><span data-field="PAGE" /></strong></p></div>',
         ),
         (
             "footer",
             "first",
             (
-                '<div><p><strong><span data-field="DATE" data-format="d. MMMM yyyy"'
-                ' lang="de" /></strong> of <strong><span data-field="NUMPAGES" />'
+                f'<div><p style="{spaced}"><strong><span data-field="DATE"'
+                ' data-format="d. MMMM yyyy" lang="de" /></strong> of <strong><span data-field="NUMPAGES" />'
                 "</strong></p></div>"
             ),
         ),

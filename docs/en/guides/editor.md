@@ -127,7 +127,7 @@ In a post, the same commands are in **Table actions** (the small arrow in the ce
 You can also paste a picture, or drag one onto the page. Then:
 
 - Drag the handles on a selected picture to resize it.
-- **Add Caption** puts a caption under it.
+- **Add Caption** puts a caption under it, on the page and in PDF, Word and Markdown copies.
 - Click a picture while reading to see it full size, and zoom with a pinch, a double-tap, ++ctrl++ and the scroll wheel, or the buttons along the top.
 
 A picture from **This initiative** goes in as the file is right now. Upload a newer version of the logo tomorrow and this page keeps today's, which is usually what you want for the minutes. Pictures in a document belong to its initiative, and anyone who can read the document sees them, whoever the original file is shared with.
