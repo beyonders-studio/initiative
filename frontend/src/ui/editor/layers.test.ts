@@ -126,12 +126,17 @@ describe("layers", () => {
   it("takes what is hidden of a group along with the rest", () => {
     const group = { id: "g", name: "" };
     const { editor, run, $named } = open({ group }, { group, hidden: true });
-    editor.getRootElement()?.classList.add("ContentEditable__root");
+    const root = editor.getRootElement() as HTMLElement;
+    root.className = "ContentEditable__root";
+    root.style.padding = "0px";
+    for (const block of root.children) (block as HTMLElement).style.padding = "0px";
+    document.body.append(root);
     run(() => $putAt(editor, [{ node: $named("a")[0], left: 50, top: 0 }]));
     expect(editor.read(() => $layers().front.map((node) => $getFormat(node).wrap))).toMatchObject([
       { x: 60 },
       { x: 50 },
     ]);
+    root.remove();
   });
 
   it("gives the whole stack places again once none is left between two", () => {
