@@ -33,8 +33,8 @@ export { isFormula };
 export interface CellResult {
   value: CellValue;
   error: string | null;
-  /** The value is the one its file was saved with: the formula uses a
-   *  function we don't have, so it does not update. */
+  /** The value is the one its file was saved with, and the formula uses a
+   *  function we don't have. */
   saved?: true;
   /** How many rows and columns its results fill, when more than its own cell. */
   fills?: [rows: number, cols: number];
