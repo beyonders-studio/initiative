@@ -58,6 +58,8 @@ export function $writeMarkdown(transformers: Transformer[], container: ElementNo
 const REFERENCE = /\[\^([^\]\s]+)\]/g;
 const DEFINITION = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
 const INDENT = /^(?: {4}|\t)/;
+/** Opens a definition that stays in the text, so it isn't read as a reference. */
+const KEPT = "[\uE000^";
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const INLINE_CODE = /(`+)(?!`).*?[^`]\1(?!`)/g;
 /** What starts a block of its own right under a paragraph: a heading, quote,
@@ -68,7 +70,7 @@ const BLOCK =
 /** `markdown` without the words of its footnotes, and those by their name. One
  *  that nothing refers to stays in the text, as does a second of one name. */
 function takeNotes(markdown: string): [body: string, notes: Map<string, string>] {
-  const body: { text: string; name?: string }[] = [];
+  const body: { text: string; name?: string; again?: boolean }[] = [];
   const notes = new Map<string, string>();
   const referred = new Set<string>();
   const lines = markdown.split("\n");
@@ -79,9 +81,9 @@ function takeNotes(markdown: string): [body: string, notes: Map<string, string>]
     else if (mark && fence && mark.startsWith(fence)) fence = undefined;
     const [, name, first] = (!fence && DEFINITION.exec(lines[at])) || [];
     if (name === undefined || notes.has(name)) {
-      body.push({ text: lines[at] });
+      body.push({ text: lines[at], name, again: true });
       if (!fence) {
-        const prose = lines[at].replace(INLINE_CODE, "");
+        const prose = (first ?? lines[at]).replace(INLINE_CODE, "");
         for (const [, to] of prose.matchAll(REFERENCE)) referred.add(to);
       }
       continue;
@@ -102,7 +104,10 @@ function takeNotes(markdown: string): [body: string, notes: Map<string, string>]
   }
   for (const name of notes.keys()) if (!referred.has(name)) notes.delete(name);
   // What came before a footnote's words and what comes after stay apart.
-  const left = body.map(({ text, name }) => (name !== undefined && notes.has(name) ? "" : text));
+  const left = body.map(({ text, name, again }) => {
+    if (name === undefined || !notes.has(name)) return text;
+    return again ? text.replace("[^", KEPT) : "";
+  });
   return [left.join("\n"), notes];
 }
 
@@ -120,13 +125,18 @@ export function $readFootnotes(
       return;
     }
     if (!$isTextNode(node) || node.hasFormat("code")) return;
-    const references = [...node.getTextContent().matchAll(REFERENCE)];
+    const text = node.getTextContent();
+    const references = [...text.matchAll(REFERENCE)];
     const match = references.find(([, name]) => notes.has(name));
-    if (!match) return;
+    if (!match) {
+      if (text.includes(KEPT)) node.setTextContent(text.replaceAll(KEPT, "[^"));
+      return;
+    }
     const words = notes.get(match[1]);
     const end = match.index + match[0].length;
     const pieces = node.splitText(match.index, end);
     const reference = pieces[match.index ? 1 : 0];
+    if (match.index) $place(pieces[0]);
     const footnote = $createFootnoteNode();
     reference.replace(footnote);
     const note = $noteOf(footnote);

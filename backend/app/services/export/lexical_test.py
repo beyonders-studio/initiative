@@ -1984,5 +1984,5 @@ def test_a_footnotes_lines_stay_under_it_in_markdown():
         _state([{"type": "paragraph", "children": [_text("Text"), note]}])
     )
     first, *rest = written.split("[^1]: ")[1].split("\n")
-    assert first.strip() == "One" and "    two" in rest and "    b" in rest
+    assert first == "One  " and "    two" in rest and "    b" in rest
     assert all(not line or line.startswith("    ") for line in rest)

@@ -1484,7 +1484,8 @@ def _markdown_text(data: dict, *, escape: bool = True) -> str:
             for block in note["footnote"]
             if (rendered := _md_block(block, escape=escape))
         ).split("\n")
-        lines.append(f"[^{note['number']}]: {written[0]}".rstrip())
+        # Two spaces at the end of a line are its break.
+        lines.append(f"[^{note['number']}]: {written[0]}")
         lines.extend(f"    {line}" if line else "" for line in written[1:])
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
