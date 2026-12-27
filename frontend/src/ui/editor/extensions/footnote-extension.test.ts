@@ -72,6 +72,25 @@ describe("footnotes", () => {
     });
   });
 
+  it("lose no words to code, an unknown reference or the block after them", () => {
+    const source =
+      "Draft[^missing] and source[^ok], `[^code]`\n\n[^code]: Kept\n\n[^ok]: Words\n# Next\n\n[^ok]: Twice";
+    const editor = editorOf(source);
+    editor.read(() => {
+      const footnote = $getRoot().getAllTextNodes()[0].getNextSibling();
+      expect($isFootnoteNode(footnote) && $noteOf(footnote)?.getTextContent()).toBe("Words");
+      const text = $getRoot().getTextContent();
+      for (const kept of ["Draft[^missing] and source", "[^code]: Kept", "Next", ": Twice"]) {
+        expect(text).toContain(kept);
+      }
+      expect(
+        $getRoot()
+          .getChildren()
+          .some((block) => block.getType() === "heading")
+      ).toBe(true);
+    });
+  });
+
   it("go in at the caret, and not in one another", () => {
     const editor = editorOf("Some words");
     const insert = () => {

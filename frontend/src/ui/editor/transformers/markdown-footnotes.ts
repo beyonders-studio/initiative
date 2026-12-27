@@ -55,41 +55,55 @@ export function $writeMarkdown(transformers: Transformer[], container: ElementNo
   return [text, ...notes].join("\n\n");
 }
 
-const REFERENCE = /\[\^([^\]\s]+)\]/;
+const REFERENCE = /\[\^([^\]\s]+)\]/g;
 const DEFINITION = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
 const INDENT = /^(?: {4}|\t)/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const INLINE_CODE = /(`+)(?!`).*?[^`]\1(?!`)/g;
+/** What starts a block of its own right under a paragraph: a heading, quote,
+ *  table, columns, list, code or rule. */
+const BLOCK =
+  /^ {0,3}(?:#{1,6}\s|[>|]|:{3}|(?:[-*+]|\d+[.)])\s|`{3}|~{3}|([-*_])(?:\s*\1){2,}\s*$)/;
 
 /** `markdown` without the words of its footnotes, and those by their name. One
- *  that nothing refers to stays in the text. */
+ *  that nothing refers to stays in the text, as does a second of one name. */
 function takeNotes(markdown: string): [body: string, notes: Map<string, string>] {
-  const body: string[] = [];
+  const body: { text: string; name?: string }[] = [];
   const notes = new Map<string, string>();
+  const referred = new Set<string>();
   const lines = markdown.split("\n");
   let fence: string | undefined;
   for (let at = 0; at < lines.length; at++) {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(lines[at])?.[1];
+    const mark = FENCE.exec(lines[at])?.[1];
     if (mark && !fence) fence = mark;
     else if (mark && fence && mark.startsWith(fence)) fence = undefined;
     const [, name, first] = (!fence && DEFINITION.exec(lines[at])) || [];
-    if (name === undefined || markdown.split(`[^${name}]`).length < 3) {
-      body.push(lines[at]);
+    if (name === undefined || notes.has(name)) {
+      body.push({ text: lines[at] });
+      if (!fence) {
+        const prose = lines[at].replace(INLINE_CODE, "");
+        for (const [, to] of prose.matchAll(REFERENCE)) referred.add(to);
+      }
       continue;
     }
     const words = [first];
     for (let next = at + 1; next < lines.length; next++) {
       const blank = !lines[next].trim();
       const goesOn = INDENT.test(lines[next]);
-      // A line right under goes on with it, as a paragraph's does.
-      const under = next === at + 1 + words.length - 1 && words[words.length - 1].trim();
-      if (!blank && !goesOn && (!under || DEFINITION.test(lines[next]))) break;
+      // Plain words right under go on with it, as a paragraph's do.
+      const under = words[words.length - 1].trim();
+      const apart = DEFINITION.test(lines[next]) || BLOCK.test(lines[next]);
+      if (!blank && !goesOn && (!under || apart)) break;
       words.push(lines[next].replace(INDENT, ""));
     }
+    body.push({ text: lines.slice(at, at + words.length).join("\n"), name });
     at += words.length - 1;
     notes.set(name, words.join("\n").trim());
-    // What came before it and what comes after stay apart.
-    body.push("");
   }
-  return [body.join("\n"), notes];
+  for (const name of notes.keys()) if (!referred.has(name)) notes.delete(name);
+  // What came before a footnote's words and what comes after stay apart.
+  const left = body.map(({ text, name }) => (name !== undefined && notes.has(name) ? "" : text));
+  return [left.join("\n"), notes];
 }
 
 /** Read `markdown` through `$read`, which is given it without its footnotes'
@@ -106,9 +120,10 @@ export function $readFootnotes(
       return;
     }
     if (!$isTextNode(node) || node.hasFormat("code")) return;
-    const match = REFERENCE.exec(node.getTextContent());
-    const words = match && notes.get(match[1]);
-    if (!match || words === undefined || words === null) return;
+    const references = [...node.getTextContent().matchAll(REFERENCE)];
+    const match = references.find(([, name]) => notes.has(name));
+    if (!match) return;
+    const words = notes.get(match[1]);
     const end = match.index + match[0].length;
     const pieces = node.splitText(match.index, end);
     const reference = pieces[match.index ? 1 : 0];

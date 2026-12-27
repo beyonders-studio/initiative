@@ -1965,3 +1965,24 @@ def test_a_footnote_goes_out_and_comes_back_with_its_words():
     made = render_docx({"blocks": blocks}, lambda key: b"")
     read = storage_to_lexical(read_document(FileType.docx, made).xhtml).content
     assert editor_markdown(read) == written
+
+
+def test_a_footnotes_lines_stay_under_it_in_markdown():
+    words = [
+        {
+            "type": "paragraph",
+            "children": [_text("One"), {"type": "linebreak"}, _text("two")],
+        },
+        {
+            "type": "code",
+            "children": [_text("a"), {"type": "linebreak"}, _text("b")],
+        },
+    ]
+    held = {"type": "footnotetext", "children": words}
+    note = {"type": "footnote", "$slots": {"note": held}}
+    written = editor_markdown(
+        _state([{"type": "paragraph", "children": [_text("Text"), note]}])
+    )
+    first, *rest = written.split("[^1]: ")[1].split("\n")
+    assert first.strip() == "One" and "    two" in rest and "    b" in rest
+    assert all(not line or line.startswith("    ") for line in rest)

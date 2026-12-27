@@ -1477,14 +1477,14 @@ def _markdown_text(data: dict, *, escape: bool = True) -> str:
             lines.extend(rendered)
             lines.append("")
     for note in notes:
-        # What goes on after its first line is indented under it.
-        written = [
-            line
+        # What goes on after its first line is indented under it, the lines
+        # within one block (a line break, code) too.
+        written = "\n\n".join(
+            "\n".join(rendered)
             for block in note["footnote"]
             if (rendered := _md_block(block, escape=escape))
-            for line in ("", *rendered)
-        ][1:]
-        lines.append(f"[^{note['number']}]: {written[0] if written else ''}".rstrip())
+        ).split("\n")
+        lines.append(f"[^{note['number']}]: {written[0]}".rstrip())
         lines.extend(f"    {line}" if line else "" for line in written[1:])
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
