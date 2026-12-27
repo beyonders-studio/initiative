@@ -317,6 +317,7 @@ export const SpreadsheetFileEditor = ({
           name: sheet.name,
           cells: cellsBySheet.get(sheet.id) ?? EMPTY_CELLS,
           cached: views.get(sheet.id)?.cached,
+          merges: views.get(sheet.id)?.merges,
         })),
         activeSheetId: activeSheetId ?? "",
       }),

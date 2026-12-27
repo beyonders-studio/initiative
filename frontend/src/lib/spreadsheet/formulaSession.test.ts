@@ -62,6 +62,19 @@ describe("an open spreadsheet's formulas", () => {
     expect(worker.requests[1]).toHaveProperty("workbook");
   });
 
+  it("send the workbook again when cells are merged", () => {
+    const { session, shown } = open();
+    const before = workbook({ "0:0": "=SEQUENCE(2)" });
+    session.sync(before);
+    const [worker] = FakeWorker.started;
+    worker.answer();
+    expect(shown("1:0")?.value).toBe(2);
+    const merges = { "0:0": { rows: 2, cols: 1 } };
+    session.sync({ ...before, sheets: [{ ...before.sheets[0], merges }] });
+    worker.answer();
+    expect(shown("0:0")?.error).toBe("#SPILL!");
+  });
+
   it("show #ERROR! when the worker is stuck, and start again on the next edit", () => {
     vi.useFakeTimers();
     const { session, shown } = open();

@@ -26,11 +26,17 @@ const FAILED: CellResult = { value: null, error: "#ERROR!" };
 const formulaKeys = (sheet: EvaluatorSheet): string[] =>
   [...sheet.cells].filter(([, raw]) => isFormula(raw)).map(([key]) => key);
 
-/** Whether the two hold the same sheets under the same names, so one's cells
- *  can be told to the other's workbook. */
+const sameMerges = (a: EvaluatorSheet["merges"], b: EvaluatorSheet["merges"]): boolean =>
+  a === b || JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+
+/** Whether the two hold the same sheets under the same names, with the same
+ *  merged blocks, so one's cells can be told to the other's workbook. */
 const sameSheets = (a: EvaluatorWorkbook, b: EvaluatorWorkbook): boolean =>
   a.sheets.length === b.sheets.length &&
-  a.sheets.every(({ id, name }, at) => id === b.sheets[at].id && name === b.sheets[at].name);
+  a.sheets.every(({ id, name, merges }, at) => {
+    const other = b.sheets[at];
+    return id === other.id && name === other.name && sameMerges(merges, other.merges);
+  });
 
 /** The cells of `after` that `before` holds otherwise. */
 export const changedCells = (before: EvaluatorSheet, after: EvaluatorSheet): CellEdit[] => {

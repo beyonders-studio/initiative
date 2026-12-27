@@ -317,6 +317,40 @@ describe("results that fill several cells", () => {
     e.change([["s1", [["1:2", null, undefined]]]]);
     expect(column(e)).toEqual([1, 2, 3]);
   });
+
+  it("say how far they reach as they grow from one", () => {
+    const e = sheet({ "0:0": 1, "0:2": "=SEQUENCE(A1)" });
+    e.change([["s1", [["0:0", 2, undefined]]]]);
+    expect(e.evaluate(0, 2).fills).toEqual([2, 1]);
+  });
+
+  it("give #SPILL! while a merge would hide some of them, and to what reads them", () => {
+    const e = createEvaluator({
+      sheets: [
+        {
+          id: "s1",
+          name: "Sheet1",
+          cells: new Map<string, CellValue>([
+            ["0:0", 3],
+            ["0:2", "=SEQUENCE(A1)"],
+            ["0:4", "=SUM(C1:C9)"],
+            ["0:5", "=COUNTA(C2:C9)"],
+          ]),
+          merges: { "1:1": { rows: 1, cols: 2 } },
+        },
+      ],
+      activeSheetId: "s1",
+    });
+    expect(column(e)).toEqual(["#SPILL!", null, null]);
+    expect(e.evaluate(0, 4).error).toBe("#SPILL!");
+    // One row reaches no hidden cell, and nothing is left behind in it.
+    e.change([["s1", [["0:0", 1, undefined]]]]);
+    expect(e.evaluate(0, 2)).toEqual({ value: 1, error: null });
+    expect(e.evaluate(0, 5).value).toBe(0);
+    e.change([["s1", [["0:0", 2, undefined]]]]);
+    expect(column(e)).toEqual(["#SPILL!", null, null]);
+    e.close();
+  });
 });
 
 describe("one edit at a time", () => {

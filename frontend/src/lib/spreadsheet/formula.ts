@@ -14,8 +14,14 @@
 
 import type { Workbook } from "formualizer/pkg/formualizer_wasm_bg.js";
 
-import type { SpreadsheetSheetContent } from "@/lib/spreadsheet/content";
-import { type CellValue, keyOf, parseKey } from "@/lib/spreadsheet/coords";
+import type { CellSpan, SpreadsheetSheetContent } from "@/lib/spreadsheet/content";
+import {
+  type CellRange,
+  type CellValue,
+  keyOf,
+  parseKey,
+  rangesOverlap,
+} from "@/lib/spreadsheet/coords";
 import {
   type EngineLimits,
   errorCode,
@@ -61,6 +67,8 @@ export interface EvaluatorSheet {
   /** What the app a formula came from last computed for it (an xlsx
    *  import), which stands in where a function can't be evaluated here. */
   cached?: ReadonlyMap<string, CellValue>;
+  /** Merged blocks, by their top-left cell. */
+  merges?: Readonly<Record<string, CellSpan>>;
 }
 
 export interface EvaluatorWorkbook {
@@ -71,14 +79,15 @@ export interface EvaluatorWorkbook {
 
 /** A saved workbook's sheets, as the evaluator takes them. */
 export const evaluatorWorkbook = (
-  sheets: readonly Pick<SpreadsheetSheetContent, "id" | "name" | "cells" | "cached">[],
+  sheets: readonly Pick<SpreadsheetSheetContent, "id" | "name" | "cells" | "cached" | "merges">[],
   activeSheetId: SheetId
 ): EvaluatorWorkbook => ({
-  sheets: sheets.map(({ id, name, cells, cached }) => ({
+  sheets: sheets.map(({ id, name, cells, cached, merges }) => ({
     id,
     name,
     cells: new Map(Object.entries(cells)),
     cached: new Map(Object.entries(cached)),
+    merges,
   })),
   activeSheetId,
 });
@@ -183,8 +192,22 @@ interface Snapshot {
   address: { row: number; column: number };
   value: unknown;
   staleness: "current" | "dirty" | "neverEvaluated";
-  spill: { role: "anchor"; extent: Rect } | { role: "member" } | null;
+  spill:
+    | { role: "anchor"; extent: Rect }
+    | { role: "member"; anchor: { row: number; column: number } }
+    | null;
 }
+
+/** A cell of `range` that a merged block hides under its top-left cell. */
+const hiddenCell = (merges: readonly CellRange[], range: CellRange): string | null => {
+  for (const merge of merges) {
+    if (!rangesOverlap(merge, range)) continue;
+    const row = Math.min(merge.r2, range.r2);
+    const col = Math.min(merge.c2, range.c2);
+    if (row !== merge.r1 || col !== merge.c1) return keyOf(row, col);
+  }
+  return null;
+};
 
 interface BookSheet {
   /** Its name in the engine: ours, unless two sheets share one. */
@@ -194,6 +217,9 @@ interface BookSheet {
   formulas: Map<string, CellValue | undefined>;
   /** Formulas the engine can't read. */
   unread: Set<string>;
+  merges: CellRange[];
+  /** Cells a merge hides, held against results that would fill them. */
+  blocked: Set<string>;
   results: Map<string, CellResult>;
 }
 
@@ -212,7 +238,7 @@ export class FormulaBook implements Evaluator {
     const { book, free } = newWorkbook({ limits });
     this.book = book;
     this.close = free;
-    for (const { id, name } of sheets) {
+    for (const { id, name, merges } of sheets) {
       // The first sheet keeps a duplicated name. Names are kept unique on
       // write, so this only matters for a snapshot that arrived malformed.
       let named = name;
@@ -228,6 +254,11 @@ export class FormulaBook implements Evaluator {
         cells: new Map(),
         formulas: new Map(),
         unread: new Set(),
+        merges: Object.entries(merges ?? {}).map(([key, { rows, cols }]) => {
+          const [r1, c1] = parseKey(key) as [number, number];
+          return { r1, c1, r2: r1 + rows - 1, c2: c1 + cols - 1 };
+        }),
+        blocked: new Set(),
         results: new Map(),
       });
     }
@@ -245,11 +276,21 @@ export class FormulaBook implements Evaluator {
   /** Take these cells' new values, and work out what follows from them. */
   change(edits: readonly (readonly [SheetId, readonly CellEdit[]])[]): ResultChanges {
     const changes: ResultChanges = new Map();
+    for (const { name, blocked } of this.sheets.values()) {
+      for (const key of blocked) this.hold(name, key, null);
+      blocked.clear();
+    }
     for (const [id, cells] of edits) {
       const sheet = this.sheets.get(id);
       if (!sheet) continue;
       for (const edit of cells) this.write(id, sheet, edit, changes);
     }
+    do this.workOut(changes);
+    while (this.blockHidden(changes));
+    return changes;
+  }
+
+  private workOut(changes: ResultChanges): void {
     let delta: { changed: Rect[]; overflowSheets: string[] } | null = null;
     try {
       delta = this.book.evaluateAllWithDelta();
@@ -263,7 +304,38 @@ export class FormulaBook implements Evaluator {
     } else {
       for (const [id, sheet] of this.sheets) this.readAll(id, sheet, changes);
     }
-    return changes;
+  }
+
+  /** Hold the cells a merge hides that results now fill, so their formula
+   *  gives `#SPILL!`. Whether there were any. */
+  private blockHidden(changes: ResultChanges): boolean {
+    let found = false;
+    for (const [id, sheet] of this.sheets) {
+      if (sheet.merges.length === 0) continue;
+      for (const [key, result] of [...(changes.get(id) ?? [])]) {
+        if (!result?.fills) continue;
+        const [row, col] = parseKey(key) as [number, number];
+        const [rows, cols] = result.fills;
+        const hidden = hiddenCell(sheet.merges, {
+          r1: row,
+          c1: col,
+          r2: row + rows - 1,
+          c2: col + cols - 1,
+        });
+        if (!hidden || sheet.blocked.has(hidden)) continue;
+        sheet.blocked.add(hidden);
+        this.hold(sheet.name, hidden, "");
+        this.record(id, sheet, hidden, null, changes);
+        found = true;
+      }
+    }
+    return found;
+  }
+
+  /** Empty text is in the way of results, and nothing to a sum. */
+  private hold(name: string, key: string, value: "" | null): void {
+    const [row, col] = parseKey(key) as [number, number];
+    this.book.setValue(name, row + 1, col + 1, value);
   }
 
   evaluate(row: number, col: number, sheetId: SheetId = this.activeId): CellResult {
@@ -326,14 +398,20 @@ export class FormulaBook implements Evaluator {
   private readAll(id: SheetId, sheet: BookSheet, changes: ResultChanges): void {
     for (const key of new Set([...sheet.formulas.keys(), ...sheet.results.keys()])) {
       const [row, column] = (parseKey(key) as [number, number]).map((n) => n + 1);
-      const { cell }: { cell: Snapshot } = this.book.inspectCell({
-        sheet: sheet.name,
-        row,
-        column,
-      });
-      this.read(id, sheet, cell, changes);
+      const cell = this.readCell(id, sheet, { row, column }, changes);
       if (cell.spill?.role === "anchor") this.readRect(cell.spill.extent, changes);
     }
+  }
+
+  private readCell(
+    id: SheetId,
+    sheet: BookSheet,
+    at: Snapshot["address"],
+    changes: ResultChanges
+  ): Snapshot {
+    const { cell }: { cell: Snapshot } = this.book.inspectCell({ sheet: sheet.name, ...at });
+    this.read(id, sheet, cell, changes);
+    return cell;
   }
 
   private read(id: SheetId, sheet: BookSheet, cell: Snapshot, changes: ResultChanges): void {
@@ -351,6 +429,13 @@ export class FormulaBook implements Evaluator {
     if (cell.spill?.role === "anchor") {
       const { startRow, startColumn, endRow, endColumn } = cell.spill.extent;
       result.fills = [endRow - startRow + 1, endColumn - startColumn + 1];
+    } else if (cell.spill) {
+      // A formula whose own value stays as its results grow past it is not
+      // among the changes.
+      const { anchor } = cell.spill;
+      if (!sheet.results.get(keyOf(anchor.row - 1, anchor.column - 1))?.fills) {
+        this.readCell(id, sheet, anchor, changes);
+      }
     }
     this.record(id, sheet, key, result, changes);
   }
