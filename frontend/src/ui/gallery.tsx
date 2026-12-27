@@ -21,6 +21,8 @@ import { cn } from "@/ui/lib/utils";
 const COLUMNS = 10;
 const LINE = 28;
 const HEADING = 24;
+/** The lines Page Up and Page Down move by: the list's height, less one. */
+const PAGE = 8;
 
 export interface GalleryGroup<Item extends string> {
   id: string;
@@ -33,12 +35,19 @@ export interface GalleryGroup<Item extends string> {
 /** A group's heading, or one line of its items. */
 type Row<Item> = { group: string; label: string; items?: Item[] };
 
-const ARROWS: Record<string, [lines: number, items: number]> = {
-  ArrowLeft: [0, -1],
-  ArrowRight: [0, 1],
-  ArrowUp: [-1, 0],
-  ArrowDown: [1, 0],
+/** How far each key moves through the list; Home and End, to its ends. */
+const MOVES: Record<string, { lines?: number; items?: number }> = {
+  ArrowLeft: { items: -1 },
+  ArrowRight: { items: 1 },
+  ArrowUp: { lines: -1 },
+  ArrowDown: { lines: 1 },
+  PageUp: { lines: -PAGE },
+  PageDown: { lines: PAGE },
+  Home: { items: Number.NEGATIVE_INFINITY },
+  End: { items: Number.POSITIVE_INFINITY },
 };
+
+const clamp = (index: number, length: number) => Math.min(Math.max(index, 0), length - 1);
 
 /**
  * A search, then, while nothing is searched for, a button to jump to each group
@@ -72,6 +81,7 @@ export const Gallery = <Item extends string>({
   const id = useId();
   const jumpRow = useRovingFocus<HTMLDivElement>();
   const recentRow = useRovingFocus<HTMLDivElement>();
+  const searchBox = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
   const [pointed, setPointed] = useState<Item | null>(value);
@@ -88,20 +98,32 @@ export const Gallery = <Item extends string>({
     return kept.flatMap((item) => offered.get(item) ?? []).slice(0, RECENT_PLACES);
   }, [groups, kept]);
 
-  const rows = groups.flatMap(({ id: group, label, items }): Row<Item>[] => {
-    const found = query
-      ? items.filter((item) =>
-          finds ? finds(item, query) : commandFilter(nameOf(item), query) > 0
-        )
-      : items;
-    if (found.length === 0) return [];
-    const lines = Array.from({ length: Math.ceil(found.length / COLUMNS) }, (_, line) => ({
+  const matches = query
+    ? groups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) =>
+            finds ? finds(item, query) : commandFilter(nameOf(item), query) > 0
+          ),
+        }))
+        .filter(({ items }) => items.length > 0)
+        // Enter picks the first match, so the plainest named leads: omega, not
+        // a mathematical bold italic one.
+        .map((group) => ({
+          group,
+          plainest: Math.min(...group.items.map((item) => nameOf(item).length)),
+        }))
+        .sort((one, other) => one.plainest - other.plainest)
+        .map(({ group }) => group)
+    : groups;
+  const rows = matches.flatMap(({ id: group, label, items }): Row<Item>[] => [
+    { group, label },
+    ...Array.from({ length: Math.ceil(items.length / COLUMNS) }, (_, line) => ({
       group,
       label,
-      items: found.slice(line * COLUMNS, (line + 1) * COLUMNS),
-    }));
-    return [{ group, label }, ...lines];
-  });
+      items: items.slice(line * COLUMNS, (line + 1) * COLUMNS),
+    })),
+  ]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -126,15 +148,16 @@ export const Gallery = <Item extends string>({
   };
   const move = (key: string) => {
     if (!active) return;
-    const [down, across] = ARROWS[key];
+    const { lines: down, items: along = 0 } = MOVES[key];
     const lines = rows.flatMap(({ items }) => (items ? [items] : []));
     const line = lines.findIndex((items) => items.includes(active));
+    // Up from the first line goes back to the search.
+    if (key === "ArrowUp" && line === 0) return searchBox.current?.focus();
     const all = lines.flat();
-    const beside = lines[line + down];
+    const beside = lines[clamp(line + (down ?? 0), lines.length)];
     const next = down
-      ? beside?.[Math.min(lines[line]?.indexOf(active) ?? 0, beside.length - 1)]
-      : all[all.indexOf(active) + across];
-    if (!next) return;
+      ? beside[clamp(lines[line].indexOf(active), beside.length)]
+      : all[clamp(all.indexOf(active) + along, all.length)];
     setPointed(next);
     setJumped(null);
     virtualizer.scrollToIndex(rowOf(next), { align: "auto" });
@@ -142,9 +165,20 @@ export const Gallery = <Item extends string>({
   // A menu the gallery sits in would take these keys to move between its
   // entries, and typed letters to jump to one.
   const onListKey = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && active) pick(active);
-    else if (event.key in ARROWS) move(event.key);
-    else return;
+    const { key } = event;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (key === "Enter" || key === " ") {
+      if (active) pick(active);
+    } else if (key in MOVES) {
+      move(key);
+    } else {
+      // What is typed over the list goes on in the search.
+      if (key.length === 1 || key === "Backspace") {
+        searchBox.current?.focus();
+        event.stopPropagation();
+      }
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
   };
@@ -166,6 +200,7 @@ export const Gallery = <Item extends string>({
   return (
     <div className="mx-auto flex w-72 max-w-full flex-col gap-2">
       <Input
+        ref={searchBox}
         value={search}
         onChange={(event) => {
           setSearch(event.target.value);
@@ -200,6 +235,7 @@ export const Gallery = <Item extends string>({
                   rows.findIndex((row) => row.group === group),
                   { align: "start" }
                 );
+                scroller.current?.focus({ preventScroll: true });
               }}
               className={cn(
                 "grid h-8 flex-1 place-items-center border-transparent border-b-2 text-base text-muted-foreground leading-none outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",

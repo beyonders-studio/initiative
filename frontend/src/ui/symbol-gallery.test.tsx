@@ -37,6 +37,24 @@ describe("the symbol gallery", () => {
     expect(screen.getAllByRole("option")).toHaveLength(1);
   });
 
+  it.each([
+    ["omega", "ω"],
+    ["not equal", "≠"],
+    ["right arrow", "→"],
+    ["euro", "€"],
+    ["degree", "°"],
+    ["copyright", "©"],
+    ["e acute", "é"],
+    ["heart", "♥"],
+    ["bullet", "•"],
+  ])("leads with the everyday symbol for %s", async (query, symbol) => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    render(<SymbolGallery onPick={onPick} />);
+    await user.type(screen.getByRole("textbox"), `${query}{Enter}`);
+    expect(onPick).toHaveBeenCalledWith(symbol);
+  });
+
   it("names and finds a symbol in the reader's language", async () => {
     const user = userEvent.setup();
     i18n.addResourceBundle("de", "ui", deUi);
@@ -81,5 +99,32 @@ describe("the symbol gallery", () => {
     expect(await screen.findByRole("option", { name: "Rightwards Arrow" })).toBeInTheDocument();
     expect(jumpTo("Arrows")).toHaveAttribute("aria-current", "true");
     expect(jumpTo("Punctuation and bullets")).toHaveAttribute("aria-current", "false");
+  });
+
+  it("goes on from a jump, and through the list, by the keyboard alone", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    render(<SymbolGallery onPick={onPick} />);
+    const search = screen.getByRole("textbox");
+    const pointed = (name: string) => expect(screen.getByText(name)).toBeInTheDocument();
+
+    // To Math on the jump row, then one along in the list.
+    await user.keyboard("{Tab}{ArrowRight}{ArrowRight}{Enter}{ArrowRight} ");
+    expect(onPick).toHaveBeenLastCalledWith("≈");
+
+    await user.keyboard("{Home}");
+    pointed("Bullet");
+    await user.keyboard("{PageDown}");
+    expect(screen.queryByText("Bullet")).toBeNull();
+    await user.keyboard("{PageUp}");
+    pointed("Bullet");
+    await user.keyboard("{End}{Enter}");
+    expect(onPick.mock.lastCall?.[0]).toMatch(/\p{Script=Cyrillic}/u);
+
+    await user.keyboard("{Home}{ArrowUp}");
+    expect(search).toHaveFocus();
+    await user.keyboard("{ArrowDown}omega");
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("omega");
   });
 });
