@@ -1505,6 +1505,7 @@ def summaries_from_rows(rows: Iterable[PropertyValue]) -> list[PropertySummary]:
                 type=defn.type,
                 owner=defn.owner,
                 owner_id=defn.owner_id,
+                own=defn.own,
                 options=_parsed_options(defn) or None,
                 currency=defn.currency,
                 counter=defn.counter,

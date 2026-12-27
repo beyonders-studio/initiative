@@ -391,6 +391,9 @@ class PropertySummary(SanitizedBaseModel):
     ``collection``."""
     owner_id: int | None = None
     """The tool's or the collection's id."""
+    own: bool = False
+    """Whether it is that tool's own property, held by the tool itself, rather
+    than one it gives the things inside it."""
     install_id: int | None = None
     """The installed plug-in that added it; ``null`` for one people made."""
     key: str | None = None

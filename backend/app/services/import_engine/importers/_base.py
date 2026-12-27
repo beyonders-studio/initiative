@@ -425,10 +425,21 @@ class PropertyRestore:
             self._member_handles = await load_initiative_member_handles(
                 self._session, initiative_id=self._initiative_id
             )
+        tools = routed_tools(self._session)
+        target = link_for(row, tools).target
         # One value per definition: the last one named wins.
         column_kwargs_by_id: dict[tuple[bool, int], dict[str, Any]] = {}
+        own: dict[tuple[str, PropertyType], int] = {}
         for pv in values:
-            if pv.project:
+            if pv.own:
+                # Only a tool holds properties of its own.
+                if target not in tools.by_kind:
+                    continue
+                key = (pv.property_name, pv.property_type)
+                if key not in own:
+                    own[key] = await self._own(target, row.id, pv)
+                property_id = own[key]
+            elif pv.project:
                 property_id = self._project.get((pv.property_name, pv.property_type))
                 if property_id is None:
                     continue
@@ -445,8 +456,9 @@ class PropertyRestore:
                 continue
             if column_kwargs.get("value_user_id") is not None and pv.value_handle:
                 self.named.setdefault(column_kwargs["value_user_id"], pv.value_handle)
-            column_kwargs_by_id[(pv.project, int(property_id or 0))] = column_kwargs
-        target = link_for(row, routed_tools(self._session)).target
+            column_kwargs_by_id[(pv.project or pv.own, int(property_id or 0))] = (
+                column_kwargs
+            )
         self._session.add_all(
             PropertyValue(
                 entity_type=target,
@@ -454,12 +466,35 @@ class PropertyRestore:
                 property_id=named,
                 **column_kwargs,
             )
-            if project
+            if held
             else TagValue(
                 entity_type=target, entity_id=row.id, tag_id=named, **column_kwargs
             )
-            for (project, named), column_kwargs in column_kwargs_by_id.items()
+            for (held, named), column_kwargs in column_kwargs_by_id.items()
         )
+
+    async def _own(self, target: str, row_id: int, value: EnvelopePropertyValue) -> int:
+        """Make the property of its own that ``value`` holds on the tool
+        ``row_id``, as a tag known only from its values is made; a tool an
+        import makes has none yet."""
+        counter = (
+            CounterSettings() if value.property_type is PropertyType.counter else None
+        )
+        made = PropertyDefinition(
+            initiative_id=self._initiative_id,
+            owner=target,
+            owner_id=row_id,
+            own=True,
+            name=value.property_name,
+            type=value.property_type,
+            currency=value.currency,
+            counter=counter.model_dump(mode="json") if counter is not None else None,
+            options=_options_for_value(value),
+        )
+        self._session.add(made)
+        await self._session.flush()
+        self.created += 1
+        return int(made.id or 0)
 
     async def settle(self, tool_row: Any) -> list[str]:
         """Flush what was written, bring everyone the values name into

@@ -92,6 +92,9 @@ class EnvelopePropertyValue(SanitizedBaseModel):
     #: A value of its project's properties, not of one of the initiative's
     #: properties.
     project: bool = False
+    #: A value of the tool's own property, made again on the tool an import
+    #: makes.
+    own: bool = False
 
 
 class EnvelopeLink(SanitizedBaseModel):

@@ -1250,6 +1250,11 @@ export interface PropertySummary {
   owner: string | null;
   /** The tool's or the collection's id. */
   owner_id: number | null;
+  /**
+   * Whether it is that tool's own property, held by the tool itself, rather
+   * than one it gives the things inside it.
+   */
+  own: boolean;
   /** The installed plug-in that added it; ``null`` for one people made. */
   install_id: number | null;
   /** What that plug-in calls it. */
@@ -2800,8 +2805,8 @@ export interface ProjectRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -2943,8 +2948,8 @@ export interface PostRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -3291,8 +3296,8 @@ export interface CalendarSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -3353,8 +3358,8 @@ export interface CalendarRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -4073,8 +4078,8 @@ export interface CollectionFileSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -7366,8 +7371,8 @@ export interface ContactSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -7431,8 +7436,8 @@ export interface ContactRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -8224,8 +8229,8 @@ export interface DashboardSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -8300,8 +8305,8 @@ export interface DashboardRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -9774,8 +9779,8 @@ export interface FileSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -9904,8 +9909,8 @@ export interface FileRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -10498,8 +10503,8 @@ export interface FormSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -10629,8 +10634,8 @@ export interface FormRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -16352,8 +16357,8 @@ export interface PluginToolRowRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of its tool's properties, and those plug-ins show on
-   * it, as any item's read carries them.
+   * The values it holds of its tool's properties, or a tool's of its own,
+   * and those plug-ins show on it, as any item's read carries them.
    */
   properties: PropertySummary[];
   /** When it was made. */
@@ -19770,8 +19775,8 @@ export interface WikiSummary {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
@@ -20096,8 +20101,8 @@ export interface WikiRead {
   /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of properties: a file's, of each collection it is
-   * in.
+   * The values it holds of its own properties, and a file's of each
+   * collection it is in.
    */
   properties: PropertySummary[];
   /** Who it is shared with. */
