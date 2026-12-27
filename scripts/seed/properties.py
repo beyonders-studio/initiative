@@ -1,16 +1,17 @@
-"""Custom properties: each initiative's definitions, and values on its tasks,
+"""Each initiative's tags that hold a value, and their values on its tasks,
 files and events."""
 
 from __future__ import annotations
 
 from datetime import timedelta
 
-from app.models.tenant.property import PropertyDefinition, PropertyType
-from app.schemas.tenant.property import PropertyValueInput
-from app.services.tenant import properties as properties_service
+from app.models.tenant.property import PropertyType
+from app.models.tenant.tag import Tag
+from app.schemas.tenant.tag import TagValueInput
+from app.services.tenant import tags as tags_service
 from seed.common import NOW, Community
 
-#: Each initiative's definitions, in position order. ``options`` — ``(value,
+#: Each initiative's tags that hold a value, in position order. ``options`` — ``(value,
 #: label[, colour])`` — are required for select / multi_select, and
 #: ``currency`` for money.
 DEFINITIONS: dict[str, dict[str, list[dict]]] = {
@@ -295,14 +296,14 @@ _ROWS = {"task": "tasks", "file": "files", "calendar_event": "events"}
 async def seed(c: Community) -> None:
     for key, definitions in DEFINITIONS[c.key].items():
         initiative = c.initiatives[key]
-        by_name: dict[str, PropertyDefinition] = {}
+        by_name: dict[str, Tag] = {}
         for position, d in enumerate(definitions, start=1):
-            definition = PropertyDefinition(
+            tag = Tag(
                 initiative_id=initiative.id,
                 name=d["name"],
                 type=d["type"],
                 position=float(position),
-                color=d.get("color"),
+                **({"color": d["color"]} if "color" in d else {}),
                 currency=d.get("currency"),
                 options=[
                     dict(zip(("value", "label", "color"), option))
@@ -311,27 +312,28 @@ async def seed(c: Community) -> None:
                 if "options" in d
                 else None,
             )
-            c.session.add(definition)
+            c.session.add(tag)
             await c.session.flush()
-            by_name[definition.name] = definition
-            c.ids["property_definitions"].append(definition.id)
-        # Through the service the value editor uses, so a seeded value is
-        # held to the same type, option and membership rules a typed one is.
+            by_name[tag.name] = tag
+            c.ids["tags"].append(tag.id)
+        # Through the service the tag editor uses, so a seeded value is held
+        # to the same type, option and membership rules a typed one is.
         for kind, title, values in VALUES[c.key].get(key, ()):
-            inputs = [
-                PropertyValueInput(
-                    property_id=by_name[name].id,
-                    value=c.users[value].id
-                    if by_name[name].type is PropertyType.user_reference
-                    else value,
-                )
-                for name, value in values.items()
-            ]
-            await properties_service.write_values(
+            row = getattr(c, _ROWS[kind])[title]
+            await tags_service.bulk_edit_tags(
                 c.session,
-                getattr(c, _ROWS[kind])[title],
-                inputs,
-                initiative_id=initiative.id,
+                tags_service.spec_for(row),
+                entity_ids=[row.id],
+                add=[
+                    TagValueInput(
+                        tag_id=by_name[name].id,
+                        value=c.users[value].id
+                        if by_name[name].type is PropertyType.user_reference
+                        else value,
+                    )
+                    for name, value in values.items()
+                ],
+                remove_tag_ids=[],
             )
-            c.ids["property_values"].extend(values)
+            c.ids["tag_values"].extend(values)
     await c.session.flush()
