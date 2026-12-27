@@ -29,6 +29,7 @@ import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
 import { useAuth } from "@/hooks/useAuth";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
@@ -767,6 +768,7 @@ export const FilePage = () => {
             history={history.item}
           />
         }
+        properties={<ToolProperties tool={ContentKind.file} entity={file} readOnly={!editing} />}
         chest={
           <ToolChest
             tool={Tool.file}

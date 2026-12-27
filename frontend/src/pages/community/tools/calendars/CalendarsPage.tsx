@@ -4,17 +4,18 @@ import { FileDown, Loader2, Plus, Rss, Upload } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type {
-  CalendarRead,
-  CalendarSummary,
-  ExportEventsParams,
-  FilterCondition,
-  FilterGroup,
-  ListCalendarEntriesParams,
-  TaskPriority,
-  TaskStatusCategory,
+import {
+  type CalendarRead,
+  type CalendarSummary,
+  ContentKind,
+  type ExportEventsParams,
+  type FilterCondition,
+  type FilterGroup,
+  type ListCalendarEntriesParams,
+  type TaskPriority,
+  type TaskStatusCategory,
+  Tool,
 } from "@/api/generated/initiativeAPI.schemas";
-import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import {
   allDayRange,
   buildEventCalendarEntry,
@@ -60,6 +61,7 @@ import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { ToolPresetSelect } from "@/components/tools/ToolPresetSelect";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCalendarEntries } from "@/hooks/useCalendarEntries";
 import { useUpdateCalendarEvent } from "@/hooks/useCalendarEvents";
@@ -770,6 +772,11 @@ export const CalendarsView = ({
           }
           // The solo deep link is one calendar's surface: nothing to pick.
           title={solo ? soloCalendar.name : calendarPicker}
+          properties={
+            onlyCalendar ? (
+              <ToolProperties tool={ContentKind.calendar} entity={onlyCalendar} />
+            ) : undefined
+          }
           chest={
             onlyCalendar ? <ToolChest tool={Tool.calendar} entity={onlyCalendar} /> : undefined
           }

@@ -11,6 +11,7 @@ import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useForm, useUpdateForm } from "@/hooks/useForms";
 import { useReadOnOpen } from "@/hooks/useNotifications";
@@ -116,6 +117,7 @@ export function FormPage() {
               <ClipboardList className="size-5" aria-hidden />
             </span>
           }
+          properties={<ToolProperties tool={ContentKind.form} entity={form} />}
           chest={
             <ToolChest tool={Tool.form} entity={form}>
               <ToolChestSegment label={t("chest.version")}>

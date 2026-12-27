@@ -9,6 +9,7 @@ import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
@@ -91,6 +92,7 @@ export function PostPage() {
           initiativeId={post.initiative_id}
           starId={post.id}
           settingsTo={canEdit ? toolSettingsRoute(Tool.post, initiativeId, post.id) : undefined}
+          properties={<ToolProperties tool={ContentKind.post} entity={post} readOnly={!editing} />}
           chest={
             <ToolChest tool={Tool.post} entity={post} readOnly={!editing}>
               {canPin ? (

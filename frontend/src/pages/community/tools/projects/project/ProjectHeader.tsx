@@ -9,6 +9,7 @@ import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { useLastVisit } from "@/hooks/useLastVisit";
@@ -82,6 +83,7 @@ export const ProjectHeader = ({ project, projectIsArchived }: ProjectHeaderProps
       onRename={
         canEdit && !projectIsArchived ? (name) => updateProject.mutateAsync({ name }) : undefined
       }
+      properties={<ToolProperties tool={ContentKind.project} entity={project} />}
       chest={
         <ToolChest
           tool={Tool.project}

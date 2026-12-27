@@ -94,15 +94,17 @@ export const valueOn = (
 };
 
 /** Who a property belongs to: a tool, by its kind (its properties on the
- *  items inside it, a project's on its tasks), or a collection (`collection`,
- *  on its files). */
-export type PropertyOwner = { kind: string; id: number };
+ *  items inside it, a project's on its tasks, or with `own` its own, on the
+ *  tool itself), or a collection (`collection`, on its files). */
+export type PropertyOwner = { kind: string; id: number; own?: boolean };
 
 /** The owner a property is created and listed with. */
 export const ownerColumns = (
   owner: PropertyOwner | undefined
-): { owner?: string; owner_id?: number } =>
-  owner === undefined ? {} : { owner: owner.kind, owner_id: owner.id };
+): { owner?: string; owner_id?: number; own?: boolean } =>
+  owner === undefined
+    ? {}
+    : { owner: owner.kind, owner_id: owner.id, ...(owner.own ? { own: true } : {}) };
 
 /**
  * Slugify a user-entered label into a stable option value slug. Output is

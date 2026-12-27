@@ -29,6 +29,7 @@ import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest } from "@/components/tools/ToolChest";
 import { ToolItemPageMenu } from "@/components/tools/ToolItemMenu";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
+import { ToolProperties } from "@/components/tools/ToolProperties";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
 import { useContact, useUpdateContact } from "@/hooks/useContacts";
@@ -452,6 +453,9 @@ export function ContactPage() {
             canEdit ? toolSettingsRoute(Tool.contact, initiativeId, contact.id) : undefined
           }
           mark={<ContactAvatar contact={contact} />}
+          properties={
+            <ToolProperties tool={ContentKind.contact} entity={contact} readOnly={!editing} />
+          }
           chest={<ToolChest tool={Tool.contact} entity={contact} readOnly={!editing} />}
           title={contact.name}
           onRename={editing ? (name) => rename.mutateAsync({ name }) : undefined}
