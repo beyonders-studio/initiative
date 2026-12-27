@@ -780,6 +780,20 @@ def test_a_word_column_break_ends_a_column_wherever_it_is() -> None:
             "<ac:layout-cell><p>Right</p></ac:layout-cell></ac:layout-section></ac:layout>"
         ), paragraphs
 
+    # Each part's lines are as high as its own text makes them.
+    spacing = '<w:pPr><w:spacing w:line="528" w:lineRule="exact"/></w:pPr>'
+    large = '<w:rPr><w:sz w:val="44"/></w:rPr>'
+    read = _body(
+        read_document(
+            FileType.docx,
+            _docx(
+                f"<w:p>{spacing}<w:r>{left}{gap}</w:r><w:r>{large}{right}</w:r></w:p>"
+                '<w:sectPr><w:cols w:num="2"/></w:sectPr>'
+            ),
+        )
+    )
+    assert re.findall(r"line-height: (\d+)%", read) == ["200", "100"]
+
 
 def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
     """At the side it is nearer, or behind or in front of the text; in line

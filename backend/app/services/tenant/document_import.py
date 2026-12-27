@@ -1055,32 +1055,29 @@ class _Docx:
         ]
         count = len(self.body.element)
         self.inline(target, paragraph, base)
-        self.neighbours.write(
-            styled,
-            _line_css(
-                align,
-                layout,
-                words=target,
-                breaks=next((on for on in starts if on is not None), False)
-                and self.breaks
-                and count > 1,
-            ),
-            style_id,
-            next((on for on in close if on is not None), False),
-        )
-        while (mark := target.find("br[@data-column]")) is not None:
-            # What comes after a column break is a paragraph like it.
-            at = list(target).index(mark)
-            words, after = mark.tail, target[at + 1 :]
+        breaks = next((on for on in starts if on is not None), False)
+        breaks = breaks and self.breaks and count > 1
+        closes = next((on for on in close if on is not None), False)
+        while True:
+            mark = target.find("br[@data-column]")
+            at = len(target) if mark is None else list(target).index(mark)
+            words, after = "" if mark is None else mark.tail, target[at + 1 :]
             del target[at:]
+            css = _line_css(align, layout, words=target, breaks=breaks)
+            self.neighbours.write(styled, css, style_id, closes)
+            if mark is None:
+                break
             self.column_starts.append(len(self.body.element))
             if not (words or after):
                 break
-            look = {name: on for name, on in target.items() if name != "id"}
-            target = container.block(target.tag)
-            target.attrib.update(look)
+            # What comes after a column break is a paragraph like it.
+            named = target.get("data-style")
+            target = styled = container.block(target.tag)
+            if named:
+                target.set("data-style", named)
             target.text = words
             target.extend(after)
+            breaks = False
         if properties is not None:
             self.section(properties.find(f"{_W}sectPr"))
 
