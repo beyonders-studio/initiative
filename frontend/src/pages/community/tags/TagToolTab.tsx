@@ -25,6 +25,7 @@ import {
 } from "@/api/generated/initiativeAPI.schemas";
 import { sharedTaskColumns } from "@/components/tasks/globalTaskColumns";
 import { type ToolSortField, ToolTable } from "@/components/toolBrowser/ToolTable";
+import { FolderPath } from "@/components/tools/folders/FolderPath";
 import { MentionText } from "@/components/user/MentionText";
 import { useCommunityToolRows } from "@/hooks/useCommunityToolRows";
 import { useInitiatives } from "@/hooks/useInitiatives";
@@ -369,16 +370,19 @@ const TagEntityTable = ({
           return (
             <div className="flex min-w-[220px] items-center gap-2 sm:min-w-0">
               <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-              {path ? (
-                <Link
-                  to={communityPath(path)}
-                  className="truncate font-medium text-primary hover:underline"
-                >
-                  {title}
-                </Link>
-              ) : (
-                <span className="truncate font-medium">{title}</span>
-              )}
+              <div className="min-w-0">
+                {path ? (
+                  <Link
+                    to={communityPath(path)}
+                    className="block truncate font-medium text-primary hover:underline"
+                  >
+                    {title}
+                  </Link>
+                ) : (
+                  <span className="block truncate font-medium">{title}</span>
+                )}
+                <FolderPath names={entity.folder_path} />
+              </div>
             </div>
           );
         },
