@@ -35,6 +35,7 @@ from app.api.deps import (
     AIRequestDep,
     GuildContext,
     GuildContextDep,
+    IncludeDeletedDep,
     RLSSessionDep,
     get_current_active_user,
     plugin_scope,
@@ -631,6 +632,7 @@ async def read_wiki_page(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: WikisRead,
+    include_deleted: IncludeDeletedDep = False,
 ) -> WikiPageRead:
     """One page by its own id, which is all a link to it, a mention or a
     stored notification names."""

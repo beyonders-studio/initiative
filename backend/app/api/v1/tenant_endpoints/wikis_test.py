@@ -296,6 +296,15 @@ async def test_the_tree_is_read_depth_first_and_rearranged_in_one_request(
     assert deleted.status_code == 204, deleted.text
     listed = await client.get(tree, headers=a.headers)
     assert [p["title"] for p in listed.json()["items"]] == ["Kitchen", "Bar"]
+    # Read back after its deleted event, as a webhook's reader does.
+    page_url = a.g(f"/wiki-pages/{doomed.id}")
+    gone = await client.get(page_url, headers=a.headers)
+    assert gone.status_code == 404, gone.text
+    trashed = await client.get(
+        page_url, params={"include_deleted": "true"}, headers=a.headers
+    )
+    assert trashed.status_code == 200, trashed.text
+    assert trashed.json()["id"] == doomed.id
 
     filed = await client.post(
         tree, headers=a.headers, json={"title": "Combat", "parent_page_id": kitchen.id}
