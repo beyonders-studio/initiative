@@ -29,12 +29,12 @@ async function addPrepCalendar() {
     extraHTTPHeaders: { Authorization: `Bearer ${access_token}` },
   });
   try {
-    const communities: { id: number; name: string }[] = await (
+    const { items: communities }: { items: { id: number; name: string }[] } = await (
       await api.get("/api/v1/communities")
     ).json();
     const community = communities.find((c) => c.name === "Primary Community");
     const base = `/api/v1/c/${community?.id}`;
-    const initiatives: { id: number; name: string }[] = await (
+    const { items: initiatives }: { items: { id: number; name: string }[] } = await (
       await api.get(`${base}/initiatives`)
     ).json();
     const campaign = initiatives.find((i) => i.name === "Campaign: Curse of Strahd");
