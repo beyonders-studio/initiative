@@ -327,6 +327,12 @@ async def test_file_pdf_prints_on_the_documents_page():
     # As narrow as what it holds, then two columns over the whole width.
     contents, window = at["R"]
     assert contents < 100 and window > 842 / 2
+    # Too wide for the page, its columns share it as their longest lines do.
+    row = [[{"text": first + " word" * n}] for first, n in (("ONE", 40), ("TWO", 120))]
+    (wide,) = await pages([{"type": "table", "rows": [row], "auto_fit": "contents"}])
+    two = min(x for words, at in left(wide).items() if "TWO" in words for x in at)
+    # A quarter of it, and the space at the cell's edge.
+    assert two - 72 == pytest.approx(468 / 4 + 11, abs=8)
     assert "NEXT" in second.extract_text()
     assert [round(s) for s in (await pages())[0].mediabox[2:]] == [612, 792]
     # Equal on every side, the page gives its margins back as one length,
