@@ -305,12 +305,12 @@ describe("buildNotices", () => {
       /\n {2}\* Outfit, shipped by .* — Copyright 2021 The Outfit Project Authors/
     );
     expect(text).toContain("# Third-party artwork");
-    // The MIT permission text appears once for the group, plus once per MIT
-    // text that differs and is printed in full. Unicode's licence, in
-    // NOTICE.md, opens with the same words.
-    expect(text.split("Permission is hereby granted, free of charge").length - 1).toBeLessThan(
-      counts.other + 3
-    );
+    // One permission text for all that take MIT as it stands. A component's
+    // own notices, which may hold the same words, are indented under it.
+    const fromMit = text.slice(text.indexOf("\nMIT (") + 1);
+    const group = fromMit.slice(0, fromMit.search(/\n[\w.-]+ \(\d+\)\n/));
+    expect(group).toMatch(/\n {2}\* react [\d.]+/);
+    expect(group.match(/^Permission is hereby granted, free of charge/gm)).toHaveLength(1);
     expect(counts.plugins).toBeGreaterThan(0);
   });
 
