@@ -15,6 +15,7 @@ from app.api.deps import (
 )
 from app.api.refusals import AI_PROVIDER_CODES, AI_SETUP_CODES, refuses
 from app.core.messages import AIMessages, KindMessages
+from app.core.user_input_validators import resolve_zone
 from app.models.platform.user import User
 from app.schemas.ai_generation import AIStreamEvent
 from app.schemas.tenant.activity import (
@@ -35,7 +36,8 @@ async def read_activity(
     query: Annotated[ActivityQuery, Query()],
 ) -> ActivityFeedPage:
     """What people and plug-ins changed lately in what the reader can open, one entry per
-    item, newest first."""
+    item: the newest day first, and each day by what is recent and matters most to
+    the reader."""
     entries, has_next = await activity_feed.feed(
         session,
         reader_id=guild_context.user_id,
@@ -43,6 +45,7 @@ async def read_activity(
         initiative_id=query.initiative_id,
         tool=query.tool,
         tool_id=query.tool_id,
+        days_in=resolve_zone(query.tz),
         page=query.page,
         page_size=query.page_size,
     )

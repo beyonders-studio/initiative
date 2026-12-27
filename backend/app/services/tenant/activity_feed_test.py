@@ -3,7 +3,7 @@ ordered for the reader, and the catch-up written from it."""
 
 import json
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 
 from sqlalchemy import text
 from sqlmodel import select
@@ -154,10 +154,10 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
     newer = await create_task(session, other)
     await _by(session, a.guild.id, a.user.id)
 
-    async def tasks(ranked: bool = True) -> list[int]:
+    async def tasks(days_in: tzinfo | None = None) -> list[int]:
         return [
             e.entity_id
-            for e in await _feed(reading_as, b, ranked=ranked)
+            for e in await _feed(reading_as, b, days_in=days_in)
             if e.entity_type == "task"
         ]
 
@@ -171,7 +171,27 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
     assert await tasks() == [newer.id, older.id]
     await mark("task", older.id, True)
     assert await tasks() == [older.id, newer.id]
-    assert await tasks(ranked=False) == [newer.id, older.id]
+
+    # Within a day what is the reader's leads until hours tell against it, and
+    # which day a change falls on is the reader's to say.
+    async def changed(entity_id: int, at: datetime) -> None:
+        await _log(
+            session,
+            a.guild.id,
+            "UPDATE event_outbox SET occurred_at = :at"
+            " WHERE resource_type = 'tasks' AND resource_id = :id",
+            at=at,
+            id=entity_id,
+        )
+
+    evening = datetime.now(UTC).replace(hour=20, minute=0) - timedelta(days=2)
+    await changed(newer.id, evening)
+    await changed(older.id, evening - timedelta(hours=6))
+    assert await tasks(UTC) == [older.id, newer.id]
+    assert await tasks(timezone(timedelta(hours=9))) == [newer.id, older.id]
+    await changed(older.id, evening - timedelta(hours=18))
+    assert await tasks(UTC) == [newer.id, older.id]
+    assert await tasks() == [older.id, newer.id]
     await mark("task", older.id, False)
     await mark("project", a.project.id, True)
     assert await tasks() == [older.id, newer.id]

@@ -1,6 +1,6 @@
 /**
- * What people and plug-ins changed lately in the community, newest first under
- * a heading for each day, ten items to a page. It fills the tray under the
+ * What people and plug-ins changed lately in the community, under a heading for
+ * each day, newest day first, ten items to a page. It fills the tray under the
  * front page's rail, one view per circle.
  *
  * The endpoint returns only what the reader can open, in order, so nothing is
@@ -19,6 +19,7 @@ import type { ActivityScope } from "@/lib/recentRoute";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { formatDayHeading, localDayKey } from "@/ui/lib/formatDate";
+import { browserTimezone } from "@/ui/lib/timezones";
 import { cn } from "@/ui/lib/utils";
 import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
@@ -75,6 +76,7 @@ const Feed = ({ view, lastVisit, scope, compact = false }: CommunityActivityFeed
     initiative_id: scope?.initiativeId,
     tool: scope?.tool,
     tool_id: scope?.toolId,
+    tz: browserTimezone(),
     page,
   });
   const turn = (to: number) => {

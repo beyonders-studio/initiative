@@ -7,13 +7,15 @@ Each change counts for the item ``content_item_of`` names, the same item the
 engagement levels count it for, and an item is shown only where its search
 entry is readable too, which is also where its title comes from.
 
-The newest change comes first. A catch-up, which holds only so many items,
-takes them by what matters to the reader instead (``ranked``): how recent an
-item's latest change is, its engagement level, and how involved the reader is
-with it: made it or named on it, changed it, subscribed to it or its tool,
-opened it, bookmarked its tool.
+Entries are ranked by how recent an item's latest change is, its engagement
+level, and how involved the reader is with it: made it or named on it, changed
+it, subscribed to it or its tool, opened it, bookmarked its tool.
 
-    2^(−age / HALF_LIFE) × boosted(1, level) × relevance
+    2^(−age / half-life) × boosted(1, level) × relevance
+
+A page of the feed ranks them within each of the reader's days, the newest day
+first, under a shorter half-life. A catch-up, which holds only so many items,
+ranks the whole of what it covers.
 
 People's changes and plug-ins' make entries, never the reader's own: what the
 reader did says the item is theirs, and nothing more. A plug-in keeping values
@@ -43,7 +45,7 @@ subscribers are told from (``subscription_notices``), read as each of them.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from enum import Enum
 from typing import Any
 
@@ -84,6 +86,8 @@ from app.services.tenant.personal_items import naming
 WINDOW = RETENTION
 #: How fast an entry fades: one this old is ordered as if half as recent.
 HALF_LIFE = timedelta(days=1)
+#: The same among one day's entries, where hours have to tell.
+DAY_HALF_LIFE = timedelta(hours=6)
 #: The newest changes a request reads. Everything else in the window has faded.
 CANDIDATE_CHANGES = 2000
 #: The newest of plug-ins' changes a request reads, beside people's.
@@ -498,8 +502,8 @@ async def _involved(
     return found
 
 
-def _score(row: Any, now: datetime, involved: bool) -> float:
-    age = (now - row["latest"]).total_seconds()
+def _score(row: Any, now: datetime, involved: bool, half_life: timedelta) -> float:
+    age = now - row["latest"]
     # Unsubscribing from an item takes back what made it the reader's.
     kept = not row["unsubscribed"]
     relevance = (
@@ -510,9 +514,7 @@ def _score(row: Any, now: datetime, involved: bool) -> float:
         + (OPENED_WEIGHT if row["opened"] else 0)
         + (BOOKMARKED_WEIGHT if row["bookmarked"] else 0)
     )
-    return (
-        2 ** (-age / HALF_LIFE.total_seconds()) * boosted(1, row["level"]) * relevance
-    )
+    return 2 ** (-age / half_life) * boosted(1, row["level"]) * relevance
 
 
 async def feed(
@@ -525,7 +527,7 @@ async def feed(
     tool_id: int | None = None,
     since: datetime | None = None,
     plugins: bool = True,
-    ranked: bool = False,
+    days_in: tzinfo | None = None,
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> tuple[list[FeedEntry], bool]:
@@ -533,9 +535,10 @@ async def feed(
 
     Narrowed to one initiative, or to one tool (any :class:`Tool`, with the id
     of the instance), or to the changes since a moment, where those are given.
-    Narrowing only removes changes, as leaving out ``plugins``' does. Newest
-    first, or with ``ranked`` by what matters most to the reader. Returns the
-    page's entries and whether another page follows.
+    Narrowing only removes changes, as leaving out ``plugins``' does. With
+    ``days_in``, the zone the reader's days are counted in, the newest day comes
+    first and each day is ranked; without, the whole is. Returns the page's
+    entries and whether another page follows.
     """
     tools = await readable_tools(
         session, initiative_id=initiative_id, tool=tool, tool_id=tool_id
@@ -560,11 +563,12 @@ async def feed(
     now = datetime.now(UTC)
 
     def order(row: Any) -> tuple:
-        newest = (-row["latest"].timestamp(), row["entity_type"], row["entity_id"])
-        if not ranked:
-            return newest
-        score = _score(row, now, (row["entity_type"], row["entity_id"]) in involved)
-        return (-score, *newest)
+        item = (row["entity_type"], row["entity_id"])
+        score = _score(
+            row, now, item in involved, DAY_HALF_LIFE if days_in else HALF_LIFE
+        )
+        day = -row["latest"].astimezone(days_in).toordinal() if days_in else 0
+        return (day, -score, -row["latest"].timestamp(), *item)
 
     listed = sorted((row for row in rows if wanted(row)), key=order)
     start = (page - 1) * page_size

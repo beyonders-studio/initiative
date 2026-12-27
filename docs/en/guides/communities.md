@@ -45,7 +45,7 @@ People who run the community see a few more items there, such as **Invite member
 
 Opening a community lands you on its front page. Its name, description and location sit on the banner, along with how many members it has and how many are online right now. Select the member count to see everyone.
 
-Under the banner is what people have been up to this week, one card per thing, newest first under a heading for each day and ten to a page. A card shows what changed: the status or date a task moved from and to, the words of a comment, who was assigned. The old value shows only on things you can edit. Select a card to open the thing. You only ever see cards for things you can open.
+Under the banner is what people have been up to this week, one card per thing, ten to a page. The newest day comes first, and each day leads with what is recent and matters most to you. A card shows what changed: the status or date a task moved from and to, the words of a comment, who was assigned. The old value shows only on things you can edit. Select a card to open the thing. You only ever see cards for things you can open.
 
 Three circles sit above the cards:
 

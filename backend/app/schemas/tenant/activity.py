@@ -31,6 +31,8 @@ class ActivityQuery(DocumentedModel):
     initiative_id: int | None = None
     tool: Tool | None = None
     tool_id: int | None = None
+    #: The IANA zone the reader's days are counted in; UTC without one.
+    tz: str | None = Field(default=None, max_length=64)
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=PAGE_SIZE, ge=1, le=50)
 

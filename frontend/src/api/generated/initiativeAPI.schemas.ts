@@ -21539,6 +21539,8 @@ export type ReadActivityParams = {
   initiative_id?: number | null;
   tool?: Tool | null;
   tool_id?: number | null;
+  /** The time zone days are counted in, such as `Europe/Berlin`. UTC without one. */
+  tz?: string | null;
   /**
    * The page to read, from 1.
    * @minimum 1

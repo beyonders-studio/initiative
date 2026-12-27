@@ -148,7 +148,6 @@ async def activity_context(
         tool_id=tool_id,
         since=start,
         plugins=False,
-        ranked=True,
         page_size=activity_feed.CANDIDATE_CHANGES,
     )
     told = [
