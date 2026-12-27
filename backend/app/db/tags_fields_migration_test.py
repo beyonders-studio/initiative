@@ -1,4 +1,4 @@
-"""Migration 20261226_0677 makes each initiative's own field a tag under a new
+"""Migration 20261226_0678 makes each initiative's own field a tag under a new
 id; what named the field by its id names the tag (``_moved``, ``_embeds``). Its
 downgrade makes them fields again."""
 
@@ -26,7 +26,7 @@ from app.testing import (
 from app.testing.factories import assign_tag
 from app.testing.later_revisions import load_revision, step_newest
 
-_REVISION = load_revision("20261226_0677_tags_take_the_initiatives_fields")
+_REVISION = load_revision("20261226_0678_tags_take_the_initiatives_fields")
 
 
 def _later(forward: bool):
@@ -105,7 +105,7 @@ def test_a_dashboard_reads_the_renamed_dataset_and_keeps_its_words():
             "spec": {"dataset": "metadata_values", "columns": [{"field": "id"}]},
         },
     }
-    read = load_revision("20261226_0678_properties_are_named_properties")._read_as(
+    read = load_revision("20261226_0679_properties_are_named_properties")._read_as(
         {"widgets": [widget]}, "metadata_values", "property_values"
     )
     assert read["widgets"] == [
