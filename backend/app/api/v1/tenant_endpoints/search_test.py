@@ -20,6 +20,7 @@ from app.testing import (
     Actor,
     create_comment,
     create_file,
+    create_folder,
     create_post,
     create_project,
     create_resource_grant,
@@ -556,3 +557,36 @@ async def test_a_suggestion_says_what_it_lives_in(
     rows = await _suggest(client, a, search="Harvest", types="project")
     assert [row["tool_title"] for row in rows] == [None]
     assert [row["initiative_name"] for row in rows] == [a.initiative.name]
+
+
+async def test_a_thing_in_a_folder_says_which_folders(
+    client, session, acting_user: ActingUser
+) -> None:
+    """A file's name is unique only in its folder, so two files can share one.
+    Each result names the folders it is in, the top one first, and one in none
+    names none; a folder found names the folders it is in too."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    trip = await create_folder(session, a.initiative, a.user, name="Trip")
+    day = await create_folder(
+        session, a.initiative, a.user, name="Day 1", parent_id=trip.id
+    )
+    filed = await create_file(session, a.initiative, a.user, name="Harbour")
+    loose = await create_file(session, a.initiative, a.user, name="Harbour")
+    moved = await client.put(
+        a.g("/folders/items"),
+        headers=a.headers,
+        json={"tool": "file", "item_ids": [filed.id], "folder_id": day.id},
+    )
+    assert moved.status_code == 200, moved.text
+
+    def paths(rows: list[dict]) -> dict[int, list[str] | None]:
+        return {row["entity_id"]: row["folder_path"] for row in rows}
+
+    expected = {filed.id: ["Trip", "Day 1"], loose.id: None}
+    found = await _search(client, a, search="Harbour", types="file")
+    assert paths(found["items"]) == expected
+    assert paths(await _suggest(client, a, search="Harbour", types="file")) == expected
+    assert paths(await _recent(client, a, types="file")) == expected
+    assert paths(await _suggest(client, a, search="Day", types="folder")) == {
+        day.id: ["Trip"]
+    }

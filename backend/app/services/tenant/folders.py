@@ -22,13 +22,14 @@ from functools import partial
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, and_, delete, exists, func, or_, update
+from sqlalchemy import Select, and_, delete, exists, func, or_, tuple_, update
 from sqlalchemy import select as sa_select
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import FolderMessages
+from app.core.search import SearchEntityType
 from app.core.tools import FOLDER_TOOLS, Tool
 from app.db import gucs, post_commit
 from app.db.advisory_locks import LockNamespace, advisory_lock
@@ -53,6 +54,8 @@ _PLACED = FolderItem.__table__  # type: ignore[attr-defined]
 #: The model of each tool that has folders.
 MODELS: dict[Tool, Any] = {tool: MODELS_BY_TABLE[tool.plural] for tool in FOLDER_TOOLS}
 _TOOLS_BY_MODEL: dict[Any, Tool] = {model: tool for tool, model in MODELS.items()}
+#: The kinds a folder holds: a tool's rows, each indexed under its tool's name.
+_ROW_KINDS = frozenset(tool.value for tool in FOLDER_TOOLS)
 
 
 def visible_ids(initiative_id: int | None = None, tool: Tool | None = None) -> Select:
@@ -183,6 +186,67 @@ async def folder_of(session: AsyncSession, tool: Tool, item_id: int) -> int | No
             )
         )
     ).first()
+
+
+async def paths_of(
+    session: AsyncSession, found: Iterable[tuple[str, int]]
+) -> dict[tuple[str, int], list[str]]:
+    """The names of the folders each of ``found``, a kind and an id, is in,
+    the top one first: a tool's row, or a folder inside another. One in none
+    is left out.
+
+    Every folder above something its reader can open is one they are shown
+    (:func:`visible_ids`), so the names tell them nothing new.
+    """
+    found = list(found)
+    rows = [(kind, i) for kind, i in found if kind in _ROW_KINDS]
+    folders = [i for kind, i in found if kind == SearchEntityType.folder.value]
+    starts: list[tuple[tuple[str, int], int]] = []
+    if rows:
+        placed = await session.exec(
+            sa_select(_PLACED.c.tool, _PLACED.c.item_id, _PLACED.c.folder_id).where(
+                ids_in(tuple_(_PLACED.c.tool, _PLACED.c.item_id), rows)
+            )
+        )
+        starts += [((kind, i), folder) for kind, i, folder in placed.all()]
+    if folders:
+        inside = await session.exec(
+            sa_select(_FOLDERS.c.id, _FOLDERS.c.parent_id).where(
+                ids_in(_FOLDERS.c.id, folders), _FOLDERS.c.parent_id.is_not(None)
+            )
+        )
+        starts += [
+            ((SearchEntityType.folder.value, i), parent) for i, parent in inside.all()
+        ]
+    if not starts:
+        return {}
+    above = (
+        sa_select(_FOLDERS.c.id, _FOLDERS.c.parent_id, _FOLDERS.c.name)
+        .where(
+            ids_in(_FOLDERS.c.id, {folder for _, folder in starts}),
+            _FOLDERS.c.deleted_at.is_(None),
+        )
+        .cte("folders_above", recursive=True)
+    )
+    parent = _FOLDERS.alias()
+    above = above.union(
+        sa_select(parent.c.id, parent.c.parent_id, parent.c.name).where(
+            parent.c.id == above.c.parent_id, parent.c.deleted_at.is_(None)
+        )
+    )
+    named = {
+        i: (up, name) for i, up, name in (await session.exec(sa_select(above))).all()
+    }
+    paths: dict[tuple[str, int], list[str]] = {}
+    for key, at in starts:
+        path: list[str] = []
+        # Bounded by the depth a folder may have, whatever the rows say.
+        while at in named and len(path) < MAX_DEPTH:
+            at, name = named[at]
+            path.append(name)
+        if path:
+            paths[key] = path[::-1]
+    return paths
 
 
 async def list_folders(
