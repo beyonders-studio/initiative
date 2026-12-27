@@ -418,6 +418,7 @@ const PropertyRows = ({
         type: definition.type,
         owner: definition.owner ?? null,
         owner_id: definition.owner_id ?? null,
+        own: definition.own ?? false,
         install_id: null,
         key: null,
         options: definition.options,

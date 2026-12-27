@@ -67,6 +67,7 @@ export function buildPropertySummary(overrides: Partial<PropertySummary> = {}): 
     type: PropertyType.text,
     owner: null,
     owner_id: null,
+    own: false,
     install_id: null,
     key: null,
     options: null,

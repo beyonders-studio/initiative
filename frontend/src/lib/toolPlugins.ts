@@ -457,6 +457,7 @@ export const fieldSummary = (
   type: field.kind as PropertyType,
   owner: null,
   owner_id: null,
+  own: false,
   install_id: null,
   key: field.key,
   options:

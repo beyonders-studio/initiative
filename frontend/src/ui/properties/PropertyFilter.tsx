@@ -198,6 +198,7 @@ export const PropertyFilter = ({
           type: field.type,
           owner: null,
           owner_id: null,
+          own: false,
           install_id: null,
           key: null,
           options: null,

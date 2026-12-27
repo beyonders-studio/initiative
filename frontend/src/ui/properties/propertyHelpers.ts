@@ -18,8 +18,8 @@ import { isMemberId, type MemberId } from "@/ui/member-picker";
  * collection's property, a plug-in's own, or a tag that holds a value
  * (`tag`), which an item carries among its tags. Its initiative is named,
  * which a person-valued filter offers the members of; a property names the
- * tool or collection it is of (`owner`, `owner_id`). A plug-in's names
- * neither.
+ * tool or collection it is of (`owner`, `owner_id`), and whether it is that
+ * tool's own (`own`). A plug-in's names neither.
  */
 export interface PropertyDefinition {
   id: number;
@@ -31,6 +31,7 @@ export interface PropertyDefinition {
   initiative_id?: number | null;
   owner?: string | null;
   owner_id?: number | null;
+  own?: boolean;
   tag?: boolean;
 }
 
@@ -65,6 +66,7 @@ export const tagAsProperty = (tag: TagSummary): PropertySummary & { tag: true } 
   type: tag.type ?? PropertyType.checkbox,
   owner: null,
   owner_id: null,
+  own: false,
   install_id: null,
   key: null,
   options: tag.options,
@@ -254,7 +256,7 @@ export const findOptionByLabel = (
 
 /**
  * The values an item's own properties list: the properties of the tool it is
- * in (a task's project's). A collection's properties are the collection's to
+ * in (a task's project's), or a tool's of its own. A collection's properties are the collection's to
  * show and change, and a plug-in's values are drawn as its fields.
  */
 export const ownProperties = (summaries: PropertySummary[]): PropertySummary[] =>
@@ -351,6 +353,7 @@ export const propertyStubFromDefinition = (definition: PropertyDefinition): Prop
   type: definition.type,
   owner: definition.owner ?? null,
   owner_id: definition.owner_id ?? null,
+  own: definition.own ?? false,
   install_id: null,
   key: null,
   options: definition.options ?? null,

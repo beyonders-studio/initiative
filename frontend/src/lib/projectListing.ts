@@ -242,6 +242,7 @@ export const projectListingBoard = (
         type: definition.type,
         owner: null,
         owner_id: null,
+        own: false,
         install_id: null,
         key: null,
         options: definition.options,
