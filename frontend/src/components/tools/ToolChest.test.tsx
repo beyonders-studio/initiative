@@ -13,7 +13,7 @@ import { PropertyType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ToolChest } from "./ToolChest";
 
 describe("ToolChest tags", () => {
-  it("keeps a tag's value when another is picked, and saves a value by itself", async () => {
+  it("keeps a tag's value when another is picked, saves a value by itself, and offers no tag it has", async () => {
     const budget = buildTagSummary({
       id: 12,
       name: "Budget",
@@ -27,6 +27,13 @@ describe("ToolChest tags", () => {
       tagsHandler([
         buildTag({ id: 7, name: "News" }),
         buildTag({ id: 12, name: "Budget", type: PropertyType.text, initiative_id: 1 }),
+        buildTag({
+          id: 9,
+          name: "Stage",
+          type: PropertyType.select,
+          initiative_id: 1,
+          options: [{ value: "draft", label: "Draft" }],
+        }),
       ]),
       communityHttp.put("/tags/values/:target/:entityId", async ({ request, params }) => {
         sent.push({
@@ -45,6 +52,12 @@ describe("ToolChest tags", () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByText("Add tags..."));
+    // A choice tag's name, typed, is a tag already: nothing offers to make it.
+    const search = await screen.findByPlaceholderText("Search or create tags...");
+    await user.type(search, "stage");
+    expect(await screen.findByRole("option", { name: "Stage: Draft" })).toBeInTheDocument();
+    expect(screen.queryByText('Create "stage"')).not.toBeInTheDocument();
+    await user.clear(search);
     await user.click(await screen.findByRole("option", { name: "News" }));
     await waitFor(() =>
       expect(sent).toEqual([

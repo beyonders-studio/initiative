@@ -159,7 +159,13 @@ export function TagPicker({
       placeholder={resolvedPlaceholder}
       searchPlaceholder={t("picker.searchPlaceholder")}
       loading={isLoading}
-      typedLabel={(typed) => typed && t("picker.createTag", { name: typed })}
+      // A choice tag's rows are named for its choices, so a tag of the name
+      // typed is looked for among the tags, not the rows.
+      typedLabel={(typed) =>
+        typed && !listed.some((tag) => tag.name.toLowerCase() === typed.toLowerCase())
+          ? t("picker.createTag", { name: typed })
+          : ""
+      }
       onCreate={startCreating}
       onOpenChange={(open) => {
         if (!open) setNewTagName(null);
