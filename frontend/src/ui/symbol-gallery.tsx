@@ -69,11 +69,13 @@ export const SymbolGallery = ({ onPick }: { onPick: (symbol: string) => void }) 
   );
   const finds = useCallback(
     (symbol: string, query: string) =>
-      symbol === query ||
-      codeOf(symbol) === query.replace(/^u\+/i, "").toUpperCase().padStart(4, "0") ||
-      spaced(query)
-        .split(/(?= )/)
-        .every((word) => words.get(symbol)?.includes(word)),
+      // A symbol is also among the words that find others like it.
+      UNICODE_NAMES.has(query)
+        ? symbol === query
+        : codeOf(symbol) === query.replace(/^u\+/i, "").toUpperCase().padStart(4, "0") ||
+          spaced(query)
+            .split(/(?= )/)
+            .every((word) => words.get(symbol)?.includes(word)),
     [words]
   );
   const groups = useMemo(

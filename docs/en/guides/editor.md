@@ -309,7 +309,7 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 2. Select **Editing** in the top row, then **Suggesting**.
 3. Edit.
 
-What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
+What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. **Insert** keeps **Symbol**. Headings, lists, tables, links, pictures and the other tabs wait until you switch back to **Editing**.
 
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.webp#only-light)
 ![A document being suggested in: a sentence added and a word taken away, with a card for each in the margin](../../images/releases/suggestions.dark.webp#only-dark)

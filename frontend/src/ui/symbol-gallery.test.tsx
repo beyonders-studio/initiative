@@ -28,6 +28,15 @@ describe("the symbol gallery", () => {
     expect(screen.queryByRole("option", { name: "Cent Sign" })).toBeNull();
   });
 
+  it("finds a pasted symbol alone, though it is a word for others", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    render(<SymbolGallery onPick={onPick} />);
+    await user.type(screen.getByRole("textbox"), "✓{Enter}");
+    expect(onPick).toHaveBeenCalledWith("✓");
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
   it("names and finds a symbol in the reader's language", async () => {
     const user = userEvent.setup();
     i18n.addResourceBundle("de", "ui", deUi);

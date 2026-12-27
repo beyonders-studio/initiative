@@ -222,9 +222,11 @@ export interface HostInsertActions {
   links: readonly HostAction[];
 }
 
+/** `slim` for suggesting, which carries words: the symbols alone. */
 export function useInsertGroups(
   { inserts, pictures, links }: HostInsertActions,
-  setIsLinkEditMode: (value: boolean) => void
+  setIsLinkEditMode: (value: boolean) => void,
+  slim: boolean
 ): RibbonGroup[] {
   const { t } = useTranslation("editor");
   const group = (
@@ -235,6 +237,8 @@ export function useInsertGroups(
     label: t(`ribbon.${id}`),
     node,
   });
+  const symbols = group("symbols", <SymbolPanel />);
+  if (slim) return [symbols];
   return [
     group("tables", <TableMenu />),
     group(
@@ -260,6 +264,6 @@ export function useInsertGroups(
         <CalloutMenu />
       </>
     ),
-    group("symbols", <SymbolPanel />),
+    symbols,
   ];
 }
