@@ -7,6 +7,7 @@ import { type CSSProperties, type ReactNode, type RefObject, useEffect, useState
 import { useTranslation } from "react-i18next";
 
 import { ContentEditable } from "@/ui/editor/editor-ui/content-editable";
+import { ObjectsFrame } from "@/ui/editor/editor-ui/object-frame";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { useHeaderFooter } from "@/ui/editor/header-footer";
@@ -30,6 +31,7 @@ import { EmojiPickerPlugin } from "@/ui/editor/plugins/emoji-picker-plugin";
 import { FloatingLinkEditorPlugin } from "@/ui/editor/plugins/floating-link-editor-plugin";
 import { FloatingTextFormatToolbarPlugin } from "@/ui/editor/plugins/floating-text-format-plugin";
 import { MermaidPreviewPlugin } from "@/ui/editor/plugins/mermaid-preview-plugin";
+import { ObjectPanel } from "@/ui/editor/plugins/object-panel";
 import { AlignmentPickerPlugin } from "@/ui/editor/plugins/picker/alignment-picker-plugin";
 import { BulletedListPickerPlugin } from "@/ui/editor/plugins/picker/bulleted-list-picker-plugin";
 import { CalloutPickerPlugins } from "@/ui/editor/plugins/picker/callout-picker-plugin";
@@ -437,6 +439,7 @@ export function Plugins({
               )}
             </div>
             {aside?.(row)}
+            {editing && <ObjectPanel docked={rich && !view.narrow} paged={onPage} />}
           </div>
           {collaborative && <div ref={cursorsContainerRef} className="collaboration-cursors" />}
         </div>
@@ -452,6 +455,7 @@ export function Plugins({
         {suggestions && <SuggestionsPlugin {...suggestions} readOnly={readOnly} />}
         {editing && <TableActionMenuPlugin anchorElem={floatingAnchorElem} formats={!rich} />}
         {editing && <TableResizePlugin anchorElem={floatingAnchorElem} />}
+        {!readOnly && <ObjectsFrame editing={editing} />}
         {editing && <CalloutActionMenuPlugin anchorElem={floatingAnchorElem} />}
         {editing && <TabIndentationPlugin />}
 

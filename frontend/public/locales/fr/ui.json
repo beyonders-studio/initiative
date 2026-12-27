@@ -759,5 +759,17 @@
     "all": "Tous : {{name}}",
     "increase": "{{name}} : plus",
     "decrease": "{{name}} : moins"
+  },
+  "layers": {
+    "label": "Calques",
+    "text": "Texte",
+    "name": "Nom",
+    "rename": "Double-cliquez pour renommer",
+    "move": "Déplacer {{name}}",
+    "parts": "Éléments de {{name}}",
+    "hide": "Masquer {{name}}",
+    "show": "Afficher {{name}}",
+    "lock": "Verrouiller {{name}}",
+    "unlock": "Déverrouiller {{name}}"
   }
 }

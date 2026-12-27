@@ -94,6 +94,11 @@ describe("a shape in a document", () => {
       altText: { text: "hi" },
       lockAspect: "true",
       wrap: { mode: "behind", x: 10_001, y: 0 },
+      order: 1.5,
+      name: 4,
+      hidden: "yes",
+      locked: 1,
+      group: { id: "", name: "Badge" },
     };
     expect(formatOf({ ...STAR, $: unusable })).toEqual(readFormat({}));
     expect(readFormat({})).toEqual({
@@ -111,6 +116,11 @@ describe("a shape in a document", () => {
       altText: "",
       lockAspect: null,
       wrap: null,
+      order: 0,
+      name: "",
+      hidden: false,
+      locked: false,
+      group: null,
     });
   });
 

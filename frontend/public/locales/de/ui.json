@@ -759,5 +759,17 @@
     "all": "Alle: {{name}}",
     "increase": "{{name}}: mehr",
     "decrease": "{{name}}: weniger"
+  },
+  "layers": {
+    "label": "Ebenen",
+    "text": "Text",
+    "name": "Name",
+    "rename": "Zum Umbenennen doppelklicken",
+    "move": "{{name}} verschieben",
+    "parts": "Teile von {{name}}",
+    "hide": "{{name}} ausblenden",
+    "show": "{{name}} einblenden",
+    "lock": "{{name}} sperren",
+    "unlock": "{{name}} entsperren"
   }
 }

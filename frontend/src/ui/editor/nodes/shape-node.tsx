@@ -11,7 +11,7 @@ import { $applyNodeReplacement, createEditor, DecoratorNode } from "lexical";
 import * as React from "react";
 import { type JSX, Suspense } from "react";
 
-import { $getFormat, $setFormat, drawWrap } from "@/ui/editor/nodes/format-state";
+import { $getFormat, $setFormat, drawPlace } from "@/ui/editor/nodes/format-state";
 
 const ShapeComponent = React.lazy(() => import("@/ui/editor/editor-ui/shape-component"));
 
@@ -154,9 +154,9 @@ export class ShapeNode extends DecoratorNode<JSX.Element> {
     return span;
   }
 
-  /** How text wraps around it is drawn on its own element. */
+  /** Where it is among the text and the layers is drawn on its own element. */
   updateDOM(_prevNode: unknown, dom: HTMLElement): false {
-    drawWrap(dom, $getFormat(this, "direct").wrap, this.__width);
+    drawPlace(dom, $getFormat(this, "direct"), this.__width);
     return false;
   }
 

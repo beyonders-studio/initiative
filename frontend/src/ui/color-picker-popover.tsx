@@ -1,4 +1,4 @@
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, PlusIcon } from "lucide-react";
 import {
   type KeyboardEvent,
   lazy,
@@ -157,6 +157,7 @@ const SwatchGroup = ({
   onPick,
   ink,
   columns = 8,
+  hideLabel = false,
 }: {
   label: string;
   swatches: ColorSwatch[];
@@ -167,7 +168,9 @@ const SwatchGroup = ({
   ink: (value: string) => string | undefined;
   /** Swatches a row: fewer than eight keeps them the size of the Colors
    *  grid's. */
-  columns?: 6 | 8;
+  columns?: 6 | 7 | 8;
+  /** Its label is over it already. */
+  hideLabel?: boolean;
 }) => {
   const labelId = useId();
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -185,13 +188,19 @@ const SwatchGroup = ({
 
   return (
     <div className="space-y-1.5">
-      <div id={labelId} className="font-medium text-muted-foreground text-xs">
+      <div
+        id={labelId}
+        className={hideLabel ? "sr-only" : "font-medium text-muted-foreground text-xs"}
+      >
         {label}
       </div>
       <div
         role="radiogroup"
         aria-labelledby={labelId}
-        className={cn("grid gap-1.5", columns === 6 ? "w-3/4 grid-cols-6" : "grid-cols-8")}
+        className={cn(
+          "grid gap-1.5",
+          { 6: "w-3/4 grid-cols-6", 7: "grid-cols-7", 8: "grid-cols-8" }[columns]
+        )}
       >
         {swatches.map((swatch, index) => (
           <button
@@ -407,5 +416,65 @@ export const ColorPickerPopover = ({
         </Tabs>
       </PopoverContent>
     </Popover>
+  );
+};
+
+/** The colors picked most, in a row to pick from at once, and the picker for
+ *  every other: No color, a file theme's own or the brand's, then the
+ *  presets. The color in use is among them, or in the picker's button. */
+export const ColorSwatches = ({
+  label,
+  value,
+  onPick,
+}: {
+  label: string;
+  value: string;
+  onPick: (value: string) => void;
+}) => {
+  const fileTheme = useFileTheme();
+  const theme = useThemeSwatches(fileTheme).filter(({ value: each }) => !each.includes("-"));
+  const [none, ...rest] = useColorSwatches();
+  const shown = [none, ...theme, ...rest].slice(0, 7);
+  const listed = shown.some((swatch) => sameColor(swatch.value, value));
+  const ink = (kept: string) => colorInk(isThemeColor(kept) ? hexOf(kept, fileTheme) : kept);
+  return (
+    <div
+      className="grid grid-cols-8 gap-1.5"
+      style={fileTheme ? themeVariables(fileTheme) : undefined}
+    >
+      <div className="col-span-7">
+        <SwatchGroup
+          label={label}
+          hideLabel
+          swatches={shown}
+          current={value}
+          onChoose={onPick}
+          onPick={onPick}
+          ink={ink}
+          columns={7}
+        />
+      </div>
+      <ColorPickerPopover value={value} triggerLabel={label} onChangeComplete={onPick}>
+        <button
+          type="button"
+          title={label}
+          className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {listed ? (
+            <PlusIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          ) : (
+            <>
+              <ColorChip value={value} className="absolute inset-0" />
+              <CheckIcon
+                aria-hidden="true"
+                className="relative size-4"
+                strokeWidth={3}
+                style={{ color: ink(value) ?? "var(--foreground)" }}
+              />
+            </>
+          )}
+        </button>
+      </ColorPickerPopover>
+    </div>
   );
 };

@@ -37,6 +37,7 @@ import { HeaderFooterExtension } from "@/ui/editor/extensions/header-footer-exte
 import { HeadingAnchorExtension } from "@/ui/editor/extensions/heading-anchor-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { KeywordsExtension } from "@/ui/editor/extensions/keywords-extension";
+import { LayersExtension } from "@/ui/editor/extensions/layers-extension";
 import { LayoutExtension } from "@/ui/editor/extensions/layout-extension";
 import { LinkSanitizeExtension } from "@/ui/editor/extensions/link-sanitize-extension";
 import { DocumentListExtension } from "@/ui/editor/extensions/list-extension";
@@ -148,6 +149,7 @@ export function documentExtension({
       CalloutExtension,
       ExcalidrawExtension,
       ShapesExtension,
+      LayersExtension,
       StatusExtension,
       TableCellFormatExtension,
       ParagraphSpacingExtension,

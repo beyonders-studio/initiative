@@ -1,31 +1,43 @@
-import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { createCommand, type LexicalCommand, type NodeKey } from "lexical";
 import {
-  $createNodeSelection,
-  $setSelection,
-  COMMAND_PRIORITY_LOW,
-  createCommand,
-  type LexicalCommand,
-  type NodeKey,
-} from "lexical";
-import { FlipHorizontal2, FlipVertical2, LockIcon, SquareIcon, UnlockIcon } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  FlipHorizontal2,
+  FlipVertical2,
+  LockIcon,
+  RotateCw,
+  SquareIcon,
+  UnlockIcon,
+} from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/ui/button";
+import { ButtonGroup } from "@/ui/button-group";
 import { ColorTrigger, GroupPopover } from "@/ui/cell-format-controls";
+import { ColorSwatches } from "@/ui/color-picker-popover";
+import { EDGES, type Edge, type ObjectFormat } from "@/ui/editor/layers";
 import {
   DASHES,
   dashArray,
   type Format,
+  LINE_END_TYPES,
+  type LineEnd,
   OUTLINE_POINTS,
-  WRAP_MODES,
   type WrapMode,
 } from "@/ui/editor/nodes/format-state";
+import { type EditorAction, useWrapActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { Input } from "@/ui/input";
 import { colorCss } from "@/ui/lib/colors";
 import { numberFormat } from "@/ui/lib/intl";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/ui/sheet";
+import { useLengthUnit } from "@/ui/lib/length";
+import { cn } from "@/ui/lib/utils";
+import { drawPreset } from "@/ui/preset-shapes";
 import { Slider } from "@/ui/slider";
-import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 import { Toggle } from "@/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
@@ -33,48 +45,27 @@ import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 /** A change to a shape's or a picture's format, its size with it. With
  *  `commit` false it is only shown, as a slider is dragged; with it, it is
  *  one step to undo. */
-export type FormatChange = (
-  patch: Partial<Format & { width: number; height: number }>,
-  commit?: boolean
-) => void;
+export type FormatChange = (patch: Partial<ObjectFormat>, commit?: boolean) => void;
 
-/** Asks the picture or shape with this key for its alt text, as the
- *  right-click menu's Edit Alt Text does. */
-export const EDIT_ALT_TEXT_COMMAND: LexicalCommand<NodeKey> =
-  createCommand("EDIT_ALT_TEXT_COMMAND");
-
-/** Selects the picture or shape `nodeKey` and calls `open`, to open its
- *  Format panel at its alt text, when `EDIT_ALT_TEXT_COMMAND` asks for it. */
-export function useEditAltText(nodeKey: NodeKey, open: () => void) {
-  const [editor] = useLexicalComposerContext();
-  const onAsked = useEffectEvent(open);
-  useEffect(
-    () =>
-      editor.registerCommand(
-        EDIT_ALT_TEXT_COMMAND,
-        (key) => {
-          if (key !== nodeKey) return false;
-          // Its panel is for it while it is the one selected.
-          const selection = $createNodeSelection();
-          selection.add(nodeKey);
-          $setSelection(selection);
-          onAsked();
-          return true;
-        },
-        COMMAND_PRIORITY_LOW
-      ),
-    [editor, nodeKey]
-  );
-}
+/** Opens the photo editor on the picture with this key. */
+export const EDIT_PICTURE_COMMAND: LexicalCommand<NodeKey> = createCommand("EDIT_PICTURE_COMMAND");
 
 /** A line as long as an option, `width` px wide, dashed as `dash` is. Its
  *  toggle leaves it this size (`[&_svg]:size-auto`) rather than an icon's. */
-const LineSample = ({ width, dash = "solid" }: { width: number; dash?: Format["dash"] }) => (
-  <svg aria-hidden width={48} height={10} className="overflow-visible">
+const LineSample = ({
+  width,
+  dash = "solid",
+  length = 48,
+}: {
+  width: number;
+  dash?: Format["dash"];
+  length?: number;
+}) => (
+  <svg aria-hidden width={length} height={10} className="overflow-visible">
     <line
       x1={0}
       y1={5}
-      x2={48}
+      x2={length}
       y2={5}
       stroke="currentColor"
       strokeWidth={width}
@@ -90,6 +81,99 @@ export const GroupHeading = ({ id, children }: { id: string; children: ReactNode
     {children}
   </p>
 );
+
+/** The dashes an outline can have, each drawn as the line it makes. */
+const DashChoices = ({
+  labelledBy,
+  dash: now,
+  onChange,
+}: {
+  labelledBy: string;
+  dash: Format["dash"];
+  onChange: FormatChange;
+}) => {
+  const { t } = useTranslation("editor");
+  return (
+    <ToggleGroup
+      type="single"
+      aria-labelledby={labelledBy}
+      className="grid grid-cols-2"
+      value={now}
+      onValueChange={(dash) => dash && onChange({ dash: dash as Format["dash"] })}
+    >
+      {DASHES.map((dash) => (
+        <ToggleGroupItem
+          key={dash}
+          value={dash}
+          size="sm"
+          aria-label={t(`dashes.${dash}`)}
+          className="[&_svg]:size-auto"
+        >
+          <LineSample width={2} dash={dash} />
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+};
+
+/** A line's arrowheads, at its start and at its end side by side, each drawn
+ *  on a short line as it would end. */
+export const LineEnds = ({ format, onChange }: { format: Format; onChange: FormatChange }) => {
+  const { t } = useTranslation("editor");
+  const id = useId();
+  const ends = (["headEnd", "tailEnd"] as const).map((end) => (
+    <div key={end} className="grid content-start gap-1">
+      <GroupHeading id={`${id}-${end}`}>
+        {t(end === "headEnd" ? "arrowStart" : "arrowEnd")}
+      </GroupHeading>
+      <ToggleGroup
+        type="single"
+        aria-labelledby={`${id}-${end}`}
+        className="grid grid-cols-2"
+        value={format[end]?.type ?? "none"}
+        onValueChange={(type) =>
+          type &&
+          onChange({
+            [end]:
+              type === "none"
+                ? null
+                : { width: "med", length: "med", ...format[end], type: type as LineEnd["type"] },
+          })
+        }
+      >
+        {(["none", ...LINE_END_TYPES] as const).map((type) => {
+          const sample = drawPreset("line", 40, 0, {
+            [end]: type === "none" ? null : { type, width: "med", length: "med" },
+          });
+          const { x, width } = sample.bounds;
+          return (
+            <ToggleGroupItem
+              key={type}
+              value={type}
+              size="sm"
+              aria-label={t(`lineEnds.${type}`)}
+              className="[&_svg]:size-auto"
+            >
+              <svg aria-hidden width={40} height={12} viewBox={`${x} -6 ${width} 12`}>
+                <path d={sample.paths[0].d} stroke="currentColor" strokeWidth={1.5} />
+                {sample.markers.map((marker, index) => (
+                  <path
+                    key={index}
+                    d={marker.d}
+                    fill={marker.paint === "fill" ? "currentColor" : "none"}
+                    stroke={marker.paint === "stroke" ? "currentColor" : "none"}
+                    strokeWidth={1.5}
+                  />
+                ))}
+              </svg>
+            </ToggleGroupItem>
+          );
+        })}
+      </ToggleGroup>
+    </div>
+  ));
+  return <div className="grid grid-cols-2 gap-3">{ends}</div>;
+};
 
 /**
  * The outline of a shape or the border of a picture: its color, its weight
@@ -165,25 +249,7 @@ export function OutlinePopover({
         </div>
         <div className="grid gap-1">
           <GroupHeading id={`${id}-dashes`}>{t("outlineDashes")}</GroupHeading>
-          <ToggleGroup
-            type="single"
-            aria-labelledby={`${id}-dashes`}
-            className="grid grid-cols-2"
-            value={format.dash}
-            onValueChange={(dash) => dash && onChange({ dash: dash as Format["dash"] })}
-          >
-            {DASHES.map((dash) => (
-              <ToggleGroupItem
-                key={dash}
-                value={dash}
-                size="sm"
-                aria-label={t(`dashes.${dash}`)}
-                className="[&_svg]:size-auto"
-              >
-                <LineSample width={2} dash={dash} />
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <DashChoices labelledBy={`${id}-dashes`} dash={format.dash} onChange={onChange} />
         </div>
         {children}
       </div>
@@ -241,39 +307,48 @@ export const WrapIcon = ({ mode }: { mode: WrapMode }) => (
   </svg>
 );
 
-/** The ways text can wrap around a picture or a shape, the one in force
- *  checked; greyed out, saying why, where it can only be in line. */
+/** The ways text can wrap around what is selected, the one in force checked;
+ *  greyed out, saying why, where it can only be in line. Each is a row, or
+ *  with `tiles` a tile under its drawing. */
 export function WrapChoices({
-  value,
-  canWrap,
-  onChange,
+  actions,
+  tiles = false,
 }: {
-  value: WrapMode;
-  canWrap: boolean;
-  onChange: (mode: WrapMode) => void;
+  actions: readonly EditorAction[];
+  tiles?: boolean;
 }) {
   const { t } = useTranslation("editor");
   const id = useId();
+  const closed = actions.some(({ disabled }) => disabled);
   return (
     <div className="grid gap-2">
-      {canWrap ? null : (
+      {closed ? (
         <p id={id} className="max-w-60 text-muted-foreground text-xs">
           {t("wrap.nested")}
         </p>
-      )}
+      ) : null}
       <ToggleGroup
         type="single"
         aria-label={t("wrap.label")}
-        aria-describedby={canWrap ? undefined : id}
-        disabled={!canWrap}
-        className="grid justify-stretch"
-        value={value}
-        onValueChange={(mode) => mode && onChange(mode as WrapMode)}
+        aria-describedby={closed ? id : undefined}
+        disabled={closed}
+        className={cn("grid items-stretch justify-stretch", tiles && "grid-cols-3")}
+        value={actions.find(({ active }) => active)?.id ?? ""}
+        onValueChange={(id) => actions.find((action) => action.id === id)?.run()}
       >
-        {WRAP_MODES.map((mode) => (
-          <ToggleGroupItem key={mode} value={mode} size="sm" className="justify-start">
-            <WrapIcon mode={mode} />
-            {t(`wrap.${mode}`)}
+        {actions.map(({ id, label, icon }) => (
+          <ToggleGroupItem
+            key={id}
+            value={id}
+            size="sm"
+            className={
+              tiles
+                ? "h-auto flex-col gap-1 whitespace-normal border px-1 py-2 text-center text-xs leading-tight [&_svg]:size-6"
+                : "justify-start"
+            }
+          >
+            {icon}
+            {label}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -281,33 +356,39 @@ export function WrapChoices({
   );
 }
 
-/** The floating bar's button for how text wraps around what it is over. */
-export const WrapPopover = ({
-  value,
-  outlined,
-  ...choices
-}: Parameters<typeof WrapChoices>[0] & { outlined?: boolean }) => {
+/** The bar's button for how text wraps around what is selected. */
+export const WrapPopover = () => {
   const { t } = useTranslation("editor");
+  const actions = useWrapActions();
+  if (!actions) return null;
+  const now = actions.find(({ active }) => active);
   return (
-    <GroupPopover label={t("wrap.label")} outlined={outlined} icon={<WrapIcon mode={value} />}>
-      <WrapChoices value={value} {...choices} />
+    <GroupPopover label={t("wrap.label")} icon={now?.icon ?? <WrapIcon mode="inline" />}>
+      <WrapChoices actions={actions} />
     </GroupPopover>
   );
 };
 
 /** A number typed in, kept when it is left or Enter is pressed, its `unit`
- *  after it. */
+ *  after it and `sign` before it. */
 const NumberField = ({
   label,
+  sign,
   value,
   min,
+  step = 1,
   unit,
+  disabled,
   onCommit,
 }: {
   label: string;
+  /** What stands for its name in the box: a letter or an icon. */
+  sign: ReactNode;
   value: number;
   min?: number;
-  unit?: string;
+  step?: number;
+  unit: string;
+  disabled?: boolean;
   onCommit: (value: number) => void;
 }) => {
   const id = useId();
@@ -320,107 +401,269 @@ const NumberField = ({
     }
   };
   return (
-    <div className="grid gap-1.5">
-      <label htmlFor={id} className="font-medium text-sm">
-        {label}
-      </label>
-      {/* On the number's baseline, so a degree sits as it does after one. */}
-      <div className="flex items-baseline gap-1.5">
-        <Input
-          id={id}
-          type="number"
-          inputMode="decimal"
-          min={min}
-          aria-describedby={unit ? `${id}-unit` : undefined}
-          value={draft ?? String(Math.round(value * 100) / 100)}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit();
-          }}
-        />
-        {unit ? (
-          <span id={`${id}-unit`} className="text-muted-foreground text-sm">
-            {unit}
-          </span>
-        ) : null}
-      </div>
+    <div
+      title={label}
+      className="flex h-9 min-w-0 flex-1 items-center gap-1 rounded-md border bg-background px-2 text-sm focus-within:ring-2 focus-within:ring-ring"
+    >
+      <span aria-hidden className="text-muted-foreground text-xs [&_svg]:size-3.5">
+        {sign}
+      </span>
+      <Input
+        id={id}
+        type="number"
+        inputMode="decimal"
+        aria-label={label}
+        aria-describedby={`${id}-unit`}
+        min={min}
+        step={step}
+        disabled={disabled}
+        className="h-full min-w-0 flex-1 border-0 bg-transparent px-1 shadow-none [appearance:textfield] focus-visible:ring-0 [&::-webkit-inner-spin-button]:appearance-none"
+        value={draft ?? String(Math.round(value * 100) / 100)}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+        }}
+      />
+      <span id={`${id}-unit`} className="text-muted-foreground text-xs">
+        {unit}
+      </span>
     </div>
   );
 };
 
+const EDGE_ICONS = {
+  left: AlignStartVertical,
+  center: AlignCenterVertical,
+  right: AlignEndVertical,
+  top: AlignStartHorizontal,
+  middle: AlignCenterHorizontal,
+  bottom: AlignEndHorizontal,
+};
+
+/** Buttons that line things up along `edges`. */
+const EdgeButtons = ({
+  label,
+  edges,
+  words,
+  onPick,
+}: {
+  label: string;
+  edges: readonly Edge[];
+  words: "edges" | "onPage";
+  onPick: (edge: Edge) => void;
+}) => {
+  const { t } = useTranslation("editor");
+  return (
+    <ButtonGroup aria-label={label} className="w-full">
+      {edges.map((edge) => {
+        const Icon = EDGE_ICONS[edge];
+        const name = t(`formatPanel.${words}.${edge}` as "formatPanel.edges.left");
+        return (
+          <Button
+            key={edge}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="flex-1 px-0"
+            aria-label={name}
+            title={name}
+            onClick={() => onPick(edge)}
+          >
+            <Icon className="size-4" />
+          </Button>
+        );
+      })}
+    </ButtonGroup>
+  );
+};
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="grid gap-2">
+      <h3 id={id} className="font-semibold text-sm">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+};
+
+/** What the Format tab is about. */
+export interface Formatted {
+  /** How the first of them is formatted, which what is picked changes on all
+   *  of them. */
+  format: ObjectFormat;
+  /** How many there are. */
+  count: number;
+  /** Among them, shapes a fill shows in, a line or a connector, and pictures. */
+  filled: boolean;
+  lines: boolean;
+  pictures: boolean;
+  /** Where one alone behind or in front of the text is. */
+  place: { x: number; y: number } | null;
+  /** Several, or a group, all out of the text: they line up together. */
+  together: boolean;
+  /** Its drawing, small, `shadowed` or not. */
+  sample: (shadowed: boolean) => ReactNode;
+}
+
 /**
- * The Format panel of a shape or a picture: its exact size, which can keep
- * its proportions; how it is turned and flipped; how text wraps around it,
- * and where one behind or in front of the text sits; how see-through it is;
- * its shadow; and its alt text. Each change is one step to undo; the
- * slider's is shown as it is dragged and kept when it is let go.
+ * The Format tab: the fill and outline of what is selected, how text wraps
+ * around it, its size and place, its effects and its alt text, each shown as
+ * what it does. Each change is one step to undo; the slider's is shown as it
+ * is dragged and kept when it is let go.
  */
 export function FormatPanel({
-  open,
-  onOpenChange,
-  format,
-  width,
-  height,
-  transparencyLabel,
-  canWrap,
-  onWrap,
+  about: { format, count, filled, lines, pictures, place, together, sample },
+  wraps,
+  arrange,
+  altTextFocused,
+  onLineUp,
   onChange,
 }: {
-  /** Whether it shows; `"altText"` shows it with its alt text in focus. */
-  open: boolean | "altText";
-  onOpenChange: (open: boolean) => void;
-  format: Format;
-  width: number;
-  height: number;
-  /** What its transparency is called: a shape's fill's, or a picture's. */
-  transparencyLabel: string;
-  /** Text can wrap around it where it is. */
-  canWrap: boolean;
-  /** Lays it out another way, where it is now. */
-  onWrap: (mode: WrapMode) => void;
+  about: Formatted;
+  wraps: readonly EditorAction[];
+  /** Group and Ungroup, where either can be used. */
+  arrange: readonly EditorAction[];
+  /** Opened to write the alt text. */
+  altTextFocused?: boolean;
+  onLineUp: (edge: Edge) => void;
   onChange: FormatChange;
 }) {
   const { t } = useTranslation("editor");
-  const ids = useId();
+  const id = useId();
+  const unit = useLengthUnit();
   const [altText, setAltText] = useState<string | null>(null);
   const transparency = Math.round((1 - format.fillOpacity) * 100);
-  const { wrap } = format;
-  const layered = wrap && "x" in wrap ? wrap : null;
+  const points = Math.round(format.outlineWidth * 0.75 * 100) / 100;
+  // The unit alone, as a number is shown with it.
+  const sign = unit.format(0).replace(/[\d\s]/g, "");
+  const only = count === 1;
   const size = (side: "width" | "height", value: number) => {
-    const ratio = width / height;
-    // Each side stays at least 1 px, however thin the other makes it.
-    const other = (length: number) => Math.max(1, Math.round(length));
+    const ratio = format.width / format.height;
+    const px = value * unit.px;
     onChange(
       side === "width"
-        ? { width: value, ...(format.lockAspect ? { height: other(value / ratio) } : {}) }
-        : { height: value, ...(format.lockAspect ? { width: other(value * ratio) } : {}) }
+        ? { width: px, ...(format.lockAspect ? { height: px / ratio } : {}) }
+        : { height: px, ...(format.lockAspect ? { width: px * ratio } : {}) }
     );
   };
+  const put = (at: Partial<{ x: number; y: number }>) => {
+    const { wrap } = format;
+    if (!wrap || !("x" in wrap)) return;
+    const x = Math.round(at.x === undefined ? wrap.x : at.x * unit.px);
+    const y = Math.round(at.y === undefined ? wrap.y : at.y * unit.px);
+    onChange({
+      wrap: {
+        ...wrap,
+        x: Math.min(Math.max(x, 0), 10_000),
+        y: Math.min(Math.max(y, -10_000), 10_000),
+      },
+    });
+  };
   return (
-    <Sheet modal={false} open={Boolean(open)} onOpenChange={onOpenChange}>
-      <SheetContent
-        aria-describedby={undefined}
-        className="flex flex-col gap-5 overflow-y-auto"
-        // It stays open while the shape is dragged or turned on the page.
-        onInteractOutside={(event) => event.preventDefault()}
-      >
-        <SheetHeader>
-          <SheetTitle>{t("format")}</SheetTitle>
-        </SheetHeader>
-        <section className="grid gap-2">
-          <h3 className="font-semibold text-sm">{t("formatPanel.size")}</h3>
-          <div className="flex items-end gap-2">
+    <div className="flex flex-col gap-5">
+      {arrange.length ? (
+        <div className="flex gap-2">
+          {arrange.map(({ id, icon, label, run }) => (
+            <Button
+              key={id}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              onClick={run}
+            >
+              {icon}
+              {label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      {together ? (
+        <Section title={t("formatPanel.lineUp")}>
+          <EdgeButtons
+            label={t("formatPanel.lineUp")}
+            edges={EDGES}
+            words="edges"
+            onPick={onLineUp}
+          />
+        </Section>
+      ) : null}
+      {filled ? (
+        <Section title={t("shapeFill")}>
+          <ColorSwatches
+            label={t("shapeFill")}
+            value={format.fill}
+            onPick={(fill) => onChange({ fill })}
+          />
+        </Section>
+      ) : null}
+      <Section title={t(pictures ? "pictureBorder" : "shapeOutline")}>
+        <ColorSwatches
+          label={t("outlineColor")}
+          value={format.outline}
+          onPick={(outline) => onChange({ outline })}
+        />
+        {format.outline || lines ? (
+          <>
+            <ToggleGroup
+              type="single"
+              aria-label={t("outlineWeight")}
+              className="grid grid-cols-7"
+              value={String(points)}
+              onValueChange={(value) =>
+                value && onChange({ outlineWidth: (Number(value) * 4) / 3 })
+              }
+            >
+              {OUTLINE_POINTS.map((point) => {
+                const name = t("outlinePoints", { points: numberFormat().format(point) });
+                return (
+                  <ToggleGroupItem
+                    key={point}
+                    value={String(point)}
+                    size="sm"
+                    aria-label={name}
+                    title={name}
+                    className="min-w-0 px-0 [&_svg]:size-auto"
+                  >
+                    <LineSample width={(point * 4) / 3} length={20} />
+                  </ToggleGroupItem>
+                );
+              })}
+            </ToggleGroup>
+            <span id={`${id}-dashes`} className="sr-only">
+              {t("outlineDashes")}
+            </span>
+            <DashChoices labelledBy={`${id}-dashes`} dash={format.dash} onChange={onChange} />
+          </>
+        ) : null}
+        {lines ? <LineEnds format={format} onChange={onChange} /> : null}
+      </Section>
+      <Section title={t("wrap.label")}>
+        <WrapChoices tiles actions={wraps} />
+      </Section>
+      {only ? (
+        <Section title={t("formatPanel.sizeAndPosition")}>
+          <div className="flex items-center gap-2">
             <NumberField
               label={t("formatPanel.width")}
-              value={width}
-              min={1}
+              sign={t("formatPanel.widthSign")}
+              value={format.width / unit.px}
+              min={0.01}
+              step={unit.step}
+              unit={sign}
               onCommit={(value) => size("width", value)}
             />
             <NumberField
               label={t("formatPanel.height")}
-              value={height}
-              min={1}
+              sign={t("formatPanel.heightSign")}
+              value={format.height / unit.px}
+              min={0.01}
+              step={unit.step}
+              unit={sign}
               onCommit={(value) => size("height", value)}
             />
             <Toggle
@@ -432,13 +675,53 @@ export function FormatPanel({
               {format.lockAspect ? <LockIcon /> : <UnlockIcon />}
             </Toggle>
           </div>
-          <div className="flex items-end gap-2">
+          {place ? (
+            <>
+              <div className="flex items-center gap-2">
+                <NumberField
+                  label={t("wrap.fromLeft")}
+                  sign="X"
+                  value={place.x / unit.px}
+                  min={0}
+                  step={unit.step}
+                  unit={sign}
+                  onCommit={(x) => put({ x })}
+                />
+                <NumberField
+                  label={t("wrap.fromLine")}
+                  sign="Y"
+                  value={place.y / unit.px}
+                  step={unit.step}
+                  unit={sign}
+                  onCommit={(y) => put({ y })}
+                />
+              </div>
+              <EdgeButtons
+                label={t("formatPanel.onPageLabel")}
+                edges={["left", "center", "right"]}
+                words="onPage"
+                onPick={onLineUp}
+              />
+            </>
+          ) : null}
+          <div className="flex items-center gap-2">
             <NumberField
               label={t("formatPanel.rotation")}
+              sign={<RotateCw />}
               value={format.rotation}
               unit={t("formatPanel.degrees")}
               onCommit={(rotation) => onChange({ rotation: ((rotation % 360) + 360) % 360 })}
             />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("formatPanel.quarterTurn")}
+              title={t("formatPanel.quarterTurn")}
+              onClick={() => onChange({ rotation: (format.rotation + 90) % 360 })}
+            >
+              <RotateCw />
+            </Button>
             <Toggle
               aria-label={t("formatPanel.flipHorizontal")}
               title={t("formatPanel.flipHorizontal")}
@@ -456,68 +739,52 @@ export function FormatPanel({
               <FlipVertical2 />
             </Toggle>
           </div>
-        </section>
-        <section className="grid gap-2">
-          <h3 className="font-semibold text-sm">{t("wrap.label")}</h3>
-          <WrapChoices value={wrap?.mode ?? "inline"} canWrap={canWrap} onChange={onWrap} />
-          {layered ? (
-            <div className="flex items-end gap-2">
-              <NumberField
-                label={t("wrap.fromLeft")}
-                value={layered.x}
-                min={0}
-                unit={t("wrap.px")}
-                onCommit={(x) =>
-                  onChange({ wrap: { ...layered, x: Math.min(Math.round(x), 10_000) } })
-                }
-              />
-              <NumberField
-                label={t("wrap.fromLine")}
-                value={layered.y}
-                unit={t("wrap.px")}
-                onCommit={(y) =>
-                  onChange({
-                    wrap: { ...layered, y: Math.min(Math.max(Math.round(y), -10_000), 10_000) },
-                  })
-                }
-              />
-            </div>
-          ) : null}
-        </section>
-        <section className="grid gap-2">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium">{transparencyLabel}</span>
-            <span className="text-muted-foreground tabular-nums">
-              {numberFormat(undefined, { style: "percent" }).format(transparency / 100)}
-            </span>
-          </div>
+        </Section>
+      ) : null}
+      <Section title={t("formatPanel.effects")}>
+        <div className="flex items-center gap-3 text-sm">
+          <span>{t("formatPanel.transparency")}</span>
           <Slider
+            className="flex-1"
             value={[transparency]}
             min={0}
             max={100}
             step={1}
-            thumbLabel={transparencyLabel}
+            thumbLabel={t("formatPanel.transparency")}
             onValueChange={([next]) => onChange({ fillOpacity: 1 - next / 100 }, false)}
             onValueCommit={([next]) => onChange({ fillOpacity: 1 - next / 100 })}
           />
-        </section>
-        <div className="flex items-center gap-2">
-          <Switch
-            id={`${ids}-shadow`}
-            checked={format.shadow}
-            onCheckedChange={(shadow) => onChange({ shadow })}
-          />
-          <label htmlFor={`${ids}-shadow`} className="font-medium text-sm">
-            {t("formatPanel.shadow")}
-          </label>
+          <span className="w-10 text-right text-muted-foreground tabular-nums">
+            {numberFormat(undefined, { style: "percent" }).format(transparency / 100)}
+          </span>
         </div>
-        <div className="grid gap-1.5">
-          <label htmlFor={`${ids}-alt`} className="font-medium text-sm">
+        <ToggleGroup
+          type="single"
+          aria-label={t("formatPanel.shadow")}
+          className="grid grid-cols-2"
+          value={format.shadow ? "shadow" : "none"}
+          onValueChange={(value) => value && onChange({ shadow: value === "shadow" })}
+        >
+          {([false, true] as const).map((shadowed) => (
+            <ToggleGroupItem
+              key={String(shadowed)}
+              value={shadowed ? "shadow" : "none"}
+              className="h-auto flex-col gap-1 border py-2 text-xs [&_svg]:size-auto"
+            >
+              {sample(shadowed)}
+              {t(shadowed ? "formatPanel.shadow" : "formatPanel.noShadow")}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </Section>
+      {only ? (
+        <div className="grid gap-2">
+          <label htmlFor={`${id}-alt`} className="font-semibold text-sm">
             {t("formatPanel.altText")}
           </label>
           <Textarea
-            id={`${ids}-alt`}
-            autoFocus={open === "altText"}
+            id={`${id}-alt`}
+            autoFocus={altTextFocused}
             placeholder={t("formatPanel.altTextHint")}
             value={altText ?? format.altText}
             onChange={(event) => setAltText(event.target.value)}
@@ -527,7 +794,7 @@ export function FormatPanel({
             }}
           />
         </div>
-      </SheetContent>
-    </Sheet>
+      ) : null}
+    </div>
   );
 }

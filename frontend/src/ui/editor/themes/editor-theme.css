@@ -15,6 +15,14 @@
   isolation: isolate;
   container-type: inline-size;
 
+  & [data-left-out] {
+    display: none;
+  }
+  /* A click on a locked one is on what is under it. */
+  &[contenteditable="true"] [data-locked] {
+    pointer-events: none;
+  }
+
   @variant canvas-sm {
     /* At an edge, 16px from the text beside it and below it, and below any
        before it, as the exports draw it. */
@@ -46,11 +54,11 @@
       position: absolute;
       left: calc((100% - 100cqw) / 2 + clamp(0px, var(--wrap-x), 100cqw - var(--wrap-width)));
       margin-top: var(--wrap-y);
-      z-index: 1;
+      /* Above the text for every place it can have (`ORDER_LIMIT`). */
+      z-index: calc(1000000001 + var(--order, 0));
     }
-    /* Raised while selected, so its handles and its bar can be reached. */
-    & > :is(p, h1, h2, h3, h4, h5, h6) > [data-wrap="behind"]:not(:has([data-selected])) {
-      z-index: -1;
+    & > :is(p, h1, h2, h3, h4, h5, h6) > [data-wrap="behind"] {
+      z-index: calc(var(--order, 0) - 1000000001);
     }
   }
 }

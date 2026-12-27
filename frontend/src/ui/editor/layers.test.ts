@@ -1,0 +1,153 @@
+import { buildEditorFromExtensions } from "@lexical/extension";
+import { $getRoot, $isElementNode } from "lexical";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ShapesExtension } from "@/ui/editor/extensions/shapes-extension";
+import {
+  $arrange,
+  $group,
+  $isObjectNode,
+  $layers,
+  $moveLayers,
+  $selectObjects,
+  $ungroup,
+  $wrapAs,
+  type LayerPlace,
+} from "@/ui/editor/layers";
+import { $getFormat } from "@/ui/editor/nodes/format-state";
+
+const element = (type: string, children: object[]) => ({
+  type,
+  version: 1,
+  direction: null,
+  format: "",
+  indent: 0,
+  children,
+});
+
+/** Shapes named a, b, c… in one paragraph, each over most of the last. */
+const open = (...formats: object[]) => {
+  const shapes = formats.map((format, index) => ({
+    type: "shape",
+    version: 1,
+    shape: "rect",
+    width: 50,
+    height: 50,
+    fill: "",
+    $: {
+      name: "abcdef"[index],
+      wrap: { mode: "front", x: index * 10, y: 0 },
+      ...format,
+    },
+  }));
+  const root = element("root", [
+    { ...element("paragraph", shapes), textFormat: 0, textStyle: "" },
+    { ...element("paragraph", []), textFormat: 0, textStyle: "" },
+  ]);
+  const editor = buildEditorFromExtensions(ShapesExtension);
+  editor.setRootElement(document.createElement("div"));
+  editor.setEditorState(editor.parseEditorState(JSON.stringify({ root })));
+  const $named = (names: string) => {
+    const paragraph = $getRoot().getFirstChildOrThrow();
+    const nodes = $isElementNode(paragraph) ? paragraph.getChildren().filter($isObjectNode) : [];
+    return [...names].flatMap((name) => nodes.filter((node) => $getFormat(node).name === name));
+  };
+  const run = ($change: () => void) => editor.update($change, { discrete: true });
+  /** Each stack's names, the one on top first. */
+  const stacks = () =>
+    editor.read(() => {
+      const { front, text, behind } = $layers();
+      return [front, text, behind]
+        .map((nodes) => nodes.map((node) => $getFormat(node).name).join(""))
+        .join("|");
+    });
+  const groups = () =>
+    editor.read(() => $named("abcdef").map((node) => $getFormat(node).group?.id ?? null));
+  return {
+    editor,
+    $named,
+    run,
+    stacks,
+    groups,
+    move: (names: string, to: Omit<LayerPlace, "before"> & { before?: string }) =>
+      run(() =>
+        $moveLayers(editor, $named(names), {
+          ...to,
+          before: to.before ? $named(to.before)[0].getKey() : null,
+        })
+      ),
+  };
+};
+
+describe("layers", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const x = Number.parseFloat(this.style.getPropertyValue("--wrap-x"));
+      return Number.isNaN(x) ? new DOMRect(0, 0, 0, 0) : new DOMRect(x, 0, 50, 50);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("puts the later over the earlier until one is given a place of its own", () => {
+    const { stacks, move, editor, $named } = open({}, {}, {}, { wrap: null });
+    expect(stacks()).toBe("cba|d|");
+
+    move("a", { side: "front", before: "c", group: null });
+    expect(stacks()).toBe("acb|d|");
+    // Only the one moved was changed.
+    expect(editor.read(() => $named("bc").map((node) => $getFormat(node).order))).toEqual([0, 0]);
+
+    move("c", { side: "behind", group: null });
+    expect(stacks()).toBe("ab|d|c");
+    move("b", { side: "text", group: null });
+    expect(stacks()).toBe("a|bd|c");
+  });
+
+  it("gives the whole stack places again once none is left between two", () => {
+    const { stacks, move } = open({ order: 1 }, { order: 2 }, { order: 3 });
+    move("a", { side: "front", before: "b", group: null });
+    expect(stacks()).toBe("cab||");
+  });
+
+  it("brings what is selected forward by one, or to the front", () => {
+    const { stacks, run, editor, $named } = open({}, {}, {}, { locked: true });
+    const select = (names: string) => $selectObjects($named(names).map((node) => node.getKey()));
+    run(() => {
+      select("a");
+      $arrange(editor, "forward");
+    });
+    expect(stacks()).toBe("dcab||");
+    run(() => $arrange(editor, "front"));
+    expect(stacks()).toBe("adcb||");
+    run(() => {
+      select("dc");
+      $arrange(editor, "back");
+    });
+    expect(stacks()).toBe("adbc||");
+  });
+
+  it("groups what is selected, keeps it together and takes it apart", () => {
+    const { stacks, groups, run, move, editor, $named } = open({}, {}, {}, {});
+    run(() => $group(editor, $named("ac")));
+    const [id] = groups();
+    expect(id).toBeTruthy();
+    expect(groups()).toEqual([id, null, id, null]);
+    expect(stacks()).toBe("dcab||");
+
+    // One dragged in joins it; a new layer over it does not.
+    move("b", { side: "front", before: "a", group: id });
+    expect(groups()).toEqual([id, id, id, null]);
+    expect(stacks()).toBe("dcba||");
+
+    // Moved whole, its parts stay in their order.
+    move("abc", { side: "front", before: "d", group: null });
+    expect(stacks()).toBe("cbad||");
+
+    run(() => $wrapAs(editor, $named("a"), "behind"));
+    expect(stacks()).toBe("d||cba");
+    run(() => $ungroup($named("b")));
+    expect(groups()).toEqual([null, null, null, null]);
+  });
+});
