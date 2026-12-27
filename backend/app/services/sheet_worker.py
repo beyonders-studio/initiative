@@ -37,6 +37,7 @@ import warnings
 import zipfile
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, time, timedelta
+from itertools import product
 from typing import Any
 
 from defusedxml.ElementTree import iterparse
@@ -256,16 +257,19 @@ _CELLS = (f"{_TABLE}table-cell", f"{_TABLE}covered-table-cell")
 
 def _ods_formulas(
     path: str, cells: int, rows: int, cols: int
-) -> dict[str, dict[str, str]]:
+) -> dict[str, dict[str, str | None]]:
     """Each sheet's formulas by ``"row:col"``, as the grid writes them, read
     from the workbook's ``content.xml``; within ``rows`` and ``cols``, and no
     more than ``cells`` of them. A repeated row or cell spells its formula
-    once, for the first; each repeat has it moved to where it sits."""
-    found: dict[str, dict[str, str]] = {}
-    sheet: dict[str, str] | None = None
+    once, for the first; each repeat has it moved to where it sits. A cell an
+    array formula's results fill is ``None``: its saved value would stand in
+    the formula's way here."""
+    found: dict[str, dict[str, str | None]] = {}
+    sheet: dict[str, str | None] | None = None
     row = col = 0
-    # The current row's formulas: where each starts, how often it repeats.
-    spelled: list[tuple[int, int, str]] = []
+    # The current row's formulas: where each starts, how often it repeats, and
+    # how many rows and columns its results fill.
+    spelled: list[tuple[int, int, str, int, int]] = []
     with zipfile.ZipFile(path) as package, package.open("content.xml") as content:
         for event, element in iterparse(content, events=("start", "end")):
             tag = element.tag
@@ -282,13 +286,17 @@ def _ods_formulas(
                 # One that can't be written where it is spelled is left to its
                 # value in every repeat too.
                 if formula and col < cols and grid_formula(formula) is not None:
-                    spelled.append((col, repeat, formula))
+                    high, wide = (
+                        int(element.get(f"{_TABLE}number-matrix-{side}-spanned", "1"))
+                        for side in ("rows", "columns")
+                    )
+                    spelled.append((col, repeat, formula, high, wide))
                 col += repeat
                 element.clear()
             elif tag == _ROW:
                 repeat = int(element.get(f"{_TABLE}number-rows-repeated", "1"))
                 for down in range(min(repeat, max(rows - row, 0))):
-                    for start, across, formula in spelled:
+                    for start, across, formula, high, wide in spelled:
                         for right in range(min(across, cols - start)):
                             # Counted before it is written, so a repeat that
                             # writes nothing still costs its share.
@@ -296,8 +304,17 @@ def _ods_formulas(
                             if cells < 0:
                                 raise _TooLarge
                             written = grid_formula(formula, down, right)
-                            if written is not None and sheet is not None:
-                                sheet[f"{row + down}:{start + right}"] = written
+                            if written is None or sheet is None:
+                                continue
+                            top, left = row + down, start + right
+                            sheet[f"{top}:{left}"] = written
+                            below = range(top, min(top + high, rows))
+                            beside = range(left, min(left + wide, cols))
+                            cells -= len(below) * len(beside) - 1
+                            if cells < 0:
+                                raise _TooLarge
+                            for r, c in product(below, beside):
+                                sheet.setdefault(f"{r}:{c}", None)
                 row += repeat
                 element.clear()
     return found
@@ -754,6 +771,9 @@ def _calamine(
             # date format a date it showed was given, and one with no value
             # saved still widens the grid to reach it.
             for key, formula in formulas.get(meta.name, {}).items():
+                if formula is None:
+                    found.pop(key, None)
+                    continue
                 found[key] = formula
                 r, c = (int(part) for part in key.split(":"))
                 bottom, right = max(bottom, r), max(right, c)

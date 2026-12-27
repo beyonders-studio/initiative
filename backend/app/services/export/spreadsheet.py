@@ -114,15 +114,50 @@ _FUTURE_FUNCTIONS = frozenset(
     NEGBINOM.DIST NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NUMBERVALUE PHI
     POISSON.DIST SEC SECH SWITCH T.DIST T.DIST.2T T.DIST.RT T.INV T.INV.2T
     TEXTJOIN UNICHAR UNICODE WEIBULL.DIST XOR
+    ANCHORARRAY ARRAYTOTEXT BYCOL BYROW CHOOSECOLS CHOOSEROWS DROP ENCODEURL
+    ERF.PRECISE ERFC.PRECISE EXPAND FIELDVALUE FILTERXML FORECAST.ETS
+    FORECAST.ETS.CONFINT FORECAST.ETS.SEASONALITY FORECAST.ETS.STAT FORMULATEXT
+    GROUPBY IMAGE ISFORMULA ISOMITTED MAKEARRAY MAP PDURATION PERCENTOF
+    PERCENTRANK.EXC PERCENTRANK.INC PERMUTATIONA PIVOTBY REDUCE REGEXEXTRACT
+    REGEXREPLACE REGEXTEST RRI SCAN SHEET SHEETS SINGLE SKEW.P T.TEST TAKE TOCOL
+    TOROW TRIMRANGE VALUETOTEXT WEBSERVICE WRAPCOLS WRAPROWS Z.TEST
     """.split()  # noqa: SIM905
 )
-#: A formula's strings and quoted sheet names, which are left as they are,
-#: and the names it calls. Each part is taken whole, and a name starts only
-#: where none was already running, so every character is looked at once.
-_FUNCTION_CALLS = re.compile(
+#: Future functions that also take Excel's worksheet prefix.
+_WORKSHEET_FUNCTIONS = frozenset(("FILTER", "SORT"))
+#: Functions whose results can fill more cells or fewer as their inputs change.
+_FILLING_FUNCTIONS = _WORKSHEET_FUNCTIONS | frozenset(
+    """
+    ANCHORARRAY BYCOL BYROW CHOOSECOLS CHOOSEROWS DROP EXPAND GROUPBY HSTACK
+    MAKEARRAY MAP PIVOTBY RANDARRAY SCAN SEQUENCE SORTBY TAKE TEXTSPLIT TOCOL
+    TOROW UNIQUE VSTACK WRAPCOLS WRAPROWS
+    """.split()  # noqa: SIM905
+)
+_NAME = r"[A-Za-z_\u007f-\U0010ffff][A-Za-z0-9_.\u007f-\U0010ffff]*+"
+_CELL = r"\$?[A-Za-z]{1,3}\$?[0-9]{1,7}"
+#: A formula's strings, which are left as they are; its references with a ``#``
+#: (all a formula there fills) or an ``@`` (the one cell in line), with the
+#: sheet they name; and its names, a function's with its bracket. Each part is
+#: taken whole, and a name starts only where none was already running, so every
+#: character is looked at once.
+_FORMULA_PARTS = re.compile(
+    r'"[^"]*+(?:""[^"]*+)*+"?'
+    r"|(?P<at>@)?(?P<sheet>'[^']*+(?:''[^']*+)*+'!?+|(?<![A-Za-z0-9_.$])"
+    + _NAME
+    + r"!)?"
+    r"(?P<ref>(?<![A-Za-z0-9_.])" + _CELL + r"(?::" + _CELL + r")?)"
+    r"(?P<all>\#)?(?![A-Za-z0-9_.(!])"
+    r"|'[^']*+(?:''[^']*+)*+'?"
+    r"|(?<![A-Za-z0-9_.$\u007f-\U0010ffff])(?P<name>" + _NAME + r")(?P<call>[(!])?"
+    r"|(?P<mark>@)"
+)
+#: The steps through a formula that find the names its LET and LAMBDA make up:
+#: strings, names, and every other character but a space.
+_FORMULA_STEPS = re.compile(
     r'"[^"]*+(?:""[^"]*+)*+"?'
     r"|'[^']*+(?:''[^']*+)*+'?"
-    r"|(?<![A-Za-z0-9_.$])(?P<name>[A-Za-z][A-Za-z0-9_.]*+)(?=\()"
+    r"|(?P<name>" + _NAME + r")(?P<call>\()?(?P<ends>\s*+[,\]])?"
+    r"|\S"
 )
 #: The errors xlsx can hold as a result; the grid's own others are text.
 _EXCEL_ERRORS = frozenset(
@@ -133,6 +168,40 @@ _FORMULA_CELL = re.compile(
     r'<c r="(?P<col>[A-Z]+)(?P<row>[0-9]+)"(?P<attrs>[^>]*)>'
     r"(?P<formula><f[^>]*>[^<]*</f>)<v\s*(?:/>|></v>)"
 )
+#: An array formula's cell, before and after where its mark goes.
+_ARRAY_CELL = re.compile(r'(<c r="[A-Z]+[0-9]+"[^>]*)(><f [^>]*t="array")')
+#: The part an array formula's mark points into, saying that it resizes.
+_RESIZING = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    '<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    ' xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray">'
+    '<metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000"'
+    ' copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1"'
+    ' clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/>'
+    '</metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst>'
+    '<ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}">'
+    '<xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk>'
+    '</futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata>'
+    "</metadata>"
+)
+#: The parts that name it, each with its closing tag and the line it gains.
+_RESIZING_LINKS = {
+    "[Content_Types].xml": (
+        b"</Types>",
+        (
+            b'<Override PartName="/xl/metadata.xml" ContentType="application/'
+            b'vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>'
+        ),
+    ),
+    "xl/_rels/workbook.xml.rels": (
+        b"</Relationships>",
+        (
+            b'<Relationship Id="rIdResizing" Target="/xl/metadata.xml" Type="http://'
+            b"schemas.openxmlformats.org/officeDocument/2006/relationships/"
+            b'sheetMetadata"/>'
+        ),
+    ),
+}
 
 
 def _cell_coords(key: str) -> tuple[int, int] | None:
@@ -374,7 +443,9 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     stamp_workbook(workbook, data or {})
     out = io.BytesIO()
     workbook.save(out)
-    return out.getvalue() if shown is None else _with_results(out.getvalue(), shown)
+    if not any(_has_formulas(sheet) for sheet in sheets):
+        return out.getvalue()
+    return _with_results(out.getvalue(), shown or [])
 
 
 def _time_format(serial: Any) -> str:
@@ -387,23 +458,37 @@ def _time_format(serial: Any) -> str:
 
 
 def _with_results(package: bytes, shown: list[dict]) -> bytes:
-    """The written workbook with each formula's result in its cell, where
-    openpyxl, which does not calculate, leaves it empty."""
+    """The written workbook with what openpyxl leaves out: each formula's
+    result in its cell, and that the results of an array formula may fill more
+    cells or fewer, which Excel keeps in a part of its own ([MS-XLSX] 2.4.2)."""
     out = io.BytesIO()
+    resizes = False
     with (
         zipfile.ZipFile(io.BytesIO(package)) as written,
         zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as rewritten,
     ):
-        for info in written.infolist():
+        # The worksheets come before the two parts that name the new one.
+        for info in sorted(
+            written.infolist(), key=lambda info: info.filename in _RESIZING_LINKS
+        ):
             part = written.read(info)
             # openpyxl writes the worksheets as sheet1.xml onward, in order.
             match = re.fullmatch(r"xl/worksheets/sheet([0-9]+)\.xml", info.filename)
-            if match and int(match.group(1)) <= len(shown):
-                results = shown[int(match.group(1)) - 1]
-                part = _FORMULA_CELL.sub(
+            if match:
+                index = int(match.group(1)) - 1
+                results = shown[index] if index < len(shown) else {}
+                text = _FORMULA_CELL.sub(
                     partial(_with_result, results=results), part.decode("utf-8")
-                ).encode("utf-8")
+                )
+                text, arrays = _ARRAY_CELL.subn(r'\1 cm="1"\2', text)
+                resizes = resizes or arrays > 0
+                part = text.encode("utf-8")
+            elif resizes and info.filename in _RESIZING_LINKS:
+                end, link = _RESIZING_LINKS[info.filename]
+                part = part.replace(end, link + end)
             rewritten.writestr(info, part)
+        if resizes:
+            rewritten.writestr("xl/metadata.xml", _RESIZING)
     return out.getvalue()
 
 
@@ -431,22 +516,74 @@ def _with_result(cell: re.Match[str], results: dict) -> str:
     )
 
 
-#: Future functions that also take Excel's worksheet prefix.
-_WORKSHEET_FUNCTIONS = frozenset(("FILTER", "SORT"))
+def _made_up_names(formula: str) -> set[str]:
+    """The names a formula's LET and LAMBDA give to values, in capitals."""
+    found: set[str] = set()
+    #: The brackets open around each step: the function, and the argument.
+    inside: list[tuple[str, int]] = []
+    starts = False
+    for step in _FORMULA_STEPS.finditer(formula):
+        text, name = step.group(), step["name"]
+        function, argument = inside[-1] if inside else ("", 0)
+        if name and step["call"]:
+            inside.append((name.upper(), 0))
+            starts = True
+            continue
+        if name:
+            names = function == "LAMBDA" or (function == "LET" and argument % 2 == 0)
+            if starts and step["ends"] and names:
+                found.add(name.upper())
+            starts = False
+            text = (step["ends"] or "").strip()
+        if text in ("(", "{"):
+            inside.append(("", 0))
+            starts = True
+        elif text in (")", "}") and inside:
+            inside.pop()
+            starts = False
+        elif text == "," and inside:
+            inside[-1] = (inside[-1][0], inside[-1][1] + 1)
+            starts = True
+        elif text != "[":  # around a LAMBDA's optional name
+            starts = False
+    return found
 
 
-def _excel_formula(formula: str) -> str:
-    """A formula as Excel's file format spells it: a function newer than the
-    format named with its ``_xlfn.`` prefix (``_xlfn._xlws.`` for the two
-    that take both)."""
+def _excel_formula(formula: str) -> tuple[str, bool]:
+    """A formula as Excel's file format spells it, and whether how many cells
+    its results fill can change.
+
+    A function newer than the format takes an ``_xlfn.`` prefix
+    (``_xlfn._xlws.`` for the two that take both) and a name made up by LET or
+    LAMBDA ``_xlpm.``; ``A1#`` and ``@A1:A9`` are written as functions."""
+    upper = formula.upper()
+    own = _made_up_names(formula) if "LET(" in upper or "LAMBDA(" in upper else set()
+    fills = False
 
     def spelled(part: re.Match[str]) -> str:
-        name = (part["name"] or "").upper()
-        if name in _WORKSHEET_FUNCTIONS:
-            return f"_xlfn._xlws.{part['name']}"
-        return f"_xlfn.{part['name']}" if name in _FUTURE_FUNCTIONS else part.group()
+        nonlocal fills
+        if part["ref"]:
+            ref = f"{part['sheet'] or ''}{part['ref']}"
+            if part["all"]:
+                fills = True
+                ref = f"_xlfn.ANCHORARRAY({ref})"
+            return f"_xlfn.SINGLE({ref})" if part["at"] else ref
+        if part["mark"]:
+            return ""  # what a formula in one cell does by itself
+        name, call = part["name"], part["call"] or ""
+        if name is None or call == "!":
+            return part.group()
+        if name.upper() in own:
+            optional = formula[part.start() - 1] == "["
+            return f"{'_xlop.' if optional else '_xlpm.'}{name}{call}"
+        if not call:
+            return name
+        fills = fills or name.upper() in _FILLING_FUNCTIONS
+        if name.upper() in _WORKSHEET_FUNCTIONS:
+            return f"_xlfn._xlws.{name}("
+        return f"_xlfn.{name}(" if name.upper() in _FUTURE_FUNCTIONS else f"{name}("
 
-    return _FUNCTION_CALLS.sub(spelled, formula)
+    return _FORMULA_PARTS.sub(spelled, formula), fills
 
 
 def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -> None:
@@ -519,8 +656,8 @@ def _render_sheet(sheet: Worksheet, content: dict, theme: dict, results: dict) -
             cell.data_type = "s"
             cell.quotePrefix = True
         elif isinstance(value, str) and value.startswith("="):
-            cell.value = _excel_formula(value)
-            if fills := _layer(results, f"{r}:{c}").get("fills"):
+            cell.value, can_fill = _excel_formula(value)
+            if fills := _layer(results, f"{r}:{c}").get("fills") or can_fill and (1, 1):
                 corner = f"{get_column_letter(c + fills[1])}{r + fills[0]}"
                 cell.value = ArrayFormula(f"{cell.coordinate}:{corner}", cell.value)
         elif value is not None:

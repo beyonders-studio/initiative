@@ -7,6 +7,7 @@ single-sheet choice explicit and predictable.
 
 import csv
 import io
+import zipfile
 from datetime import datetime
 from typing import Any
 
@@ -16,7 +17,12 @@ from openpyxl import load_workbook
 from app.core.palette import PRESET_HEX
 from app.schemas.color import theme_hex
 from app.services import editor_engine
-from app.services.export.spreadsheet import render_csv, render_xlsx, sheets_of
+from app.services.export.spreadsheet import (
+    _excel_formula,
+    render_csv,
+    render_xlsx,
+    sheets_of,
+)
 from app.services.tenant.spreadsheet_import import parse_spreadsheet_file
 
 
@@ -322,7 +328,7 @@ def test_xlsx_keeps_each_formula_with_the_value_the_grid_shows_for_it() -> None:
     # word inside text does not.
     assert formulas["D1"].value == '=_xlfn.CONCAT("CONCAT(", A1)'
     # So does one the grid can't evaluate, which an import stripped it from.
-    assert formulas["I1"].value == (
+    assert formulas["I1"].value.text == (
         "=_xlfn.XLOOKUP(A1,B:B,C:C)+SUM(_xlfn._xlws.FILTER(A:A,B:B))"
     )
     assert formulas["B1"].value == "=A1*2"
@@ -342,12 +348,47 @@ def test_results_that_fill_several_cells_survive_both_formats() -> None:
     assert [values.cell(row=r, column=2).value for r in (1, 2, 3)] == [1, 2, 3]
     formula = load_workbook(io.BytesIO(rendered)).active["B1"].value
     assert (formula.ref, formula.text) == ("B1:B3", "=_xlfn._xlws.SORT(A1:A3)")
+    # Excel is told that it may fill more or fewer.
+    with zipfile.ZipFile(io.BytesIO(rendered)) as package:
+        assert package.read("xl/worksheets/sheet1.xml").count(b' cm="1"') == 1
+        assert b"XLDAPR" in package.read("xl/metadata.xml")
+        for part in ("[Content_Types].xml", "xl/_rels/workbook.xml.rels"):
+            assert package.read(part).count(b"/xl/metadata.xml") == 1
     # Read back, the formula has nothing in its way.
     (read,) = parse_spreadsheet_file("b.xlsx", rendered)
     assert read["cells"] == content["sheets"][0]["cells"]
 
     rows = list(csv.reader(io.StringIO(render_csv(content).decode("utf-8-sig"))))
     assert rows == [["3", "1"], ["1", "2"], ["2", "3"]]
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [
+        (
+            "=LET(x,A1,y,x*2,x+y)",
+            "=_xlfn.LET(_xlpm.x,A1,_xlpm.y,_xlpm.x*2,_xlpm.x+_xlpm.y)",
+        ),
+        (
+            '=LAMBDA(a,[b],a&"a")(A1)',
+            '=_xlfn.LAMBDA(_xlpm.a,[_xlop.b],_xlpm.a&"a")(A1)',
+        ),
+        (
+            "=LET(f,LAMBDA(q,q+1),f(2))",
+            "=_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.q,_xlpm.q+1),_xlpm.f(2))",
+        ),
+        ("=SUM(IF(x,1,x),'x y'!A1,x!B2)", "=SUM(IF(x,1,x),'x y'!A1,x!B2)"),
+        ("=SUM('My sheet'!$D$1#)", "=SUM(_xlfn.ANCHORARRAY('My sheet'!$D$1))"),
+        ("=@A1:A9+@SUM(B:B)", "=_xlfn.SINGLE(A1:A9)+SUM(B:B)"),
+        (
+            "=SKEW.P(TAKE(A1:B9,2))&LOG10(A1)",
+            "=_xlfn.SKEW.P(_xlfn.TAKE(A1:B9,2))&LOG10(A1)",
+        ),
+        ('=IF(A1#REF!,"D1#","@")', '=IF(A1#REF!,"D1#","@")'),
+    ],
+)
+def test_a_formula_is_spelled_as_excels_format_does(typed: str, stored: str) -> None:
+    assert _excel_formula(typed)[0] == stored
 
 
 def test_csv_holds_what_each_cell_of_the_first_sheet_on_show_shows() -> None:
