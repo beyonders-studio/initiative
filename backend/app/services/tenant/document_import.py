@@ -13,8 +13,10 @@ file is built by the same rules an imported page is. A picture is named by its p
 attachment by its filename, and handed back with its bytes for the caller to
 store. The paper, margins and hyphenation of its first section are handed back
 too, as the editor's document keeps them, and so are a Word file's headers and
-footers, with the page numbers, dates and file names in them. An endnote reads as
-a footnote. Comments, text boxes and embedded objects are not read. A tracked
+footers, with the page numbers, dates and file names in them. A text box is a
+shape with its words in it, or, where it holds what a shape's text cannot (a
+list, a table, a picture, a link, a field, a footnote), its words come after the
+paragraph it is in. An endnote reads as a footnote. Comments and embedded objects are not read. A tracked
 insertion reads as written and a tracked deletion as gone.
 
 The XML is read through defusedxml, one top-level block at a time, and
@@ -24,7 +26,9 @@ nothing is opened before the zip's declared sizes are checked.
 from __future__ import annotations
 
 import atexit
+import colorsys
 import io
+import math
 import posixpath
 import re
 import tempfile
@@ -48,9 +52,11 @@ from app.core.file_types import FileType
 from app.core.messages import FileMessages
 from app.services.export.lexical import (
     _PX_TO_PT,
+    _SHAPE_SIDE_MAX,
     _SPACING,
     _WORD_NUMBER_FORMATS,
     FIELDS,
+    _css_hex,
     page_setup,
 )
 from app.services.export.markdown import list_start
@@ -90,10 +96,15 @@ _TEXT_CSS = ("color", "background-color", "font-family", "font-size")
 #: The size of the editor's own text, which a paragraph needn't say.
 _TEXT_SIZE = 16
 _OWN_SIZE = ("font-size", f"{_TEXT_SIZE}px")
-#: What kind of paragraph a footnote's is, and the sizes that are its own: the
-#: editor's 14px, which Word rounds to 9.5pt, and other apps' 10pt.
+#: What kind of paragraph a footnote's is, and a shape's, and the sizes that
+#: are their own: the editor's 14px, which Word rounds to 9.5pt, and other
+#: apps' 10pt.
 _NOTE = "footnote"
+_SHAPED = "shape"
 _NOTE_SIZES = ("14px", "13.82px", "14.55px")
+#: The size of a shape's text as a number, and the space around it.
+_SHAPE_TEXT_SIZE = 14
+_SHAPE_PADDING = 4
 #: A single line, as a multiple of its text's size (``SINGLE_LINE``,
 #: `paragraph-spacing-extension.ts`).
 _SINGLE_LINE = 1.2
@@ -225,11 +236,11 @@ def _add_text(parent: Element, text: str) -> None:
 
 def _text_look(look: Look, kind: str) -> Look:
     """``look`` without what the text is anyway: the size of the editor's own
-    in ordinary text, of no ``kind``; a footnote's; bold in a title or a
-    heading."""
+    in ordinary text, of no ``kind``; a footnote's or a shape's; bold in a
+    title or a heading."""
     if kind == "subtitle":
         return look
-    if kind == _NOTE:
+    if kind in (_NOTE, _SHAPED):
         own = look.get("font-size") in _NOTE_SIZES
         return {key: on for key, on in look.items() if key != "font-size" or not own}
     name, own = (_BOLD, True) if kind else _OWN_SIZE
@@ -294,6 +305,58 @@ def _picture(
     for key, value in (wrap or {}).items():
         image.set(f"data-{key}", value)
     SubElement(image, "ri:attachment", {"ri:filename": name})
+
+
+def _shape(
+    preset: str,
+    width: float,
+    height: float,
+    *,
+    fill: str = "",
+    outline: str = "",
+    weight: float = 0,
+    rotation: float = 0,
+    form: str = "",
+    wrap: dict[str, str] | None = None,
+) -> Element:
+    """A shape for a text box's paragraphs to go in, its size and its
+    outline's ``weight`` in twips, its colors as hex, ``rotation`` in degrees
+    and its ``form`` as its preset's guides, ``name: value``."""
+    says = {
+        "ac:width": f"{_editor_px(width):.0f}",
+        "ac:height": f"{_editor_px(height):.0f}",
+        "data-shape": preset,
+        "data-fill": fill,
+        "data-outline": outline,
+        "data-outline-width": f"{_editor_px(weight):g}" if outline else "",
+        "data-rotation": f"{rotation:g}" if rotation else "",
+        "data-form": form,
+        **{f"data-{key}": value for key, value in (wrap or {}).items()},
+    }
+    return Element("ac:shape", {key: value for key, value in says.items() if value})
+
+
+_MARGIN = re.compile(r"margin-(?:top|bottom): ([\d.]+)px")
+_LINE_HEIGHT = re.compile(r"line-height: ([\d.]+)%")
+
+
+def _make_room(shape: Element) -> None:
+    """Make ``shape`` as tall as its words may need: a shape cuts off what it
+    has no room for, and its fonts are not always the file's."""
+    room = max(int(shape.get("ac:width") or 0) - 2 * _SHAPE_PADDING, 1)
+    height = 2.0 * _SHAPE_PADDING
+    for line in shape:
+        style = line.get("style") or ""
+        size = _tallest(line, _SHAPE_TEXT_SIZE) or _SHAPE_TEXT_SIZE
+        # A letter is about half as wide as it is tall.
+        across = len("".join(line.itertext())) * size / 2
+        lines = max(math.ceil(across / room), 1) + len(line.findall(".//br"))
+        spacing = _LINE_HEIGHT.search(style)
+        single = float(spacing.group(1)) / 100 if spacing else 1
+        height += lines * size * _SINGLE_LINE * single
+        height += sum(float(each) for each in _MARGIN.findall(style))
+    needed = min(math.ceil(height), _SHAPE_SIDE_MAX)
+    shape.set("ac:height", str(max(needed, int(shape.get("ac:height") or 0))))
 
 
 class _Container:
@@ -460,10 +523,11 @@ def _note_css(css: dict[str, str]) -> dict[str, str]:
 _SPACE = ("before", "after", "line", "rule")
 
 
-def _spaced(layout: dict[str, float]) -> dict[str, float]:
-    """``layout`` with all of its spacing, where the document gives it some:
-    what it leaves out is none, and single lines, not the page's own."""
-    given = any(key in layout for key in _SPACE)
+def _spaced(layout: dict[str, float], *, boxed: bool = False) -> dict[str, float]:
+    """``layout`` with all of its spacing, where the document gives it some or
+    it is ``boxed``, in a text box: what it leaves out is none, and single
+    lines, not the page's own."""
+    given = boxed or any(key in layout for key in _SPACE)
     return {"before": 0, "after": 0, "line": 240} | layout if given else layout
 
 
@@ -501,6 +565,7 @@ _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 _WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+_WPS = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
 _RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
 #: About how wide a letter of 11pt text is, in twips.
@@ -560,6 +625,17 @@ _DOCX_HIGHLIGHTS = {
 _DOCX_COUNTS = {word: css for css, word in _WORD_NUMBER_FORMATS.items()}
 #: The styles Word gives a link, whose look here is the page's.
 _DOCX_LINKS = frozenset({"hyperlink", "followedhyperlink"})
+#: What a shape's text cannot hold.
+_DOCX_UNSHAPED = {
+    f"{_W}{name}"
+    for name in (
+        *("tbl", "drawing", "pict", "object", "hyperlink", "fldSimple", "fldChar"),
+        *("footnoteReference", "endnoteReference"),
+    )
+}
+#: A theme's colors, by the names a drawing uses for the same ones.
+_DOCX_SCHEME = {"tx1": "dk1", "bg1": "lt1", "tx2": "dk2", "bg2": "lt2"}
+_DOCX_COLOR_NAMES = {"black": "000000", "white": "ffffff"}
 _DOCX_VALIGN = {"top": "top", "center": "middle", "bottom": "bottom"}
 #: Word's border lines as the CSS lines nearest them; any other is solid.
 _DOCX_LINES = {
@@ -643,7 +719,7 @@ class _Docx:
         #: Whether a page break in the paragraph being read is one: the page
         #: breaks between blocks, not inside a table or a list.
         self.breaks = False
-        #: The heading the paragraph being read is, or empty.
+        #: The heading the paragraph being read is, ``shape`` in one, or empty.
         self.kind = ""
         #: The headers and footers of each section that names some, with how
         #: they are set.
@@ -663,6 +739,15 @@ class _Docx:
         self.notes: dict[
             tuple[str, str], tuple[Element, dict[str, str], dict[str, str]]
         ] = {}
+        #: The colors its drawings name, as six hex digits.
+        self.theme: dict[str, str] = {}
+        #: The text boxes in the paragraph being read, each with the shape its
+        #: words go in, or none where they go after the paragraph.
+        self.boxes: list[tuple[Element | None, Element]] = []
+        #: Whether what is being read goes in a shape, and whether it is a
+        #: header's, a footer's or a footnote's, which hold none.
+        self.boxed = False
+        self.aside = False
 
     def read(self) -> Element:
         for kind in ("footnote", "endnote"):
@@ -671,6 +756,7 @@ class _Docx:
         self.read_numbering()
         self.read_relationships("word/document.xml")
         self.read_fonts()
+        self.read_theme()
         self.read_styles()
         with self.package.open("word/document.xml") as handle:
             for element in _elements(handle, f"{_W}body"):
@@ -761,6 +847,15 @@ class _Docx:
                     # It may list several.
                     self.fonts[element.get(f"{_W}name") or ""] = other.split(",")[0]
 
+    def read_theme(self) -> None:
+        handle = _part(self.package, "word/theme/theme1.xml")
+        if handle is None:
+            return
+        with handle:
+            for element in _elements(handle):
+                for color in element.iterfind(f"{_A}clrScheme/*"):
+                    self.theme[color.tag.removeprefix(_A)] = self.color(color)[1:]
+
     def read_numbering(self) -> None:
         handle = _part(self.package, "word/numbering.xml")
         if handle is None:
@@ -837,15 +932,20 @@ class _Docx:
         )
         self.links, self.images, self.fields = links, images, []
         self.table_layout, self.neighbours = {}, _Neighbours()
+        # The text boxes beside it are its paragraph's, not its own.
+        boxes, self.boxes = self.boxes, []
+        aside, self.aside = self.aside, True
         for child in element:
             for block in _unwrapped(child):
                 self.block(words, block, 0)
+        self.boxes, self.aside = boxes, aside
         self.links, self.images, self.fields, self.breaks, *rest = outer
         self.kind, self.table_layout, self.neighbours = rest
 
     def read_headers(self) -> None:
         """The headers and footers of the first section that says something in
         one: a document here has one set."""
+        self.aside = True
         for references, setup in self.sections:
             for reference in references:
                 name = self.header_parts.get(reference.get(f"{_R}id") or "", "")
@@ -1039,10 +1139,33 @@ class _Docx:
         tag = element.tag
         if tag == f"{_W}p":
             self.paragraph(container, element)
+            boxes, self.boxes = self.boxes, []
+            for shape, content in boxes:
+                self.box(container, shape, content, depth)
         elif tag == f"{_W}tbl":
             self.table(container, element, depth + 1)
         elif tag == f"{_W}sectPr":
             self.section(element)
+
+    def box(
+        self,
+        container: _Container,
+        shape: Element | None,
+        content: Element,
+        depth: int,
+    ) -> None:
+        """A text box's paragraphs, in its ``shape`` or, with none, after the
+        paragraph it is in, which was put in ``container``."""
+        outer = self.neighbours.last, self.fields
+        self.neighbours.last, self.fields = None, []
+        self.boxed = shape is not None
+        into = container if shape is None else _Container(shape)
+        for child in _children(content):
+            self.block(into, child, depth)
+        self.boxed = False
+        self.neighbours.last, self.fields = outer
+        if shape is not None:
+            _make_room(shape)
 
     def paragraph(self, container: _Container, paragraph: Element) -> None:
         properties = paragraph.find(f"{_W}pPr")
@@ -1050,22 +1173,26 @@ class _Docx:
             _val(properties.find(f"{_W}pStyle")) if properties is not None else ""
         ) or self.default_paragraph
         styles = list(self.chain(style_id))
-        heading = self.heading(properties, styles)
+        heading = "" if self.boxed else self.heading(properties, styles)
         direct = _val(properties.find(f"{_W}jc")) if properties is not None else ""
         align = _DOCX_ALIGN.get(direct) or next(
-            (style.align for style in styles if style.align), ""
+            (style.align for style in styles if style.align),
+            # A shape centers what says nothing.
+            "left" if self.boxed else "",
         )
         own = _docx_layout(properties)
         layout = dict(own)
         for style in styles:
             layout = style.layout | layout
-        layout = _spaced(self.default_layout | self.table_layout | layout)
+        layout = _spaced(
+            self.default_layout | self.table_layout | layout, boxed=self.boxed
+        )
         base = [
             *self.default_run,
             *(s.run for s in reversed(styles) if s.run is not None),
         ]
         noted = "data-footnote" in container.element.attrib
-        self.kind = heading or (_NOTE if noted else "")
+        self.kind = heading or (_NOTE if noted else _SHAPED if self.boxed else "")
         self.breaks = container is self.body
         # No field the page writes goes on past its paragraph.
         self.fields = [(code, False) for code, _ in self.fields]
@@ -1388,6 +1515,9 @@ class _Docx:
                 self.drawing(target, child)
             elif tag in (f"{_W}footnoteReference", f"{_W}endnoteReference"):
                 self.note(target, child)
+            elif tag == f"{_W}pict":
+                # How Word drew before 2010, and what it has no newer form for.
+                self.boxes += [(None, box) for box in _text_boxes(child)]
             elif tag == f"{_MC}AlternateContent":
                 choice = child.find(f"{_MC}Choice")
                 if choice is not None:
@@ -1427,12 +1557,20 @@ class _Docx:
 
     def drawing(self, target: Element, drawing: Element) -> None:
         for frame in drawing:
-            blip = frame.find(f".//{_A}blip")
+            blip = next((e for e in _drawn(frame) if e.tag == f"{_A}blip"), None)
             name = (
                 self.images.get(blip.get(f"{_R}embed") or "")
                 if blip is not None
                 else None
             )
+            boxes = _text_boxes(frame)
+            if not name and len(boxes) == 1:
+                shape = self.shape(frame, boxes[0])
+                if shape is not None:
+                    target.append(shape)
+                self.boxes.append((shape, boxes[0]))
+                continue
+            self.boxes += [(None, box) for box in boxes]
             if not name:
                 continue
             properties = frame.find(f"{_WP}docPr")
@@ -1447,6 +1585,115 @@ class _Docx:
             if name not in self.pictures:
                 self.pictures.append(name)
             _picture(target, name, alt.strip(), width, height, _docx_wrap(frame))
+
+    def shape(self, frame: Element, content: Element) -> Element | None:
+        """The shape a text box is, for its ``content`` to go in; ``None``
+        where a shape's text cannot hold that, for one of several drawn
+        together, and in a header, whose words are its line's."""
+        shape = frame.find(f"{_A}graphic/{_A}graphicData/{_WPS}wsp")
+        extent = frame.find(f"{_WP}extent")
+        if shape is None or extent is None or self.aside:
+            return None
+        if any(each.tag in _DOCX_UNSHAPED for each in content.iter()):
+            return None
+        for paragraph in content.iter(f"{_W}p"):
+            layout = paragraph.find(f"{_W}pPr")
+            named = _val(layout.find(f"{_W}pStyle")) if layout is not None else ""
+            styles = list(self.chain(named or self.default_paragraph))
+            if self.list_level(layout, styles) is not None:
+                return None
+        look = shape.find(f"{_WPS}spPr")
+        look = Element(f"{_WPS}spPr") if look is None else look
+        geometry = look.find(f"{_A}prstGeom")
+        preset = "rect" if geometry is None else geometry.get("prst") or "rect"
+        if "onnector" in preset or preset.startswith("line"):
+            # A line has no inside.
+            return None
+        guides = look.iterfind(f"{_A}prstGeom/{_A}avLst/{_A}gd")
+        line = look.find(f"{_A}ln")
+        weight = line.get("w") if line is not None else None
+        placed = look.find(f"{_A}xfrm")
+        turned = (placed.get("rot") if placed is not None else None) or ""
+        degrees = _int(turned.removeprefix("-")) / 60_000
+        return _shape(
+            preset,
+            _int(extent.get("cx")) / _EMU_PER_TWIP,
+            _int(extent.get("cy")) / _EMU_PER_TWIP,
+            fill=self.paint(look, shape.find(f"{_WPS}style/{_A}fillRef")),
+            outline=self.paint(line, shape.find(f"{_WPS}style/{_A}lnRef")),
+            # Three quarters of a point where it gives none.
+            weight=_int(weight or "9525") / _EMU_PER_TWIP,
+            rotation=(-degrees if turned.startswith("-") else degrees) % 360,
+            form="; ".join(
+                f"{guide.get('name')}: {(guide.get('fmla') or '').removeprefix('val ')}"
+                for guide in guides
+            ),
+            wrap=_docx_wrap(frame),
+        )
+
+    def paint(self, look: Element | None, style: Element | None) -> str:
+        """What a shape is filled with, or its outline drawn in, as hex: the
+        color ``look`` gives, a gradient's first, or its ``style``'s; empty
+        for none."""
+        if look is not None:
+            for path in ("solidFill", f"gradFill/{_A}gsLst/{_A}gs"):
+                if (given := look.find(f"{_A}{path}")) is not None:
+                    return self.color(given)
+            if any(
+                look.find(f"{_A}{kind}") is not None
+                for kind in ("noFill", "gradFill", "pattFill", "blipFill")
+            ):
+                return ""
+        if style is None or style.get("idx") in (None, "0"):
+            return ""
+        return self.color(style)
+
+    def color(self, holder: Element) -> str:
+        """The color in a drawing's or a theme's element, as hex; empty for
+        one this cannot tell."""
+        color = next(iter(holder), None)
+        if color is None:
+            return ""
+        raw = color.get("lastClr") or color.get("val") or ""
+        if color.tag == f"{_A}schemeClr":
+            raw = self.theme.get(_DOCX_SCHEME.get(raw, raw), "")
+        elif color.tag == f"{_A}prstClr":
+            raw = _DOCX_COLOR_NAMES.get(raw, "")
+        if not (own := _css_hex(f"#{raw}")):
+            return ""
+        parts = (int(own[i : i + 2], 16) / 255 for i in (1, 3, 5))
+        hue, light, saturation = colorsys.rgb_to_hls(*parts)
+        # Made lighter or darker, in thousandths of a percent.
+        for change in color:
+            share = _int(change.get("val")) / 100_000
+            if change.tag == f"{_A}lumMod":
+                light *= share
+            elif change.tag == f"{_A}lumOff":
+                light += share
+        drawn = colorsys.hls_to_rgb(hue, min(light, 1), saturation)
+        return "#" + "".join(f"{round(part * 255):02x}" for part in drawn)
+
+
+def _drawn(element: Element) -> Iterator[Element]:
+    """All a drawing holds but what is inside its text boxes, and what stands
+    in for it in an app that cannot draw it."""
+    for child in element:
+        if child.tag != f"{_MC}Fallback":
+            yield child
+            if child.tag != f"{_W}txbxContent":
+                yield from _drawn(child)
+
+
+def _text_boxes(element: Element) -> list[Element]:
+    """The contents of a drawing's text boxes that hold something."""
+    return [
+        each
+        for each in _drawn(element)
+        if each.tag == f"{_W}txbxContent"
+        and (
+            _text_of(each) or any(inner.tag in _DOCX_UNSHAPED for inner in each.iter())
+        )
+    ]
 
 
 def _docx_text_css(properties: Element) -> dict[str, str]:
@@ -1723,6 +1970,25 @@ _ODT_COUNTS = {
 _ODT_LINKS = frozenset({"Internet_20_link", "Visited_20_Internet_20_Link"})
 #: The most columns whose widths are read.
 _ODT_MAX_COLUMNS = 1000
+#: What a shape's text cannot hold.
+_ODT_UNSHAPED = {
+    f"{_TABLE}table",
+    f"{_TEXT}list",
+    f"{_TEXT}note",
+    f"{_TEXT}a",
+    f"{_DRAW}a",
+    f"{_DRAW}frame",
+    f"{_DRAW}custom-shape",
+}
+#: The shapes text can be in: a picture's or a text box's frame, and one drawn.
+_ODT_FRAMES = (f"{_DRAW}frame", f"{_DRAW}custom-shape")
+#: OpenDocument's names for the shapes that go by others here.
+_ODT_PRESETS = {
+    "round-rectangle": "roundRect",
+    "ellipse": "ellipse",
+    "diamond": "diamond",
+    "hexagon": "hexagon",
+}
 #: Inline content that isn't the text: comments, tracked-change marks.
 _ODT_SKIPPED_INLINE = frozenset(
     {
@@ -1752,7 +2018,8 @@ class _OdtStyle:
     #: A column's width in twips, and whether a table fills the text's width.
     width: float = 0
     fills: bool = False
-    #: How a picture's frame sits in the text, as OpenDocument writes it.
+    #: How a frame sits in the text, its fill and its border, as OpenDocument
+    #: writes them.
     frame: dict[str, str] = field(default_factory=dict)
     #: A table cell style's look, as CSS.
     cell: dict[str, str] = field(default_factory=dict)
@@ -1778,6 +2045,13 @@ class _Odt:
         #: How much more the tables may add, counted as rows and cells are
         #: written, so a repeat is refused before its copies are made.
         self.table_room = MAX_TABLE_BYTES
+        #: The text boxes in the paragraph being read, each with the shape its
+        #: words go in, or none where they go after the paragraph.
+        self.boxes: list[tuple[Element | None, Element]] = []
+        #: Whether what is being read goes in a shape, and whether it is a
+        #: footnote's, which holds none.
+        self.boxed = False
+        self.aside = False
 
     def read(self) -> Element:
         handle = _part(self.package, "styles.xml")
@@ -1892,8 +2166,19 @@ class _Odt:
         if frame is not None:
             style.frame = {
                 key: raw
-                for key in ("wrap", "run-through", "horizontal-pos")
-                if (raw := frame.get(f"{_STYLE}{key}"))
+                for space, key in (
+                    (_STYLE, "wrap"),
+                    (_STYLE, "run-through"),
+                    (_STYLE, "horizontal-pos"),
+                    (_FO, "background-color"),
+                    (_FO, "border"),
+                    (_DRAW, "fill"),
+                    (_DRAW, "fill-color"),
+                    (_DRAW, "stroke"),
+                    (_SVG, "stroke-color"),
+                    (_SVG, "stroke-width"),
+                )
+                if (raw := frame.get(f"{space}{key}"))
             }
         return style
 
@@ -1925,7 +2210,7 @@ class _Odt:
         layout: dict[str, float] = {}
         for style in styles:
             layout = style.layout | layout
-        layout = _spaced(self.default.layout | layout)
+        layout = _spaced(self.default.layout | layout, boxed=self.boxed)
         styled = target
         if container.element.tag == "li":
             # The list indents its items.
@@ -1933,7 +2218,10 @@ class _Odt:
             if len(container.element) == 1:
                 styled = container.element
         css = _line_css(
-            next((style.align for style in styles if style.align), ""),
+            next(
+                (style.align for style in styles if style.align),
+                "left" if self.boxed else "",
+            ),
             layout,
             words=target,
             breaks=next((s.breaks for s in styles if s.breaks is not None), False)
@@ -1951,7 +2239,7 @@ class _Odt:
 
     def block(self, container: _Container, element: Element, depth: int) -> None:
         tag = element.tag
-        if tag == f"{_TEXT}h":
+        if tag == f"{_TEXT}h" and not self.boxed:
             outline = element.get(f"{_TEXT}outline-level") or "1"
             target = container.block(
                 _heading_tag(int(outline) if outline.isdigit() else 1)
@@ -1967,7 +2255,7 @@ class _Odt:
             look = _text_look(self.look(style, self.default.look), "heading")
             self.inline(target, element, look)
             self.laid_out(container, target, element)
-        elif tag == f"{_TEXT}p":
+        elif tag in (f"{_TEXT}p", f"{_TEXT}h"):
             style = element.get(f"{_TEXT}style-name") or ""
             target = container.block("p")
             named = next(
@@ -1978,7 +2266,9 @@ class _Odt:
                 ),
                 "",
             )
-            if named:
+            if self.boxed:
+                named = _SHAPED
+            elif named:
                 target.set("data-style", named)
             kind = named or (
                 _NOTE if "data-footnote" in container.element.attrib else ""
@@ -1994,11 +2284,26 @@ class _Odt:
             self.read_list(container, element, 0, None, self.lists, depth)
         elif tag == f"{_TABLE}table":
             self.table(container, element, depth + 1)
-        elif tag == f"{_DRAW}frame":
-            self.frame(container.block("p"), element)
+        elif tag in _ODT_FRAMES:
+            line = container.block("p")
+            self.frame(line, element)
+            if self.boxes and not len(line):
+                # Its words are all there is of it.
+                container.element.remove(line)
         elif tag == f"{_TEXT}section":
             for child in element:
                 self.block(container, child, depth)
+        boxes, self.boxes = self.boxes, []
+        for shape, content in boxes:
+            last, self.neighbours.last = self.neighbours.last, None
+            self.boxed = shape is not None
+            into = container if shape is None else _Container(shape)
+            for child in content:
+                self.block(into, child, depth)
+            self.boxed = False
+            self.neighbours.last = last
+            if shape is not None:
+                _make_room(shape)
 
     def read_list(
         self,
@@ -2172,11 +2477,12 @@ class _Odt:
                 SubElement(target, "br")
             elif tag == f"{_TEXT}note":
                 words = _Container(SubElement(target, "span", {"data-footnote": ""}))
-                outer, self.neighbours = self.neighbours, _Neighbours()
+                outer = self.neighbours, self.boxes, self.aside
+                self.neighbours, self.boxes, self.aside = _Neighbours(), [], True
                 for block in child.iterfind(f"{_TEXT}note-body/*"):
                     self.block(words, block, 0)
-                self.neighbours = outer
-            elif tag == f"{_DRAW}frame":
+                self.neighbours, self.boxes, self.aside = outer
+            elif tag in _ODT_FRAMES:
                 self.frame(target, child)
             elif tag == f"{_DRAW}a":
                 for frame in child.iter(f"{_DRAW}frame"):
@@ -2190,6 +2496,19 @@ class _Odt:
         image = frame.find(f"{_DRAW}image")
         href = (image.get(f"{_XLINK}href") or "") if image is not None else ""
         if not href or "://" in href or href.startswith("/"):
+            box = frame.find(f"{_DRAW}text-box")
+            if box is None and frame.tag == f"{_DRAW}custom-shape":
+                box = frame
+            if box is not None and (
+                "".join(box.itertext()).strip()
+                or box.find(f".//{_DRAW}image") is not None
+            ):
+                shape = self.shape(frame, box)
+                if shape is not None:
+                    target.append(shape)
+                # More than its words come to, for one in a repeated cell.
+                self.spend(_CELL_BYTES)
+                self.boxes.append((shape, box))
             return
         name = posixpath.normpath(href.removeprefix("./"))
         alt = (
@@ -2212,12 +2531,52 @@ class _Odt:
             self.wrap(frame),
         )
 
-    def wrap(self, frame: Element) -> dict[str, str]:
-        """How text wraps around a picture's frame, as :func:`_docx_wrap`
-        gives it."""
+    def shape(self, frame: Element, box: Element) -> Element | None:
+        """The shape a text box's ``frame`` is, for its words to go in, or
+        ``None`` where a shape's text cannot hold what is in the ``box``."""
+        if self.aside or any(
+            each.tag in _ODT_UNSHAPED for each in box.iter() if each is not box
+        ):
+            return None
+        says = self.framed(frame)
+        # One drawn says how it is painted, and a frame may say it as CSS does.
+        fill = says.get("background-color", "")
+        if says.get("fill", "solid") != "solid":
+            fill = ""
+        elif "fill-color" in says and ("fill" in says or box is frame):
+            fill = says["fill-color"]
+        border = says.get("border", "").split()
+        outline = next((each for each in border if each.startswith("#")), "")
+        weight = next((_twips(each) for each in border if _LENGTH.match(each)), 0.0)
+        if box is frame and says.get("stroke") != "none":
+            outline = says.get("stroke-color", "#000000")
+            weight = _twips(says.get("stroke-width"))
+        geometry = frame.find(f"{_DRAW}enhanced-geometry")
+        named = geometry.get(f"{_DRAW}type") or "" if geometry is not None else ""
+        # Those from a Word file keep its names.
+        preset = _ODT_PRESETS.get(named, "rect")
+        if named.startswith("ooxml-"):
+            preset = named.removeprefix("ooxml-")
+        return _shape(
+            preset,
+            _twips(frame.get(f"{_SVG}width") or box.get(f"{_FO}min-width")),
+            _twips(frame.get(f"{_SVG}height") or box.get(f"{_FO}min-height")),
+            fill=_css_hex(fill) or "",
+            outline=_css_hex(outline) or "",
+            weight=weight or 15,
+            wrap=self.wrap(frame),
+        )
+
+    def framed(self, frame: Element) -> dict[str, str]:
+        """What a frame's style says of how it sits and looks."""
         says: dict[str, str] = {}
         for _, style in self.chain(frame.get(f"{_DRAW}style-name") or ""):
             says = style.frame | says
+        return says
+
+    def wrap(self, frame: Element) -> dict[str, str]:
+        """How text wraps around a frame, as :func:`_docx_wrap` gives it."""
+        says = self.framed(frame)
         # With no anchor given, or as a character, it is in the line.
         if frame.get(f"{_TEXT}anchor-type") in (None, "as-char"):
             return {}

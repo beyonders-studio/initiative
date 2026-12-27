@@ -943,3 +943,43 @@ def test_what_the_real_pages_turned_up():
         '"url": "#failure-modes"',
     ):
         assert kept in everything, kept
+
+
+def test_a_text_box_is_a_shape_whose_words_read_on_its_fill():
+    def box(attributes: str) -> dict:
+        xhtml = (
+            f'<p><ac:shape ac:width="200" ac:height="100" {attributes}><p style="'
+            'text-align: left; line-height: 100%"><span style="color: #000000">Hi'
+            "</span></p></ac:shape></p>"
+        )
+        (line,) = storage_to_lexical(xhtml).content["root"]["children"]
+        (shape,) = line["children"]
+        return shape
+
+    shape = box(
+        'data-shape="roundRect" data-fill="#ffff00" data-outline="#000000"'
+        ' data-outline-width="1.5" data-rotation="90" data-form="adj: 9000"'
+        ' data-wrap="left"'
+    )
+    (words,) = shape["textBody"]["editorState"]["root"]["children"]
+    assert [shape[key] for key in ("type", "shape", "width", "height", "fill")] == [
+        *("shape", "roundRect", 200, 100, "#ffff00")
+    ]
+    assert shape["$"] == {
+        "wrap": {"mode": "left"},
+        "outline": "contrast",
+        "outlineWidth": 1.5,
+        "rotation": 90,
+        "adjustments": {"adj": 9000},
+    }
+    assert (words["format"], words["$"]) == ("left", {"lineSpacing": 1})
+    # Black is the fill's to pick; on the page it is the page's.
+    assert words["children"][0]["style"] == ""
+
+    # White is the page's own, but in front of the text it covers.
+    shape = box('data-fill="#ffffff" data-rotation="nan"')
+    (words,) = shape["textBody"]["editorState"]["root"]["children"]
+    assert (shape["fill"], shape["$"]) == ("", {})
+    assert words["children"][0]["style"] == "color: var(--preset-contrast);"
+    front = box('data-fill="#ffffff" data-wrap="front" data-x="4" data-y="0"')
+    assert front["fill"] == "#ffffff"

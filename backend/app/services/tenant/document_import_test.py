@@ -826,6 +826,107 @@ def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
         assert document_import._docx_wrap(frame) == wrap, xml
 
 
+_TEXT_BOX_NAMESPACES = " ".join(
+    f'xmlns:{prefix}="{getattr(document_import, name).strip("{}")}"'
+    for prefix, name in (("wp", "_WP"), ("a", "_A"), ("wps", "_WPS"), ("mc", "_MC"))
+)
+
+
+def _text_box(words: str, look: str = "", frame: str = "wp:inline") -> str:
+    """A run with a text box two inches wide and an inch tall, and what
+    stands in for it in an older Word."""
+    return (
+        f"<w:r {_TEXT_BOX_NAMESPACES}><mc:AlternateContent><mc:Choice><w:drawing>"
+        f'<{frame}><wp:extent cx="1828800" cy="914400"/><a:graphic><a:graphicData>'
+        f"<wps:wsp><wps:spPr>{look}</wps:spPr><wps:txbx><w:txbxContent>{words}"
+        "</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic>"
+        f"</{frame.split()[0]}></w:drawing></mc:Choice><mc:Fallback><w:pict>"
+        f"<w:txbxContent>{words}</w:txbxContent></w:pict></mc:Fallback>"
+        "</mc:AlternateContent></w:r>"
+    )
+
+
+def _line(text: str, properties: str = "", more: str = "") -> str:
+    return f"<w:p><w:pPr>{properties}</w:pPr><w:r><w:t>{text}</w:t></w:r>{more}</w:p>"
+
+
+def test_a_word_text_box_is_a_shape_with_its_words_in_it() -> None:
+    """In its form, size and colors, the theme's among them; its words single
+    spaced where the file says nothing of it, and room made for them."""
+    look = (
+        '<a:xfrm rot="-5400000"/><a:prstGeom prst="roundRect"><a:avLst>'
+        '<a:gd name="adj" fmla="val 9000"/></a:avLst></a:prstGeom><a:solidFill>'
+        '<a:schemeClr val="accent1"><a:lumMod val="40000"/><a:lumOff val="60000"/>'
+        '</a:schemeClr></a:solidFill><a:ln w="12700"><a:solidFill>'
+        '<a:prstClr val="black"/></a:solidFill></a:ln>'
+    )
+    data = _docx(
+        _line("before", more=_text_box(_line("In", '<w:jc w:val="right"/>'), look))
+        + _line("tall", more=_text_box(_line("word " * 100)))
+        + _line("empty", more=_text_box("<w:p/>"))
+    )
+    out = io.BytesIO(data)
+    with zipfile.ZipFile(out, "a") as package:
+        package.writestr(
+            "word/theme/theme1.xml",
+            f"<a:theme {_TEXT_BOX_NAMESPACES}><a:themeElements><a:clrScheme>"
+            '<a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme>'
+            "</a:themeElements></a:theme>",
+        )
+    body = _body(read_document(FileType.docx, out.getvalue()))
+
+    single = "margin-top: 0px; margin-bottom: 0px; line-height: 100%"
+    assert body.startswith(
+        '<p>before<ac:shape ac:width="209" ac:height="105" data-shape="roundRect"'
+        ' data-fill="#b4c7e7" data-outline="#000000" data-outline-width="1.45"'
+        f' data-rotation="270" data-form="adj: 9000"><p style="text-align: right;'
+        f' {single}">In</p></ac:shape></p><p>tall<ac:shape ac:width="209"'
+    )
+    assert f'<p style="text-align: left; {single}">word' in body
+    # A hundred words need more than an inch.
+    tall = body.partition("tall<ac:shape")[2].partition('ac:height="')[2]
+    assert int(tall.partition('"')[0]) > 300
+    assert body.endswith("<p>empty</p>")
+
+
+def test_a_word_text_box_a_shape_cannot_hold_goes_after_its_paragraph() -> None:
+    """One with a list, a link or a footnote in it, and one in a footnote; a
+    text box beside a footnote stays the paragraph's."""
+    note = '<w:r><w:footnoteReference w:id="1"/></w:r>'
+    link = "<w:hyperlink><w:r><w:t>link</w:t></w:r></w:hyperlink>"
+    plain = _text_box(_line("box"))
+    parts = {
+        "numbering": '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
+        '<w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:num w:numId="1">'
+        '<w:abstractNumId w:val="0"/></w:num>'
+    }
+    footnotes = f'<w:footnote w:id="1">{_line("note", more=plain)}</w:footnote>'
+    numbered = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+    for words, after in (
+        (_line("item", numbered), "<ul><li><p>item</p></li></ul>"),
+        (_line("a ", more=link), "<p>a link</p>"),
+    ):
+        read = read_document(
+            FileType.docx, _docx(_line("one", more=_text_box(words)), **parts)
+        )
+        assert _body(read) == f"<p>one</p>{after}"
+
+    noted = '<span data-footnote=""><p>note</p><p>box</p></span>'
+    read = read_document(
+        FileType.docx, _docx(_line("one", more=plain + note), footnotes=footnotes)
+    )
+    body = _body(read)
+    assert body.startswith("<p>one<ac:shape ")
+    assert body.endswith(f">box</p></ac:shape>{noted}</p>")
+    read = read_document(
+        FileType.docx,
+        _docx(
+            _line("one", more=_text_box(_line("in", more=note))), footnotes=footnotes
+        ),
+    )
+    assert _body(read) == f"<p>one</p><p>in{noted}</p>"
+
+
 # ── OpenDocument ─────────────────────────────────────────────────────────────
 
 
@@ -1092,6 +1193,46 @@ def test_an_opendocument_file_keeps_its_look() -> None:
         '<col style="width: 115.2px" /></colgroup><tr><td /><td /></tr></table>'
         '<p><ac:image ac:width="115" ac:height="115" data-wrap="right">'
         '<ri:attachment ri:filename="Pictures/a.png" /></ac:image></p>'
+    )
+
+
+def test_an_opendocument_text_box_is_a_shape_or_goes_after_its_paragraph() -> None:
+    size = 'svg:width="1.1in" svg:height="1.1in"'
+    drawn = (
+        f'<draw:custom-shape draw:style-name="G2" {size}><text:p>in</text:p>'
+        '<draw:enhanced-geometry draw:type="ooxml-hexagon"/></draw:custom-shape>'
+    )
+    listed = (
+        "<text:list><text:list-item><text:p>item</text:p></text:list-item></text:list>"
+    )
+    read = read_document(
+        FileType.odt,
+        _odt(
+            f'<text:p>a<draw:frame draw:style-name="G1" {size}><draw:text-box>'
+            f"<text:p>in</text:p></draw:text-box></draw:frame></text:p><text:p>b{drawn}"
+            f"</text:p><text:p>c<draw:frame {size}><draw:text-box>{listed}"
+            "</draw:text-box></draw:frame></text:p>",
+            automatic=(
+                '<style:style style:name="G1" style:family="graphic">'
+                '<style:graphic-properties fo:background-color="#ffff00"'
+                ' fo:border="0.75pt solid #ff0000"/></style:style>'
+                '<style:style style:name="G2" style:family="graphic">'
+                '<style:graphic-properties draw:fill="solid"'
+                ' draw:fill-color="#00ff00" draw:stroke="none"/></style:style>'
+            ),
+        ),
+    )
+
+    words = (
+        '<p style="text-align: left; margin-top: 0px; margin-bottom: 0px;'
+        ' line-height: 100%">in</p>'
+        "</ac:shape></p>"
+    )
+    assert _body(read) == (
+        '<p>a<ac:shape ac:width="115" ac:height="115" data-shape="rect"'
+        ' data-fill="#ffff00" data-outline="#ff0000" data-outline-width="1.09">'
+        f'{words}<p>b<ac:shape ac:width="115" ac:height="115" data-shape="hexagon"'
+        f' data-fill="#00ff00">{words}<p>c</p><ul><li><p>item</p></li></ul>'
     )
 
 
