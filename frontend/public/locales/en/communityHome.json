@@ -9,9 +9,9 @@
       "comments": "Comments"
     },
     "empty": {
-      "all": "Nothing has changed here this week.",
-      "yours": "Nothing has happened to your things this week.",
-      "comments": "Nobody has commented this week."
+      "all": "Nobody else has changed anything here this week.",
+      "yours": "Nobody else has changed your things this week.",
+      "comments": "Nobody else has commented this week."
     },
     "loadError": "Failed to load what's been happening. Please try again later.",
     "new": "New",

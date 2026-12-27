@@ -36,12 +36,19 @@ import type { MutationOpts } from "@/types/mutation";
 export const useCommunityPlugins = <T = CommunityPluginListResponse>({
   enabled = true,
   select,
+  community,
 }: {
   enabled?: boolean;
+  /** Another of the reader's communities, for a page outside them. */
+  community?: number;
   select?: (data: CommunityPluginListResponse) => T;
 } = {}) => {
-  const communityId = useActiveCommunityId();
-  const communityWide = Boolean(useCommunities().activeCommunity?.can.community_wide);
+  const activeCommunityId = useActiveCommunityId();
+  const { activeCommunity, communities } = useCommunities();
+  const communityId = community ?? activeCommunityId;
+  const read =
+    community == null ? activeCommunity : communities.find((entry) => entry.id === community);
+  const communityWide = Boolean(read?.can.community_wide);
   return useListCommunityPlugins<T>(communityId, {
     query: { enabled: enabled && communityWide, select },
   });

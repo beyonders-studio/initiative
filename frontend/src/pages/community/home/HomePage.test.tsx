@@ -448,7 +448,7 @@ describe("HomePage", () => {
       "page"
     );
     expect(
-      await screen.findByText("Nothing has happened to your things this week.")
+      await screen.findByText("Nobody else has changed your things this week.")
     ).toBeInTheDocument();
     expect(asked).toEqual(["yours"]);
   });

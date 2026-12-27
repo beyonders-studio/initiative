@@ -19,6 +19,7 @@ export function buildActivityEntry(overrides: Partial<ActivityEntry> = {}): Acti
     fields: [],
     editable: false,
     actors: [buildUserPublic({ display_name: "Ada" })],
+    installs: [],
     actor_count: 1,
     ...overrides,
   };

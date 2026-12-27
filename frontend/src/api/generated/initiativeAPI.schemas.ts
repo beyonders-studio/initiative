@@ -638,7 +638,7 @@ export interface UserPublic {
 }
 
 /**
- * One item, and what people did to it lately.
+ * One item, and what people and plug-ins did to it lately.
  */
 export interface ActivityEntry {
   entity_type: SearchEntityType;
@@ -658,15 +658,20 @@ export interface ActivityEntry {
   /** What happened, each once. */
   verbs: Verb[];
   /**
-   * What people edited on it, each once: its fields by name, ``body``
+   * What was edited on it, each once: its fields by name, ``body``
    * for its text.
    */
   fields: string[];
   /** Whether the reader may edit it, which reading its history takes. */
   editable: boolean;
-  /** The people who did it, latest first, up to three. */
+  /** The people who did it, latest first. */
   actors: UserPublic[];
-  /** How many people did, the ones named included. */
+  /**
+   * The plug-ins that did, by install, latest first: up to three with the
+   * people, who come first.
+   */
+  installs: number[];
+  /** How many people and plug-ins did, the ones named included. */
   actor_count: number;
 }
 

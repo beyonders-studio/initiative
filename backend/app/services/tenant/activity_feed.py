@@ -13,14 +13,16 @@ changed it, subscribed to it or its tool, opened it, bookmarked its tool.
 
     2^(−age / HALF_LIFE) × boosted(1, level) × relevance
 
-Only people's changes make entries, never a plug-in's, and never the reader's
-own: what the reader did says the item is theirs, which lifts it, and nothing
-more. Some changes are not activity at all (a reaction, a read, a vote): they
+People's changes and plug-ins' make entries, never the reader's own: what the
+reader did says the item is theirs, which lifts it, and nothing more. An item
+only plug-ins changed comes after every item a person changed, and a plug-in's
+change never moves up an item a person changed too. Some changes are not activity at all (a reaction, a read, a vote): they
 count toward the level and make no entry.
 
-The newest :data:`CANDIDATE_CHANGES` changes are the candidates, read through
-the change log's index on time, so a busy community's request reads a bounded
-slice of the week. Older changes have faded by then anyway. The scan is held
+The newest :data:`CANDIDATE_CHANGES` changes people made are the candidates,
+read through the change log's index on time, so a busy community's request reads
+a bounded slice of the week. Plug-ins' are read beside them under a limit of
+their own, so a sync writing thousands of rows leaves people's where they were. Older changes have faded by then anyway. The scan is held
 to the tools the reader can open, read first from the search index under their
 own policies, so a change in a tool they cannot open is passed over by a
 comparison of ids rather than a sharing check: a reader who can open little of
@@ -83,9 +85,11 @@ WINDOW = RETENTION
 HALF_LIFE = timedelta(days=1)
 #: The newest changes a request reads. Everything else in the window has faded.
 CANDIDATE_CHANGES = 2000
+#: The newest of plug-ins' changes a request reads, beside people's.
+PLUGIN_CANDIDATE_CHANGES = 500
 #: Entries one page holds.
 PAGE_SIZE = 20
-#: The people an entry names; the rest are a count.
+#: The people and plug-ins an entry names; the rest are a count.
 ACTORS_SHOWN = 3
 
 #: What the reader's own involvement adds to an item's relevance.
@@ -192,38 +196,53 @@ def _verb() -> str:
 
 
 def _statement(tools: list[str] | None) -> Any:
-    """The candidates as one statement: each item people changed among the
+    """The candidates as one statement: each item changed among the
     changes in ``tools`` the reader can open (``:ids_<tool>`` each), with what
     the log, the index and the levels say about it. With ``tools`` ``None``,
     the changes of the transactions ``:txns`` instead, however long ago, for
-    telling subscribers what one batch of the log did: plug-ins' changes
-    included, which the feed leaves out, and comments left out, which are told
-    where they are made."""
+    telling subscribers what one batch of the log did. Those leave comments
+    out, which are told where they are made."""
     if tools is None:
-        scope = (
-            "o.txn_id = ANY (:txns) AND o.resource_type <> 'comments'"
-            " AND (o.actor_user_id IS NOT NULL OR o.actor_install_id IS NOT NULL)"
-        )
-        window = ""
+        scopes = [
+            (
+                (
+                    "o.txn_id = ANY (:txns) AND o.resource_type <> 'comments' AND"
+                    " (o.actor_user_id IS NOT NULL OR o.actor_install_id IS NOT NULL)"
+                ),
+                "",
+            )
+        ]
     else:
         readable = " OR ".join(
             f"(o.dac_tool = '{tool}' AND o.dac_id = ANY (:ids_{tool}))"
             for tool in tools
         )
-        scope = (
-            f"o.occurred_at > :since AND ({readable})"
-            " AND o.actor_user_id IS NOT NULL AND o.actor_install_id IS NULL"
-        )
-        window = "ORDER BY o.occurred_at DESC LIMIT :candidates"
+        scopes = [
+            (
+                f"o.occurred_at > :since AND ({readable}) AND {made_by}",
+                f"ORDER BY o.occurred_at DESC LIMIT :{limit}",
+            )
+            for made_by, limit in (
+                (
+                    "o.actor_user_id IS NOT NULL AND o.actor_install_id IS NULL",
+                    "candidates",
+                ),
+                ("o.actor_install_id IS NOT NULL", "plugin_candidates"),
+            )
+        ]
+    changes = " UNION ALL ".join(
+        f"""
+        (SELECT o.resource_type, o.resource_id, o.parents, o.action,
+                o.changed::text[] AS changed,
+                o.actor_user_id, o.actor_install_id, o.occurred_at
+         FROM event_outbox o
+         WHERE {scope}
+           AND NOT (o.action = 'updated' AND o.changed::text[] <@ :quiet)
+         {window})"""
+        for scope, window in scopes
+    )
     sql = f"""
-    WITH changes AS (
-        SELECT o.resource_type, o.resource_id, o.parents, o.action,
-               o.changed::text[] AS changed,
-               o.actor_user_id, o.actor_install_id, o.occurred_at
-        FROM event_outbox o
-        WHERE {scope}
-          AND NOT (o.action = 'updated' AND o.changed::text[] <@ :quiet)
-        {window}
+    WITH changes AS ({changes}
     ),
     attributed AS (
         SELECT item.kind, item.id, o.actor_user_id AS actor,
@@ -234,22 +253,27 @@ def _statement(tools: list[str] | None) -> Any:
             AS item
     ),
     -- Other people's changes are news; the reader's own only say the item is
-    -- theirs. A person's newest change to an item stands for them in it.
+    -- theirs. Whoever's newest change to an item stands for them in it, a
+    -- plug-in's as the plug-in's whoever it acted for.
     marked AS (
-        SELECT *, row_number() OVER (PARTITION BY kind, id, news, actor, install
+        SELECT *, row_number() OVER (PARTITION BY kind, id, news, person, install
                                      ORDER BY occurred_at DESC) AS nth
-        FROM (SELECT *, actor IS DISTINCT FROM :reader AND verb IS NOT NULL AS news
+        FROM (SELECT *, actor IS DISTINCT FROM :reader AND verb IS NOT NULL AS news,
+                     CASE WHEN install IS NULL THEN actor END AS person
               FROM attributed) a
     ),
     -- Every item's changes in one grouped pass, so the work grows with the
     -- changes rather than with the changes times the items.
     items AS (
         SELECT kind, id, max(occurred_at) FILTER (WHERE news) AS latest,
-               (array_agg(actor ORDER BY occurred_at DESC, actor, install)
-                   FILTER (WHERE news AND nth = 1))[1:{ACTORS_SHOWN}] AS actors,
-               (array_agg(install ORDER BY occurred_at DESC, actor, install)
-                   FILTER (WHERE news AND nth = 1))[1:{ACTORS_SHOWN}] AS installs,
-               bool_or(install IS NULL) FILTER (WHERE news) AS by_people,
+               max(occurred_at) FILTER (WHERE news AND install IS NULL)
+                   AS latest_by_people,
+               (array_agg(person ORDER BY occurred_at DESC, person)
+                   FILTER (WHERE news AND nth = 1 AND install IS NULL)
+               )[1:{ACTORS_SHOWN}] AS actors,
+               (array_agg(install ORDER BY occurred_at DESC, install)
+                   FILTER (WHERE news AND nth = 1 AND install IS NOT NULL)
+               )[1:{ACTORS_SHOWN}] AS installs,
                count(*) FILTER (WHERE news AND nth = 1) AS actor_count,
                array_agg(DISTINCT verb ORDER BY verb) FILTER (WHERE news) AS verbs,
                array_agg(verb || ':' || coalesce(actor::text, '')
@@ -263,8 +287,8 @@ def _statement(tools: list[str] | None) -> Any:
         GROUP BY kind, id
         HAVING bool_or(news)
     )
-    SELECT i.kind AS entity_type, i.id AS entity_id, i.latest, i.actors,
-           i.installs, i.by_people, i.actor_count, i.verbs,
+    SELECT i.kind AS entity_type, i.id AS entity_id, i.latest, i.latest_by_people,
+           i.actors, i.installs, i.actor_count, i.verbs,
            (SELECT array_agg(DISTINCT f ORDER BY f)
               FROM jsonb_array_elements(i.edits) AS e (edit),
                    jsonb_array_elements_text(e.edit) AS f
@@ -311,6 +335,7 @@ def _statement(tools: list[str] | None) -> Any:
     return text(sql).bindparams(
         *shared,
         bindparam("candidates", type_=Integer),
+        bindparam("plugin_candidates", type_=Integer),
         *(bindparam(f"ids_{tool}", type_=ARRAY(Integer)) for tool in tools),
     )
 
@@ -333,6 +358,8 @@ class FeedEntry:
     #: :data:`BODY` for its text.
     fields: list[str]
     actors: list[MemberProfile]
+    #: The plug-ins that changed it, by install, after the people.
+    installs: list[int]
     actor_count: int
 
 
@@ -374,15 +401,21 @@ def verb_params() -> dict[str, Any]:
 
 
 def query(
-    tools: dict[str, list[int]], *, reader_id: int, since: datetime | None = None
+    tools: dict[str, list[int]],
+    *,
+    reader_id: int,
+    since: datetime | None = None,
+    plugins: bool = True,
 ) -> tuple[Any, dict]:
     """The candidates' statement over ``tools``, from ``since`` where that is
-    inside the :data:`WINDOW`, and its parameters."""
+    inside the :data:`WINDOW`, and its parameters. Without ``plugins``, over
+    people's changes alone."""
     start = datetime.now(UTC) - WINDOW
     params: dict[str, Any] = {
         "reader": reader_id,
         "since": max(since, start) if since else start,
         "candidates": CANDIDATE_CHANGES,
+        "plugin_candidates": PLUGIN_CANDIDATE_CHANGES if plugins else 0,
         **verb_params(),
         **{f"ids_{tool}": ids for tool, ids in tools.items()},
     }
@@ -392,9 +425,8 @@ def query(
 def batch_query(txns: list[int], *, reader_id: int) -> tuple[Any, dict]:
     """The same statement over the changes of the transactions ``txns``, and
     its parameters: what those transactions did that the reader can see,
-    people's and plug-ins' changes, never the reader's own. ``by_people`` says
-    whether a person made any of an item's, and ``done`` pairs each verb with
-    who did it (``verb:person:install``), newest first."""
+    people's and plug-ins' changes, never the reader's own. ``done`` pairs each
+    verb with who did it (``verb:person:install``), newest first."""
     return _statement(None), {
         "reader": reader_id,
         "since": datetime.now(UTC) - WINDOW,
@@ -422,7 +454,7 @@ async def _involved(
 
 
 def _score(row: Any, now: datetime, involved: bool) -> float:
-    age = (now - row["latest"]).total_seconds()
+    age = (now - (row["latest_by_people"] or row["latest"])).total_seconds()
     # Unsubscribing from an item takes back what made it the reader's.
     kept = not row["unsubscribed"]
     relevance = (
@@ -447,6 +479,7 @@ async def feed(
     tool: Tool | None = None,
     tool_id: int | None = None,
     since: datetime | None = None,
+    plugins: bool = True,
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> tuple[list[FeedEntry], bool]:
@@ -454,7 +487,7 @@ async def feed(
 
     Narrowed to one initiative, or to one tool (any :class:`Tool`, with the id
     of the instance), or to the changes since a moment, where those are given.
-    Narrowing only removes changes. Returns the page's entries and whether
+    Narrowing only removes changes, as leaving out ``plugins``' does. Returns the page's entries and whether
     another page follows.
     """
     tools = await readable_tools(
@@ -462,7 +495,7 @@ async def feed(
     )
     if not tools:
         return [], False
-    statement, params = query(tools, reader_id=reader_id, since=since)
+    statement, params = query(tools, reader_id=reader_id, since=since, plugins=plugins)
     rows = (await session.exec(statement, params=params)).mappings().all()  # type: ignore[call-overload]
 
     by_kind: dict[str, list[int]] = {}
@@ -481,6 +514,7 @@ async def feed(
     ranked = sorted(
         (row for row in rows if wanted(row)),
         key=lambda row: (
+            row["latest_by_people"] is None,
             -_score(row, now, (row["entity_type"], row["entity_id"]) in involved),
             -row["latest"].timestamp(),
             row["entity_type"],
@@ -490,7 +524,7 @@ async def feed(
     start = (page - 1) * page_size
     shown = ranked[start : start + page_size]
 
-    people_ids = {actor for row in shown for actor in row["actors"]}
+    people_ids = {actor for row in shown for actor in row["actors"] or ()}
     people = (
         {
             person.id: person
@@ -519,7 +553,8 @@ async def feed(
             fields=sorted(
                 {BODY if name in body else name for name in row["fields"] or ()}
             ),
-            actors=[people[a] for a in row["actors"] if a in people],
+            actors=[people[a] for a in row["actors"] or () if a in people],
+            installs=(row["installs"] or [])[: ACTORS_SHOWN - len(row["actors"] or ())],
             actor_count=row["actor_count"],
         )
         for row in shown

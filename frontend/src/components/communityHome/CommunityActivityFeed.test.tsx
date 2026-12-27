@@ -40,6 +40,13 @@ describe("CommunityActivityFeed", () => {
               editable: true,
             }),
             buildActivityEntry({ entity_id: 2, title: "Read only", verbs: ["edited"] }),
+            buildActivityEntry({
+              entity_id: 3,
+              title: "Synced",
+              verbs: ["created"],
+              actors: [],
+              installs: [7],
+            }),
           ],
           page: 1,
           page_size: 20,
@@ -53,6 +60,8 @@ describe("CommunityActivityFeed", () => {
 
     expect(await screen.findByText("Edited: Due date and Text")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "See changes" })).toHaveLength(1);
+    // A plug-in the reader has no name for, as here, is still said to be one.
+    expect(screen.getByText("A plug-in created")).toBeInTheDocument();
   });
 
   it("shows nothing of the last place's activity while the next one's arrives", async () => {
@@ -79,6 +88,8 @@ describe("CommunityActivityFeed", () => {
 
     expect(screen.queryByText("The first project's")).not.toBeInTheDocument();
     release();
-    expect(await screen.findByText("Nothing has changed here this week.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Nobody else has changed anything here this week.")
+    ).toBeInTheDocument();
   });
 });
