@@ -1232,6 +1232,21 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
     assert blank["priority"] == "low"
     assert blank["recurrence"].endswith("FREQ=WEEKLY")
     assert blank["recurrence_strategy"] == "rolling"
+    response = await client.patch(
+        a.g(f"/projects/{a.project.id}/task-types/{chore['id']}"),
+        json={
+            "starting_values": {
+                **chore["starting_values"],
+                "recurrence": "RRULE:FREQ=HOURLY",
+                "recurrence_limit": 2,
+            }
+        },
+        headers=a.headers,
+    )
+    assert response.status_code == 200, response.text
+    hourly = await make_chore(title="Plants", due_date="2026-11-02T09:00:00Z")
+    assert hourly["recurrence"].endswith("FREQ=HOURLY")
+    assert hourly["recurrence_limit"] == 2
     given = await make_chore(
         title="Lawn",
         description="Front only",

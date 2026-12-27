@@ -1207,9 +1207,11 @@ describe("TaskPage", () => {
     const { task } = renderTaskPage({
       description: "Tools in the shed",
       dueDate: "2026-10-05T12:00:00.000Z",
-      recurrence: "RRULE:FREQ=DAILY;UNTIL=20261101T120000Z",
+      recurrence: "RRULE:FREQ=WEEKLY;UNTIL=20261101T120000Z;BYDAY=MO",
     });
     Object.assign(task, {
+      // Picked a day away from the reader's, as in another zone.
+      recurrence_shift: 1440,
       checklist: [
         { id: "a", text: "Turn off the power", done: true },
         { id: "b", text: "Test the bell", done: false },
@@ -1233,7 +1235,8 @@ describe("TaskPage", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /save type/i }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    // The repeat's end date stays behind: it would refuse later tasks.
+    // The repeat keeps the days it was picked with, and its end date stays
+    // behind: it would refuse later tasks.
     expect(created).toEqual([
       {
         name: "Doorbell",
@@ -1242,8 +1245,9 @@ describe("TaskPage", () => {
           description: "Tools in the shed",
           checklist: ["Turn off the power", "Test the bell"],
           priority: "medium",
-          recurrence: "RRULE:FREQ=DAILY",
+          recurrence: "RRULE:FREQ=WEEKLY;BYDAY=MO",
           recurrence_strategy: "fixed",
+          recurrence_limit: null,
         },
       },
     ]);

@@ -37,6 +37,8 @@ class TaskTypeStartingValues(SanitizedBaseModel):
     recurrence_strategy: RecurrenceStrategy | None = None
     """Whether the next one is counted from the due date (``fixed``) or from when this
     one was finished (``rolling``)."""
+    recurrence_limit: int | None = Field(default=None, ge=1, le=24, strict=True)
+    """The most times a day one that repeats by the hour may be done."""
 
     def is_empty(self) -> bool:
         return not (
