@@ -21,6 +21,7 @@ import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { $wrapActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { host } from "@/ui/host";
 
 const textOf = (text: string, format = 0) => ({
   type: "text",
@@ -179,7 +180,8 @@ describe("Bulleted list's bullets", () => {
 
   it("make a list with the one picked, a symbol or a picture among them", async () => {
     const user = userEvent.setup();
-    const extension = uploads(async () => "/uploads/1/skull.png");
+    const upload = vi.fn(async (_: File) => "/uploads/1/skull.png");
+    const extension = uploads(upload);
     const fromFiles = {
       id: "initiative",
       label: "This initiative",
@@ -198,6 +200,25 @@ describe("Bulleted list's bullets", () => {
     const list = () => body()?.querySelector("ul")?.style;
     const open = async () => user.click(screen.getByRole("button", { name: "Bullet style" }));
 
+    const picture = async (from: RegExp) => {
+      await open();
+      await choose(user, await screen.findByRole("menuitem", { name: "Picture" }));
+      await choose(user, await screen.findByRole("menuitem", { name: from }));
+    };
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
+      this: HTMLInputElement
+    ) {
+      Object.defineProperty(this, "files", { value: [new File(["png"], "skull.png")] });
+      this.onchange?.(new Event("change"));
+    });
+
+    // One that can't be stored leaves the words as they are.
+    const refused = vi.spyOn(host.toast, "error").mockImplementation(() => "");
+    upload.mockRejectedValueOnce(new Error("full"));
+    await picture(/My computer/);
+    await waitFor(() => expect(refused).toHaveBeenCalled());
+    expect(list()).toBeUndefined();
+
     await open();
     await choose(user, await screen.findByRole("menuitemradio", { name: "Arrow" }));
     await waitFor(() => expect(list()?.listStyleType).toContain("➢"));
@@ -208,11 +229,6 @@ describe("Bulleted list's bullets", () => {
     await user.type(await screen.findByRole("textbox", { name: /Find a symbol/ }), "2192{Enter}");
     await waitFor(() => expect(list()?.listStyleType).toContain("→"));
 
-    const picture = async (from: RegExp) => {
-      await open();
-      await choose(user, await screen.findByRole("menuitem", { name: "Picture" }));
-      await choose(user, await screen.findByRole("menuitem", { name: from }));
-    };
     await picture(/This initiative/);
     await waitFor(() =>
       expect(list()?.getPropertyValue("--picture-bullet")).toContain("/uploads/1/raven.png")
@@ -220,12 +236,6 @@ describe("Bulleted list's bullets", () => {
     expect(list()?.listStyleType).toBe("");
 
     // One from this device, once it is stored.
-    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
-      this: HTMLInputElement
-    ) {
-      Object.defineProperty(this, "files", { value: [new File(["png"], "skull.png")] });
-      this.onchange?.(new Event("change"));
-    });
     await picture(/My computer/);
     click.mockRestore();
     await waitFor(() =>

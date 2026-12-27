@@ -56,17 +56,15 @@ export function BulletMenu({ pictures }: { pictures: readonly HostPicture[] }) {
     onFiles: ([file]) => {
       if (!file || !upload) return;
       // The list it was picked for, wherever the caret is once it is stored.
-      let key: string | undefined;
-      activeEditor.update(
-        () => {
-          key = $selectedBulletList()?.getKey();
-        },
-        { discrete: true }
-      );
+      // Outside one, nothing changes until then.
+      const key = activeEditor.read(() => {
+        const list = $selectedList();
+        return list?.getListType() === "bullet" ? list.getKey() : null;
+      });
       upload(file).then(
         (src) =>
           activeEditor.update(() => {
-            const list = key ? $getNodeByKey(key) : null;
+            const list = key ? $getNodeByKey(key) : $selectedBulletList();
             if ($isListNode(list)) $setBullet(list, { src });
           }),
         () => host.toast.error(t("pictureNotAdded"))
