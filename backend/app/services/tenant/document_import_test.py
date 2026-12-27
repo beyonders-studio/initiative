@@ -760,6 +760,27 @@ def test_a_word_file_keeps_picture_bullets_line_heights_and_columns() -> None:
     assert list(read.pictures) == ["word/media/b.png"]
 
 
+def test_a_word_column_break_ends_a_column_wherever_it_is() -> None:
+    """In the middle of a paragraph, at its end, and before its words."""
+
+    def columns(*paragraphs: str) -> str:
+        body = "".join(f"<w:p><w:r>{words}</w:r></w:p>" for words in paragraphs)
+        section = '<w:sectPr><w:cols w:num="2"/></w:sectPr>'
+        return _body(read_document(FileType.docx, _docx(body + section)))
+
+    left, right = "<w:t>Left</w:t>", "<w:t>Right</w:t>"
+    gap = '<w:br w:type="column"/>'
+    for paragraphs in (
+        (left + gap + right,),
+        (left + gap, right),
+        (left, gap + right),
+    ):
+        assert columns(*paragraphs) == (
+            "<ac:layout><ac:layout-section><ac:layout-cell><p>Left</p></ac:layout-cell>"
+            "<ac:layout-cell><p>Right</p></ac:layout-cell></ac:layout-section></ac:layout>"
+        ), paragraphs
+
+
 def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
     """At the side it is nearer, or behind or in front of the text; in line
     where the text is only above and below it, or it is in the middle."""
@@ -1016,7 +1037,8 @@ def test_an_opendocument_file_keeps_its_look() -> None:
                 '<style:default-style style:family="paragraph"><style:text-properties'
                 ' style:font-name="Liberation Serif" fo:font-size="11pt"/>'
                 "</style:default-style>"
-                '<style:style style:name="Subtitle" style:family="paragraph"/>'
+                '<style:style style:name="Subtitle" style:family="paragraph">'
+                '<style:text-properties fo:font-weight="bold"/></style:style>'
             ),
             automatic=(
                 '<style:style style:name="P1" style:family="paragraph">'
@@ -1048,7 +1070,7 @@ def test_an_opendocument_file_keeps_its_look() -> None:
         ' font-family: Arial; font-size: 32px">b</span><a href="#Top">c</a></p>'
         '<p style="margin-top: 0px; margin-bottom: 0px; line-height: 150%"'
         ' data-blank="true" />'
-        '<p data-style="subtitle"><span style="font-size: 16px">Sub</span></p>'
+        '<p data-style="subtitle"><strong><span style="font-size: 16px">Sub</span></strong></p>'
         '<ul style="list-style-type: &quot;\u27a2&quot;"><li><p>d</p></li></ul>'
         '<ul data-bullet="Pictures/a.png"><li style="margin-top: 0px; margin-bottom: 0px; line-height: 200%"><p>p</p></li></ul>'
         '<table data-auto-fit="window"><colgroup><col style="width: 115.2px" />'

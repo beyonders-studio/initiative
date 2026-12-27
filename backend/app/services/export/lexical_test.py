@@ -1899,9 +1899,9 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
 
 
-def test_a_wrapped_pictures_caption_stays_under_it():
-    """Text goes around the two of them: in Word, a frame as wide as the
-    picture; in a PDF, one block."""
+def test_a_wrapped_pictures_caption_goes_with_it():
+    """Out of the line, the two of them go in a text box in Word; without the
+    picture, the caption is there still."""
     import docx
     from docx.oxml.ns import qn
     from PIL import Image
@@ -1909,37 +1909,38 @@ def test_a_wrapped_pictures_caption_stays_under_it():
     line = {"type": "paragraph", "children": [_text("The mill")]}
     caption = {"editorState": {"root": {"type": "root", "children": [line]}}}
     captioned = {"caption": caption, "showCaption": True}
-    state = _state(
-        [
-            {
-                "type": "paragraph",
-                "children": [
-                    _wrapped("left", {"mode": "left"}) | captioned,
-                    _text("beside"),
-                ],
-            }
-        ]
-    )
-    blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
-    assert [(b["type"], b.get("caption")) for b in blocks] == [
-        ("image", "The mill"),
-        ("paragraph", None),
-    ]
-    assert "*The mill*" in editor_markdown(state)
-
     picture = io.BytesIO()
     Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
-    out = render_docx(
-        {"title": "", "blocks": blocks, "assets": assets},
-        lambda key: picture.getvalue(),
-    )
-    paragraphs = docx.Document(io.BytesIO(out)).paragraphs
-    framed = [p for p in paragraphs if p._p.find(f".//{qn('w:framePr')}") is not None]
-    assert [p.text for p in paragraphs] == ["", "The mill", "beside\n"]
-    assert [p.text for p in framed] == ["", "The mill"]
-    (one, two) = (p._p.find(f".//{qn('w:framePr')}") for p in framed)
-    assert dict(one.attrib) == dict(two.attrib)
-    assert one.get(qn("w:xAlign")) == "left"
+
+    def missing(key: str) -> bytes:
+        raise FileNotFoundError(key)
+
+    for wrap in ({"mode": "left"}, {"mode": "front", "x": 5, "y": 5}):
+        children = [_wrapped("a", wrap) | captioned, _text("beside")]
+        state = _state([{"type": "paragraph", "children": children}])
+        blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
+        assert [(b["type"], b.get("caption")) for b in blocks] == [
+            ("image", "The mill"),
+            ("paragraph", None),
+        ]
+        assert "*The mill*" in editor_markdown(state)
+
+        data = {"title": "", "blocks": blocks, "assets": assets}
+        out = render_docx(data, lambda key: picture.getvalue())
+        body = docx.Document(io.BytesIO(out)).element.body
+        (anchor,) = body.iter(qn("wp:anchor"))
+        (inside,) = anchor.iter(qn("w:txbxContent"))
+        assert [p.find(f".//{qn('pic:pic')}") is not None for p in inside] == [
+            True,
+            False,
+        ]
+        assert "".join(t.text for t in inside.iter(qn("w:t"))) == "The mill"
+        # It is at the start of the paragraph beside it.
+        assert len(body.findall(qn("w:p"))) == 1
+
+        out = render_docx(data, missing)
+        paragraphs = docx.Document(io.BytesIO(out)).paragraphs
+        assert [p.text.strip() for p in paragraphs][-2:] == ["The mill", "beside"]
 
 
 def test_headers_and_footers_are_words_own_fields():

@@ -218,10 +218,12 @@ def _add_text(parent: Element, text: str) -> None:
         parent.text = (parent.text or "") + text
 
 
-def _text_look(look: Look, *, heading: bool) -> Look:
-    """``look`` without what the text is anyway: a heading bold, any other
-    the size of the editor's own."""
-    name, own = (_BOLD, True) if heading else _OWN_SIZE
+def _text_look(look: Look, kind: str) -> Look:
+    """``look`` without what the text is anyway: the size of the editor's own
+    in ordinary text, of no ``kind``; bold in a title or a heading."""
+    if kind == "subtitle":
+        return look
+    name, own = (_BOLD, True) if kind else _OWN_SIZE
     return {key: on for key, on in look.items() if (key, on) != (name, own)}
 
 
@@ -620,7 +622,8 @@ class _Docx:
         #: Whether a page break in the paragraph being read is one: the page
         #: breaks between blocks, not inside a table or a list.
         self.breaks = False
-        self.in_heading = False
+        #: The heading the paragraph being read is, or empty.
+        self.kind = ""
         #: The headers and footers of each section that names some, with how
         #: they are set.
         self.sections: list[tuple[list[Element], dict[str, Any]]] = []
@@ -1001,7 +1004,7 @@ class _Docx:
             *self.default_run,
             *(s.run for s in reversed(styles) if s.run is not None),
         ]
-        self.in_heading = bool(heading)
+        self.kind = heading
         self.breaks = container is self.body
         # No field the page writes goes on past its paragraph.
         self.fields = [(code, False) for code, _ in self.fields]
@@ -1065,6 +1068,19 @@ class _Docx:
             style_id,
             next((on for on in close if on is not None), False),
         )
+        while (mark := target.find("br[@data-column]")) is not None:
+            # What comes after a column break is a paragraph like it.
+            at = list(target).index(mark)
+            words, after = mark.tail, target[at + 1 :]
+            del target[at:]
+            self.column_starts.append(len(self.body.element))
+            if not (words or after):
+                break
+            look = {name: on for name, on in target.items() if name != "id"}
+            target = container.block(target.tag)
+            target.attrib.update(look)
+            target.text = words
+            target.extend(after)
         if properties is not None:
             self.section(properties.find(f"{_W}sectPr"))
 
@@ -1266,7 +1282,7 @@ class _Docx:
             on |= _docx_text_css(layer)
         if on.get("font-family") in self.fonts:
             on["font-family"] = self.fonts[str(on["font-family"])]
-        return _text_look(on, heading=self.in_heading)
+        return _text_look(on, self.kind)
 
     def run(self, target: Element, run: Element, base: list[Element]) -> None:
         look = self.look(run, base)
@@ -1303,9 +1319,11 @@ class _Docx:
             elif (
                 tag == f"{_W}br" and child.get(f"{_W}type") == "column" and self.breaks
             ):
-                # Before this paragraph, or after what it has said.
-                said = bool("".join(target.itertext()).strip())
-                self.column_starts.append(len(self.body.element) - (not said))
+                if not "".join(target.itertext()).strip():
+                    # Before this paragraph.
+                    self.column_starts.append(len(self.body.element) - 1)
+                elif target.tag != "a":
+                    SubElement(target, "br", {"data-column": "true"})
             elif tag == f"{_W}drawing":
                 self.drawing(target, child)
             elif tag == f"{_MC}AlternateContent":
@@ -1884,7 +1902,7 @@ class _Odt:
             if marks:
                 target.set("id", " ".join(marks))
             style = element.get(f"{_TEXT}style-name") or ""
-            look = _text_look(self.look(style, self.default.look), heading=True)
+            look = _text_look(self.look(style, self.default.look), "heading")
             self.inline(target, element, look)
             self.laid_out(container, target, element)
         elif tag == f"{_TEXT}p":
@@ -1900,7 +1918,7 @@ class _Odt:
             )
             if named:
                 target.set("data-style", named)
-            look = _text_look(self.look(style, self.default.look), heading=bool(named))
+            look = _text_look(self.look(style, self.default.look), named)
             self.inline(target, element, look)
             self.laid_out(container, target, element)
         elif tag == f"{_TEXT}list":
@@ -2377,7 +2395,7 @@ class _Pages:
             self.text(
                 SubElement(target, "a", href=link) if link else target,
                 text,
-                _text_look(look, heading=target.tag != "p"),
+                _text_look(look, "" if target.tag == "p" else "heading"),
             )
 
     def text(self, target: Element, text: str, look: Look | None = None) -> None:

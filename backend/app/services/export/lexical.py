@@ -2437,6 +2437,37 @@ def render_docx(
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             add_runs(paragraph, [{**look, **each} for each in inner.get("runs") or []])
 
+    def text_box(inline: Any, picture: Any, caption: Any) -> Any:
+        """The ``picture`` and ``caption`` paragraphs in a box in line in their
+        place, so that the two go out of the line together. Word sets the box's
+        height once its words change; until then it has room for them."""
+        extent = inline.find(qn("wp:extent"))
+        cx, cy = int(extent.get("cx")), int(extent.get("cy"))
+        letters = max(1, cx // Pt(6))
+        said = "".join(caption.itertext())
+        lines = sum(1 + len(line) // letters for line in said.split("\n"))
+        cy += Pt(18) * lines + Pt(20)
+        run = story.add_paragraph().add_run()
+        number = document.part.next_id
+        shape = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+        run._r.append(
+            parse_xml(
+                f'<w:drawing {nsdecls("w", "wp", "a")} xmlns:wps="{shape}">'
+                f'<wp:inline><wp:extent cx="{cx}" cy="{cy}"/>'
+                f'<wp:docPr id="{number}" name="Text Box {number}"/>'
+                f'<a:graphic><a:graphicData uri="{shape}"><wps:wsp>'
+                '<wps:cNvSpPr txBox="1"/><wps:spPr>'
+                f'<a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+                '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>'
+                "</wps:spPr><wps:txbx><w:txbxContent/></wps:txbx>"
+                '<wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/>'
+                "</wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:inline>"
+                "</w:drawing>"
+            )
+        )
+        run._r.find(f".//{qn('w:txbxContent')}").extend([picture, caption])
+        return run._r.find(f".//{qn('wp:inline')}")
+
     def add_block(block: dict) -> None:
         btype = block.get("type")
         if btype == "heading":
@@ -2538,22 +2569,13 @@ def render_docx(
         waiting = None
         wrap = top.get("wrap")
         inline = added[-1].find(f".//{qn('wp:inline')}") if wrap and added else None
-        if inline is not None and top.get("caption"):
-            add_runs(story.add_paragraph(), [{"text": top["caption"], "italic": True}])
-            if wrap["mode"] in ("left", "right"):
-                # A frame holds the two of them, which text goes around.
-                extent = int(inline.find(qn("wp:extent")).get("cx"))
-                for framed in (added[-1], body[-2]):
-                    framed.get_or_add_pPr().insert_element_before(
-                        parse_xml(
-                            f'<w:framePr {nsdecls("w")} w:w="{extent // 635}"'
-                            ' w:hSpace="220" w:wrap="around" w:vAnchor="text"'
-                            f' w:hAnchor="margin" w:xAlign="{wrap["mode"]}" w:y="1"/>'
-                        ),
-                        *_AFTER_FRAME,
-                    )
-                clear_at = index + int(top.get("count") or 0)
-        elif inline is not None:
+        if caption := top.get("caption"):
+            under = story.add_paragraph()
+            add_runs(under, [{"text": caption, "italic": True}])
+            if inline is not None:
+                inline = text_box(inline, added[-1], under._p)
+                added[-1] = body[-2]
+        if inline is not None:
             inline.addprevious(_anchor(inline, wrap))
             inline.getparent().remove(inline)
             at_edge = wrap["mode"] in ("left", "right")
@@ -2573,30 +2595,6 @@ def render_docx(
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
-
-
-#: What comes after ``w:framePr`` in a paragraph's properties, whose children
-#: keep the schema's order.
-_AFTER_FRAME = tuple(
-    f"w:{name}"
-    for name in (
-        "widowControl",
-        "numPr",
-        "suppressLineNumbers",
-        "pBdr",
-        "shd",
-        "tabs",
-        "suppressAutoHyphens",
-        "bidi",
-        "adjustRightInd",
-        "snapToGrid",
-        "spacing",
-        "ind",
-        "contextualSpacing",
-        "jc",
-        "rPr",
-    )
-)
 
 
 #: What comes before ``w:embedTrueTypeFonts`` in Word's settings, whose

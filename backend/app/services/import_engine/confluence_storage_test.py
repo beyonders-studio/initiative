@@ -288,7 +288,7 @@ def test_text_keeps_its_color_font_and_size():
 
     (table,) = blocks(
         '<table><tr><td data-highlight-colour="#DEEBFF">'
-        '<span style="color: #000000">a</span><span style="color: #ff0000">b</span>'
+        '<p style="color: #ff0000"><span style="color: #000000">a</span>b</p>'
         "</td></tr></table>"
     )
     (cell,) = table["children"][0]["children"]

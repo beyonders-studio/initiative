@@ -450,6 +450,20 @@ def _in_style(node: dict, outer: dict[str, str]) -> dict:
     return {**node, "style": "".join(f"{k}: {v};" for k, v in style.items())}
 
 
+#: The color of black text in a cell with a fill, until the cell is read: it
+#: is over any color set around the text, and the cell's to pick.
+_CELLS_OWN = "inherit"
+
+
+def _settled(node: dict) -> dict:
+    """``node`` with each color that is its cell's to pick left out."""
+    if "children" in node:
+        return {**node, "children": [_settled(n) for n in node["children"]]}
+    if "style" not in node:
+        return node
+    return {**node, "style": node["style"].replace(f"color: {_CELLS_OWN};", "")}
+
+
 def _all_in_style(nodes: list[dict], outer: dict[str, str]) -> list[dict]:
     return [_in_style(node, outer) for node in nodes] if outer else nodes
 
@@ -953,6 +967,8 @@ class _Walker:
                 style = _cell_style(cell)
                 self.filled = "fill" in style
                 content = self.cell_blocks(cell)
+                if self.filled:
+                    content = [_settled(block) for block in content]
                 self.filled = False
                 extra: dict[str, Any] = {
                     "headerState": header,
@@ -1538,7 +1554,7 @@ def _text_style(element: _Element, *, filled: bool) -> dict[str, str]:
     if color := _css_hex(css.get("color")):
         name = preset_like(color)
         if filled:
-            style |= {} if name == "contrast" else {"color": color}
+            style["color"] = _CELLS_OWN if name == "contrast" else color
         elif _lightness(color) > 0.9:
             # For a dark fill behind it: no preset is as light.
             style["color"] = color
