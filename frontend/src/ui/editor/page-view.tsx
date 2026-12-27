@@ -230,17 +230,18 @@ export function PageSheet({
         ? sheets.map(({ top: start, table }, index) =>
             table ? (
               // Over a table's lines between its pages: the end of one sheet
-              // and the start of the next, closed and opened by its own line.
+              // and the start of the next, closed and opened by its own line,
+              // with its header rows again above the row it goes on with.
               <div
                 key={start}
                 aria-hidden
+                inert
                 className="pointer-events-none absolute z-1 overflow-hidden bg-muted"
                 style={{
                   top: table.top + top * PX_PER_TWIP,
                   left: table.left + left * PX_PER_TWIP,
                   width: table.width,
-                  height: start - table.top,
-                  borderBlock: table.line,
+                  height: start + (table.header?.height ?? 0) - table.top,
                 }}
               >
                 <div
@@ -251,12 +252,25 @@ export function PageSheet({
                       sheets[index - 1].height +
                       bottom * PX_PER_TWIP -
                       table.top,
+                    borderTop: table.line,
                   }}
                 />
                 <div
                   className="absolute -inset-x-2 bottom-0 bg-background"
-                  style={{ height: top * PX_PER_TWIP }}
+                  style={{
+                    height: top * PX_PER_TWIP + (table.header?.height ?? 0),
+                    borderBottom: table.line,
+                  }}
                 />
+                {table.header ? (
+                  <div
+                    ref={(shown) =>
+                      shown?.replaceChildren(table.header?.copy.cloneNode(true) ?? "")
+                    }
+                    className="absolute bottom-0 [font-family:var(--theme-body)]"
+                    style={{ left: -table.header.scrolled }}
+                  />
+                ) : null}
               </div>
             ) : null
           )
