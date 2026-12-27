@@ -213,6 +213,39 @@ describe("heldAt", () => {
 });
 
 describe("changesIn", () => {
+  it("reads a signing as the signature the server reads back", () => {
+    const row = (signed: object) => ({
+      entity_type: "task",
+      entity_id: TASK.id,
+      tag_id: 9,
+      value_text: null,
+      value_datetime: null,
+      value_user_id: null,
+      ...signed,
+    });
+    const signedAt = at(60);
+    const changes = changesIn(
+      newestFirst(
+        buildRevision({
+          source: "tag_values",
+          action: "deleted",
+          changes: null,
+          source_row: row({}),
+        }),
+        buildRevision({
+          source: "tag_values",
+          action: "created",
+          changes: null,
+          source_row: row({ value_text: "Grace", value_datetime: signedAt, value_user_id: 3 }),
+        })
+      ),
+      TASK
+    );
+    expect([...changes.tags]).toEqual([
+      [9, { from: null, to: { user: { id: 3 }, name: "Grace", signed_at: signedAt } }],
+    ]);
+  });
+
   it("reads a link's other end, whichever side the item is on", () => {
     const changes = changesIn(
       [

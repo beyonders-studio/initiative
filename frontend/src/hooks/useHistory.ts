@@ -37,6 +37,7 @@ import { toast } from "@/lib/mascotToast";
 import { tagsIn } from "@/lib/tags";
 import { isBuiltInTool } from "@/lib/tools";
 import { listFormat } from "@/ui/lib/intl";
+import { signatureValue } from "@/ui/properties/propertyHelpers";
 
 /** How many revisions a page of history holds. */
 const PAGE_SIZE = 100;
@@ -283,7 +284,10 @@ export const useVersionRestore = ({
       if (ids) parts.push(["people", () => save({ [patch]: ids })]);
     }
     if (held.properties.size && isContentKind(kind)) {
-      const values = [...held.properties].filter(([, value]) => value !== null);
+      // A signature is its signer's alone: writing it back would sign it.
+      const values = [...held.properties].filter(
+        ([, value]) => value !== null && !signatureValue(value)
+      );
       const removed = [...held.properties].flatMap(([id, value]) => (value === null ? [id] : []));
       parts.push([
         "properties",

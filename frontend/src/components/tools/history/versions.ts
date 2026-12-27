@@ -8,6 +8,7 @@
  */
 
 import type { RevisionRead } from "@/api/generated/initiativeAPI.schemas";
+import type { SignatureValue } from "@/ui/properties/propertyHelpers";
 
 import { isBodySave } from "./bodies";
 
@@ -205,9 +206,17 @@ const VALUE_COLUMNS = [
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** A value row's value: the one value column it fills, null for none. */
+/** A value row's value: the one value column it fills, null for none. A
+ *  signing alone keeps a name and a time together, and reads back as the
+ *  server reads a signature. */
 const heldValue = (row: Row): unknown =>
-  VALUE_COLUMNS.map((column) => row[column]).find((value) => value != null) ?? null;
+  typeof row.value_text === "string" && typeof row.value_datetime === "string"
+    ? ({
+        user: typeof row.value_user_id === "number" ? { id: row.value_user_id } : null,
+        name: row.value_text,
+        signed_at: row.value_datetime,
+      } satisfies SignatureValue)
+    : (VALUE_COLUMNS.map((column) => row[column]).find((value) => value != null) ?? null);
 
 /** An update's moves, `[column, old, new]`. */
 const movesOf = (revision: RevisionRead): [string, unknown, unknown][] =>
