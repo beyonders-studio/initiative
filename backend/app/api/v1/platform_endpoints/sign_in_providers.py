@@ -13,6 +13,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import CurrentUser, SystemSessionDep, require_first_party_session
+from app.api.refusals import refuses
 from app.api.v1.platform_endpoints.auth import login_entry
 from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.core.audit_events import AuditEventType
@@ -81,7 +82,14 @@ async def read_sign_in_providers(
 
 
 @me_router.post(
-    "/sign-in-providers/{provider_id}/connect", response_model=ProviderLinkTicket
+    "/sign-in-providers/{provider_id}/connect",
+    response_model=ProviderLinkTicket,
+    responses=refuses(
+        {
+            403: [AuthMessages.RECENT_PROOF_REQUIRED],
+            404: [AuthProviderMessages.NOT_FOUND],
+        }
+    ),
 )
 @limiter.limit("10/15minutes")
 async def begin_provider_link(
@@ -106,7 +114,16 @@ async def begin_provider_link(
     return ProviderLinkTicket(ticket=ticket)
 
 
-@me_router.post("/sign-in-providers/link", response_model=SignInProvidersRead)
+@me_router.post(
+    "/sign-in-providers/link",
+    response_model=SignInProvidersRead,
+    responses=refuses(
+        {
+            400: [AuthMessages.INVALID_OR_EXPIRED_TOKEN],
+            409: [OidcMessages.IDENTITY_LINKED_ELSEWHERE],
+        }
+    ),
+)
 @limiter.limit("10/15minutes")
 async def finish_provider_link(
     request: Request,
@@ -172,6 +189,13 @@ async def finish_provider_link(
 @me_router.post(
     "/sign-in-providers/{identity_id}/disconnect",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [AuthMessages.RECENT_PROOF_REQUIRED],
+            404: [AuthProviderMessages.NOT_FOUND],
+            409: [OidcMessages.IDENTITY_IS_LAST_METHOD],
+        }
+    ),
 )
 @limiter.limit("10/15minutes")
 async def disconnect_provider(

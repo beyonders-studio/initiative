@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import get_current_active_user, get_current_user_optional
+from app.api.refusals import refuses
 from app.core.messages import AuthMessages, IdeaMessages
 from app.db.query import build_paginated_response
 from app.models.platform.user import User
@@ -65,7 +66,9 @@ def _read(idea: ideas_service.IdeaRead) -> IdeaRead:
     )
 
 
-@router.get("", response_model=IdeaListRead)
+@router.get(
+    "", response_model=IdeaListRead, responses=refuses({404: [IdeaMessages.NOT_FOUND]})
+)
 async def list_ideas(
     reader: OptionalReader,
     search: Annotated[str | None, Query(max_length=200)] = None,
@@ -108,7 +111,11 @@ async def list_ideas(
     )
 
 
-@router.get("/roadmap", response_model=IdeaRoadmapRead)
+@router.get(
+    "/roadmap",
+    response_model=IdeaRoadmapRead,
+    responses=refuses({404: [IdeaMessages.NOT_FOUND]}),
+)
 async def read_roadmap(reader: OptionalReader) -> IdeaRoadmapRead:
     """The board's in-progress statuses in its order, then its shipped
     status, each with the published ideas that read as it, most voted
@@ -128,7 +135,11 @@ async def read_roadmap(reader: OptionalReader) -> IdeaRoadmapRead:
     )
 
 
-@router.get("/shipped", response_model=ItemList[IdeaRead])
+@router.get(
+    "/shipped",
+    response_model=ItemList[IdeaRead],
+    responses=refuses({404: [IdeaMessages.NOT_FOUND]}),
+)
 async def list_shipped(
     reader: OptionalReader,
     release: Annotated[str, Query(min_length=1, max_length=32)],
@@ -142,7 +153,11 @@ async def list_shipped(
     return ItemList(items=[_read(idea) for idea in found])
 
 
-@router.get("/similar", response_model=ItemList[IdeaRead])
+@router.get(
+    "/similar",
+    response_model=ItemList[IdeaRead],
+    responses=refuses({404: [IdeaMessages.NOT_FOUND]}),
+)
 async def similar_ideas(
     reader: OptionalReader,
     text: Annotated[str, Query(min_length=1, max_length=1000)],
@@ -156,7 +171,11 @@ async def similar_ideas(
     return ItemList(items=[_read(idea) for idea in found])
 
 
-@router.get("/{task_id}", response_model=IdeaRead)
+@router.get(
+    "/{task_id}",
+    response_model=IdeaRead,
+    responses=refuses({404: [IdeaMessages.NOT_FOUND]}),
+)
 async def read_idea(task_id: int, reader: OptionalReader) -> IdeaRead:
     """One published idea, with its description. An idea joined into another
     answers with the one it joined, which has another ``task_id``."""
@@ -189,13 +208,21 @@ async def _vote(voter: User, task_id: int, *, on: bool) -> IdeaRead:
         ) from None
 
 
-@router.put("/{task_id}/vote", response_model=IdeaRead)
+@router.put(
+    "/{task_id}/vote",
+    response_model=IdeaRead,
+    responses=refuses({404: [IdeaMessages.NOT_FOUND], 409: [IdeaMessages.CLOSED]}),
+)
 async def vote_for_idea(task_id: int, voter: Voter) -> IdeaRead:
     """Vote for an open idea. Voting twice is one vote."""
     return await _vote(voter, task_id, on=True)
 
 
-@router.delete("/{task_id}/vote", response_model=IdeaRead)
+@router.delete(
+    "/{task_id}/vote",
+    response_model=IdeaRead,
+    responses=refuses({404: [IdeaMessages.NOT_FOUND], 409: [IdeaMessages.CLOSED]}),
+)
 async def take_vote_back(task_id: int, voter: Voter) -> IdeaRead:
     """Take a vote back from an open idea."""
     return await _vote(voter, task_id, on=False)

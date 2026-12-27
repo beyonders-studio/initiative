@@ -13,6 +13,7 @@ from datetime import date
 
 from fastapi import APIRouter, Header, HTTPException, Response, status
 
+from app.api.refusals import refuses
 from app.core.messages import LegalMessages
 from app.schemas.base import DocumentedModel
 from app.services.platform import legal as legal_service
@@ -56,7 +57,13 @@ def _require_enabled() -> None:
         )
 
 
-@router.get("/legal", response_model=LegalIndexRead)
+@router.get(
+    "/legal",
+    response_model=LegalIndexRead,
+    responses=refuses(
+        {404: [LegalMessages.NOT_CONFIGURED], 503: [LegalMessages.PORTAL_UNAVAILABLE]}
+    ),
+)
 async def read_legal_index() -> LegalIndexRead:
     """The legal documents this server asks people to agree to, and which of them
     an account has to accept. 404 where it has none."""
@@ -84,7 +91,16 @@ async def read_legal_index() -> LegalIndexRead:
     )
 
 
-@router.get("/legal/{slug}", response_class=Response)
+@router.get(
+    "/legal/{slug}",
+    response_class=Response,
+    responses=refuses(
+        {
+            404: [LegalMessages.DOCUMENT_NOT_FOUND, LegalMessages.NOT_CONFIGURED],
+            503: [LegalMessages.PORTAL_UNAVAILABLE],
+        }
+    ),
+)
 async def read_legal_document(
     slug: str,
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),

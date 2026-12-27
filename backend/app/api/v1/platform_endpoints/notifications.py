@@ -17,6 +17,7 @@ from app.api.deps import (
     UserSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import refuses
 from app.core.messages import NotificationMessages
 from app.core.notification_categories import category_of
 from app.db.cohorts import request_sessionmaker
@@ -154,7 +155,11 @@ async def read_notification_subject(
     return SubjectReadResponse(comment_ids=comment_ids, since=since)
 
 
-@router.get("/{notification_id}/alert", response_model=NotificationAlertRead)
+@router.get(
+    "/{notification_id}/alert",
+    response_model=NotificationAlertRead,
+    responses=refuses({404: [NotificationMessages.NOT_FOUND]}),
+)
 async def read_notification_alert(
     notification_id: int,
     session: AccountHolderSessionDep,
@@ -184,7 +189,11 @@ async def read_notification_alert(
     return NotificationAlertRead(notification=line, redacted=redacted)
 
 
-@router.post("/{notification_id}/read", response_model=NotificationRead)
+@router.post(
+    "/{notification_id}/read",
+    response_model=NotificationRead,
+    responses=refuses({404: [NotificationMessages.NOT_FOUND]}),
+)
 async def mark_notification_read(
     notification_id: int,
     session: UserSessionDep,
@@ -201,7 +210,11 @@ async def mark_notification_read(
     return NotificationRead.model_validate(notification)
 
 
-@router.post("/{notification_id}/unread", response_model=NotificationRead)
+@router.post(
+    "/{notification_id}/unread",
+    response_model=NotificationRead,
+    responses=refuses({404: [NotificationMessages.NOT_FOUND]}),
+)
 async def mark_notification_unread(
     notification_id: int,
     session: UserSessionDep,
@@ -218,7 +231,11 @@ async def mark_notification_unread(
     return NotificationRead.model_validate(notification)
 
 
-@router.delete("/{notification_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{notification_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses({404: [NotificationMessages.NOT_FOUND]}),
+)
 async def dismiss_notification(
     notification_id: int,
     session: UserSessionDep,

@@ -374,7 +374,8 @@ class _Parser:
             self._pending_runs = []
             spacing, self._splitting = self._splitting, {}
             aligning, self._aligning = self._aligning, {}
-            if runs:
+            # One with nothing in it is a blank line.
+            if runs or not children:
                 self.blocks.append(
                     {
                         "type": "paragraph",
@@ -486,7 +487,12 @@ class _Parser:
                         key: kept.get(key)
                         for key in ("adjustments", "headEnd", "tailEnd")
                     },
-                    "blocks": self.nested(_shape_text(node)),
+                    # One with nothing written in it holds a blank line.
+                    "blocks": [
+                        inner
+                        for inner in self.nested(_shape_text(node))
+                        if inner["type"] != "paragraph" or inner["runs"]
+                    ],
                     **({"wrap": wrap} if wrap else {}),
                 }
             )
@@ -1386,6 +1392,9 @@ def _markdown_text(data: dict, *, escape: bool = True) -> str:
 
 def _md_block(block: dict, indent: str = "", *, escape: bool) -> list[str]:
     btype = block.get("type")
+    if btype == "paragraph" and not block.get("runs"):
+        # Markdown reads blank lines as one.
+        return []
     if btype == "heading":
         # Document title is H1; shift content headings down one level.
         level = min(int(block.get("level") or 1) + 1, 6)

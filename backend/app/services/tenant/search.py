@@ -2,8 +2,9 @@
 
 ``search_entries`` carries the same ``initiative_member_*`` policies as the
 content tables it mirrors, per-resource sharing included: its read policy asks
-``resource_access`` of the tool each entry names. So a query here states only
-what it is looking for, and the database decides what the reader may see.
+what ``resource_access`` asks, of the tool each entry names. So a query here
+states only what it is looking for, and the database decides what the reader may
+see.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
 from sqlalchemy import (
+    CTE,
     Select,
     String,
     Text,
@@ -397,7 +399,7 @@ class Filters:
         return clause
 
 
-def _best_chunk(clause: ColumnElement[bool], parsed) -> Select:
+def _best_chunk(clause: ColumnElement[bool], parsed) -> CTE:
     """One row per entity — the chunk that matched best.
 
     Long text is split across rows, so a file can match several times. The
@@ -421,7 +423,7 @@ def _best_chunk(clause: ColumnElement[bool], parsed) -> Select:
         .where(clause)
         .ext(distinct_on(SearchEntry.entity_type, SearchEntry.entity_id))
         .order_by(SearchEntry.entity_type, SearchEntry.entity_id, rank.desc())
-        .subquery()
+        .cte()
     )
 
 
@@ -502,8 +504,9 @@ async def search(
         literal(await session.scalar(select(cast(_tsquery(query, context), Text)))),
         TSQUERY,
     )
+    # Read once, for the count and the page both: the reading is the cost.
     chunks = _best_chunk(search_match_clause(parsed) & filters.clause(), parsed)
-    total = await session.scalar(select(func.count()).select_from(chunks)) or 0
+    count = select(func.count()).select_from(chunks)
     # Each match beside its engagement level, read once it has matched.
     best = select(
         chunks, level_of(chunks.c.entity_type, chunks.c.entity_id).label("level")
@@ -538,6 +541,7 @@ async def search(
                 func.ts_headline("simple", chunk.body, parsed, _HEADLINE_OPTIONS).label(
                     "snippet"
                 ),
+                count.scalar_subquery().label("total"),
             )
             .select_from(window)
             .join(
@@ -561,6 +565,8 @@ async def search(
                 fuzzy=True,
             )
 
+    # A page past the last has no row to carry the count.
+    total = rows[0].total if rows else await session.scalar(count) if page > 1 else 0
     return SearchResults(
         **build_paginated_response(
             [SearchHit.model_validate(r, from_attributes=True) for r in rows],

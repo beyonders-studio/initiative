@@ -11,6 +11,7 @@ import { type PointerEvent, type ReactPortal, useEffect, useState } from "react"
 import { createPortal } from "react-dom";
 
 import { $columnWidths, $setColumnWidth } from "@/ui/editor/extensions/table-commands-extension";
+import { rowHeight } from "@/ui/editor/page-flow";
 import { cn } from "@/ui/lib/utils";
 
 /** How near a cell's right or bottom edge the pointer grabs it, in px. */
@@ -106,7 +107,8 @@ export function TableResizePlugin({
       } else {
         const row = table.getChildAtIndex(rect.rowIndex + rect.rowSpan - 1);
         if (!$isTableRowNode(row)) return;
-        const height = editor.getElementByKey(row.getKey())?.offsetHeight ?? 0;
+        const element = editor.getElementByKey(row.getKey());
+        const height = element ? rowHeight(element) : 0;
         row.setHeight(Math.max(MIN_ROW_HEIGHT, Math.round(height + by)));
       }
     });

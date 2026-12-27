@@ -13,6 +13,8 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.api.refusals import AI_PROVIDER_CODES, AI_SETUP_CODES, refuses
+from app.core.messages import AIMessages, KindMessages
 from app.models.platform.user import User
 from app.schemas.ai_generation import AIStreamEvent
 from app.schemas.tenant.activity import (
@@ -63,7 +65,19 @@ async def read_activity(
     "/catch-up",
     response_class=ai_generation.AIStreamResponse,
     dependencies=[AIRequestDep],
-    responses={200: {"model": AIStreamEvent}},
+    responses={
+        200: {"model": AIStreamEvent},
+        **refuses(
+            {
+                400: AI_SETUP_CODES,
+                402: [AIMessages.NO_CREDITS],
+                403: [KindMessages.NO_ACCESS, KindMessages.TOOL_NOT_ENABLED],
+                404: [KindMessages.NOT_FOUND],
+                429: [AIMessages.BUSY],
+                502: AI_PROVIDER_CODES,
+            }
+        ),
+    },
 )
 async def catch_up(
     request: CatchUpRequest,

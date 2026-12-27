@@ -9,7 +9,8 @@ import { useTranslation } from "react-i18next";
 import { ContentEditable } from "@/ui/editor/editor-ui/content-editable";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
-import { PageSheet, usePageView } from "@/ui/editor/page-view";
+import { usePages } from "@/ui/editor/page-flow";
+import { PageSheet, pageRoom, usePageView } from "@/ui/editor/page-view";
 import { ActionsPlugin } from "@/ui/editor/plugins/actions/actions-plugin";
 import { CharacterLimitPlugin } from "@/ui/editor/plugins/actions/character-limit-plugin";
 import { CounterCharacterPlugin } from "@/ui/editor/plugins/actions/counter-character-plugin";
@@ -246,6 +247,7 @@ export function Plugins({
   const view = usePageView(editor, rich ? floatingAnchorElem : null, menus?.measure);
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
   const onPage = rich && view.layout === "page";
+  const pages = usePages(editor, pageRoom(view), onPage);
   // Enforce read-only mode. Viewing reads the document as it stands, so it
   // takes no writing either.
   useEffect(() => {
@@ -406,7 +408,7 @@ export function Plugins({
               ref={onRef}
             >
               {rich ? (
-                <PageSheet view={view} onSheet={setSheet}>
+                <PageSheet view={view} pages={pages} onSheet={setSheet}>
                   {text}
                 </PageSheet>
               ) : (

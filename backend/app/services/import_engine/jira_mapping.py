@@ -21,6 +21,7 @@ for and Jira does not.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -422,19 +423,100 @@ def map_comments(fields: dict, *, media: Any = None) -> MappedComments:
     return result
 
 
-def _is_blocking(link_type: Any) -> bool:
-    """Whether a Jira link type says one issue cannot proceed without the
-    other.
+#: What an issue's side of a link type says about it and the far issue, and
+#: whether it is this issue that waits, or is the piece, rather than the far
+#: one. Read from the wording, because a site names its own types.
+_LINK_WORDS: dict[str, tuple[RelationshipType, bool]] = {
+    words: (relation, this_one)
+    for relation, this_one, phrases in (
+        (
+            RelationshipType.depends_on,
+            True,
+            "is blocked by|blocked by|depends on|is dependent on|requires|needs",
+        ),
+        (
+            RelationshipType.depends_on,
+            False,
+            (
+                "blocks|is blocking|is depended on by|is a dependency of"
+                "|is required by|is needed by"
+            ),
+        ),
+        (
+            RelationshipType.starts_after_finish,
+            True,
+            (
+                "follows|comes after|starts after|is preceded by"
+                "|has to be done after|must be done after"
+            ),
+        ),
+        (
+            RelationshipType.starts_after_finish,
+            False,
+            (
+                "precedes|comes before|is followed by"
+                "|has to be done before|must be done before"
+            ),
+        ),
+        (
+            RelationshipType.part_of,
+            True,
+            "is part of|is child of|is a child of|is contained in|is subtask of",
+        ),
+        (
+            RelationshipType.part_of,
+            False,
+            "contains|is parent of|is a parent of|has subtask",
+        ),
+    )
+    for words in phrases.split("|")
+}
 
-    Known by name or by its outward verb, because a site can rename the type
-    but a blocking link still reads "blocks". Everything else — relates,
-    duplicates, clones, a site's own types — has no rule attached to it here.
+#: A link type named after the ends it joins, the earlier issue's first:
+#: "Finish-to-Start", "Gantt End to Start".
+_LINK_ENDS = re.compile(r"\b(start|finish|end)\W+(?:to\W+)?(start|finish|end)$")
+#: By whether each of those ends is a start.
+_ENDS_RELATION: dict[tuple[bool, bool], RelationshipType] = {
+    (False, True): RelationshipType.starts_after_finish,
+    (True, True): RelationshipType.starts_after_start,
+    (False, False): RelationshipType.finishes_after_finish,
+    (True, False): RelationshipType.finishes_after_start,
+}
+
+
+def _link_meaning(link_type: Any) -> tuple[RelationshipType, str]:
+    """What a Jira link type is here, and which of ``inwardIssue`` and
+    ``outwardIssue`` holds the far issue on the side that asserts it.
+
+    ``outward`` is what an issue reads towards its ``outwardIssue``, and
+    ``inward`` towards its ``inwardIssue``. A type whose wording and name say
+    nothing known is ``related_to``, asserted from the outward side.
     """
+    relation, side = RelationshipType.related_to, "outwardIssue"
     if not isinstance(link_type, dict):
-        return False
-    name = str(link_type.get("name") or "").strip().lower()
-    outward = str(link_type.get("outward") or "").strip().lower()
-    return name == "blocks" or outward == "blocks"
+        return relation, side
+
+    def said(key: str) -> str:
+        return " ".join(str(link_type.get(key) or "").lower().split())
+
+    name = said("name")
+    if found := _LINK_WORDS.get(said("outward")):
+        relation, waits = found
+        side = "outwardIssue" if waits else "inwardIssue"
+    elif found := _LINK_WORDS.get(said("inward")):
+        relation, waits = found
+        side = "inwardIssue" if waits else "outwardIssue"
+    elif name == "blocks":
+        relation, side = RelationshipType.depends_on, "inwardIssue"
+
+    ends = _LINK_ENDS.search(name)
+    if ends is not None and relation is not RelationshipType.part_of:
+        if relation is RelationshipType.related_to:
+            # The name says the ends and the wording not who waits: such a
+            # type runs outward from the earlier issue.
+            side = "inwardIssue"
+        relation = _ENDS_RELATION[ends[1] == "start", ends[2] == "start"]
+    return relation, side
 
 
 def _issue_key(value: Any) -> str:
@@ -450,9 +532,9 @@ def map_links(fields: dict) -> list[dict[str, Any]]:
     ``outwardIssue`` on one and an ``inwardIssue`` on the other — so each is
     emitted from exactly one side, or it would be written twice:
 
-    * **Blocks** becomes ``depends_on``, from the blocked issue to its
-      blocker. That is the side that sees its blocker as ``inwardIssue``
-      ("is blocked by"); the blocker's own copy is skipped.
+    * **One issue waiting on the other** becomes a dependency, from the issue
+      that waits, and **one being a piece of the other** ``part_of``, from the
+      piece (:func:`_link_meaning`).
     * **Every other type** becomes ``related_to``, emitted from the outward
       side. The finer words — duplicates, clones, causes — have no home.
     * **The parent** — a sub-task's parent, a story's epic — makes this issue
@@ -482,13 +564,8 @@ def map_links(fields: dict) -> list[dict[str, Any]]:
     for link in fields.get("issuelinks") or []:
         if not isinstance(link, dict):
             continue
-        inward = _issue_key(link.get("inwardIssue"))
-        outward = _issue_key(link.get("outwardIssue"))
-        if _is_blocking(link.get("type")):
-            if inward:
-                add(RelationshipType.depends_on, inward)
-        elif outward:
-            add(RelationshipType.related_to, outward)
+        relation, side = _link_meaning(link.get("type"))
+        add(relation, _issue_key(link.get(side)))
     return links
 
 

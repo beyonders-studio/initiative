@@ -7,6 +7,7 @@ from pydantic import AliasChoices, ConfigDict, Field, field_validator, model_val
 
 from app.core.identity_boundary import GuildId, PersonId
 from app.core.intake import Conversation, IntakeStream
+from app.core.messages import ChecklistMessages
 from app.models.platform.user import UserStatus
 from app.models.tenant.task import (
     ApprovalAnswer,
@@ -93,9 +94,6 @@ class TaskApprovalAnswer(SanitizedBaseModel):
 _ITEM_ID_CHARS: Final = frozenset(ascii_letters + digits + "-_")
 _MAX_ITEM_ID_LENGTH: Final = 36
 
-#: Flat code raised for an id outside that set, mapped in ``errors.json``.
-INVALID_CHECKLIST_ITEM_ID = "INVALID_CHECKLIST_ITEM_ID"
-
 
 def mint_checklist_item_id() -> str:
     """A fresh item id, for an item that arrived without one."""
@@ -113,7 +111,7 @@ class ChecklistItemInput(SanitizedBaseModel):
     @field_validator("id")
     def id_is_an_identifier(cls, value: str | None) -> str | None:
         if value is not None and (not value or set(value) - _ITEM_ID_CHARS):
-            raise ValueError(INVALID_CHECKLIST_ITEM_ID)
+            raise ValueError(ChecklistMessages.INVALID_ITEM_ID)
         return value
 
 

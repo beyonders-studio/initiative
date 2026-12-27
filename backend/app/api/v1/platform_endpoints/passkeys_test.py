@@ -955,7 +955,7 @@ async def test_a_step_up_needs_a_session_and_this_accounts_own_passkey(
     nothing = await _account(session, "pk-stepup-none@example.com")
     _id, nothing_headers = await _open_session(session, nothing)
     response = await client.post(STEP_UP_BEGIN, headers=nothing_headers)
-    assert response.status_code == 400
+    assert response.status_code == 404
     assert response.json()["code"] == "PASSKEY_NOT_FOUND"
 
     for credential_id, reason in (

@@ -125,6 +125,33 @@
 .EditorTheme__pageBreak[data-selected="true"] {
   outline: 2px solid var(--primary);
 }
+/* Letters keep their true widths, which some systems round to whole pixels, so
+   a line on a page ends where it does in the PDF. */
+[data-pages] {
+  text-rendering: geometricPrecision;
+}
+/* On pages it takes no room of its own: the page ends at it. */
+[data-pages] .EditorTheme__pageBreak {
+  height: 0;
+  margin: 0;
+}
+/* A document laid out on pages (`page-flow.ts`). What starts a page is pushed
+   down to it: from the end of the block above it, or, for a table's row, by a
+   clear line above its cells, as a row has no margin. */
+[data-page-push]:not(tr) {
+  margin-top: var(--page-push) !important;
+}
+tr[data-page-push] > :is(td, th) {
+  border-top: var(--page-push) solid transparent !important;
+}
+/* A paragraph's lines go around the space between pages. */
+[data-page-cut]::before {
+  content: "";
+  float: left;
+  width: 100%;
+  height: var(--page-cut-end);
+  shape-outside: var(--page-cut);
+}
 /* A table whose columns have been resized is as wide as they say. */
 .EditorTheme__table:has(> colgroup) {
   width: fit-content;
@@ -152,7 +179,8 @@
    document's, and a line the cell beside it draws there covers them. */
 [data-gridlines] .ContentEditable__root[contenteditable="true"] [data-no-line] {
   --gridline: 1px dotted color-mix(in oklab, var(--foreground) 35%, transparent);
-  &[data-no-line~="top"] {
+  /* The line over a row that starts a page is the space between the pages. */
+  &[data-no-line~="top"]:not([data-page-push] > *) {
     border-top: var(--gridline) !important;
   }
   &[data-no-line~="right"] {

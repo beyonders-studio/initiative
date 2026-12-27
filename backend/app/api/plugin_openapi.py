@@ -39,6 +39,7 @@ from app.services.marketplace.plugin_api import PLUGIN_API_VERSION
 COMMUNITY_PREFIX = f"{API_V1_STR}/c/{{community_id}}"
 
 _SCHEMA_REF = "#/components/schemas/"
+_EXAMPLE_REF = "#/components/examples/"
 _PLUGIN_PERSON = PluginPerson.__name__
 _SECURITY_SCHEME = "PluginToken"
 
@@ -84,19 +85,20 @@ def mark_plugin_scopes(openapi_schema: dict[str, Any], routes: Iterable[Any]) ->
         operation["x-plugin-scope"] = declaration
 
 
-def _schema_refs(node: Any) -> Iterator[str]:
-    """The component schema names ``node`` refers to."""
+def _refs(node: Any, prefix: str = _SCHEMA_REF) -> Iterator[str]:
+    """The names of the components under ``prefix`` that ``node`` refers to."""
     if isinstance(node, dict):
         for key, value in node.items():
             if key == "$ref":
-                if not value.startswith(_SCHEMA_REF):
+                if not value.startswith((_SCHEMA_REF, _EXAMPLE_REF)):
                     raise ValueError(f"unexpected reference {value}")
-                yield value.removeprefix(_SCHEMA_REF)
+                if value.startswith(prefix):
+                    yield value.removeprefix(prefix)
             else:
-                yield from _schema_refs(value)
+                yield from _refs(value, prefix)
     elif isinstance(node, list):
         for item in node:
-            yield from _schema_refs(item)
+            yield from _refs(item, prefix)
 
 
 def _as_plugin_people(node: Any, people: set[str]) -> Any:
@@ -178,13 +180,14 @@ def build_plugin_openapi(
     people = {name for name, schema in schemas.items() if schema.get("x-person")}
     paths = _as_plugin_people(paths, people)
     reached: dict[str, Any] = {}
-    pending = list(_schema_refs(paths))
+    pending = list(_refs(paths))
     while pending:
         name = pending.pop()
         if name not in reached:
             reached[name] = _as_plugin_people(schemas[name], people)
-            pending.extend(_schema_refs(reached[name]))
+            pending.extend(_refs(reached[name]))
 
+    answered = set(_refs(paths, _EXAMPLE_REF))
     return _as_references(
         {
             "openapi": openapi_schema["openapi"],
@@ -193,6 +196,13 @@ def build_plugin_openapi(
             "paths": paths,
             "components": {
                 "schemas": dict(sorted(reached.items())),
+                "examples": {
+                    name: example
+                    for name, example in openapi_schema["components"][
+                        "examples"
+                    ].items()
+                    if name in answered
+                },
                 "securitySchemes": {
                     _SECURITY_SCHEME: {
                         "type": "http",

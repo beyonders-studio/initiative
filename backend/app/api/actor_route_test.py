@@ -26,6 +26,7 @@ from sqlmodel import select
 
 from app.api.actor_route import ActorRoute
 from app.api.deps import ActorContext, ActorSessionDep, plugin_scope, route_plugin_scope
+from app.api.refusals import refuses
 from app.core.identity_boundary import GuildId, PersonId
 from app.core.messages import PluginMessages
 from app.core.plugin_access_token import seal_install_token
@@ -91,7 +92,11 @@ async def _list_people(
     )
 
 
-@_probe.post(_BASE + "/assign", response_model=_Naming)
+@_probe.post(
+    _BASE + "/assign",
+    response_model=_Naming,
+    responses=refuses({422: [PluginMessages.REFERENCE_UNKNOWN]}),
+)
 async def _assign(
     body: _Naming,
     actor: Annotated[ActorContext, Depends(_write)],

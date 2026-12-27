@@ -602,6 +602,15 @@ column in a tag.
 - DELETE /api/v1/c/{community_id}/layouts/{kind} removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #1: TaskFilterSpec]/properties/items/property_id` from the response with the `200` status
 - DELETE /api/v1/c/{community_id}/layouts/{kind} removed the required property `layouts/items/oneOf[subschema #1: ListLayoutRead]/definition/presets/anyOf[subschema #1]/items/filters/anyOf[subschema #2: CalendarFilterSpec]/properties/items/property_id` from the response with the `200` status
 
+### The token endpoint documents its own 429
+
+A plug-in asking for tokens too often was always answered in RFC 6749's shape,
+as its other errors are. The document said it was a problem document.
+
+- POST /api/v1/plugin-platform/oauth/token media type `application/problem+json` was changed to a more general media type `application/json` for the response status `429`
+- POST /api/v1/plugin-platform/oauth/token removed the required property `status` from the response with the `429` status
+- POST /api/v1/plugin-platform/oauth/token removed the required property `title` from the response with the `429` status
+
 ## After 0.84.1
 
 ### Refusals are problem documents

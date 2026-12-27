@@ -20,8 +20,22 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
+from app.api.refusals import (
+    refuses,
+)
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, view_conditions
-from app.core.messages import GuildMessages, InitiativeMessages, PluginMessages
+from app.core.messages import (
+    CommonMessages,
+    FolderMessages,
+    GuildMessages,
+    InitiativeMessages,
+    KindMessages,
+    PluginMessages,
+    PropertyMessages,
+    QueryMessages,
+    TagMessages,
+    ToolLayoutMessages,
+)
 from app.core.plugin_scopes import tool_resource
 from app.core.tool_set import ToolSet
 from app.core.tools import KINDS, TAG_TARGETS, Tool
@@ -219,7 +233,17 @@ async def list_tags(
     )
 
 
-@router.post("", response_model=TagRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TagRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=refuses(
+        {
+            409: [TagMessages.NAME_ALREADY_EXISTS],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
+)
 async def create_tag(
     tag_in: TagCreate,
     session: ActorSessionDep,
@@ -242,7 +266,29 @@ async def create_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.post("/bulk", response_model=TagBulkEditResponse)
+#: What writing tags and their values on things refuses with.
+_VALUES_REFUSED = refuses(
+    {
+        400: [
+            PropertyMessages.INVALID_VALUE_FOR_TYPE,
+            PropertyMessages.OPTION_NOT_IN_DEFINITION,
+            TagMessages.INVALID_TAG_IDS,
+            ToolLayoutMessages.REQUIRED_FIELDS_MISSING,
+        ],
+        403: [
+            KindMessages.CREATE_PERMISSION_REQUIRED,
+            KindMessages.NO_ACCESS,
+            KindMessages.TOOL_NOT_ENABLED,
+            KindMessages.WRITE_ACCESS_REQUIRED,
+            PluginMessages.SCOPE_REQUIRED,
+            PropertyMessages.SIGNER_ONLY,
+        ],
+        404: [InitiativeMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+    }
+)
+
+
+@router.post("/bulk", response_model=TagBulkEditResponse, responses=_VALUES_REFUSED)
 async def bulk_edit_tags(
     payload: TagBulkEditRequest,
     session: ActorSessionDep,
@@ -286,7 +332,11 @@ async def bulk_edit_tags(
     return TagBulkEditResponse(updated_count=len(target_ids))
 
 
-@router.put("/values/{target}/{entity_id}", response_model=ItemList[TagSummary])
+@router.put(
+    "/values/{target}/{entity_id}",
+    response_model=ItemList[TagSummary],
+    responses=_VALUES_REFUSED,
+)
 async def set_tags(
     target: str,
     entity_id: int,
@@ -329,7 +379,11 @@ async def set_tags(
     return ItemList(items=found[entity_id])
 
 
-@router.get("/{tag_id}", response_model=TagRead)
+@router.get(
+    "/{tag_id}",
+    response_model=TagRead,
+    responses=refuses({404: [KindMessages.NOT_FOUND]}),
+)
 async def get_tag(
     tag_id: int,
     session: RLSSessionDep,
@@ -342,7 +396,18 @@ async def get_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.patch("/{tag_id}", response_model=TagRead)
+@router.patch(
+    "/{tag_id}",
+    response_model=TagRead,
+    responses=refuses(
+        {
+            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+            409: [TagMessages.NAME_ALREADY_EXISTS],
+            422: [CommonMessages.RESERVED_SIGIL_IN_NAME],
+        }
+    ),
+)
 async def update_tag(
     tag_id: int,
     tag_in: TagUpdate,
@@ -379,7 +444,16 @@ async def update_tag(
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
-@router.get("/{tag_id}/move-preview", response_model=TagMovePreview)
+@router.get(
+    "/{tag_id}/move-preview",
+    response_model=TagMovePreview,
+    responses=refuses(
+        {
+            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def preview_tag_move(
     tag_id: int,
     session: RLSSessionDep,
@@ -398,7 +472,20 @@ async def preview_tag_move(
     )
 
 
-@router.post("/{tag_id}/merge", response_model=TagRead)
+@router.post(
+    "/{tag_id}/merge",
+    response_model=TagRead,
+    responses=refuses(
+        {
+            400: [TagMessages.MERGE_INTO_ITSELF, TagMessages.MERGE_TYPES_DIFFER],
+            403: [
+                GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+                TagMessages.MERGE_VALUE_NOT_EDITABLE,
+            ],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def merge_tag(
     tag_id: int,
     merge_in: TagMerge,
@@ -423,7 +510,16 @@ async def merge_tag(
     return serialize_tag(target, guild_id=guild_context.guild_id)
 
 
-@router.delete("/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{tag_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=refuses(
+        {
+            403: [GuildMessages.COMMUNITY_ADMIN_REQUIRED],
+            404: [KindMessages.NOT_FOUND],
+        }
+    ),
+)
 async def delete_tag(
     tag_id: int,
     session: RLSSessionDep,
@@ -521,7 +617,17 @@ async def _tagged_conditions(
     return conditions
 
 
-@router.get("/{tag_id}/counts", response_model=TagEntityCountsResponse)
+@router.get(
+    "/{tag_id}/counts",
+    response_model=TagEntityCountsResponse,
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def get_tag_counts(
     tag_id: int,
     session: RLSSessionDep,
@@ -557,7 +663,17 @@ async def get_tag_counts(
     )
 
 
-@router.get("/{tag_id}/entities", response_model=TaggedEntitiesResponse)
+@router.get(
+    "/{tag_id}/entities",
+    response_model=TaggedEntitiesResponse,
+    responses=refuses(
+        {
+            400: [QueryMessages.INVALID_CONDITIONS],
+            404: [FolderMessages.NOT_FOUND, KindMessages.NOT_FOUND],
+            422: [PluginMessages.REFERENCE_UNKNOWN],
+        }
+    ),
+)
 async def get_tag_entities(
     tag_id: int,
     session: RLSSessionDep,

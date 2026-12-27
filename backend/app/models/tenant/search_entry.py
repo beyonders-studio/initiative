@@ -20,6 +20,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     SmallInteger,
     Text,
@@ -55,6 +56,15 @@ class SearchEntry(SQLModel, table=True):
             _kind_check(CONTENT_KINDS),
             name="ck_search_entries_entity_type",
             info={FROM_REGISTRY: lambda tools: _kind_check(tools.content_kinds)},
+        ),
+        # The order a picker's recents are read in. Not partial on ``chunk_ix``:
+        # a request's plan is generic, and a parameter never proves an index's
+        # predicate.
+        Index(
+            "ix_search_entries_recent",
+            text("updated_at DESC"),
+            "entity_type",
+            "entity_id",
         ),
     )
 

@@ -55,9 +55,11 @@ PRIORITY_BY_VIKUNJA: dict[int, TaskPriority] = {
 RELATION_TYPES: dict[str, RelationshipType] = {
     "parenttask": RelationshipType.part_of,
     "blocked": RelationshipType.depends_on,
+    "follows": RelationshipType.starts_after_finish,
     "related": RelationshipType.related_to,
     "duplicates": RelationshipType.related_to,
     "duplicateof": RelationshipType.related_to,
+    "copiedfrom": RelationshipType.related_to,
 }
 
 #: What a task whose bucket was deleted — or a project that never had any
