@@ -8,11 +8,20 @@ A request is ``{"path"}``: a ``.pages`` file on disk, of any version. The
 answer is ``{"blocks": [...]}``, the body in reading order, each block one of
 
 - ``{"runs", "heading", "list"}``: a paragraph. A run is ``[text, look,
-  link]``, its look as :data:`_Look` describes; ``heading`` is its level or
-  ``None``; ``list`` is ``[depth, whether it is numbered]`` or ``None``;
+  link]``, its look as :data:`_Look` describes, or what stands in the text,
+  with its ``look``: ``{"field"}``, a page number (``PAGE``) or how many there
+  are (``NUMPAGES``), or ``{"note"}``, a footnote by its number. ``heading`` is
+  its level or ``None``; ``list`` is ``[depth, whether it is numbered]`` or
+  ``None``;
 - ``{"rows"}``: a table, each cell ``[text, whether it is a header, rows it
   covers, columns it covers]``;
-- ``{"picture"}``: a picture, by its path in the file.
+- ``{"picture"}``: a picture, by its path in the file;
+- ``{"shape", "blocks"}``: a text box, as :meth:`_Reader._shape` describes it;
+- ``{"note", "blocks"}``: a footnote's words;
+- ``{"part", "pages", "place", "blocks"}``: what a ``header`` or ``footer``
+  says at its ``left``, ``center`` or ``right``, on the pages it is for
+  (``default``, ``first``, ``even``);
+- ``{"page"}``: which of those the document has, named as Word names them.
 
 It is ``{"too_large": true}`` for a file that decompresses to more than ``<file
 bytes>`` or whose tables hold more than ``<cells>`` cells, and ``{"error"}`` for
@@ -23,19 +32,37 @@ with ``"replace": true``, and the worker exits.
 
 from __future__ import annotations
 
+import math
 import re
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
-from xml.etree.ElementTree import Element
+from xml.etree.ElementTree import Element, SubElement
 
 from docling.backend.iwork import archives, legacy, pages_iwa, pages_xml
-from docling.backend.iwork.content import Paragraph, Picture, Run, StorageRuns
+from docling.backend.iwork.content import (
+    Block,
+    Paragraph,
+    Picture,
+    Run,
+    StorageRuns,
+)
+from docling.backend.iwork.iwa import IWAObject
 from docling_core.types.doc import DocItemLabel, TableData
 from google.protobuf.message import DecodeError
+from numbers_parser.generated.TSDArchives_pb2 import (
+    ScalarPathSourceArchive,
+    StrokePatternArchive,
+)
+from numbers_parser.generated.TSPMessages_pb2 import Path
 from numbers_parser.generated.TSWPArchives_pb2 import (
     CharacterStyleArchive,
+    NumberAttachmentArchive,
     ParagraphStyleArchive,
+    ShapeInfoArchive,
+    ShapeStyleArchive,
+    StorageArchive,
+    TextualAttachmentArchive,
 )
 
 #: What a style says of its text: ``bold``, ``italic``, ``underline``,
@@ -50,6 +77,39 @@ _CAMEL_CASE = re.compile("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 class _TooLarge(Exception):
     pass
+
+
+# What the reader has no place for travels as text it carries: a mark, one
+# private character, that says what stands there (a note, a page number) or
+# where a group of blocks starts and ends (a text box, a note's words).
+
+_FIRST_MARK, _LAST_MARK = 0xF0000, 0xFFFFD
+_MARK = re.compile(f"([{chr(_FIRST_MARK)}-{chr(_LAST_MARK)}])")
+_CLOSE = "close"
+#: What each mark in the file being read says. A process reads one at a time.
+_marks: list[dict[str, Any]] = []
+
+
+def _mark(**says: Any) -> str:
+    if _FIRST_MARK + len(_marks) > _LAST_MARK:
+        raise _TooLarge
+    _marks.append(says)
+    return chr(_FIRST_MARK + len(_marks) - 1)
+
+
+def _note() -> tuple[str, str]:
+    """The mark a footnote's number stands as, and the one its words open with."""
+    number = len(_marks)
+    return _mark(note=number), _mark(opens={"note": number})
+
+
+def _group(opens: str, blocks: list[Block]) -> list[Block]:
+    """``blocks``, from the mark that ``opens`` their group to its end."""
+    first, last = (
+        Paragraph((Run(mark, None),), DocItemLabel.TEXT, None)
+        for mark in (opens, _mark(**{_CLOSE: True}))
+    )
+    return [first, *blocks, last]
 
 
 def _font(name: str) -> _Look:
@@ -115,6 +175,30 @@ def _iwa_look(says: Any) -> _Look:
     return look
 
 
+def _layered(layers: Iterator[_Look]) -> _Look:
+    """What a style and those it builds on say together, given nearest first."""
+    return {key: on for layer in reversed(list(layers)) for key, on in layer.items()}
+
+
+def _iwa_styles(
+    payload: bytes, kind: int, message: Any, objects: dict[int, IWAObject]
+) -> Iterator[Any]:
+    """A style, and each one it builds on."""
+    followed: set[int] = set()
+    while True:
+        try:
+            style = message.FromString(payload)
+        except DecodeError:
+            return
+        yield style
+        parent = getattr(style.super, "super", style.super).parent.identifier
+        above = objects.get(parent)
+        if parent in followed or above is None or above.message_type != kind:
+            return
+        followed.add(parent)
+        payload = above.payload
+
+
 def _iwa_storage_runs(
     fields: dict[int, list[int | bytes]], objects: dict[int, archives.IWAObject]
 ) -> StorageRuns:
@@ -123,21 +207,8 @@ def _iwa_storage_runs(
 
     def looks(field: int, kind: int, message: Any) -> list[tuple[int, _Look | None]]:
         def look(payload: bytes) -> _Look:
-            layers: list[_Look] = []
-            followed: set[int] = set()
-            while True:
-                try:
-                    style = message.FromString(payload)
-                except DecodeError:
-                    break
-                layers.append(_iwa_look(style.char_properties))
-                parent = style.super.parent.identifier
-                above = objects.get(parent)
-                if parent in followed or above is None or above.message_type != kind:
-                    break
-                followed.add(parent)
-                payload = above.payload
-            return {key: on for layer in reversed(layers) for key, on in layer.items()}
+            styles = _iwa_styles(payload, kind, message, objects)
+            return _layered(_iwa_look(style.char_properties) for style in styles)
 
         return archives.iwa_object_runs(fields, field, objects, kind, look)
 
@@ -163,6 +234,205 @@ def _iwa_storage_runs(
             character = look or {}
         both.append((at, paragraph | character))
     return _read_storage_runs(fields, objects)._replace(characters=both)
+
+
+#: ``TSWP.ShapeStyleArchive``, and the messages a number the page writes is.
+_SHAPE_STYLE = 2025
+_NUMBER = 2043
+_TEXTUAL = (2004, 2007, 2009)
+_FIELDS = {
+    TextualAttachmentArchive.kKindPageNumber: "PAGE",
+    TextualAttachmentArchive.kKindPageCount: "NUMPAGES",
+}
+#: Fields of ``TP.PageMasterArchive``: whether the first page has headers of its
+#: own or none, and whether even pages have their own.
+_FIRST_DIFFERENT, _FIRST_HIDDEN, _EVEN_DIFFERENT = 18, 28, 19
+_PLACES = ("left", "center", "right")
+
+
+def _iwa_box(shape: Any, objects: dict[int, IWAObject]) -> dict[str, Any]:
+    """A text box: its ``width`` and ``height`` in points, its ``angle`` in
+    degrees counterclockwise, its ``preset``, as Word names it, its
+    ``fill`` and ``outline`` as ``#rrggbb`` or empty, and its outline's
+    ``weight`` in points."""
+
+    def look(says: Any) -> _Look:
+        found: _Look = {}
+        if says.HasField("fill"):
+            stops = says.fill.gradient.stops
+            color = stops[0].color if stops else says.fill.color
+            painted = stops or says.fill.HasField("color")
+            found["fill"] = _iwa_color(color) if painted else ""
+        if says.HasField("stroke"):
+            stroke = says.stroke
+            none = stroke.pattern.type == StrokePatternArchive.TSDEmptyPattern
+            found["outline"] = "" if none else _iwa_color(stroke.color)
+            found["weight"] = _points(stroke.width)
+        return found
+
+    geometry, path = shape.super.geometry, shape.pathsource
+    drawn = {element.type for element in path.bezier_path_source.path.elements}
+    preset = "rect"
+    if path.HasField("scalar_path_source"):
+        if path.scalar_path_source.type == ScalarPathSourceArchive.kTSDRoundedRectangle:
+            preset = "roundRect"
+    elif Path.curveTo in drawn and Path.lineTo not in drawn:
+        preset = "ellipse"
+    box = {
+        "width": _points(geometry.size.width),
+        "height": _points(geometry.size.height),
+        "angle": _points(geometry.angle),
+        "preset": preset,
+    }
+    style = objects.get(shape.style.identifier)
+    if style is None or style.message_type != _SHAPE_STYLE:
+        return box
+    styles = _iwa_styles(style.payload, _SHAPE_STYLE, ShapeStyleArchive, objects)
+    return box | _layered(look(each.super.shape_properties) for each in styles)
+
+
+def _points(number: float) -> float:
+    return number if math.isfinite(number) else 0
+
+
+class _Reader(pages_iwa.PagesReader):
+    """The reader, with text boxes, footnotes and page numbers where they
+    stand, and headers and footers by the pages and the places they are for."""
+
+    def __init__(self, *arguments: Any) -> None:
+        super().__init__(*arguments)
+        #: The footnotes read so far.
+        self._apart: list[Block] = []
+
+    def storage_blocks(self, storage: IWAObject) -> list[Block]:
+        try:
+            read = StorageArchive.FromString(storage.payload)
+        except DecodeError:
+            return super().storage_blocks(storage)
+        marks: dict[int, str] = {}
+        for entry in read.table_attachment.entries:
+            if field := self._field(entry.object.identifier):
+                marks[entry.character_index] = _mark(field=field)
+        notes: list[tuple[str, IWAObject]] = []
+        for entry in read.table_footnote.entries:
+            words = self._note_words(entry.object.identifier)
+            if words is not None:
+                marks[entry.character_index], opens = _note()
+                notes.append((opens, words))
+        # Each takes the place of the one character it is anchored at, which
+        # the file counts in UTF-16.
+        text = _MARK.sub("\ufffd", "".join(read.text)).encode("utf-16-le")
+        pieces: list[str] = []
+        reached = 0
+        for at, mark in sorted(marks.items()):
+            pieces += text[reached : 2 * at].decode("utf-16-le", "replace"), mark
+            reached = 2 * at + 2
+        pieces.append(text[reached:].decode("utf-16-le", "replace"))
+        read.text[:] = ["".join(pieces)]
+        blocks = super().storage_blocks(
+            storage._replace(payload=read.SerializePartialToString())
+        )
+        for opens, words in notes:
+            self._apart += _group(opens, self.storage_blocks(words))
+        return blocks
+
+    def _field(self, identifier: int) -> str | None:
+        """The page number or count an attachment writes, as Word names it."""
+        attached = self._objects.get(identifier)
+        if attached is None:
+            return None
+        try:
+            if attached.message_type == _NUMBER:
+                number = NumberAttachmentArchive.FromString(attached.payload)
+                return _FIELDS.get(number.super.kind)
+            if attached.message_type in _TEXTUAL:
+                written = TextualAttachmentArchive.FromString(attached.payload)
+                return _FIELDS.get(written.kind) if written.HasField("kind") else None
+        except DecodeError:
+            pass
+        return None
+
+    def _note_words(self, identifier: int) -> IWAObject | None:
+        """A footnote's text, the first time it is asked for."""
+        note = self._objects.get(identifier)
+        if note is None or note.message_type != archives.TSWP_NOTE:
+            return None
+        named = archives.iwa_reference_field(note.payload, archives.NOTE_STORAGE_FIELD)
+        return self._text(named)
+
+    def _text(self, identifier: int | None) -> IWAObject | None:
+        text = self._objects.get(identifier) if identifier is not None else None
+        if (
+            text is None
+            or text.message_type != archives.TSWP_STORAGE_ARCHIVE
+            or text.identifier in self._emitted
+        ):
+            return None
+        self._emitted.add(text.identifier)
+        return text
+
+    def _drawable_blocks(self, identifier: int) -> list[Block]:
+        blocks = super()._drawable_blocks(identifier)
+        drawable = self._objects.get(identifier)
+        if (
+            not blocks
+            or drawable is None
+            or drawable.message_type != archives.TSWP_SHAPE_INFO
+        ):
+            return blocks
+        try:
+            shape = ShapeInfoArchive.FromString(drawable.payload).super
+        except DecodeError:
+            return blocks
+        return _group(_mark(opens={"shape": _iwa_box(shape, self._objects)}), blocks)
+
+    def footnotes(self, storage: IWAObject) -> list[Any]:
+        return self._apart
+
+    def page_furniture(self, storage: IWAObject) -> tuple[list[Any], list[Any]]:
+        """The headers and footers of the first section that says something in
+        one: a document here has one set."""
+        fields = archives.safe_fields(storage.payload)
+        for _, identifier in archives.iwa_attachment_runs(
+            fields, archives.STORAGE_PAGE_MASTER_FIELD
+        ):
+            master = self._objects.get(identifier)
+            if master is None or master.message_type != pages_iwa.TP_PAGE_MASTER:
+                continue
+            says = archives.safe_fields(master.payload)
+            different, hidden, even = (
+                says.get(field) == [1]
+                for field in (_FIRST_DIFFERENT, _FIRST_HIDDEN, _EVEN_DIFFERENT)
+            )
+            blocks: list[Block] = []
+            for field, pages, has in zip(
+                pages_iwa.PAGE_MASTER_HEADER_FOOTER_FIELDS,
+                ("first", "even", "default"),
+                (different and not hidden, even, True),
+                strict=True,
+            ):
+                named = archives.iwa_reference_field(master.payload, field)
+                both = self._objects.get(named) if named is not None else None
+                if not has or both is None:
+                    continue
+                for part, source in (
+                    ("header", pages_iwa.HEADERS_FIELD),
+                    ("footer", pages_iwa.FOOTERS_FIELD),
+                ):
+                    texts = archives.iwa_reference_list(both.payload, source)
+                    for place, name in zip(_PLACES, texts, strict=False):
+                        text = self._text(name)
+                        if text is not None and (read := self.storage_blocks(text)):
+                            opens = {"part": part, "pages": pages, "place": place}
+                            blocks += _group(_mark(opens=opens), read)
+            if blocks:
+                return blocks + _page(different or hidden, even), []
+        return [], []
+
+
+def _page(first: bool, even: bool) -> list[Block]:
+    says = {"titlePg": first, "evenAndOddHeaders": even}
+    return _group(_mark(opens={"page": says}), [])
 
 
 # A file from iWork '09: XML.
@@ -220,27 +490,28 @@ class _XmlLooks(dict[str | None, _Look]):
     paragraphs: dict[str | None, _Look]
 
 
+def _xml_styles(
+    root: Element, kind: str, read: Callable[[Element], _Look]
+) -> dict[str | None, _Look]:
+    """Every style of a ``kind`` as ``read`` says, on those it builds on."""
+    styles = _read_legacy_styles(root, kind, lambda style: style)
+
+    def layers(style: Element | None) -> Iterator[_Look]:
+        followed: set[int] = set()
+        while style is not None and id(style) not in followed:
+            followed.add(id(style))
+            yield read(style)
+            style = styles.get(style.get(legacy.SF_ATTR_PARENT_IDENT))
+
+    return {name: _layered(layers(style)) for name, style in styles.items()}
+
+
 def _legacy_styles(root: Element, tag: str, decode: Callable[[Element], Any]) -> Any:
     """The reader's own, with looks as what a character style is read as."""
     if tag != legacy.SF_CHARACTER_STYLE:
         return _read_legacy_styles(root, tag, decode)
-
-    def looks(kind: str) -> dict[str | None, _Look]:
-        styles = _read_legacy_styles(root, kind, lambda style: style)
-
-        def look(style: Element | None) -> _Look:
-            layers: list[_Look] = []
-            followed: set[int] = set()
-            while style is not None and id(style) not in followed:
-                followed.add(id(style))
-                layers.append(_xml_look(style))
-                style = styles.get(style.get(legacy.SF_ATTR_PARENT_IDENT))
-            return {key: on for layer in reversed(layers) for key, on in layer.items()}
-
-        return {name: look(style) for name, style in styles.items()}
-
-    characters = _XmlLooks(looks(tag))
-    characters.paragraphs = looks(legacy.SF_PARAGRAPH_STYLE)
+    characters = _XmlLooks(_xml_styles(root, tag, _xml_look))
+    characters.paragraphs = _xml_styles(root, legacy.SF_PARAGRAPH_STYLE, _xml_look)
     return characters
 
 
@@ -254,18 +525,179 @@ def _legacy_runs(paragraph: Element, styles: Any) -> tuple[Run, ...]:
     )
 
 
+_SL = "{http://developer.apple.com/namespaces/sl}"
+
+
+def _xml_group(into: Element, says: str, paragraphs: list[Element]) -> None:
+    """``paragraphs`` at the end of ``into``, in the group the mark ``says``."""
+    SubElement(into, legacy.SF_PARAGRAPH).text = says
+    into.extend(paragraphs)
+    SubElement(into, legacy.SF_PARAGRAPH).text = _mark(**{_CLOSE: True})
+
+
+def _xml_box(shape: Element, looks: dict[str | None, _Look]) -> dict[str, Any]:
+    """A text box, as :func:`_iwa_box` describes one."""
+    named = shape.find(f"{_sf('style')}/{_sf('graphic-style-ref')}")
+    geometry = shape.find(_sf("geometry"))
+    size = geometry.find(_sf("size")) if geometry is not None else None
+
+    def number(of: Element | None, name: str) -> float:
+        return _points(float(of.get(name) or 0)) if of is not None else 0
+
+    path = shape.find(f"{_sf('path')}//{_sf('bezier')}")
+    drawn = (_sfa(path, "path") or "") if path is not None else ""
+    return {
+        "preset": "ellipse" if "C" in drawn and "L" not in drawn else "rect",
+        "width": number(size, f"{{{legacy.SFA_NAMESPACE}}}w"),
+        "height": number(size, f"{{{legacy.SFA_NAMESPACE}}}h"),
+        "angle": number(geometry, _sf("angle")),
+        **looks.get(_sfa(named, "IDREF") if named is not None else None, {}),
+    }
+
+
+def _xml_paint(style: Element) -> _Look:
+    """What a graphic style fills a shape with, and its outline."""
+    look: _Look = {}
+    fill = style.find(f"{_sf('property-map')}/{_sf('fill')}")
+    if fill is not None and len(fill):
+        color = next(fill.iter(_sf("color")), None)
+        look["fill"] = _xml_color(color) if color is not None else ""
+    line = style.find(f"{_sf('property-map')}/{_sf('stroke')}")
+    if line is not None and len(line):
+        color, pattern = (
+            line.find(f".//{_sf('color')}"),
+            line.find(f"*/{_sf('pattern')}"),
+        )
+        none = pattern is not None and pattern.get(_sf("type")) == "empty"
+        look["outline"] = "" if none or color is None else _xml_color(color)
+        look["weight"] = _points(float(line[0].get(_sf("width")) or 0))
+    return look
+
+
+def _xml_masters(style: Element) -> _Look:
+    """What a section's style says of its headers and footers: each by its
+    pages, and which pages have their own."""
+    look: _Look = {}
+    for said in style.find(_sf("property-map")) or ():
+        value = next(iter(said), None)
+        if value is None:
+            continue
+        if value.tag == _sf("pagemaster"):
+            look[said.tag] = {
+                part: value.get(f"{_SL}{part}") for part in ("header", "footer")
+            }
+        elif value.tag == _sf("number"):
+            look[said.tag] = _sfa(value, "number") == "1"
+    return look
+
+
+def _xml_headers(root: Element, into: Element) -> None:
+    """Moves the headers and footers of the first section that says something
+    in one ``into`` the text, each in its group."""
+    parts = {
+        (part, each.get(_sf("name"))): each
+        for part in ("header", "footer")
+        for each in root.iter(_sf(part))
+    }
+    styles = _xml_styles(root, _sf("sectionstyle"), _xml_masters)
+    for section in root.iterfind(f"{_sf('text-storage')}//{_sf('section')}"):
+        says = styles.get(section.get(legacy.SF_ATTR_STYLE), {})
+        first = says.get(_sf("pageMasterFirstPageDifferent"), False)
+        even = says.get(_sf("pageMasterLeftRightPagesDifferent"), False)
+        said = False
+        for pages, kind, has in (
+            ("default", "Odd", True),
+            ("first", "First", first),
+            ("even", "Even", even),
+        ):
+            named = says.get(_sf(f"{kind.lower()}PageMaster"), {})
+            for part in ("header", "footer"):
+                # The file's own, for a section that names none.
+                default = f"SFWPDefault{kind}{part.title()}Identifier"
+                holder = parts.get((part, named.get(part) or default)) if has else None
+                if holder is None or not "".join(holder.itertext()).strip():
+                    continue
+                opens = {"part": part, "pages": pages, "place": _PLACES[0]}
+                paragraphs = list(holder.iter(legacy.SF_PARAGRAPH))
+                _xml_group(into, _mark(opens=opens), paragraphs)
+                said = True
+        if said:
+            page = {"titlePg": first, "evenAndOddHeaders": even}
+            _xml_group(into, _mark(opens={"page": page}), [])
+            break
+    for each in parts.values():
+        each.clear()
+
+
+def _xml_notes(root: Element, into: Element) -> None:
+    """Moves the footnotes ``into`` the text, each in its group, and marks
+    where each is; one that is nowhere goes in as text."""
+    notes: list[list[Element]] = []
+    for holder in root.iter(pages_xml.SF_FOOTNOTES):
+        for paragraph in list(holder.iter(legacy.SF_PARAGRAPH)):
+            if not notes or paragraph.find(f".//{_sf('footnote-mark')}") is not None:
+                notes.append([])
+            notes[-1].append(paragraph)
+        holder.clear()
+    places = list(root.iter(_sf("footnote")))
+    for place, words in zip(places, notes, strict=False):
+        place.text, opens = _note()
+        _xml_group(into, opens, words)
+    for words in notes[len(places) :]:
+        into.extend(words)
+
+
+def _legacy_index(*arguments: Any) -> Element:
+    """The reader's own, with marks in the text and the groups they name."""
+    root = _parse_index(*arguments)
+    written = {
+        _sf("tab"): lambda: "\t",
+        _sf("page-number"): lambda: _mark(field="PAGE"),
+        _sf("page-count"): lambda: _mark(field="NUMPAGES"),
+    }
+    for element in root.iter():
+        for words in ("text", "tail"):
+            if said := getattr(element, words):
+                setattr(element, words, _MARK.sub("\ufffd", said))
+        if element.tag in written:
+            element.text = written[element.tag]()
+    looks = _xml_styles(root, _sf("graphic-style"), _xml_paint)
+    for shape in root.iter(_sf("drawable-shape")):
+        body = shape.find(f"{_sf('text')}/{_sf('text-storage')}/{_sf('text-body')}")
+        if body is not None:
+            held = list(body)
+            body[:] = []
+            _xml_group(body, _mark(opens={"shape": _xml_box(shape, looks)}), held)
+    apart = Element(_sf("text-body"))
+    _xml_notes(root, apart)
+    _xml_headers(root, apart)
+    root.append(apart)
+    return root
+
+
+_parse_index = pages_xml.parse_index
 _read_storage_runs = archives.iwa_storage_runs
 _read_legacy_styles = legacy.legacy_styles
 _read_legacy_runs = legacy.legacy_runs
 archives.iwa_storage_runs = _iwa_storage_runs  # ty: ignore[invalid-assignment]
+pages_iwa.PagesReader = _Reader  # ty: ignore[invalid-assignment]
+pages_xml.parse_index = _legacy_index  # ty: ignore[invalid-assignment]
 pages_xml.legacy_styles = _legacy_styles  # ty: ignore[invalid-assignment]
 pages_xml.legacy_runs = _legacy_runs  # ty: ignore[invalid-assignment]
 
 
 def _paragraph(paragraph: Paragraph) -> dict[str, Any]:
     listed = paragraph.list_label
+    runs: list[Any] = []
+    for run in paragraph.runs:
+        for piece in filter(None, _MARK.split(run.text)):
+            if _MARK.match(piece):
+                says = _marks[ord(piece) - _FIRST_MARK]
+                runs.append(says | {"look": run.formatting})
+            else:
+                runs.append([piece, run.formatting, run.hyperlink])
     return {
-        "runs": [[run.text, run.formatting, run.hyperlink] for run in paragraph.runs],
+        "runs": runs,
         "heading": 1 if paragraph.label == DocItemLabel.TITLE else paragraph.level,
         "list": [listed.depth, listed.enumerated] if listed else None,
     }
@@ -290,6 +722,7 @@ def _table(table: TableData, cells: int) -> dict[str, Any]:
 
 
 def _blocks(path: str, limit: int, cells: int) -> list[dict[str, Any]]:
+    _marks.clear()
     with zipfile.ZipFile(path) as package:
         index = next(
             (name for name in package.namelist() if name.startswith("index.xml")), None
@@ -300,15 +733,26 @@ def _blocks(path: str, limit: int, cells: int) -> list[dict[str, Any]]:
             else pages_xml.read_content(package, index, limit, "")
         )
     blocks: list[dict[str, Any]] = []
-    for block in content.blocks:
+    # The groups the block being read is in, the innermost last.
+    within = [blocks]
+    for block in [*content.blocks, *content.headers, *content.footnotes]:
+        blocks = within[-1]
         if isinstance(block, Paragraph):
-            blocks.append(_paragraph(block))
+            read = _paragraph(block)
+            says = read["runs"][0] if len(read["runs"]) == 1 else None
+            if not isinstance(says, dict) or not {"opens", _CLOSE} & says.keys():
+                blocks.append(read)
+            elif _CLOSE in says:
+                within.pop()
+            else:
+                within.append([])
+                blocks.append(says["opens"] | {"blocks": within[-1]})
         elif isinstance(block, TableData):
             blocks.append(_table(block, cells))
             cells -= block.num_rows * block.num_cols
         elif isinstance(block, Picture) and block.data is not None:
             blocks.append({"picture": block.name})
-    return blocks
+    return within[0]
 
 
 def answer(request: dict[str, Any], limit: int, cells: int) -> dict[str, Any]:

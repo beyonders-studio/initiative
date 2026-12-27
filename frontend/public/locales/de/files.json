@@ -314,7 +314,7 @@
       "markdown": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Listen, Tabellen, Links und Textformatierung kommen mit.",
       "text": "Daraus wird ein Dokument, das du hier bearbeiten kannst, mit dem Text als Absätze.",
       "word": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Farben, Schriftarten, Abstände, Listen, Tabellen, Links, Bilder, Textfelder und Fußnoten werden übernommen, ebenso Papierformat, Seitenränder und die Kopf- und Fußzeilen einer Word-Datei. Kommentare nicht, und nachverfolgte Änderungen gelten als angenommen.",
-      "pages": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Textformatierung, Schriften, Farben, Listen, Tabellen, Links und Bilder kommen mit, ebenso Überschriften mit den englischen Stilnamen von Pages. Seitenlayout, Kopf- und Fußzeilen, Fußnoten, Kommentare und Diagramme bleiben zurück."
+      "pages": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Textformatierung, Schriften, Farben, Listen, Tabellen, Links, Bilder, Textfelder, Fußnoten sowie Kopf- und Fußzeilen kommen mit, ebenso Überschriften mit den englischen Stilnamen von Pages. Seitenlayout, Kommentare und Diagramme bleiben zurück."
     },
     "replaces": "Die hochgeladene Datei und ihre früheren Versionen werden ersetzt. Über den Export bekommst du jederzeit wieder eine Datei.",
     "confirm": "Umwandeln",

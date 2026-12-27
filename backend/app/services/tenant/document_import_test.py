@@ -1296,6 +1296,37 @@ def test_a_file_this_cannot_read_or_hold_is_refused(monkeypatch) -> None:
     assert refused.value.status_code == 413
 
 
+def test_opendocument_boxes_drawn_together_are_text_and_a_turned_one_is_turned() -> (
+    None
+):
+    size = 'svg:width="2in" svg:height="1in"'
+    boxes = "".join(
+        f"<draw:frame {size}><draw:text-box><text:p>{words}</text:p></draw:text-box>"
+        "</draw:frame>"
+        for words in "xy"
+    )
+    group = f"<draw:g>{boxes}<draw:g><draw:rect {size}><text:p>z</text:p></draw:rect></draw:g></draw:g>"
+    # A quarter turn clockwise about its corner, then moved right by its
+    # height, so its corner is where it would be from (-0.5in, 0.5in).
+    turned = (
+        f'<text:p><draw:custom-shape draw:style-name="G" text:anchor-type="char" {size}'
+        ' draw:transform="rotate (-1.5707963267949) translate (1in 0in)"><text:p>t</text:p>'
+        "</draw:custom-shape></text:p>"
+    )
+    read = read_document(
+        FileType.odt,
+        _odt(
+            f"{group}<text:p>a{group}</text:p>{turned}",
+            automatic='<style:style style:name="G" style:family="graphic">'
+            '<style:graphic-properties style:wrap="run-through" draw:stroke="none"/>'
+            "</style:style>",
+        ),
+    )
+    together = "<p>x</p><p>y</p><p>z</p>"
+    assert _body(read).startswith(f"{together}<p>a</p>{together}<p><ac:shape ")
+    assert 'data-rotation="90" data-wrap="front" data-x="-52" data-y="52"' in read.xhtml
+
+
 def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:
     """A Pages file is read by a library; what is ours is how its blocks
     become a document."""
@@ -1357,6 +1388,68 @@ def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> Non
         "<table><tr><th><p>Item</p></th><th><p>Cost</p></th></tr></table>"
     )
     assert read.pictures == {"shot.png": b"picture"}
+
+
+def test_a_pages_files_notes_boxes_and_headers_are_the_documents() -> None:
+    """A box a shape can hold is one, and any other's words are the text's."""
+    sf = "http://developer.apple.com/namespaces/sf"
+
+    def box(paragraphs: str, path: str = "M 0 0 L 9 0") -> str:
+        return (
+            '<sf:drawable-shape><sf:geometry sf:angle="-90"><sf:size sfa:w="110"'
+            ' sfa:h="110"/></sf:geometry><sf:style><sf:graphic-style-ref sfa:IDREF="g"/>'
+            f'</sf:style><sf:path><sf:bezier-path><sf:bezier sfa:path="{path}"/>'
+            "</sf:bezier-path></sf:path><sf:text><sf:text-storage><sf:text-body>"
+            f"{paragraphs}</sf:text-body></sf:text-storage></sf:text></sf:drawable-shape>"
+        )
+
+    def part(kind: str, name: str, words: str) -> str:
+        return (
+            f'<sf:{kind} sf:name="{name}"><sf:text-body><sf:p>{words}</sf:p>'
+            f"</sf:text-body></sf:{kind}>"
+        )
+
+    index = f"""<sl:document xmlns:sl="http://developer.apple.com/namespaces/sl"
+      xmlns:sf="{sf}" xmlns:sfa="http://developer.apple.com/namespaces/sfa"><sf:styles>
+      <sf:sectionstyle sf:ident="s"><sf:property-map><sf:pageMasterFirstPageDifferent>
+        <sf:number sfa:number="1"/></sf:pageMasterFirstPageDifferent><sf:firstPageMaster>
+        <sf:pagemaster sl:header="own"/></sf:firstPageMaster></sf:property-map>
+      </sf:sectionstyle><sf:graphic-style sf:ident="base"><sf:property-map><sf:fill>
+        <sf:color sfa:r="0" sfa:g="1" sfa:b="0" sfa:a="1"/></sf:fill><sf:stroke><sf:stroke
+        sf:width="1"><sf:color sfa:w="0"/><sf:pattern sf:type="empty"/></sf:stroke>
+        </sf:stroke></sf:property-map></sf:graphic-style>
+      <sf:graphic-style sfa:ID="g" sf:parent-ident="base"/>
+      <sf:liststyle sf:ident="u"><sf:list-label-typeinfo sf:type="text"><sf:text-label
+        sf:type="bullet" sf:format="•"/></sf:list-label-typeinfo></sf:liststyle></sf:styles>
+      {box("<sf:p>in</sf:p>", "M 0 0 C 1 1 2 2 3 3")}{box("")}
+      {box('<sf:p sf:list-style="u">item</sf:p>')}
+      {part("header", "SFWPDefaultOddHeaderIdentifier", "every<sf:tab/><sf:page-number/>")}
+      {part("header", "SFWPDefaultEvenHeaderIdentifier", "unused")}
+      {part("header", "own", "first")}
+      <sf:text-storage><sf:footnotes><sf:text-body>
+        <sf:p><sf:footnote-mark/> one</sf:p><sf:p>more</sf:p>
+        <sf:p><sf:footnote-mark/> one</sf:p></sf:text-body></sf:footnotes>
+      <sf:text-body><sf:section sf:style="s"><sf:p>a<sf:footnote/>b<sf:footnote/></sf:p>
+      </sf:section></sf:text-body></sf:text-storage></sl:document>"""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as package:
+        package.writestr("index.xml", index)
+
+    read = read_document(FileType.pages, out.getvalue())
+
+    assert _body(read) == (
+        '<p><ac:shape ac:width="160" ac:height="160" data-shape="ellipse"'
+        ' data-fill="#00ff00" data-rotation="90"><p style="text-align: left;'
+        ' margin-top: 0px; margin-bottom: 0px; line-height: 100%">in</p></ac:shape></p>'
+        "<ul><li><p>item</p></li></ul>"
+        '<p>a<span data-footnote=""><p>one</p><p>more</p></span>'
+        'b<span data-footnote=""><p>one</p></span></p>'
+    )
+    assert read.headers == [
+        ("header", "default", '<div><p>every\t<span data-field="PAGE" /></p></div>'),
+        ("header", "first", "<div><p>first</p></div>"),
+    ]
+    assert read.page == {"titlePg": True}
 
 
 def test_a_word_note_that_refers_to_itself_is_read_once() -> None:

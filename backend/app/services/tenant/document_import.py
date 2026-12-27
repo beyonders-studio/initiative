@@ -323,8 +323,8 @@ def _shape(
     outline's ``weight`` in twips, its colors as hex, ``rotation`` in degrees
     and its ``form`` as its preset's guides, ``name: value``."""
     says = {
-        "ac:width": f"{_editor_px(width):.0f}",
-        "ac:height": f"{_editor_px(height):.0f}",
+        "ac:width": f"{min(_editor_px(width), _SHAPE_SIDE_MAX):.0f}",
+        "ac:height": f"{min(_editor_px(height), _SHAPE_SIDE_MAX):.0f}",
         "data-shape": preset,
         "data-fill": fill,
         "data-outline": outline,
@@ -1970,6 +1970,8 @@ _ODT_COUNTS = {
 _ODT_LINKS = frozenset({"Internet_20_link", "Visited_20_Internet_20_Link"})
 #: The most columns whose widths are read.
 _ODT_MAX_COLUMNS = 1000
+#: Several drawings placed by each other.
+_ODT_GROUP = f"{_DRAW}g"
 #: What a shape's text cannot hold.
 _ODT_UNSHAPED = {
     f"{_TABLE}table",
@@ -1979,9 +1981,16 @@ _ODT_UNSHAPED = {
     f"{_DRAW}a",
     f"{_DRAW}frame",
     f"{_DRAW}custom-shape",
+    _ODT_GROUP,
 }
 #: The shapes text can be in: a picture's or a text box's frame, and one drawn.
 _ODT_FRAMES = (f"{_DRAW}frame", f"{_DRAW}custom-shape")
+#: What turns and places a frame: ``rotate``, in radians counterclockwise about
+#: the text's corner, and ``translate``.
+_ODT_MOVE = re.compile(
+    r"(rotate)\s*\(\s*(-?[\d.]+)|"
+    r"translate\s*\(\s*(-?)([\d.]+[a-z]+)[\s,]+(-?)([\d.]+[a-z]+)"
+)
 #: OpenDocument's names for the shapes that go by others here.
 _ODT_PRESETS = {
     "round-rectangle": "roundRect",
@@ -2284,7 +2293,7 @@ class _Odt:
             self.read_list(container, element, 0, None, self.lists, depth)
         elif tag == f"{_TABLE}table":
             self.table(container, element, depth + 1)
-        elif tag in _ODT_FRAMES:
+        elif tag in _ODT_FRAMES or tag == _ODT_GROUP:
             line = container.block("p")
             self.frame(line, element)
             if self.boxes and not len(line):
@@ -2482,7 +2491,7 @@ class _Odt:
                 for block in child.iterfind(f"{_TEXT}note-body/*"):
                     self.block(words, block, 0)
                 self.neighbours, self.boxes, self.aside = outer
-            elif tag in _ODT_FRAMES:
+            elif tag in _ODT_FRAMES or tag == _ODT_GROUP:
                 self.frame(target, child)
             elif tag == f"{_DRAW}a":
                 for frame in child.iter(f"{_DRAW}frame"):
@@ -2492,18 +2501,25 @@ class _Odt:
                 self.inline(target, child, look)
             _add_words(target, look, child.tail or "")
 
-    def frame(self, target: Element, frame: Element) -> None:
+    def frame(self, target: Element, frame: Element, *, grouped: bool = False) -> None:
+        """A picture, or a text box, which is a shape unless it is ``grouped``
+        with others: those are placed by each other, which a line cannot do."""
+        if frame.tag in (_ODT_GROUP, f"{_DRAW}a"):
+            for child in frame:
+                if child.tag.startswith(_DRAW):
+                    self.frame(target, child, grouped=True)
+            return
         image = frame.find(f"{_DRAW}image")
         href = (image.get(f"{_XLINK}href") or "") if image is not None else ""
         if not href or "://" in href or href.startswith("/"):
             box = frame.find(f"{_DRAW}text-box")
-            if box is None and frame.tag == f"{_DRAW}custom-shape":
+            if box is None and frame.tag != f"{_DRAW}frame":
                 box = frame
             if box is not None and (
                 "".join(box.itertext()).strip()
                 or box.find(f".//{_DRAW}image") is not None
             ):
-                shape = self.shape(frame, box)
+                shape = None if grouped else self.shape(frame, box)
                 if shape is not None:
                     target.append(shape)
                 # More than its words come to, for one in a repeated cell.
@@ -2564,6 +2580,7 @@ class _Odt:
             fill=_css_hex(fill) or "",
             outline=_css_hex(outline) or "",
             weight=weight or 15,
+            rotation=self.placed(frame)[2],
             wrap=self.wrap(frame),
         )
 
@@ -2574,6 +2591,24 @@ class _Odt:
             says = style.frame | says
         return says
 
+    def placed(self, frame: Element) -> tuple[float, float, float]:
+        """Where a frame's corner is before it is turned, in twips, and how far
+        it is turned about its middle, in degrees clockwise."""
+        x, y = (_twips(frame.get(f"{_SVG}{axis}")) for axis in "xy")
+        half = [_twips(frame.get(f"{_SVG}{side}")) / 2 for side in ("width", "height")]
+        across, down, turned = x + half[0], y + half[1], 0.0
+        moves = _ODT_MOVE.findall(frame.get(f"{_DRAW}transform") or "")
+        for rotate, radians, left, right_by, up, down_by in moves:
+            if rotate:
+                angle = float(radians) if radians.count(".") < 2 else 0.0
+                cos, sin = math.cos(angle), math.sin(angle)
+                across, down = across * cos + down * sin, down * cos - across * sin
+                turned -= math.degrees(angle)
+            else:
+                across += -_twips(right_by) if left else _twips(right_by)
+                down += -_twips(down_by) if up else _twips(down_by)
+        return across - half[0], down - half[1], round(turned % 360, 2)
+
     def wrap(self, frame: Element) -> dict[str, str]:
         """How text wraps around a frame, as :func:`_docx_wrap` gives it."""
         says = self.framed(frame)
@@ -2583,10 +2618,11 @@ class _Odt:
         wrap, side = says.get("wrap"), says.get("horizontal-pos")
         if wrap == "run-through":
             behind = says.get("run-through") == "background"
+            x, y, _ = self.placed(frame)
             return {
                 "wrap": "behind" if behind else "front",
-                "x": str(round(_editor_px(_twips(frame.get(f"{_SVG}x"))))),
-                "y": str(round(_editor_px(_twips(frame.get(f"{_SVG}y"))))),
+                "x": str(round(_editor_px(x))),
+                "y": str(round(_editor_px(y))),
             }
         # It names the side the text is on.
         if wrap == "left" or (wrap in ("parallel", "dynamic") and side == "right"):
@@ -2782,6 +2818,10 @@ def _pages_look(says: dict[str, Any]) -> Look:
     return look
 
 
+#: Where in a header or footer its words are, left to right.
+_PAGES_PLACES = ("left", "center", "right")
+
+
 class _Pages:
     def __init__(self, package: zipfile.ZipFile, data: bytes) -> None:
         self.package = package
@@ -2789,6 +2829,10 @@ class _Pages:
         self.pictures: list[str] = []
         self.page: dict[str, Any] = {}
         self.body = _Container(Element("div"))
+        #: Its headers and footers, as :class:`ReadDocument` has them.
+        self.headers: list[tuple[str, str, Element]] = []
+        #: Each footnote's blocks, until the text gets to its number.
+        self.notes: dict[int, list[dict[str, Any]]] = {}
 
     def read(self) -> Element:
         with tempfile.NamedTemporaryFile(suffix=".pages") as copy:
@@ -2802,31 +2846,111 @@ class _Pages:
             raise _too_large()
         if "blocks" not in read:
             raise FileContentError(FileMessages.INVALID_FILE)
+        text: list[dict[str, Any]] = []
+        parts: dict[tuple[str, str], dict[str, list[dict[str, Any]]]] = {}
         for block in read["blocks"]:
-            if "rows" in block:
-                self.table(block["rows"])
-            elif "picture" in block:
-                self.picture(block["picture"])
+            if "note" in block:
+                self.notes[block["note"]] = block["blocks"]
+            elif "part" in block:
+                places = parts.setdefault((block["part"], block["pages"]), {})
+                places[block["place"]] = block["blocks"]
+            elif "page" in block:
+                self.page = block["page"]
             else:
-                self.paragraph(block)
+                text.append(block)
+        self.blocks(self.body, text)
+        for (part, pages), places in parts.items():
+            self.headers.append((part, pages, self.header(places)))
         return self.body.element
 
-    def paragraph(self, block: dict[str, Any]) -> None:
+    def blocks(self, container: _Container, blocks: list[dict[str, Any]]) -> None:
+        for block in blocks:
+            if "rows" in block:
+                self.table(container, block["rows"])
+            elif "picture" in block:
+                self.picture(container, block["picture"])
+            elif "shape" in block:
+                self.shape(container, block["shape"], block["blocks"])
+            else:
+                self.paragraph(container, block)
+
+    def header(self, places: dict[str, list[dict[str, Any]]]) -> Element:
+        """A header's words, aligned where they are, or in a table without
+        lines with a cell for each place (:meth:`_Docx.at_stops`)."""
+        root = Element("div")
+        said = [place for place in _PAGES_PLACES if place in places]
+        into = {place: root for place in said}
+        if len(said) > 1:
+            table = SubElement(root, "table", {"data-auto-fit": "window"})
+            row = SubElement(table, "tr")
+            for place in _PAGES_PLACES:
+                if place in said or place != "center":
+                    bare = {f"border-{side}": "none" for side in _DOCX_SIDES}
+                    into[place] = _styled(SubElement(row, "td"), bare)
+        for place, holder in into.items():
+            self.blocks(_Container(holder), places.get(place, []))
+            for line in holder.findall("p") if place != "left" else ():
+                _styled(line, {"text-align": place})
+        return root
+
+    def shape(
+        self, container: _Container, box: dict[str, Any], held: list[dict[str, Any]]
+    ) -> None:
+        """A text box: a shape, or the text where a shape's cannot hold what is
+        in it, and in a header."""
+        if container is not self.body or not all(
+            "runs" in block
+            and not block["list"]
+            and all(isinstance(run, list) and not run[2] for run in block["runs"])
+            for block in held
+        ):
+            self.blocks(container, held)
+            return
+        if not held:
+            return
+        shape = _shape(
+            box["preset"],
+            max(box["width"], 0) * 20,
+            max(box["height"], 0) * 20,
+            fill=box.get("fill", ""),
+            outline=box.get("outline", ""),
+            weight=box.get("weight", 0) * 20,
+            rotation=round(-box["angle"] % 360, 2),
+        )
+        container.block("p").append(shape)
+        self.blocks(_Container(shape), held)
+        _make_room(shape)
+
+    def paragraph(self, container: _Container, block: dict[str, Any]) -> None:
+        heading = block["heading"]
+        kind = "heading" if heading else ""
+        if container.element.tag == "ac:shape":
+            kind = _SHAPED
+        elif "data-footnote" in container.element.attrib:
+            kind = _NOTE
         if block["list"]:
             depth, ordered = block["list"]
-            target = SubElement(
-                self.body.item(depth, 1 if ordered else None, None), "p"
-            )
+            item = container.item(depth, 1 if ordered else None, None)
+            target, kind = SubElement(item, "p"), kind if kind == _NOTE else ""
         else:
-            heading = block["heading"]
-            target = self.body.block(_heading_tag(heading) if heading else "p")
-        for text, says, link in block["runs"]:
-            look = _pages_look(says or {})
-            self.text(
-                SubElement(target, "a", href=link) if link else target,
-                text,
-                _text_look(look, "" if target.tag == "p" else "heading"),
-            )
+            tag = _heading_tag(heading) if kind == "heading" else "p"
+            target = container.block(tag)
+        for run in block["runs"]:
+            if isinstance(run, list):
+                text, says, link = run
+                look = _text_look(_pages_look(says or {}), kind)
+                into = SubElement(target, "a", href=link) if link else target
+                self.text(into, text, look)
+            elif "field" in run:
+                look = _text_look(_pages_look(run["look"] or {}), kind)
+                field = {"data-field": run["field"]}
+                SubElement(_formatted(target, look), "span", field)
+            else:
+                words = SubElement(target, "span", {"data-footnote": ""})
+                self.blocks(_Container(words), self.notes.pop(run["note"], []))
+        if kind == _SHAPED:
+            layout = _spaced({}, boxed=True)
+            _styled(target, _line_css("left", layout, words=target, breaks=False))
 
     def text(self, target: Element, text: str, look: Look | None = None) -> None:
         for index, line in enumerate(_PAGES_LINE.split(text)):
@@ -2834,8 +2958,8 @@ class _Pages:
                 SubElement(target, "br")
             _add_words(target, look or {}, _PAGES_MARKS.sub("", line))
 
-    def table(self, rows: list[list[list[Any]]]) -> None:
-        out = self.body.block("table")
+    def table(self, container: _Container, rows: list[list[list[Any]]]) -> None:
+        out = container.block("table")
         for row in rows:
             tr = SubElement(out, "tr")
             for text, header, down, across in row:
@@ -2846,12 +2970,12 @@ class _Pages:
                     cell.set("colspan", str(across))
                 self.text(SubElement(cell, "p"), text)
 
-    def picture(self, name: str) -> None:
+    def picture(self, container: _Container, name: str) -> None:
         # Pages writes UTF-8 names without the flag that says so, which
         # zipfile then reads as code page 437.
         for member in (name, name.encode().decode("cp437")):
             if member in self.package.NameToInfo:
                 if member not in self.pictures:
                     self.pictures.append(member)
-                _picture(self.body.block("p"), member, "", 0, 0)
+                _picture(container.block("p"), member, "", 0, 0)
                 return
