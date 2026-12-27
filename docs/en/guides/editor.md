@@ -140,7 +140,7 @@ A picture or shape starts in line, sitting in the text like one very large lette
 2. Select **Text wrapping** on the bar that appears with it.
 3. Pick a layout.
 
-The same choice is under **Layout** › **Wrap text**, and in the menu you get by right-clicking it.
+The same choice is under **Wrap text** on the **Picture** or **Shape** tab, which shows up while one is selected, under **Layout** › **Wrap text**, and in the menu you get by right-clicking it.
 
 | Layout | What the text does |
 |---|---|
@@ -150,7 +150,7 @@ The same choice is under **Layout** › **Wrap text**, and in the menu you get b
 | **Behind text** | Runs over it, as if it weren't there |
 | **In front of text** | Runs under it, so it can hide a few words |
 
-To move one, select it and drag it. In line, it goes where you let go in the text. At an edge, it goes to the start of the paragraph or heading you drop it on, and to the edge on the side you dropped it. Behind or in front, it stays exactly where you drop it, and ++ctrl++ (++cmd++ on a Mac) with an arrow key nudges it a pixel at a time (++shift++ makes that ten). **Format** gives its exact place too, as **From the left** and **From the line**.
+To move one, select it and drag it. In line, it goes where you let go in the text. At an edge, it goes to the start of the paragraph or heading you drop it on, and to the edge on the side you dropped it. Behind or in front, it stays exactly where you drop it, and ++ctrl++ (++cmd++ on a Mac) with an arrow key nudges it a pixel at a time (++shift++ makes that ten). **Format** gives its exact place too, as **X** (from the left of the text) and **Y** (from its line).
 
 ### Line things up on a grid
 
@@ -165,6 +165,39 @@ Resizing works the same way for any picture or shape that isn't in line with the
 Text wraps only around a picture or shape in a plain paragraph or heading. One in a list, a table, a quote, a callout or a column stays in line, and **Text wrapping** is greyed out there with the reason. On a narrow screen, like a phone, everything sits in line so the words have room, and goes back to its layout on a wider one.
 
 PDF and Word exports keep the layout. Markdown has no way to say it, so there the picture sits where it was in the text.
+
+## Stack and group pictures and shapes { #layers }
+
+Pictures and shapes behind or in front of the text lie on top of each other like stickers on a laptop. **Layers** lists the pile, top one first, with **Text** where the words are. It works in documents, wiki pages and posts.
+
+1. Select a picture or shape.
+2. Choose **Layers** on the bar that appears with it. The list opens beside the page.
+3. Drag one up or down by its handle to put it over or under the others. Drag it past **Text** to put it behind the words.
+
+![A shape's tab open on Layers, listing a group named Crest over the text and a banner behind it](../images/editor/layers.webp#only-light)
+![A shape's tab open on Layers, listing a group named Crest over the text and a banner behind it](../images/editor/layers.dark.webp#only-dark)
+
+In the list you can also:
+
+- Click a layer to select it on the page, which is how you get at the one buried under four others.
+- Double-click its name to type a better one than "Rectangle: Rounded Corners".
+- Hide it with the eye. Nobody sees it on the page or in exports until you show it again.
+- Lock it with the padlock, so it can't be moved, changed or deleted by accident.
+
+**Bring forward** and **Send backward** do the same without the list, on the bar or by right-clicking. The menu you get by right-clicking also goes all the way: **Bring to front** and **Send to back**.
+
+### Keep several together as a group
+
+1. Hold ++shift++ and click each picture or shape. They have to be behind or in front of the text, and on the same page.
+2. Choose **Group** on the bar, or press ++ctrl+g++ (++cmd+g++ on a Mac).
+
+The group now moves, resizes and stacks as one. Double-click a part to select it on its own, and drag a layer into or out of the group in **Layers**. **Ungroup**, or ++ctrl+shift+g++, takes it apart and leaves everything where it is.
+
+PDF and Word exports keep the order, and Word gets a real Word group. Groups in Word, OpenDocument and Pages files you convert stay groups.
+
+### Change how one looks
+
+**Format**, the tab beside **Layers**, has the fill, outline, size, place, rotation, shadow and alt text of what's selected. With several selected, the fill, outline and shadow change on all of them, and the buttons at the top line them up with each other.
 
 ## Add a drawing
 
