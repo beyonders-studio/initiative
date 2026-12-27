@@ -285,6 +285,39 @@ A PDF of the document comes out as you see it here, with its text the same size 
 - **Hyphenation** › **Automatic** splits long words at the end of a line.
 - The boxes beside them set how far a paragraph is indented on each side, and the space before and after it.
 
+## Put a header, a footer or page numbers on every page { #headers }
+
+What you write in a header or a footer shows on every page, so a printed page left on the copier still says whose it is.
+
+1. Choose **Insert** › **Header** or **Footer**.
+2. Pick one of the small pages. Each shows what you'll get: your community's name and icon, the file's name, or the page number.
+3. Change anything you like, then press ++esc++ to go back to the text.
+
+![A document's Insert tab with Header open on small pages, each showing a ready-made header](../../images/releases/document-headers.webp#only-light)
+![A document's Insert tab with Header open on small pages, each showing a ready-made header](../../images/releases/document-headers.dark.webp#only-dark)
+
+To write your own, choose **Edit header** or **Edit footer** in the same menu, or double-click the top or bottom of any page. It holds what the page does: words, pictures, tables, links. **Remove header** and **Remove footer** take it off every page again.
+
+**Insert** › **Page number** adds a number to the header or the footer and leaves what's already there. With the cursor in your text, **Page number at the cursor** puts one right there.
+
+While you're writing in one, the **Header and footer** tab has the rest:
+
+| Setting | What it does |
+|---|---|
+| **Different first page** | The first page gets a header and a footer of its own, or none, as a cover usually wants |
+| **Different odd and even pages** | Left and right pages differ, as in a book |
+| **Start at** | The number of the first page |
+
+The file's name and the page numbers keep themselves right when you rename the file or add pages. Headers and footers print in a PDF and go along in a Word copy, and a Word file you turn into a document brings its own. In a PDF of a whole wiki, every page gets the ones from the first page that has any.
+
+## Put today's date in a page
+
+1. Choose **Insert** › **Blocks** › **Date & Time**.
+2. Tick **Update automatically** if the date should always be today's. Leave it off and it stays the day you wrote it, which is what a letter wants.
+3. Pick how it's written. Each choice shows the date as it will read.
+
+A date that updates does so each time somebody opens the page or exports it.
+
 ## Change how a page looks to you
 
 Everything in **View** is for your eyes only. Nobody else's copy changes.

@@ -319,8 +319,8 @@
   if runs.len() == 0 or runs.last().at("text", default: "") == "\n" { runs.push((text: sym.zws)) }
   runs
     .map(r => {
-      // A picture in a table cell, as wide as the cell holds at most.
-      if "picture" in r { return layout(region => render_picture(r.picture, region.width)) }
+      // A picture in a table cell or a header, no wider than its line.
+      if "picture" in r { return box(layout(region => render_picture(r.picture, region.width))) }
       let t = r.at("text", default: "")
       // A "\n" run is a hard break (Lexical linebreak nodes); rendering it as
       // text would collapse to a space.

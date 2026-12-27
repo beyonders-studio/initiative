@@ -205,7 +205,7 @@ def blocks_from_editor_state(
                     "pages": state.get("pages")
                     if state.get("pages") in ("first", "even")
                     else "default",
-                    "blocks": parser.nested(node.get("children") or []),
+                    "blocks": parser.nested(node.get("children") or [], inline=True),
                 }
             )
     # A picture or a shape at an edge holds what wraps around it: the rest of
@@ -262,6 +262,7 @@ class _Parser:
         self.colors = theme.colors.model_dump() if theme else {}
         self.fonts = theme.fonts.model_dump() if theme else {}
         self.blocks: list[dict] = []
+        self.inline = False
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
         # The spacing and the alignment of the paragraph being read, for the
@@ -311,8 +312,8 @@ class _Parser:
                         runs.append({"text": "\n"})
                     runs.extend(self.collect_runs(para.get("children") or [], link))
                 continue
-            if ntype == "image" and cell:
-                # A picture in a table cell stays there, drawn in its run.
+            if ntype == "image" and (cell or self.inline):
+                # A picture in a table cell or a header stays in its line.
                 if picture := self.image_block(node):
                     runs.append({"picture": picture})
                 continue
@@ -568,10 +569,12 @@ class _Parser:
             # its children still export.
             self.walk_children(children)
 
-    def nested(self, children: list) -> list[dict]:
+    def nested(self, children: list, *, inline: bool = False) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
-        document's one asset list, however deep an image sits."""
+        document's one asset list, however deep an image sits. ``inline`` keeps
+        a picture in the line it is in rather than on one of its own."""
         inner = _Parser(self.guild_id, self.theme, self.pictures, self.tables)
+        inner.inline = inline or self.inline
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()

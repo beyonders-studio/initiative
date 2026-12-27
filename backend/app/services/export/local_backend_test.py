@@ -1286,12 +1286,23 @@ async def test_file_pdf_prints_its_own_headers_and_footers():
         _part("header", "even", {"text": "EVEN"}),
         _part("header", "first", *[{"text": "\n"}] * 9, {"text": "COVER"}),
         _part("footer", "default", *number, {"text": "", "field": "NUMPAGES"}),
-        _part("footer", "even", {"text": "", "field": "FILENAME"}),
+        # A picture stays in the line; one gone from storage is its alt text.
+        _part(
+            "footer",
+            "even",
+            {"picture": {"type": "image", "asset": "gone.png", "alt": "Logo"}},
+            {"text": "", "field": "FILENAME"},
+        ),
     ]
     page = {"titlePg": True, "evenAndOddHeaders": True, "pgNumType": {"start": 5}}
 
     async def pages(blocks):
-        data = {"title": "Plan", "footer": "X", "brand": {"name": "Acme"}}
+        data = {
+            "title": "Plan",
+            "footer": "X",
+            "brand": {"name": "Acme"},
+            "assets": [{"key": "gone.png", "name": "gone.png"}],
+        }
         artifacts = await LocalRenderBackend().render(
             RenderRequest(
                 guild_id=1,
@@ -1312,6 +1323,6 @@ async def test_file_pdf_prints_its_own_headers_and_footers():
     cover, even, odd, *_ = drawn = await pages([*lines, *parts])
     assert "COVER" in cover and "ODD" not in cover
     assert cover.count("Line") < bare[0].count("Line") == even.count("Line")
-    assert "EVEN" in even and "Plan" in even and "ODD" not in even
+    assert "EVEN" in even and "LogoPlan" in even and "ODD" not in even
     assert "ODD" in odd and f"7/{len(drawn)}" in odd
     assert "Acme" not in "".join(drawn)
