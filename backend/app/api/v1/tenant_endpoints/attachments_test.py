@@ -167,8 +167,8 @@ async def test_a_pasted_picture_goes_once_no_description_or_comment_shows_it(
     client: AsyncClient, session, acting_user
 ):
     """Taking a picture out of a description or a comment deletes it, unless
-    another task — in an initiative the editor is not in too — or a comment
-    still shows it. A picture pasted from a file keeps its own name, so it is
+    another task — in an initiative the editor is not in too — a task type or a
+    comment still shows it. A picture pasted from a file keeps its own name, so it is
     never a description's to delete. Of what a page discards, only an unsaved
     picture its uploader pasted goes."""
     from app.testing import create_comment, create_task
@@ -187,6 +187,20 @@ async def test_a_pasted_picture_goes_once_no_description_or_comment_shows_it(
     await session.commit()
     await _set_description(client, a, task.id, "Never mind")
     assert await _stored(session, guild_id, shared)
+
+    # A task type made from the task starts new ones with it.
+    in_type = await _paste(client, a)
+    body = f"![shot]({in_type})"
+    task = await create_task(session, a.project, description=body)
+    await session.commit()
+    response = await client.post(
+        a.g(f"/projects/{a.project.id}/task-types"),
+        headers=a.headers,
+        json={"name": "Report", "starting_values": {"description": body}},
+    )
+    assert response.status_code == 201, response.text
+    await _set_description(client, a, task.id, "Never mind")
+    assert await _stored(session, guild_id, in_type)
 
     # A comment showing it keeps it, until the comment lets go of it too.
     in_comment = await _paste(client, a)

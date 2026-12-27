@@ -82,6 +82,13 @@
     "taskSkipped": "Se pasó a la siguiente repetición",
     "skipError": "No se pudo omitir esta repetición"
   },
+  "saveAsType": {
+    "action": "Guardar como tipo de tarea",
+    "description": "Las nuevas tareas de este tipo empiezan con la descripción, la lista de verificación, la prioridad y la repetición de esta tarea. La tarea no cambia.",
+    "submit": "Guardar tipo",
+    "saved": "«{{name}}» ya es un tipo de tarea de este proyecto",
+    "checklistTooLong": "Un tipo puede empezar con hasta {{max}} elementos en la lista de verificación, y esta tarea tiene más."
+  },
   "scope": {
     "title": {
       "edit": "Cambiar una tarea periódica",

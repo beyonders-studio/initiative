@@ -1203,6 +1203,52 @@ describe("TaskPage", () => {
     await waitFor(() => expect(trigger).toHaveAttribute("aria-busy", "true"));
   });
 
+  it("saves the task as a type of its project, under its title until renamed", async () => {
+    const { task } = renderTaskPage({
+      description: "Tools in the shed",
+      dueDate: "2026-10-05T12:00:00.000Z",
+      recurrence: "RRULE:FREQ=DAILY;UNTIL=20261101T120000Z",
+    });
+    Object.assign(task, {
+      checklist: [
+        { id: "a", text: "Turn off the power", done: true },
+        { id: "b", text: "Test the bell", done: false },
+      ],
+    });
+    const created: unknown[] = [];
+    server.use(
+      communityHttp.post("/projects/:projectId/task-types", async ({ request }) => {
+        created.push(await request.json());
+        return HttpResponse.json({ ...buildTaskType({ name: "Doorbell" }), field_ids: [] });
+      })
+    );
+
+    await openActionsMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: /save as task type/i }));
+    const dialog = await screen.findByRole("dialog");
+    const name = within(dialog).getByLabelText(/^name$/i);
+    expect(name).toHaveValue("Wire the doorbell");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Doorbell");
+    await userEvent.click(within(dialog).getByRole("button", { name: /save type/i }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // The repeat's end date stays behind: it would refuse later tasks.
+    expect(created).toEqual([
+      {
+        name: "Doorbell",
+        start_from_type_id: 1,
+        starting_values: {
+          description: "Tools in the shed",
+          checklist: ["Turn off the power", "Test the bell"],
+          priority: "medium",
+          recurrence: "RRULE:FREQ=DAILY",
+          recurrence_strategy: "fixed",
+        },
+      },
+    ]);
+  });
+
   it("still names a status the project has since dropped", async () => {
     // The select is the only place the status is stated, so it has to resolve
     // a column the project no longer lists.

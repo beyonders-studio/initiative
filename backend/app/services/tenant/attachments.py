@@ -303,10 +303,12 @@ async def _still_shown(
     from sqlalchemy import Text, cast
 
     from app.db.soft_delete_filter import select_including_deleted
+    from app.models.tenant.task import TaskType
 
     if filename.startswith(BRAND_FONT_PREFIX):
         return True
-    for model, column in _upload_columns():
+    # A type's starting description can show a picture pasted into a task.
+    for model, column in (*_upload_columns(), (TaskType, "starting_values")):
         if tables is not None and model.__tablename__ not in tables:
             continue
         stmt = select_including_deleted(model.id).where(  # type: ignore[attr-defined]
