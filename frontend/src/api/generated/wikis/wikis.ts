@@ -24,6 +24,7 @@ import type {
   AIStreamEvent,
   ListWikisParams,
   Problem,
+  ReadWikiPageParams,
   ResourceGrantSchema,
   SetWikiGrantsParams,
   ToolDuplicateRequest,
@@ -1106,17 +1107,22 @@ export const useMoveWikiFile = <TError = ErrorType<Problem>, TContext = unknown>
 export const readWikiPage = (
   communityId: number,
   pageId: number,
+  params?: ReadWikiPageParams,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<WikiPageRead>(
-    { url: `/api/v1/c/${communityId}/wiki-pages/${pageId}`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/wiki-pages/${pageId}`, method: "GET", params, signal },
     options
   );
 };
 
-export const getReadWikiPageQueryKey = (communityId: number, pageId: number) => {
-  return [`/api/v1/c/${communityId}/wiki-pages/${pageId}`] as const;
+export const getReadWikiPageQueryKey = (
+  communityId: number,
+  pageId: number,
+  params?: ReadWikiPageParams
+) => {
+  return [`/api/v1/c/${communityId}/wiki-pages/${pageId}`, ...(params ? [params] : [])] as const;
 };
 
 export const getReadWikiPageQueryOptions = <
@@ -1125,6 +1131,7 @@ export const getReadWikiPageQueryOptions = <
 >(
   communityId: number,
   pageId: number,
+  params?: ReadWikiPageParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readWikiPage>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -1132,10 +1139,10 @@ export const getReadWikiPageQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getReadWikiPageQueryKey(communityId, pageId);
+  const queryKey = queryOptions?.queryKey ?? getReadWikiPageQueryKey(communityId, pageId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof readWikiPage>>> = ({ signal }) =>
-    readWikiPage(communityId, pageId, requestOptions, signal);
+    readWikiPage(communityId, pageId, params, requestOptions, signal);
 
   return {
     queryKey,
@@ -1157,6 +1164,7 @@ export function useReadWikiPage<
 >(
   communityId: number,
   pageId: number,
+  params: undefined | ReadWikiPageParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readWikiPage>>, TError, TData>> &
       Pick<
@@ -1177,6 +1185,7 @@ export function useReadWikiPage<
 >(
   communityId: number,
   pageId: number,
+  params?: ReadWikiPageParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readWikiPage>>, TError, TData>> &
       Pick<
@@ -1197,6 +1206,7 @@ export function useReadWikiPage<
 >(
   communityId: number,
   pageId: number,
+  params?: ReadWikiPageParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readWikiPage>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -1213,13 +1223,14 @@ export function useReadWikiPage<
 >(
   communityId: number,
   pageId: number,
+  params?: ReadWikiPageParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readWikiPage>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getReadWikiPageQueryOptions(communityId, pageId, options);
+  const queryOptions = getReadWikiPageQueryOptions(communityId, pageId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

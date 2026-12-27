@@ -21845,6 +21845,11 @@ export type ReadPostParams = {
   include_deleted?: boolean;
 };
 
+export type ReadWikiPageParams = {
+  /** Also return the resource if it is in the trash. For reading a resource back after a deleted event — the row still exists until retention purges it, and access is checked exactly as for a live one. */
+  include_deleted?: boolean;
+};
+
 export type ListFormResponsesParams = {
   /** Only answers to this version. */
   version_id?: number | null;

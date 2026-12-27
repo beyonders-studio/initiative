@@ -63,7 +63,7 @@ export const useWikiPage = (pageId: number | null, options?: QueryOpts<WikiPageR
   const communityId = useActiveCommunityId();
   const { enabled: userEnabled = true, ...rest } = options ?? {};
   const ready = pageId !== null && Number.isFinite(pageId);
-  return useReadWikiPage(communityId, pageId!, {
+  return useReadWikiPage(communityId, pageId!, undefined, {
     query: { enabled: ready && userEnabled, ...rest },
   });
 };
