@@ -462,12 +462,10 @@
   )}
 }
 
-// A table cell: its words in the cell's text defaults (a run's own format
-// wins), on its fill, inside its borders, where its alignment puts them. A
-// cell whose paragraphs set their spacing or alignment has them in
-// `paragraphs`, one each. `room` is how wide its column is: no page ends
-// inside a row, unless one of its cells is taller than a page.
-#let table_cell(runs, st, span, room, paragraphs: none) = {
+// A table cell's words in the cell's text defaults (a run's own format wins).
+// A cell whose paragraphs set their spacing or alignment has them in
+// `paragraphs`, one each.
+#let cell_words(runs, st, paragraphs: none) = {
   let body = {
     let pieces = ((),)
     for r in runs {
@@ -489,11 +487,18 @@
   if "color" in st { font.insert("fill", rgb(st.at("color"))) }
   if "fontSize" in st { font.insert("size", st.at("fontSize") * px) }
   if "fontFamily" in st { font.insert("font", font_of(st.at("fontFamily"))) }
+  text(..font, body)
+}
+
+// A table cell: its words, on its fill, inside its borders, where its
+// alignment puts them. `room` is how wide its column is: no page ends inside
+// a row, unless one of its cells is taller than a page.
+#let table_cell(runs, st, span, room, paragraphs: none) = {
+  let body = cell_words(runs, st, paragraphs: paragraphs)
   let stroke = (:)
   for (side, edge) in st.at("border", default: (:)) { stroke.insert(side, border_stroke(edge)) }
   let h = st.at("align", default: "left")
   let v = st.at("valign", default: "top")
-  body = text(..font, body)
   table.cell(
     breakable: measure(body, width: room * span.at(0)).height + 17 * px > text_height(),
     colspan: span.at(0),
@@ -504,6 +509,38 @@
       + (if v == "middle" { horizon } else if v == "bottom" { bottom } else { top }),
     body,
   )
+}
+
+// Around a cell's words from side to side, its padding and half its lines.
+#let cell_sides = 33 * px
+
+// How wide the columns of a table fitted to its contents are, as a browser
+// shares them out: each as wide as its longest line, or, where the page has
+// less `room` than that, its widest letter and a share of the room left as
+// large as what it is short of. What a merged cell needs past its columns is
+// spread over them by their widths. `cells` have each cell's `runs`, `style`,
+// `paragraphs`, `span` and the column it starts `at`.
+#let fitted_columns(cells, count, room) = {
+  let needs(words) = {
+    let widths = (0pt,) * count
+    for cell in cells.sorted(key: c => c.span) {
+      let own = measure(cell_words(words(cell.runs), cell.style, paragraphs: cell.paragraphs)).width + cell_sides
+      let over = range(cell.at, calc.min(cell.at + cell.span, count))
+      let have = over.map(i => widths.at(i)).sum()
+      if own <= have { continue }
+      for i in over {
+        let share = if have == 0pt { 1 / over.len() } else { widths.at(i) / have }
+        widths.at(i) += (own - have) * share
+      }
+    }
+    widths
+  }
+  let most = needs(runs => runs)
+  if most.sum() <= room { return most }
+  let letters(run) = if "text" in run { (..run, text: run.text.clusters().join("\n", default: "")) } else { run }
+  let least = needs(runs => runs.map(letters))
+  let share = calc.max(0, (room - least.sum()) / (most.sum() - least.sum()))
+  least.zip(most).map(((a, b)) => a + (b - a) * share)
 }
 
 // The icons of the editor's callouts (lucide), by kind.
@@ -623,11 +660,30 @@
       // it holds.
       let widths = b.at("col_widths", default: none)
       let fit = b.at("auto_fit", default: none)
+      let style_at(ri, ci) = if styles == none { (:) } else { styles.at(ri).at(ci) }
+      let span_at(ri, ci) = if spans == none { (1, 1) } else { spans.at(ri).at(ci) }
+      let own_at(ri, ci) = if cell_paragraphs == none { none } else { cell_paragraphs.at(ri).at(ci) }
       context {
-        let columns = if fit == "contents" { (auto,) * width } else if widths == none { (1fr,) * width } else if (
+        let columns = if fit == "contents" {
+          // The columns a cell above reaches down into are taken.
+          let free = (0,) * width
+          let cells = ()
+          for (ri, r) in rows.enumerate() {
+            let at = 0
+            for (ci, runs) in r.enumerate() {
+              while at < width and free.at(at) > ri { at += 1 }
+              if at == width { break }
+              let (across, down) = span_at(ri, ci)
+              cells.push((runs: runs, style: style_at(ri, ci), paragraphs: own_at(ri, ci), span: across, at: at))
+              for i in range(at, calc.min(at + across, width)) { free.at(i) = ri + down }
+              at = calc.min(at + across, width)
+            }
+          }
+          fitted_columns(cells, width, text_width())
+        } else if widths == none { (1fr,) * width } else if (
           fit != "window" and widths.sum() * px <= text_width()
         ) { widths.map(w => w * px) } else { widths.map(w => w * 1fr) }
-        let room = text_width() / width - 33 * px
+        let room = text_width() / width - cell_sides
         let cells = rows
           .enumerate()
           .map(((ri, r)) => {
@@ -635,10 +691,10 @@
               .enumerate()
               .map(((ci, c)) => table_cell(
                 c,
-                if styles == none { (:) } else { styles.at(ri).at(ci) },
-                if spans == none { (1, 1) } else { spans.at(ri).at(ci) },
+                style_at(ri, ci),
+                span_at(ri, ci),
                 room,
-                paragraphs: if cell_paragraphs == none { none } else { cell_paragraphs.at(ri).at(ci) },
+                paragraphs: own_at(ri, ci),
               ))
             // Merged cells are placed by the grid; a short plain row is filled out.
             if spans == none { line + ([],) * (width - r.len()) } else { line }
@@ -653,7 +709,7 @@
           ..cells.slice(head).flatten(),
         ))
         // Beside the next block's own space, not shared with it.
-        v(30 * px)
+        if not b.at("ends", default: false) { v(30 * px) }
       }
     }
   } else if btype == "shape" {
