@@ -885,7 +885,8 @@ async def test_a_mention_it_writes_is_stored_by_row_id(
     [ref] = [
         item["id"]
         for item in members.json()["items"]
-        if item["username"] == member.user.username
+        if (item["username"], item["discriminator"])
+        == (member.user.username, member.user.discriminator)
     ]
 
     posted = await client.post(
