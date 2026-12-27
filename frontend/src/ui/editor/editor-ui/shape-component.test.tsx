@@ -61,3 +61,24 @@ describe("a shape's name", () => {
     expect(await screen.findByRole("group", { name: "In a star" })).toBeInTheDocument();
   });
 });
+
+describe("a shape's words", () => {
+  it("keep the spacing and alignment a Word file's text box gave them", async () => {
+    const textBody = words("Bring garlic");
+    Object.assign(textBody.editorState.root.children[0], {
+      format: "left",
+      $: { lineSpacing: 1, spaceBefore: 0, spaceAfter: 8 },
+    });
+    const document = {
+      root: root([paragraph([shape({ textBody })])]),
+    } as unknown as SerializedEditorState;
+    renderPage(() => <Editor editorSerializedState={document} />);
+
+    const line = (await screen.findByText("Bring garlic")).closest("p");
+    expect(line?.style).toMatchObject({
+      lineHeight: "1.2",
+      paddingBottom: "8px",
+      textAlign: "left",
+    });
+  });
+});

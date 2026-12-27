@@ -42,6 +42,7 @@ import {
   WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
 import { pressedOn, Resizer } from "@/ui/editor/editor-ui/resizer";
+import { drawSpacing } from "@/ui/editor/extensions/paragraph-spacing-extension";
 import {
   $canWrap,
   $setFormat,
@@ -215,6 +216,9 @@ export default function ShapeComponent({
     const node = $getNodeByKey(nodeKey);
     if ($isShapeNode(node) && node.getTextBodyState() !== next) node.setTextBodyState(next);
   });
+
+  // A text box from a Word file keeps its paragraphs' spacing.
+  useEffect(() => drawSpacing(textBody, [ParagraphNode]), [textBody]);
 
   const change = (apply: (node: ShapeNode) => void) =>
     editor.update(() => {

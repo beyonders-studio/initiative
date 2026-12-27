@@ -759,7 +759,7 @@
       set text(fill: rgb(b.ink)) if b.at("ink", default: none) != none
       for inner in held {
         if inner.type == "paragraph" {
-          block(spacing: 0pt, inside(inner, line: 20 * px, render_runs(inner.runs)))
+          block(spacing: 0pt, width: width_of(inner), inside(inner, line: 20 * px, render_runs(inner.runs)))
         } else { render_block(inner, theme: theme, offset: offset) }
       }
     }
