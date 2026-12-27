@@ -84,7 +84,7 @@
   },
   "saveAsType": {
     "action": "Als Aufgabentyp speichern",
-    "description": "Neue Aufgaben dieses Typs beginnen mit Beschreibung, Checkliste, Priorität und Wiederholung dieser Aufgabe. Die Aufgabe selbst bleibt, wie sie ist.",
+    "description": "Neue Aufgaben dieses Typs sehen aus wie diese, mit demselben Layout, Symbol und derselben Farbe, und beginnen mit ihrer Beschreibung, Checkliste, Priorität und Wiederholung. Die Aufgabe selbst bleibt, wie sie ist.",
     "submit": "Typ speichern",
     "saved": "„{{name}}“ ist jetzt ein Aufgabentyp dieses Projekts",
     "checklistTooLong": "Ein Typ kann mit bis zu {{max}} Checklisten-Elementen beginnen, und diese Aufgabe hat mehr."

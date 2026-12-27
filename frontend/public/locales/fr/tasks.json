@@ -84,7 +84,7 @@
   },
   "saveAsType": {
     "action": "Enregistrer comme type de tâche",
-    "description": "Les nouvelles tâches de ce type commencent avec la description, la checklist, la priorité et la répétition de cette tâche. La tâche elle-même ne change pas.",
+    "description": "Les nouvelles tâches de ce type ressemblent à celle-ci, avec la même mise en page, la même icône et la même couleur, et commencent avec sa description, sa checklist, sa priorité et sa répétition. La tâche elle-même ne change pas.",
     "submit": "Enregistrer le type",
     "saved": "« {{name}} » est maintenant un type de tâche de ce projet",
     "checklistTooLong": "Un type peut commencer avec {{max}} éléments de checklist au maximum, et cette tâche en a plus."

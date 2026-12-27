@@ -84,7 +84,7 @@
   },
   "saveAsType": {
     "action": "Save as task type",
-    "description": "New tasks of this type start with this task's description, checklist, priority and repeat. The task itself stays as it is.",
+    "description": "New tasks of this type look like this one, with the same layout, icon and color, and start with its description, checklist, priority and repeat. The task itself stays as it is.",
     "submit": "Save type",
     "saved": "“{{name}}” is now one of this project's task types",
     "checklistTooLong": "A type can start with up to {{max}} checklist lines, and this task has more."

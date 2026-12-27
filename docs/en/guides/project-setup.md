@@ -129,7 +129,7 @@ Already have a task set up just the way you want the next one? Make it the patte
 2. Change the **Name** if you like. It starts as the task's title.
 3. Select **Save type**.
 
-New tasks of that type start with the task's description, checklist (unticked), priority and repeat, and take the icon, color and page of the task's own type. The task you saved stays as it is. Its people, dates, tags and properties don't come along, and neither does the date its repeat ends on.
+New tasks of that type start with the task's description, checklist (unticked), priority and repeat, and look the same: the icon, the color and the whole [page layout](layouts.md#lay-out-a-page), with its groups, properties and required fields. The layout is a copy, so changing one type's page later leaves the other's alone. The task you saved stays as it is. Its people, dates, tags and what its properties are set to don't come along, and neither does the date its repeat ends on.
 
 ### Copy types from another project
 

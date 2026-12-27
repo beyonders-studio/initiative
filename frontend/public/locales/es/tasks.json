@@ -84,7 +84,7 @@
   },
   "saveAsType": {
     "action": "Guardar como tipo de tarea",
-    "description": "Las nuevas tareas de este tipo empiezan con la descripción, la lista de verificación, la prioridad y la repetición de esta tarea. La tarea no cambia.",
+    "description": "Las nuevas tareas de este tipo se ven como esta, con el mismo diseño, icono y color, y empiezan con su descripción, lista de verificación, prioridad y repetición. La tarea no cambia.",
     "submit": "Guardar tipo",
     "saved": "«{{name}}» ya es un tipo de tarea de este proyecto",
     "checklistTooLong": "Un tipo puede empezar con hasta {{max}} elementos en la lista de verificación, y esta tarea tiene más."
