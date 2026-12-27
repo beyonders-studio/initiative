@@ -5,10 +5,10 @@ issues the fetch read, and returns what the envelope carries. Two rules, in
 order.
 
 **Only fields somebody filled in.** A field no fetched issue carries a value
-for creates no definition: it would be a column nobody ever used, dumped on an
-initiative somebody else runs. The same rule narrows options — a select gets
-the values actually seen, not the field's whole allowed set, because adding
-one option later is a click and deleting eleven is not.
+for creates no definition: it would be a column nobody ever used on the
+project. The same rule narrows options — a select gets the values actually
+seen, not the field's whole allowed set, because adding one option later is a
+click and deleting eleven is not.
 
 **Type from the schema.** Jira describes every field with ``schema.type`` (and
 ``schema.items`` for arrays, ``schema.custom`` for a plugin's own kind), so a

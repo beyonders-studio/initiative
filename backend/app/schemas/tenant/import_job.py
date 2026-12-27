@@ -183,7 +183,8 @@ class BackupPlanPlugin(SanitizedBaseModel):
 
 
 class AtlassianPlanProperty(SanitizedBaseModel):
-    """One property the import would create, for the review step's list."""
+    """One field the import would add to its projects as a property, for the
+    review step's list."""
 
     name: str
     type: str

@@ -53,14 +53,14 @@ Jira and Confluence have no file to drop in, so the import reads your Atlassian 
 8. Tick **Bring comments** and **Bring attachments** if you want them.
 9. Select **Start reading**.
 10. Wait while it reads. A big project takes a few minutes, and you can close the window: opening the import again picks up where it was.
-11. Check what it found. Nothing has been written yet. Untick any Jira fields you don't want added as tags.
+11. Check what it found. Nothing has been written yet. Untick any Jira fields you don't want added as properties.
 12. Select **Next**. If nobody in it needs matching, the button says **Start import** instead, and selecting it finishes the job.
 13. Under **Who are these people here?**, check who each person is here. Somebody who's in both Jira and Confluence is asked about once.
 14. Select **Start import**.
 
 The token is used only to read what you picked, and it's deleted as soon as it's been read. The review lists everything coming across, and just as plainly, anything that won't: a project the token can't read, a sprint that never started, the macro somebody installed in 2017 and never mentioned again.
 
-**Each Jira project** becomes a new project here, with its columns, fields, and sub-tasks under their parents. Links between issues come too, and an issue that waits on another in Jira waits on it here. Each sprint becomes an event on a calendar named after its board, so an initiative without calendars gets everything except the sprints, and the review says so first. Pictures sit where the issue showed them, and other attached files land in Files, attached to their task.
+**Each Jira project** becomes a new project here, with its columns, sub-tasks under their parents, and its fields as the project's own **Properties**. Links between issues come too, and an issue that waits on another in Jira waits on it here. Each sprint becomes an event on a calendar named after its board, so an initiative without calendars gets everything except the sprints, and the review says so first. Pictures sit where the issue showed them, and other attached files land in Files, attached to their task.
 
 **Each Confluence space** becomes a [wiki](wikis.md) with its page tree kept as it was: the home page is the home page, children sit under their parents, and labels become tags. A folder, or a parent page that only ever existed to hold its children, becomes a page listing what's inside it. Links between pages point at the imported pages. Panels become callouts, status lozenges become statuses in their own colors, and a decision log becomes a checklist ticked where things were decided. Text and table cells keep their colors, columns their widths, and Mermaid diagrams stay diagrams. Pictures sit where the page showed them, captions and all, and other attached files land in Files, in the wiki under the page they were attached to, so the spreadsheet everyone was told to "just check the attachment" for is one click away. Comments come too, footer and inline, with replies under what they answer; an inline comment marked resolved stays behind. Attachments need Files switched on in the initiative.
 

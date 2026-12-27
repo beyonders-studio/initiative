@@ -289,6 +289,7 @@ class PropertyRestore:
         """Bind the definitions an envelope declares, before any value names
         them, so each is matched with its options or created whole; and with
         ``project_id``, make the project's own properties on it."""
+        definitions = [d for d in definitions if d.name not in self._excluded]
         own = [declared for declared in definitions if declared.project]
         if own and project_id is not None:
             made = await properties_service.copy_definitions(
@@ -305,8 +306,9 @@ class PropertyRestore:
             )
             for place, declared in enumerate(own, start=1):
                 self._project[(declared.name, declared.type)] = made[place]
+            self.created += len(own)
         for declared in definitions:
-            if not declared.project and declared.name not in self._excluded:
+            if not declared.project:
                 await self._tag(declared.name, declared.type, declared=declared)
 
     @property
@@ -416,11 +418,7 @@ class PropertyRestore:
 
     async def attach(self, row: Any, values: list[EnvelopePropertyValue]) -> None:
         """Write ``values`` onto ``row``, a persisted property target."""
-        # The review lists the initiative's tags an import would add, so an
-        # unticked name leaves a project's property of that name alone.
-        values = [
-            pv for pv in values if pv.project or pv.property_name not in self._excluded
-        ]
+        values = [pv for pv in values if pv.property_name not in self._excluded]
         if not values:
             return
         if self._member_handles is None:

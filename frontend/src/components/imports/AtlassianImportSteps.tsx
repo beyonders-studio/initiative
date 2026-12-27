@@ -673,8 +673,8 @@ export interface JiraReviewSummaryProps {
 }
 
 /** What the fetch found, before anything is written: what will arrive, and —
- * said as plainly — what will not. Each property the import would add to the
- * initiative can be unticked here; an unticked one is not created, and no
+ * said as plainly — what will not. Each property the import would add to its
+ * projects can be unticked here; an unticked one is not created, and no
  * task carries its values. */
 export function JiraReviewSummary({ job, excluded, onExcludedChange }: JiraReviewSummaryProps) {
   const { t } = useTranslation("imports");

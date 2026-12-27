@@ -862,6 +862,13 @@ class ProjectMapper:
         keep_issue_types(
             self._tasks, task_types, fields.definitions, fields.issue_counts
         )
+        # A Jira project's fields are the project's own, not the initiative's
+        # tags.
+        for entry in fields.definitions:
+            entry["project"] = True
+        for task in self._tasks:
+            for value in task["properties"]:
+                value["project"] = True
 
         return MappedProject(
             envelope=build_envelope(
