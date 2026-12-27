@@ -364,12 +364,14 @@ function readBlocks(root: HTMLElement): Block[] {
     for (const cut of cuts) moved += cut.by;
     const floats = holders.get(element) ?? [];
     const own = Math.max(0, ...floats.map((each) => y(each.getBoundingClientRect().bottom)));
+    // The space after a paragraph can run past the end of a page.
+    const after = more.row ? 0 : parseFloat(element.style.paddingBottom) || 0;
     const block: Block = {
       element,
       pushes,
       top: start,
       inner: pushes === element ? 0 : top - y(pushes.getBoundingClientRect().top),
-      bottom: Math.max(bottomDrawn, own) - moved,
+      bottom: Math.max(bottomDrawn - after, own) - moved,
       end: bottomDrawn - moved,
       beside: Math.max(0, beside - start),
       refs,
@@ -503,6 +505,14 @@ function clearPages(root: HTMLElement) {
 /** Lay the document in `root` out on pages once, telling whether anything
  *  moved. */
 function layOnce(root: HTMLElement, room: PageRoom) {
+  // Lines to read again are read without the parts moved, which were moved
+  // from where the lines were.
+  for (const element of root.querySelectorAll<HTMLElement>(`[${CUT}]`)) {
+    const was = drawn.get(element);
+    if (!was || lineTops.has(element)) continue;
+    element.removeAttribute(CUT);
+    drawn.set(element, { ...was, cuts: [] });
+  }
   const blocks = readBlocks(root);
   const { places, pages } = placeOnPages(blocks, room);
   let changed = false;
@@ -542,7 +552,9 @@ function layOnce(root: HTMLElement, room: PageRoom) {
     bottom = block.end + shift;
     if (!same(drawn.get(element), own)) {
       changed = true;
-      drawOn(element, own, margin, block.beside);
+      // The outline starts under the space before the paragraph, too.
+      const inside = Math.max(block.beside, parseFloat(element.style.paddingTop) || 0);
+      drawOn(element, own, margin, inside);
     }
     if (pushes !== element) {
       const outer: Drawn = { push, cuts: [] };
