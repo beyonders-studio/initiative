@@ -18,6 +18,7 @@ from app.services.export.lexical import (
     render_markdown,
     write_dates,
 )
+from app.services.import_engine.confluence_storage import storage_to_lexical
 from app.services.tenant.document_import import read_document
 
 GUILD = 7
@@ -1926,3 +1927,41 @@ def test_headers_and_footers_are_words_own_fields():
             ),
         ),
     ]
+
+
+def test_a_footnote_goes_out_and_comes_back_with_its_words():
+    """Its words are Markdown's own footnote and Word's, whichever block its
+    number is in, and are read back from the Word file."""
+
+    def note(*lines):
+        paragraphs = [{"type": "paragraph", "children": [_text(x)]} for x in lines]
+        held = {"type": "footnotetext", "children": paragraphs}
+        return {"type": "footnote", "$slots": {"note": held}}
+
+    cell = {"type": "paragraph", "children": [_text("Cell"), note("Third.")]}
+    state = _state(
+        [
+            {
+                "type": "paragraph",
+                "children": [_text("One"), note("First.", "More."), _text(" and on.")],
+            },
+            {"type": "heading", "tag": "h2", "children": [_text("Two"), note("Next.")]},
+            {
+                "type": "table",
+                "children": [
+                    {
+                        "type": "tablerow",
+                        "children": [{"type": "tablecell", "children": [cell]}],
+                    }
+                ],
+            },
+        ]
+    )
+    written = editor_markdown(state)
+    assert "One[^1] and on.\n\n### Two[^2]" in written and "| Cell[^3] |" in written
+    assert written.endswith("[^1]: First.\n\n    More.\n\n[^2]: Next.\n\n[^3]: Third.")
+
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    made = render_docx({"blocks": blocks}, lambda key: b"")
+    read = storage_to_lexical(read_document(FileType.docx, made).xhtml).content
+    assert editor_markdown(read) == written

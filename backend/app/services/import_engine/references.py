@@ -43,6 +43,7 @@ from sqlalchemy.orm import undefer
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.editor_nodes import nodes_in, with_nodes
 from app.core.file_types import FileType
 from app.core.references import (
     REFERENCE_NODES,
@@ -117,10 +118,7 @@ def detach_editor_references(content: Any) -> Any:
                 # its page holds.
                 return {**node, field: 0, SOURCE_REF: format_ref(kind, node[field])}
             return node
-        children = node.get("children")
-        if isinstance(children, list):
-            return {**node, "children": [walk(child) for child in children]}
-        return node
+        return with_nodes(node, walk)
 
     return {**content, "root": walk(content["root"])}
 
@@ -214,7 +212,7 @@ def has_source_references(content: Any) -> bool:
         if isinstance(node.get(SOURCE_REF), str):
             found = True
             return
-        for child in node.get("children") or []:
+        for child in nodes_in(node):
             walk(child)
 
     walk(content.get("root") if isinstance(content, dict) else None)
@@ -256,10 +254,7 @@ def place_editor_references(content: Any, resolve: Callable[[str], int | None]) 
                 placed[field] = target
                 return placed
             return reference_as_text(node)
-        children = node.get("children")
-        if isinstance(children, list):
-            return {**node, "children": [walk(child) for child in children]}
-        return node
+        return with_nodes(node, walk)
 
     return {**content, "root": walk(content["root"])}
 

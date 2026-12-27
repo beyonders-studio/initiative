@@ -622,7 +622,8 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
             ),
             (
                 "<h1>Fete plan</h1><h2>Stalls</h2><p><strong>All bold</strong></p>"
-                "<p>Bring <em>jam</em> x<sup>2</sup> and "
+                "<p>Bring <em>jam</em> x<sup>2</sup>"
+                '<span data-footnote=""><p>A note</p></span> and '
                 '<a href="https://example.org/">a link</a></p>'
                 '<ol start="2"><li><p>One</p><ul><li><p>One a</p></li></ul></li>'
                 '<li><p>Two</p></li></ol><ol start="7"><li><p>Seven</p></li></ol>'
@@ -861,3 +862,12 @@ def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> Non
         "<table><tr><th><p>Item</p></th><th><p>Cost</p></th></tr></table>"
     )
     assert read.pictures == {"shot.png": b"picture"}
+
+
+def test_a_word_note_that_refers_to_itself_is_read_once() -> None:
+    itself = '<w:p><w:r><w:endnoteReference w:id="2"/><w:t>Words</w:t></w:r></w:p>'
+    read = read_document(
+        FileType.docx,
+        _docx(itself, endnotes=f'<w:endnote w:id="2">{itself}</w:endnote>'),
+    )
+    assert _body(read) == '<p><span data-footnote=""><p>Words</p></span>Words</p>'

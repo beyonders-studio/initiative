@@ -1,9 +1,5 @@
 import { $createCodeNode, $isCodeNode } from "@lexical/code";
-import {
-  $convertToMarkdownString,
-  $generateNodesFromMarkdownString,
-  type Transformer,
-} from "@lexical/markdown";
+import { $generateNodesFromMarkdownString, type Transformer } from "@lexical/markdown";
 import { diffArrays } from "diff";
 import {
   $createParagraphNode,
@@ -23,8 +19,10 @@ import {
 } from "lexical";
 
 import { $bodyBlocks, HeaderFooterNode } from "@/ui/editor/extensions/header-footer-extension";
+import { $readFootnotes, $writeMarkdown } from "@/ui/editor/transformers/markdown-footnotes";
 
-// Both directions use Lexical's CommonMark default (false). This is the
+// Both directions use Lexical's CommonMark default for
+// `shouldPreserveNewLines` (false), here and in `$writeMarkdown`. This is the
 // only configuration that round-trips:
 //   Lexical Para A + Para B  →  "A\n\nB"  →  Lexical Para A + Para B
 //   Lexical LineBreakNode    →  "\\\n"     →  Lexical LineBreakNode
@@ -35,8 +33,6 @@ import { $bodyBlocks, HeaderFooterNode } from "@/ui/editor/extensions/header-foo
 // before the newline) rather than a bare `\n`. A bare `\n` for soft
 // breaks isn't viable here: on re-import CommonMark treats it as
 // whitespace and the break is lost entirely.
-const PRESERVE_NEWLINES_ON_IMPORT = false;
-const PRESERVE_NEWLINES_ON_EXPORT = false;
 
 /** A block of the body, and the Markdown it was written as. */
 interface WrittenBlock {
@@ -71,11 +67,7 @@ const $isBlank = (node: LexicalNode): boolean =>
 
 /** One block's own Markdown. It takes the block out of where it was. */
 const $markdownOf = (block: LexicalNode, transformers: Transformer[]): string =>
-  $convertToMarkdownString(
-    transformers,
-    $createParagraphNode().append(block),
-    PRESERVE_NEWLINES_ON_EXPORT
-  );
+  $writeMarkdown(transformers, $createParagraphNode().append(block));
 
 /**
  * The blocks a Markdown source reads as, with each block of `written` whose
@@ -87,10 +79,13 @@ function $readSource(
   written: readonly WrittenBlock[],
   transformers: Transformer[]
 ): LexicalNode[] {
-  const $read = (markdown: string) =>
-    $generateNodesFromMarkdownString(markdown, transformers, PRESERVE_NEWLINES_ON_IMPORT).filter(
-      (block) => !$isBlank(block)
+  const $read = (markdown: string) => {
+    const holder = $createParagraphNode();
+    $readFootnotes(markdown, transformers, (body) =>
+      holder.append(...$generateNodesFromMarkdownString(body, transformers)).getChildren()
     );
+    return holder.getChildren().filter((block) => !$isBlank(block));
+  };
   const $write = (blocks: LexicalNode[]) => blocks.map((block) => $markdownOf(block, transformers));
   const read = $read(source);
   // Compared as Markdown writes them once read, so a block that does not come
@@ -152,11 +147,7 @@ export function toggleMarkdownSource(editor: LexicalEditor, transformers: Transf
     }
     // Its headers and footers, which Markdown has none of, stay as they are.
     const children = $bodyBlocks();
-    const markdown = $convertToMarkdownString(
-      transformers,
-      $createParagraphNode().append(...children),
-      PRESERVE_NEWLINES_ON_EXPORT
-    );
+    const markdown = $writeMarkdown(transformers, $createParagraphNode().append(...children));
     const codeNode = $createCodeNode("markdown");
     codeNode.append($createTextNode(markdown));
     // An empty body is not worth keeping: what is written takes its place.

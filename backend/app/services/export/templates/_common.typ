@@ -313,6 +313,11 @@
   context str(counter(page).final().first())
 } else if r.field == "FILENAME" { payload.at("title", default: "") } else { r.text }
 
+// Whether a paragraph or a list's item has a footnote. Typst moves a line to
+// the next page with its footnote only where no block that parts holds it, so
+// these are drawn out of one, or in one that doesn't part, where they can be.
+#let noted(b) = b.at("runs", default: ()).any(r => "footnote" in r)
+
 #let render_runs(runs) = {
   // A paragraph with no words, or one that ends in a line break, has an empty
   // line there.
@@ -321,6 +326,8 @@
     .map(r => {
       // A picture in a table cell or a header, no wider than its line.
       if "picture" in r { return box(layout(region => render_picture(r.picture, region.width))) }
+      // A footnote, which the document's template draws.
+      if "footnote" in r { return [#metadata(r.footnote)<footnote>] }
       let t = r.at("text", default: "")
       // A "\n" run is a hard break (Lexical linebreak nodes); rendering it as
       // text would collapse to a space.
@@ -431,21 +438,31 @@
       ..items.map(item_body),
     )
   }
+  let alone(item) = depth == 0 and noted(item)
   // Items indented alike, one after another, are drawn as one list, in a pad
   // only where they are indented: a list in one can't part around a picture.
   let first = 0
   while first < items.len() {
     let left = left_of(items.at(first))
     let next = first + 1
-    while next < items.len() and left_of(items.at(next)) == left { next += 1 }
+    while (
+      next < items.len()
+        and left_of(items.at(next)) == left
+        and not alone(items.at(next - 1))
+        and not alone(items.at(next))
+    ) { next += 1 }
     let drawn = draw(items.slice(first, next), first + lst.at("start", default: 1))
-    block(
+    let drawn = block.with(
       above: item_spacing,
       below: if next < items.len() { item_spacing } else { 0pt },
       width: width,
       inset: (right: if checklist { check_inset } else { item_inset }),
       if left + shift == 0pt { drawn } else { pad(left: left + shift, drawn) },
     )
+    // Fewer lines than a page can end among.
+    if alone(items.at(first)) {
+      context drawn(breakable: measure(drawn(), width: text_width()).height >= 4 * item_line)
+    } else { drawn() }
     first = next
   }
 }
@@ -577,9 +594,10 @@
         fill: if level <= 2 { theme_color("primary") } else { black },
       )
       block(
-        ..outside(b, above: gap, below: 0pt),
+        ..outside(b, above: b.at("above", default: gap), below: 0pt),
         width: 100%,
         sticky: true,
+        breakable: not noted(b),
         stroke: if level == 2 { (bottom: 1 * px + line_color) } else { none },
         inset: if level == 2 { (bottom: 9 * px) } else { 0pt },
         inside(b, line: line * px, in_heading_font(it.body)),
@@ -811,7 +829,14 @@
       },
     )
   } else {
-    block(..outside(b, above: gap, below: 0pt), width: width_of(b), inside(b, par(render_runs(b.at("runs", default: ())))))
+    let drawn = inside(b, par(render_runs(b.at("runs", default: ()))))
+    if noted(b) and drawn.func() != pad {
+      if "above" not in b { v(gap, weak: true) }
+      set par(spacing: 0pt)
+      drawn
+    } else {
+      block(..outside(b, above: b.at("above", default: gap), below: 0pt), width: width_of(b), drawn)
+    }
   }
 }
 
@@ -864,6 +889,51 @@
   })
 }
 
+// A footnote's words, under its `number`, which their first line starts with.
+#let render_note(number, blocks, theme: (:)) = {
+  set text(size: 14 * px, weight: "regular", style: "normal", fill: black, tracking: 0pt)
+  let number = super(size: 0.75em, text(top-edge: "baseline", bottom-edge: "baseline", number)) + h(4 * px)
+  if blocks.len() == 0 or blocks.first().type != "paragraph" { blocks.insert(0, (type: "paragraph", runs: ())) }
+  for (i, b) in blocks.enumerate() {
+    if b.type == "paragraph" {
+      let words = if i == 0 { number } + render_runs(b.runs)
+      block(spacing: 0pt, width: width_of(b), inside(b, line: 20 * px, par(words)))
+    } else { render_block(b, theme: theme) }
+  }
+}
+
+// A paragraph or a heading with footnotes. Typst looks for room for a footnote
+// with its line alone, so one whose line then goes to the next page, with the
+// lines or the block it is kept with, would stay behind. The footnotes in the
+// least of it that can end a page are put in a block as tall as that, which
+// goes to the next page with them, and it is drawn over that block. The least
+// of a paragraph is two lines, or all of fewer than four; of a heading, itself
+// and the least of the `next` block.
+#let held(b, next, theme: (:), offset: 0) = context {
+  let draw = render_block.with(theme: theme, offset: offset)
+  let tall(b) = measure(draw(b), width: text_width()).height
+  let line = 28 * px
+  let least(b) = {
+    let height = tall(b)
+    if b.type == "paragraph" and height >= 4 * line { 2 * line } else { height }
+  }
+  let height = least(b)
+  let number = counter(footnote).get().first()
+  let notes = ()
+  let runs = b.runs
+  for (i, r) in runs.enumerate() {
+    if "footnote" in r and tall((..b, runs: b.runs.slice(0, i + 1))) <= height {
+      notes.push(r)
+      runs.at(i) = (text: str(number + notes.len()), superscript: true)
+    }
+  }
+  if notes.len() == 0 { return draw(b) }
+  if b.type == "heading" and next != none { height = calc.min(height + gap + least(next), text_height()) }
+  block(height: height, breakable: false, above: gap, below: 0pt, hide(render_runs(notes)))
+  v(-height)
+  draw((..b, runs: runs, above: 0pt))
+}
+
 // A document's blocks. A picture or a shape at an edge holds the `count`
 // blocks after it; one behind or in front of the text is a marker the page
 // draws it at (`layers`), taking no room.
@@ -878,7 +948,11 @@
     // paragraph's or a heading's.
     if i == 0 and wrap == none { v((quote: gap, callout: gap, list: item_spacing, code: 8 * px).at(b.type, default: 0pt)) }
     if wrap == none {
-      render_block(b, theme: theme, offset: offset)
+      if noted(b) and spacing_of(b) == (:) and b.type in ("paragraph", "heading") {
+        held(b, blocks.at(i + 1, default: none), theme: theme, offset: offset)
+      } else {
+        render_block(b, theme: theme, offset: offset)
+      }
     } else if wrap.mode == "left" or wrap.mode == "right" {
       count = calc.min(b.at("count", default: 0), blocks.len() - i - 1)
       wrap_around(b, blocks.slice(i + 1, i + 1 + count), theme: theme, offset: offset)

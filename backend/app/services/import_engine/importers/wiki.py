@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.editor_nodes import nodes_in, with_nodes
 from app.core.search import SearchEntityType
 from app.core.tools import Tool, tool_envelope_type
 from app.db.query import ids_in
@@ -589,7 +590,7 @@ def _marks(content: Any, name: str) -> set[str]:
         value = node.get(name)
         if isinstance(value, str) and value:
             found.add(value)
-        for child in node.get("children") or []:
+        for child in nodes_in(node):
             walk(child)
 
     walk(content.get("root") if isinstance(content, dict) else None)
@@ -761,14 +762,7 @@ def _place_references(
         ):
             changed = True
             return place_mention_node(node, mentioned[node["mentionName"]])
-        children = node.get("children")
-        if isinstance(children, list):
-            walked = [walk(child) for child in children]
-            return {
-                **node,
-                "children": [child for child in walked if child is not None],
-            }
-        return node
+        return with_nodes(node, walk)
 
     placed = walk(content.get("root"))
     if not changed:

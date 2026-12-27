@@ -12,8 +12,9 @@ file is built by the same rules an imported page is. A picture is named by its p
 attachment by its filename, and handed back with its bytes for the caller to
 store. The paper, margins and hyphenation of its first section are handed back
 too, as the editor's document keeps them, and so are a Word file's headers and
-footers, with the page numbers, dates and file names in them. Footnotes, comments, text boxes and embedded objects are not read. A tracked insertion reads as written and a
-tracked deletion as gone.
+footers, with the page numbers, dates and file names in them. An endnote reads as
+a footnote. Comments, text boxes and embedded objects are not read. A tracked
+insertion reads as written and a tracked deletion as gone.
 
 The XML is read through defusedxml, one top-level block at a time, and
 nothing is opened before the zip's declared sizes are checked.
@@ -420,8 +421,15 @@ class _Docx:
         #: whether its words are left out, as the page writes its own: not
         #: known (``None``) until the first of them says how they look.
         self.fields: list[tuple[str, bool | None]] = []
+        #: Its footnotes and endnotes, by the tag and id of what refers to
+        #: one, each with what its part links to and shows.
+        self.notes: dict[
+            tuple[str, str], tuple[Element, dict[str, str], dict[str, str]]
+        ] = {}
 
     def read(self) -> Element:
+        for kind in ("footnote", "endnote"):
+            self.read_notes(kind)
         self.read_relationships("word/document.xml")
         self.read_styles()
         self.read_numbering()
@@ -544,6 +552,33 @@ class _Docx:
                     self.page["autoHyphenation"] = _on(element)
                 elif element.tag == f"{_W}evenAndOddHeaders":
                     self.page["evenAndOddHeaders"] = _on(element)
+
+    def read_notes(self, kind: str) -> None:
+        name = f"word/{kind}s.xml"
+        handle = _part(self.package, name)
+        if handle is None:
+            return
+        self.read_relationships(name)
+        with handle:
+            for element in _elements(handle):
+                key = (f"{_W}{kind}Reference", element.get(f"{_W}id") or "")
+                self.notes[key] = (deepcopy(element), self.links, self.images)
+
+    def note(self, target: Element, reference: Element) -> None:
+        """The footnote ``reference`` names, whose words go in with it."""
+        key = (reference.tag, reference.get(f"{_W}id") or "")
+        # Taken out, so one that refers to itself is read once.
+        note = self.notes.pop(key, None)
+        if note is None:
+            return
+        element, links, images = note
+        words = _Container(SubElement(target, "span", {"data-footnote": ""}))
+        outer = self.links, self.images, self.fields, self.breaks
+        self.links, self.images, self.fields = links, images, []
+        for child in element:
+            for block in _unwrapped(child):
+                self.block(words, block, 0)
+        self.links, self.images, self.fields, self.breaks = outer
 
     def read_headers(self) -> None:
         """The headers and footers of the first section that says something in
@@ -981,6 +1016,8 @@ class _Docx:
                 SubElement(target, "br", style="break-after: page")
             elif tag == f"{_W}drawing":
                 self.drawing(target, child)
+            elif tag in (f"{_W}footnoteReference", f"{_W}endnoteReference"):
+                self.note(target, child)
             elif tag == f"{_MC}AlternateContent":
                 choice = child.find(f"{_MC}Choice")
                 if choice is not None:
@@ -1208,10 +1245,9 @@ _ODT_ALIGN = {
     "right": "right",
     "justify": "justify",
 }
-#: Inline content that isn't the text: notes, comments, tracked-change marks.
+#: Inline content that isn't the text: comments, tracked-change marks.
 _ODT_SKIPPED_INLINE = frozenset(
     {
-        f"{_TEXT}note",
         f"{_OFFICE}annotation",
         f"{_OFFICE}annotation-end",
         f"{_TEXT}change",
@@ -1547,6 +1583,10 @@ class _Odt:
                 _add_text(target, "\t")
             elif tag == f"{_TEXT}line-break":
                 SubElement(target, "br")
+            elif tag == f"{_TEXT}note":
+                words = _Container(SubElement(target, "span", {"data-footnote": ""}))
+                for block in child.iterfind(f"{_TEXT}note-body/*"):
+                    self.block(words, block, 0)
             elif tag == f"{_DRAW}frame":
                 self.frame(target, child)
             elif tag == f"{_DRAW}a":

@@ -1393,3 +1393,40 @@ async def test_file_pdf_prints_its_own_headers_and_footers():
     assert "EVEN" in even and "LogoPlan" in even and "ODD" not in even
     assert "ODD" in odd and f"7/{len(drawn)}" in odd
     assert "Acme" not in "".join(drawn)
+
+
+async def test_file_pdf_puts_a_footnote_at_the_foot_of_its_numbers_page():
+    """Wherever on the page the line with its number falls, the last of the
+    page too, and in the first lines of a paragraph kept with the next."""
+    import io
+
+    from pypdf import PdfReader
+
+    blocks = []
+    for n in range(150):
+        note = {
+            "type": "paragraph",
+            "runs": [{"text": f"Note{n}. " * (n % 4 * 12 + 1)}],
+        }
+        runs = [
+            {"text": f"Text{n}. "},
+            {"text": "", "footnote": [note]},
+            {"text": "word " * (n * 37 % 90)},
+        ]
+        blocks.append({"type": "paragraph", "runs": runs})
+    artifacts = await LocalRenderBackend().render(
+        RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(RenderItem(key="doc", data={"title": "Plan", "blocks": blocks}),),
+        )
+    )
+    pages = [
+        page.extract_text()
+        for page in PdfReader(io.BytesIO(artifacts[0].content)).pages
+    ]
+    for n in range(150):
+        (page,) = [page for page in pages if f"Text{n}." in page]
+        assert page.count(f"Note{n}.") == n % 4 * 12 + 1
+        assert page.index(f"Text{n}.") < page.index(f"Note{n}.")

@@ -118,4 +118,18 @@ describe("placeOnPages", () => {
     ]);
     expect(places.map(({ page }) => page)).toEqual([0, 1, 2]);
   });
+
+  it("keeps a footnote on its number's page, whose text ends above it", () => {
+    // A note takes 4px over it, and a page's first 17px more.
+    const { places, pages } = placeOnPages(
+      stack({ height: 50, notes: [{ at: 5, height: 20 }] }, { height: 20 }),
+      ROOM
+    );
+    expect(places.map(({ page }) => page)).toEqual([0, 1]);
+    expect(pages.map(({ noted = 0 }) => noted)).toEqual([41, 0]);
+
+    const moved = placeOnPages(stack({ ...paragraph(10), notes: [{ at: 75, height: 20 }] }), ROOM);
+    expect(moved.places[0]).toMatchObject({ cuts: [{ line: 7 }], notes: [1] });
+    expect(moved.pages.map(({ noted = 0 }) => noted)).toEqual([0, 41]);
+  });
 });

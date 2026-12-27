@@ -35,7 +35,7 @@ import re
 import zipfile
 from collections.abc import Callable, Iterator
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 
 from app.core.palette import PRESET_HEX
 from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
@@ -316,6 +316,17 @@ class _Parser:
                 # A picture in a table cell or a header stays in its line.
                 if picture := self.image_block(node):
                     runs.append({"picture": picture})
+                continue
+            if ntype == "footnote":
+                note = (node.get("$slots") or {}).get("note") or {}
+                runs.append(
+                    {
+                        "text": "",
+                        "footnote": self.nested(
+                            note.get("children") or [], inline=True
+                        ),
+                    }
+                )
                 continue
             if ntype in ("image", "excalidraw", "shape"):
                 # A picture, a drawing or a shape in the text splits the
@@ -1111,7 +1122,7 @@ def draw_shapes(blocks: list[dict]) -> None:
     shape's corner, unturned. A shape the editor could not draw gets none of
     these, and is written as its words. Blocks: for a renderer, off the event
     loop."""
-    shapes = [block for block in _every_block(blocks) if block.get("type") == "shape"]
+    shapes = [each for each in _dicts(blocks) if each.get("type") == "shape"]
     if not shapes:
         return
     keys = (
@@ -1144,7 +1155,7 @@ def write_dates(blocks: list[dict], now: str | None) -> None:
     """Give each date field in ``blocks`` its words, as the page writes them,
     at ``now``, the ISO time on its reader's clock. Blocks, as
     :func:`draw_shapes` does."""
-    dates = list(_dates(blocks))
+    dates = [each for each in _dicts(blocks) if each.get("field") == "DATE"]
     if not now or not dates:
         return
     try:
@@ -1157,23 +1168,14 @@ def write_dates(blocks: list[dict], now: str | None) -> None:
         run["text"] = text
 
 
-def _dates(value: Any) -> Iterator[dict]:
+def _dicts(value: Any) -> Iterator[dict]:
+    """Every block and run in ``value``, however deep, in reading order."""
     if isinstance(value, dict):
-        if value.get("field") == "DATE":
-            yield value
-        else:
-            yield from _dates(list(value.values()))
+        yield value
+        yield from _dicts(list(value.values()))
     elif isinstance(value, list):
         for each in value:
-            yield from _dates(each)
-
-
-def _every_block(blocks: list[dict]):
-    for block in blocks:
-        yield block
-        yield from _every_block(block.get("blocks") or [])
-        for column in block.get("columns") or []:
-            yield from _every_block(column)
+            yield from _dicts(each)
 
 
 #: How the standard shades a path of a shape (a cube's sides): the share of
@@ -1465,11 +1467,26 @@ def _markdown_text(data: dict, *, escape: bool = True) -> str:
     if title:
         lines.append(f"# {title}")
         lines.append("")
-    for block in data.get("blocks") or []:
+    blocks = data.get("blocks") or []
+    notes = [each for each in _dicts(blocks) if "footnote" in each]
+    for number, note in enumerate(notes, start=1):
+        note["number"] = number
+    for block in blocks:
         rendered = _md_block(block, escape=escape)
         if rendered:
             lines.extend(rendered)
             lines.append("")
+    for note in notes:
+        # What goes on after its first line is indented under it.
+        written = [
+            line
+            for block in note["footnote"]
+            if (rendered := _md_block(block, escape=escape))
+            for line in ("", *rendered)
+        ][1:]
+        lines.append(f"[^{note['number']}]: {written[0] if written else ''}".rstrip())
+        lines.extend(f"    {line}" if line else "" for line in written[1:])
+        lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -1694,6 +1711,9 @@ def _md_runs(runs: list[dict], *, escape: bool) -> str:
         if "picture" in run:
             parts.extend(_md_block(run["picture"], escape=escape))
             continue
+        if "footnote" in run:
+            parts.append(f"[^{run['number']}]")
+            continue
         text = run.get("text") or ""
         if not text and "field" in run:
             continue
@@ -1846,6 +1866,7 @@ def render_docx(
     bold cuts of the fonts a reader may not have (the app's own, a brand's
     upload); those the file names are embedded in it."""
     import docx
+    from docx.blkcntnr import BlockItemContainer
     from docx.enum.section import WD_ORIENT, WD_SECTION
     from docx.enum.table import WD_ALIGN_VERTICAL
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
@@ -1908,6 +1929,9 @@ def render_docx(
             if "picture" in run:
                 add_picture(paragraph, run["picture"], room)
                 continue
+            if "footnote" in run:
+                add_footnote(paragraph, run["footnote"])
+                continue
             text = run.get("text") or ""
             if text == "\n":
                 paragraph.add_run().add_break(WD_BREAK.LINE)
@@ -1954,6 +1978,39 @@ def render_docx(
                 link.append(r._r)
             if "field" in run:
                 add_field(r, run)
+
+    footnotes: Any = None
+
+    def add_footnote(paragraph: Any, blocks: list[dict]) -> None:
+        """A footnote's number at the end of ``paragraph``, and ``blocks`` as
+        its words."""
+        nonlocal footnotes, story
+        if footnotes is None:
+            footnotes = _add_footnotes(document)
+        # The first two are the lines over a page's.
+        number = len(footnotes.element) - 1
+        note = OxmlElement("w:footnote", {qn("w:id"): str(number)})
+        footnotes.element.append(note)
+        outer: Any = story
+        story = cast(Any, BlockItemContainer(note, footnotes))
+        for block in _in_line(blocks):
+            add_block(block)
+        if len(note) == 0 or note[-1].tag == qn("w:tbl"):
+            story.add_paragraph()
+        if note[0].tag != qn("w:p"):
+            note.insert(0, OxmlElement("w:p"))
+        for each in story.paragraphs:
+            if each._p.style is None:
+                each.style = _FOOTNOTE_TEXT
+        first = story.paragraphs[0]
+        mark, space = first.add_run(style=_FOOTNOTE_REFERENCE), first.add_run(" ")
+        mark._r.append(OxmlElement("w:footnoteRef"))
+        at = 0 if first._p.pPr is None else 1
+        first._p.insert(at, mark._r)
+        first._p.insert(at + 1, space._r)
+        story = outer
+        reference = OxmlElement("w:footnoteReference", {qn("w:id"): str(number)})
+        paragraph.add_run(style=_FOOTNOTE_REFERENCE)._r.append(reference)
 
     def add_field(r: Any, run: dict) -> None:
         """What ``run`` stands for as Word's own field, which Word updates, in
@@ -2528,6 +2585,61 @@ def render_docx(
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
+
+
+#: Word's own styles for a footnote's words and its number.
+_FOOTNOTE_TEXT = "footnote text"
+_FOOTNOTE_REFERENCE = "footnote reference"
+
+
+def _add_footnotes(document: Any) -> Any:
+    """The part of a Word file that holds its footnotes, with the lines Word
+    draws over a page's, and the styles they are in."""
+    from docx.enum.style import WD_STYLE_TYPE
+    from docx.opc.constants import CONTENT_TYPE, RELATIONSHIP_TYPE
+    from docx.opc.packuri import PackURI
+    from docx.oxml import parse_xml, register_element_cls
+    from docx.oxml.ns import nsdecls
+    from docx.oxml.section import CT_HdrFtr
+    from docx.parts.story import StoryPart
+    from docx.shared import Pt
+
+    # It holds paragraphs and tables, as a header does.
+    register_element_cls("w:footnote", CT_HdrFtr)
+    lines = {"separator": 0, "continuationSeparator": 1}
+    part = StoryPart(
+        PackURI("/word/footnotes.xml"),
+        CONTENT_TYPE.WML_FOOTNOTES,
+        parse_xml(
+            f"<w:footnotes {nsdecls('w', 'r')}>"
+            + "".join(
+                f'<w:footnote w:type="{line}" w:id="{at - 1}"><w:p><w:pPr>'
+                '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+                f"<w:r><w:{line}/></w:r></w:p></w:footnote>"
+                for line, at in lines.items()
+            )
+            + "</w:footnotes>"
+        ),
+        document.part.package,
+    )
+    document.part.relate_to(part, RELATIONSHIP_TYPE.FOOTNOTES)
+    document.settings.element.find("{*}compat").addprevious(
+        parse_xml(
+            f"<w:footnotePr {nsdecls('w')}>"
+            + "".join(f'<w:footnote w:id="{at - 1}"/>' for at in lines.values())
+            + "</w:footnotePr>"
+        )
+    )
+    text = document.styles.add_style(_FOOTNOTE_TEXT, WD_STYLE_TYPE.PARAGRAPH, True)
+    text.base_style = document.styles["Normal"]
+    text.font.size = Pt(14 * _PX_TO_PT)
+    text.paragraph_format.space_after = Pt(0)
+    text.paragraph_format.line_spacing = 1.0
+    number = document.styles.add_style(
+        _FOOTNOTE_REFERENCE, WD_STYLE_TYPE.CHARACTER, True
+    )
+    number.font.superscript = True
+    return part
 
 
 #: What comes before ``w:embedTrueTypeFonts`` in Word's settings, whose
