@@ -283,6 +283,9 @@ async def roster_session(
     """
     context = guild_context(session)
     if install_context(session) is None and not (whole and context and context.guest):
+        # What the request has written, the sharing of a row it has just made
+        # among it, is read with it: its sessions don't flush on their own.
+        await session.flush()
         yield session
         return
     guild_id = routed_guild_id(session)

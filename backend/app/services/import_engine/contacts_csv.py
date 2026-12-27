@@ -66,6 +66,7 @@ from app.services.import_engine import engine as import_engine
 from app.services.import_engine import limits as import_limits
 from app.services.import_engine.common import (
     handle_key,
+    load_guild_member_handles,
     load_initiative_member_handles,
 )
 from app.services.import_engine.contract import (
@@ -578,13 +579,16 @@ async def apply(
     """Make a contact of every row that reads as one. Flush-only; the caller
     commits."""
     initiative_id = place.initiative.id if place.initiative is not None else None
+    # A person is named by handle, among those who can be on the contact: the
+    # initiative's members, or the community's for its own contacts.
     handles = (
-        await load_initiative_member_handles(session, initiative_id=initiative_id)
-        if initiative_id is not None
-        and any(
+        {}
+        if not any(
             d.type is MetadataType.user_reference for d in place.properties.values()
         )
-        else {}
+        else await load_initiative_member_handles(session, initiative_id=initiative_id)
+        if initiative_id is not None
+        else await load_guild_member_handles(session, guild_id=context.guild_id)
     )
     organizations: dict[str, int] = {}
     for existing_id, name in await session.exec(

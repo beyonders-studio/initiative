@@ -340,6 +340,15 @@ async def _apply_update(
         await followed(session, event, "tags")
         updated = True
     if event_in.properties is not None:
+        # What it sends are the event's values in the calendar it may be
+        # moving to, and those of the overrides that follow it: only an
+        # override's own are put back.
+        own = {
+            int(override.id or 0)
+            for override in await occurrences_service.overrides(session, event)
+            if "properties" in override.overridden_fields
+        }
+        carried = [value for value in carried if value.entity_id in own]
         await metadata_service.write_on_update(session, event, event_in.properties)
         await session.flush()
         # The same for its properties.

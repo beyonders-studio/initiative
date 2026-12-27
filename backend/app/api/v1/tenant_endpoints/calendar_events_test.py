@@ -1005,6 +1005,26 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
         (series.id, there.id, "Hall"),
         (override.id, there.id, "Hall"),
     ]
+    # Values sent with a move are the series' there, and its override's,
+    # which follows them; none carried comes back beside them.
+    for sent in ([{"property_id": room.id, "value": "Annex"}], []):
+        back = await client.patch(
+            a.g(f"/calendar-events/{series.id}"),
+            headers=a.headers,
+            json={"calendar_id": source.id if sent else nearby.id, "properties": sent},
+        )
+        assert back.status_code == 200, back.text
+        await route_session_to_guild(session, guild.id)
+        assert (
+            await session.exec(
+                select(MetadataValue.entity_id, MetadataValue.value_text)
+                .where(
+                    MetadataValue.entity_type == "calendar_event",
+                    col(MetadataValue.entity_id).in_([series.id, override.id]),
+                )
+                .order_by(col(MetadataValue.entity_id))
+            )
+        ).all() == ([(series.id, "Annex"), (override.id, "Annex")] if sent else [])
 
     # An initiative that keeps its content in keeps its events.
     initiative.keep_content_in = True

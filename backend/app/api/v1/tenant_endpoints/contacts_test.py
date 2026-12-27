@@ -23,6 +23,7 @@ from app.core.messages import (
     KindMessages,
 )
 from app.core.tools import Tool
+from app.core.user_display import handle_of
 from app.models.platform.guild import AdminSurface, CommunityRole
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.contact import Contact
@@ -30,6 +31,7 @@ from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.metadata import MetadataType
 from app.models.tenant.plugin_member_consent import ConsentAccess, PluginMemberConsent
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
+from app.models.tenant.tag import TagValue
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
 from app.testing import (
@@ -640,3 +642,40 @@ async def test_an_installed_plugin_makes_a_community_contact(
         (holder.id, None, "owner", False, None),
         (None, None, "read", True, None),
     }
+
+
+async def test_a_community_contacts_person_is_one_of_its_members(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A spreadsheet of the community's contacts names a person by handle
+    among the community's members, who need be in no initiative."""
+    admin = await acting_user(guild_role=CommunityRole.admin)
+    member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    await _install(session, admin)
+    owner = await create_tag(
+        session, admin.guild, name="Owner", type=MetadataType.user_reference
+    )
+    rows = io.StringIO()
+    csv.writer(rows).writerows(
+        [["Name", "Tag: Owner"], ["Bloom & Co", handle_of(member.user)]]
+    )
+    preview = await client.post(
+        admin.g("/imports/contacts/preview"),
+        headers={**admin.headers, "Content-Type": "text/plain"},
+        content=rows.getvalue(),
+    )
+    assert preview.status_code == 200, preview.text
+    imported = await client.post(
+        admin.g("/imports/contacts"),
+        headers=admin.headers,
+        json={"content": rows.getvalue(), "columns": preview.json()["columns"]},
+    )
+    assert imported.status_code == 201, imported.text
+    assert imported.json()["result"]["failed_rows"] == []
+
+    await route_session_to_guild(session, admin.guild.id)
+    assert (
+        await session.exec(
+            select(TagValue.value_user_id).where(TagValue.tag_id == owner.id)
+        )
+    ).all() == [member.user.id]
