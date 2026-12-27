@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![An initiative's files with the Folders and Tags panel beside them, open on Maps and the Castle Ravenloft folder inside it](docs/images/releases/file-folders.webp)
 
 - **Tags that hold a value.** A tag can hold a date, a number, a choice, a person and more, set on each thing it's on, and belongs to the community or to one initiative. A choice tag lists each choice as a row, such as "Approval: Draft".
+
+  ![A task's tags, one holding the choice Difficulty: Deadly, above the initiative's Deadline, Owner and XP Reward](docs/images/releases/tags-hold-values.webp)
+  ![The tag picker searched for Difficulty, listing each of its choices as a row, with the task's choice ticked](docs/images/releases/tag-picker-choices.webp)
+  ![An initiative's settings on the Tags tab, listing its tags with each one's type and how many things carry it](docs/images/releases/initiative-tags.webp)
+
 - **Save a task as a task type.** In a task's **⋯**, **Save as task type** gives new tasks its layout, description, checklist, priority and repeat. **Copy from a project** brings the type to your other projects.
 - **Ask somebody to approve a task.** Under **Approval**, ask whoever has to sign off, and the task can't be finished or moved to another project until each of them selects **Approve**. **Request changes** takes a comment that goes on the task, and cards and tables show how many have approved.
 - **Write a widget's number in.** A **Chart**, **Stat** or **Progress** widget's number can be written in by hand rather than queried: pick **Written in** under **Data** in **Configure**. Each number keeps the day it was written, so a **Chart** draws them over time and says whether you're on track for its target.
