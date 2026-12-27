@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import AwareDatetime, ConfigDict, Field, model_validator
 
+from app.core.editor_nodes import nodes_in
 from app.core.identity_boundary import PersonId, with_mention_markup
 from app.schemas.base import LexicalState, MentionStr, SanitizedBaseModel, TitleStr
 from app.schemas.platform.user import ProfileDecorations
@@ -278,10 +279,8 @@ def post_text(body: Any) -> str:
         text = node.get("text")
         if isinstance(text, str) and text:
             parts.append(text)
-        children = node.get("children")
-        if isinstance(children, list):
-            for child in children:
-                walk(child)
+        for child in nodes_in(node):
+            walk(child)
 
     if isinstance(body, dict):
         walk(body.get("root"))

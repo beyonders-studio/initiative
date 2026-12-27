@@ -91,7 +91,10 @@
   overflow-x: scroll;
   table-layout: fixed;
   width: 100%;
-  margin: 0px 0px 30px 0px;
+}
+/* What follows a table sets its own space over it, but another table has none. */
+:has(> .EditorTheme__table) + :has(> .EditorTheme__table) {
+  margin-top: 1.5rem;
 }
 /* Where a new page starts: a dashed line, with its name in the middle in the
    reader's language. */
@@ -176,10 +179,6 @@ tr[data-page-push] > :is(td, th) {
     margin-top: 0;
   }
 }
-/* A table that ends one needs no space for what follows it. */
-:is([data-header-footer], [data-page-part] > * > *) > :last-child > .EditorTheme__table {
-  margin-bottom: 0;
-}
 [data-editing-part] > .ContentEditable__root > :not([data-header-footer]) {
   opacity: 0.5;
 }
@@ -195,6 +194,64 @@ tr[data-page-push] > :is(td, th) {
 }
 [data-field="DATE"]::before {
   content: attr(data-says);
+}
+/* A footnote's number, which the layout counts, raised without making its line
+   taller. */
+[data-footnote] {
+  cursor: pointer;
+}
+[data-footnote]::before,
+[data-footnote-text] > :first-child::before {
+  content: var(--footnote);
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: super;
+}
+[data-footnote-text] > :first-child::before {
+  margin-right: 4px;
+}
+/* Its words are held in the number, and shown where the layout puts them: at
+   the foot of the page, or after the text (`page-flow.ts`). They look the same
+   whatever the number is in. */
+[data-lexical-slot="note"] {
+  position: absolute;
+  top: var(--note-top, 0);
+  left: var(--note-left, 0);
+  width: var(--note-width, 100%);
+  /* Over the clear line above a table's row that starts the next page. */
+  z-index: 1;
+  cursor: text;
+  color: var(--foreground);
+  font-family: var(--theme-body);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 20px;
+  letter-spacing: normal;
+  text-align: start;
+  outline: none;
+  &[data-opens]::before {
+    content: "";
+    position: absolute;
+    top: -12px;
+    width: min(192px, 100%);
+    border-top: 1px solid var(--foreground);
+  }
+  [data-footnote-text] > p {
+    margin: 0;
+    line-height: 20px;
+  }
+}
+/* Not cut off by the table it is written in. */
+.EditorTheme__tableCell:has([data-footnote]) {
+  position: static;
+}
+/* Room after the text for them, where there are no pages. */
+.ContentEditable__root::after {
+  content: "";
+  display: block;
+  clear: both;
+  height: var(--notes-room, 0);
 }
 /* A table whose columns have been resized is as wide as they say. */
 .EditorTheme__table:has(> colgroup) {

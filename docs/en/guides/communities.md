@@ -55,7 +55,7 @@ Three circles sit above the cards:
 | **Yours** | What happened to your things: what you made, what you're assigned to or going to, and what you changed or commented on. |
 | **Comments** | The latest comments from anywhere in the community, with who said what and where. |
 
-The cards aren't strictly newest first. Something recent rises, so does something lots of people are busy with, and so does anything of yours, like the task you're on or a project you subscribed to. Your own changes never make a card, because you were there. Reactions, reading a post and voting in a poll don't make cards either. Anything that changed since your last visit is marked **New**, and each device keeps its own count.
+The cards aren't strictly newest first. Something recent rises, so does something lots of people are busy with, and so does anything of yours, like the task you're on or a project you subscribed to. Plug-ins get cards too, after the things people changed. Your own changes never make a card, because you were there. Reactions, reading a post and voting in a poll don't make cards either. Anything that changed since your last visit is marked **New**, and each device keeps its own count.
 
 Back from a week off and facing forty cards? Where [AI features](../account/ai-features.md) are switched on, **Catch me up** writes you a short summary of what changed since you were last here.
 

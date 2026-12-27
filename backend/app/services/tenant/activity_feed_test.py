@@ -171,6 +171,79 @@ async def test_an_entry_is_an_item_and_what_people_did_to_it(
     assert await tasks() == [older.id, newer.id]
 
 
+async def test_a_plug_ins_change_makes_an_entry_after_peoples(
+    session, acting_user, reading_as
+):
+    """A plug-in's change is the plug-in's, whoever it acted for, and an item
+    only plug-ins changed comes after an older one a person changed. A sync past
+    the plug-ins' own limit leaves people's changes in. What it did for the
+    reader, and its own values, make no entry; a feed without plug-ins has
+    people's alone."""
+    a, b = await _start(session, acting_user)
+
+    async def by_plugin(install: int, person: int | None) -> None:
+        await _log(
+            session,
+            a.guild.id,
+            "UPDATE event_outbox SET actor_install_id = :install,"
+            " actor_user_id = :person"
+            " WHERE actor_user_id IS NULL AND actor_install_id IS NULL",
+            install=install,
+            person=person,
+        )
+
+    both = await create_task(session, a.project)
+    await _by(session, a.guild.id, a.user.id)
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE event_outbox SET occurred_at = now() - interval '3 days'",
+    )
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE tasks SET title = 'Synced' WHERE id = :task",
+        task=both.id,
+    )
+    await by_plugin(7, None)
+    synced = await create_task(session, a.project)
+    await by_plugin(8, a.user.id)
+    await create_task(session, a.project, title="Made for the reader")
+    await by_plugin(8, b.user.id)
+    valued = await create_task(session, a.project, title="Values")
+    await by_plugin(8, None)
+    await _log(
+        session,
+        a.guild.id,
+        "UPDATE event_outbox SET action = 'updated', changed = '{plugin_values}'"
+        " WHERE resource_type = 'tasks' AND resource_id = :task",
+        task=valued.id,
+    )
+    await route_session_to_guild(session, a.guild.id)
+    await session.exec(
+        text(
+            "INSERT INTO event_outbox (txn_id, occurred_at, actor_install_id,"
+            " initiative_id, resource_type, resource_id, action, changed, parents,"
+            " dac_tool, dac_id)"
+            " SELECT txn_id, now(), 8, initiative_id, resource_type, resource_id,"
+            " 'updated', '{title}', parents, dac_tool, dac_id"
+            " FROM event_outbox, generate_series(1, :count)"
+            " WHERE resource_type = 'tasks' AND resource_id = :task"
+            " AND action = 'created'"
+        ).bindparams(task=synced.id, count=activity_feed.CANDIDATE_CHANGES)
+    )
+    await session.commit()
+    clear_rls_context(session)
+
+    first, second = await _feed(reading_as, b)
+    assert (first.entity_id, second.entity_id) == (both.id, synced.id)
+    assert [p.id for p in first.actors] == [a.user.id]
+    assert (second.actors, second.installs, second.actor_count) == ([], [8], 1)
+
+    (alone,) = await _feed(reading_as, b, plugins=False)
+    assert (alone.entity_id, alone.installs) == (both.id, [])
+
+
 async def test_an_entry_names_what_changed_since_a_moment(
     session, acting_user, reading_as
 ):
@@ -407,7 +480,7 @@ async def test_a_catch_up_tells_as_much_as_its_budget_holds(
         task=task.id,
     )
     await _by(session, a.guild.id, a.user.id)
-    # A plug-in's change makes no entry, so it is not told.
+    # A catch-up tells what people did, so a plug-in's change is not told.
     await _log(
         session,
         a.guild.id,

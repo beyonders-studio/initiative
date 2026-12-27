@@ -35,7 +35,7 @@ async def read_activity(
     guild_context: GuildContextDep,
     query: Annotated[ActivityQuery, Query()],
 ) -> ActivityFeedPage:
-    """What people changed lately in what the reader can open, one entry per
+    """What people and plug-ins changed lately in what the reader can open, one entry per
     item, ordered for the reader."""
     entries, has_next = await activity_feed.feed(
         session,

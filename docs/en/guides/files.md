@@ -139,8 +139,8 @@ The budget arrived as an Excel file and the minutes as a Word file, and three pe
 | Numbers (`.numbers`) | Spreadsheet | Each table as a sheet, with its values, formulas, fills and number formats. Charts, pictures and text boxes stay behind. A file from an old version of Numbers brings its values only. |
 | Older Excel (`.xls`) | Spreadsheet | Sheets and values. A formula arrives as the number it showed. |
 | CSV, TSV | Spreadsheet | The rows and columns, as one sheet. |
-| Word (`.docx`), OpenDocument (`.odt`) | Text document | Headings, formatting, lists, tables, links, pictures, and the paper and margins. A Word file brings its headers and footers too. Footnotes, comments and text boxes stay behind. Tracked changes arrive accepted. |
-| Pages (`.pages`) | Text document | Text formatting, lists, tables, links and pictures, and headings that use Pages' English style names. Page layout, colors, headers and footers, footnotes, comments and charts stay behind. |
+| Word (`.docx`), OpenDocument (`.odt`) | Text document | Headings, colors, fonts, spacing, lists and their bullets, tables and their column widths, links, pictures and how the text wraps around them, footnotes, and the paper and margins. A Word file brings its headers and footers too. A color becomes the nearest of the ready-made ones, so it reads well on a light or dark page. Comments and text boxes stay behind. Tracked changes arrive accepted. |
+| Pages (`.pages`) | Text document | Text formatting, fonts, sizes, colors, lists, tables, links and pictures, and headings that use Pages' English style names. Text in a table keeps its words only. Page layout, headers and footers, footnotes, comments and charts stay behind. |
 | Markdown (`.md`) | Text document | Headings, lists, tables, links and formatting. |
 | Plain text (`.txt`) | Text document | The text, as paragraphs. |
 

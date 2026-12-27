@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.editor_nodes import nodes_in, with_nodes
 from app.core.file_types import FileType
 from app.core.identity_boundary import (
     STORED_MENTION,
@@ -74,7 +75,7 @@ def editor_mention_ids(content: Any) -> set[int]:
         user_id = node.get("mentionUserId")
         if node.get("type") in _MENTION_NODES and _is_id(user_id):
             found.add(user_id)
-        for child in node.get("children") or []:
+        for child in nodes_in(node):
             walk(child)
 
     walk(content.get("root") if isinstance(content, dict) else None)
@@ -144,10 +145,7 @@ def detach_editor_mentions(
                 if handle not in named:
                     named.append(handle)
             return detached
-        children = node.get("children")
-        if isinstance(children, list):
-            return {**node, "children": [walk(child) for child in children]}
-        return node
+        return with_nodes(node, walk)
 
     return {**content, "root": walk(content["root"])}, named
 
@@ -174,10 +172,7 @@ def place_editor_mentions(
         handle = node.get(MENTION_HANDLE)
         if node.get("type") in _MENTION_NODES and isinstance(handle, str):
             return place_mention_node(node, account_for(handle))
-        children = node.get("children")
-        if isinstance(children, list):
-            return {**node, "children": [walk(child) for child in children]}
-        return node
+        return with_nodes(node, walk)
 
     return {**content, "root": walk(content["root"])}
 

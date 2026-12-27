@@ -15,6 +15,7 @@ fit, or will not download, is counted rather than guessed at.
 
 from __future__ import annotations
 
+import io
 import re
 import tempfile
 import uuid
@@ -37,6 +38,9 @@ from app.services.import_engine.jira_attachments import (
     file_can_hold,
     file_extension,
 )
+
+#: The most a diagram's source may take: a page is no place for more.
+MAX_DIAGRAM_BYTES = 256 * 1024
 
 _ATTACHMENT_ID = re.compile(r"(?:att)?\d{1,20}")
 
@@ -98,6 +102,8 @@ class PageMedia:
     stored_images: dict[str, StoredImage] = field(default_factory=dict)
     #: Every other file that came over, by filename.
     files: dict[str, StoredImage] = field(default_factory=dict)
+    #: The Mermaid source of each diagram the page draws from a file.
+    diagrams: dict[str, str] = field(default_factory=dict)
 
     def as_files(self, shown: list[str]) -> list[StoredImage]:
         """What becomes an uploaded file: every file, and every picture the
@@ -153,6 +159,7 @@ async def download_page_attachments(
     budget: AssetBudget,
     report: AttachmentReport,
     files_allowed: bool = True,
+    diagrams: set[str] | None = None,
     tick: Callable[[], Awaitable[None]] | None = None,
 ) -> PageMedia:
     """Fetch one page's attachments, within the caps and the shared budget.
@@ -164,10 +171,32 @@ async def download_page_attachments(
     everywhere else.
 
     ``files_allowed`` false is an initiative that cannot take uploaded files:
-    only the pictures come, to be shown where the page put them.
+    only the pictures come, to be shown where the page put them. ``diagrams``
+    names the files the page draws Mermaid diagrams from, whose source goes
+    into the page instead.
     """
     media = PageMedia()
     for attachment in attachments:
+        if (
+            attachment.filename in (diagrams or ())
+            and attachment.size <= MAX_DIAGRAM_BYTES
+        ):
+            source = io.BytesIO()
+            try:
+                await while_beating(
+                    download(attachment, MAX_DIAGRAM_BYTES, source),
+                    tick,
+                    every=HEARTBEAT_SECONDS,
+                )
+            except ImportEngineError as exc:
+                if exc.code == ImportEngineMessages.IMPORT_SOURCE_RATE_LIMITED:
+                    raise
+                report.unreadable += 1
+                continue
+            media.diagrams[attachment.filename] = source.getvalue().decode(
+                errors="replace"
+            )
+            continue
         if attachment.media_type in REFUSED_TYPES or (
             not attachment.is_image
             and not file_can_hold(attachment.filename, attachment.media_type)

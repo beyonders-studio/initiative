@@ -35,6 +35,8 @@
   "clearFormatting": "Formatierung entfernen",
   "collapseCallout": "Hinweisbox zuklappen",
   "columnsLayout": "Spalten",
+  "footnote": "Fußnote",
+  "footnoteNotHere": "Nicht in einer Kopfzeile, Fußzeile oder anderen Fußnote",
   "tableCommands": {
     "insertRowsAbove_one": "Zeile oberhalb einfügen",
     "insertRowsAbove_other": "{{count}} Zeilen oberhalb einfügen",

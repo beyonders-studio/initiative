@@ -18,6 +18,7 @@ import {
   EXCALIDRAW_EXPORT,
   EXCALIDRAW_IMPORT,
 } from "@/ui/editor/transformers/markdown-excalidraw-transformer";
+import { FOOTNOTE } from "@/ui/editor/transformers/markdown-footnotes";
 import { HR } from "@/ui/editor/transformers/markdown-hr-transformer";
 import { IMAGE } from "@/ui/editor/transformers/markdown-image-transformer";
 import { NUMBERED_LISTS } from "@/ui/editor/transformers/markdown-list-transformer";
@@ -38,10 +39,14 @@ export function markdownTransformers(host: readonly Transformer[]): Transformer[
     // Ahead of the code block a drawing's fence would otherwise be read as.
     EXCALIDRAW_IMPORT,
     EXCALIDRAW_EXPORT,
-    createTableTransformer(host.filter((transformer) => transformer.type === "text-match")),
+    createTableTransformer([
+      ...host.filter((transformer) => transformer.type === "text-match"),
+      FOOTNOTE,
+    ]),
     HR,
     IMAGE,
     EMOJI,
+    FOOTNOTE,
     TWEET,
     CHECK_LIST,
     ...NUMBERED_LISTS,

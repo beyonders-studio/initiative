@@ -8,6 +8,7 @@ import {
   $getEditor,
   $getRoot,
   $getSelection,
+  $getSelectionSlotFrame,
   $getState,
   $hasUpdateTag,
   $isElementNode,
@@ -363,7 +364,7 @@ export const HeaderFooterExtension = defineExtension({
       editor.registerCommand(
         SELECT_ALL_COMMAND,
         () => {
-          if (!$headersAndFooters().length) return false;
+          if (!$headersAndFooters().length || $getSelectionSlotFrame($getSelection())) return false;
           $selectSide();
           return true;
         },

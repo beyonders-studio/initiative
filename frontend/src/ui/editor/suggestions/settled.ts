@@ -11,6 +11,8 @@ import { parseSuggestion } from "./suggestion";
 export interface SerializedNode {
   type: string;
   children?: SerializedNode[];
+  /** What it holds beside its children: a footnote's words. */
+  $slots?: Record<string, SerializedNode>;
   text?: string;
   format?: number | string;
   $?: Record<string, unknown>;
@@ -20,7 +22,8 @@ export const suggestionIn = (node: SerializedNode) => parseSuggestion(node.$?.su
 
 /** Whether anything under `node` is suggested. */
 export const holdsSuggestions = (node: SerializedNode): boolean =>
-  suggestionIn(node) !== null || (node.children ?? []).some(holdsSuggestions);
+  suggestionIn(node) !== null ||
+  [...(node.children ?? []), ...Object.values(node.$slots ?? {})].some(holdsSuggestions);
 
 /** `node` without its suggestion. */
 function unmarked(node: SerializedNode): SerializedNode {
@@ -38,27 +41,32 @@ const mergeable = (a: SerializedNode, b: SerializedNode) =>
   JSON.stringify({ ...a, text: "" }) === JSON.stringify({ ...b, text: "" });
 
 function settleChildren(children: SerializedNode[]): SerializedNode[] {
-  const settled: SerializedNode[] = [];
+  const kept: SerializedNode[] = [];
   for (const child of children) {
     const suggestion = suggestionIn(child);
     if (suggestion?.kind === "insert") continue;
     const node = unmarked(child);
     if (suggestion?.was !== undefined) node.format = suggestion.was;
     if (node.children) node.children = settleChildren(node.children);
-    const previous = settled[settled.length - 1];
+    if (node.$slots) {
+      node.$slots = Object.fromEntries(
+        Object.entries(node.$slots).map(([name, held]) => [name, settled(held)])
+      );
+    }
+    const previous = kept[kept.length - 1];
     if (suggestion?.kind === "split" && previous?.children && node.children) {
       // A paragraph that was never broken off.
-      settled[settled.length - 1] = {
+      kept[kept.length - 1] = {
         ...previous,
         children: settleChildren([...previous.children, ...node.children]),
       };
     } else if (previous && mergeable(previous, node)) {
-      settled[settled.length - 1] = { ...previous, text: `${previous.text}${node.text}` };
+      kept[kept.length - 1] = { ...previous, text: `${previous.text}${node.text}` };
     } else {
-      settled.push(node);
+      kept.push(node);
     }
   }
-  return settled;
+  return kept;
 }
 
 /** `node` as it stands: insertions left out, deletions kept as words, formats

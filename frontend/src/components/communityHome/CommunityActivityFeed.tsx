@@ -1,5 +1,5 @@
 /**
- * What people changed lately in the community, a card per item: who did what
+ * What people and plug-ins changed lately in the community, a card per item: who did what
  * to it and when, over a preview of the item itself that opens it. It fills the
  * tray under the front page's rail, one view per circle.
  *
@@ -11,15 +11,20 @@
  */
 
 import { Link } from "@tanstack/react-router";
-import { Activity, History } from "lucide-react";
+import { Activity, History, Puzzle } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ActivityEntry, FeedView } from "@/api/generated/initiativeAPI.schemas";
+import {
+  type ActivityEntry,
+  ActorKind,
+  type FeedView,
+} from "@/api/generated/initiativeAPI.schemas";
 import { useColumnLabel } from "@/components/tools/history/columnLabel";
 import { MentionText } from "@/components/user/MentionText";
 import { ProfileAvatar } from "@/components/user/ProfileAvatar";
 import { useActivityFeed } from "@/hooks/useActivity";
+import { useActorName } from "@/hooks/useActorName";
 import { communityPath, useCommunityPath } from "@/lib/communityUrl";
 import type { ActivityScope } from "@/lib/recentRoute";
 import { FROM_FEED, hitIcon, searchHitPath } from "@/lib/searchResults";
@@ -34,13 +39,17 @@ import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
 
 /** "Ada and 2 others commented and edited", in the reader's language. */
-const useSentence = () => {
+const useSentence = (communityId?: number) => {
   const { t, i18n } = useTranslation("communityHome");
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const and = listFormat(locale, { type: "conjunction" });
+  const actorName = useActorName(communityId);
   return (entry: ActivityEntry) => {
     const count = entry.actor_count;
-    const names = entry.actors.map((person) => getUserDisplayName(person));
+    const names = [
+      ...entry.actors.map((person) => getUserDisplayName(person)),
+      ...entry.installs.map((id) => actorName(ActorKind.plugin, id)),
+    ];
     const rest = count - names.length;
     const people = and.format(rest > 0 ? [...names, t("feed.others", { count: rest })] : names);
     const actions = and.format(entry.verbs.map((verb) => t(`feed.verbs.${verb}`, { count })));
@@ -77,7 +86,7 @@ const FeedCard = ({
   const activeCommunityPath = useCommunityPath();
   const gp = (to: string) =>
     communityId != null ? communityPath(communityId, to) : activeCommunityPath(to);
-  const sentence = useSentence();
+  const sentence = useSentence(communityId);
   const edited = useEdited()(entry);
   const Icon = hitIcon(entry);
   const path = searchHitPath(entry);
@@ -90,6 +99,14 @@ const FeedCard = ({
         <div className="flex shrink-0 -space-x-3">
           {entry.actors.map((person) => (
             <ProfileAvatar key={person.id} user={person} ring className="size-9" />
+          ))}
+          {entry.installs.map((id) => (
+            <span
+              key={`plugin:${id}`}
+              className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground ring-4 ring-card"
+            >
+              <Puzzle className="size-4" aria-hidden="true" />
+            </span>
           ))}
         </div>
         <div className="min-w-0 flex-1">

@@ -101,8 +101,15 @@
     }
   }
   body = in_lines(if "line" in s { 1.2em * s.line } else { line }, body)
-  if ("before", "after", "left", "right").any(side => side in s) { body = pad(..pads(b), body) }
+  let (top, bottom, left, right) = pads(b)
+  if left != 0pt or right != 0pt { body = pad(left: left, right: right, body) }
+  if top == 0pt and bottom == 0pt { return body }
+  // Not in the pad, which would keep them clear on every page it goes on to.
+  set par(spacing: 0pt)
+  set block(spacing: 0pt)
+  v(top)
   body
+  v(bottom)
 }
 
 // The pictures and shapes behind the text (`front: false`) or in front of
@@ -313,6 +320,11 @@
   context str(counter(page).final().first())
 } else if r.field == "FILENAME" { payload.at("title", default: "") } else { r.text }
 
+// Whether a paragraph or a list's item has a footnote. Typst moves a line to
+// the next page with its footnote only where no block that parts holds it, so
+// these are drawn out of one, or in one that doesn't part, where they can be.
+#let noted(b) = b.at("runs", default: ()).any(r => "footnote" in r)
+
 #let render_runs(runs) = {
   // A paragraph with no words, or one that ends in a line break, has an empty
   // line there.
@@ -321,6 +333,8 @@
     .map(r => {
       // A picture in a table cell or a header, no wider than its line.
       if "picture" in r { return box(layout(region => render_picture(r.picture, region.width))) }
+      // A footnote, which the document's template draws.
+      if "footnote" in r { return [#metadata(r.footnote)<footnote>] }
       let t = r.at("text", default: "")
       // A "\n" run is a hard break (Lexical linebreak nodes); rendering it as
       // text would collapse to a space.
@@ -385,6 +399,8 @@
     }
   }
   let items = lst.at("items", default: ())
+  // None between items that set the space before them, as in the editor.
+  let apart = if items.all(item => "before" in spacing_of(item)) { 0pt } else { item_spacing }
   // The width of the text where an item has its own alignment.
   let width = if items.any(item => "align" in item) { 100% } else { auto }
   // A marker ends 8px before its item's words.
@@ -392,7 +408,7 @@
   let draw(items, start) = if checklist {
     grid(
       columns: (check_inset, 1fr),
-      row-gutter: item_spacing,
+      row-gutter: apart,
       // A box sits beside its item's first line, past the item's space before.
       ..items
         .map(item => {
@@ -417,7 +433,7 @@
       numbering: n => marker(in_lines(item_line, numbering(pattern, n))),
       start: start,
       body-indent: 8 * px,
-      spacing: item_spacing,
+      spacing: apart,
       ..items.map(item_body),
     )
   } else {
@@ -427,25 +443,35 @@
         box(baseline: 3 * px, image("assets/" + bullet.asset, width: 16 * px, height: 16 * px, fit: "contain"))
       } else { h(1fr) + box(baseline: -3 * px, circle(radius: 2.75 * px, fill: black)) })),
       body-indent: 8 * px,
-      spacing: item_spacing,
+      spacing: apart,
       ..items.map(item_body),
     )
   }
+  let alone(item) = depth == 0 and noted(item)
   // Items indented alike, one after another, are drawn as one list, in a pad
   // only where they are indented: a list in one can't part around a picture.
   let first = 0
   while first < items.len() {
     let left = left_of(items.at(first))
     let next = first + 1
-    while next < items.len() and left_of(items.at(next)) == left { next += 1 }
+    while (
+      next < items.len()
+        and left_of(items.at(next)) == left
+        and not alone(items.at(next - 1))
+        and not alone(items.at(next))
+    ) { next += 1 }
     let drawn = draw(items.slice(first, next), first + lst.at("start", default: 1))
-    block(
-      above: item_spacing,
-      below: if next < items.len() { item_spacing } else { 0pt },
+    let drawn = block.with(
+      above: apart,
+      below: if next < items.len() { apart } else { 0pt },
       width: width,
       inset: (right: if checklist { check_inset } else { item_inset }),
       if left + shift == 0pt { drawn } else { pad(left: left + shift, drawn) },
     )
+    // Fewer lines than a page can end among.
+    if alone(items.at(first)) {
+      context drawn(breakable: measure(drawn(), width: text_width()).height >= 4 * item_line)
+    } else { drawn() }
     first = next
   }
 }
@@ -577,11 +603,13 @@
         fill: if level <= 2 { theme_color("primary") } else { black },
       )
       block(
-        ..outside(b, above: gap, below: 0pt),
+        ..outside(b, above: b.at("above", default: gap), below: 0pt),
         width: 100%,
         sticky: true,
+        breakable: not noted(b),
         stroke: if level == 2 { (bottom: 1 * px + line_color) } else { none },
-        inset: if level == 2 { (bottom: 9 * px) } else { 0pt },
+        // Its own space over its line, or the space after it.
+        inset: if level == 2 { (bottom: if "after" in spacing_of(b) { 1 * px } else { 9 * px }) } else { 0pt },
         inside(b, line: line * px, in_heading_font(it.body)),
       )
     }
@@ -644,7 +672,17 @@
     render_list(b, color: theme_color("primary"))
   } else if btype == "image" {
     // It stands on its line, whose words would reach 8px below it.
-    context block(above: gap, below: 0pt, inset: (bottom: if "wrap" in b { 0pt } else { 8 * px }), render_picture(b, text_width()))
+    context {
+      let drawn = render_picture(b, text_width())
+      if "caption" in b {
+        // Its words go no wider than it is.
+        drawn = block(width: measure(drawn, width: text_width()).width, {
+          block(spacing: 0pt, drawn)
+          block(above: 4 * px, below: 0pt, in_lines(28 * px, emph(b.caption)))
+        })
+      }
+      block(above: gap, below: 0pt, inset: (bottom: if "wrap" in b { 0pt } else { 8 * px }), drawn)
+    }
   } else if btype == "table" {
     let rows = b.at("rows", default: ())
     if rows.len() > 0 {
@@ -708,8 +746,6 @@
           ..(if head > 0 { (table.header(..cells.slice(0, head).flatten()),) } else { () }),
           ..cells.slice(head).flatten(),
         ))
-        // Beside the next block's own space, not shared with it.
-        if not b.at("ends", default: false) { v(30 * px) }
       }
     }
   } else if btype == "shape" {
@@ -811,7 +847,17 @@
       },
     )
   } else {
-    block(..outside(b, above: gap, below: 0pt), width: width_of(b), inside(b, par(render_runs(b.at("runs", default: ())))))
+    let words = par(render_runs(b.at("runs", default: ())))
+    let (left, right) = pads(b)
+    let above = outside(b, above: b.at("above", default: gap), below: 0pt)
+    if noted(b) and right == 0pt and (left == 0pt or b.at("align", default: "") not in ("center", "right")) {
+      // Its space and its indent, without a pad.
+      if "before" not in spacing_of(b) and "above" not in b { v(gap, weak: true) }
+      set par(spacing: 0pt, first-line-indent: (amount: left, all: true), hanging-indent: left)
+      inside((..b, spacing: (..spacing_of(b), left: 0)), words)
+    } else {
+      block(..above, width: width_of(b), inside(b, words))
+    }
   }
 }
 
@@ -864,6 +910,57 @@
   })
 }
 
+// A footnote's words, under its `number`, which their first line starts with.
+#let render_note(number, blocks, theme: (:)) = {
+  set text(size: 14 * px, weight: "regular", style: "normal", fill: black, tracking: 0pt)
+  let number = super(size: 0.75em, text(top-edge: "baseline", bottom-edge: "baseline", number)) + h(4 * px)
+  if blocks.len() == 0 or blocks.first().type != "paragraph" { blocks.insert(0, (type: "paragraph", runs: ())) }
+  for (i, b) in blocks.enumerate() {
+    if b.type == "paragraph" {
+      let words = if i == 0 { number } + render_runs(b.runs)
+      block(spacing: 0pt, width: width_of(b), inside(b, line: 20 * px, par(words)))
+    } else { render_block(b, theme: theme) }
+  }
+}
+
+// A paragraph or a heading with footnotes. Typst looks for room for a footnote
+// with its line alone, so one whose line then goes to the next page, with the
+// lines or the block it is kept with, would stay behind. The footnotes in the
+// least of it that can end a page are put in a block as tall as that, which
+// goes to the next page with them, and it is drawn over that block. The least
+// of a paragraph is two lines, or all of fewer than four; of a heading, itself
+// and the least of the `next` block.
+#let held(b, next, theme: (:), offset: 0) = context {
+  let draw = render_block.with(theme: theme, offset: offset)
+  let tall(b) = measure(draw(b), width: text_width()).height
+  let least(b) = {
+    let height = tall(b)
+    if b.type != "paragraph" { return height }
+    let (top, bottom) = pads(b)
+    let s = spacing_of(b)
+    let line = if "line" in s { 1.2 * s.line * 16 * px } else { 28 * px }
+    let words = height - top - bottom
+    top + if words >= 4 * line { 2 * line } else { words }
+  }
+  let height = least(b)
+  let after = if b.type == "paragraph" { pads(b).bottom } else { 0pt }
+  let number = counter(footnote).get().first()
+  let notes = ()
+  let runs = b.runs
+  for (i, r) in runs.enumerate() {
+    if "footnote" in r and tall((..b, runs: b.runs.slice(0, i + 1))) - after <= height {
+      notes.push(r)
+      runs.at(i) = (text: str(number + notes.len()), superscript: true)
+    }
+  }
+  // A space before it goes to the next page with its first lines too.
+  if notes.len() == 0 and pads(b).top == 0pt { return draw(b) }
+  if b.type == "heading" and next != none { height = calc.min(height + outside(next, above: gap).above + least(next), text_height()) }
+  block(height: height, breakable: false, above: outside(b, above: gap).above, below: 0pt, hide(render_runs(notes)))
+  v(-height)
+  draw((..b, runs: runs, above: 0pt))
+}
+
 // A document's blocks. A picture or a shape at an edge holds the `count`
 // blocks after it; one behind or in front of the text is a marker the page
 // draws it at (`layers`), taking no room.
@@ -877,8 +974,14 @@
     // The first block of a document keeps its space over it, but for a
     // paragraph's or a heading's.
     if i == 0 and wrap == none { v((quote: gap, callout: gap, list: item_spacing, code: 8 * px).at(b.type, default: 0pt)) }
+    // Nor has a table any space of its own, but between it and another.
+    if i > 0 and b.type == "table" and blocks.at(i - 1).type == "table" { v(gap, weak: true) }
     if wrap == none {
-      render_block(b, theme: theme, offset: offset)
+      if (noted(b) or pads(b).top > 0pt) and b.type in ("paragraph", "heading") {
+        held(b, blocks.at(i + 1, default: none), theme: theme, offset: offset)
+      } else {
+        render_block(b, theme: theme, offset: offset)
+      }
     } else if wrap.mode == "left" or wrap.mode == "right" {
       count = calc.min(b.at("count", default: 0), blocks.len() - i - 1)
       wrap_around(b, blocks.slice(i + 1, i + 1 + count), theme: theme, offset: offset)

@@ -127,7 +127,7 @@ In a post, the same commands are in **Table actions** (the small arrow in the ce
 You can also paste a picture, or drag one onto the page. Then:
 
 - Drag the handles on a selected picture to resize it.
-- **Add Caption** puts a caption under it.
+- **Add Caption** puts a caption under it, on the page and in PDF, Word and Markdown copies.
 - Click a picture while reading to see it full size, and zoom with a pinch, a double-tap, ++ctrl++ and the scroll wheel, or the buttons along the top.
 
 A picture from **This initiative** goes in as the file is right now. Upload a newer version of the logo tomorrow and this page keeps today's, which is usually what you want for the minutes. Pictures in a document belong to its initiative, and anyone who can read the document sees them, whoever the original file is shared with.
@@ -309,6 +309,18 @@ While you're writing in one, the **Header and footer** tab has the rest:
 | **Start at** | The number of the first page |
 
 The file's name and the page numbers keep themselves right when you rename the file or add pages. Headers and footers print in a PDF and go along in a Word copy, and a Word file you turn into a document brings its own. In a PDF of a whole wiki, every page gets the ones from the first page that has any.
+
+## Add a footnote { #footnotes }
+
+For the source, the exception, or the aside that's too good to cut and too long to keep in the sentence.
+
+1. Click where the number goes.
+2. Choose **Insert** › **Footnote**.
+3. Write the note. **Esc** takes you back to the text.
+
+In **Page layout** the note is at the foot of the page its number is on, and in the other layouts it's after the text. Footnotes number themselves in the order they come, so you can move a paragraph and its notes go with it. Click a number to go to its note, and delete the number to delete the note.
+
+PDF, Word and Markdown copies carry them, and so does a Word or OpenDocument file you turn into a document, whose endnotes become footnotes. A header, a footer or another footnote can't have one.
 
 ## Put today's date in a page
 

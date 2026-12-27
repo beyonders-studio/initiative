@@ -43,6 +43,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from app.core import recurrence
+from app.core.editor_nodes import with_nodes
 from app.core.file_types import FileType
 from app.core.references import REFERENCE_NODES, reference_as_text, text_node
 from app.core.tools import Tool, tool_export_source
@@ -109,21 +110,9 @@ def _clean_editor_state(content: Any) -> Any:
                 **node,
                 "$": {k: v for k, v in node["$"].items() if k != "bullet"},
             }
-        children = node.get("children")
-        if isinstance(children, list):
-            return {
-                **node,
-                "children": [
-                    walk(child)
-                    for child in children
-                    if not (
-                        isinstance(child, dict)
-                        and child.get("type") in _IMAGE_NODES
-                        and not _in_marketplace(child.get("src"))
-                    )
-                ],
-            }
-        return node
+        if kind in _IMAGE_NODES and not _in_marketplace(node.get("src")):
+            return None
+        return with_nodes(node, walk)
 
     return {**content, "root": walk(content["root"])}
 

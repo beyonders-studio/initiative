@@ -313,8 +313,8 @@
     "toDocument": {
       "markdown": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Listen, Tabellen, Links und Textformatierung kommen mit.",
       "text": "Daraus wird ein Dokument, das du hier bearbeiten kannst, mit dem Text als Absätze.",
-      "word": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Textformatierung, Listen, Tabellen, Links und Bilder kommen mit. Seitenlayout, Kopf- und Fußzeilen, Fußnoten, Kommentare und Textfelder bleiben zurück, und nachverfolgte Änderungen kommen angenommen an.",
-      "pages": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Textformatierung, Listen, Tabellen, Links und Bilder kommen mit, ebenso Überschriften mit den englischen Stilnamen von Pages. Seitenlayout, Farben, Kopf- und Fußzeilen, Fußnoten, Kommentare und Diagramme bleiben zurück."
+      "word": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Überschriften, Farben, Schriftarten, Abstände, Listen, Tabellen, Links und Bilder werden übernommen, ebenso Papierformat, Seitenränder und die Kopf- und Fußzeilen einer Word-Datei. Fußnoten, Kommentare und Textfelder nicht, und nachverfolgte Änderungen gelten als angenommen.",
+      "pages": "Daraus wird ein Dokument, das du hier bearbeiten kannst. Textformatierung, Schriften, Farben, Listen, Tabellen, Links und Bilder kommen mit, ebenso Überschriften mit den englischen Stilnamen von Pages. Seitenlayout, Kopf- und Fußzeilen, Fußnoten, Kommentare und Diagramme bleiben zurück."
     },
     "replaces": "Die hochgeladene Datei und ihre früheren Versionen werden ersetzt. Über den Export bekommst du jederzeit wieder eine Datei.",
     "confirm": "Umwandeln",

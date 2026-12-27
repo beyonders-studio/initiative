@@ -3,7 +3,7 @@
 // sys.inputs (never interpolated into this source) — user text stays data.
 // Referenced images are staged by the backend under assets/ in the compile
 // root; the payload's image blocks name them by file.
-#import "_common.typ": font_of, layers, margin_at, page_setup, payload, render_blocks, text_height, text_width
+#import "_common.typ": font_of, layers, margin_at, page_setup, payload, px, render_blocks, render_note, text_height, text_width
 
 #show: page_setup.with(payload, report: false)
 
@@ -17,6 +17,23 @@
 
 // The document in its body font.
 #set text(font: font_of(fonts.at("body", default: "Outfit")))
+
+// Its footnotes, laid out as Page layout does (`OVER_NOTES` and `OVER_NOTE` in
+// `page-flow.ts`, change them together): each kept whole at the foot of its
+// page, under a line.
+#set footnote.entry(
+  clearance: 9 * px,
+  separator: block(height: 8 * px, width: 100%, line(length: 192 * px, stroke: 1 * px)),
+  gap: 4 * px,
+  indent: 0pt,
+)
+#set super(size: 0.75em, typographic: false)
+#show super: set text(top-edge: "baseline", bottom-edge: "baseline")
+#show footnote.entry: it => block(breakable: false, width: 100%, it.note.body)
+#show <footnote>: it => context {
+  let number = counter(footnote).get().first() + 1
+  footnote(render_note(str(number), it.value, theme: theme))
+}
 
 // The document's own headers and footers, laid out as Page layout does
 // (`page-flow.ts`, change them together): half an inch from the page's edge,
@@ -36,10 +53,7 @@
     if found != none {
       block(width: width, {
         set heading(outlined: false, bookmarked: false)
-        // A table that ends one needs no space for what follows it.
-        let blocks = found.blocks
-        if blocks.len() > 0 { blocks.last().insert("ends", true) }
-        render_blocks(blocks, theme: theme)
+        render_blocks(found.blocks, theme: theme)
       })
     }
   }

@@ -47,7 +47,7 @@ class CatchUpRequest(DocumentedModel):
 
 
 class ActivityEntry(SanitizedBaseModel):
-    """One item, and what people did to it lately."""
+    """One item, and what people and plug-ins did to it lately."""
 
     model_config = ConfigDict(
         from_attributes=True, json_schema_serialization_defaults_required=True
@@ -67,14 +67,17 @@ class ActivityEntry(SanitizedBaseModel):
     verbs: list[Verb]
     """What happened, each once."""
     fields: list[str]
-    """What people edited on it, each once: its fields by name, ``body``
+    """What was edited on it, each once: its fields by name, ``body``
     for its text."""
     editable: bool = False
     """Whether the reader may edit it, which reading its history takes."""
     actors: list[UserPublic]
-    """The people who did it, latest first, up to three."""
+    """The people who did it, latest first."""
+    installs: list[int]
+    """The plug-ins that did, by install, latest first: up to three with the
+    people, who come first."""
     actor_count: int
-    """How many people did, the ones named included."""
+    """How many people and plug-ins did, the ones named included."""
 
 
 class ActivityFeedPage(SanitizedBaseModel):
