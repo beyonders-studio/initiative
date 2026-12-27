@@ -250,7 +250,7 @@ Bookmarks show in **Bookmarks** at the top of that community's sidebar, and in t
 
 ## Subscribe to something { #subscribing }
 
-A bookmark keeps a thing close. A subscription keeps you told: when somebody changes it, comments on it or reacts to it, you hear about it in your [notifications](notifications.md), and it rises in the activity on the community's front page. Subscribe to the bake sale project and every new task, schedule swap and increasingly tense comment about the folding tables reaches you.
+A bookmark keeps a thing close. A subscription keeps you told: when somebody changes it, comments on it or reacts to it, you hear about it in your [notifications](notifications.md). Subscribe to the bake sale project and every new task, schedule swap and increasingly tense comment about the folding tables reaches you.
 
 You're subscribed to anything you made from the moment you make it. Things you're assigned to or invited to reach you under **Assigned to you** without subscribing at all.
 

@@ -50,7 +50,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 
 /**
  * What people and plug-ins changed lately in what the reader can open, one entry per
- * item, ordered for the reader.
+ * item, newest first.
  * @summary Read activity
  */
 export const readActivity = (

@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { FeedView } from "@/api/generated/initiativeAPI.schemas";
 import { CommunityActivityFeed } from "@/components/communityHome/CommunityActivityFeed";
 import { HomeWidgetCard, HomeWidgetNotice } from "@/components/home/HomeWidgetCard";
+import { InCommunity } from "@/components/home/InCommunity";
 import { useAuth } from "@/hooks/useAuth";
 import { type CommunityEntry, useCommunities } from "@/hooks/useCommunities";
 import { activityLastVisitKey } from "@/lib/activityLastVisit";
@@ -66,12 +67,9 @@ export const ActivityWidget = ({ options }: HomeWidgetProps) => {
       to={community ? communityPath(community.id, "/") : undefined}
     >
       {community ? (
-        <CommunityActivityFeed
-          key={community.id}
-          view={view}
-          lastVisit={lastVisit}
-          communityId={community.id}
-        />
+        <InCommunity key={community.id} communityId={community.id}>
+          <CommunityActivityFeed view={view} lastVisit={lastVisit} compact />
+        </InCommunity>
       ) : (
         <HomeWidgetNotice
           icon={Activity}

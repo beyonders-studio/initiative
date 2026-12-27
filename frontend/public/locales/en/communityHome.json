@@ -13,7 +13,6 @@
       "yours": "Nobody else has changed your things this week.",
       "comments": "Nobody else has commented this week."
     },
-    "loadError": "Failed to load what's been happening. Please try again later.",
     "new": "New",
     "others_one": "{{count}} other",
     "others_other": "{{count}} others",
@@ -33,10 +32,26 @@
       "scheduled_one": "rescheduled",
       "scheduled_other": "rescheduled",
       "published_one": "published",
-      "published_other": "published"
+      "published_other": "published",
+      "reported_one": "reported",
+      "reported_other": "reported"
     },
     "edited": "Edited: {{fields}}",
-    "seeChanges": "See changes"
+    "pages": "Activity pages",
+    "changeStatus": "Status: {{status}}. Change it",
+    "dueToday": "Due today",
+    "dueTomorrow": "Due tomorrow",
+    "due": "Due {{date}}",
+    "steps": {
+      "done": "Mark done",
+      "start": "Start"
+    },
+    "rsvp": {
+      "pending": "Respond",
+      "accepted": "Going",
+      "tentative": "Maybe",
+      "declined": "Can't go"
+    }
   },
   "activityDrawer": {
     "title": "Activity",

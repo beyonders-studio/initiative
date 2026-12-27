@@ -1475,6 +1475,21 @@ async def query_task_reads_for_export(
     return await list_reads(session, rows, routed_guild_id(session))
 
 
+async def list_reads_by_id(
+    session: AsyncSession, task_ids: Collection[int]
+) -> dict[int, TaskListRead]:
+    """The task list's rows for the tasks of these the session can read, by id."""
+    if not task_ids:
+        return {}
+    rows = await session.exec(
+        select(Task, *_DESCRIPTION_COLUMNS)
+        .where(ids_in(Task.id, task_ids))
+        .options(*_LIST_ROW_OPTIONS)
+    )
+    reads = await list_reads(session, list(rows), routed_guild_id(session))
+    return {read.id: read for read in reads}
+
+
 async def task_reads_by_id(
     session,
     current_user: User,

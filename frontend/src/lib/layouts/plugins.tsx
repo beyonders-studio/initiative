@@ -597,6 +597,43 @@ const PluginScalar = ({
   );
 };
 
+/** One state a value is in, as its field names it. */
+export type ReportedState = { facet: string; key: string; label: LocalizedText; tone: Tone };
+
+/** The states a value is in that its field declares. */
+const statesOf = (field: PluginFieldDecl, value: unknown): ReportedState[] =>
+  Object.entries(stateOf(value) ?? {}).flatMap(([facet, key]) => {
+    const state = field.states?.[facet]?.values[key];
+    return state ? [{ facet, key, label: state.label, tone: toneOf(state.tone, "neutral") }] : [];
+  });
+
+/** The states of each value a field holds: one, or each of a list's. */
+export type ReportedField = ReportedState[][];
+
+/** What an install's fields say of an item by the states their values are in,
+ *  a field that says nothing left out. */
+export const reportedStates = (
+  plugin: PluginOnItems | undefined,
+  values: PropertySummary[] | undefined
+): ReportedField[] =>
+  [...(plugin?.fields.values() ?? [])].flatMap((field) => {
+    const value = pluginValue(values, plugin?.id ?? 0, field.key);
+    const stated = (field.list ? elementsOf(field, value) : [value])
+      .map((each) => statesOf(field, each))
+      .filter((states) => states.length > 0);
+    return stated.length ? [stated] : [];
+  });
+
+/** The badge of a state, in its tone. */
+export const StateBadge = ({ state }: { state: ReportedState }) => {
+  const { i18n } = useTranslation();
+  return (
+    <Badge variant="outline" className={BADGE_TONE[state.tone]}>
+      {localized(state.label, i18n.language) ?? state.key}
+    </Badge>
+  );
+};
+
 /** A value drawn beside the badge of each state it is in, as its field names
  *  them. */
 const StatedValue = ({
@@ -608,23 +645,13 @@ const StatedValue = ({
   raw: unknown;
   children: ReactNode;
 }) => {
-  const { i18n } = useTranslation();
-  const states = Object.entries(stateOf(raw) ?? {}).flatMap(([facet, key]) => {
-    const state = field.states?.[facet]?.values[key];
-    return state ? [{ facet, key, ...state }] : [];
-  });
+  const states = statesOf(field, raw);
   if (!states.length) return children;
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
       {children}
       {states.map((state) => (
-        <Badge
-          key={state.facet}
-          variant="outline"
-          className={BADGE_TONE[toneOf(state.tone, "neutral")]}
-        >
-          {localized(state.label, i18n.language) ?? state.key}
-        </Badge>
+        <StateBadge key={state.facet} state={state} />
       ))}
     </span>
   );

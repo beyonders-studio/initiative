@@ -16,11 +16,17 @@ export function buildActivityEntry(overrides: Partial<ActivityEntry> = {}): Acti
     tool_title: "Lunar Lander",
     latest: "2026-01-15T00:00:00.000Z",
     verbs: ["commented"],
+    latest_verb: overrides.verbs?.[0] ?? "commented",
+    latest_changed: [],
     fields: [],
     editable: false,
     actors: [buildUserPublic({ display_name: "Ada" })],
     installs: [],
     actor_count: 1,
+    task: null,
+    event: null,
+    comment: null,
+    was: null,
     ...overrides,
   };
 }

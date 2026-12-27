@@ -469,48 +469,14 @@ describe("HomePage", () => {
     expect(within(before).queryByText("New")).not.toBeInTheDocument();
   });
 
-  it("shows each item once across pages, which are ranked afresh", async () => {
-    stubInitiatives();
-    const pages = [
-      [
-        buildActivityEntry({ title: "First", entity_id: 1 }),
-        buildActivityEntry({ title: "Moved up", entity_id: 2 }),
-      ],
-      // Ranked afresh: what was on the first page can come back on the second.
-      [
-        buildActivityEntry({ title: "Moved up", entity_id: 2 }),
-        buildActivityEntry({ title: "Third", entity_id: 3 }),
-      ],
-    ];
-    server.use(
-      communityHttp.get("/activity", ({ request }) => {
-        const page = Number(new URL(request.url).searchParams.get("page") ?? 1);
-        return HttpResponse.json({
-          items: pages[page - 1],
-          page,
-          page_size: 2,
-          has_next: page === 1,
-        });
-      })
-    );
-    const user = userEvent.setup();
-
-    renderHome();
-    await screen.findByText("First");
-    await user.click(screen.getByRole("button", { name: "Show more" }));
-
-    expect(await screen.findByText("Third")).toBeInTheDocument();
-    expect(screen.getAllByText("Moved up")).toHaveLength(1);
-  });
-
-  it("keeps the rows it has when the next page fails, with a way to try again", async () => {
+  it("turns the feed a page at a time, and back from one that fails", async () => {
     stubInitiatives();
     server.use(
       communityHttp.get("/activity", ({ request }) => {
-        const page = Number(new URL(request.url).searchParams.get("page") ?? 1);
-        if (page > 1) return new HttpResponse(null, { status: 500 });
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        if (page === 3) return new HttpResponse(null, { status: 500 });
         return HttpResponse.json({
-          items: [buildActivityEntry({ title: "First", entity_id: 1 })],
+          items: [buildActivityEntry({ title: `Page ${page}`, entity_id: page })],
           page,
           page_size: 1,
           has_next: true,
@@ -520,13 +486,16 @@ describe("HomePage", () => {
     const user = userEvent.setup();
 
     renderHome();
-    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(await screen.findByText("Page 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Page 2")).toBeInTheDocument();
+    expect(screen.queryByText("Page 1")).not.toBeInTheDocument();
 
-    expect(
-      await screen.findByText("Failed to load what's been happening. Please try again later.")
-    ).toBeInTheDocument();
-    expect(screen.getByText("First")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Show more" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(screen.queryByText("Page 2")).not.toBeInTheDocument());
+    await user.click(await screen.findByRole("button", { name: "Previous" }));
+    expect(await screen.findByText("Page 2")).toBeInTheDocument();
   });
 
   it("lists everything dated this week under the initiatives, each leading to itself", async () => {

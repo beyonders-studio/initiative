@@ -7,16 +7,17 @@ Each change counts for the item ``content_item_of`` names, the same item the
 engagement levels count it for, and an item is shown only where its search
 entry is readable too, which is also where its title comes from.
 
-An entry is ordered by how recent its latest change is, the item's engagement
-level, and how involved the reader is with it: made it or named on it,
-changed it, subscribed to it or its tool, opened it, bookmarked its tool.
+The newest change comes first. A catch-up, which holds only so many items,
+takes them by what matters to the reader instead (``ranked``): how recent an
+item's latest change is, its engagement level, and how involved the reader is
+with it: made it or named on it, changed it, subscribed to it or its tool,
+opened it, bookmarked its tool.
 
     2^(−age / HALF_LIFE) × boosted(1, level) × relevance
 
 People's changes and plug-ins' make entries, never the reader's own: what the
-reader did says the item is theirs, which lifts it, and nothing more. An item
-only plug-ins changed comes after every item a person changed, and a plug-in's
-change never moves up an item a person changed too. Some changes are not activity at all (a reaction, a read, a vote): they
+reader did says the item is theirs, and nothing more. A plug-in keeping values
+of its own on an item (a pull request's state) reports on it. Some changes are not activity at all (a reaction, a read, a vote): they
 count toward the level and make no entry.
 
 The newest :data:`CANDIDATE_CHANGES` changes people made are the candidates,
@@ -88,7 +89,7 @@ CANDIDATE_CHANGES = 2000
 #: The newest of plug-ins' changes a request reads, beside people's.
 PLUGIN_CANDIDATE_CHANGES = 500
 #: Entries one page holds.
-PAGE_SIZE = 20
+PAGE_SIZE = 10
 #: The people and plug-ins an entry names; the rest are a count.
 ACTORS_SHOWN = 3
 
@@ -124,12 +125,17 @@ class Verb(str, Enum):
     moved = "moved"
     scheduled = "scheduled"
     published = "published"
+    #: A plug-in changed what it keeps on the item.
+    reported = "reported"
 
+
+PLUGIN_VALUES = "plugin_values"
 
 #: Facets whose changes are not activity: they move an item's level and make no
 #: entry. A reaction ranks an item rather than being news about it; a read and
 #: an answer or a vote are a person's own business; sharing, layouts, a
-#: project's statuses and plug-in values are configuration.
+#: project's statuses are configuration. A plug-in's values make one only in a
+#: feed, where they are the plug-in's to report; no subscriber is told of them.
 QUIET_FACETS: tuple[str, ...] = (
     "reactions",
     "reads",
@@ -138,7 +144,7 @@ QUIET_FACETS: tuple[str, ...] = (
     "sharing",
     "layouts",
     "statuses",
-    "plugin_values",
+    PLUGIN_VALUES,
 )
 
 #: The columns that say a task or an event was rescheduled.
@@ -174,6 +180,7 @@ def _verb() -> str:
             WHEN o.action = 'created' AND o.resource_type = ANY (:item_tables)
                 THEN '{Verb.created.value}'
             WHEN o.action <> 'updated' THEN NULL
+            WHEN '{PLUGIN_VALUES}' = ANY (o.changed) THEN '{Verb.reported.value}'
             -- The log says only that completed_at changed. The latest such
             -- change completed the task if it is done now; any earlier one
             -- could have gone either way, and moved its status regardless.
@@ -210,6 +217,7 @@ def _statement(tools: list[str] | None) -> Any:
                     " (o.actor_user_id IS NOT NULL OR o.actor_install_id IS NOT NULL)"
                 ),
                 "",
+                "quiet",
             )
         ]
     else:
@@ -221,13 +229,19 @@ def _statement(tools: list[str] | None) -> Any:
             (
                 f"o.occurred_at > :since AND ({readable}) AND {made_by}",
                 f"ORDER BY o.occurred_at DESC LIMIT :{limit}",
+                quiet,
             )
-            for made_by, limit in (
+            for made_by, limit, quiet in (
                 (
                     "o.actor_user_id IS NOT NULL AND o.actor_install_id IS NULL",
                     "candidates",
+                    "quiet",
                 ),
-                ("o.actor_install_id IS NOT NULL", "plugin_candidates"),
+                (
+                    "o.actor_install_id IS NOT NULL",
+                    "plugin_candidates",
+                    "plugin_quiet",
+                ),
             )
         ]
     changes = " UNION ALL ".join(
@@ -237,9 +251,9 @@ def _statement(tools: list[str] | None) -> Any:
                 o.actor_user_id, o.actor_install_id, o.occurred_at
          FROM event_outbox o
          WHERE {scope}
-           AND NOT (o.action = 'updated' AND o.changed::text[] <@ :quiet)
+           AND NOT (o.action = 'updated' AND o.changed::text[] <@ :{quiet})
          {window})"""
-        for scope, window in scopes
+        for scope, window, quiet in scopes
     )
     sql = f"""
     WITH changes AS ({changes}
@@ -266,8 +280,6 @@ def _statement(tools: list[str] | None) -> Any:
     -- changes rather than with the changes times the items.
     items AS (
         SELECT kind, id, max(occurred_at) FILTER (WHERE news) AS latest,
-               max(occurred_at) FILTER (WHERE news AND install IS NULL)
-                   AS latest_by_people,
                (array_agg(person ORDER BY occurred_at DESC, person)
                    FILTER (WHERE news AND nth = 1 AND install IS NULL)
                )[1:{ACTORS_SHOWN}] AS actors,
@@ -279,7 +291,14 @@ def _statement(tools: list[str] | None) -> Any:
                array_agg(verb || ':' || coalesce(actor::text, '')
                          || ':' || coalesce(install::text, '')
                          ORDER BY occurred_at DESC) FILTER (WHERE news) AS done,
+               -- The latest of them, whatever else came with it: an item made
+               -- with people already on it was made.
+               (array_agg(verb ORDER BY occurred_at DESC, verb = '{Verb.created.value}' DESC)
+                   FILTER (WHERE news))[1] AS latest_verb,
                -- As JSON, since arrays of different lengths do not stack.
+               (array_agg(to_jsonb(changed) ORDER BY occurred_at DESC,
+                          verb = '{Verb.created.value}' DESC)
+                   FILTER (WHERE news))[1] AS latest_changed,
                jsonb_agg(changed)
                    FILTER (WHERE news AND verb = '{Verb.edited.value}') AS edits,
                bool_or(actor = :reader) IS TRUE AS changed
@@ -287,8 +306,9 @@ def _statement(tools: list[str] | None) -> Any:
         GROUP BY kind, id
         HAVING bool_or(news)
     )
-    SELECT i.kind AS entity_type, i.id AS entity_id, i.latest, i.latest_by_people,
-           i.actors, i.installs, i.actor_count, i.verbs,
+    SELECT i.kind AS entity_type, i.id AS entity_id, i.latest,
+           i.actors, i.installs, i.actor_count, i.verbs, i.latest_verb,
+           i.latest_changed,
            (SELECT array_agg(DISTINCT f ORDER BY f)
               FROM jsonb_array_elements(i.edits) AS e (edit),
                    jsonb_array_elements_text(e.edit) AS f
@@ -336,6 +356,7 @@ def _statement(tools: list[str] | None) -> Any:
         *shared,
         bindparam("candidates", type_=Integer),
         bindparam("plugin_candidates", type_=Integer),
+        bindparam("plugin_quiet", type_=ARRAY(Text)),
         *(bindparam(f"ids_{tool}", type_=ARRAY(Integer)) for tool in tools),
     )
 
@@ -354,6 +375,9 @@ class FeedEntry:
     tool_title: str | None
     latest: datetime
     verbs: list[str]
+    #: The latest of them, and what that change touched: columns and facets.
+    latest_verb: str
+    latest_changed: list[str]
     #: What people edited on it, each once: its columns and facets by name,
     #: :data:`BODY` for its text.
     fields: list[str]
@@ -416,6 +440,7 @@ def query(
         "since": max(since, start) if since else start,
         "candidates": CANDIDATE_CHANGES,
         "plugin_candidates": PLUGIN_CANDIDATE_CHANGES if plugins else 0,
+        "plugin_quiet": [facet for facet in QUIET_FACETS if facet != PLUGIN_VALUES],
         **verb_params(),
         **{f"ids_{tool}": ids for tool, ids in tools.items()},
     }
@@ -454,7 +479,7 @@ async def _involved(
 
 
 def _score(row: Any, now: datetime, involved: bool) -> float:
-    age = (now - (row["latest_by_people"] or row["latest"])).total_seconds()
+    age = (now - row["latest"]).total_seconds()
     # Unsubscribing from an item takes back what made it the reader's.
     kept = not row["unsubscribed"]
     relevance = (
@@ -480,6 +505,7 @@ async def feed(
     tool_id: int | None = None,
     since: datetime | None = None,
     plugins: bool = True,
+    ranked: bool = False,
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> tuple[list[FeedEntry], bool]:
@@ -487,8 +513,9 @@ async def feed(
 
     Narrowed to one initiative, or to one tool (any :class:`Tool`, with the id
     of the instance), or to the changes since a moment, where those are given.
-    Narrowing only removes changes, as leaving out ``plugins``' does. Returns the page's entries and whether
-    another page follows.
+    Narrowing only removes changes, as leaving out ``plugins``' does. Newest
+    first, or with ``ranked`` by what matters most to the reader. Returns the
+    page's entries and whether another page follows.
     """
     tools = await readable_tools(
         session, initiative_id=initiative_id, tool=tool, tool_id=tool_id
@@ -511,18 +538,17 @@ async def feed(
         return True
 
     now = datetime.now(UTC)
-    ranked = sorted(
-        (row for row in rows if wanted(row)),
-        key=lambda row: (
-            row["latest_by_people"] is None,
-            -_score(row, now, (row["entity_type"], row["entity_id"]) in involved),
-            -(row["latest_by_people"] or row["latest"]).timestamp(),
-            row["entity_type"],
-            row["entity_id"],
-        ),
-    )
+
+    def order(row: Any) -> tuple:
+        newest = (-row["latest"].timestamp(), row["entity_type"], row["entity_id"])
+        if not ranked:
+            return newest
+        score = _score(row, now, (row["entity_type"], row["entity_id"]) in involved)
+        return (-score, *newest)
+
+    listed = sorted((row for row in rows if wanted(row)), key=order)
     start = (page - 1) * page_size
-    shown = ranked[start : start + page_size]
+    shown = listed[start : start + page_size]
 
     people_ids = {actor for row in shown for actor in row["actors"] or ()}
     people = (
@@ -550,6 +576,8 @@ async def feed(
             tool_title=row["tool_title"],
             latest=row["latest"],
             verbs=list(row["verbs"] or []),
+            latest_verb=row["latest_verb"],
+            latest_changed=list(row["latest_changed"] or ()),
             fields=sorted(
                 {BODY if name in body else name for name in row["fields"] or ()}
             ),
@@ -558,7 +586,7 @@ async def feed(
             actor_count=row["actor_count"],
         )
         for row in shown
-    ], len(ranked) > start + page_size
+    ], len(listed) > start + page_size
 
 
 async def editable(
