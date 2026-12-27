@@ -26,11 +26,12 @@ import json
 import logging
 import re
 from contextlib import suppress
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 from docx.image.image import Image
 
+from app.core.image_headers import read_image_header
 from app.services.export import faces, lexical, spreadsheet, tabular, typst_pool
 from app.services.export.contract import (
     RenderedArtifact,
@@ -161,7 +162,7 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
     elif format == "docx":
         content = lexical.render_docx(
             item.data,
-            _blob_reader(req.guild_id),
+            _word_reader(req.guild_id),
             fonts={
                 # The app's own, which few readers have.
                 "Outfit": {
@@ -217,6 +218,24 @@ def _blob_reader(guild_id: int):
         return b"".join(blob.stream or ())
 
     return read
+
+
+def _word_reader(guild_id: int):
+    """:func:`_blob_reader` for a Word file, which holds no WebP: one is
+    redrawn as a picture it can show, once however often the file shows it."""
+    from app.services.tenant import thumbnails
+
+    read = _blob_reader(guild_id)
+
+    @cache
+    def read_for_word(key: str) -> bytes:
+        data = read(key)
+        header = read_image_header(data)
+        if header is not None and header.content_type == "image/webp":
+            return thumbnails.for_word(data)
+        return data
+
+    return read_for_word
 
 
 @lru_cache(maxsize=8)

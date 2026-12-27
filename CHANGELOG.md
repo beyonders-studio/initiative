@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Imports keep more from other apps.** Todoist and TickTick subtasks arrive as tasks under their parent, Jira links keep which issue waits on which, and finished work arrives finished. Vikunja's columns and comments and Todoist's labels come too.
 - **Guests can search and add tasks.** Searching, filtering a list, adding a task, or editing with a tool plug-in installed no longer answers a guest with "Community access denied".
+- **WebP pictures in Word exports.** A WebP picture in a document shows in its Word copy, where there was only its alt text.
 - **Trashed names are free.** A new tag or initiative can take the name of one in the trash. Restoring one whose name was taken since brings it back numbered, as "Alpha-2".
 - **Taken initiative names on rename.** Renaming an initiative to the name of a private one you aren't in says the name is taken.
 - **Menus in tables stay open.** A menu you open in a table, such as a task's priority under **My Tasks** on Home, stays open while the table finishes loading.

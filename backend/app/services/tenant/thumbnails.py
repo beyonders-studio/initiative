@@ -124,6 +124,15 @@ def _ask(data: bytes, request: dict[str, Any]) -> dict[str, Any]:
             return {"error": str(exc)}
 
 
+def for_word(data: bytes) -> bytes:
+    """The WebP ``data`` as a picture Word can show, no larger than a page
+    draws one. Raises ``ValueError`` where the worker can't draw it. Blocks."""
+    reply = _ask(data, {"format": "WEBP", "word": DISPLAY_EDGE})
+    if "error" in reply:
+        raise ValueError(reply["error"])
+    return base64.b64decode(reply["word"])
+
+
 async def keep_copies(
     session: AsyncSession, guild_id: int, data: bytes, content_type: str, filename: str
 ) -> None:
