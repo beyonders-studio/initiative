@@ -720,8 +720,6 @@
           ..(if head > 0 { (table.header(..cells.slice(0, head).flatten()),) } else { () }),
           ..cells.slice(head).flatten(),
         ))
-        // Beside the next block's own space, not shared with it.
-        if not b.at("ends", default: false) { v(30 * px) }
       }
     }
   } else if btype == "shape" {
@@ -889,6 +887,8 @@
     // The first block of a document keeps its space over it, but for a
     // paragraph's or a heading's.
     if i == 0 and wrap == none { v((quote: gap, callout: gap, list: item_spacing, code: 8 * px).at(b.type, default: 0pt)) }
+    // Nor has a table any space of its own, but between it and another.
+    if i > 0 and b.type == "table" and blocks.at(i - 1).type == "table" { v(gap, weak: true) }
     if wrap == none {
       render_block(b, theme: theme, offset: offset)
     } else if wrap.mode == "left" or wrap.mode == "right" {
