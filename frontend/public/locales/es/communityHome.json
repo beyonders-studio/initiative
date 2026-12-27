@@ -13,7 +13,6 @@
       "yours": "Nadie más ha cambiado tus cosas esta semana.",
       "comments": "Nadie más ha comentado esta semana."
     },
-    "loadError": "No se pudo cargar lo que ha pasado. Vuelve a intentarlo más tarde.",
     "new": "Nuevo",
     "others_one": "{{count}} persona más",
     "others_other": "{{count}} personas más",
@@ -33,10 +32,27 @@
       "scheduled_one": "reprogramó",
       "scheduled_other": "reprogramaron",
       "published_one": "publicó",
-      "published_other": "publicaron"
+      "published_other": "publicaron",
+      "reported_one": "informó",
+      "reported_other": "informaron"
     },
     "edited": "Editado: {{fields}}",
-    "seeChanges": "Ver cambios"
+    "pages": "Páginas de actividad",
+    "changeStatus": "Estado: {{status}}. Cambiarlo",
+    "dueToday": "Vence hoy",
+    "dueTomorrow": "Vence mañana",
+    "due": "Vence el {{date}}",
+    "starts": "Empieza el {{date}}",
+    "steps": {
+      "done": "Marcar como hecha",
+      "start": "Empezar"
+    },
+    "rsvp": {
+      "pending": "Responder",
+      "accepted": "Asistiré",
+      "tentative": "Quizás",
+      "declined": "No puedo ir"
+    }
   },
   "activityDrawer": {
     "title": "Actividad",

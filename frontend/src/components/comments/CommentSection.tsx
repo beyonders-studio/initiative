@@ -151,6 +151,11 @@ export const CommentSection = ({
     askedAt.current = { key: searchKey, count: comments.length };
     onLoadOlder?.();
   }, [searchKey, linkedId, linkedLoaded, hasOlder, isLoadingOlder, onLoadOlder, comments.length]);
+  // A link to the conversation itself (`#comments`) lands on it.
+  const section = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#comments") section.current?.scrollIntoView?.();
+  }, []);
   const { activeCommunityReadOnly } = useCommunities();
   // A moderator closes or reopens the thread from the thread itself, the
   // same on every kind of thing that takes comments.
@@ -297,7 +302,7 @@ export const CommentSection = ({
     // narrow column makes every reply wrap. Callers give it its own row rather
     // than a sidebar or a half-width cell.
     <CommentReferences contents={comments.map((comment) => comment.content)}>
-      <Card className="w-full">
+      <Card ref={section} id="comments" className="w-full scroll-mt-20">
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
             <div className="flex items-center gap-2">

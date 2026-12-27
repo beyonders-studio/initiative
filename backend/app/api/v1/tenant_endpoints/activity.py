@@ -15,16 +15,16 @@ from app.api.deps import (
 )
 from app.api.refusals import AI_PROVIDER_CODES, AI_SETUP_CODES, refuses
 from app.core.messages import AIMessages, KindMessages
+from app.core.user_input_validators import resolve_zone
 from app.models.platform.user import User
 from app.schemas.ai_generation import AIStreamEvent
 from app.schemas.tenant.activity import (
-    ActivityEntry,
     ActivityFeedPage,
     ActivityQuery,
     CatchUpRequest,
 )
 from app.services import ai_generation
-from app.services.tenant import activity_feed
+from app.services.tenant import activity_details, activity_feed
 
 router = APIRouter()
 
@@ -36,7 +36,8 @@ async def read_activity(
     query: Annotated[ActivityQuery, Query()],
 ) -> ActivityFeedPage:
     """What people and plug-ins changed lately in what the reader can open, one entry per
-    item, ordered for the reader."""
+    item: the newest day first, and each day by what is recent and matters most to
+    the reader."""
     entries, has_next = await activity_feed.feed(
         session,
         reader_id=guild_context.user_id,
@@ -44,17 +45,14 @@ async def read_activity(
         initiative_id=query.initiative_id,
         tool=query.tool,
         tool_id=query.tool_id,
+        days_in=resolve_zone(query.tz),
         page=query.page,
         page_size=query.page_size,
     )
-    editable = await activity_feed.editable(session, entries)
     return ActivityFeedPage(
-        items=[
-            ActivityEntry.model_validate(entry).model_copy(
-                update={"editable": (entry.entity_type, entry.entity_id) in editable}
-            )
-            for entry in entries
-        ],
+        items=await activity_details.cards(
+            session, entries, reader_id=guild_context.user_id
+        ),
         page=query.page,
         page_size=query.page_size,
         has_next=has_next,

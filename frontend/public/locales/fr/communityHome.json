@@ -13,7 +13,6 @@
       "yours": "Personne d'autre n'a modifié vos éléments cette semaine.",
       "comments": "Personne d'autre n'a commenté cette semaine."
     },
-    "loadError": "Impossible de charger ce qui s'est passé. Veuillez réessayer plus tard.",
     "new": "Nouveau",
     "others_one": "{{count}} autre personne",
     "others_other": "{{count}} autres personnes",
@@ -33,10 +32,27 @@
       "scheduled_one": "reprogrammé",
       "scheduled_other": "reprogrammé",
       "published_one": "publié",
-      "published_other": "publié"
+      "published_other": "publié",
+      "reported_one": "signalé un changement",
+      "reported_other": "signalé un changement"
     },
     "edited": "Modifié : {{fields}}",
-    "seeChanges": "Voir les modifications"
+    "pages": "Pages d'activité",
+    "changeStatus": "Statut : {{status}}. Le modifier",
+    "dueToday": "Pour aujourd'hui",
+    "dueTomorrow": "Pour demain",
+    "due": "Pour le {{date}}",
+    "starts": "Commence le {{date}}",
+    "steps": {
+      "done": "Marquer comme terminée",
+      "start": "Commencer"
+    },
+    "rsvp": {
+      "pending": "Répondre",
+      "accepted": "J'y vais",
+      "tentative": "Peut-être",
+      "declined": "Je ne peux pas"
+    }
   },
   "activityDrawer": {
     "title": "Activité",

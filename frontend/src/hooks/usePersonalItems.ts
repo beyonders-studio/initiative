@@ -361,8 +361,8 @@ export const useToggleSubscription = () => {
     },
     onSettled: () => {
       // Subscribing to a tool subscribes to what is inside it, so every item's
-      // bell is read again; the feed's order follows it too.
-      void invalidate(q.personalItems(), q.activity());
+      // bell is read again.
+      void invalidate(q.personalItems());
     },
   });
 };

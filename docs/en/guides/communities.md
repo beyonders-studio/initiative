@@ -45,7 +45,7 @@ People who run the community see a few more items there, such as **Invite member
 
 Opening a community lands you on its front page. Its name, description and location sit on the banner, along with how many members it has and how many are online right now. Select the member count to see everyone.
 
-Under the banner is what people have been up to this week, one card per thing, saying who did what to it and when. Select a card to open the thing. You only ever see cards for things you can open.
+Under the banner is what people have been up to this week, one card per thing, ten to a page. The newest day comes first, and each day leads with what is recent and matters most to you. A card shows what changed: the status or date a task moved from and to, the words of a comment, who was assigned. The old value shows only on things you can edit. Select a card to open the thing. You only ever see cards for things you can open.
 
 Three circles sit above the cards:
 
@@ -55,7 +55,19 @@ Three circles sit above the cards:
 | **Yours** | What happened to your things: what you made, what you're assigned to or going to, and what you changed or commented on. |
 | **Comments** | The latest comments from anywhere in the community, with who said what and where. |
 
-The cards aren't strictly newest first. Something recent rises, so does something lots of people are busy with, and so does anything of yours, like the task you're on or a project you subscribed to. Plug-ins get cards too, after the things people changed. Your own changes never make a card, because you were there. Reactions, reading a post and voting in a poll don't make cards either. Anything that changed since your last visit is marked **New**, and each device keeps its own count.
+A card's color says what kind of news it is:
+
+| Card | Means |
+|---|---|
+| Dashed outline | It's waiting on you: a task you were given, an approval, an invitation. |
+| Green | Finished or approved. |
+| Red | Something's wrong: a plug-in reports a failure, or somebody asked for changes. |
+| Blue | Somebody commented. |
+| Gray | Everything else. |
+
+You can often deal with it right there. A task given to you has **Mark done** and its status to change, an approval has **Approve** and **Request changes**, an invitation has **Respond**, and a comment has **Reply** and reactions. When a plug-in reports that work on your task has begun or finished, the card offers **Start** or **Mark done**. The **⋯** has the rest.
+
+Plug-ins get cards too. Your own changes never make a card, because you were there. Reactions, reading a post and voting in a poll don't make cards either. Anything that changed since your last visit has a blue dot, and each device keeps its own count.
 
 Back from a week off and facing forty cards? Where [AI features](../account/ai-features.md) are switched on, **Catch me up** writes you a short summary of what changed since you were last here.
 

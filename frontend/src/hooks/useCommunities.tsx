@@ -93,6 +93,13 @@ interface CommunityContextValue {
 
 export const CommunityContext = createContext<CommunityContextValue | undefined>(undefined);
 
+/** Read-only when the community is a grant that isn't read-write, OR when its
+ *  content is frozen server-side (read_only lifecycle status — writes already
+ *  die at the database role level; the UI must match). */
+export const isReadOnly = (community: CommunityEntry | null): boolean =>
+  (community?.accessType === "grant" && community.grantAccessLevel !== "read_write") ||
+  Boolean(community?.content_read_only);
+
 const sortCommunities = (communityList: CommunityEntry[]): CommunityEntry[] => {
   return [...communityList].sort((a, b) => {
     // Grant (temporary) communities always sort after member communities.
@@ -666,13 +673,7 @@ export const CommunityProvider = ({ children }: { children: ReactNode }) => {
     [communities, activeCommunityId]
   );
 
-  // Read-only when the active community is a grant that isn't read-write, OR when
-  // the community's content is frozen server-side (read_only lifecycle status —
-  // writes already die at the database role level; the UI must match).
-  const activeCommunityReadOnly =
-    (activeCommunity?.accessType === "grant" &&
-      activeCommunity?.grantAccessLevel !== "read_write") ||
-    Boolean(activeCommunity?.content_read_only);
+  const activeCommunityReadOnly = isReadOnly(activeCommunity);
 
   const value = useMemo<CommunityContextValue>(
     () => ({

@@ -9,6 +9,13 @@ matter and can be deleted.
 
 ## After 0.85.0
 
+### The activity feed has plug-ins' reports
+
+An entry's `verbs` can hold `reported`: a plug-in changed what it keeps on the
+item. A client that doesn't know it can read it as `edited`.
+
+- GET /api/v1/c/{community_id}/activity added the new `reported` enum value to the `items/items/verbs/items/` response property for the response status `200`
+
 ### Pages, Numbers and Keynote files have types
 
 A file's `file_type` can be `pages`, `numbers` or `key`. These were `zip`, and a
