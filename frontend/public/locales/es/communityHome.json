@@ -9,9 +9,9 @@
       "comments": "Comentarios"
     },
     "empty": {
-      "all": "Esta semana no ha cambiado nada aquí.",
-      "yours": "Esta semana no ha pasado nada con tus cosas.",
-      "comments": "Nadie ha comentado esta semana."
+      "all": "Nadie más ha cambiado nada aquí esta semana.",
+      "yours": "Nadie más ha cambiado tus cosas esta semana.",
+      "comments": "Nadie más ha comentado esta semana."
     },
     "loadError": "No se pudo cargar lo que ha pasado. Vuelve a intentarlo más tarde.",
     "new": "Nuevo",

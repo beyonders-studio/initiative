@@ -9,9 +9,9 @@
       "comments": "Commentaires"
     },
     "empty": {
-      "all": "Rien n'a changé ici cette semaine.",
-      "yours": "Rien ne s'est passé sur vos éléments cette semaine.",
-      "comments": "Personne n'a commenté cette semaine."
+      "all": "Personne d'autre n'a rien changé ici cette semaine.",
+      "yours": "Personne d'autre n'a modifié vos éléments cette semaine.",
+      "comments": "Personne d'autre n'a commenté cette semaine."
     },
     "loadError": "Impossible de charger ce qui s'est passé. Veuillez réessayer plus tard.",
     "new": "Nouveau",

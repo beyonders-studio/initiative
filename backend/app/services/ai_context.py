@@ -147,6 +147,7 @@ async def activity_context(
         tool=tool,
         tool_id=tool_id,
         since=start,
+        plugins=False,
         page_size=activity_feed.CANDIDATE_CHANGES,
     )
     told = [
@@ -219,8 +220,8 @@ async def _moved(
     since: datetime,
 ) -> dict[tuple[str, int], dict[str, tuple[Any, Any]]]:
     """What each of ``items``' own fields went from and to since ``since``, by
-    people other than the reader, as the items' history says: like the feed,
-    a plug-in's change and one nobody made (a sweep) tell nothing.
+    people other than the reader, as the items' history says: a
+    plug-in's change and one nobody made (a sweep) tell nothing.
 
     Read on the reader's session, so only what they can read of it is told
     (``revisions_path``: whoever can edit the item). Only a field its table's

@@ -31,6 +31,7 @@ from sqlalchemy import (
     BigInteger,
     Column,
     DateTime,
+    Index,
     Integer,
     String,
     Text,
@@ -50,6 +51,15 @@ ACTIONS = (ACTION_CREATED, ACTION_UPDATED, ACTION_DELETED)
 
 class EventOutbox(SQLModel, table=True):
     __tablename__ = "event_outbox"
+    __table_args__ = (
+        # Plug-ins' changes, newest first, for the activity feed: few of the
+        # log's, so finding them by time alone would read the whole week.
+        Index(
+            "ix_event_outbox_by_plugins",
+            "occurred_at",
+            postgresql_where=text("actor_install_id IS NOT NULL"),
+        ),
+    )
 
     id: int | None = Field(
         default=None,
