@@ -173,10 +173,11 @@ export const collectionFileFields = (
 
 /**
  * How many lines a card draws under a file's picture, which draws each field
- * and row on one line: one for each field it shows a value of, one for each
- * property where it shows them all, and a row as many as its tallest part
- * (properties in a row share its line). What a wall that places files without
- * measuring them reserves for the card.
+ * and row on one line: one for each field it shows a value of, and one more
+ * for the folders under the name of a file in one; one for each property
+ * where it shows them all; and a row as many as its tallest part (properties
+ * in a row share its line). What a wall that places files without measuring
+ * them reserves for the card.
  */
 export const cardLines = (
   node: LayoutNode,
@@ -186,8 +187,10 @@ export const cardLines = (
 ): number => {
   switch (node.type) {
     case "field": {
-      const field = fields.get(String(node.props?.field));
-      return field && !isEmptyValue(field.value(item)) ? 1 : 0;
+      const id = String(node.props?.field);
+      const field = fields.get(id);
+      if (!field || isEmptyValue(field.value(item))) return 0;
+      return id === "name" && item.folder_id !== null ? 2 : 1;
     }
     case "properties": {
       const count = nonEmptyPropertySummaries(item.properties).length;

@@ -42,6 +42,8 @@ export interface ToolRow {
   glyph: ReactNode;
   /** `null` for the community-level rows a tool allows (calendars). */
   initiativeId: number | null;
+  /** The folder it is in, for a tool with folders. */
+  folderId?: number | null;
   tags: TagSummary[];
   updatedAt: string;
   /** The tool's own column: what this row is, in its own terms. Left out
@@ -142,6 +144,7 @@ export function buildToolRows(
           href: href(project.id, project.initiative_id),
           glyph: project.icon,
           initiativeId: project.initiative_id,
+          folderId: project.folder_id,
           tags: project.tags,
           updatedAt: project.updated_at,
           detail: (
@@ -165,6 +168,7 @@ export function buildToolRows(
         href: href(file.id, file.initiative_id),
         glyph: null,
         initiativeId: file.initiative_id,
+        folderId: file.folder_id,
         tags: file.tags,
         updatedAt: file.updated_at,
         detail: <Badge variant="secondary">{t(`detail.fileKind.${file.kind}`)}</Badge>,
@@ -189,6 +193,7 @@ export function buildToolRows(
         href: href(dashboard.id, dashboard.initiative_id),
         glyph: null,
         initiativeId: dashboard.initiative_id,
+        folderId: dashboard.folder_id,
         tags: dashboard.tags,
         updatedAt: dashboard.updated_at,
         detail: dashboard.listing_uid ? (
@@ -221,6 +226,7 @@ export function buildToolRows(
         href: href(wiki.id, wiki.initiative_id),
         glyph: null,
         initiativeId: wiki.initiative_id,
+        folderId: wiki.folder_id,
         tags: wiki.tags,
         updatedAt: wiki.updated_at,
       }));
@@ -232,6 +238,7 @@ export function buildToolRows(
         href: href(contact.id, contact.initiative_id),
         glyph: null,
         initiativeId: contact.initiative_id,
+        folderId: contact.folder_id,
         tags: contact.tags,
         updatedAt: contact.updated_at,
         // The first way to reach them, which is what a table of contacts is for.
@@ -245,6 +252,7 @@ export function buildToolRows(
         href: href(form.id, form.initiative_id),
         glyph: null,
         initiativeId: form.initiative_id,
+        folderId: form.folder_id,
         tags: form.tags,
         updatedAt: form.updated_at,
         // How far it has got: answered, or not yet put out to answer.

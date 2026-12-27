@@ -23,7 +23,9 @@ import { useTranslation } from "react-i18next";
 
 import type { InitiativeRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { TagBadgeList } from "@/components/tags/TagBadge";
+import { RowFolderPath } from "@/components/tools/folders/FolderPath";
 import { MentionText } from "@/components/user/MentionText";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { communityPath } from "@/lib/communityUrl";
 import { TOOL_HAS_DETAIL, type ToolRow } from "@/lib/toolRows";
 import { initiativeRoute, toolCamelPlural } from "@/lib/tools";
@@ -48,17 +50,27 @@ const detailColumnKey = (tool: Tool): DetailColumnKey =>
 const initiativeKey = (communityId: number | null, initiativeId: number) =>
   `${communityId}:${initiativeId}`;
 
-const NameCell = ({ row }: { row: ToolRow }) => (
-  <div className="flex min-w-[220px] items-center gap-2 sm:min-w-0">
-    {row.glyph}
-    <Link
-      to={communityPath(row.communityId, row.href)}
-      className="truncate font-medium text-primary hover:underline"
-    >
-      {row.name}
-    </Link>
-  </div>
-);
+const NameCell = ({ tool, row }: { tool: Tool; row: ToolRow }) => {
+  // The folders are read from the community open, and an initiative's id
+  // there can be another's elsewhere: a row of another community names none.
+  const here = useActiveCommunityId() === row.communityId;
+  return (
+    <div className="flex min-w-[220px] items-center gap-2 sm:min-w-0">
+      {row.glyph}
+      <div className="min-w-0">
+        <Link
+          to={communityPath(row.communityId, row.href)}
+          className="block truncate font-medium text-primary hover:underline"
+        >
+          {row.name}
+        </Link>
+        {here ? (
+          <RowFolderPath tool={tool} initiativeId={row.initiativeId} folderId={row.folderId} />
+        ) : null}
+      </div>
+    </div>
+  );
+};
 
 const CommunityCell = ({
   row,
@@ -233,7 +245,7 @@ export const ToolTable = ({
       {
         accessorKey: "name",
         header: header("name", t("columns.name")),
-        cell: ({ row }) => <NameCell row={row.original} />,
+        cell: ({ row }) => <NameCell tool={tool} row={row.original} />,
         enableSorting: sortFields.includes("name"),
         enableHiding: false,
       },
