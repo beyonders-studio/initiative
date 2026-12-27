@@ -517,7 +517,11 @@ async def _activity(
 
     async def _fetch(guild_session: AsyncSession, guild_id: int) -> list[Scene]:
         entries, _ = await activity_feed.feed(
-            guild_session, reader_id=user.id, view=view, page_size=limit
+            guild_session,
+            reader_id=user.id,
+            view=view,
+            plugins=False,
+            page_size=limit,
         )
         return [
             _card(

@@ -516,7 +516,7 @@ async def feed(
         key=lambda row: (
             row["latest_by_people"] is None,
             -_score(row, now, (row["entity_type"], row["entity_id"]) in involved),
-            -row["latest"].timestamp(),
+            -(row["latest_by_people"] or row["latest"]).timestamp(),
             row["entity_type"],
             row["entity_id"],
         ),

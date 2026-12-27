@@ -219,20 +219,21 @@ async def test_a_plug_ins_change_makes_an_entry_after_peoples(
         " WHERE resource_type = 'tasks' AND resource_id = :task",
         task=valued.id,
     )
-    await _log(
-        session,
-        a.guild.id,
-        "INSERT INTO event_outbox (txn_id, occurred_at, actor_install_id,"
-        " initiative_id, resource_type, resource_id, action, changed, parents,"
-        " dac_tool, dac_id)"
-        " SELECT txn_id, now(), 8, initiative_id, resource_type, resource_id,"
-        " 'updated', '{title}', parents, dac_tool, dac_id"
-        " FROM event_outbox, generate_series(1, :count)"
-        " WHERE resource_type = 'tasks' AND resource_id = :task"
-        " AND action = 'created'",
-        task=synced.id,
-        count=activity_feed.CANDIDATE_CHANGES,
+    await route_session_to_guild(session, a.guild.id)
+    await session.exec(
+        text(
+            "INSERT INTO event_outbox (txn_id, occurred_at, actor_install_id,"
+            " initiative_id, resource_type, resource_id, action, changed, parents,"
+            " dac_tool, dac_id)"
+            " SELECT txn_id, now(), 8, initiative_id, resource_type, resource_id,"
+            " 'updated', '{title}', parents, dac_tool, dac_id"
+            " FROM event_outbox, generate_series(1, :count)"
+            " WHERE resource_type = 'tasks' AND resource_id = :task"
+            " AND action = 'created'"
+        ).bindparams(task=synced.id, count=activity_feed.CANDIDATE_CHANGES)
     )
+    await session.commit()
+    clear_rls_context(session)
 
     first, second = await _feed(reading_as, b)
     assert (first.entity_id, second.entity_id) == (both.id, synced.id)
