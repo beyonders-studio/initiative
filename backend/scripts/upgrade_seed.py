@@ -17,6 +17,7 @@ fixtures do, rather than through a request.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import os
 import sys
 from datetime import UTC, datetime, timedelta
@@ -101,7 +102,13 @@ async def seed(session: AsyncSession) -> None:
         assignees=[member],
         checklist=checklist_items("first", "second"),
     )
-    definition = await create_property_definition(session, initiative)
+    # Where tags hold values an initiative's own field is a tag, so the task's
+    # property is its project's; a release before them seeds the initiative's
+    # field, which the upgrade makes a tag.
+    tags_hold_values = "initiative" in inspect.signature(create_tag).parameters
+    definition = await create_property_definition(
+        session, initiative, project=project if tags_hold_values else None
+    )
     await testing.create_property_value(session, task, definition, value_text="seeded")
 
     file = await testing.create_file(session, initiative, member)
