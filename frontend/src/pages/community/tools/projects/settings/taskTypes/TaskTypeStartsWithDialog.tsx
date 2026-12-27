@@ -27,7 +27,12 @@ import {
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { RecurrenceEditor } from "@/ui/recurrence/RecurrenceEditor";
-import { fromStored, type TaskRecurrenceValue, toRRule } from "@/ui/recurrence/recurrence";
+import {
+  fromStored,
+  isValidTaskRecurrence,
+  type TaskRecurrenceValue,
+  toRRule,
+} from "@/ui/recurrence/recurrence";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Textarea } from "@/ui/textarea";
 
@@ -56,7 +61,7 @@ const draftOf = (values: TaskTypeStartingValues | null | undefined): Draft => {
     repeat: {
       rule: fromStored(values?.recurrence, null, 0, false, strategy === "rolling"),
       strategy,
-      limit: null,
+      limit: values?.recurrence_limit ?? null,
     },
   };
 };
@@ -66,7 +71,7 @@ const valuesOf = (
   draft: Draft,
   stored: TaskTypeStartingValues | null | undefined
 ): TaskTypeStartingValues | null => {
-  const { rule, strategy } = draft.repeat;
+  const { rule, strategy, limit } = draft.repeat;
   const recurrence =
     rule === null ? null : rule === "custom" ? (stored?.recurrence ?? null) : toRRule(rule);
   const values: TaskTypeStartingValues = {
@@ -75,6 +80,7 @@ const valuesOf = (
     priority: draft.priority,
     recurrence,
     recurrence_strategy: recurrence ? strategy : null,
+    recurrence_limit: recurrence ? limit : null,
   };
   return startsWithSomething(values) ? values : null;
 };
@@ -228,13 +234,17 @@ export const TaskTypeStartsWithDialog = ({
               value={draft.repeat.rule}
               onChange={(rule) => setDraft({ ...draft, repeat: { ...draft.repeat, rule } })}
               strategy={draft.repeat.strategy}
-              limit={null}
+              limit={draft.repeat.limit}
               onTaskChange={(repeat) => setDraft({ ...draft, repeat })}
             />
             <p className="text-muted-foreground text-xs">{t("taskTypes.startsWith.repeatHint")}</p>
           </div>
 
-          <DialogFooter submitLabel={t("common:save")} pending={saving} />
+          <DialogFooter
+            submitLabel={t("common:save")}
+            pending={saving}
+            disabled={!isValidTaskRecurrence(draft.repeat)}
+          />
         </form>
       </DialogContent>
     </Dialog>

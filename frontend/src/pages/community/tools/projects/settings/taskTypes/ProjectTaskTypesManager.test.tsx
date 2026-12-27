@@ -236,6 +236,7 @@ describe("ProjectTaskTypesManager", () => {
           priority: null,
           recurrence: null,
           recurrence_strategy: null,
+          recurrence_limit: null,
         },
       },
     });
@@ -266,7 +267,11 @@ describe("ProjectTaskTypesManager", () => {
     const types = buildTypes();
     types[1] = {
       ...types[1],
-      starting_values: { recurrence: "RRULE:FREQ=HOURLY", recurrence_strategy: "rolling" },
+      starting_values: {
+        recurrence: "RRULE:FREQ=HOURLY",
+        recurrence_strategy: "rolling",
+        recurrence_limit: 2,
+      },
     };
     renderManager({ types });
     const user = userEvent.setup();
@@ -280,6 +285,7 @@ describe("ProjectTaskTypesManager", () => {
       starting_values: expect.objectContaining({
         recurrence: "RRULE:FREQ=HOURLY",
         recurrence_strategy: "rolling",
+        recurrence_limit: 2,
       }),
     });
   });

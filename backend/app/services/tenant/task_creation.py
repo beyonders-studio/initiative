@@ -171,13 +171,14 @@ def start_from_type(
             validate_task_recurrence(
                 rule=starting.recurrence,
                 strategy=strategy or RecurrenceStrategy.fixed,
-                limit=fields.get("recurrence_limit"),
+                limit=starting.recurrence_limit,
                 due=fields.get("due_date"),
             )
         except ValueError:
             pass
         else:
             fields["recurrence"] = starting.recurrence
+            fields["recurrence_limit"] = starting.recurrence_limit
             if strategy is not None:
                 fields["recurrence_strategy"] = strategy
     return list(starting.checklist)

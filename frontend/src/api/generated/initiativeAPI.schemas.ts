@@ -2271,6 +2271,8 @@ export interface TaskTypeStartingValues {
    * one was finished (``rolling``).
    */
   recurrence_strategy?: RecurrenceStrategy | null;
+  /** The most times a day one that repeats by the hour may be done. */
+  recurrence_limit?: number | null;
 }
 
 /**
