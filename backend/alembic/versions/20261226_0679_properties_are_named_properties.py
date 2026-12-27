@@ -13,8 +13,8 @@ words outside its quoted literals and the dataset a built one reads, so a
 title or a literal spelled as a table stays as it was written.
 ``public.metadata_type`` is ``public.property_type``.
 
-Revision ID: 20261226_0678
-Revises: 20261226_0677
+Revision ID: 20261226_0679
+Revises: 20261226_0678
 Create Date: 2026-12-26
 """
 
@@ -29,8 +29,8 @@ from sqlalchemy import text
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261226_0678"
-down_revision = "20261226_0677"
+revision = "20261226_0679"
+down_revision = "20261226_0678"
 branch_labels = None
 depends_on = None
 

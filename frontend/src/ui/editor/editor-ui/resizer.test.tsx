@@ -159,6 +159,28 @@ describe("moving a picture or a shape", () => {
     expect(formatOf()).toEqual({ altText: "A star", wrap: { mode: "right" } });
   });
 
+  it("behind the text, snaps to the page's grid, but not with Alt held", async () => {
+    const { root, shape, formatOf } = await selectedStar(
+      documentOf(paragraph(star({ wrap: { mode: "behind", x: 0, y: 0 } }), text("Over it")))
+    );
+    const page = document.createElement("div");
+    page.dataset.pageSheet = "";
+    page.innerHTML = '<svg data-snap-step="20"></svg>';
+    root.parentElement?.setAttribute("data-pages", "");
+    root.before(page);
+    const to = { clientX: 33, clientY: 48 };
+
+    fireEvent.pointerDown(shape, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, to);
+    fireEvent.pointerUp(document, to);
+    await waitFor(() => expect(formatOf()).toMatchObject({ wrap: { x: 40, y: 40 } }));
+
+    fireEvent.pointerDown(shape, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, { ...to, altKey: true });
+    fireEvent.pointerUp(document, { ...to, altKey: true });
+    await waitFor(() => expect(formatOf()).toMatchObject({ wrap: { x: 33, y: 48 } }));
+  });
+
   it("behind the text, moves by the keyboard, further with Shift", async () => {
     const { root, formatOf } = await selectedStar(
       documentOf(paragraph(star({ wrap: { mode: "behind", x: 10, y: 0 } }), text("Over it")))

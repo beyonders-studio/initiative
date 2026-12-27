@@ -21,6 +21,7 @@ import { type JSX, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { $getFormat, $setFormat, fromColumn, type Wrap } from "@/ui/editor/nodes/format-state";
+import { type Grid, gridsUnder, snapToGrid } from "@/ui/editor/page-grid";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -127,7 +128,12 @@ const Direction = {
  *  under the pointer; at an edge, to the start of the paragraph or heading
  *  there, on that side of the column; behind or in front of the text, where
  *  it was dropped, from the paragraph or heading under its top edge. A peer
- *  changing it meanwhile ends the drag. */
+ *  changing it meanwhile ends the drag.
+ *
+ *  Over a page grid, the corner of one moved behind or in front of the text
+ *  snaps to it, and so does the edge that moves as any out of the line is
+ *  resized, unless Alt is held. A resize keeps its top left corner, or its
+ *  right edge at the column's, whichever handle is dragged. */
 export function Resizer({
   onResizeStart,
   onResizeEnd,
@@ -168,6 +174,11 @@ export function Resizer({
     startWidth: number;
     startX: number;
     startY: number;
+    /** Where it is on the screen, and the grids it snaps to. */
+    box: DOMRect | null;
+    grids: Grid[];
+    /** Whether its right side stays where it is, at the column's edge. */
+    fromRight: boolean;
   }>({
     currentHeight: 0,
     currentWidth: 0,
@@ -178,6 +189,9 @@ export function Resizer({
     startWidth: 0,
     startX: 0,
     startY: 0,
+    box: null,
+    grids: [],
+    fromRight: false,
   });
   // Where a move in line or at an edge would put it, on the page.
   const [caret, setCaret] = useState<{ left: number; top: number; height: number } | null>(null);
@@ -200,6 +214,17 @@ export function Resizer({
       // The pointer moves in px of the screen, and it in px of the page.
       const zoom = calculateZoomLevel(own, true);
       let moved = false;
+      const free = wrap && "x" in wrap;
+      const grids = free ? gridsUnder(root) : [];
+      /** How far it goes with the pointer, or to the grid. */
+      const by = (move: PointerEvent): [number, number] => {
+        const to = [
+          from.left + move.clientX - down.clientX,
+          from.top + move.clientY - down.clientY,
+        ];
+        const { x, y } = snapToGrid(move.altKey ? [] : grids, to[0], to[1]);
+        return [x - from.left, y - from.top];
+      };
 
       const where = (move: PointerEvent) => {
         if (wrap && "x" in wrap) return null;
@@ -220,8 +245,9 @@ export function Resizer({
         return box ? { left: box.left, top: box.top, height: box.height } : null;
       };
       const onMove = (move: PointerEvent) => {
-        const [dx, dy] = [move.clientX - down.clientX, move.clientY - down.clientY];
-        if (!moved && Math.hypot(dx, dy) < MOVE_FROM) return;
+        const [dx, dy] = by(move);
+        const pressed = Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY);
+        if (!moved && pressed < MOVE_FROM) return;
         moved = true;
         // Out of the pointer's way, so what is under it can be found, and
         // see-through, so the caret under it shows.
@@ -237,7 +263,7 @@ export function Resizer({
         const swallow = (click: MouseEvent) => click.stopPropagation();
         window.addEventListener("click", swallow, { capture: true, once: true });
         setTimeout(() => window.removeEventListener("click", swallow, { capture: true }));
-        drop(up.clientX, up.clientY, up.clientX - down.clientX, up.clientY - down.clientY);
+        drop(up.clientX, up.clientY, ...by(up));
       };
       const drop = (x: number, y: number, dx: number, dy: number) =>
         editor.update(() => {
@@ -407,6 +433,15 @@ export function Resizer({
       positioning.startY = event.clientY / zoom;
       positioning.isResizing = true;
       positioning.direction = direction;
+      const wrap = editor.getEditorState().read(() => {
+        const node = $getNodeByKey(nodeKey);
+        return node && $getFormat(node).wrap;
+      });
+      // A turned one's sides are not along the grid's lines.
+      const snaps = wrap && !rotation && editorRootElement;
+      positioning.box = element.getBoundingClientRect();
+      positioning.grids = snaps ? gridsUnder(editorRootElement) : [];
+      positioning.fromRight = wrap?.mode === "right";
 
       setStartCursor(direction);
       onResizeStart();
@@ -436,17 +471,27 @@ export function Resizer({
       const down = Math.floor(y * Math.cos(turn) - x * Math.sin(turn));
       let width = positioning.startWidth;
       let height = positioning.startHeight;
+      const { box, fromRight } = positioning;
+      const grids = event.altKey ? [] : positioning.grids;
+      const snapped = (size: number, side: "width" | "height") => {
+        if (!box || !grids.length) return size;
+        if (side === "height")
+          return (snapToGrid(grids, box.left, box.top + size * zoom).y - box.top) / zoom;
+        return fromRight
+          ? (box.right - snapToGrid(grids, box.right - size * zoom, box.top).x) / zoom
+          : (snapToGrid(grids, box.left + size * zoom, box.top).x - box.left) / zoom;
+      };
       if (isVertical && !isHorizontal) {
         const diff = positioning.direction & Direction.south ? down : -down;
         // Locked, the width the height gives stays inside the editor too.
         const most = lockAspect
           ? Math.min(maxHeightContainer, maxWidthContainer / positioning.ratio)
           : maxHeightContainer;
-        height = clamp(positioning.startHeight + diff, minSize, most);
+        height = clamp(snapped(positioning.startHeight + diff, "height"), minSize, most);
         if (lockAspect) width = height * positioning.ratio;
       } else {
         const diff = positioning.direction & Direction.east ? across : -across;
-        width = clamp(positioning.startWidth + diff, minSize, maxWidthContainer);
+        width = clamp(snapped(positioning.startWidth + diff, "width"), minSize, maxWidthContainer);
         // A corner keeps its proportions.
         if (isVertical || lockAspect) height = width / positioning.ratio;
       }

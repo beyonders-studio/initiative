@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ![A document's Insert tab with Header open on small pages, each showing a ready-made header](docs/images/releases/document-headers.webp)
 
 - **Footnotes in documents.** **Insert › Footnote** in a document puts a number in the text and its note at the foot of that page, numbered for you in order. PDF, Word and Markdown files carry them, and Word and OpenDocument files you convert keep theirs.
+- **Line up pictures on a grid.** **View › Page grid** in a document draws lines over its pages, as far apart as you pick. Pictures and shapes you move or resize snap to them; hold **Alt** to place one freely.
+
+  ![A document's View menu open on Page grid at half an inch, over a page with three shapes lined up on its lines](docs/images/releases/page-grid.webp)
+
 - **Dates that keep themselves current.** **Insert › Blocks › Date & Time** in a document shows today's date written several ways. Tick **Update automatically** and it's always today's.
 - **Insert symbols by name.** **Insert › Symbol** in a document, or `/symbol` anywhere you write, finds bullets, Greek letters, math signs, arrows and more by name or Unicode code. The one you pick goes in as ordinary text. **Symbol** and **Shapes** both have a row of groups to jump by.
 
