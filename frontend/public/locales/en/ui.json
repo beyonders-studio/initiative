@@ -513,7 +513,7 @@
   "presetShapes": {
     "find": "Find a shape",
     "noMatch": "No shape matches your search.",
-    "recent": "Recent",
+    "all": "Shapes",
     "groups": {
       "lines": "Lines",
       "rectangles": "Rectangles",
@@ -713,6 +713,27 @@
       "actionButtonSound": "Action Button: Sound",
       "actionButtonHelp": "Action Button: Help",
       "actionButtonBlank": "Action Button: Blank"
+    }
+  },
+  "gallery": {
+    "recent": "Recent",
+    "jump": "Jump to a group"
+  },
+  "symbols": {
+    "find": "Find a symbol by name or code",
+    "noMatch": "No symbol matches your search.",
+    "all": "Symbols",
+    "code": "Character code: {{code}}",
+    "groups": {
+      "punctuation": "Punctuation and bullets",
+      "currency": "Currency",
+      "math": "Math",
+      "arrows": "Arrows",
+      "shapes": "Shapes",
+      "signs": "Signs and marks",
+      "greek": "Greek",
+      "letters": "Accented letters",
+      "cyrillic": "Cyrillic"
     }
   },
   "find": {

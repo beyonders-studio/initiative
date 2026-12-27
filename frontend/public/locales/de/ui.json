@@ -513,7 +513,7 @@
   "presetShapes": {
     "find": "Form suchen",
     "noMatch": "Keine Form passt zu Ihrer Suche.",
-    "recent": "Zuletzt verwendet",
+    "all": "Formen",
     "groups": {
       "lines": "Linien",
       "rectangles": "Rechtecke",
@@ -713,6 +713,27 @@
       "actionButtonSound": "Interaktive Schaltfläche: Sound",
       "actionButtonHelp": "Interaktive Schaltfläche: Hilfe",
       "actionButtonBlank": "Interaktive Schaltfläche: Leer"
+    }
+  },
+  "gallery": {
+    "recent": "Zuletzt verwendet",
+    "jump": "Zu einer Gruppe springen"
+  },
+  "symbols": {
+    "find": "Symbol nach Name oder Code suchen",
+    "noMatch": "Kein Symbol passt zu Ihrer Suche.",
+    "all": "Symbole",
+    "code": "Zeichencode: {{code}}",
+    "groups": {
+      "punctuation": "Satz- und Aufzählungszeichen",
+      "currency": "Währungen",
+      "math": "Mathematik",
+      "arrows": "Pfeile",
+      "shapes": "Formen",
+      "signs": "Zeichen und Symbole",
+      "greek": "Griechisch",
+      "letters": "Buchstaben mit Akzent",
+      "cyrillic": "Kyrillisch"
     }
   },
   "find": {

@@ -5,6 +5,7 @@ import { $getRoot, $nodesOfType, type LexicalEditor, type SerializedEditorState 
 import { useEffect } from "react";
 import { describe, expect, it } from "vitest";
 
+import { layOutVirtualList } from "@/__tests__/helpers/layOutVirtualList";
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
 import { ShapeNode } from "@/ui/editor/nodes/shape-node";
@@ -54,6 +55,11 @@ const open = async () => {
 };
 
 describe("putting a shape in", () => {
+  layOutVirtualList((element) => element.getAttribute("role") === "listbox", {
+    height: 256,
+    rowHeight: 28,
+  });
+
   it("finds a shape by name and puts it in at the caret", async () => {
     const user = userEvent.setup();
     await open();
@@ -74,8 +80,24 @@ describe("putting a shape in", () => {
 
     await user.click(screen.getByRole("tab", { name: "Insert" }));
     await user.click(screen.getByRole("button", { name: "Shapes" }));
-    await user.click(await screen.findByRole("button", { name: "Arrow: Right" }));
+    await user.click(await screen.findByRole("option", { name: "Arrow: Right" }));
 
     await waitFor(() => expect(shapes()).toEqual(["rightArrow"]));
+  });
+});
+
+describe("putting a symbol in", () => {
+  it("types the symbol found into the text at the caret", async () => {
+    const user = userEvent.setup();
+    await open();
+
+    await user.click(screen.getByRole("tab", { name: "Insert" }));
+    await user.click(screen.getByRole("button", { name: "Symbol" }));
+    (await screen.findByRole("textbox", { name: "Find a symbol by name or code" })).focus();
+    await user.keyboard("greek small omega{Enter}");
+
+    await waitFor(() =>
+      expect(document.querySelector("[contenteditable]")?.textContent).toBe("Hiω")
+    );
   });
 });

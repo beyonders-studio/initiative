@@ -4,12 +4,18 @@ import userEvent from "@testing-library/user-event";
 import i18n from "i18next";
 import { describe, expect, it, vi } from "vitest";
 
+import { layOutVirtualList } from "@/__tests__/helpers/layOutVirtualList";
 import { ShapeGallery } from "@/ui/shape-gallery";
 
 import deUi from "../../public/locales/de/ui.json";
 import ui from "../../public/locales/en/ui.json";
 
 describe("the shape gallery", () => {
+  layOutVirtualList((element) => element.getAttribute("role") === "listbox", {
+    height: 256,
+    rowHeight: 28,
+  });
+
   it("names every group and shape it shows", () => {
     const { groups, names } = ui.presetShapes;
     for (const { id, items } of drawingShapeCatalog) {
@@ -26,8 +32,8 @@ describe("the shape gallery", () => {
       render(<ShapeGallery value={null} onPick={vi.fn()} withOpen />);
       await user.type(screen.getByRole("textbox", { name: "Form suchen" }), "Herz");
 
-      expect(screen.getByRole("button", { name: "Herz" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Stern: 5 Zacken" })).toBeNull();
+      expect(screen.getByRole("option", { name: "Herz" })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "Stern: 5 Zacken" })).toBeNull();
       await user.type(screen.getByRole("textbox"), "qqq");
       expect(screen.getByText("Keine Form passt zu Ihrer Suche.")).toBeInTheDocument();
     } finally {
@@ -39,10 +45,10 @@ describe("the shape gallery", () => {
     const user = userEvent.setup();
     const onPick = vi.fn();
     const first = render(<ShapeGallery value={null} onPick={onPick} />);
-    await user.click(screen.getByRole("button", { name: "Cloud" }));
+    await user.click(screen.getByRole("option", { name: "Cloud" }));
     first.unmount();
     const second = render(<ShapeGallery value={null} onPick={onPick} />);
-    await user.click(screen.getByRole("button", { name: "Heart" }));
+    await user.click(screen.getByRole("option", { name: "Heart" }));
     second.unmount();
 
     render(<ShapeGallery value={null} onPick={onPick} />);
