@@ -69,6 +69,7 @@ from app.schemas.tenant.tag import (
 )
 from app.services.content_sockets import sockets
 from app.services.tenant import calendar_event_changes, required_fields
+from app.services.tenant import search as search_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.archive import archive_filter_clause
 from app.services.tenant.initiative_tools import tool_on_sql
@@ -776,6 +777,7 @@ async def get_tag_entities(
         )
         for entity_id, title, initiative_id, parent_id, parent_title, changed_at in rows
     ]
+    await search_service.in_folders(session, items)
     return TaggedEntitiesResponse(
         **build_paginated_response(items, total_count, page, page_size)
     )

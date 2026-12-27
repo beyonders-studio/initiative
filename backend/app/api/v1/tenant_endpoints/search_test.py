@@ -18,6 +18,7 @@ from app.models.tenant.engagement_level import LEVEL_MAX, EngagementLevel
 from app.services.tenant.post_publication import publish_due_posts
 from app.testing import (
     Actor,
+    assign_tag,
     create_comment,
     create_file,
     create_folder,
@@ -564,7 +565,8 @@ async def test_a_thing_in_a_folder_says_which_folders(
 ) -> None:
     """A file's name is unique only in its folder, so two files can share one.
     Each result names the folders it is in, the top one first, and one in none
-    names none; a folder found names the folders it is in too."""
+    names none; a folder found names the folders it is in too, and a tag's page
+    names them as search does."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     trip = await create_folder(session, a.initiative, a.user, name="Trip")
     day = await create_folder(
@@ -590,3 +592,12 @@ async def test_a_thing_in_a_folder_says_which_folders(
     assert paths(await _suggest(client, a, search="Day", types="folder")) == {
         day.id: ["Trip"]
     }
+
+    tag = await create_tag(session, a.guild)
+    for file in (filed, loose):
+        await assign_tag(session, file, tag, commit=True)
+    tagged = await client.get(
+        a.g(f"/tags/{tag.id}/entities"), headers=a.headers, params={"kind": "file"}
+    )
+    assert tagged.status_code == 200, tagged.text
+    assert paths(tagged.json()["items"]) == expected

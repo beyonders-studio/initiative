@@ -478,7 +478,7 @@ async def _close_titles(
     return [SearchHit.model_validate(row, from_attributes=True) for row in rows]
 
 
-async def _in_folders(
+async def in_folders(
     session: AsyncSession, found: Sequence[SearchHit | SearchSuggestion]
 ) -> None:
     """Tell each of ``found`` the folders it is in: a file's name is unique only
@@ -572,7 +572,7 @@ async def search(
         # than an empty page — flagged, so the reader is told which they got.
         close = await _close_titles(session, query=query, filters=filters)
         if close:
-            await _in_folders(session, close)
+            await in_folders(session, close)
             return SearchResults(
                 **build_paginated_response(close, len(close), page, page_size),
                 fuzzy=True,
@@ -581,7 +581,7 @@ async def search(
     # A page past the last has no row to carry the count.
     total = rows[0].total if rows else await session.scalar(count) if page > 1 else 0
     hits = [SearchHit.model_validate(r, from_attributes=True) for r in rows]
-    await _in_folders(session, hits)
+    await in_folders(session, hits)
     return SearchResults(**build_paginated_response(hits, total, page, page_size))
 
 
@@ -717,7 +717,7 @@ async def suggest(
         )
     ).all()
     found = [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
-    await _in_folders(session, found)
+    await in_folders(session, found)
     return found
 
 
@@ -793,7 +793,7 @@ async def recent(
         )
     ).all()
     found = [SearchSuggestion.model_validate(r, from_attributes=True) for r in rows]
-    await _in_folders(session, found)
+    await in_folders(session, found)
     return found
 
 
