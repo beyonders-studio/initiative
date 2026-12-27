@@ -52,6 +52,7 @@ import { normalizeQueryRows } from "@/lib/widgets/normalize";
 import { BUILTIN_WIDGETS } from "@/lib/widgets/registry";
 import { COLLAB_EXCLUDED_PROPERTIES, documentExtension } from "@/ui/editor/document-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { type DateLook, writeDate } from "@/ui/editor/field-date";
 import { readFormat } from "@/ui/editor/nodes/format-state";
 import {
   holdsSuggestions,
@@ -517,6 +518,13 @@ function sheetValues(content: string, only: number | null): string {
   }
 }
 
+/** Dates written as the page writes them, at `now`, a moment as its reader's
+ *  clock shows it. */
+function writeDates(json: string): string {
+  const { dates, now } = JSON.parse(json) as { dates: DateLook[]; now: string };
+  return JSON.stringify(dates.map((date) => writeDate(date, new Date(now))));
+}
+
 /**
  * Document shapes drawn as the page draws them (`ui/preset-shapes.ts`), for an
  * export: `[{shape, width, height, fill, ...format}]`, the fill as hex or null
@@ -620,6 +628,7 @@ function widgetTables(json: string): string {
   apply,
   bootstrap,
   drawShapes,
+  writeDates,
   fromMarkdown,
   render,
   sheetRange,

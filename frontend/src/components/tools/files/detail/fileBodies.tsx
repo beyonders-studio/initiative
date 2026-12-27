@@ -152,6 +152,7 @@ const NativeBody = ({
   live,
   className,
   compact,
+  title,
   onChange,
   menus,
 }: FileBodyProps) => {
@@ -191,6 +192,7 @@ const NativeBody = ({
       }}
       compact={compact}
       menus={menus}
+      fileName={title || file.name}
     />
   );
 };

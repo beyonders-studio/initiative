@@ -11,6 +11,7 @@ import {
   $getRoot,
   $getSelection,
   $getState,
+  $isElementNode,
   $isParagraphNode,
   $isTextNode,
   $parseSerializedNode,
@@ -20,6 +21,8 @@ import {
   type LexicalNode,
   type SerializedLexicalNode,
 } from "lexical";
+
+import { $bodyBlocks, HeaderFooterNode } from "@/ui/editor/extensions/header-footer-extension";
 
 // Both directions use Lexical's CommonMark default (false). This is the
 // only configuration that round-trips:
@@ -53,12 +56,11 @@ const writtenFrom = createState("writtenFrom", {
 
 /** Whether the body is its own Markdown source, as the toggle below leaves it. */
 export const $isMarkdownSource = (): boolean => {
-  const root = $getRoot();
-  const first = root.getFirstChild();
+  const [first, ...others] = $bodyBlocks();
   return (
     $isCodeNode(first) &&
     first.getLanguage() === "markdown" &&
-    (root.getChildrenSize() === 1 || $getState(first, writtenFrom) !== undefined)
+    (others.length === 0 || $getState(first, writtenFrom) !== undefined)
   );
 };
 
@@ -129,10 +131,11 @@ function $readSource(
 
 /** Swaps the body for its Markdown source in a code block, or back. */
 export function toggleMarkdownSource(editor: LexicalEditor, transformers: Transformer[]) {
-  const blocks = editor.read(() => editor.getEditorState().toJSON().root.children);
+  const blocks = editor
+    .read(() => editor.getEditorState().toJSON().root.children)
+    .filter(({ type }) => type !== HeaderFooterNode.getType());
   editor.update(() => {
-    const root = $getRoot();
-    const source = root.getFirstChild();
+    const [source] = $bodyBlocks();
     if (source && $isMarkdownSource()) {
       const body = $readSource(
         source.getTextContent(),
@@ -143,17 +146,19 @@ export function toggleMarkdownSource(editor: LexicalEditor, transformers: Transf
         source.insertBefore(block);
       }
       source.remove();
-      if ($getSelection() !== null) root.selectStart();
+      const [first] = $bodyBlocks();
+      if ($getSelection() !== null && $isElementNode(first)) first.selectStart();
       return;
     }
+    // Its headers and footers, which Markdown has none of, stay as they are.
+    const children = $bodyBlocks();
     const markdown = $convertToMarkdownString(
       transformers,
-      undefined, //node
+      $createParagraphNode().append(...children),
       PRESERVE_NEWLINES_ON_EXPORT
     );
     const codeNode = $createCodeNode("markdown");
     codeNode.append($createTextNode(markdown));
-    const children = root.getChildren();
     // An empty body is not worth keeping: what is written takes its place.
     if (!children.every($isBlank)) {
       $setState(
@@ -165,7 +170,8 @@ export function toggleMarkdownSource(editor: LexicalEditor, transformers: Transf
         }))
       );
     }
-    root.clear().append(codeNode);
+    for (const child of children) child.remove();
+    $getRoot().append(codeNode);
     if (markdown.length === 0 || $getSelection() !== null) {
       codeNode.selectStart();
     }

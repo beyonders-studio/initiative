@@ -26,7 +26,9 @@ A request is one of:
   index or null>}``, answered ``{"sheets": [...]}``: what each formula cell
   shows, per sheet, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key;
 - ``{"op": "draw_shapes", "shapes": [...]}``, answered ``{"shapes": [...]}``:
-  each document shape drawn as the page draws it.
+  each document shape drawn as the page draws it;
+- ``{"op": "write_dates", "dates": [...], "now": <a wall clock's ISO time>}``,
+  answered ``{"dates": [...]}``: each date field as the page writes it.
 - ``{"op": "widget_tables", "tables": [...], "locale": <language tag>,
   "zone": <IANA zone>}``, answered ``{"tables": [...]}``: each table widget's
   answer drawn as the page draws it, its cells as text.
@@ -131,6 +133,15 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                 "shapes": json.loads(
                     engine.call(
                         "serverEditor.drawShapes", json.dumps(request["shapes"])
+                    )
+                )
+            }
+        if request["op"] == "write_dates":
+            return {
+                "dates": json.loads(
+                    engine.call(
+                        "serverEditor.writeDates",
+                        json.dumps({key: request[key] for key in ("dates", "now")}),
                     )
                 )
             }

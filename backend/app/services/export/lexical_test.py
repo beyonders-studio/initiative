@@ -4,6 +4,7 @@ import io
 import json
 import zipfile
 
+from app.core.file_types import FileType
 from app.core.palette import PRESET_HEX
 from app.schemas.color import theme_hex
 from app.schemas.tenant.brand import Theme
@@ -15,7 +16,9 @@ from app.services.export.lexical import (
     page_setup,
     render_docx,
     render_markdown,
+    write_dates,
 )
+from app.services.tenant.document_import import read_document
 
 GUILD = 7
 THEME = Theme.model_validate(
@@ -1861,3 +1864,65 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     ]
     assert breaks == [("more", "textWrapping", "all")]
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
+
+
+def test_headers_and_footers_are_words_own_fields():
+    """A document's headers and footers, with the page numbers and dates in
+    them, go to Word as its own and come back as they were; Markdown, which
+    has no pages, leaves them out."""
+    import docx
+
+    def field(name, **more):
+        text = _text("\u200b", 1)
+        return {**text, "type": "field", "$": {"field": name, **more}}
+
+    def part(which, pages, *children):
+        paragraph = {"type": "paragraph", "children": list(children)}
+        state = {"part": which, "pages": pages}
+        return {"type": "headerfooter", "$": state, "children": [paragraph]}
+
+    date = field("DATE", date={"format": "d. MMMM yyyy", "lang": "de"})
+    state = _state(
+        [
+            # A state's defaults are not written: this is every page's header,
+            # and its field a page number.
+            {**part("", "", {**field(""), "$": {}}), "$": {}},
+            part("footer", "first", date, _text(" of "), field("NUMPAGES")),
+            {"type": "paragraph", "children": [_text("Body")]},
+        ]
+    )
+    setup = {"titlePg": True, "evenAndOddHeaders": True, "pgNumType": {"start": 3}}
+    assert page_setup(setup) == setup
+    assert page_setup({"titlePg": 1, "pgNumType": {"start": -1}}) == {}
+
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    write_dates(blocks, "2026-12-05T09:00:00")
+    assert [block["type"] for block in blocks] == ["paragraph", *["headerfooter"] * 2]
+    assert blocks[2]["blocks"][0]["runs"][0]["text"] == "5. Dezember 2026"
+    assert editor_markdown(state) == "Body"
+
+    columns = {"type": "columns", "widths": [50, 50], "columns": [[], []]}
+    made = render_docx({"blocks": [columns, *blocks], "page": setup}, lambda key: b"")
+    first, *rest = docx.Document(io.BytesIO(made)).sections
+    assert first.different_first_page_header_footer
+    # Columns lay out on the same page, so they start no pages of their own.
+    assert rest and not any(each.different_first_page_header_footer for each in rest)
+
+    read = read_document(FileType.docx, made)
+    assert read.page.items() >= setup.items()
+    assert read.headers == [
+        (
+            "header",
+            "default",
+            '<div><p><strong><span data-field="PAGE" /></strong></p></div>',
+        ),
+        (
+            "footer",
+            "first",
+            (
+                '<div><p><strong><span data-field="DATE" data-format="d. MMMM yyyy"'
+                ' lang="de" /></strong> of <strong><span data-field="NUMPAGES" />'
+                "</strong></p></div>"
+            ),
+        ),
+    ]

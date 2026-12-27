@@ -32,6 +32,7 @@ import { BlockCursorExtension } from "@/ui/editor/extensions/block-cursor-extens
 import { CalloutExtension } from "@/ui/editor/extensions/callout-extension";
 import { EmojisExtension } from "@/ui/editor/extensions/emojis-extension";
 import { ExcalidrawExtension } from "@/ui/editor/extensions/excalidraw-extension";
+import { HeaderFooterExtension } from "@/ui/editor/extensions/header-footer-extension";
 import { HeadingAnchorExtension } from "@/ui/editor/extensions/heading-anchor-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { KeywordsExtension } from "@/ui/editor/extensions/keywords-extension";
@@ -133,6 +134,7 @@ export function documentExtension({
       CheckListExtension,
       HorizontalRuleExtension,
       PageSetupExtension,
+      HeaderFooterExtension,
       ClearEditorExtension,
       DecoratorTextExtension,
       CodeExtension,

@@ -489,9 +489,8 @@
     "code": "Code",
     "tables": "Tabellen",
     "illustrations": "Illustrationen",
-    "live": "Aus Initiative",
+    "live": "Initiative-Verbindungen",
     "text": "Text",
-    "symbols": "Symbole",
     "pageSetup": "Seite einrichten",
     "arrange": "Anordnen",
     "voice": "Sprache",
@@ -501,7 +500,8 @@
     "rowsAndColumns": "Zeilen und Spalten",
     "merge": "Verbinden",
     "cellSize": "Zellengröße",
-    "data": "Daten"
+    "data": "Daten",
+    "headerFooter": "Kopf- und Fußzeile"
   },
   "largerText": "Text vergrößern",
   "smallerText": "Text verkleinern",
@@ -522,6 +522,12 @@
     "recent": "Zuletzt geöffnet",
     "address": "Webadresse",
     "addressNote": "Link eingeben oder einfügen"
+  },
+  "blocks": {
+    "label": "Bausteine",
+    "textBox": "Textfeld",
+    "date": "Datum und Uhrzeit",
+    "dateUpdates": "Automatisch aktualisieren"
   },
   "page": {
     "margins": "Seitenränder",
@@ -561,6 +567,57 @@
     "after": "Nach",
     "indentLeft": "Einzug links",
     "indentRight": "Einzug rechts"
+  },
+  "headerFooter": {
+    "header": "Kopfzeile",
+    "footer": "Fußzeile",
+    "pageNumber": "Seitenzahl",
+    "edit": {
+      "header": "Kopfzeile bearbeiten",
+      "footer": "Fußzeile bearbeiten"
+    },
+    "remove": {
+      "header": "Kopfzeile entfernen",
+      "footer": "Fußzeile entfernen"
+    },
+    "fileName": "Dateiname",
+    "pageOf": "Seite {{page}} von {{pages}}",
+    "numberAt": {
+      "header": {
+        "center": "Oben auf der Seite, mittig",
+        "right": "Oben auf der Seite, rechts"
+      },
+      "footer": {
+        "center": "Unten auf der Seite, mittig",
+        "right": "Unten auf der Seite, rechts"
+      }
+    },
+    "firstPage": "Erste Seite anders",
+    "evenPages": "Gerade und ungerade Seiten unterschiedlich",
+    "startAt": "Beginnen bei",
+    "startAtName": "Zahl der ersten Seite",
+    "close": "Schließen",
+    "headerOn": {
+      "default": "Kopfzeile",
+      "first": "Kopfzeile der ersten Seite",
+      "even": "Kopfzeile gerader Seiten"
+    },
+    "footerOn": {
+      "default": "Fußzeile",
+      "first": "Fußzeile der ersten Seite",
+      "even": "Fußzeile gerader Seiten"
+    },
+    "atCaret": {
+      "PAGE": "Seitenzahl an der Cursorposition",
+      "NUMPAGES": "Anzahl der Seiten an der Cursorposition"
+    },
+    "designs": {
+      "brand": "Name und Symbol der Community",
+      "fileName": "Dateiname",
+      "fileNameAndPage": "Dateiname und Seitenzahl",
+      "page": "Seitenzahl",
+      "pageOf": "Seitenzahl und Seitenanzahl"
+    }
   },
   "autoFit": {
     "label": "AutoAnpassen",

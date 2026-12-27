@@ -28,6 +28,7 @@ import re
 from contextlib import suppress
 from functools import cache, lru_cache
 from pathlib import Path
+from typing import Any
 
 from docx.image.image import Image
 
@@ -118,6 +119,8 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
         else None
     )
     content_type = _CONTENT_TYPES[format]
+    if format in ("pdf", "docx", "md") and "blocks" in item.data:
+        lexical.write_dates(item.data["blocks"], item.data.get("now"))
     if format in ("pdf", "docx") and "blocks" in item.data:
         # A PDF draws a document's shapes, and a Word file names their presets.
         lexical.draw_shapes(item.data["blocks"])
@@ -333,7 +336,7 @@ def _compile_with_assets(
 
         # Typst FAILS the compile on a missing image file, so any picture
         # whose asset didn't stage degrades to its alt text: an image block,
-        # or a picture in a table cell's runs. A callout and a column hold
+        # or a picture in a table cell's or a header's runs. A callout and a column hold
         # blocks of their own, so the walk goes into them too.
         def alt_run(picture: dict) -> dict | None:
             if picture.get("asset") and picture["asset"] not in staged:
@@ -361,6 +364,16 @@ def _compile_with_assets(
                 ],
             }
 
+        def in_runs(value: Any) -> Any:
+            """The same for each picture among the words anywhere in ``value``."""
+            if isinstance(value, list):
+                return [in_runs(each) for each in value]
+            if not isinstance(value, dict):
+                return value
+            if picture := value.get("picture"):
+                return alt_run(picture) or {"picture": sized(picture)}
+            return {key: in_runs(each) for key, each in value.items()}
+
         def degrade(blocks: list) -> list:
             out = []
             for b in blocks:
@@ -369,24 +382,11 @@ def _compile_with_assets(
                 elif b.get("type") == "image":
                     b = sized(b)
                 elif b.get("type") == "table":
-                    b = {
-                        **b,
-                        "rows": [
-                            [
-                                [
-                                    alt_run(r["picture"])
-                                    or {"picture": sized(r["picture"])}
-                                    if "picture" in r
-                                    else r
-                                    for r in cell
-                                ]
-                                for cell in row
-                            ]
-                            for row in b.get("rows") or []
-                        ],
-                    }
+                    b = {**b, "rows": in_runs(b.get("rows") or [])}
                 elif b.get("type") == "list":
                     b = bulleted(b)
+                elif b.get("type") == "headerfooter":
+                    b = {**b, "blocks": in_runs(degrade(b["blocks"]))}
                 elif b.get("type") in ("callout", "shape"):
                     b = {**b, "blocks": degrade(b.get("blocks") or [])}
                 elif b.get("type") == "columns":

@@ -29,6 +29,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from app.core.search import SearchEntityType
+from app.services.export.lexical import FIELDS
 from app.services.export.markdown import list_start
 from app.services.import_engine.limits import MAX_NESTING_DEPTH
 from app.services.tenant.files_spreadsheet import _normalize_style
@@ -394,6 +395,18 @@ def _text(text: str, fmt: int = 0) -> dict[str, Any]:
         "style": "",
         "mode": "normal",
         "detail": 0,
+    }
+
+
+def _field(element: _Element, fmt: int) -> dict[str, Any]:
+    """A field the page writes itself, by Word's name for it."""
+    picture = element.attr("data-format")
+    look = {"date": {"format": picture, "lang": element.attr("lang")}}
+    # Its own text is one space of no width, which holds its place.
+    node = {**_text("\u200b", fmt), "type": "field", "mode": "token"}
+    return {
+        **node,
+        "$": {"field": element.attr("data-field"), **(look if picture else {})},
     }
 
 
@@ -1007,6 +1020,8 @@ class _Walker:
             )
         if tag == "br":
             return [_linebreak()]
+        if element.attr("data-field") in FIELDS:
+            return [_field(element, fmt)]
         if tag == "a":
             return self.anchor(element, fmt=fmt, in_link=in_link)
         if tag == "ac:link":

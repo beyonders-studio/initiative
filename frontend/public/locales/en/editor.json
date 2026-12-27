@@ -489,9 +489,8 @@
     "code": "Code",
     "tables": "Tables",
     "illustrations": "Illustrations",
-    "live": "From Initiative",
+    "live": "Initiative Connections",
     "text": "Text",
-    "symbols": "Symbols",
     "pageSetup": "Page setup",
     "arrange": "Arrange",
     "voice": "Voice",
@@ -501,7 +500,8 @@
     "rowsAndColumns": "Rows and columns",
     "merge": "Merge",
     "cellSize": "Cell size",
-    "data": "Data"
+    "data": "Data",
+    "headerFooter": "Header and footer"
   },
   "largerText": "Larger text",
   "smallerText": "Smaller text",
@@ -522,6 +522,12 @@
     "recent": "Recent",
     "address": "Web address",
     "addressNote": "Type or paste a link"
+  },
+  "blocks": {
+    "label": "Blocks",
+    "textBox": "Text box",
+    "date": "Date & Time",
+    "dateUpdates": "Update automatically"
   },
   "page": {
     "margins": "Margins",
@@ -561,6 +567,57 @@
     "after": "After",
     "indentLeft": "Indent from the left",
     "indentRight": "Indent from the right"
+  },
+  "headerFooter": {
+    "header": "Header",
+    "footer": "Footer",
+    "pageNumber": "Page number",
+    "edit": {
+      "header": "Edit header",
+      "footer": "Edit footer"
+    },
+    "remove": {
+      "header": "Remove header",
+      "footer": "Remove footer"
+    },
+    "fileName": "File name",
+    "pageOf": "Page {{page}} of {{pages}}",
+    "numberAt": {
+      "header": {
+        "center": "Top of the page, in the middle",
+        "right": "Top of the page, on the right"
+      },
+      "footer": {
+        "center": "Bottom of the page, in the middle",
+        "right": "Bottom of the page, on the right"
+      }
+    },
+    "firstPage": "Different first page",
+    "evenPages": "Different odd and even pages",
+    "startAt": "Start at",
+    "startAtName": "Number of the first page",
+    "close": "Close",
+    "headerOn": {
+      "default": "Header",
+      "first": "First page header",
+      "even": "Even page header"
+    },
+    "footerOn": {
+      "default": "Footer",
+      "first": "First page footer",
+      "even": "Even page footer"
+    },
+    "atCaret": {
+      "PAGE": "Page number at the cursor",
+      "NUMPAGES": "Number of pages at the cursor"
+    },
+    "designs": {
+      "brand": "Community name and icon",
+      "fileName": "File name",
+      "fileNameAndPage": "File name and page number",
+      "page": "Page number",
+      "pageOf": "Page number and count"
+    }
   },
   "autoFit": {
     "label": "AutoFit",

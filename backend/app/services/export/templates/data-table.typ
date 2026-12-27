@@ -5,9 +5,8 @@
 // without a template of its own. All data arrives as ONE json string via
 // sys.inputs (never interpolated into this source) — user text stays data;
 // headers and the empty-state message arrive already localized.
-#import "_common.typ": data_table, page_setup, report_heading
+#import "_common.typ": data_table, page_setup, payload, report_heading
 
-#let payload = json(bytes(sys.inputs.at("data", default: "{}")))
 #show: page_setup.with(payload, margin: (x: 1.5cm, y: 1.8cm), size: 9pt)
 
 #let rows = payload.at("rows", default: ())

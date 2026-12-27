@@ -295,6 +295,9 @@ importers:
       '@jitl/quickjs-ng-wasmfile-release-sync':
         specifier: ^0.32.0
         version: 0.32.0
+      '@lexical/clipboard':
+        specifier: ^0.54.0
+        version: 0.54.0(typescript@7.0.2)
       '@lexical/code':
         specifier: ^0.54.0
         version: 0.54.0(typescript@7.0.2)

@@ -1,8 +1,17 @@
 import type { LexicalEditor } from "lexical";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/ui/button";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
+import { headerFooterOn } from "@/ui/editor/extensions/header-footer-extension";
 import {
   $getPageSetup,
   NORMAL_MARGINS,
@@ -11,7 +20,8 @@ import {
   type PageSetup,
   type PageSize,
 } from "@/ui/editor/extensions/page-setup-extension";
-import type { PageArea } from "@/ui/editor/page-flow";
+import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
+import { HEADER_DISTANCE, type Laid, mostTaken, type PageArea } from "@/ui/editor/page-flow";
 import { $isMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { host, useMetric } from "@/ui/host";
 import { PX_PER_TWIP, useLengthUnit } from "@/ui/lib/length";
@@ -160,24 +170,44 @@ export function usePageView(
   };
 }
 
-/** How much of a page its text has, and how far the next page's starts below
- *  it: past both margins and the desk between the sheets. */
+/** How much of a page its text has, and its margins, in px. */
 export const pageRoom = ({ size, margins }: Pick<PageView, "size" | "margins">) => ({
   height: (size.h - margins.top - margins.bottom) * PX_PER_TWIP,
   between: (margins.top + margins.bottom) * PX_PER_TWIP + DESK,
+  margins: { top: margins.top * PX_PER_TWIP, bottom: margins.bottom * PX_PER_TWIP },
 });
+
+/** All of an element but a band across it, for a clip. */
+const around = (from: number, to: number) =>
+  `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 ${from}px, 100% ${from}px, 100% ${to}px, 0 ${to}px, 0 ${from}px)`;
+
+/** A copy of what the editor drew, shown again on a page. */
+const Copied = ({ of }: { of: HTMLElement }) => {
+  const shown = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => shown.current?.replaceChildren(of.cloneNode(true)), [of]);
+  return (
+    <div
+      ref={shown}
+      className="whitespace-pre-wrap [font-family:var(--theme-body)] [word-break:break-word]"
+    />
+  );
+};
 
 /** What the text sits on: its pages, each a sheet with its margins, or the
  *  column it runs in. Around the text rather than on it, so the editor
  *  measures its own column as it does anywhere. */
 export function PageSheet({
   view,
-  pages,
+  laid: { pages, parts, setup: numbering },
+  headers: { enabled, edited, open, close },
+  fileName,
   onSheet,
   children,
 }: {
   view: PageView;
-  pages: readonly PageArea[];
+  laid: Laid;
+  headers: HeaderFooterEditing;
+  fileName?: string;
   onSheet: (sheet: HTMLDivElement | null) => void;
   children: ReactNode;
 }) {
@@ -187,12 +217,50 @@ export function PageSheet({
   const { top, right, bottom, left } = margins;
   const { height } = pageRoom(view);
   // Laid out in the first effect, a page is there to write on before it.
-  const sheets = pages.length ? pages : [{ top: 0, height }];
-  const last = sheets[sheets.length - 1];
-  const ends = (top + bottom) * PX_PER_TWIP;
+  const areas: readonly PageArea[] = pages.length ? pages : [{ top: 0, height }];
+  const last = areas[areas.length - 1];
+  const [head, foot] = [top * PX_PER_TWIP, bottom * PX_PER_TWIP];
+  // The first page's text starts under its margin and its header.
+  const start = head + (areas[0].above ?? 0);
+  const sheets = areas.map((area) => {
+    const { above = 0, below = 0 } = area;
+    return {
+      ...area,
+      above,
+      below,
+      sheetTop: start + area.top - above - head,
+      sheetHeight: head + above + area.height + below + foot,
+    };
+  });
+  const onPage = layout === "page";
+  const quoted = (words: string | number) => JSON.stringify(String(words));
+  const openAt = (event: MouseEvent<HTMLElement>) => {
+    if (!onPage || !enabled || (event.target as Element).closest("[data-editing]")) return;
+    const y = (event.clientY - event.currentTarget.getBoundingClientRect().top) / scale;
+    const page = sheets.findIndex(
+      ({ sheetTop, sheetHeight }) => y >= sheetTop && y <= sheetTop + sheetHeight
+    );
+    if (page < 0) return;
+    const text = start + sheets[page].top;
+    if (y < text) open("header", { page });
+    else if (y > text + sheets[page].height) open("footer", { page });
+  };
+  const editing = edited && sheets[edited.page];
+  // Where the one written in is: from its distance to the edge of the page, to
+  // the text.
+  const band =
+    edited && editing
+      ? edited.part === "header"
+        ? { from: editing.sheetTop + HEADER_DISTANCE, to: start + editing.top }
+        : {
+            from: start + editing.top + editing.height,
+            to: editing.sheetTop + editing.sheetHeight - HEADER_DISTANCE,
+          }
+      : null;
   return (
     <div
       ref={onSheet}
+      onDoubleClick={openAt}
       data-gridlines={gridlines || undefined}
       data-pages={layout === "page" || undefined}
       // The words are the reader's: a browser splits them by the language
@@ -207,11 +275,13 @@ export function PageSheet({
         zoom: scale === 1 ? undefined : scale,
         hyphens: setup.hyphenate ? "auto" : undefined,
         ["--page-break-label" as string]: JSON.stringify(t("page.break")),
+        ["--field-filename" as string]: fileName ? quoted(fileName) : undefined,
         ...(layout === "page"
           ? {
               width: px(size.w),
-              minHeight: last.top + last.height + ends,
-              padding: [top, right, bottom, left].map(px).join(" "),
+              minHeight: start + last.top + last.height + (last.below ?? 0) + foot,
+              padding: `${start}px ${px(right)} ${px(bottom)} ${px(left)}`,
+              ["--field-numpages" as string]: pages.length ? quoted(pages.length) : undefined,
             }
           : { maxWidth: column || undefined }),
       }}
@@ -222,26 +292,99 @@ export function PageSheet({
               key={sheet.top}
               data-page-sheet
               className="absolute inset-x-0 bg-background shadow-md"
-              style={{ top: sheet.top, height: sheet.height + ends }}
+              style={{ top: sheet.sheetTop, height: sheet.sheetHeight }}
             />
           ))
         : null}
+      {onPage
+        ? sheets.map(({ sheetTop, sheetHeight }, index) =>
+            (["header", "footer"] as const).map((part) => {
+              const type = headerFooterOn(index, numbering);
+              const copy = parts[`${part}-${type}`];
+              if (!copy || (edited?.page === index && edited.part === part)) return null;
+              return (
+                <div
+                  key={`${index}-${part}`}
+                  data-page-part={part}
+                  aria-hidden
+                  inert
+                  className={cn(
+                    "pointer-events-none absolute z-2 select-none overflow-hidden",
+                    part === "footer" && "-translate-y-full",
+                    // Written in on their own, they step back from the text.
+                    enabled && "opacity-60"
+                  )}
+                  style={{
+                    top:
+                      part === "header"
+                        ? sheetTop + HEADER_DISTANCE
+                        : sheetTop + sheetHeight - HEADER_DISTANCE,
+                    left: px(left),
+                    right: px(right),
+                    // Cut off where it would run over the text.
+                    maxHeight: Math.max(
+                      0,
+                      (part === "header" ? head : foot) - HEADER_DISTANCE + mostTaken(height)
+                    ),
+                    ["--field-page" as string]: quoted(numbering.start + index),
+                  }}
+                >
+                  <Copied of={copy} />
+                </div>
+              );
+            })
+          )
+        : null}
+      {edited && editing ? (
+        // Where the text starts or ends, and which header or footer this is.
+        <div
+          className="absolute inset-x-0 z-2 border-primary/60 border-t border-dashed"
+          style={{
+            top:
+              edited.part === "header" ? start + editing.top : start + editing.top + editing.height,
+          }}
+        >
+          <div
+            className={cn(
+              "absolute left-2 flex items-center gap-1 rounded-sm bg-accent pl-2 text-accent-foreground text-xs",
+              edited.part === "header" ? "top-0.5" : "bottom-0.5"
+            )}
+          >
+            {t(`headerFooter.${edited.part}On.${edited.pages}`)}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs"
+              onClick={close}
+            >
+              {t("headerFooter.close")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {layout === "page"
-        ? sheets.map(({ top: start, table }, index) =>
+        ? sheets.map(({ top: from, above, table }, index) =>
             table ? (
               // Over a table's lines between its pages: the end of one sheet
               // and the start of the next, closed and opened by its own line,
               // with its header rows again above the row it goes on with.
               <div
-                key={start}
+                key={from}
                 aria-hidden
                 inert
                 className="pointer-events-none absolute z-1 overflow-hidden bg-muted"
                 style={{
-                  top: table.top + top * PX_PER_TWIP,
+                  top: table.top + start,
                   left: table.left + left * PX_PER_TWIP,
                   width: table.width,
-                  height: start + (table.header?.height ?? 0) - table.top,
+                  height: from + (table.header?.height ?? 0) - table.top,
+                  // Open where a header or a footer is written in under it.
+                  clipPath:
+                    band &&
+                    index === (edited?.part === "header" ? edited.page : (edited?.page ?? 0) + 1)
+                      ? around(band.from - table.top - start, band.to - table.top - start)
+                      : undefined,
                 }}
               >
                 <div
@@ -250,7 +393,8 @@ export function PageSheet({
                     height:
                       sheets[index - 1].top +
                       sheets[index - 1].height +
-                      bottom * PX_PER_TWIP -
+                      sheets[index - 1].below +
+                      foot -
                       table.top,
                     borderTop: table.line,
                   }}
@@ -258,24 +402,37 @@ export function PageSheet({
                 <div
                   className="absolute -inset-x-2 bottom-0 bg-background"
                   style={{
-                    height: top * PX_PER_TWIP + (table.header?.height ?? 0),
+                    height: head + above + (table.header?.height ?? 0),
                     borderBottom: table.line,
                   }}
                 />
                 {table.header ? (
                   <div
-                    ref={(shown) =>
-                      shown?.replaceChildren(table.header?.copy.cloneNode(true) ?? "")
-                    }
-                    className="absolute bottom-0 [font-family:var(--theme-body)]"
+                    className={cn("absolute bottom-0", edited && "opacity-50")}
                     style={{ left: -table.header.scrolled }}
-                  />
+                  >
+                    <Copied of={table.header.copy} />
+                  </div>
                 ) : null}
               </div>
             ) : null
           )
         : null}
-      <div className="relative grid min-w-0 grid-cols-1">{children}</div>
+      <div
+        data-editing-part={edited?.part}
+        className="relative grid min-w-0 grid-cols-1"
+        style={
+          band && edited
+            ? {
+                ["--part-top" as string]: `${(edited.part === "header" ? band.from : band.to) - start}px`,
+                ["--part-height" as string]: `${Math.max(0, (edited.part === "header" ? head : foot) - HEADER_DISTANCE)}px`,
+                ["--field-page" as string]: quoted(numbering.start + edited.page),
+              }
+            : undefined
+        }
+      >
+        {children}
+      </div>
     </div>
   );
 }

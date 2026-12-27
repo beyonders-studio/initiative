@@ -46,7 +46,11 @@ async def apply_brand(request: RenderRequest, session: AsyncSession) -> RenderRe
     """Return ``request`` with the guild's name/icon added to every PDF item's
     payload (as ``brand``) and the icon bytes staged inline. Non-PDF requests
     and branding failures pass through unchanged."""
-    if request.format != "pdf":
+    if request.format != "pdf" or all(
+        (item.template_id or request.template_id) == "document"
+        for item in request.batch
+    ):
+        # A document prints the headers and footers written in it, and no others.
         return request
     brand, inline = await _load_brand(session, request.guild_id)
     if brand is None:

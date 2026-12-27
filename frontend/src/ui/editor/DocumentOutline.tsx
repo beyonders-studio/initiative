@@ -21,6 +21,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
+import { $isHeaderFooterNode } from "@/ui/editor/extensions/header-footer-extension";
 import { $isTitleNode } from "@/ui/editor/nodes/title-node";
 import { host } from "@/ui/host";
 import { atLeast, useWidthClass } from "@/ui/lib/useWidthClass";
@@ -151,7 +152,7 @@ const $outlineEntries = (): OutlineEntry[] => {
         entries.push([child.getKey(), child.getTextContent(), Number(child.getTag().slice(1))]);
       } else if ($isTitleNode(child)) {
         entries.push([child.getKey(), child.getTextContent(), 1]);
-      } else if ($isElementNode(child)) {
+      } else if ($isElementNode(child) && !$isHeaderFooterNode(child)) {
         visit(child);
       }
     }

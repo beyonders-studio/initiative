@@ -66,6 +66,7 @@
     "@grafana/faro-web-sdk": "^2.13.0",
     "@icons-pack/react-simple-icons": "^13.16.0",
     "@jitl/quickjs-ng-wasmfile-release-sync": "^0.32.0",
+    "@lexical/clipboard": "^0.54.0",
     "@lexical/code": "^0.54.0",
     "@lexical/code-prism": "^0.54.0",
     "@lexical/extension": "^0.54.0",

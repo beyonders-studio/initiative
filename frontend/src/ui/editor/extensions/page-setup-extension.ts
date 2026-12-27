@@ -28,6 +28,7 @@ import {
   type LexicalNode,
 } from "lexical";
 
+import { $headerFooterOf } from "@/ui/editor/extensions/header-footer-extension";
 import { $isLayoutItemNode, type LayoutItemNode } from "@/ui/editor/nodes/layout-item-node";
 import { TWIPS_PER_INCH } from "@/ui/lib/length";
 
@@ -214,6 +215,8 @@ export function $insertPageBreak() {
   const pageBreak = $create(PageBreakNode);
   const selection = $getSelection();
   const at = $isRangeSelection(selection) ? selection.focus.getNode() : null;
+  // A header or footer is on every page rather than between two.
+  if (at && $headerFooterOf(at)) return;
   if (!at || $isRootNode($surrounding(at))) {
     $insertNodeToNearestRoot(pageBreak);
     return;

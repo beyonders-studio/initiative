@@ -22,10 +22,12 @@ import {
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useEditorValue } from "@/ui/editor/editor-hooks/use-editor-value";
 import { $selectedTable } from "@/ui/editor/extensions/table-commands-extension";
+import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
 import { PAGE_LAYOUTS, type PageView, Ruler, ZOOM_LIMITS } from "@/ui/editor/page-view";
 import { type ReadImport, useImportFile } from "@/ui/editor/plugins/actions/import-export-plugin";
 import { toggleMarkdownSource } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { SUPPORT_SPEECH_RECOGNITION } from "@/ui/editor/plugins/actions/speech-to-text-plugin";
+import { type Brand, useHeaderFooterGroups } from "@/ui/editor/plugins/ribbon/header-footer-groups";
 import { useHomeGroups } from "@/ui/editor/plugins/ribbon/home-groups";
 import { type HostInsertActions, useInsertGroups } from "@/ui/editor/plugins/ribbon/insert-groups";
 import { useLayoutGroups } from "@/ui/editor/plugins/ribbon/layout-groups";
@@ -263,6 +265,9 @@ export function DocumentRibbon({
   mode,
   readOnly,
   view,
+  headers,
+  brand,
+  fileName,
   sheet,
   surface,
   inserts,
@@ -278,6 +283,9 @@ export function DocumentRibbon({
   mode: SuggestionMode;
   readOnly: boolean;
   view: PageView;
+  headers: HeaderFooterEditing;
+  brand?: Brand;
+  fileName?: string;
   /** The page under the ribbon, which the ruler measures. */
   sheet: HTMLElement | null;
   /** The text, which Alt+F10 leaves for the ribbon and Escape returns to. */
@@ -309,9 +317,14 @@ export function DocumentRibbon({
   useLinkShortcut(setIsLinkEditMode, laidOut);
 
   const home = useHomeGroups(!editing, inserts.pictures);
-  const insert = useInsertGroups(inserts, setIsLinkEditMode, !editing);
+  const insert = useInsertGroups(inserts, setIsLinkEditMode, !editing, {
+    headers,
+    brand,
+    fileName,
+  });
   const layout = useLayoutGroups(view);
   const table = useTableGroups();
+  const headerFooter = useHeaderFooterGroups(headers);
 
   // Ctrl+F, and Word's Ctrl+H. A Mac's Ctrl+H deletes backwards, and its
   // Cmd+H hides the app.
@@ -406,6 +419,12 @@ export function DocumentRibbon({
                 ),
               },
             ],
+          },
+          {
+            id: "headerFooter",
+            label: t("ribbon.headerFooter"),
+            contextual: true,
+            groups: headers.edited ? headerFooter : [],
           },
           {
             id: "tableDesign",

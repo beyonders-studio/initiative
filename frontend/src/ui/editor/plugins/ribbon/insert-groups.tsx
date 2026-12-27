@@ -1,17 +1,36 @@
 import { DRAG_DROP_PASTE } from "@lexical/rich-text";
-import type { LexicalCommand } from "lexical";
-import type { JSX } from "react";
+import {
+  $createTextNode,
+  $getSelection,
+  $insertNodes,
+  $isRangeSelection,
+  type LexicalCommand,
+} from "lexical";
+import { type JSX, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Checkbox } from "@/ui/checkbox";
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { INSERT_IMAGE_COMMAND } from "@/ui/editor/extensions/images-extension";
+import { INSERT_SHAPE_COMMAND } from "@/ui/editor/extensions/shapes-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
+import { dateFormats, writeDate } from "@/ui/editor/field-date";
 import { CALLOUT_VARIANTS } from "@/ui/editor/nodes/callout-node";
 import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
+import { CodePickerPlugin } from "@/ui/editor/plugins/picker/code-picker-plugin";
+import type { ComponentPickerOption } from "@/ui/editor/plugins/picker/component-picker-option";
+import { DiagramPickerPlugin } from "@/ui/editor/plugins/picker/diagram-picker-plugin";
+import { DividerPickerPlugin } from "@/ui/editor/plugins/picker/divider-picker-plugin";
+import { QuotePickerPlugin } from "@/ui/editor/plugins/picker/quote-picker-plugin";
 import { InsertSymbolGallery } from "@/ui/editor/plugins/picker/symbol-picker-plugin";
+import {
+  $insertField,
+  HeaderFooterCommands,
+  type HeaderFooterCommandsProps,
+} from "@/ui/editor/plugins/ribbon/header-footer-groups";
 import { type HostPicture, usePictureChoices } from "@/ui/editor/plugins/ribbon/picture-choices";
 import { TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
@@ -27,8 +46,11 @@ import {
   RibbonButton,
   RibbonChoices,
   type RibbonGroup,
+  type RibbonLook,
   RibbonMenu,
   RibbonPanel,
+  RibbonSubmenu,
+  useRibbon,
 } from "@/ui/ribbon";
 import { RibbonIcon, type RibbonIconName } from "@/ui/ribbon-icons";
 
@@ -101,7 +123,9 @@ const Insert = ({
   icon,
   label,
   command,
+  look,
 }: {
+  look?: RibbonLook;
   icon: RibbonIconName;
   label: string;
   command: LexicalCommand<void>;
@@ -109,6 +133,7 @@ const Insert = ({
   const { activeEditor } = useToolbarContext();
   return (
     <RibbonButton
+      look={look}
       icon={<RibbonIcon name={icon} />}
       label={label}
       onClick={() => activeEditor.dispatchCommand(command, undefined)}
@@ -120,74 +145,163 @@ const Insert = ({
 const HostInserts = ({ actions }: { actions: readonly HostAction[] }) =>
   useHostActions(actions).map(({ id, icon, label, choices, run }) =>
     choices ? (
-      <RibbonMenu key={id} icon={icon} label={label}>
+      <RibbonMenu key={id} look="small" icon={icon} label={label}>
         <RibbonChoices choices={choices} />
       </RibbonMenu>
     ) : (
-      <RibbonButton key={id} icon={icon} label={label} onClick={run} />
+      <RibbonButton key={id} look="small" icon={icon} label={label} onClick={run} />
     )
   );
 
-/** A link: to what the host offers, or to an address typed. */
-const LinkCommand = ({
-  to,
+/** What stays up to date in the document, two rows of it, so all of it shows
+ *  beside the other groups. */
+const LiveInserts = ({ actions }: { actions: readonly HostAction[] }) => {
+  const { t } = useTranslation("editor");
+  const { compact } = useRibbon();
+  const commands = (
+    <>
+      <Insert look="small" icon="status" label={t("status")} command={INSERT_STATUS_COMMAND} />
+      <HostInserts actions={actions} />
+    </>
+  );
+  return compact ? (
+    commands
+  ) : (
+    <div className="grid grid-flow-col grid-rows-2 content-center gap-0.5">{commands}</div>
+  );
+};
+
+/** In px, two lines of words with room around them. */
+const TEXT_BOX = { width: 240, height: 80 };
+
+const $insertWords = (words: string) => {
+  const selection = $getSelection();
+  if ($isRangeSelection(selection)) selection.insertText(words);
+  else $insertNodes([$createTextNode(words)]);
+};
+
+/** Word's Date & Time: each way to write it, as it reads now, put in as words
+ *  or as a date that keeps up with the day. */
+const DateMenu = () => {
+  const { t, i18n } = useTranslation("editor");
+  const { activeEditor } = useToolbarContext();
+  const [updates, setUpdates] = useState(false);
+  const lang = i18n.resolvedLanguage ?? i18n.language;
+  return (
+    <RibbonSubmenu icon={<RibbonIcon name="date" className="size-4" />} label={t("blocks.date")}>
+      <RibbonChoices
+        choices={dateFormats(lang).map((format) => ({
+          id: format,
+          label: writeDate({ format, lang }),
+          run: () =>
+            activeEditor.update(() => {
+              if (updates) $insertField("DATE", { format, lang });
+              else $insertWords(writeDate({ format, lang }));
+            }),
+        }))}
+      />
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        role="menuitemcheckbox"
+        aria-checked={updates}
+        onSelect={(event) => {
+          event.preventDefault();
+          setUpdates(!updates);
+        }}
+      >
+        <Checkbox checked={updates} tabIndex={-1} aria-hidden className="pointer-events-none" />
+        {t("blocks.dateUpdates")}
+      </DropdownMenuItem>
+    </RibbonSubmenu>
+  );
+};
+
+/** What else goes in the text: a link, and the blocks that set some of it
+ *  apart. */
+const BlocksMenu = ({
+  links,
   setIsLinkEditMode,
 }: {
-  to: readonly HostAction[];
+  links: readonly HostAction[];
   setIsLinkEditMode: (value: boolean) => void;
 }) => {
   const { t } = useTranslation("editor");
+  const { activeEditor, showModal } = useToolbarContext();
   const toggleLink = useToggleLink(setIsLinkEditMode);
-  const recent = useHostActions(to);
-  const link = {
-    icon: <RibbonIcon name="link" />,
-    label: t("menus.link"),
-    title: `${t("menus.link")} (${shortcutOf("K")})`,
-  };
-  if (recent.length === 0) return <RibbonButton {...link} onClick={toggleLink} />;
+  const recent = useHostActions(links);
+  // What the `/` menu puts in, drawn as the ribbon's.
+  const picked = (icon: RibbonIconName, { title, onSelect }: ComponentPickerOption) => ({
+    id: icon,
+    label: title,
+    icon: <RibbonIcon name={icon} />,
+    run: () => onSelect("", activeEditor, showModal),
+  });
   return (
-    <RibbonMenu {...link} contentClassName="max-w-80">
-      <DropdownMenuLabel>{t("linkTo.recent")}</DropdownMenuLabel>
-      <div className="max-h-72 overflow-y-auto">
-        <RibbonChoices choices={recent} />
-      </div>
+    <RibbonMenu icon={<RibbonIcon name="blocks" />} label={t("blocks.label")}>
+      <RibbonSubmenu icon={<RibbonIcon name="link" className="size-4" />} label={t("menus.link")}>
+        <div className="max-w-80">
+          {recent.length ? (
+            <>
+              <DropdownMenuLabel>{t("linkTo.recent")}</DropdownMenuLabel>
+              <div className="max-h-72 overflow-y-auto">
+                <RibbonChoices choices={recent} />
+              </div>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
+          <RibbonChoices
+            choices={[
+              {
+                id: "address",
+                icon: <RibbonIcon name="globe" />,
+                label: `${t("linkTo.address")} (${shortcutOf("K")})`,
+                note: t("linkTo.addressNote"),
+                run: toggleLink,
+              },
+            ]}
+          />
+        </div>
+      </RibbonSubmenu>
+      <RibbonSubmenu icon={<RibbonIcon name="callout" className="size-4" />} label={t("callout")}>
+        <div className="flex flex-col gap-1">
+          {CALLOUT_VARIANTS.map((variant) => (
+            // Each drawn as the callout it makes.
+            <DropdownMenuItem
+              key={variant}
+              data-callout={variant}
+              className="border border-[color-mix(in_srgb,var(--callout-color)_35%,transparent)] bg-[color-mix(in_srgb,var(--callout-color)_10%,transparent)] focus:bg-[color-mix(in_srgb,var(--callout-color)_25%,transparent)]"
+              onSelect={() => activeEditor.dispatchCommand(INSERT_CALLOUT_COMMAND, variant)}
+            >
+              <CalloutIcon variant={variant} className="text-(--callout-color)" />
+              {t(`calloutKinds.${variant}`)}
+            </DropdownMenuItem>
+          ))}
+        </div>
+      </RibbonSubmenu>
       <DropdownMenuSeparator />
       <RibbonChoices
         choices={[
           {
-            id: "address",
-            icon: <RibbonIcon name="globe" />,
-            label: t("linkTo.address"),
-            note: t("linkTo.addressNote"),
-            run: toggleLink,
+            id: "textBox",
+            label: t("blocks.textBox"),
+            icon: <RibbonIcon name="textBox" />,
+            disabled: !takesShapes(activeEditor),
+            // A shape with words in it, outlined and not filled.
+            run: () =>
+              activeEditor.dispatchCommand(INSERT_SHAPE_COMMAND, {
+                shape: "rect",
+                fill: "",
+                outline: "gray",
+                ...TEXT_BOX,
+              }),
           },
+          picked("quote", QuotePickerPlugin(t)),
+          picked("codeBlock", CodePickerPlugin(t)),
+          picked("diagram", DiagramPickerPlugin(t)),
+          picked("divider", DividerPickerPlugin(t)),
         ]}
       />
-    </RibbonMenu>
-  );
-};
-
-const CalloutMenu = () => {
-  const { t } = useTranslation("editor");
-  const { activeEditor } = useToolbarContext();
-  return (
-    <RibbonMenu
-      icon={<RibbonIcon name="callout" />}
-      label={t("callout")}
-      contentClassName="flex min-w-48 flex-col gap-1"
-    >
-      {CALLOUT_VARIANTS.map((variant) => (
-        // Each drawn as the callout it makes.
-        <DropdownMenuItem
-          key={variant}
-          data-callout={variant}
-          className="border border-[color-mix(in_srgb,var(--callout-color)_35%,transparent)] bg-[color-mix(in_srgb,var(--callout-color)_10%,transparent)] focus:bg-[color-mix(in_srgb,var(--callout-color)_25%,transparent)]"
-          onSelect={() => activeEditor.dispatchCommand(INSERT_CALLOUT_COMMAND, variant)}
-        >
-          <CalloutIcon variant={variant} className="text-(--callout-color)" />
-          {t(`calloutKinds.${variant}`)}
-        </DropdownMenuItem>
-      ))}
+      <DateMenu />
     </RibbonMenu>
   );
 };
@@ -205,19 +319,19 @@ export interface HostInsertActions {
 export function useInsertGroups(
   { inserts, pictures, links }: HostInsertActions,
   setIsLinkEditMode: (value: boolean) => void,
-  slim: boolean
+  slim: boolean,
+  headerFooter: HeaderFooterCommandsProps
 ): RibbonGroup[] {
   const { t } = useTranslation("editor");
   const group = (
-    id: "tables" | "illustrations" | "live" | "text" | "symbols",
+    id: "tables" | "illustrations" | "live" | "headerFooter" | "text",
     node: JSX.Element
   ) => ({
     id,
     label: t(`ribbon.${id}`),
     node,
   });
-  const symbols = group("symbols", <SymbolPanel />);
-  if (slim) return [symbols];
+  if (slim) return [group("text", <SymbolPanel />)];
   return [
     group("tables", <TableMenu />),
     group(
@@ -229,20 +343,14 @@ export function useInsertGroups(
         <VideoMenu />
       </>
     ),
-    group(
-      "live",
-      <>
-        <Insert icon="status" label={t("status")} command={INSERT_STATUS_COMMAND} />
-        <HostInserts actions={inserts} />
-      </>
-    ),
+    group("live", <LiveInserts actions={inserts} />),
+    group("headerFooter", <HeaderFooterCommands {...headerFooter} />),
     group(
       "text",
       <>
-        <LinkCommand to={links} setIsLinkEditMode={setIsLinkEditMode} />
-        <CalloutMenu />
+        <BlocksMenu links={links} setIsLinkEditMode={setIsLinkEditMode} />
+        <SymbolPanel />
       </>
     ),
-    symbols,
   ];
 }
