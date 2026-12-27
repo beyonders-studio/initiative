@@ -287,6 +287,11 @@ class BuildContext:
     def date(self) -> str:
         return self.now.strftime("%Y-%m-%d")
 
+    @property
+    def clock(self) -> str:
+        """The ISO time on the creator's clock, for a document's date fields."""
+        return self.now.strftime("%Y-%m-%dT%H:%M:%S")
+
     def theme_of(self, entity: Any, /) -> Theme:
         """What ``entity`` is drawn in: its own theme, else the brand."""
         return Theme.model_validate(entity.theme) if entity.theme else self.brand

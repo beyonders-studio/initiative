@@ -477,9 +477,8 @@
     "code": "Code",
     "tables": "Tabellen",
     "illustrations": "Illustrationen",
-    "live": "Aus Initiative",
+    "live": "Initiative-Verbindungen",
     "text": "Text",
-    "symbols": "Symbole",
     "pageSetup": "Seite einrichten",
     "arrange": "Anordnen",
     "voice": "Sprache",
@@ -515,7 +514,8 @@
   "blocks": {
     "label": "Bausteine",
     "textBox": "Textfeld",
-    "today": "Heutiges Datum"
+    "date": "Datum und Uhrzeit",
+    "dateUpdates": "Automatisch aktualisieren"
   },
   "page": {
     "margins": "Seitenränder",

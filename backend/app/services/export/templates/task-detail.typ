@@ -3,9 +3,8 @@
 // json string via sys.inputs (never interpolated into this source) — user
 // text stays data. Every label arrives already localized in the payload, so
 // this file is pure layout.
-#import "_common.typ": page_setup, render_blocks, render_list, report_heading
+#import "_common.typ": page_setup, payload, render_blocks, render_list, report_heading
 
-#let payload = json(bytes(sys.inputs.at("data", default: "{}")))
 #show: page_setup.with(payload)
 
 // Each task is a heading and its sections headings under it, so the PDF's

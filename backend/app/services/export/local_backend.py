@@ -117,6 +117,8 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
         else None
     )
     content_type = _CONTENT_TYPES[format]
+    if format in ("pdf", "docx", "md") and "blocks" in item.data:
+        lexical.write_dates(item.data["blocks"], item.data.get("now"))
     if format in ("pdf", "docx") and "blocks" in item.data:
         # A PDF draws a document's shapes, and a Word file names their presets.
         lexical.draw_shapes(item.data["blocks"])
@@ -349,7 +351,7 @@ def _compile_with_assets(
                             for row in b.get("rows") or []
                         ],
                     }
-                elif b.get("type") == "callout":
+                elif b.get("type") in ("callout", "headerfooter"):
                     b = {**b, "blocks": degrade(b.get("blocks") or [])}
                 elif b.get("type") == "columns":
                     b = {**b, "columns": [degrade(c) for c in b.get("columns") or []]}

@@ -477,9 +477,8 @@
     "code": "Code",
     "tables": "Tables",
     "illustrations": "Illustrations",
-    "live": "From Initiative",
+    "live": "Initiative Connections",
     "text": "Text",
-    "symbols": "Symbols",
     "pageSetup": "Page setup",
     "arrange": "Arrange",
     "voice": "Voice",
@@ -515,7 +514,8 @@
   "blocks": {
     "label": "Blocks",
     "textBox": "Text box",
-    "today": "Today’s date"
+    "date": "Date & Time",
+    "dateUpdates": "Update automatically"
   },
   "page": {
     "margins": "Margins",

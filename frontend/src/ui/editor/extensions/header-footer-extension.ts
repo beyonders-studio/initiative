@@ -29,6 +29,8 @@ import {
   TextNode,
 } from "lexical";
 
+import { type DateLook, writeDate } from "@/ui/editor/field-date";
+
 /**
  * A document's headers and footers, and the fields written in them, as Word
  * keeps them. Each header or footer is a block of its own ahead of the text,
@@ -187,12 +189,21 @@ export const headerFooterOn = (
 };
 
 /** What a field stands for, under Word's names: its page's number, how many
- *  pages there are, or the name of the file. */
-export const FIELDS = ["PAGE", "NUMPAGES", "FILENAME"] as const;
+ *  pages there are, the name of the file, or today's date. */
+export const FIELDS = ["PAGE", "NUMPAGES", "FILENAME", "DATE"] as const;
 export type Field = (typeof FIELDS)[number];
 
 const fieldState = createState("field", {
   parse: (value): Field => FIELDS.find((field) => field === value) ?? "PAGE",
+});
+
+/** How a date is written, for a field that is one. */
+const dateState = createState("date", {
+  parse: (value): DateLook | undefined => {
+    const { format, lang } = (value ?? {}) as Partial<Record<keyof DateLook, unknown>>;
+    return typeof format === "string" && typeof lang === "string" ? { format, lang } : undefined;
+  },
+  isEqual: (a, b) => a?.format === b?.format && a?.lang === b?.lang,
 });
 
 /** A field has no letters of its own: its page draws what it says
@@ -212,6 +223,9 @@ export class FieldNode extends TextNode {
   createDOM(config: EditorConfig, editor?: LexicalEditor): HTMLElement {
     const element = super.createDOM(config, editor);
     element.dataset.field = this.getField();
+    const date = $getState(this, dateState);
+    // As of when the page was opened, as Word updates it.
+    if (this.getField() === "DATE" && date) element.dataset.says = writeDate(date);
     return element;
   }
 
@@ -224,8 +238,9 @@ export class FieldNode extends TextNode {
   }
 }
 
-export function $createFieldNode(field: Field): FieldNode {
+export function $createFieldNode(field: Field, date?: DateLook): FieldNode {
   const node = $create(FieldNode).setTextContent(NO_LETTERS).setMode("token");
+  if (date) $setState(node, dateState, date);
   return $setState(node, fieldState, field);
 }
 

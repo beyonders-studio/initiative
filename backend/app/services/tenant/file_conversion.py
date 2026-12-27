@@ -209,17 +209,30 @@ def _document(
                 picture,
                 content_type,
             )
-    result = storage_to_lexical(
-        read.xhtml,
-        image=lambda part: (
-            f"{attachments.UPLOADS_URL_PREFIX}{guild_id}/{named[part].filename}"
-            if part in named
-            else None
-        ),
-    )
+
+    def written(xhtml: str) -> dict[str, Any]:
+        return storage_to_lexical(
+            xhtml,
+            image=lambda part: (
+                f"{attachments.UPLOADS_URL_PREFIX}{guild_id}/{named[part].filename}"
+                if part in named
+                else None
+            ),
+        ).content
+
+    content = written(read.xhtml)
+    root = content["root"]
+    root["children"][:0] = [
+        {
+            **written(xhtml)["root"],
+            "type": "headerfooter",
+            "$": {"part": part, "pages": pages},
+        }
+        for part, pages, xhtml in read.headers
+    ]
     if read.page:
-        result.content["root"]["$"] = read.page
+        root["$"] = read.page
     # What the document holds once the walker is done, which drops a picture
     # in a table it flattens to text.
-    shown = attachments.upload_names(attachments.extract_upload_urls(result.content))
-    return result.content, [p for p in named.values() if p.filename in shown]
+    shown = attachments.upload_names(attachments.extract_upload_urls(content))
+    return content, [p for p in named.values() if p.filename in shown]

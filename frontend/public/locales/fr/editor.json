@@ -477,9 +477,8 @@
     "code": "Code",
     "tables": "Tableaux",
     "illustrations": "Illustrations",
-    "live": "Depuis Initiative",
+    "live": "Connexions Initiative",
     "text": "Texte",
-    "symbols": "Symboles",
     "pageSetup": "Mise en page",
     "arrange": "Organiser",
     "voice": "Voix",
@@ -515,7 +514,8 @@
   "blocks": {
     "label": "Blocs",
     "textBox": "Zone de texte",
-    "today": "Date du jour"
+    "date": "Date et heure",
+    "dateUpdates": "Mettre à jour automatiquement"
   },
   "page": {
     "margins": "Marges",

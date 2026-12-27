@@ -7,9 +7,10 @@ import {
   $isRangeSelection,
   type LexicalCommand,
 } from "lexical";
-import type { JSX } from "react";
+import { type JSX, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Checkbox } from "@/ui/checkbox";
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
@@ -17,6 +18,7 @@ import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-ext
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { INSERT_SHAPE_COMMAND } from "@/ui/editor/extensions/shapes-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
+import { dateFormats, writeDate } from "@/ui/editor/field-date";
 import { CALLOUT_VARIANTS } from "@/ui/editor/nodes/callout-node";
 import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
 import { CodePickerPlugin } from "@/ui/editor/plugins/picker/code-picker-plugin";
@@ -26,6 +28,7 @@ import { DividerPickerPlugin } from "@/ui/editor/plugins/picker/divider-picker-p
 import { QuotePickerPlugin } from "@/ui/editor/plugins/picker/quote-picker-plugin";
 import { InsertSymbolGallery } from "@/ui/editor/plugins/picker/symbol-picker-plugin";
 import {
+  $insertField,
   HeaderFooterCommands,
   type HeaderFooterCommandsProps,
 } from "@/ui/editor/plugins/ribbon/header-footer-groups";
@@ -41,7 +44,6 @@ import {
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { host } from "@/ui/host";
 import { usePhotoCapture } from "@/ui/image-picker";
-import { dateTimeFormat } from "@/ui/lib/intl";
 import {
   RibbonButton,
   type RibbonChoice,
@@ -199,6 +201,42 @@ const $insertWords = (words: string) => {
   else $insertNodes([$createTextNode(words)]);
 };
 
+/** Word's Date & Time: each way to write it, as it reads now, put in as words
+ *  or as a date that keeps up with the day. */
+const DateMenu = () => {
+  const { t, i18n } = useTranslation("editor");
+  const { activeEditor } = useToolbarContext();
+  const [updates, setUpdates] = useState(false);
+  const lang = i18n.resolvedLanguage ?? i18n.language;
+  return (
+    <RibbonSubmenu icon={<RibbonIcon name="date" className="size-4" />} label={t("blocks.date")}>
+      <RibbonChoices
+        choices={dateFormats(lang).map((format) => ({
+          id: format,
+          label: writeDate({ format, lang }),
+          run: () =>
+            activeEditor.update(() => {
+              if (updates) $insertField("DATE", { format, lang });
+              else $insertWords(writeDate({ format, lang }));
+            }),
+        }))}
+      />
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        role="menuitemcheckbox"
+        aria-checked={updates}
+        onSelect={(event) => {
+          event.preventDefault();
+          setUpdates(!updates);
+        }}
+      >
+        <Checkbox checked={updates} tabIndex={-1} aria-hidden className="pointer-events-none" />
+        {t("blocks.dateUpdates")}
+      </DropdownMenuItem>
+    </RibbonSubmenu>
+  );
+};
+
 /** What else goes in the text: a link, and the blocks that set some of it
  *  apart. */
 const BlocksMenu = ({
@@ -208,7 +246,7 @@ const BlocksMenu = ({
   links: readonly HostAction[];
   setIsLinkEditMode: (value: boolean) => void;
 }) => {
-  const { t, i18n } = useTranslation("editor");
+  const { t } = useTranslation("editor");
   const { activeEditor, showModal } = useToolbarContext();
   const toggleLink = useToggleLink(setIsLinkEditMode);
   const recent = useHostActions(links);
@@ -219,9 +257,6 @@ const BlocksMenu = ({
     icon: <RibbonIcon name={icon} />,
     run: () => onSelect("", activeEditor, showModal),
   });
-  const today = dateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
-    dateStyle: "long",
-  }).format(new Date());
   return (
     <RibbonMenu icon={<RibbonIcon name="blocks" />} label={t("blocks.label")}>
       <RibbonSubmenu icon={<RibbonIcon name="link" className="size-4" />} label={t("menus.link")}>
@@ -285,15 +320,9 @@ const BlocksMenu = ({
           picked("codeBlock", CodePickerPlugin(t)),
           picked("diagram", DiagramPickerPlugin(t)),
           picked("divider", DividerPickerPlugin(t)),
-          {
-            id: "date",
-            label: t("blocks.today"),
-            note: today,
-            icon: <RibbonIcon name="date" />,
-            run: () => activeEditor.update(() => void $insertWords(today)),
-          },
         ]}
       />
+      <DateMenu />
     </RibbonMenu>
   );
 };
@@ -316,15 +345,14 @@ export function useInsertGroups(
 ): RibbonGroup[] {
   const { t } = useTranslation("editor");
   const group = (
-    id: "tables" | "illustrations" | "live" | "headerFooter" | "text" | "symbols",
+    id: "tables" | "illustrations" | "live" | "headerFooter" | "text",
     node: JSX.Element
   ) => ({
     id,
     label: t(`ribbon.${id}`),
     node,
   });
-  const symbols = group("symbols", <SymbolPanel />);
-  if (slim) return [symbols];
+  if (slim) return [group("text", <SymbolPanel />)];
   return [
     group("tables", <TableMenu />),
     group(
@@ -342,8 +370,8 @@ export function useInsertGroups(
       "text",
       <>
         <BlocksMenu links={links} setIsLinkEditMode={setIsLinkEditMode} />
+        <SymbolPanel />
       </>
     ),
-    symbols,
   ];
 }

@@ -11,8 +11,8 @@ pictures, and the walker makes that the editor's own document, so a converted
 file is built by the same rules an imported page is. A picture is named by its path inside the zip, as an
 attachment by its filename, and handed back with its bytes for the caller to
 store. The paper, margins and hyphenation of its first section are handed back
-too, as the editor's document keeps them. Headers and footers, footnotes,
-comments, text boxes and embedded objects are not read. A tracked insertion reads as written and a
+too, as the editor's document keeps them, and so are a Word file's headers and
+footers, with the page numbers, dates and file names in them. Footnotes, comments, text boxes and embedded objects are not read. A tracked insertion reads as written and a
 tracked deletion as gone.
 
 The XML is read through defusedxml, one top-level block at a time, and
@@ -42,7 +42,7 @@ from fastapi import status
 from app.core.body_limit import DOCUMENT_MAX_REQUEST_BYTES
 from app.core.file_types import FileType
 from app.core.messages import FileMessages
-from app.services.export.lexical import _PX_TO_PT, page_setup
+from app.services.export.lexical import _PX_TO_PT, FIELDS, page_setup
 from app.services.export.markdown import list_start
 from app.services.tenant.attachments import MAX_IMAGE_BYTES
 from app.services.tenant.files import FileContentError
@@ -81,6 +81,9 @@ class ReadDocument:
     pictures: dict[str, bytes] = field(default_factory=dict)
     #: The page it sets (``page_setup``), as the document's root keeps it.
     page: dict[str, Any] = field(default_factory=dict)
+    #: Its headers and footers: which it is (``header``, ``footer``), the
+    #: pages it is for (``default``, ``first``, ``even``) and its XHTML.
+    headers: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 def read_document(file_type: FileType, data: bytes) -> ReadDocument:
@@ -129,7 +132,13 @@ def read_document(file_type: FileType, data: bytes) -> ReadDocument:
             # what a walk can follow.
             raise FileContentError(FileMessages.INVALID_FILE) from exc
     return ReadDocument(
-        tostring(root, encoding="unicode"), pictures, page_setup(reader.page)
+        tostring(root, encoding="unicode"),
+        pictures,
+        page_setup(reader.page),
+        [
+            (part, pages, tostring(words, encoding="unicode"))
+            for part, pages, words in getattr(reader, "headers", ())
+        ],
     )
 
 
@@ -311,11 +320,13 @@ _RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 #: English Metric Units to a pixel at 96 dpi.
 _EMU_PER_PX = 9525
 _HEADING_NAME = re.compile(r"^heading (\d)$")
+#: How a date field writes its date.
+_DATE_PICTURE = re.compile(r'\\@\s*"([^"]{1,64})"')
 #: Word's built-in list styles, whose number is the level they sit at.
 _LIST_NAME = re.compile(r"^list (?:bullet|number) (\d)$")
 #: Wrappers whose content reads as if they were not there.
 _DOCX_WRAPPERS = frozenset(
-    f"{_W}{tag}" for tag in ("ins", "moveTo", "smartTag", "customXml", "fldSimple")
+    f"{_W}{tag}" for tag in ("ins", "moveTo", "smartTag", "customXml")
 )
 _DOCX_RUN_FORMATS = (
     ("b", _BOLD),
@@ -383,6 +394,8 @@ class _Docx:
         self.styles: dict[str, _WordStyle] = {}
         #: The style of a table that names none.
         self.default_table = ""
+        #: The language it is written in, where a run names none.
+        self.lang = "en"
         #: ``numId`` → ``ilvl`` → the number that level starts at (``None`` for
         #: bullets), and its left indent.
         self.numbering: dict[str, dict[int, tuple[int | None, int]]] = {}
@@ -392,9 +405,17 @@ class _Docx:
         #: Whether a page break in the paragraph being read is one: the page
         #: breaks between blocks, not inside a table or a list.
         self.breaks = False
+        #: The headers and footers of each section that names some, with how
+        #: they are set.
+        self.sections: list[tuple[list[Element], dict[str, Any]]] = []
+        self.headers: list[tuple[str, str, Element]] = []
+        self.header_parts: dict[str, str] = {}
+        #: The codes of the fields being read, innermost last, each with
+        #: whether its words are left out, as the page writes its own.
+        self.fields: list[tuple[str, bool]] = []
 
     def read(self) -> Element:
-        self.read_relationships()
+        self.read_relationships("document.xml")
         self.read_styles()
         self.read_numbering()
         with self.package.open("word/document.xml") as handle:
@@ -402,12 +423,16 @@ class _Docx:
                 for block in _unwrapped(element):
                     self.block(self.body, block, 0)
         self.read_settings()
+        self.read_headers()
         return self.body.element
 
     # -- the package's other parts -------------------------------------------
 
-    def read_relationships(self) -> None:
-        handle = _part(self.package, "word/_rels/document.xml.rels")
+    def read_relationships(self, part: str) -> None:
+        """What a part of ``word/`` links to and shows, in place of the last
+        one's."""
+        self.links, self.images = {}, {}
+        handle = _part(self.package, f"word/_rels/{part}.rels")
         if handle is None:
             return
         with handle:
@@ -419,6 +444,8 @@ class _Docx:
                 if element.get("TargetMode") == "External":
                     if kind == "hyperlink":
                         self.links[element.get("Id") or ""] = target
+                elif kind in ("header", "footer"):
+                    self.header_parts[element.get("Id") or ""] = target
                 elif kind == "image":
                     self.images[element.get("Id") or ""] = posixpath.normpath(
                         posixpath.join("word", target)
@@ -430,6 +457,9 @@ class _Docx:
             return
         with handle:
             for element in _elements(handle):
+                if element.tag == f"{_W}docDefaults":
+                    own = element.find(f".//{_W}lang")
+                    self.lang = _val(own) or self.lang
                 if element.tag != f"{_W}style":
                     continue
                 style = _WordStyle(
@@ -504,10 +534,58 @@ class _Docx:
             for element in _elements(handle):
                 if element.tag == f"{_W}autoHyphenation":
                     self.page["autoHyphenation"] = _on(element)
+                elif element.tag == f"{_W}evenAndOddHeaders":
+                    self.page["evenAndOddHeaders"] = _on(element)
+
+    def read_headers(self) -> None:
+        """The headers and footers of the first section that says something in
+        one: a document here has one set."""
+        for references, setup in self.sections:
+            for reference in references:
+                name = self.header_parts.get(reference.get(f"{_R}id") or "", "")
+                handle = _part(self.package, posixpath.join("word", name))
+                if handle is None:
+                    continue
+                self.read_relationships(name)
+                self.fields.clear()
+                words = _Container(Element("div"))
+                with handle:
+                    for element in _elements(handle):
+                        for block in _unwrapped(element):
+                            self.block(words, block, 0)
+                if any(
+                    f"{each.text or ''}{each.tail or ''}".strip()
+                    or each.tag == "ac:image"
+                    or each.get("data-field")
+                    for each in words.element.iter()
+                ):
+                    self.headers.append(
+                        (
+                            reference.tag.removeprefix(_W).removesuffix("Reference"),
+                            reference.get(f"{_W}type") or "default",
+                            words.element,
+                        )
+                    )
+            if self.headers:
+                self.page |= setup
+                return
 
     def section(self, section: Element | None) -> None:
         """The paper and margins of the first section the body ends, which
         are the document's."""
+        if section is not None:
+            references = [
+                each
+                for each in section
+                if each.tag in (f"{_W}headerReference", f"{_W}footerReference")
+            ]
+            numbers = section.find(f"{_W}pgNumType")
+            start = numbers.get(f"{_W}start") if numbers is not None else None
+            if references:
+                setup: dict[str, Any] = {"titlePg": _on(section.find(f"{_W}titlePg"))}
+                if start is not None:
+                    setup["pgNumType"] = {"start": _int(start)}
+                self.sections.append((references, setup))
         size = section.find(f"{_W}pgSz") if section is not None else None
         if section is None or size is None or self.page:
             return
@@ -561,6 +639,8 @@ class _Docx:
         # A heading's look is its level; a paragraph's style formats its text.
         base: list[Element] = []
         self.breaks = container is self.body
+        # No field the page writes goes on past its paragraph.
+        self.fields = [(code, False) for code, _ in self.fields]
         if heading is not None:
             target = styled = container.block(_heading_tag(heading))
         else:
@@ -742,6 +822,12 @@ class _Docx:
         for child in _children(element):
             if child.tag == f"{_W}r":
                 self.run(target, child, base)
+            elif child.tag == f"{_W}fldSimple":
+                run = child.find(f"{_W}r")
+                formats = self.run_formats(run, base) if run is not None else ()
+                code = child.get(f"{_W}instr") or ""
+                if not self.field(target, formats, code, run):
+                    self.inline(target, child, base)
             elif child.tag == f"{_W}hyperlink":
                 url = self.links.get(child.get(f"{_R}id") or "")
                 self.inline(
@@ -774,7 +860,23 @@ class _Docx:
         formats = self.run_formats(run, base)
         for child in run:
             tag = child.tag
-            if tag == f"{_W}t":
+            if tag == f"{_W}fldChar":
+                kind = child.get(f"{_W}fldCharType")
+                if kind == "begin":
+                    self.fields.append(("", False))
+                elif self.fields:
+                    code, written = self.fields.pop()
+                    hidden = any(outer for _, outer in self.fields)
+                    if not written and not hidden:
+                        written = self.field(target, formats, code, run)
+                    if kind == "separate":
+                        self.fields.append((code, written))
+            elif tag == f"{_W}instrText" and self.fields:
+                code, written = self.fields.pop()
+                self.fields.append((code + (child.text or ""), written))
+            elif any(written for _, written in self.fields):
+                continue
+            elif tag == f"{_W}t":
                 _add_text(_formatted(target, formats), child.text or "")
             elif tag == f"{_W}tab":
                 _add_text(target, "\t")
@@ -792,6 +894,26 @@ class _Docx:
                 choice = child.find(f"{_MC}Choice")
                 if choice is not None:
                     self.run(target, choice, base)
+
+    def field(
+        self,
+        target: Element,
+        formats: tuple[str, ...],
+        code: str,
+        run: Element | None,
+    ) -> bool:
+        """Write a Word field the page has too, by its code (``PAGE \\* roman``),
+        or say it has none."""
+        name = (code.split() or [""])[0].upper()
+        picture = _DATE_PICTURE.search(code) if name == "DATE" else None
+        if name not in FIELDS or (name == "DATE" and not picture):
+            return False
+        span = SubElement(_formatted(target, formats), "span", {"data-field": name})
+        if picture:
+            own = _val(run.find(f"{_W}rPr/{_W}lang")) if run is not None else ""
+            span.set("data-format", picture.group(1))
+            span.set("lang", (own or self.lang)[:2])
+        return True
 
     def drawing(self, target: Element, drawing: Element) -> None:
         for frame in drawing:

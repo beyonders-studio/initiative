@@ -21,6 +21,7 @@ import {
   type HeaderFooterPart,
   LAST_START,
 } from "@/ui/editor/extensions/header-footer-extension";
+import type { DateLook } from "@/ui/editor/field-date";
 import type { HeaderFooterEditing } from "@/ui/editor/header-footer";
 import { $createImageNode } from "@/ui/editor/nodes/image-node";
 import { cn } from "@/ui/lib/utils";
@@ -51,9 +52,9 @@ const SMALL = "font-size: 13px";
 const ICON_SIZE = 24;
 
 /** Put a field where the caret is, formatted as the words there are. */
-function $insertField(field: Field) {
+export function $insertField(field: Field, date?: DateLook) {
   const selection = $getSelection();
-  const node = $createFieldNode(field);
+  const node = $createFieldNode(field, date);
   if ($isRangeSelection(selection)) node.setFormat(selection.format).setStyle(selection.style);
   $insertNodes([node]);
 }
@@ -100,7 +101,11 @@ const Card = ({
   onPick: () => void;
 }) => {
   const { t } = useTranslation("editor");
-  const said = { PAGE: "2", NUMPAGES: "9", FILENAME: fileName || t("headerFooter.fileName") };
+  const said: Partial<Record<Field, string>> = {
+    PAGE: "2",
+    NUMPAGES: "9",
+    FILENAME: fileName || t("headerFooter.fileName"),
+  };
   const draw = (piece: Piece) => {
     if (piece === "ICON") return brand?.icon ? <img src={brand.icon} alt="" /> : null;
     if (piece === "BRAND") return brand?.name;

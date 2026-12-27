@@ -189,6 +189,9 @@ tr[data-page-push] > :is(td, th) {
 [data-field="FILENAME"]::before {
   content: var(--field-filename, "#");
 }
+[data-field="DATE"]::before {
+  content: attr(data-says);
+}
 /* A table whose columns have been resized is as wide as they say. */
 .EditorTheme__table:has(> colgroup) {
   width: fit-content;

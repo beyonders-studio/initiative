@@ -120,6 +120,36 @@ def _numbered(num_id: str, text: str) -> str:
     )
 
 
+def test_a_words_field_is_the_pages_or_its_last_words() -> None:
+    """A page number Word writes in parts is one field, without the number it
+    last showed; a field the page has none of keeps its words, and one never
+    ended hides nothing after its paragraph."""
+
+    def run(inner: str) -> str:
+        return f"<w:r>{inner}</w:r>"
+
+    def char(kind: str) -> str:
+        return run(f'<w:fldChar w:fldCharType="{kind}"/>')
+
+    def complex_field(code: str, shown: str, end: str = char("end")) -> str:
+        code = run(f"<w:instrText>{code}</w:instrText>")
+        shown = run(f"<w:t>{shown}</w:t>")
+        return f"{char('begin')}{code}{char('separate')}{shown}{end}"
+
+    read = read_document(
+        FileType.docx,
+        _docx(
+            f"<w:p>{complex_field(' PAGE  \\* roman ', 'iv')}</w:p>"
+            f"<w:p>{complex_field(' REF there ', 'Chapter 2')}</w:p>"
+            f"<w:p>{complex_field('PAGE', '9', end='')}</w:p>"
+            f"<w:p>{run('<w:t>After</w:t>')}</w:p>"
+        ),
+    )
+
+    field = '<span data-field="PAGE" />'
+    assert _body(read) == (f"<p>{field}</p><p>Chapter 2</p><p>{field}</p><p>After</p>")
+
+
 def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:
     """Headings, formatting, lists and links. A paragraph style formats its
     text and a run can undo it; separate lists stay separate; a table keeps its
