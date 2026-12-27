@@ -369,6 +369,7 @@ def _statement(tools: list[str] | None) -> Any:
         bindparam("schedule_columns", type_=ARRAY(Text)),
         bindparam("item_tables", type_=ARRAY(Text)),
         bindparam("unnamed", type_=ARRAY(Text)),
+        bindparam("telling", type_=ARRAY(Text)),
     )
     if tools is None:
         return text(sql).bindparams(*shared, bindparam("txns", type_=ARRAY(BigInteger)))
@@ -377,7 +378,6 @@ def _statement(tools: list[str] | None) -> Any:
         bindparam("candidates", type_=Integer),
         bindparam("plugin_candidates", type_=Integer),
         bindparam("plugin_quiet", type_=ARRAY(Text)),
-        bindparam("telling", type_=ARRAY(Text)),
         *(bindparam(f"ids_{tool}", type_=ARRAY(Integer)) for tool in tools),
     )
 
@@ -437,13 +437,14 @@ async def readable_tools(
 
 def verb_params() -> dict[str, Any]:
     """What :func:`_verb` and the quiet filter read: the facets that are no
-    news, the columns that reschedule, the tables an item is, and what an
-    entry does not name."""
+    news, the columns that reschedule, the tables an item is, what an entry
+    does not name, and which verb tells of several at once."""
     return {
         "quiet": list(QUIET_FACETS),
         "schedule_columns": list(_SCHEDULE_COLUMNS),
         "item_tables": sorted(CONTENT_KIND_TABLES.values()),
         "unnamed": list(_UNNAMED),
+        "telling": [verb.value for verb in _TELLING],
     }
 
 
@@ -463,7 +464,6 @@ def query(
         "since": max(since, start) if since else start,
         "candidates": CANDIDATE_CHANGES,
         "plugin_candidates": PLUGIN_CANDIDATE_CHANGES if plugins else 0,
-        "telling": [verb.value for verb in _TELLING],
         "plugin_quiet": [facet for facet in QUIET_FACETS if facet != PLUGIN_VALUES],
         **verb_params(),
         **{f"ids_{tool}": ids for tool, ids in tools.items()},
