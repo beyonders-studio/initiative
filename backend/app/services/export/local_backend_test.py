@@ -406,7 +406,7 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     assert "AFTERWARDS" in text  # rest of the file survived
 
 
-async def test_word_shows_a_webp_and_its_bullet(monkeypatch, tmp_path):
+async def test_word_shows_a_webp_and_its_bullet(monkeypatch, tmp_path, caplog):
     """Word holds no WebP: one in the page, and one a list has for its bullet,
     go in as a picture it can show; bytes that are no picture leave the alt
     text."""
@@ -457,6 +457,7 @@ async def test_word_shows_a_webp_and_its_bullet(monkeypatch, tmp_path):
     shown, broken, _listed = document.paragraphs
     assert len(shown._p.xpath(".//pic:pic")) == 1
     assert broken.text == "broken.webp"
+    assert "picture_not_drawn_for_word broken.webp" in caplog.text
     types = [
         image.content_type
         for part in (document.part, document.part.numbering_part)

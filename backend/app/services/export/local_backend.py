@@ -220,7 +220,7 @@ def _blob_reader(guild_id: int):
     return read
 
 
-def _word_reader(guild_id: int):
+def _word_reader(guild_id: int) -> lexical.ReadBlob:
     """:func:`_blob_reader` for a Word file, which holds no WebP: one is
     redrawn as a picture it can show, once however often the file shows it."""
     from app.services.tenant import thumbnails
@@ -232,7 +232,7 @@ def _word_reader(guild_id: int):
         data = read(key)
         header = read_image_header(data)
         if header is not None and header.content_type == "image/webp":
-            return thumbnails.for_word(data)
+            return thumbnails.for_word(data, key)
         return data
 
     return read_for_word
