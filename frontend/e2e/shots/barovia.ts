@@ -9,7 +9,11 @@ import { expect, type Page } from "@playwright/test";
 export async function openBarovia(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Switch to Primary Community" }).click();
-  await page.getByRole("link", { name: /Barovia Arc/ }).click();
+  // The sidebar's, before a tab of it left open.
+  await page
+    .getByRole("link", { name: /Barovia Arc/ })
+    .first()
+    .click();
   await expect(page.getByRole("heading", { name: "Barovia Arc", level: 1 })).toBeVisible();
 }
 

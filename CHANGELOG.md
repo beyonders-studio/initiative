@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Write a widget's number in.** A **Chart**, **Stat** or **Progress** widget's number can be written in by hand rather than queried: pick **Written in** under **Data** in **Configure**. Each number keeps the day it was written, so a **Chart** draws them over time and says whether you're on track for its target.
 - **Edit Pages and Numbers files.** **Edit** on one turns it into a document or a spreadsheet, a sheet for each of its tables, formulas included. They and Keynote files you upload from now on show with documents, spreadsheets and presentations; upload an older one again as a new version.
 - **Properties on every tool.** Any tool in an initiative, such as a project, a file or a calendar, can hold properties of its own: add one under the tool's name. Calendars, wikis and tool plug-ins also give their events, pages and rows properties, as projects do their tasks: add those under **Properties** in the tool's settings.
+
+  ![A project's page with its own Session night property, Fridays at seven, under its name and Add property below it](docs/images/releases/tool-own-properties.webp)
+
 - **Text after a plug-in setting's box.** A plug-in can show text after one of its settings, such as `.myshopify.com` after the Shopify plug-in's **Store**, so you type only the store's name.
 
 - **More than 400 spreadsheet functions.** `SUMIFS`, `COUNTIFS`, `XLOOKUP`, `FILTER`, `SORT`, `UNIQUE`, `PMT`, `IRR`, `SUBTOTAL` and many more now work, in dashboards and exports too. `FILTER`, `SORT` and `UNIQUE` fill the cells below and beside them.
