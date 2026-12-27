@@ -13,6 +13,7 @@ from app.services.import_engine.confluence_storage import (
     ITALIC,
     PageTarget,
     StorageResult,
+    diagram_files,
     storage_to_lexical,
 )
 
@@ -271,6 +272,20 @@ def test_text_keeps_its_color_font_and_size():
         "",
     ]
 
+    # So does one set on the block, the list item, the format or the link.
+    red = 'style="color: #ff0000"'
+    for body in (
+        f"<p {red}>x</p>",
+        f"<h2 {red}>x</h2>",
+        f"<ul><li {red}>x</li></ul>",
+        f"<p><strong {red}>x</strong></p>",
+        f'<p><a href="https://example.com" {red}>x</a></p>',
+    ):
+        (block,) = blocks(body)
+        while "children" in block:
+            (block,) = block["children"]
+        assert block["style"] == "color: var(--preset-red);", body
+
     (table,) = blocks(
         '<table><tr><td data-highlight-colour="#DEEBFF">'
         '<span style="color: #000000">a</span><span style="color: #ff0000">b</span>'
@@ -371,6 +386,44 @@ def test_a_code_macro_keeps_its_language_and_its_text_verbatim():
         "<![CDATA[a]]]]><![CDATA[>b]]></ac:plain-text-body></ac:structured-macro>"
     )
     assert texts(code) == "a]]>b"
+
+
+def test_a_mermaid_macro_is_its_source_wherever_it_is_kept():
+    def macro(name: str, inside: str) -> str:
+        return f'<ac:structured-macro ac:name="{name}">{inside}</ac:structured-macro>'
+
+    source = "<ac:plain-text-body><![CDATA[graph TD; A-->B]]></ac:plain-text-body>"
+    filed = '<ac:parameter ac:name="filename">flow</ac:parameter>'
+    extension = (
+        '<ac:adf-extension><ac:adf-node type="extension">'
+        '<ac:adf-attribute key="extension-key">app/mermaid-diagram</ac:adf-attribute>'
+        f"<ac:adf-content>{macro('code', source)}</ac:adf-content>"
+        "</ac:adf-node></ac:adf-extension>"
+    )
+    for body in (
+        macro("mermaid-macro", source),
+        macro("mermaid-cloud", filed),
+        extension,
+    ):
+        (code,) = blocks(body, diagram={"flow": "graph TD; A-->B"}.get)
+        assert (code["type"], code["language"]) == ("code", "mermaid"), body
+        assert texts(code) == "graph TD; A-->B"
+    assert diagram_files(macro("mermaid-cloud", filed) + macro("code", filed)) == {
+        "flow"
+    }
+
+    # One whose file did not come over is counted, and says which it was.
+    result = storage_to_lexical(macro("mermaid-cloud", filed))
+    assert result.dropped == {"mermaid-cloud": 1}
+    assert texts(result.content["root"]["children"][0]) == "flow"
+
+
+def test_a_list_marked_with_a_picture_is_marked_with_its_upload():
+    body = '<ul data-bullet="b.png"><li>x</li></ul>'
+    (marked,) = blocks(body, image=lambda name: f"/uploads/1/{name}")
+    assert marked["$"]["bullet"] == {"src": "/uploads/1/b.png"}
+    (plain,) = blocks(body)
+    assert "bullet" not in plain.get("$", {})
 
 
 def test_panels_are_callouts_in_their_colour_and_an_expand_is_title_then_body():

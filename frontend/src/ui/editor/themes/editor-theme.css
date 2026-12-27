@@ -176,6 +176,10 @@ tr[data-page-push] > :is(td, th) {
     margin-top: 0;
   }
 }
+/* A table that ends one needs no space for what follows it. */
+:is([data-header-footer], [data-page-part] > * > *) > :last-child > .EditorTheme__table {
+  margin-bottom: 0;
+}
 [data-editing-part] > .ContentEditable__root > :not([data-header-footer]) {
   opacity: 0.5;
 }

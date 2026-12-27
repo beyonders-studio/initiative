@@ -121,6 +121,16 @@ A type can fill in a new task's empty fields: an outline for the description, ch
 
 When somebody adds a task, these are already filled in, and they change with the type they pick until they change them by hand. Anything they type themselves always wins, and a repeat only starts on a task with a start or due date to count from.
 
+### Save a task as a type { #save-a-task-as-a-type }
+
+Already have a task set up just the way you want the next one? Make it the pattern.
+
+1. Open the task, then **More actions**, and select **Save as task type**.
+2. Change the **Name** if you like. It starts as the task's title.
+3. Select **Save type**.
+
+New tasks of that type start with the task's description, checklist (unticked), priority and repeat, and look the same: the icon, the color and the whole [page layout](layouts.md#lay-out-a-page), with its groups, properties and required fields. The layout is a copy, so changing one type's page later leaves the other's alone. The task you saved stays as it is. Its people, dates, tags and what its properties are set to don't come along, and neither does the date its repeat ends on.
+
 ### Copy types from another project
 
 1. On the **Task types** tab, select **Copy from a project**.

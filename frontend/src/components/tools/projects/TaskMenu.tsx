@@ -3,7 +3,7 @@
  * board card, and a right click or a long press on it in its project's lists
  * and in My Tasks. A task carries no `can` of its own: whether the reader may
  * change it is its project's (`canEdit`). Four groups: Open; the task's own
- * actions, Duplicate, Version history and the plug-ins'; Copy link; Archive
+ * actions, Duplicate, Save as task type, Version history and the plug-ins'; Copy link; Archive
  * and Delete, last and in red.
  */
 import { useRouter } from "@tanstack/react-router";
@@ -16,6 +16,7 @@ import {
   Copy,
   FolderInput,
   MoreHorizontal,
+  Shapes,
   SkipForward,
   Trash2,
   UserMinus,
@@ -75,6 +76,7 @@ import {
 import { atLeast, useWidthClass } from "@/ui/lib/useWidthClass";
 
 import { MoveTaskDialog } from "./MoveTaskDialog";
+import { SaveAsTaskTypeDialog } from "./SaveAsTaskTypeDialog";
 import { type BoardActions, BoardActionsContext, useAssignMe } from "./TaskQuickActions";
 
 /** A task as the menu reads it: a list's row, or its page's as one. */
@@ -129,6 +131,7 @@ export const useTaskMenu = (
   const archived = task.archived_at !== null;
   const [moving, setMoving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [savingAsType, setSavingAsType] = useState(false);
   const [moveContext, setMoveContext] = useState<MoveContext | null>(null);
 
   const assign = useAssignMe(task);
@@ -343,6 +346,12 @@ export const useTaskMenu = (
             {duplicate.isPending ? t("edit.duplicating") : t("edit.duplicateTask")}
           </DropdownMenuItem>
         ) : null,
+        canEdit ? (
+          <DropdownMenuItem key="type" onSelect={() => setSavingAsType(true)}>
+            <Shapes />
+            {t("saveAsType.action")}
+          </DropdownMenuItem>
+        ) : null,
         to && canEdit ? <HistoryEntry key="history" to={to} /> : history,
         ...pluginActions.items,
       ],
@@ -388,6 +397,7 @@ export const useTaskMenu = (
         isSaving={moveTask.isPending}
         onConfirm={handleMove}
       />
+      <SaveAsTaskTypeDialog open={savingAsType} onOpenChange={setSavingAsType} task={task} />
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}

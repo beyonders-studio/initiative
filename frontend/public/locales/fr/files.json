@@ -314,7 +314,7 @@
       "markdown": "Il devient un document que vous pouvez modifier ici. Les titres, listes, tableaux, liens et la mise en forme du texte sont conservés.",
       "text": "Il devient un document que vous pouvez modifier ici, son texte en paragraphes.",
       "word": "Il devient un document que vous pouvez modifier ici. Les titres, couleurs, polices, espacements, listes, tableaux, liens et images sont conservés, ainsi que le papier, les marges et les en-têtes et pieds de page d'un fichier Word. Les notes de bas de page, commentaires et zones de texte ne le sont pas, et les modifications suivies arrivent acceptées.",
-      "pages": "Il devient un document que vous pouvez modifier ici. La mise en forme du texte, les listes, les tableaux, les liens et les images sont conservés, ainsi que les titres qui utilisent les noms de style anglais de Pages. La mise en page, les couleurs, les en-têtes et pieds de page, les notes de bas de page, les commentaires et les graphiques ne le sont pas."
+      "pages": "Il devient un document que vous pouvez modifier ici. La mise en forme du texte, les polices, les couleurs, les listes, les tableaux, les liens et les images sont conservés, ainsi que les titres qui utilisent les noms de style anglais de Pages. La mise en page, les en-têtes et pieds de page, les notes de bas de page, les commentaires et les graphiques ne le sont pas."
     },
     "replaces": "Le fichier téléversé et ses versions précédentes sont remplacés. L'export vous redonne un fichier quand vous en avez besoin.",
     "confirm": "Convertir",

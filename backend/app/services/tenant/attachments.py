@@ -235,6 +235,11 @@ def upload_urls_in_markdown(text: str | None) -> set[str]:
     return urls
 
 
+def upload_urls_in_starting_values(values: dict[str, Any] | None) -> set[str]:
+    """Every upload a task type's starting description shows, normalized."""
+    return upload_urls_in_markdown((values or {}).get("description"))
+
+
 def _is_pasted(url: str) -> bool:
     return Path(url).name.startswith(PASTED_IMAGE_PREFIX)
 
@@ -303,10 +308,12 @@ async def _still_shown(
     from sqlalchemy import Text, cast
 
     from app.db.soft_delete_filter import select_including_deleted
+    from app.models.tenant.task import TaskType
 
     if filename.startswith(BRAND_FONT_PREFIX):
         return True
-    for model, column in _upload_columns():
+    # A type's starting description can show a picture pasted into a task.
+    for model, column in (*_upload_columns(), (TaskType, "starting_values")):
         if tables is not None and model.__tablename__ not in tables:
             continue
         stmt = select_including_deleted(model.id).where(  # type: ignore[attr-defined]
@@ -490,17 +497,17 @@ async def release_unclaimed_pasted_images(session, *, now: datetime) -> set[str]
 
 
 async def purge_pasted_images(session, doomed: Iterable[Any]) -> set[str]:
-    """Delete the pictures pasted into tasks and comments about to be
+    """Delete the pictures pasted into tasks, task types and comments about to be
     hard-purged, unless something that stays still shows them.
 
     Caller must use a session that can DELETE from ``uploads``; caller commits,
     then deletes the blobs of the stored names returned.
     """
     from app.models.tenant.comment import Comment
-    from app.models.tenant.task import Task
+    from app.models.tenant.task import Task, TaskType
 
     urls: set[str] = set()
-    leaving: dict[type, set[int]] = {Task: set(), Comment: set()}
+    leaving: dict[type, set[int]] = {Task: set(), Comment: set(), TaskType: set()}
     for row in doomed:
         if isinstance(row, Task):
             urls |= upload_urls_in_markdown(row.description)
@@ -508,6 +515,9 @@ async def purge_pasted_images(session, doomed: Iterable[Any]) -> set[str]:
         elif isinstance(row, Comment):
             urls |= upload_urls_in_markdown(row.content)
             leaving[Comment].add(row.id)
+        elif isinstance(row, TaskType):
+            urls |= upload_urls_in_starting_values(row.starting_values)
+            leaving[TaskType].add(row.id)
     return await release_pasted_images(session, urls, leaving=leaving)
 
 

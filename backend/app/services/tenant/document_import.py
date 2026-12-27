@@ -31,7 +31,9 @@ import threading
 import zipfile
 import zlib
 from collections.abc import Iterator
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from itertools import chain
 from pathlib import Path
 from typing import IO, Any
 from xml.etree.ElementTree import Element, SubElement, tostring
@@ -478,6 +480,8 @@ _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 _RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
+#: About how wide a letter of 11pt text is, in twips.
+_TWIPS_PER_LETTER = 105
 #: English Metric Units to a twip, a twentieth of a point.
 _EMU_PER_TWIP = 635
 #: The text's width on a Letter page with Word's margins, in twips, and that
@@ -569,6 +573,8 @@ class _WordStyle:
     #: paragraphs start a page, and whether they go without space between them.
     layout: dict[str, float] = field(default_factory=dict)
     breaks: bool | None = None
+    #: The tab stops it sets.
+    tabs: list[Element] = field(default_factory=list)
     close: bool | None = None
     #: The borders it gives a table, and whether it gives some cells their own.
     borders: Element | None = None
@@ -697,6 +703,7 @@ class _Docx:
                     style.layout = _docx_layout(properties)
                     style.close = _on(properties.find(f"{_W}contextualSpacing"))
                     style.breaks = _on(properties.find(f"{_W}pageBreakBefore"))
+                    style.tabs = properties.findall(f"{_W}tabs/{_W}tab")
                     outline = _val(properties.find(f"{_W}outlineLvl"))
                     style.outline = int(outline) if outline.isdigit() else None
                     numbered = properties.find(f"{_W}numPr")
@@ -788,7 +795,7 @@ class _Docx:
                 with handle:
                     for element in _elements(handle):
                         for block in _unwrapped(element):
-                            self.block(words, block, 0)
+                            self.block(words, self.at_stops(block), 0)
                 if any(
                     f"{each.text or ''}{each.tail or ''}".strip()
                     or each.tag == "ac:image"
@@ -805,6 +812,89 @@ class _Docx:
             if self.headers:
                 self.page |= setup
                 return
+
+    def at_stops(self, block: Element) -> Element:
+        """A header's line with its words at the left, the center and the
+        right, which Word puts there with tabs. The page has no tab stops, so
+        it is a line aligned as its words are, or a table without lines with
+        a cell for each place."""
+        if block.tag != f"{_W}p":
+            return block
+        properties = block.find(f"{_W}pPr")
+        if properties is None:
+            properties = Element(f"{_W}pPr")
+        styles = list(self.chain(_val(properties.find(f"{_W}pStyle"))))
+        given = [style.tabs for style in reversed(styles)]
+        stops: dict[int, str] = {}
+        for tab in chain(*given, properties.iterfind(f"{_W}tabs/{_W}tab")):
+            stops[_int(tab.get(f"{_W}pos"))] = _val(tab)
+        # The nearest last.
+        ahead = [each for each in sorted(stops.items())[::-1] if each[1] != "clear"]
+
+        places = {side: Element(f"{_W}p") for side in ("left", "center", "right")}
+        place = places["left"]
+        reached = 0
+        for child in _children(block):
+            if child.tag == f"{_W}pPr":
+                continue
+            if child.tag != f"{_W}r":
+                place.append(child)
+                reached += len(_text_of(child)) * _TWIPS_PER_LETTER
+                continue
+            look = child.find(f"{_W}rPr")
+            for piece in child:
+                if piece is look:
+                    continue
+                side = ""
+                if piece.tag == f"{_W}ptab":
+                    side = piece.get(f"{_W}alignment") or ""
+                elif piece.tag == f"{_W}tab":
+                    # Words that reach past a stop go on to the next.
+                    while ahead and place is places["left"] and ahead[-1][0] < reached:
+                        ahead.pop()
+                    side = ahead.pop()[1] if ahead else ""
+                if side in ("center", "right"):
+                    place = places[side]
+                    continue
+                if piece.tag == f"{_W}t":
+                    reached += len(piece.text or "") * _TWIPS_PER_LETTER
+                run = SubElement(place, f"{_W}r")
+                if look is not None:
+                    run.append(look)
+                run.append(piece)
+
+        said = [
+            side
+            for side, words in places.items()
+            if _text_of(words)
+            or any(
+                words.find(f".//{_W}{mark}") is not None
+                for mark in ("drawing", "fldChar", "fldSimple")
+            )
+        ]
+        if said in ([], ["left"]):
+            return block
+        for side, words in places.items():
+            own = deepcopy(properties)
+            for aligned in own.findall(f"{_W}jc"):
+                own.remove(aligned)
+            SubElement(own, f"{_W}jc", {f"{_W}val": side})
+            words.insert(0, own)
+        if len(said) == 1:
+            return places[said[0]]
+        table = Element(f"{_W}tbl")
+        width = SubElement(SubElement(table, f"{_W}tblPr"), f"{_W}tblW")
+        width.attrib.update({f"{_W}type": "pct", f"{_W}w": "5000"})
+        row = SubElement(table, f"{_W}tr")
+        for side, words in places.items():
+            if side == "center" and side not in said:
+                continue
+            cell = SubElement(row, f"{_W}tc")
+            borders = SubElement(SubElement(cell, f"{_W}tcPr"), f"{_W}tcBorders")
+            for edge in ("top", "right", "bottom", "left"):
+                SubElement(borders, f"{_W}{edge}", {f"{_W}val": "nil"})
+            cell.append(words)
+        return table
 
     def section(self, section: Element | None) -> None:
         """The paper and margins of the first section the body ends, which

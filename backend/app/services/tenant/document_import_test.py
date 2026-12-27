@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 
 import pytest
@@ -214,6 +215,62 @@ def test_a_header_is_found_wherever_its_file_says_it_is() -> None:
         assert words == ('<div><p><a href="https://a.test/">Us</a></p></div>')
 
 
+def test_a_headers_tabs_put_its_words_at_the_left_center_and_right() -> None:
+    """At the stops of its style and its own, past those its words reach; a
+    line at one place is aligned there, and a tab to no such stop stays."""
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    rels = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+    def words(text: str) -> str:
+        return f"<w:t>{text}</w:t>"
+
+    def header(*pieces: str, own: str = "") -> str:
+        out = io.BytesIO(
+            _docx(
+                f'<w:sectPr><w:headerReference xmlns:r="{kind}" r:id="r1"/></w:sectPr>',
+                styles='<w:style w:type="paragraph" w:styleId="Header"><w:pPr><w:tabs>'
+                '<w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/>'
+                "</w:tabs></w:pPr></w:style>",
+            )
+        )
+        with zipfile.ZipFile(out, "a") as package:
+            package.writestr(
+                "word/_rels/document.xml.rels",
+                f'<Relationships xmlns="{rels}"><Relationship Id="r1"'
+                f' Type="{kind}/header" Target="header1.xml"/></Relationships>',
+            )
+            package.writestr(
+                "word/header1.xml",
+                f'<w:hdr {_W}><w:p><w:pPr><w:pStyle w:val="Header"/>'
+                f"<w:tabs>{own}</w:tabs></w:pPr><w:r><w:rPr><w:b/></w:rPr>"
+                f"{''.join(pieces)}</w:r></w:p></w:hdr>",
+            )
+        [(_, _, read)] = read_document(FileType.docx, out.getvalue()).headers
+        return re.sub(r' style="border[^"]*"', "", read)
+
+    def cells(*texts: str) -> str:
+        tds = "".join(
+            f'<td><p style="text-align: {side}">{f"<strong>{t}</strong>" if t else ""}</p></td>'
+            for side, t in zip(
+                ("left", "center", "right") if len(texts) == 3 else ("left", "right"),
+                texts,
+            )
+        )
+        return f'<div><table data-auto-fit="window"><tr>{tds}</tr></table></div>'
+
+    tab = "<w:tab/>"
+    a, b, c = map(words, "abc")
+    assert header(a, tab, b, tab, c) == cells("a", "b", "c")
+    assert header(a, tab, tab, c) == cells("a", "c")
+    assert header(words("long " * 12), tab, c) == cells("long " * 12, "c")
+    assert header(a, '<w:ptab w:alignment="right"/>', c) == cells("a", "c")
+    assert header(tab, b) == (
+        '<div><p style="text-align: center"><strong>b</strong></p></div>'
+    )
+    left = '<w:tab w:val="left" w:pos="720"/><w:tab w:val="clear" w:pos="4680"/>'
+    assert header(a, tab, b, tab, c, own=left).count("<td>") == 2
+
+
 def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None:
     """Headings, formatting, lists and links. A paragraph style formats its
     text and a run can undo it; separate lists stay separate; a table keeps its
@@ -291,7 +348,7 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
         "headings, formatting, lists and links": (
             _saved(document),
             (
-                '<p data-style="title">Fete plan</p><h2>Stalls</h2>'
+                '<p data-style="title"><span style="color: #17365d; font-size: 37.82px">Fete plan</span></p><h2><span style="color: #4f81bd; font-size: 18.91px">Stalls</span></h2>'
                 "<p>Bring <strong>cakes</strong> and <em><u>jam</u></em></p>"
                 "<ul><li><p>Tombola</p><ul><li><p>Raffle tickets</p></li></ul></li>"
                 "<li><p>Bins</p></li></ul>"
@@ -618,13 +675,14 @@ def test_a_word_file_keeps_its_look() -> None:
         spaced(0, 16, "two").replace(f'<span style="{georgia}">two</span>', "two"),
     ]
     assert _body(read) == (
-        '<h1 id="_Top"><span style="font-size: 16px">Top</span></h1>'
+        f'<h1 id="_Top" style="{after}"><span style="{georgia}; font-size: 16px">Top'
+        "</span></h1>"
         f'<p style="{after}"><span style="{georgia}">a</span>b'
         f'<span style="color: #c00000; {georgia}; font-size: 29.09px">c</span>'
         f'<span style="background-color: #ffff00; {georgia}">d</span>'
         f'<a href="#_Top"><span style="{georgia}">e</span></a></p>'
         + "".join(plain)
-        + '<p style="margin-top: 8px; margin-bottom: 16px; line-height: 100%"'
+        + '<p style="margin-top: 8px; margin-bottom: 16px; line-height: 181.8%"'
         ' data-blank="true" />'
         + item("ol", "lower-roman", "i")
         + item("ul", "&quot;\u25aa&quot;", "box")
@@ -632,6 +690,74 @@ def test_a_word_file_keeps_its_look() -> None:
         + '<table data-auto-fit="fixed"><colgroup><col style="width: 80px" />'
         f'<col style="width: 160px" /></colgroup><tr>{cell}{cell}</tr></table>'
     )
+
+
+def test_a_word_file_keeps_picture_bullets_line_heights_and_columns() -> None:
+    """A height in points is a multiple of the text's own line; a font Word
+    couldn't find is the one it drew instead; a section in columns is laid out
+    side by side where it says what goes in each."""
+
+    def line(text: str, height: int, rule: str, size: int = 22) -> str:
+        return (
+            f'<w:p><w:pPr><w:spacing w:line="{height}" w:lineRule="{rule}"/></w:pPr>'
+            f'<w:r><w:rPr><w:sz w:val="{size}"/></w:rPr><w:t>{text}</w:t></w:r></w:p>'
+        )
+
+    def heading(text: str) -> str:
+        return (
+            '<w:p><w:pPr><w:outlineLvl w:val="1"/></w:pPr>'
+            f"<w:r><w:t>{text}</w:t></w:r></w:p>"
+        )
+
+    def section(columns: int) -> str:
+        return f'<w:p><w:pPr><w:sectPr><w:cols w:num="{columns}"/></w:sectPr></w:pPr></w:p>'
+
+    relationships = (
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    )
+    data = _docx(
+        _numbered("1", "dot")
+        + line("exact", 528, "exact")
+        + line("fits", 100, "atLeast")
+        + line("least", 528, "atLeast", 44)
+        + '<w:p><w:r><w:rPr><w:rFonts w:ascii="Gone"/></w:rPr><w:t>f</w:t></w:r></w:p>'
+        + section(1)
+        + heading("One")
+        + "<w:p><w:r><w:t>a</w:t></w:r></w:p>"
+        + heading("Two")
+        + section(2),
+        numbering=(
+            f'<w:numPicBullet w:numPicBulletId="3" xmlns:r="{relationships}">'
+            '<w:pict><v:imagedata xmlns:v="urn:schemas-microsoft-com:vml" r:id="b1"/>'
+            '</w:pict></w:numPicBullet><w:abstractNum w:abstractNumId="0">'
+            '<w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlPicBulletId w:val="3"/>'
+            '</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+        ),
+        fontTable='<w:font w:name="Gone"><w:altName w:val="Georgia,Times"/></w:font>',
+    )
+    out = io.BytesIO(data)
+    with zipfile.ZipFile(out, "a") as package:
+        package.writestr("word/media/b.png", _png())
+        package.writestr(
+            "word/_rels/numbering.xml.rels",
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+            f'relationships"><Relationship Id="b1" Type="{relationships}/image"'
+            ' Target="media/b.png"/></Relationships>',
+        )
+    read = read_document(FileType.docx, out.getvalue())
+
+    height = "margin-top: 0px; margin-bottom: 0px; line-height: {}%"
+    assert _body(read) == (
+        '<ul data-bullet="word/media/b.png"><li><p>dot</p></li></ul>'
+        + f'<p style="{height.format(200)}">exact</p>'
+        + f'<p style="{height.format(100)}">fits</p>'
+        + f'<p style="{height.format(100)}"><span style="font-size: 32px">least</span></p>'
+        + '<p><span style="font-family: Georgia">f</span></p><p data-blank="true" />'
+        "<ac:layout><ac:layout-section><ac:layout-cell><h2>One</h2><p>a</p>"
+        '</ac:layout-cell><ac:layout-cell><h2>Two</h2><p data-blank="true" />'
+        "</ac:layout-cell></ac:layout-section></ac:layout>"
+    )
+    assert list(read.pictures) == ["word/media/b.png"]
 
 
 def test_a_word_picture_keeps_how_text_wraps_around_it() -> None:
@@ -877,7 +1003,9 @@ def test_an_opendocument_file_keeps_its_look() -> None:
             '<text:p text:style-name="P1"/>'
             '<text:p text:style-name="Subtitle">Sub</text:p>'
             '<text:list text:style-name="L1"><text:list-item><text:p>d</text:p>'
-            '</text:list-item></text:list><table:table table:style-name="Tb">'
+            '</text:list-item></text:list><text:list text:style-name="L2">'
+            '<text:list-item><text:p text:style-name="P2">p</text:p></text:list-item>'
+            '</text:list><table:table table:style-name="Tb">'
             '<table:table-column table:style-name="C1" table:number-columns-repeated="2"/>'
             "<table:table-row><table:table-cell/><table:table-cell/></table:table-row>"
             '</table:table><text:p><draw:frame draw:style-name="G1"'
@@ -899,6 +1027,10 @@ def test_an_opendocument_file_keeps_its_look() -> None:
                 ' style:font-name="Arial" fo:font-size="22pt"/></style:style>'
                 '<text:list-style style:name="L1"><text:list-level-style-bullet'
                 ' text:level="1" text:bullet-char="\u27a2"/></text:list-style>'
+                '<text:list-style style:name="L2"><text:list-level-style-image'
+                ' text:level="1" xlink:href="Pictures/a.png"/></text:list-style>'
+                '<style:style style:name="P2" style:family="paragraph">'
+                '<style:paragraph-properties fo:line-height="26.4pt"/></style:style>'
                 '<style:style style:name="Tb" style:family="table">'
                 '<style:table-properties table:align="margins"/></style:style>'
                 '<style:style style:name="C1" style:family="table-column">'
@@ -910,14 +1042,15 @@ def test_an_opendocument_file_keeps_its_look() -> None:
     )
 
     assert _body(read) == (
-        '<h1 id="Top">Top</h1>'
+        '<h1 id="Top"><span style="font-size: 16px">Top</span></h1>'
         '<p style="margin-top: 8px; margin-bottom: 0px; line-height: 150%">a'
         '<span style="color: #0070c0; background-color: #ffff00;'
         ' font-family: Arial; font-size: 32px">b</span><a href="#Top">c</a></p>'
         '<p style="margin-top: 0px; margin-bottom: 0px; line-height: 150%"'
         ' data-blank="true" />'
-        '<p data-style="subtitle">Sub</p>'
+        '<p data-style="subtitle"><span style="font-size: 16px">Sub</span></p>'
         '<ul style="list-style-type: &quot;\u27a2&quot;"><li><p>d</p></li></ul>'
+        '<ul data-bullet="Pictures/a.png"><li style="margin-top: 0px; margin-bottom: 0px; line-height: 200%"><p>p</p></li></ul>'
         '<table data-auto-fit="window"><colgroup><col style="width: 115.2px" />'
         '<col style="width: 115.2px" /></colgroup><tr><td /><td /></tr></table>'
         '<p><ac:image ac:width="115" ac:height="115" data-wrap="right">'
@@ -996,7 +1129,19 @@ def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> Non
     body = f"""<sl:document xmlns:sl="http://developer.apple.com/namespaces/sl"
       xmlns:sf="http://developer.apple.com/namespaces/sf"
       xmlns:sfa="http://developer.apple.com/namespaces/sfa"><sf:styles>
-      <sf:paragraphstyle sf:ident="h" sf:name="Heading 2"/>
+      <sf:paragraphstyle sf:ident="base"><sf:property-map>
+        <sf:fontName><sf:string sfa:string="TimesNewRomanPSMT"/></sf:fontName>
+        <sf:fontSize>{'<sf:number sfa:number="22"/>'}</sf:fontSize>
+        <sf:fontColor><sf:color sfa:r="0" sfa:g="0" sfa:b="0" sfa:a="1"/></sf:fontColor>
+        </sf:property-map></sf:paragraphstyle>
+      <sf:paragraphstyle sf:ident="h" sf:name="Heading 2" sf:parent-ident="base">
+        <sf:property-map><sf:fontSize/><sf:fontColor>
+        <sf:color sfa:r="1" sfa:g="0" sfa:b="0" sfa:a="1"/></sf:fontColor>
+        </sf:property-map></sf:paragraphstyle>
+      <sf:characterstyle sf:ident="f"><sf:property-map>
+        <sf:fontName><sf:string sfa:string="HelveticaNeue-Bold"/></sf:fontName>
+        <sf:textBackground><sf:color sfa:w="0.5" sfa:a="1"/></sf:textBackground>
+        </sf:property-map></sf:characterstyle>
       <sf:characterstyle sf:ident="b">{number("bold")}{number("italic")}</sf:characterstyle>
       <sf:liststyle sf:ident="n"><sf:list-label-typeinfo sf:type="none"/>
         {label("decimal")}</sf:liststyle>
@@ -1004,6 +1149,7 @@ def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> Non
         {label("bullet")}</sf:liststyle></sf:styles>
       <sf:text-body><sf:p sf:style="h">Minutes</sf:p>
       <sf:p>Tea was <sf:span sf:style="b">late</sf:span>, see <sf:link href="https://example.com">the plan</sf:link></sf:p>
+      <sf:p sf:style="base">big <sf:span sf:style="f">own</sf:span></sf:p>
       <sf:p sf:list-style="n" sf:list-level="1">one</sf:p>
       <sf:p sf:list-style="n" sf:list-level="1">two</sf:p>
       <sf:p sf:list-style="u" sf:list-level="1">dot</sf:p>
@@ -1020,9 +1166,13 @@ def test_a_pages_file_reads_as_its_styles_lists_tables_and_pictures_say() -> Non
     read = read_document(FileType.pages, out.getvalue())
 
     assert _body(read) == (
-        "<h2>Minutes</h2>"
+        '<h2><span style="color: #ff0000; font-family: Times New Roman;'
+        ' font-size: 32px">Minutes</span></h2>'
         "<p>Tea was <strong><em>late</em></strong>, see "
         '<a href="https://example.com">the plan</a></p>'
+        '<p><span style="font-family: Times New Roman; font-size: 32px">big </span>'
+        '<strong><span style="background-color: #808080; font-size: 32px">own</span>'
+        "</strong></p>"
         "<ol><li><p>one</p></li><li><p>two</p></li></ol>"
         "<ul><li><p>dot</p></li></ul>"
         '<p><ac:image><ri:attachment ri:filename="shot.png" /></ac:image></p>'

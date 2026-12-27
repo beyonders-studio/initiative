@@ -1899,6 +1899,49 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]
 
 
+def test_a_wrapped_pictures_caption_stays_under_it():
+    """Text goes around the two of them: in Word, a frame as wide as the
+    picture; in a PDF, one block."""
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    line = {"type": "paragraph", "children": [_text("The mill")]}
+    caption = {"editorState": {"root": {"type": "root", "children": [line]}}}
+    captioned = {"caption": caption, "showCaption": True}
+    state = _state(
+        [
+            {
+                "type": "paragraph",
+                "children": [
+                    _wrapped("left", {"mode": "left"}) | captioned,
+                    _text("beside"),
+                ],
+            }
+        ]
+    )
+    blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
+    assert [(b["type"], b.get("caption")) for b in blocks] == [
+        ("image", "The mill"),
+        ("paragraph", None),
+    ]
+    assert "*The mill*" in editor_markdown(state)
+
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    out = render_docx(
+        {"title": "", "blocks": blocks, "assets": assets},
+        lambda key: picture.getvalue(),
+    )
+    paragraphs = docx.Document(io.BytesIO(out)).paragraphs
+    framed = [p for p in paragraphs if p._p.find(f".//{qn('w:framePr')}") is not None]
+    assert [p.text for p in paragraphs] == ["", "The mill", "beside\n"]
+    assert [p.text for p in framed] == ["", "The mill"]
+    (one, two) = (p._p.find(f".//{qn('w:framePr')}") for p in framed)
+    assert dict(one.attrib) == dict(two.attrib)
+    assert one.get(qn("w:xAlign")) == "left"
+
+
 def test_headers_and_footers_are_words_own_fields():
     """A document's headers and footers, with the page numbers and dates in
     them, go to Word as its own and come back as they were; Markdown, which

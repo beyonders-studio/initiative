@@ -118,6 +118,19 @@ async def test_pictures_render_from_their_upload_and_other_files_wait_to_be_file
     assert report.blocked == 1
 
 
+async def test_a_diagrams_source_goes_into_its_page():
+    media, _report, budget = await _download(
+        [
+            attachment("1", "flow", "text/plain"),
+            attachment("2", "big", "text/plain", ca.MAX_DIAGRAM_BYTES + 1),
+        ],
+        diagrams={"flow", "big"},
+        blobs={"1": b"graph TD"},
+    )
+    assert media.diagrams == {"flow": "graph TD"}
+    assert "flow" not in media.files and budget.files_left >= 99
+
+
 async def test_what_does_not_fit_or_will_not_come_is_counted_not_fetched():
     media, report, _budget = await _download(
         [
