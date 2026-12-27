@@ -67,7 +67,7 @@ Open the arrow beside **Bulleted list** on the **Home** tab and pick a bullet. F
 - **Symbol…** opens the same panel as **Insert** › **Symbol**, to search by name.
 - **Picture** takes one from your computer, from the initiative's files or from a web address, and draws it as tall as the text.
 
-A bullet belongs to the level your cursor is in, so a list inside a list can have its own. PDF and Word copies keep your bullets. Both show the usual one in place of a picture from a web address, as Word does for a WebP picture, and Markdown has only one kind.
+A bullet belongs to the level your cursor is in, so a list inside a list can have its own. PDF and Word copies keep your bullets. Both show the usual one in place of a picture from a web address, and Markdown has only one kind.
 
 ## Add a symbol
 

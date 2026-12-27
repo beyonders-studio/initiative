@@ -29,6 +29,18 @@ def test_a_transparent_palette_picture_stays_transparent(tmp_path):
     assert thumbnail.getchannel("A").getpixel((10, 10)) == 0
 
 
+def test_word_gets_a_jpeg_or_a_png_where_the_picture_is_see_through(tmp_path):
+    for color, format in (((200, 40, 40), "JPEG"), ((200, 40, 40, 0), "PNG")):
+        path = tmp_path / "picture.webp"
+        mode = "RGBA" if len(color) == 4 else "RGB"
+        Image.new(mode, (3000, 1000), color).save(path, lossless=True)
+
+        reply = answer({"path": str(path), "format": "WEBP", "word": 2048}, 640)
+
+        drawn = Image.open(io.BytesIO(base64.b64decode(reply["word"])))
+        assert (drawn.format, drawn.mode, drawn.width) == (format, mode, 2048)
+
+
 def test_a_picture_opens_only_as_its_own_format(tmp_path):
     reply = answer({"path": _picture(tmp_path, (900, 900)), "format": "JPEG"}, 640)
 

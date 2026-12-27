@@ -406,6 +406,67 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     assert "AFTERWARDS" in text  # rest of the file survived
 
 
+async def test_word_shows_a_webp_and_its_bullet(monkeypatch, tmp_path, caplog):
+    """Word holds no WebP: one in the page, and one a list has for its bullet,
+    go in as a picture it can show; bytes that are no picture leave the alt
+    text."""
+    import io
+
+    import docx
+    from PIL import Image
+
+    from app.core.config import settings
+    from app.services.export.lexical import blocks_from_editor_state
+    from app.services.storage import get_guild_storage
+    from app.services.tenant import thumbnails
+
+    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
+    webp = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(webp, format="WEBP")
+    stored = {"pic.webp": webp.getvalue(), "broken.webp": webp.getvalue()[:40]}
+    for name, data in stored.items():
+        get_guild_storage(1).write(name, data, content_type="image/webp")
+    images = [
+        {"type": "image", "src": f"/uploads/1/{name}", "altText": name}
+        for name in stored
+    ]
+    bulleted = {
+        "type": "list",
+        "listType": "bullet",
+        "$": {"bullet": {"src": "/uploads/1/pic.webp"}},
+        "children": [{"type": "listitem", "children": []}],
+    }
+    blocks, assets = blocks_from_editor_state(
+        {"root": {"type": "root", "children": [*images, bulleted]}}, guild_id=1
+    )
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="docx",
+        batch=(
+            RenderItem(
+                key="doc", data={"title": "", "blocks": blocks, "assets": assets}
+            ),
+        ),
+    )
+    try:
+        (artifact,) = await LocalRenderBackend().render(request)
+    finally:
+        thumbnails.shutdown()
+    document = docx.Document(io.BytesIO(artifact.content))
+    shown, broken, _listed = document.paragraphs
+    assert len(shown._p.xpath(".//pic:pic")) == 1
+    assert broken.text == "broken.webp"
+    assert "picture_not_drawn_for_word broken.webp" in caplog.text
+    types = [
+        image.content_type
+        for part in (document.part, document.part.numbering_part)
+        for image in part.related_parts.values()
+        if image.content_type.startswith("image/")
+    ]
+    assert types == ["image/jpeg", "image/jpeg"]
+
+
 def _in_a_table_cell(picture: dict) -> dict:
     """``picture`` in a table's one cell, its column 100px wide."""
     cell = {
