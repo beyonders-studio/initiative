@@ -25,6 +25,7 @@ export const useCommunitySettingsTabs = (): { tabs: SettingsTab[]; isLoading: bo
   // the tabs built on content are dropped below rather than rendered into
   // refusals.
   const reachesContent = Boolean(activeCommunity?.can.content);
+  const administersContent = Boolean(activeCommunity?.can.administer_content);
   // A content grant reads the whole community, its trash included.
   const readsOnAGrant = reachesContent && activeCommunity?.accessType === "grant";
   const held = useHeldSurfaces();
@@ -112,6 +113,13 @@ export const useCommunitySettingsTabs = (): { tabs: SettingsTab[]; isLoading: bo
         path: path("initiatives"),
         visible: reachesContent && holds("initiatives"),
       },
+      // Setting up tags is its admin's, as the server has it.
+      {
+        value: "tags",
+        label: t("communityLayout.tabs.tags"),
+        path: path("tags"),
+        visible: administersContent,
+      },
       // What the community hands to somebody outside it — an AI provider, a
       // plug-in — is the seat's to decide, the way its sign-in is. An ordinary
       // admin runs the community; these say who else gets to see it.
@@ -155,6 +163,7 @@ export const useCommunitySettingsTabs = (): { tabs: SettingsTab[]; isLoading: bo
     configuresItsOwnSignIn,
     isSuperadmin,
     reachesContent,
+    administersContent,
     readsOnAGrant,
     billing,
     managesGuests,

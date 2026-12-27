@@ -56,13 +56,14 @@ from app.db.session import routed_guild_id, set_rls_context
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
 from app.models.tenant.intake import IdeaVote, IntakeBinding, IntakeCase
-from app.models.tenant.metadata import MetadataDefinition, MetadataValue
+from app.models.tenant.property import PropertyDefinition, PropertyValue
 from app.models.tenant.relationship import EntityRelationship
+from app.models.tenant.tag import Tag, TagValue
 from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
 from app.schemas.tenant.property import PropertyValueInput
 from app.services.platform import notice_outbox
 from app.services.platform.intake import configured_operations_guild_id
-from app.services.tenant import metadata as metadata_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import relationships
 from app.services.tenant.archive import archive_entity
 from app.services.tenant.search import FUZZY_THRESHOLD
@@ -300,8 +301,8 @@ async def _board(session: AsyncSession) -> _Board:
         ),
     )
     options = (
-        select(MetadataDefinition.options)
-        .where(MetadataDefinition.id == IntakeBinding.category_field_id)
+        select(PropertyDefinition.options)
+        .where(PropertyDefinition.id == IntakeBinding.category_field_id)
         .correlate(IntakeBinding)
         .scalar_subquery()
     )
@@ -323,9 +324,9 @@ async def _board(session: AsyncSession) -> _Board:
     if row.release_field_id is not None:
         releases = (
             await session.exec(
-                select(MetadataValue.value_text)
-                .where(MetadataValue.entity_type == "task")
-                .where(MetadataValue.property_id == row.release_field_id)
+                select(PropertyValue.value_text)
+                .where(PropertyValue.entity_type == "task")
+                .where(PropertyValue.property_id == row.release_field_id)
                 .distinct()
             )
         ).all()
@@ -345,7 +346,7 @@ class _Shape:
     """How an idea is read: the columns read beside its task's own."""
 
     board: _Board
-    #: The ``metadata_values`` aliases its category and release are read
+    #: The ``property_values`` aliases its category and release are read
     #: from, each with the field it holds; none for a field the board lacks.
     fields: tuple[tuple[Any, int], ...]
     #: Its category option's value, and the release written on it.
@@ -367,7 +368,7 @@ def _shape(board: _Board, user: User | None, *, past: bool) -> _Shape:
         if field_id is None:
             columns.append(literal(None, String))
             continue
-        alias = aliased(MetadataValue)
+        alias = aliased(PropertyValue)
         fields.append((alias, field_id))
         columns.append(alias.value_text)
     category, release = columns
@@ -937,18 +938,18 @@ async def fill_category(session: AsyncSession, task: Task) -> None:
     # The values this write gave it, so one it set stands.
     await session.flush()
     has_one = (
-        select(MetadataValue.entity_id)
-        .where(MetadataValue.entity_type == "task")
-        .where(MetadataValue.entity_id == task.id)
-        .where(MetadataValue.property_id == MetadataDefinition.id)
+        select(PropertyValue.entity_id)
+        .where(PropertyValue.entity_type == "task")
+        .where(PropertyValue.entity_id == task.id)
+        .where(PropertyValue.property_id == PropertyDefinition.id)
         .exists()
     )
     field = (
         await session.exec(
-            select(MetadataDefinition.id, MetadataDefinition.options)
+            select(PropertyDefinition.id, PropertyDefinition.options)
             .join(
                 IntakeBinding,
-                IntakeBinding.category_field_id == MetadataDefinition.id,
+                IntakeBinding.category_field_id == PropertyDefinition.id,
             )
             .where(IntakeBinding.stream == IntakeStream.ideas.value)
             .where(IntakeBinding.project_id == task.project_id)
@@ -963,7 +964,7 @@ async def fill_category(session: AsyncSession, task: Task) -> None:
     )
     value = next((v for v, label in options if label == named), None)
     if value is not None:
-        await metadata_service.write_on_update(
+        await properties_service.write_on_update(
             session,
             task,
             [PropertyValueInput(property_id=field.id, value=value)],
@@ -1040,13 +1041,11 @@ async def _sender(session: AsyncSession, case_task_id: int) -> int | None:
     holds whether or not they offered to be contacted."""
     value = (
         await session.exec(
-            select(MetadataValue.value_number)
-            .join(
-                MetadataDefinition, MetadataDefinition.id == MetadataValue.property_id
-            )
-            .where(MetadataValue.entity_type == "task")
-            .where(MetadataValue.entity_id == case_task_id)
-            .where(MetadataDefinition.name == CaseField.subject_user.value)
+            select(TagValue.value_number)
+            .join(Tag, Tag.id == TagValue.tag_id)
+            .where(TagValue.entity_type == "task")
+            .where(TagValue.entity_id == case_task_id)
+            .where(Tag.name == CaseField.subject_user.value)
         )
     ).first()
     return int(value) if value is not None else None

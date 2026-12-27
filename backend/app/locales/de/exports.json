@@ -112,7 +112,8 @@
     "websites": "Website {{n}}",
     "websitesLabel": "Website {{n}} Bezeichnung",
     "partOf": "Organisation",
-    "metadata": "Metadaten: {{name}}"
+    "metadata": "Metadaten: {{name}}",
+    "tag": "Tag: {{name}}"
   },
   "forms": {
     "respondent": "Antwortende Person",

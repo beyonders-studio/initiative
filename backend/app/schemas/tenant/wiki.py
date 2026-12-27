@@ -24,7 +24,7 @@ from app.schemas.tenant.property import (
 )
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
 from app.schemas.tenant.share_request import HiddenFiles
-from app.schemas.tenant.tag import TagSummary, annotated_tags
+from app.schemas.tenant.tag import TagsIn, TagSummary, annotated_tags
 from app.schemas.tenant.tool import from_row
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -39,7 +39,7 @@ class WikiBase(SanitizedBaseModel):
 class WikiCreate(WikiBase, FolderOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     initiative_id: int
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
     """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
     initiative can read it."""
@@ -126,7 +126,7 @@ class WikiPageCreate(PropertiesOnCreate):
     """Whether it starts as a draft."""
     content: LexicalState | None = None
     """What it starts with, as the editor stores it (Lexical JSON)."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
 
 
 class WikiPageUpdate(PropertiesOnUpdate):
@@ -150,7 +150,7 @@ class WikiPageUpdate(PropertiesOnUpdate):
     """The content is a version put back from history, which holds its own suggestions:
     it replaces the document's suggestions too. Left out, a block the content leaves
     alone keeps the suggestions in it."""
-    tag_ids: list[int] | None = None
+    tags: TagsIn | None = None
 
 
 class WikiPageMove(SanitizedBaseModel):

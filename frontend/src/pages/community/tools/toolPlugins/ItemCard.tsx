@@ -15,8 +15,8 @@ import { useTranslation } from "react-i18next";
 
 import {
   type CounterLook,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { ToolRow, ToolTable } from "@/lib/toolPlugins";
 import { Button } from "@/ui/button";
@@ -152,7 +152,7 @@ export const ITEM_CARD_PARTS: Parts<ToolRow> = {
       return <ItemName row={row} href={view.env.itemHref(row)} />;
     }
     const summary = value as PropertySummary | null;
-    return summary?.type === MetadataType.counter ? (
+    return summary?.type === PropertyType.counter ? (
       <LargeCounter row={row} field={field} summary={summary} view={view} />
     ) : (
       renderField(field, value, row, view)

@@ -654,7 +654,7 @@ NOT_SEARCHABLE: dict[str, str] = {
     "revisions": "an item's history, not content",
     "plugin_event_outbox": "plug-in events awaiting delivery, not content",
     "resource_grants": "sharing rows carry no text",
-    "metadata_definitions": "field config, reached from the tool it configures",
+    "properties": "field config, reached from the tool it configures",
     "webhook_subscriptions": "integration config",
     "intake_bindings": "routing config, reached from the settings page",
     "invite_grants": "an invite's terms, reached from the invite",

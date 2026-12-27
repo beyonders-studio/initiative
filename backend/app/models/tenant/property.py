@@ -13,20 +13,18 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
     String,
     Text,
-    and_,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Enum as SQLEnum
 from sqlmodel import Field, Relationship, SQLModel
 
-from app.core.tools import INSTALL_METADATA_KIND, PROPERTY_TARGETS
+from app.core.tools import INSTALL_PROPERTY_KIND, PROPERTY_OWNERS, PROPERTY_TARGETS
 from app.db.registry_checks import FROM_REGISTRY, listed
 from app.models.tenant._mixins import CreatedByMixin
 
@@ -36,8 +34,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from app.models.tenant.initiative import Initiative
 
 
-class MetadataType(str, Enum):
-    """What a metadata definition's values are.
+class PropertyType(str, Enum):
+    """What a property's values are.
 
     The property types, which every owner may define, and beside them the
     kinds only a plug-in's definitions take: ``link`` and ``badge``, and
@@ -76,82 +74,93 @@ class MetadataType(str, Enum):
 
 #: The types whose value names a person, by ``value_user_id``, which a filter
 #: compares.
-PERSON_TYPES: frozenset[MetadataType] = frozenset(
-    {MetadataType.user_reference, MetadataType.signature}
+PERSON_TYPES: frozenset[PropertyType] = frozenset(
+    {PropertyType.user_reference, PropertyType.signature}
 )
 
 #: The types whose definitions hold options a value picks from.
-CHOICE_TYPES: frozenset[MetadataType] = frozenset(
-    {MetadataType.select, MetadataType.multi_select}
+CHOICE_TYPES: frozenset[PropertyType] = frozenset(
+    {PropertyType.select, PropertyType.multi_select}
 )
 
 #: The types only a plug-in's definitions take.
-PLUGIN_ONLY_TYPES: frozenset[MetadataType] = frozenset(
-    {MetadataType.link, MetadataType.badge, MetadataType.json}
+PLUGIN_ONLY_TYPES: frozenset[PropertyType] = frozenset(
+    {PropertyType.link, PropertyType.badge, PropertyType.json}
 )
 _PLUGIN_ONLY = ", ".join(f"'{kind.value}'" for kind in sorted(PLUGIN_ONLY_TYPES))
 
 
-class MetadataDefinition(CreatedByMixin, table=True):
+def _owner_check(owners: Iterable[str]) -> str:
+    """A property belongs to a tool whose items take it, or a collection."""
+    return f"owner IS NULL OR owner IN ({listed(owners)})"
+
+
+class PropertyDefinition(CreatedByMixin, table=True):
     """A typed custom value's definition, and who owns it.
 
-    A definition has at most one owner, which says who may define it, who
-    writes its values, and what removes it:
+    A definition has one owner, which says who may define it, who writes its
+    values, and what removes it. What applies to a whole initiative is a tag
+    (``app.models.tenant.tag``), not a definition.
 
-    * none — the initiative's **property**: it applies to everything in the
-      initiative, any tool or sub-tool there carrying a value for it;
-    * ``project_id`` — that project's metadata, its values on the project's
-      tasks; it goes with the project;
-    * ``collection_id`` — that collection's metadata, its values on the
-      collection's files; it goes with the collection;
-    * ``install_id`` — an installed plug-in's metadata, declared by its
+    * ``owner`` and ``owner_id`` — that tool's property, its values on the
+      items inside it (a project's tasks, a calendar's events, a plug-in
+      tool's rows: ``ToolSet.property_items``), or a collection's, its values
+      on the files in it. No key ties the pair to its tool: the definition's
+      policy asks that the tool is in its initiative, and purging the tool
+      removes it (``soft_delete``);
+    * ``install_id`` — an installed plug-in's properties, declared by its
       manifest rather than typed in, one per ``key`` the install keeps. It
       belongs to no initiative, and goes when the plug-in is uninstalled.
     * ``form_version_id`` — a question of that version of a form, its values
       the answers on the version's responses. It is read and written through
       the form, names no initiative of its own, and goes with its version.
 
-    ``initiative_id`` is the initiative of every owner but a plug-in and a
-    form version, and the project's or collection's key carries it.
+    ``initiative_id`` is the tool's or the collection's initiative, none for
+    a tool that is the community's own, a plug-in or a form version.
     """
 
-    __tablename__ = "metadata_definitions"
+    __tablename__ = "properties"
     __allow_unmapped__ = True
     model_config = ConfigDict(arbitrary_types_allowed=True)
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["collection_id", "initiative_id"],
-            ["collections.id", "collections.initiative_id"],
-            ondelete="CASCADE",
-            name="fk_metadata_definitions_collection",
-        ),
-        ForeignKeyConstraint(
-            ["project_id", "initiative_id"],
-            ["projects.id", "projects.initiative_id"],
-            ondelete="CASCADE",
-            name="fk_metadata_definitions_project",
-        ),
         CheckConstraint(
             "(type = 'currency') = (currency IS NOT NULL)",
-            name="ck_metadata_definitions_currency",
+            name="ck_properties_currency",
         ),
         CheckConstraint(
             "(type = 'counter') = (counter IS NOT NULL)",
-            name="ck_metadata_definitions_counter",
+            name="ck_properties_counter",
         ),
         CheckConstraint(
-            "num_nonnulls(project_id, collection_id, install_id, form_version_id) <= 1",
-            name="ck_metadata_definitions_one_owner",
+            "num_nonnulls(owner_id, install_id, form_version_id) = 1"
+            " AND (owner IS NULL) = (owner_id IS NULL)",
+            name="ck_properties_one_owner",
         ),
+        CheckConstraint(
+            _owner_check(PROPERTY_OWNERS),
+            name="ck_properties_owner",
+            info={FROM_REGISTRY: lambda tools: _owner_check(tools.property_owners)},
+        ),
+        # One name once in each tool or collection.
+        Index(
+            "ix_properties_owner_lower_name",
+            "owner",
+            "owner_id",
+            text("lower(name)"),
+            unique=True,
+            postgresql_where=text("owner IS NOT NULL"),
+        ),
+        # A property is in an initiative, a community's own tool holding none;
+        # a plug-in's field and a form's question are in none.
         CheckConstraint(
             "(install_id IS NULL AND form_version_id IS NULL)"
             " = (initiative_id IS NOT NULL)"
             " AND (install_id IS NULL) = (key IS NULL)",
-            name="ck_metadata_definitions_plugin",
+            name="ck_properties_plugin",
         ),
         CheckConstraint(
             f"install_id IS NOT NULL OR type::text NOT IN ({_PLUGIN_ONLY})",
-            name="ck_metadata_definitions_plugin_types",
+            name="ck_properties_plugin_types",
         ),
     )
 
@@ -165,12 +174,11 @@ class MetadataDefinition(CreatedByMixin, table=True):
             index=True,
         ),
     )
-    project_id: int | None = Field(
-        default=None, sa_column=Column(Integer, nullable=True, index=True)
+    #: The kind of the tool, or ``collection``, whose property this is.
+    owner: str | None = Field(
+        default=None, sa_column=Column(String(length=64), nullable=True)
     )
-    collection_id: int | None = Field(
-        default=None, sa_column=Column(Integer, nullable=True, index=True)
-    )
+    owner_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
     install_id: int | None = Field(
         default=None,
         sa_column=Column(
@@ -189,7 +197,7 @@ class MetadataDefinition(CreatedByMixin, table=True):
             index=True,
         ),
     )
-    #: A plug-in's metadata key, unique per install.
+    #: A plug-in's property key, unique per install.
     key: str | None = Field(
         default=None, sa_column=Column(String(length=64), nullable=True)
     )
@@ -209,11 +217,11 @@ class MetadataDefinition(CreatedByMixin, table=True):
     name: str = Field(
         sa_column=Column(String(length=100), nullable=False),
     )
-    type: MetadataType = Field(
+    type: PropertyType = Field(
         sa_column=Column(
             SQLEnum(
-                MetadataType,
-                name="metadata_type",
+                PropertyType,
+                name="property_type",
                 create_type=False,
                 values_callable=lambda e: [item.value for item in e],
             ),
@@ -259,19 +267,10 @@ class MetadataDefinition(CreatedByMixin, table=True):
 
     initiative: Optional["Initiative"] = Relationship()
 
-    @classmethod
-    def of_initiative(cls, initiative_id: int) -> Any:
-        """The initiative's properties, which no project or collection owns."""
-        return and_(
-            cls.initiative_id == initiative_id,
-            cls.__table__.c.project_id.is_(None),
-            cls.__table__.c.collection_id.is_(None),
-        )
-
 
 def _target_check(kinds: Iterable[str]) -> str:
     """A value is on a tool, a kind inside one, or an install."""
-    return f"entity_type IN ({listed((*kinds, INSTALL_METADATA_KIND))})"
+    return f"entity_type IN ({listed((*kinds, INSTALL_PROPERTY_KIND))})"
 
 
 #: The longest ``ref`` a plug-in list's element is named by.
@@ -299,7 +298,25 @@ _FILTERED_COLUMNS: tuple[str, ...] = (
 )
 
 
-class MetadataValue(SQLModel, table=True):
+class TypedValues(SQLModel):
+    """The typed columns a value is kept in, one per kind of value, which a
+    field's and a tag's values both take: the same types keep the same value
+    in the same column (:data:`VALUE_COLUMNS`). Declared without
+    ``sa_column`` so each table builds its own. A file's, which carries a
+    foreign key named after its table, each table declares itself."""
+
+    value_text: str | None = Field(default=None, sa_type=Text, nullable=True)
+    value_number: Decimal | None = Field(default=None, sa_type=Numeric, nullable=True)
+    value_boolean: bool | None = Field(default=None, sa_type=Boolean, nullable=True)
+    value_date: date | None = Field(default=None, sa_type=Date, nullable=True)
+    value_datetime: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True), nullable=True
+    )
+    value_user_id: int | None = Field(default=None, nullable=True)
+    value_json: Any | None = Field(default=None, sa_type=JSONB, nullable=True)
+
+
+class PropertyValue(TypedValues, table=True):
     """One definition's value on one thing.
 
     The thing is named by ``(entity_type, entity_id)``, where ``entity_type`` is
@@ -321,23 +338,23 @@ class MetadataValue(SQLModel, table=True):
     Who may read or write a value is what may be asked of the thing, through
     ``entity_access``, and then what its definition's owner adds: a
     collection's are read by whoever sees the collection and written by
-    whoever may change it; a project's are on its tasks; a plug-in's are
+    whoever may change it; a tool's are on the items inside it; a plug-in's are
     written by its install alone, and read by others only where its manifest
     shows them (``app.db.initiative_rls``).
     """
 
-    __tablename__ = "metadata_values"
+    __tablename__ = "property_values"
     __allow_unmapped__ = True
     model_config = ConfigDict(arbitrary_types_allowed=True)
     __table_args__ = (
         CheckConstraint(
             _target_check(PROPERTY_TARGETS),
-            name="ck_metadata_values_entity_type",
+            name="ck_property_values_entity_type",
             info={FROM_REGISTRY: lambda tools: _target_check(tools.content_kinds)},
         ),
         *(
             Index(
-                f"ix_metadata_values_{column}",
+                f"ix_property_values_{column}",
                 "property_id",
                 column,
                 postgresql_where=text(f"{column} IS NOT NULL"),
@@ -345,19 +362,19 @@ class MetadataValue(SQLModel, table=True):
             for column in _FILTERED_COLUMNS
         ),
         Index(
-            "ix_metadata_values_value_json",
+            "ix_property_values_value_json",
             "value_json",
             postgresql_using="gin",
             postgresql_ops={"value_json": "jsonb_path_ops"},
             postgresql_where=text("value_json IS NOT NULL"),
         ),
         Index(
-            "ix_metadata_values_value_file_id",
+            "ix_property_values_value_file_id",
             "value_file_id",
             postgresql_where=text("value_file_id IS NOT NULL"),
         ),
         Index(
-            "ix_metadata_values_ref",
+            "ix_property_values_ref",
             "property_id",
             "ref",
             postgresql_where=text("ref <> ''"),
@@ -369,7 +386,7 @@ class MetadataValue(SQLModel, table=True):
     property_id: int = Field(
         sa_column=Column(
             Integer,
-            ForeignKey("metadata_definitions.id", ondelete="CASCADE"),
+            ForeignKey("properties.id", ondelete="CASCADE"),
             primary_key=True,
             index=True,
         ),
@@ -382,14 +399,6 @@ class MetadataValue(SQLModel, table=True):
             String(REF_LENGTH), primary_key=True, server_default=text("''")
         ),
     )
-    value_text: str | None = Field(default=None, sa_type=Text, nullable=True)
-    value_number: Decimal | None = Field(default=None, sa_type=Numeric, nullable=True)
-    value_boolean: bool | None = Field(default=None, sa_type=Boolean, nullable=True)
-    value_date: date | None = Field(default=None, sa_type=Date, nullable=True)
-    value_datetime: datetime | None = Field(
-        default=None, sa_type=DateTime(timezone=True), nullable=True
-    )
-    value_user_id: int | None = Field(default=None, nullable=True)
     #: A file field's file. Purging the file empties it.
     value_file_id: int | None = Field(
         default=None,
@@ -398,12 +407,11 @@ class MetadataValue(SQLModel, table=True):
             ForeignKey(
                 "files.id",
                 ondelete="SET NULL",
-                name="fk_metadata_values_value_file_id",
+                name="fk_property_values_value_file_id",
             ),
             nullable=True,
         ),
     )
-    value_json: Any | None = Field(default=None, sa_type=JSONB, nullable=True)
     state: dict | None = Field(default=None, sa_type=JSONB, nullable=True)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
@@ -416,13 +424,13 @@ class MetadataValue(SQLModel, table=True):
         nullable=False,
     )
 
-    definition: MetadataDefinition | None = Relationship()
+    definition: PropertyDefinition | None = Relationship()
     value_file: Optional["File"] = Relationship(
         sa_relationship_kwargs={"viewonly": True},
     )
     value_user: Optional["MemberProfile"] = Relationship(
         sa_relationship_kwargs={
-            "primaryjoin": "foreign(MetadataValue.value_user_id) == MemberProfile.id",
+            "primaryjoin": "foreign(PropertyValue.value_user_id) == MemberProfile.id",
             "viewonly": True,
         },
     )

@@ -161,8 +161,10 @@ async def test_a_value_is_read_with_its_definition(
         session, user=user, guild=guild, role=CommunityRole.member
     )
     initiative = await create_initiative(session, guild, user)
-    stage = await create_property_definition(session, initiative, name="Stage")
     project = await create_project(session, initiative, user)
+    stage = await create_property_definition(
+        session, initiative, name="Stage", project=project
+    )
     for n in range(2):
         task = await create_task(session, project, assignees=[user])
         await create_property_value(session, task, stage, value_text=f"stage {n}")
@@ -175,13 +177,11 @@ async def test_a_value_is_read_with_its_definition(
     assert not any("FROM guild_plugins" in s.split(" WHERE ")[0] for s in sent)
     # What is left naming the table is the plug-in values' own read, once in
     # each community the page loads.
-    assert sum(s.startswith("SELECT metadata_definitions") for s in sent) == (
-        COMMUNITIES + 1
-    )
+    assert sum(s.startswith("SELECT properties") for s in sent) == (COMMUNITIES + 1)
 
 
 @pytest.mark.parametrize(
-    ("slim", "ceiling"), [(False, 6 + 17 * COMMUNITIES), (True, 6 + 8 * COMMUNITIES)]
+    ("slim", "ceiling"), [(False, 6 + 18 * COMMUNITIES), (True, 6 + 8 * COMMUNITIES)]
 )
 async def test_the_calendar_enters_each_community_once(
     client: AsyncClient, session: AsyncSession, slim: bool, ceiling: int
@@ -207,7 +207,7 @@ async def test_the_calendar_enters_each_community_once(
     assert not any("FROM guild_plugins" in s.split(" WHERE ")[0] for s in sent)
     # A value's definition comes with the value rather than in a read of its
     # own: what is left naming the table is the plug-in values' own read.
-    assert sum(s.startswith("SELECT metadata_definitions") for s in sent) == (
+    assert sum(s.startswith("SELECT properties") for s in sent) == (
         0 if slim else 2 * COMMUNITIES
     )
     assert (
@@ -215,7 +215,8 @@ async def test_the_calendar_enters_each_community_once(
         != slim
     )
     # 145 for four communities before (2026-12-04); 66 and 39 for three
-    # before the lookup came with the list (2026-12-14).
+    # before the lookup came with the list (2026-12-14); 57 while tags came
+    # with the links, before they had a table of their own (2026-12-24).
     assert len(sent) <= ceiling, "\n".join(sent)
 
 
@@ -324,7 +325,7 @@ async def test_the_calendars_list_is_the_same_page_read_either_way(
 
 @pytest.mark.parametrize(
     ("page_size", "slim", "ceiling"),
-    [(1, False, 23), (20, False, 39), (1, True, 18), (20, True, 24)],
+    [(1, False, 24), (20, False, 42), (1, True, 18), (20, True, 24)],
 )
 async def test_the_task_list_reads_the_accounts_once(
     client: AsyncClient,
@@ -348,10 +349,17 @@ async def test_the_task_list_reads_the_accounts_once(
     assert not any(s.startswith("SELECT guilds.id, guilds.name") for s in sent)
     # The status rides on the task's own row.
     assert not any(s.startswith("SELECT task_statuses") for s in sent)
-    beside = ("SELECT task_assignees", "SELECT tags", "SELECT metadata_")
+    beside = (
+        "SELECT task_assignees",
+        "SELECT tags",
+        "SELECT properties",
+        "SELECT property_values",
+    )
     assert any(s.startswith(beside) for s in sent) != slim
     # 89 for four communities and a page of twenty before (2026-12-04); 37,
-    # 57, 28 and 36 before the lookup came with the list (2026-12-14).
+    # 57, 28 and 36 before the lookup came with the list (2026-12-14); 23 and
+    # 39 while tags came with the links, before they had a table of their own
+    # (2026-12-24).
     assert len(sent) <= ceiling, "\n".join(sent)
 
 

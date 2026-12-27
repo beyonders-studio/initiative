@@ -6,13 +6,15 @@
 
 import { createContext } from "react";
 
-import type {
-  DetailLayoutDefinitionInput,
-  PropertySummary,
-} from "@/api/generated/initiativeAPI.schemas";
-import { isEmptyPropertyValue } from "@/ui/properties/propertyHelpers";
+import type { DetailLayoutDefinitionInput } from "@/api/generated/initiativeAPI.schemas";
+import {
+  isEmptyPropertyValue,
+  type PropertyDefinition,
+  type ValueHolder,
+  valueOn,
+} from "@/ui/properties/propertyHelpers";
 
-import { PROPERTY_FIELD_PREFIX } from "./fields";
+import { fieldIdOf, PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX } from "./fields";
 import type { LayoutNode } from "./tree";
 
 /** A detail's regions, in the order a detail holds them. */
@@ -66,14 +68,23 @@ export const requiredKeys = (stored: StoredRegions | null | undefined): string[]
   ),
 ];
 
-/** Whether one of `properties` holds a value for the property `key` names. */
-export const propertyFilled = (properties: readonly PropertySummary[], key: string): boolean =>
-  key.startsWith(PROPERTY_FIELD_PREFIX) &&
-  properties.some(
-    (each) =>
-      each.property_id === Number(key.slice(PROPERTY_FIELD_PREFIX.length)) &&
-      !isEmptyPropertyValue(each.value)
-  );
+/** The property or tag a field's key names, where it names one. */
+const definitionOfKey = (key: string): Pick<PropertyDefinition, "id" | "tag"> | null => {
+  for (const [prefix, tag] of [
+    [PROPERTY_FIELD_PREFIX, false],
+    [TAG_FIELD_PREFIX, true],
+  ] as const) {
+    if (key.startsWith(prefix)) return { id: Number(key.slice(prefix.length)), tag };
+  }
+  return null;
+};
+
+/** Whether `holder` holds a value for the property or tag `key` names. */
+const valueFilled = (holder: ValueHolder, key: string): boolean => {
+  const definition = definitionOfKey(key);
+  const held = definition && valueOn(holder, definition);
+  return held !== null && held !== undefined && !isEmptyPropertyValue(held.value);
+};
 
 /** A field's value once `sent` (changes not yet saved, as an item being added
  *  holds them) is applied: what it sends for `key`, or else what `held` says. */
@@ -94,30 +105,27 @@ export const hasAny = (value: unknown): boolean => Array.isArray(value) && value
 export const filledBy =
   <I, P>(
     readers: Readonly<Record<string, (item: I, sent: Partial<P>) => boolean>>,
-    properties: (item: I) => readonly PropertySummary[]
+    values: (item: I) => ValueHolder
   ) =>
   (item: I, key: string, sent: Partial<P> = {}): boolean =>
     Object.hasOwn(readers, key)
       ? readers[key](item, sent)
-      : formOfKey(key) !== null || propertyFilled(properties(item), key);
+      : formOfKey(key) !== null || valueFilled(values(item), key);
 
 /**
- * What of `keys` an item leaves empty, by `filled`. A property only while
- * `definitions` still has it: one since deleted requires nothing, and until
- * they are read, every property counts as empty.
+ * What of `keys` an item leaves empty, by `filled`. A property or tag only
+ * while `definitions` still has it: one since deleted requires nothing, and
+ * until they are read, every one counts as empty.
  */
 export const missingRequired = (
   keys: readonly string[],
   filled: (key: string) => boolean,
-  definitions: readonly { id: number }[] | undefined
+  definitions: readonly Pick<PropertyDefinition, "id" | "tag">[] | undefined
 ): string[] => {
-  const known = new Set(definitions?.map((each) => each.id));
-  return keys.filter((key) => {
-    if (definitions && key.startsWith(PROPERTY_FIELD_PREFIX)) {
-      if (!known.has(Number(key.slice(PROPERTY_FIELD_PREFIX.length)))) return false;
-    }
-    return !filled(key);
-  });
+  const known = new Set(definitions?.map(fieldIdOf));
+  return keys.filter(
+    (key) => !(definitions && definitionOfKey(key) && !known.has(key)) && !filled(key)
+  );
 };
 
 /** `node` marked required, or not: a part that is not keeps no flag. */

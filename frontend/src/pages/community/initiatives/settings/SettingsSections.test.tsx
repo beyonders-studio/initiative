@@ -15,6 +15,7 @@ import {
   buildInitiativeRole,
   buildPropertyDefinition,
   buildPropertyGroup,
+  buildTag,
   buildToolLayoutSet,
   buildToolPlugin,
   initiativeCan,
@@ -385,26 +386,46 @@ describe("initiative settings sections", () => {
     expect(screen.getAllByText(/grant nothing until the tool is turned back on/)).toHaveLength(1);
   });
 
-  it("serves the initiative's metadata, then each tool's properties, at /settings/properties", async () => {
+  it("serves the initiative's own tags, then each tool's properties, at /settings/properties", async () => {
     stubInitiative();
     server.use(
+      communityHttp.get("/tags", () =>
+        HttpResponse.json({
+          items: [
+            buildTag({ id: 1, name: "Shared" }),
+            buildTag({
+              id: 2,
+              name: "Budget",
+              initiative_id: INITIATIVE_ID,
+              type: "number",
+              uses: 4,
+            }),
+          ],
+        })
+      ),
       communityHttp.get("/property-definitions/by-owner", () =>
         HttpResponse.json({
           groups: [
             buildPropertyGroup({
-              definitions: [buildPropertyDefinition({ id: 1, name: "Budget" })],
-            }),
-            buildPropertyGroup({
               owner: "project",
               owner_id: 3,
               name: "Launch",
-              definitions: [buildPropertyDefinition({ id: 2, name: "Sprint", project_id: 3 })],
+              definitions: [
+                buildPropertyDefinition({ id: 2, name: "Sprint", owner: "project", owner_id: 3 }),
+              ],
             }),
             buildPropertyGroup({
               owner: "collection",
               owner_id: 5,
               name: "Moodboard",
-              definitions: [buildPropertyDefinition({ id: 3, name: "Caption", collection_id: 5 })],
+              definitions: [
+                buildPropertyDefinition({
+                  id: 3,
+                  name: "Caption",
+                  owner: "collection",
+                  owner_id: 5,
+                }),
+              ],
             }),
           ],
         })
@@ -413,12 +434,10 @@ describe("initiative settings sections", () => {
 
     renderSection(PropertiesPage, "properties");
 
-    expect(
-      await screen.findByText(
-        "Metadata holds values on anything in this initiative: its tasks, files, events and the rest."
-      )
-    ).toBeInTheDocument();
-    expect(await screen.findByRole("cell", { name: "Budget" })).toBeInTheDocument();
+    const budget = (await screen.findByRole("cell", { name: "Budget" })).closest("tr");
+    expect(within(budget as HTMLElement).getByRole("cell", { name: "4" })).toBeInTheDocument();
+    // The community's tags are set up in its own settings.
+    expect(screen.queryByText("Shared")).toBeNull();
     const launch = screen.getByRole("region", { name: "Launch" });
     expect(within(launch).getByText("Project")).toBeInTheDocument();
     expect(within(launch).getByRole("cell", { name: "Sprint" })).toBeInTheDocument();
@@ -427,24 +446,34 @@ describe("initiative settings sections", () => {
     expect(within(moodboard).getByRole("cell", { name: "Caption" })).toBeInTheDocument();
   });
 
-  it("deletes the fields selected, and promotes properties of one type to metadata", async () => {
+  it("deletes the fields selected, and makes properties of one type a tag", async () => {
     stubInitiative();
     const deleted: unknown[] = [];
     const promoted: unknown[] = [];
     server.use(
+      communityHttp.get("/tags", () =>
+        HttpResponse.json({
+          items: [
+            buildTag({ id: 1, name: "Points", initiative_id: INITIATIVE_ID, type: "number" }),
+          ],
+        })
+      ),
       communityHttp.get("/property-definitions/by-owner", () =>
         HttpResponse.json({
           groups: [
-            buildPropertyGroup({
-              definitions: [buildPropertyDefinition({ id: 1, name: "Points", type: "number" })],
-            }),
             buildPropertyGroup({
               owner: "project",
               owner_id: 3,
               name: "Launch",
               definitions: [
-                buildPropertyDefinition({ id: 2, name: "Effort", type: "number", project_id: 3 }),
-                buildPropertyDefinition({ id: 4, name: "Notes", project_id: 3 }),
+                buildPropertyDefinition({
+                  id: 2,
+                  name: "Effort",
+                  type: "number",
+                  owner: "project",
+                  owner_id: 3,
+                }),
+                buildPropertyDefinition({ id: 4, name: "Notes", owner: "project", owner_id: 3 }),
               ],
             }),
             buildPropertyGroup({
@@ -456,7 +485,8 @@ describe("initiative settings sections", () => {
                   id: 3,
                   name: "Score",
                   type: "number",
-                  collection_id: 5,
+                  owner: "collection",
+                  owner_id: 5,
                 }),
               ],
             }),
@@ -469,7 +499,7 @@ describe("initiative settings sections", () => {
       }),
       communityHttp.post("/property-definitions/promote", async ({ request }) => {
         promoted.push(await request.json());
-        return HttpResponse.json(buildPropertyDefinition({ id: 1, name: "Points" }));
+        return HttpResponse.json(buildTag({ id: 1, name: "Points" }));
       })
     );
     const user = userEvent.setup();
@@ -479,8 +509,8 @@ describe("initiative settings sections", () => {
     await user.click(await screen.findByRole("checkbox", { name: "Select Effort" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Notes" }));
     const toolbar = screen.getByRole("toolbar", { name: "2 selected" });
-    // Of two types, they can't be one field.
-    expect(within(toolbar).getByRole("button", { name: "Promote to metadata" })).toBeDisabled();
+    // Of two types, they can't be one tag.
+    expect(within(toolbar).getByRole("button", { name: "Make it a tag" })).toBeDisabled();
     await user.click(within(toolbar).getByRole("button", { name: "Delete" }));
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" })
@@ -489,15 +519,15 @@ describe("initiative settings sections", () => {
 
     await user.click(screen.getByRole("checkbox", { name: "Select Effort" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Score" }));
-    await user.click(screen.getByRole("button", { name: "Promote to metadata" }));
-    const dialog = await screen.findByRole("dialog", { name: "Promote to metadata" });
+    await user.click(screen.getByRole("button", { name: "Make it a tag" }));
+    const dialog = await screen.findByRole("dialog", { name: "Make it a tag" });
     const name = within(dialog).getByRole("textbox", { name: "Name" });
     expect(name).toHaveValue("Effort");
     await user.clear(name);
     await user.type(name, "points");
-    // One of the initiative's metadata already has the name, and the type.
-    expect(within(dialog).getByText(/Merges into the metadata “Points”/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Promote to metadata" }));
+    // One of the initiative's tags already has the name, and the type.
+    expect(within(dialog).getByText(/Merges into the tag “Points”/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Make it a tag" }));
     await waitFor(() =>
       expect(promoted).toEqual([{ initiative_id: INITIATIVE_ID, ids: [2, 3], name: "points" }])
     );
@@ -512,9 +542,23 @@ describe("initiative settings sections", () => {
         HttpResponse.json({
           groups: [
             buildPropertyGroup({
+              owner: "project",
+              owner_id: 3,
+              name: "Launch",
               definitions: [
-                buildPropertyDefinition({ id: 1, name: "Next service", type: "date" }),
-                buildPropertyDefinition({ id: 2, name: "Device type" }),
+                buildPropertyDefinition({
+                  id: 1,
+                  name: "Next service",
+                  type: "date",
+                  owner: "project",
+                  owner_id: 3,
+                }),
+                buildPropertyDefinition({
+                  id: 2,
+                  name: "Device type",
+                  owner: "project",
+                  owner_id: 3,
+                }),
               ],
             }),
           ],
@@ -535,7 +579,7 @@ describe("initiative settings sections", () => {
     renderSection(PropertiesPage, "properties");
 
     const row = (await screen.findByRole("cell", { name: "Next service" })).closest("tr");
-    await user.click(within(row as HTMLElement).getByRole("button", { name: "Delete metadata" }));
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Delete property" }));
     const single = await screen.findByRole("alertdialog");
     expect(
       await within(single).findByText(
@@ -543,7 +587,7 @@ describe("initiative settings sections", () => {
       )
     ).toBeInTheDocument();
     expect(asked).toEqual([[1]]);
-    await user.click(within(single).getByRole("button", { name: "Delete metadata" }));
+    await user.click(within(single).getByRole("button", { name: "Delete property" }));
     await waitFor(() => expect(deleted).toEqual(["1"]));
 
     await user.click(screen.getByRole("checkbox", { name: "Select Next service" }));
@@ -566,7 +610,18 @@ describe("initiative settings sections", () => {
         HttpResponse.json({
           groups: [
             buildPropertyGroup({
-              definitions: [buildPropertyDefinition({ id: 1, name: "Next service", type: "date" })],
+              owner: "project",
+              owner_id: 3,
+              name: "Launch",
+              definitions: [
+                buildPropertyDefinition({
+                  id: 1,
+                  name: "Next service",
+                  type: "date",
+                  owner: "project",
+                  owner_id: 3,
+                }),
+              ],
             }),
           ],
         })
@@ -580,13 +635,13 @@ describe("initiative settings sections", () => {
     renderSection(PropertiesPage, "properties");
 
     const row = (await screen.findByRole("cell", { name: "Next service" })).closest("tr");
-    await user.click(within(row as HTMLElement).getByRole("button", { name: "Delete metadata" }));
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Delete property" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(
       await within(dialog).findByText(/We couldn't check which saved views filter on this\./)
     ).toBeInTheDocument();
     // No count, so no delete: nobody deletes without being told what changes.
-    expect(within(dialog).getByRole("button", { name: "Delete metadata" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Delete property" })).toBeDisabled();
 
     failing = false;
     await user.click(within(dialog).getByRole("button", { name: "Try again" }));
@@ -596,7 +651,7 @@ describe("initiative settings sections", () => {
       )
     ).toBeInTheDocument();
     await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Delete metadata" })).toBeEnabled()
+      expect(within(dialog).getByRole("button", { name: "Delete property" })).toBeEnabled()
     );
   });
 

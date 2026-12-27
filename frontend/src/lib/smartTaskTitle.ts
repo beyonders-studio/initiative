@@ -13,6 +13,7 @@ import type {
   TaskUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { TitlePerson, TitleReading } from "@/lib/smartTitle";
+import { tagsIn } from "@/lib/tags";
 import { startedFrom } from "@/lib/taskTypeStart";
 import { rulePayload, shiftFor, toRRule } from "@/ui/recurrence/recurrence";
 
@@ -171,7 +172,7 @@ export const readingEdit = (
   if (!sameIds(tags, applied.tags)) {
     const picked = task.tags.filter((tag) => !applied.tags.includes(tag.id));
     const all = [...picked, ...reading.tags.filter((tag) => !picked.some((p) => p.id === tag.id))];
-    patch.tag_ids = all.map((tag) => tag.id);
+    patch.tags = tagsIn(all);
     shows.tags = all;
     next.tags = tags;
   }
@@ -208,7 +209,7 @@ export const readingCreate = (
     ...(reading.repeat
       ? { ...rulePayload(reading.repeat), recurrence_strategy: reading.repeatStrategy }
       : {}),
-    ...(reading.tags.length ? { tag_ids: reading.tags.map((tag) => tag.id) } : {}),
+    ...(reading.tags.length ? { tags: tagsIn(reading.tags) } : {}),
     ...(people.length ? { assignee_ids: people } : {}),
   };
 };

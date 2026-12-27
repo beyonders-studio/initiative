@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildTag, buildTaskType } from "@/__tests__/factories";
+import { buildTagSummary, buildTaskType } from "@/__tests__/factories";
 import { buildTask, buildTaskAssignee } from "@/__tests__/factories/task.factory";
 
 import { buildTaskCalendarEntries, buildTaskOccurrenceEntries } from "./taskCalendarEntries";
@@ -126,7 +126,7 @@ describe("buildTaskCalendarEntries", () => {
   });
 
   it("propagates color, tags, and assignees onto entries", () => {
-    const tag = buildTag({ name: "urgent" });
+    const tag = buildTagSummary({ name: "urgent" });
     const task = buildTask({
       id: 13,
       start_date: "2026-01-15T09:00:00",

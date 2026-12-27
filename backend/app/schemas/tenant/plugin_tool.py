@@ -24,7 +24,7 @@ from app.schemas.tenant.archive import ToolCan, ToolState
 from app.schemas.tenant.created_by import CreatedByRead
 from app.schemas.tenant.property import CurrencyCode, PropertySummary
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
-from app.schemas.tenant.tag import TagSummary
+from app.schemas.tenant.tag import TagsIn, TagSummary
 
 #: Its declared fields' values by key, but the ones naming a person.
 FieldValues = dict[str, MentionStr | bool | int | float | list[str] | None]
@@ -55,7 +55,7 @@ class PluginToolRowCreate(PluginToolValues):
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
     """Who the tool's row is shared with, as ``PUT …/grants`` takes it. An item is
     shared as its tool is, and takes none."""
-    tag_ids: list[int] = Field(default_factory=list, max_length=100)
+    tags: TagsIn = Field(default_factory=list)
 
 
 class PluginToolRowUpdate(PluginToolValues):
@@ -63,7 +63,7 @@ class PluginToolRowUpdate(PluginToolValues):
 
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     position: float | None = Field(default=None, allow_inf_nan=False)
-    tag_ids: list[int] | None = Field(default=None, max_length=100)
+    tags: TagsIn | None = None
     """Its tags, all of them: the ones sent replace the ones it has."""
 
     _required = reject_null("name", "position")
@@ -117,8 +117,8 @@ class PluginToolRowRead(ToolState[ToolCan], CreatedByRead):
     """Who the tool's row is shared with; an item answers to its tool's."""
     tags: list[TagSummary] = Field(default_factory=list)
     properties: list[PropertySummary] = Field(default_factory=list)
-    """The values it holds of the initiative's properties, and those plug-ins show on
-    it, as any tool's read carries them."""
+    """The values it holds of its tool's properties, and those plug-ins show on
+    it, as any item's read carries them."""
     created_at: datetime
     updated_at: datetime
     preview: dict[str, list[PluginToolRowRead]] | None = None

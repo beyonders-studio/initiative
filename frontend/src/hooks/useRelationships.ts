@@ -17,7 +17,6 @@ import {
   type RelatedEnd,
   type RelationshipCreate,
   type RelationshipRead,
-  RelationshipType,
   SearchEntityType,
 } from "@/api/generated/initiativeAPI.schemas";
 import {
@@ -212,10 +211,7 @@ export const useRelationsNeighbourhood = (
     }
 
     const rows = (near.data ?? []).filter(
-      (row) =>
-        includeTags ||
-        (row.relationship_type !== RelationshipType.tagged_with &&
-          row.other.type !== SearchEntityType.tag)
+      (row) => includeTags || row.other.type !== SearchEntityType.tag
     );
     const nodes = new Map<string, GraphNode>();
     for (const row of rows) {

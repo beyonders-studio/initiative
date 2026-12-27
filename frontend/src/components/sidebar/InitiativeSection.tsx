@@ -5,7 +5,6 @@ import {
   Blocks,
   Bookmark,
   BookmarkMinus,
-  CircleChevronRight,
   ExternalLink,
   Link as LinkIcon,
   type LucideIcon,
@@ -14,7 +13,7 @@ import {
   Settings,
   ShieldAlert,
 } from "lucide-react";
-import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -25,18 +24,19 @@ import type {
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useSentLink } from "@/components/access/SendTo";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
+import { InitiativeHeader } from "@/components/sidebar/InitiativeHeader";
 import { PinIcon, pinSettingsRoute, pinTarget } from "@/components/sidebar/pinnedTool";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/sidebar/sidebar";
 import { CreateLink, ToolCreateButton } from "@/components/tools/ToolCreateButton";
 import { useCopyLink } from "@/hooks/useCopyLink";
 import { useUnpinTool } from "@/hooks/useInitiativePins";
 import { useIsBookmarked, useToggleBookmark } from "@/hooks/usePersonalItems";
+import { useStoredOpen } from "@/hooks/useStoredOpen";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { communityPath } from "@/lib/communityUrl";
 import { resolveInitiativeColor } from "@/lib/initiativeColors";
 import { initiativePluginPath } from "@/lib/pluginSurfaces";
 import type { RecentKey } from "@/lib/recentRoute";
-import { getItem, setItem } from "@/lib/storage";
 import { installedTools, toolPluginListRoute, toolText } from "@/lib/toolPlugins";
 import {
   initiativeRoute,
@@ -47,7 +47,7 @@ import {
 } from "@/lib/tools";
 import { resolveArtworkUrl } from "@/lib/uploadUrl";
 import { Button } from "@/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
+import { Collapsible, CollapsibleContent } from "@/ui/collapsible";
 import { ContextMenuArea, ContextMenuContent } from "@/ui/context-menu";
 import {
   DropdownMenu,
@@ -56,7 +56,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
-import { cn } from "@/ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 export interface InitiativeSectionProps {
@@ -350,45 +349,12 @@ export const InitiativeSection = memo(
       .map((plugin) => ({ plugin, path: initiativePluginPath(plugin, initiative.id) }))
       .filter((row): row is { plugin: CommunityPluginRead; path: string } => row.path !== null);
 
-    // Load initial state from storage, default to true if not found
-    const [isOpen, setIsOpen] = useState(() => {
-      try {
-        const stored = getItem("initiative-collapsed-states");
-        if (stored) {
-          const states = JSON.parse(stored) as Record<number, boolean>;
-          return states[initiative.id] ?? true;
-        }
-      } catch {
-        // Ignore parsing errors
-      }
-      return true;
-    });
-
-    // Save state to storage whenever it changes
-    useEffect(() => {
-      try {
-        const stored = getItem("initiative-collapsed-states");
-        const states = stored ? (JSON.parse(stored) as Record<number, boolean>) : {};
-        states[initiative.id] = isOpen;
-        setItem("initiative-collapsed-states", JSON.stringify(states));
-      } catch {
-        // Ignore storage errors
-      }
-    }, [isOpen, initiative.id]);
-
-    // Re-sync from storage when collapseKey changes (collapse/expand all)
-    useEffect(() => {
-      if (collapseKey === undefined) return;
-      try {
-        const stored = getItem("initiative-collapsed-states");
-        if (stored) {
-          const states = JSON.parse(stored) as Record<number, boolean>;
-          setIsOpen(states[initiative.id] ?? true);
-        }
-      } catch {
-        // Ignore parsing errors
-      }
-    }, [collapseKey, initiative.id]);
+    const [isOpen, setIsOpen] = useStoredOpen(
+      "initiative-collapsed-states",
+      initiative.id,
+      true,
+      collapseKey
+    );
 
     // What the initiative's phone-only ⋯ holds, which a right click or a long
     // press on its row opens on every device.
@@ -427,38 +393,12 @@ export const InitiativeSection = memo(
       <ContextMenuArea menu={menuOf}>
         <div>
           <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-            <div
-              className="group/initiative flex min-w-0 items-center gap-1"
-              data-menu-item={initiative.can.manage ? "initiative" : undefined}
+            <InitiativeHeader
+              initiative={initiative}
+              isOpen={isOpen}
+              activeCommunityId={activeCommunityId}
+              menuItem={initiative.can.manage ? "initiative" : undefined}
             >
-              <div className="flex min-w-0 flex-1 items-center">
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 shrink-0"
-                    aria-label={isOpen ? t("collapseInitiative") : t("expandInitiative")}
-                  >
-                    <CircleChevronRight
-                      className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")}
-                      style={{ color: resolveInitiativeColor(initiative.color) }}
-                    />
-                  </Button>
-                </CollapsibleTrigger>
-                <Button
-                  variant="ghost"
-                  className="min-w-0 flex-1 justify-start px-0 py-1.5 font-medium text-sm hover:bg-accent"
-                  asChild
-                >
-                  <Link
-                    to={gp(initiativeRoute(initiative.id))}
-                    className="flex min-w-0 items-center gap-2"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-left">{initiative.name}</span>
-                    {unread.hasInitiative(activeCommunityId, initiative.id) ? <UnreadDot /> : null}
-                  </Link>
-                </Button>
-              </div>
               {initiative.can.manage && (
                 <>
                   {/* Desktop: Show hover-reveal settings button */}
@@ -500,7 +440,7 @@ export const InitiativeSection = memo(
                   </DropdownMenu>
                 </>
               )}
-            </div>
+            </InitiativeHeader>
             {isOpen && (
               <CollapsibleContent
                 className="ml-3 space-y-0.5 border-l"

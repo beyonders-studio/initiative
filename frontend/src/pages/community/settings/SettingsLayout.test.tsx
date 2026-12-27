@@ -102,6 +102,7 @@ describe("SettingsLayout", () => {
       "Roles",
       "Guests",
       "Initiatives",
+      "Tags",
       "Trash",
     ]);
   });
@@ -124,8 +125,11 @@ describe("SettingsLayout", () => {
     render();
 
     await screen.findByRole("tab", { name: "Community" });
+    // Setting up tags is not a part a role holds: an admin has it, as the
+    // server decides it.
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Community",
+      "Tags",
       "Trash",
     ]);
   });

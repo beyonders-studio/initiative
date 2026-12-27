@@ -12,7 +12,7 @@ and then written in the language of whoever made it. So is the currency a
 money field starts in, which follows the maker's language too.
 
 Unlike a task type's, a shape's fields are the collection's own
-(``property_definitions.collection_id``), not properties of the initiative, so
+(``properties.owner``), not properties of the initiative, so
 two collections never share a field by name.
 """
 
@@ -35,7 +35,7 @@ class ShapeField:
 
     #: Its name's key (``collections.shapes.fields.<key>``).
     key: str
-    #: A ``MetadataType`` value.
+    #: A ``PropertyType`` value.
     type: str
     #: For a scale, how the shape's lists show it.
     display: FieldDisplay | None = None

@@ -301,7 +301,6 @@
       "comments": "Commentaires",
       "relationships": "Liens",
       "tags": "Étiquettes",
-      "properties": "Métadonnées",
       "sharing": "Partage",
       "members": "Membres",
       "initiatives": "Initiatives",
@@ -351,10 +350,6 @@
       "tags": {
         "read": "Lire les étiquettes",
         "write": "Lire et modifier les étiquettes"
-      },
-      "properties": {
-        "read": "Lire les métadonnées de l'initiative et leurs options",
-        "write": "Lire, créer et modifier les métadonnées de l'initiative"
       },
       "sharing": {
         "read": "Voir qui a accès à quoi",

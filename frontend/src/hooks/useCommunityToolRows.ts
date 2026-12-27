@@ -12,7 +12,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Tool } from "@/api/generated/initiativeAPI.schemas";
+import type { FilterCondition, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { toolListQuery } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { sortParam } from "@/lib/filters/listParams";
@@ -29,6 +29,8 @@ export interface CommunityToolQuery {
   sortDir?: "asc" | "desc";
   /** Rows carrying any of these tags. */
   tagIds?: number[];
+  /** Rows matching these as well: a tag's choice, say. */
+  conditions?: FilterCondition[];
 }
 
 export function useCommunityToolRows(
@@ -51,6 +53,7 @@ export function useCommunityToolRows(
       ...(view.search ? { search: view.search } : {}),
       ...(view.sortBy ? { sort: sortParam([{ field: view.sortBy, dir: view.sortDir }]) } : {}),
       ...(view.tagIds?.length ? { tag_ids: view.tagIds } : {}),
+      ...(view.conditions?.length ? { conditions: view.conditions } : {}),
       ...toolViewParams(tool, "active"),
     }),
     placeholderData: keepPreviousData,

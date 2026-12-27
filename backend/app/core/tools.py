@@ -349,6 +349,9 @@ class Kind:
     #: Inside a tool, and is put away when finished with (every tool is):
     #: :data:`ARCHIVE_TARGETS`.
     archivable: bool = False
+    #: Inside a tool, and holds the properties its tool defines:
+    #: :data:`PROPERTY_ITEM_KINDS`.
+    properties: bool = False
 
     @property
     def table(self) -> str:
@@ -390,9 +393,16 @@ KINDS: dict[str, Kind] = {
     kind.value: kind
     for kind in (
         *(Kind(tool.value, tool.spec.code) for tool in Tool),
-        Kind("task", 14, parent=Tool.project, commentable=True, archivable=True),
-        Kind("calendar_event", 2, parent=Tool.calendar),
-        Kind("wiki_page", 16, parent=Tool.wiki, commentable=True),
+        Kind(
+            "task",
+            14,
+            parent=Tool.project,
+            commentable=True,
+            archivable=True,
+            properties=True,
+        ),
+        Kind("calendar_event", 2, parent=Tool.calendar, properties=True),
+        Kind("wiki_page", 16, parent=Tool.wiki, commentable=True, properties=True),
         Kind(
             "collection",
             17,
@@ -401,7 +411,8 @@ KINDS: dict[str, Kind] = {
             commentable=True,
             archivable=True,
         ),
-        # Sealed by archiving it, as everything is.
+        # Sealed by archiving it, as everything is. Its answers are what it
+        # holds, and its tags, as a post's.
         Kind("form_response", 21, parent=Tool.form, archivable=True),
         Kind("tag", 13),
     )
@@ -475,18 +486,27 @@ ARCHIVE_TARGETS: tuple[str, ...] = (
     "initiative",
 )
 
-# Property surfaces: EVERY tool carries custom properties, plus every sub-tool —
-# the rows inside a tool that are things in their own right. The properties
-# seam (app.services.tenant.metadata.PROPERTY_LINKS), the value table's
-# CHECK, its policies and the property route's kinds all derive from
-# PROPERTY_TARGETS, so a new Tool carries properties with no per-surface edit.
+# Where a property's value may sit: every tool, plus every sub-tool — the rows
+# inside a tool that are things in their own right. The properties seam
+# (app.services.tenant.properties.PROPERTY_LINKS), the value table's CHECK, its
+# policies and the property route's kinds all derive from PROPERTY_TARGETS, so
+# a new Tool needs no per-surface edit.
 PROPERTY_TARGETS: tuple[str, ...] = CONTENT_KINDS
 
-# Owned metadata: the kinds that carry an owner's metadata beside their
-# initiative's properties, as ``MetadataDefinition`` names the owners: a task
-# its project's, a file each collection's it is in, a response its form
-# version's questions. What an installed plug-in keeps is METADATA_TARGETS'.
-OWNED_METADATA_TARGETS: tuple[str, ...] = ("task", Tool.file.value, "form_response")
+# Properties: a tool's own fields, on the items inside it, as
+# ``PropertyDefinition`` names its owner. Each kind that takes them
+# (``Kind.properties``) carries its tool's — a task its project's, an event its
+# calendar's — and a file each collection's it is in. A tool plug-in's rows
+# carry its tool's too (``ToolSet.property_items``). What an installed plug-in
+# keeps is PLUGIN_VALUE_TARGETS'.
+PROPERTY_ITEM_KINDS: tuple[str, ...] = tuple(
+    k for k in CHILD_KINDS if KINDS[k].properties
+)
+PROPERTY_OWNERS: tuple[str, ...] = (
+    *(KINDS[k].tool.value for k in PROPERTY_ITEM_KINDS),
+    "collection",
+)
+OWNED_PROPERTY_TARGETS: tuple[str, ...] = (*PROPERTY_ITEM_KINDS, Tool.file.value)
 
 # Items: the rows a tool lists one by one — every kind that lives inside a tool
 # but the wiki page, which is a document, the collection, which groups files,
@@ -497,12 +517,12 @@ ITEM_KINDS: tuple[str, ...] = tuple(
     k for k in CHILD_KINDS if k not in ("wiki_page", "collection", "form_response")
 ) + (Tool.post.value,)
 
-# Metadata surfaces: what an installed plug-in keeps its own values on. Every
+# Plug-in value surfaces: what an installed plug-in keeps its own values on. Every
 # item, and the install itself, whose values are on ``(plugin, <install id>)``.
 # The value table's CHECK, its policies and the installation routes derive
-# from METADATA_TARGETS.
-INSTALL_METADATA_KIND = "plugin"
-METADATA_TARGETS: tuple[str, ...] = ITEM_KINDS + (INSTALL_METADATA_KIND,)
+# from PLUGIN_VALUE_TARGETS.
+INSTALL_PROPERTY_KIND = "plugin"
+PLUGIN_VALUE_TARGETS: tuple[str, ...] = ITEM_KINDS + (INSTALL_PROPERTY_KIND,)
 
 # Layouts (``tool_layouts``): how an instance of a tool draws its items, and
 # one of them, as each tool's record says (:class:`Layouts`). The table's

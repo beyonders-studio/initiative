@@ -34,9 +34,9 @@ from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.core.user_display import display_name
 from app.core.user_input_validators import resolve_zone
 from app.db.query import ids_in
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.schemas.query import DateBucket
-from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX
+from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX, TAG_FIELD_PREFIX
 from app.services.fields.derive import FK_CONTROLS
 from app.services.fields.registry import dataset, dataset_names
 from app.services.fields.spec import (
@@ -58,21 +58,21 @@ NO_GROUP = ""
 #: a bucket of the calendar.
 _GROUPING_PROPERTIES = frozenset(
     {
-        MetadataType.select,
-        MetadataType.multi_select,
-        MetadataType.user_reference,
-        MetadataType.checkbox,
+        PropertyType.select,
+        PropertyType.multi_select,
+        PropertyType.user_reference,
+        PropertyType.checkbox,
     }
 )
-_DATE_PROPERTIES = frozenset({MetadataType.date, MetadataType.datetime})
+_DATE_PROPERTIES = frozenset({PropertyType.date, PropertyType.datetime})
 
 
-def property_groups(kind: MetadataType) -> bool:
+def property_groups(kind: PropertyType) -> bool:
     """Whether a property of this type groups a list."""
     return kind in _GROUPING_PROPERTIES or kind in _DATE_PROPERTIES
 
 
-def property_needs_bucket(kind: MetadataType) -> bool:
+def property_needs_bucket(kind: PropertyType) -> bool:
     return kind in _DATE_PROPERTIES
 
 
@@ -217,6 +217,8 @@ async def group_rows(
     ds = dataset(dataset_name)
     if field.startswith(PROPERTY_FIELD_PREFIX):
         return await _by_property(session, ds, field, ids, bucket, tz)
+    if field.startswith(TAG_FIELD_PREFIX):
+        return await _by_tag_value(session, ds, field, ids, bucket, tz)
     spec = ds.by_name.get(field)
     how = _how(ds, spec) if spec is not None else None
     if spec is None or how is None or (bucket is not None) != (how is _How.date):
@@ -463,38 +465,83 @@ async def _by_property(
     bucket: DateBucket | None,
     tz: str | None,
 ) -> Grouping:
-    from app.services.tenant import metadata as metadata_service
+    from app.services.tenant import properties as properties_service
 
     raw = field.removeprefix(PROPERTY_FIELD_PREFIX)
     property_id = int(raw) if raw.isdigit() else None
     definition = (
-        await metadata_service.load_definitions_by_ids(session, [property_id])
+        await properties_service.load_definitions_by_ids(session, [property_id])
         if property_id is not None
         else {}
     ).get(property_id)
-    if (
-        definition is None
-        or not property_groups(definition.type)
-        or (bucket is not None) != property_needs_bucket(definition.type)
-    ):
+    if definition is None:
         raise GroupingError(field)
-    options = [option.get("value") for option in definition.options or []]
-    labels = {
-        option.get("value"): option.get("label") for option in definition.options or []
-    }
-    summaries = await metadata_service.summaries_by_id(
-        session, metadata_service.link_for(ds.model).target, ids
+    summaries = await properties_service.summaries_by_id(
+        session, properties_service.link_for(ds.model).target, ids
     )
-
-    def held(row_id: int) -> Any:
-        return next(
+    return _valued(
+        field,
+        definition,
+        ids,
+        lambda row_id: next(
             (
                 summary.value
                 for summary in summaries.get(row_id, [])
                 if summary.property_id == property_id
             ),
             None,
-        )
+        ),
+        bucket,
+        tz,
+    )
+
+
+async def _by_tag_value(
+    session: AsyncSession,
+    ds: Dataset,
+    field: str,
+    ids: list[int],
+    bucket: DateBucket | None,
+    tz: str | None,
+) -> Grouping:
+    from app.models.tenant.tag import Tag
+    from app.services.tenant import tags as tags_service
+
+    raw = field.removeprefix(TAG_FIELD_PREFIX)
+    tag = await session.get(Tag, int(raw)) if raw.isdigit() else None
+    if tag is None or tag.type is None:
+        raise GroupingError(field)
+    held = await tags_service.tags_for(session, tags_service.spec_for(ds.model), ids)
+    return _valued(
+        field,
+        tag,
+        ids,
+        lambda row_id: next(
+            (each.value for each in held.get(row_id, []) if each.id == tag.id), None
+        ),
+        bucket,
+        tz,
+    )
+
+
+def _valued(
+    field: str,
+    definition: Any,
+    ids: list[int],
+    held: Callable[[int], Any],
+    bucket: DateBucket | None,
+    tz: str | None,
+) -> Grouping:
+    """The groups of ``ids`` by the value each holds of ``definition``, a
+    property or a tag that holds one, as ``held`` reads it."""
+    if not property_groups(definition.type) or (
+        bucket is not None
+    ) != property_needs_bucket(definition.type):
+        raise GroupingError(field)
+    options = [option.get("value") for option in definition.options or []]
+    labels = {
+        option.get("value"): option.get("label") for option in definition.options or []
+    }
 
     def option(value: str) -> Group:
         rank = options.index(value) if value in options else len(options)
@@ -505,21 +552,21 @@ async def _by_property(
         value = held(row_id)
         if bucket is not None:
             groups[row_id] = _date_group(value, bucket, tz)
-        elif definition.type is MetadataType.checkbox:
+        elif definition.type is PropertyType.checkbox:
             key = str(value is True).lower()
             groups[row_id] = [Group(key, None, (key != "true",))]
         elif (
-            definition.type is MetadataType.select and isinstance(value, str) and value
+            definition.type is PropertyType.select and isinstance(value, str) and value
         ):
             groups[row_id] = [option(value)]
-        elif definition.type is MetadataType.multi_select and isinstance(value, list):
+        elif definition.type is PropertyType.multi_select and isinstance(value, list):
             groups[row_id] = [option(each) for each in value if isinstance(each, str)]
-        elif definition.type is MetadataType.user_reference and isinstance(value, dict):
+        elif definition.type is PropertyType.user_reference and isinstance(value, dict):
             name = display_name(SimpleNamespace(**value))
             groups[row_id] = [Group(str(value.get("id")), name, _ranked(name))]
-    if definition.type is MetadataType.checkbox:
+    if definition.type is PropertyType.checkbox:
         values = tuple(Group(key, None, (key != "true",)) for key in ("true", "false"))
-    elif bucket is None and definition.type is not MetadataType.user_reference:
+    elif bucket is None and definition.type is not PropertyType.user_reference:
         values = tuple(option(value) for value in options)
     else:
         values = ()
@@ -528,7 +575,7 @@ async def _by_property(
         definition.name,
         groups,
         # Unchecked is a value of its own, so nothing is in no group.
-        empty=definition.type is not MetadataType.checkbox,
+        empty=definition.type is not PropertyType.checkbox,
         values=values,
-        people=definition.type is MetadataType.user_reference,
+        people=definition.type is PropertyType.user_reference,
     )

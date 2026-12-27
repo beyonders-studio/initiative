@@ -98,7 +98,7 @@ The initiative's own [calendar](calendar.md) shows the same dated tasks beside e
 
 1. Select **Filters**.
 2. Set any of these: **Filter by assignee** (including **Assigned to me** and **Unassigned**), **Due filter**, **Filter by status**, **Filter by type**, **Filter by priority** and **Filter by tag**.
-3. To narrow by a property or the initiative's metadata, add a condition at the bottom of the panel.
+3. To narrow by a property or a [tag that holds a value](tags.md#tags-that-hold-a-value), add a condition at the bottom of the panel.
 4. To include archived tasks, switch on **Show archived**.
 
 The **Filters** button shows how many filters are on. **Clear all** takes them off again. Your filters are yours: nobody else's view changes.
@@ -117,7 +117,7 @@ Its filters become yours to narrow further, and the preset itself stays as it wa
 1. In the table, the board or the Gantt, open **Group by**.
 2. Pick what to group by, or **None**.
 
-You can group by anything the view's layout offers: the date window (Overdue, Today, This Week and so on), status, type, priority, assignees, tags, who created it, the **Parent task**, dates, and any choice, person or checkbox property or metadata. Each group says how many tasks it holds. A date groups by day, week, month, quarter or year, as the layout says.
+You can group by anything the view's layout offers: the date window (Overdue, Today, This Week and so on), status, type, priority, assignees, tags, who created it, the **Parent task**, dates, and any choice, person or checkbox property, or tag holding one. Each group says how many tasks it holds. A date groups by day, week, month, quarter or year, as the layout says.
 
 On the board and in the table, dragging a task into another group changes that field. A task with two people or two tags is listed under each, and dragging it moves it out of only the group it came from. Group a board by **Parent task** and every task with subtasks gets a band holding it and its subtasks; drag a card into another band and it becomes part of that task instead.
 

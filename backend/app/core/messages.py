@@ -630,6 +630,11 @@ class TagMessages:
     # Shared by every set-tags / bulk-tags surface: one or more of the
     # submitted tag ids does not resolve to an active tag in this guild.
     INVALID_TAG_IDS = "INVALID_TAG_IDS"
+    MERGE_INTO_ITSELF = "TAG_MERGE_INTO_ITSELF"
+    #: Tags merged are of one type, and money in one currency.
+    MERGE_TYPES_DIFFER = "TAG_MERGE_TYPES_DIFFER"
+    #: The tag to merge is on something the request may not edit.
+    MERGE_VALUE_NOT_EDITABLE = "TAG_MERGE_VALUE_NOT_EDITABLE"
 
 
 class PropertyMessages:
@@ -644,13 +649,14 @@ class PropertyMessages:
     CURRENCY_REQUIRED = "PROPERTY_CURRENCY_REQUIRED"
     #: A counter's minimum is at most its maximum.
     COUNTER_MIN_GREATER_THAN_MAX = "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX"
-    #: Properties merged into one metadata field are of one type, and money in
-    #: one currency.
+    #: Properties made one tag are of one type, and money in one currency.
     PROMOTE_TYPES_DIFFER = "PROPERTY_PROMOTE_TYPES_DIFFER"
     #: A value to move sits on something the request may not edit.
     PROMOTE_VALUE_NOT_EDITABLE = "PROPERTY_PROMOTE_VALUE_NOT_EDITABLE"
     #: A signature is written only by a person signing as themselves.
     SIGNER_ONLY = "PROPERTY_SIGNER_ONLY"
+    #: A community's own tool, in no initiative, holds no properties.
+    COMMUNITY_TOOL = "PROPERTY_COMMUNITY_TOOL"
 
 
 class AttachmentMessages:
@@ -2060,24 +2066,24 @@ class PluginChannelMessages:
     #: A config state outside what a plug-in may report.
     INVALID_CONFIG_STATE = "PLUGIN_CHANNEL_INVALID_CONFIG_STATE"
 
-    # --- metadata ---
-    #: A metadata key that is not a lowercase letter followed by lowercase
+    # --- properties ---
+    #: A property key that is not a lowercase letter followed by lowercase
     #: letters, digits, ``_`` and ``.``, or is longer than the cap.
-    METADATA_KEY_INVALID = "PLUGIN_CHANNEL_METADATA_KEY_INVALID"
+    PROPERTY_KEY_INVALID = "PLUGIN_CHANNEL_PROPERTY_KEY_INVALID"
     #: One value is larger, as JSON, than a value may be.
-    METADATA_VALUE_TOO_LARGE = "PLUGIN_CHANNEL_METADATA_VALUE_TOO_LARGE"
+    PROPERTY_VALUE_TOO_LARGE = "PLUGIN_CHANNEL_PROPERTY_VALUE_TOO_LARGE"
     #: The write would leave more keys, or more bytes, on the item or the
     #: install than it may hold.
-    METADATA_LIMIT_REACHED = "PLUGIN_CHANNEL_METADATA_LIMIT_REACHED"
+    PROPERTY_LIMIT_REACHED = "PLUGIN_CHANNEL_PROPERTY_LIMIT_REACHED"
     #: No item of that kind and id that the install can read.
-    METADATA_ITEM_NOT_FOUND = "PLUGIN_CHANNEL_METADATA_ITEM_NOT_FOUND"
+    PROPERTY_ITEM_NOT_FOUND = "PLUGIN_CHANNEL_PROPERTY_ITEM_NOT_FOUND"
     #: A change upserts or removes elements of a key that is not a list field
     #: on the item's kind, or sets a list field to what is not a list of
     #: elements.
-    METADATA_LIST_MISMATCH = "PLUGIN_CHANNEL_METADATA_LIST_MISMATCH"
+    PROPERTY_LIST_MISMATCH = "PLUGIN_CHANNEL_PROPERTY_LIST_MISMATCH"
     #: A value that is not one of its key's kind: a field's, as the pinned
     #: version declares it.
-    METADATA_VALUE_INVALID = "PLUGIN_CHANNEL_METADATA_VALUE_INVALID"
+    PROPERTY_VALUE_INVALID = "PLUGIN_CHANNEL_PROPERTY_VALUE_INVALID"
 
 
 class WebhookSubscriptionMessages:

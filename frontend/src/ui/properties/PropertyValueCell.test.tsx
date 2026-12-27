@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildPropertySummary } from "@/__tests__/factories/properties";
 import { renderWithProviders } from "@/__tests__/helpers/render";
-import { MetadataType } from "@/api/generated/initiativeAPI.schemas";
+import { PropertyType } from "@/api/generated/initiativeAPI.schemas";
 import { formatDateTime } from "@/ui/lib/formatDate";
 import { numberFormat } from "@/ui/lib/intl";
 
@@ -15,7 +15,7 @@ describe("PropertyValueCell", () => {
     renderWithProviders(
       <PropertyValueCell
         summary={buildPropertySummary({
-          type: MetadataType.currency,
+          type: PropertyType.currency,
           currency: "EUR",
           value: 12.5,
         })}
@@ -27,7 +27,7 @@ describe("PropertyValueCell", () => {
 
   it("names the file a file field holds, or says the reader cannot open it", () => {
     const field = buildPropertySummary({
-      type: MetadataType.file,
+      type: PropertyType.file,
       value: { id: 7, name: "Mockup", file_type: "url", smart_link_url: null },
     });
     const { rerender } = renderWithProviders(<PropertyValueCell summary={field} />);
@@ -40,7 +40,7 @@ describe("PropertyValueCell", () => {
   it("says who signed and when, and on the item's page whether it changed since", () => {
     const signedAt = "2026-11-06T18:00:00Z";
     const field = buildPropertySummary({
-      type: MetadataType.signature,
+      type: PropertyType.signature,
       value: { user: { id: 3, display_name: "Ada" }, name: "Ada L.", signed_at: signedAt },
     });
     const signed = `Ada L., ${formatDateTime(signedAt)}`;
@@ -55,7 +55,7 @@ describe("PropertyValueCell", () => {
   });
 
   it("draws a scale as a number, stars or a bar, as its layout says", () => {
-    const scale = buildPropertySummary({ type: MetadataType.scale, value: 61 });
+    const scale = buildPropertySummary({ type: PropertyType.scale, value: 61 });
     const { rerender } = renderWithProviders(<PropertyValueCell summary={scale} />);
     const percent = numberFormat("en", { style: "percent" }).format(0.61);
     expect(screen.getByText(percent)).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe("PropertyValueCell", () => {
 
   it("draws a counter as a number, a bar or a clock, from its initial value", () => {
     const counter = buildPropertySummary({
-      type: MetadataType.counter,
+      type: PropertyType.counter,
       counter: { step: 1, min: 0, max: 4, initial: 3, look: "number" },
       value: null,
     });
@@ -100,7 +100,7 @@ describe("PropertyValueCell", () => {
 
   it("steps a counter it may change, showing the step at once and then the server's", async () => {
     const counter = buildPropertySummary({
-      type: MetadataType.counter,
+      type: PropertyType.counter,
       name: "Seats",
       counter: { step: 1, min: 0, max: 4, initial: 3, look: "number" },
       value: null,
@@ -134,7 +134,7 @@ describe("PropertyValueCell", () => {
     renderWithProviders(
       <PropertyValueCell
         summary={buildPropertySummary({
-          type: MetadataType.scale,
+          type: PropertyType.scale,
           value: { value: 40, state: { build: "running" } },
         })}
       />

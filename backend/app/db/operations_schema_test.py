@@ -31,7 +31,7 @@ from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment, CommentAudience, said_on
 from app.models.tenant.evidence import Evidence
 from app.models.tenant.intake import IntakeBinding, IntakeCase
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.task import Task, TaskStatusCategory, TaskType
 from app.services.platform.intake import CaseFiler, open_case
 from app.testing import (
@@ -196,7 +196,7 @@ async def test_a_filer_reads_only_what_of_their_own_case_is_theirs(
                 "initiatives",
                 "initiative_members",
                 "uploads",
-                "metadata_values",
+                "property_values",
                 "task_assignees",
             )
         ),
@@ -309,7 +309,7 @@ async def ideas(session):
         session,
         initiative,
         name="Category",
-        type=MetadataType.select,
+        type=PropertyType.select,
         options=[{"value": "files", "label": "Files"}],
         project=project,
     )
@@ -375,9 +375,9 @@ async def test_anybody_reads_an_ideas_category_and_shipped_release_alone(
             role_session,
             None,
             select(
-                MetadataValue.entity_id,
-                MetadataValue.property_id,
-                MetadataValue.value_text,
+                PropertyValue.entity_id,
+                PropertyValue.property_id,
+                PropertyValue.value_text,
             ),
             kept=kept,
         )
@@ -389,15 +389,15 @@ async def test_anybody_reads_an_ideas_category_and_shipped_release_alone(
             ]
         ), kept
     fields = await _read_as_idea_reader(
-        role_session, None, select(MetadataDefinition.id, MetadataDefinition.options)
+        role_session, None, select(PropertyDefinition.id, PropertyDefinition.options)
     )
     assert fields == [(ideas["category"], [{"value": "files", "label": "Files"}])]
 
     allowed = []
     for statement in [
-        "SELECT value_number FROM metadata_values",
-        "SELECT value_user_id FROM metadata_values",
-        "SELECT name FROM metadata_definitions",
+        "SELECT value_number FROM property_values",
+        "SELECT value_user_id FROM property_values",
+        "SELECT name FROM properties",
         "SELECT name FROM files",
         "SELECT role_id FROM initiative_members",
     ]:

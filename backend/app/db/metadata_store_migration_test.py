@@ -7,7 +7,7 @@ way ``task_types_migration_test`` runs its revision."""
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import pytest
@@ -28,7 +28,7 @@ from app.testing import (
     create_task,
     create_user,
 )
-from app.testing.later_revisions import load_revision
+from app.testing.later_revisions import load_revision, step_newest
 
 #: The tables the revision changes in a community's schema, as they are
 #: named before it.
@@ -40,6 +40,11 @@ _TABLES = (
     "projects",
     "dashboards",
 )
+
+
+#: The revision before the one that named a property's owner as a pair,
+#: which 20261027_0550's downgrade reads the columns of.
+_OWNERS_TAKEN_OFF_AFTER = "20261226_0676"
 
 
 @pytest.fixture
@@ -55,8 +60,8 @@ async def provisioner() -> AsyncIterator[AsyncEngine]:
         await engine.dispose()
 
 
-def _apply(schema: str, forward: bool):
-    """The revision one way on ``schema`` alone, on a connection."""
+def _in_schema(schema: str, step: Callable[[], None]):
+    """``step`` on ``schema`` alone, on a connection."""
 
     def apply(bind: Connection) -> None:
         bind.execute(
@@ -64,9 +69,23 @@ def _apply(schema: str, forward: bool):
             {"sp": f"{schema}, public"},
         )
         with Operations.context(MigrationContext.configure(bind)):
-            load_revision("20261027_0550_metadata_is_one_store")._apply(forward)
+            step()
 
     return apply
+
+
+def _apply(schema: str, forward: bool):
+    """The revision one way on ``schema`` alone, on a connection."""
+    revision = load_revision("20261027_0550_metadata_is_one_store")
+    return _in_schema(schema, lambda: revision._apply(forward))
+
+
+def _owners(schema: str, forward: bool):
+    """The revision that named a property's owner as a pair, whose columns
+    20261027_0550 reads, off ``schema`` or back on."""
+    return _in_schema(
+        schema, lambda: step_newest(forward=forward, after=_OWNERS_TAKEN_OFF_AFTER)
+    )
 
 
 async def _rows(session, sql: str, **params: Any) -> list[tuple]:
@@ -108,6 +127,7 @@ async def test_a_plugins_values_move_into_the_metadata_store(
     dashboard = await create_dashboard(session, initiative, owner)
     await session.commit()
     connection = await session.connection()
+    await connection.run_sync(_owners(schema, False))
     await connection.run_sync(_apply(schema, False))
     await session.commit()
     # A statement written against the datasets' old names.
@@ -162,12 +182,14 @@ async def test_a_plugins_values_move_into_the_metadata_store(
     await session.commit()
     async with provisioner.begin() as migrating:
         await migrating.run_sync(_apply(schema, True))
+    await (await session.connection()).run_sync(_owners(schema, True))
+    await session.commit()
 
     assert sorted(
         await _rows(
             session,
             "SELECT key, CAST(type AS text), list, shown_on, initiative_id "
-            f"FROM {s}.metadata_definitions WHERE install_id = :i",
+            f"FROM {s}.properties WHERE install_id = :i",
             i=plugin.id,
         )
     ) == [
@@ -182,8 +204,8 @@ async def test_a_plugins_values_move_into_the_metadata_store(
         await _rows(
             session,
             "SELECT md.key, mv.entity_type, mv.ref, mv.value_number, mv.value_text, "
-            f"mv.value_json, mv.state FROM {s}.metadata_values mv "
-            f"JOIN {s}.metadata_definitions md ON md.id = mv.property_id",
+            f"mv.value_json, mv.state FROM {s}.property_values mv "
+            f"JOIN {s}.properties md ON md.id = mv.property_id",
         )
     ) == [
         ("done", "task", "", 75, None, None, None),
@@ -211,4 +233,4 @@ async def test_a_plugins_values_move_into_the_metadata_store(
         session,
         f"SELECT definition FROM {s}.dashboards WHERE id = :id",
         id=dashboard.id,
-    ) == [({"sql": "SELECT name FROM metadata_definitions"},)]
+    ) == [({"sql": "SELECT name FROM properties"},)]

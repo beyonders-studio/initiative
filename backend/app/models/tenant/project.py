@@ -38,7 +38,7 @@ class Project(
     # back by no RETURNING clause: the id comes from the sequence first and
     # the INSERT stands alone. See app/db/initiative_rls.py.
     __table_args__ = (
-        # What a project's metadata is keyed to, so it is in the project's
+        # What a project's properties are keyed to, so it is in the project's
         # initiative.
         UniqueConstraint("id", "initiative_id", name="uq_projects_id_initiative"),
         {"implicit_returning": False},

@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 
 import {
   type CounterSettingsOutput,
-  MetadataType,
   type PropertyOption,
   type PropertySummary,
+  PropertyType,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Avatar, AvatarFallback, AvatarImage } from "@/ui/avatar";
 import { host } from "@/ui/host";
@@ -395,7 +395,7 @@ export const PropertyValueCell = ({
   const options = useMemo(() => coerceOptionMap(summary?.options), [summary?.options]);
 
   // A counter with no value holds its initial value.
-  if (!summary || (isEmptyPropertyValue(summary.value) && summary.type !== MetadataType.counter)) {
+  if (!summary || (isEmptyPropertyValue(summary.value) && summary.type !== PropertyType.counter)) {
     if (variant === "chip") return null;
     return (
       <span
@@ -413,11 +413,11 @@ export const PropertyValueCell = ({
   let body: React.ReactNode = null;
 
   switch (type) {
-    case MetadataType.text: {
+    case PropertyType.text: {
       body = <span className="truncate">{String(value ?? "")}</span>;
       break;
     }
-    case MetadataType.url: {
+    case PropertyType.url: {
       const href = typeof value === "string" ? value : "";
       const urlClassName =
         "inline-flex max-w-full items-center gap-1 truncate text-primary hover:underline";
@@ -462,11 +462,11 @@ export const PropertyValueCell = ({
       );
       break;
     }
-    case MetadataType.number: {
+    case PropertyType.number: {
       body = <span className="tabular-nums">{formatNumber(value)}</span>;
       break;
     }
-    case MetadataType.currency: {
+    case PropertyType.currency: {
       body = (
         <span className="tabular-nums">
           {summary.currency
@@ -476,12 +476,12 @@ export const PropertyValueCell = ({
       );
       break;
     }
-    case MetadataType.scale: {
+    case PropertyType.scale: {
       const figure = scaleValue(value);
       body = figure === null ? null : <ScaleValue value={figure} display={display ?? "number"} />;
       break;
     }
-    case MetadataType.counter: {
+    case PropertyType.counter: {
       // As the list's layout says, or else as the field's look.
       const drawn = display ?? counterSettings(summary.counter).look;
       body = onStep ? (
@@ -495,7 +495,7 @@ export const PropertyValueCell = ({
       );
       break;
     }
-    case MetadataType.checkbox: {
+    case PropertyType.checkbox: {
       body =
         value === true ? (
           <Check className="h-4 w-4" aria-hidden />
@@ -504,15 +504,15 @@ export const PropertyValueCell = ({
         );
       break;
     }
-    case MetadataType.date: {
+    case PropertyType.date: {
       body = <span>{formatDate(value)}</span>;
       break;
     }
-    case MetadataType.datetime: {
+    case PropertyType.datetime: {
       body = <span>{formatDateTime(value)}</span>;
       break;
     }
-    case MetadataType.select: {
+    case PropertyType.select: {
       const slug = String(value ?? "");
       const option = options.get(slug);
       body = (
@@ -525,7 +525,7 @@ export const PropertyValueCell = ({
       );
       break;
     }
-    case MetadataType.multi_select: {
+    case PropertyType.multi_select: {
       const slugs = Array.isArray(value)
         ? (value as unknown[]).filter((v): v is string => typeof v === "string")
         : [];
@@ -549,7 +549,7 @@ export const PropertyValueCell = ({
       );
       break;
     }
-    case MetadataType.user_reference: {
+    case PropertyType.user_reference: {
       const user = extractUser(value);
       if (!user) {
         body = <span className="text-muted-foreground italic">{t("cell.emptyValue")}</span>;
@@ -564,12 +564,12 @@ export const PropertyValueCell = ({
       }
       break;
     }
-    case MetadataType.file: {
+    case PropertyType.file: {
       const file = fileFieldValue(value);
       body = file ? <FileFieldName file={file} /> : null;
       break;
     }
-    case MetadataType.signature: {
+    case PropertyType.signature: {
       const signature = signatureValue(value);
       body = signature ? <SignatureName signature={signature} updatedAt={updatedAt} /> : null;
       break;
@@ -593,7 +593,7 @@ export const PropertyValueCell = ({
         <span
           className={cn(
             "max-w-[14rem] truncate text-foreground",
-            type === MetadataType.counter && "shrink-0"
+            type === PropertyType.counter && "shrink-0"
           )}
         >
           {body}

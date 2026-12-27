@@ -38,7 +38,7 @@ import { CanvasGrouping, LayoutGroupings } from "./LayoutGroupings";
 export type LayoutProject = {
   id: number;
   initiativeId: number;
-  /** Its own properties, which its tasks show beside the initiative's metadata. */
+  /** Its own properties, which its tasks show beside the tags holding a value. */
   properties: PropertyDefinitionRead[];
   /** Its statuses, its board's columns. */
   statuses: TaskStatusRead[];
@@ -271,8 +271,8 @@ const ColumnLimits = ({
   );
 };
 
-/** A project's lists: of its tasks, with its own properties beside the
- *  initiative's metadata. */
+/** A project's lists: of its tasks, with its own properties beside the tags
+ *  holding a value. */
 export const taskLists = (project: LayoutProject): EditableLists => ({
   fields: (definitions, plugins) => taskFields([...project.properties, ...definitions], plugins),
   shape: TASK_LIST_SHAPE,

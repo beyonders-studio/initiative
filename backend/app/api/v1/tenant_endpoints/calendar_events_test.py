@@ -15,13 +15,13 @@ import pytest
 from httpx2 import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from sqlmodel import delete, select
+from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.messages import (
     CalendarEventMessages,
     CommonMessages,
-    PropertyMessages,
+    TagMessages,
 )
 from app.core.tools import Tool
 from app.db.schema_provisioning import guild_schema_name
@@ -33,9 +33,11 @@ from app.models.tenant.calendar_event import (
     CalendarEventAttendee,
     RSVPStatus,
 )
-from app.models.tenant.metadata import MetadataValue
+from app.models.tenant.property import PropertyType, PropertyValue
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
+from app.models.tenant.tag import TagValue
 from app.testing import (
+    assign_tag,
     create_calendar,
     create_calendar_event,
     create_guild_calendar,
@@ -254,7 +256,7 @@ async def test_an_event_is_written_by_its_calendar_s_writers_and_checked(
     untagged = await create_calendar_event(session, calendar, organizer.user, title="U")
     tag = await create_tag(session, guild, name="Priority", color="#ff0000")
     assign = await client.patch(
-        url, headers=organizer.headers, json={"tag_ids": [tag.id]}
+        url, headers=organizer.headers, json={"tags": [{"tag_id": tag.id}]}
     )
     assert assign.status_code == 200
     response = await client.get(
@@ -485,7 +487,7 @@ async def test_one_occurrence_changes_alone(
     (
         organizer,
         attendee,
-        _guild,
+        guild,
         _initiative,
         calendar,
     ) = await _setup_organizer_and_attendee(session, acting_user)
@@ -572,6 +574,35 @@ async def test_one_occurrence_changes_alone(
         ("Standup", third, "Room 2"),
         ("Standup", fourth, "Room 2"),
     ]
+
+    # Tags put on the series reach the occurrence; put on the occurrence,
+    # they are its own.
+    async def tagged(event: int, tag_id: int) -> tuple[list[int], list[str]]:
+        put = await client.put(
+            organizer.g(f"/tags/values/calendar_event/{event}"),
+            headers=organizer.headers,
+            json={"tags": [{"tag_id": tag_id}]},
+        )
+        assert put.status_code == 200, put.text
+        read = await client.get(
+            organizer.g(f"/calendar-events/{override}"), headers=organizer.headers
+        )
+        return [on["id"] for on in read.json()["tags"]], read.json()[
+            "overridden_fields"
+        ]
+
+    weekly = await create_tag(session, guild, name="Weekly")
+    moved_tag = await create_tag(session, guild, name="Moved")
+    times = ["all_day", "end_at", "start_at"]
+    assert await tagged(series, weekly.id) == ([weekly.id], [*times, "title"])
+    assert await tagged(override, moved_tag.id) == (
+        [moved_tag.id],
+        [*times, "tags", "title"],
+    )
+    assert await tagged(series, weekly.id) == (
+        [moved_tag.id],
+        [*times, "tags", "title"],
+    )
 
     # Deleting the moved one skips it, and tells its attendees; bringing it
     # back brings back what it changed.
@@ -853,9 +884,11 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
     """Moving an event to another calendar (PATCH calendar_id) needs write on
     the destination too — a member with read-only there is refused.
 
-    Property definitions stay behind, so the values go with a move into
+    An initiative's tags stay behind, so their values go with a move into
     another initiative, the series' overrides' too. A move inside the
-    initiative keeps them. Values sent with the move reach every override, one
+    initiative keeps them. A calendar's properties go onto the destination's
+    of the same name and type, the overrides' too, and the rest are dropped.
+    Values sent with the move reach every override, one
     that had its own included, since its own are gone."""
     a, guild, initiative, source, event = await _setup_event(session, acting_user)
 
@@ -912,26 +945,43 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
         end_at=start + timedelta(days=7, hours=2),
         series_id=series.id,
         original_start=start + timedelta(days=7),
-        overridden_fields=["properties"],
+        overridden_fields=["tags"],
     )
-    definition = await create_property_definition(session, initiative, name="Table")
+    table = await create_tag(
+        session, guild, initiative=initiative, name="Table", type=PropertyType.text
+    )
     for occurrence in (series, override):
-        await create_property_value(session, occurrence, definition, value_text="3")
+        await assign_tag(session, occurrence, table, commit=True, value_text="3")
     nearby = await create_calendar(session, initiative, a.user, name="Nearby")
     other = await create_initiative(session, guild, a.user)
     elsewhere = await _enable_calendars(session, other, a.user)
-    seat = await create_property_definition(session, other, name="Seat")
+    seat = await create_tag(
+        session, guild, initiative=other, name="Seat", type=PropertyType.text
+    )
 
-    async def holding_values(property_id: int | None) -> list[int]:
+    async def holding_values(tag_id: int | None) -> list[int]:
         await route_session_to_guild(session, guild.id)
         rows = await session.exec(
-            select(MetadataValue.entity_id).where(
-                MetadataValue.entity_type == "calendar_event",
-                MetadataValue.entity_id.in_([series.id, override.id]),
-                MetadataValue.property_id == property_id,
+            select(TagValue.entity_id).where(
+                TagValue.entity_type == "calendar_event",
+                col(TagValue.entity_id).in_([series.id, override.id]),
+                TagValue.tag_id == tag_id,
             )
         )
         return sorted(rows.all())
+
+    room, notes = [
+        await create_property_definition(
+            session, initiative, name=name, tool=(Tool.calendar.value, source.id)
+        )
+        for name in ("Room", "Notes")
+    ]
+    there = await create_property_definition(
+        session, initiative, name="room", tool=(Tool.calendar.value, nearby.id)
+    )
+    for occurrence in (series, override):
+        await create_property_value(session, occurrence, room, value_text="Hall")
+        await create_property_value(session, occurrence, notes, value_text="Chairs")
 
     kept = await client.patch(
         a.g(f"/calendar-events/{series.id}"),
@@ -939,7 +989,42 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
         json={"calendar_id": nearby.id},
     )
     assert kept.status_code == 200
-    assert await holding_values(definition.id) == sorted([series.id, override.id])
+    assert await holding_values(table.id) == sorted([series.id, override.id])
+    await route_session_to_guild(session, guild.id)
+    values = await session.exec(
+        select(
+            PropertyValue.entity_id, PropertyValue.property_id, PropertyValue.value_text
+        )
+        .where(
+            PropertyValue.entity_type == "calendar_event",
+            col(PropertyValue.entity_id).in_([series.id, override.id]),
+        )
+        .order_by(col(PropertyValue.entity_id))
+    )
+    assert values.all() == [
+        (series.id, there.id, "Hall"),
+        (override.id, there.id, "Hall"),
+    ]
+    # Values sent with a move are the series' there, and its override's,
+    # which follows them; none carried comes back beside them.
+    for sent in ([{"property_id": room.id, "value": "Annex"}], []):
+        back = await client.patch(
+            a.g(f"/calendar-events/{series.id}"),
+            headers=a.headers,
+            json={"calendar_id": source.id if sent else nearby.id, "properties": sent},
+        )
+        assert back.status_code == 200, back.text
+        await route_session_to_guild(session, guild.id)
+        assert (
+            await session.exec(
+                select(PropertyValue.entity_id, PropertyValue.value_text)
+                .where(
+                    PropertyValue.entity_type == "calendar_event",
+                    col(PropertyValue.entity_id).in_([series.id, override.id]),
+                )
+                .order_by(col(PropertyValue.entity_id))
+            )
+        ).all() == ([(series.id, "Annex"), (override.id, "Annex")] if sent else [])
 
     # An initiative that keeps its content in keeps its events.
     initiative.keep_content_in = True
@@ -960,12 +1045,12 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
         headers=a.headers,
         json={
             "calendar_id": elsewhere.id,
-            "properties": [{"property_id": seat.id, "value": "7"}],
+            "tags": [{"tag_id": seat.id, "value": "7"}],
         },
     )
     assert moved.status_code == 200, moved.text
-    assert [p["property_id"] for p in moved.json()["properties"]] == [seat.id]
-    assert await holding_values(definition.id) == []
+    assert [t["id"] for t in moved.json()["tags"]] == [seat.id]
+    assert await holding_values(table.id) == []
     assert await holding_values(seat.id) == sorted([series.id, override.id])
 
 
@@ -1185,7 +1270,7 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
     calendar, and asked for one initiative's events a guild calendar has
     nothing to contribute. What an event borrows from an initiative it has no
     initiative to borrow from: the guild is who can attend (nobody outside it),
-    property definitions are refused (clearing them is still a write it
+    an initiative's tags are refused (clearing its tags is still a write it
     takes), and a move across the scope line is refused both ways.
     """
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
@@ -1237,16 +1322,18 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
     assert response.status_code == 422
     assert response.json()["code"] == CommonMessages.PERSON_CANNOT_READ
 
-    definition = await create_property_definition(session, a.initiative)
-    route = a.g(f"/properties/calendar_event/{guild_event.id}")
+    theirs = await create_tag(
+        session, a.guild, initiative=a.initiative, type=PropertyType.text
+    )
+    route = a.g(f"/tags/values/calendar_event/{guild_event.id}")
     response = await client.put(
         route,
         headers=a.headers,
-        json={"values": [{"property_id": definition.id, "value": "anything"}]},
+        json={"tags": [{"tag_id": theirs.id, "value": "anything"}]},
     )
-    assert response.status_code == 404
-    assert response.json()["code"] == PropertyMessages.DEFINITION_NOT_FOUND
-    cleared = await client.put(route, headers=a.headers, json={"values": []})
+    assert response.status_code == 400
+    assert response.json()["code"] == TagMessages.INVALID_TAG_IDS
+    cleared = await client.put(route, headers=a.headers, json={"tags": []})
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["items"] == []
 

@@ -266,11 +266,14 @@ async def test_a_queue_becomes_a_project_of_tasks(session) -> None:
         )
     ) == sorted(
         [
-            ("project", converted, "tagged_with", "tag", tag.id),
             ("project", project.id, "references", "task", by_title["Bins"]),
             ("task", by_title["Hoover"], "related_to", "user", member.id),
         ]
     )
+    # The queue's tag is on the project it became.
+    assert await _rows(
+        session, f"SELECT entity_type, entity_id, tag_id FROM {s}.tag_values"
+    ) == [("project", converted, tag.id)]
     assert await _rows(
         session,
         f"SELECT resource_type, resource_id, user_id, level FROM {s}.resource_grants "

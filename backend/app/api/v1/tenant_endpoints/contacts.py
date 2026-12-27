@@ -58,8 +58,8 @@ from app.schemas.tenant.tool import serialize_tool
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import folders as folders_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 
 router = APIRouter(route_class=ActorRoute)
@@ -189,15 +189,14 @@ async def create_contact(
             grants=contact_in.grants,
             actor_user_id=current_user.id,
         )
-    if contact_in.tag_ids:
+    if contact_in.tags:
         await tags_service.set_entity_tags(
             session,
             tags_service.TOOL_TAG_LINKS[Tool.contact],
             guild_id=guild_context.guild_id,
             entity_id=contact.id,
-            tag_ids=contact_in.tag_ids,
+            tags=contact_in.tags,
         )
-    await metadata_service.write_on_create(session, contact, contact_in.properties)
     await folders_service.write_on_create(session, contact, contact_in.folder_id)
     await session.commit()
     return await read_after_write(session, contact.id, current_user, guild_context)
@@ -302,7 +301,7 @@ async def move_contact(
     holder = await contacts_service.community_holder(session, guild_context)
     await resource_access.require_stays_in(session, contact.initiative_id, None)
 
-    await metadata_service.drop_values(
+    await properties_service.drop_values(
         session, Tool.contact.value, [contact.id], moved=True
     )
     # The community's contacts are in no folder.
@@ -311,7 +310,7 @@ async def move_contact(
     contact.initiative_id = None
     contact.updated_at = datetime.now(UTC)
     session.add(contact)
-    await session.flush()
+    await tags_service.moved(session, Tool.contact.value, [contact.id])
     await ownership_service.give_to_install(
         session,
         Tool.contact,

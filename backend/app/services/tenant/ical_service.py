@@ -27,7 +27,7 @@ from app.schemas.tenant.ical import (
     ICalParseResult,
 )
 from app.services.export.markdown import plain_text
-from app.services.export.property_values import exported_properties
+from app.services.export.property_values import exported_properties, plain_tags
 from app.services.tenant import calendar_occurrences
 
 logger = logging.getLogger(__name__)
@@ -99,7 +99,7 @@ def event_export_dict(
             for attendee in event.attendees or []
             if attendee.user is not None
         ],
-        "tags": sorted(tag.name for tag in event.tags or []),
+        "tags": sorted(tag.name for tag in plain_tags(event)),
         "files": sorted(
             related.entity.name for related in files if related.entity is not None
         ),

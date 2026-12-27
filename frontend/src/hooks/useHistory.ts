@@ -20,16 +20,24 @@ import {
   readVersionBody,
   useNameVersion as useNameVersionMutation,
 } from "@/api/generated/history/history";
-import { ContentKind, type Tool } from "@/api/generated/initiativeAPI.schemas";
+import {
+  ContentKind,
+  PropertyType,
+  type TagSummary,
+  type Tool,
+} from "@/api/generated/initiativeAPI.schemas";
 import { type Held, isTag, PEOPLE_ON, setAt } from "@/components/tools/history/versions";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { type FieldSaveKind, useItemFieldSave } from "@/hooks/useFieldSave";
 import { propertySaves } from "@/hooks/useProperties";
+import { useTags } from "@/hooks/useTags";
 import { useSetToolTags } from "@/hooks/useToolTags";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
+import { tagsIn } from "@/lib/tags";
 import { isBuiltInTool } from "@/lib/tools";
 import { listFormat } from "@/ui/lib/intl";
+import { signatureValue } from "@/ui/properties/propertyHelpers";
 
 /** How many revisions a page of history holds. */
 const PAGE_SIZE = 100;
@@ -260,6 +268,9 @@ export const useVersionRestore = ({
     { onFailed: (error) => (refused.current = error) }
   );
   const setTags = useSetToolTags(kind as Tool);
+  // What kind each tag is, for one taken off since, which the item no
+  // longer says.
+  const known = useTags().data;
 
   return async (held: Held, body?: () => Promise<unknown>): Promise<void> => {
     const parts: [Part, () => Promise<unknown>][] = [];
@@ -273,7 +284,10 @@ export const useVersionRestore = ({
       if (ids) parts.push(["people", () => save({ [patch]: ids })]);
     }
     if (held.properties.size && isContentKind(kind)) {
-      const values = [...held.properties].filter(([, value]) => value !== null);
+      // A signature is its signer's alone: writing it back would sign it.
+      const values = [...held.properties].filter(
+        ([, value]) => value !== null && !signatureValue(value)
+      );
       const removed = [...held.properties].flatMap(([id, value]) => (value === null ? [id] : []));
       parts.push([
         "properties",
@@ -291,16 +305,44 @@ export const useVersionRestore = ({
       ]);
     }
     const tags = idsOf(item, "tags");
-    const tagIds = tags && setAt(tags, held.filed, isTag);
+    const current = itemField(item, "tags");
+    const carried = new Map(
+      (Array.isArray(current) ? (current as TagSummary[]) : []).map((tag) => [tag.id, tag])
+    );
+    // A value goes back on a tag of a known kind but a signature, which is
+    // its signer's alone.
+    const valued = (id: number) => {
+      const type = carried.get(id)?.type ?? known?.find((tag) => tag.id === id)?.type;
+      return Boolean(type) && type !== PropertyType.signature;
+    };
+    // A tag on it then and now whose value moved since takes that value
+    // back, emptied included.
+    const cameOrWent = new Set(held.filed.filter(isTag).map((end) => end.id));
+    const revalued = new Map(
+      [...held.tags].filter(([id]) => carried.has(id) && !cameOrWent.has(id) && valued(id))
+    );
+    const tagIds = tags && (setAt(tags, held.filed, isTag) ?? (revalued.size ? tags : null));
     if (tagIds) {
+      // A tag it still carries keeps its value, or takes back the one it
+      // held; one put back holds the value it had.
+      const given = [
+        ...tagsIn(tagIds.flatMap((id) => (revalued.has(id) ? [] : (carried.get(id) ?? [])))),
+        ...[...revalued].map(([tag_id, value]) => ({ tag_id, value })),
+        ...tagIds
+          .filter((id) => !carried.has(id))
+          .map((id) => {
+            const value = held.tags.get(id);
+            return value != null && valued(id) ? { tag_id: id, value } : { tag_id: id };
+          }),
+      ];
       // A tool's tags are set on the tags route; anything inside one sets
       // them with its own update.
       parts.push([
         "tags",
         () =>
           isBuiltInTool(kind)
-            ? setTags.mutateAsync({ id: item.id, tagIds })
-            : save({ tag_ids: tagIds }),
+            ? setTags.mutateAsync({ id: item.id, tags: given })
+            : save({ tags: given }),
       ]);
     }
 

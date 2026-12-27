@@ -301,7 +301,6 @@
       "comments": "Comentarios",
       "relationships": "Vínculos",
       "tags": "Etiquetas",
-      "properties": "Metadatos",
       "sharing": "Uso compartido",
       "members": "Miembros",
       "initiatives": "Iniciativas",
@@ -351,10 +350,6 @@
       "tags": {
         "read": "Leer etiquetas",
         "write": "Leer y cambiar etiquetas"
-      },
-      "properties": {
-        "read": "Leer los metadatos de la iniciativa y sus opciones",
-        "write": "Leer, crear y cambiar los metadatos de la iniciativa"
       },
       "sharing": {
         "read": "Ver quién tiene acceso a qué",

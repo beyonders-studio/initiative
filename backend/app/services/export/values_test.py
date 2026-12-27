@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from app.models.tenant.metadata import MetadataType
+from app.models.tenant.property import PropertyType
 from app.services.export.values import moment, plugin_value, property_value
 
 
@@ -36,7 +36,7 @@ def test_a_moment_keeps_its_time_in_the_readers_zone():
     assert moment(noon, "America/Los_Angeles") == "2026-10-20 12:30 PDT"
     assert moment("2026-10-20T19:30:00+00:00", None) == "2026-10-20 19:30 UTC"
     signed = SimpleNamespace(
-        type=MetadataType.signature,
+        type=PropertyType.signature,
         value={"name": "Ada L.", "signed_at": noon},
         options=None,
     )

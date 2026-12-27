@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException
 from fastapi import status as http_status
 from sqlalchemy import and_, or_
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.intake import (
@@ -46,8 +46,8 @@ from app.models.platform.plugin_service_registration import (
 from app.models.platform.user import User
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.intake import IntakeBinding, IntakeCase
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyDefinition, PropertyType
 from app.models.tenant.task import Task, TaskStatus, TaskType
 from app.services.marketplace import registrations as registrations_service
 from app.services.marketplace.registration_lookup import invalidate_registrations
@@ -380,17 +380,20 @@ async def _ideas_roles(
     fields = dict(
         (
             await session.exec(
-                select(MetadataDefinition.name, MetadataDefinition.id)
-                .where(MetadataDefinition.project_id == project_id)
+                select(PropertyDefinition.name, PropertyDefinition.id)
+                .where(
+                    col(PropertyDefinition.owner) == Tool.project.value,
+                    PropertyDefinition.owner_id == project_id,
+                )
                 .where(
                     or_(
                         and_(
-                            MetadataDefinition.name == CATEGORY_FIELD,
-                            MetadataDefinition.type == MetadataType.select,
+                            PropertyDefinition.name == CATEGORY_FIELD,
+                            PropertyDefinition.type == PropertyType.select,
                         ),
                         and_(
-                            MetadataDefinition.name == RELEASE_FIELD,
-                            MetadataDefinition.type == MetadataType.text,
+                            PropertyDefinition.name == RELEASE_FIELD,
+                            PropertyDefinition.type == PropertyType.text,
                         ),
                     )
                 )

@@ -18,8 +18,8 @@ import {
   type LayoutGrouping,
   type ListLayoutDefinitionOutput,
   type ListLayoutReadKind,
-  MetadataType,
   type PropertySummary,
+  PropertyType,
   type PropertyValuesSetRequest,
 } from "@/api/generated/initiativeAPI.schemas";
 import { dateTimeFormat } from "@/ui/lib/intl";
@@ -28,15 +28,19 @@ import { extractUser, PropertyValueCell } from "@/ui/properties/PropertyValueCel
 import {
   type PropertyDefinition,
   propertyStubFromDefinition,
+  type ValueHolder,
+  valueOn,
 } from "@/ui/properties/propertyHelpers";
 
+import type { TagEdit } from "./editing";
 import type { FieldDef, LayoutEnv } from "./fields";
 
 /** The key of the group an item with no value falls into. */
 export const NO_GROUP = "";
 
-/** What a drop from one group of a property into another writes. */
-export type PropertyMove = { properties: PropertyValuesSetRequest };
+/** What a drop from one group of a property, or of a tag that holds a value,
+ *  into another writes. */
+export type PropertyMove = { properties: PropertyValuesSetRequest } | { tags: TagEdit };
 
 /** A field a list can be grouped by, as what a layout offers is read from:
  *  one the field catalog offers, or a custom property whose values group. */
@@ -124,12 +128,12 @@ const groupsBy = (kind: ListLayoutReadKind, all: GroupingChoice[], id: string) =
   kind !== "board" || !all.some((each) => each.columns && each.id === id);
 
 const GROUPING_PROPERTIES: ReadonlySet<string> = new Set([
-  MetadataType.select,
-  MetadataType.multi_select,
-  MetadataType.user_reference,
-  MetadataType.checkbox,
+  PropertyType.select,
+  PropertyType.multi_select,
+  PropertyType.user_reference,
+  PropertyType.checkbox,
 ]);
-const DATE_PROPERTIES: ReadonlySet<string> = new Set([MetadataType.date, MetadataType.datetime]);
+const DATE_PROPERTIES: ReadonlySet<string> = new Set([PropertyType.date, PropertyType.datetime]);
 
 /**
  * What a list's items can be grouped by: the fields the catalog says group,
@@ -212,13 +216,11 @@ const bucketLabel = (key: string, bucket: DateBucket, t: LayoutEnv["t"]): string
  *  string reference stays a string. A key no item holds is a numeric id. */
 const personOf = (
   definition: PropertyDefinition,
-  items: readonly { properties: PropertySummary[] }[],
+  items: readonly ValueHolder[],
   key: string
 ): MemberId => {
   for (const item of items) {
-    const person = extractUser(
-      item.properties?.find((each) => each.property_id === definition.id)?.value
-    );
+    const person = extractUser(valueOn(item, definition)?.value);
     if (person && String(person.id) === key) return person.id;
   }
   return String(Number(key)) === key ? Number(key) : key;
@@ -226,25 +228,32 @@ const personOf = (
 
 const propertyMove = (
   definition: PropertyDefinition,
-  items: readonly { properties: PropertySummary[] }[]
+  items: readonly ValueHolder[]
 ): ((from: string, to: string) => PropertyMove) | undefined => {
   const id = definition.id;
-  const write = (to: string, value: unknown): PropertyMove => ({
-    properties:
-      to === NO_GROUP
-        ? { merge: true, removed: [id] }
-        : { merge: true, values: [{ property_id: id, value }] },
-  });
+  // Dropped where it has no value, it comes off.
+  const write = (to: string, value: unknown): PropertyMove =>
+    definition.tag
+      ? {
+          tags: to === NO_GROUP ? { remove_tag_ids: [id] } : { add_tags: [{ tag_id: id, value }] },
+        }
+      : {
+          properties:
+            to === NO_GROUP
+              ? { merge: true, removed: [id] }
+              : { merge: true, values: [{ property_id: id, value }] },
+        };
   switch (definition.type) {
-    case MetadataType.select:
+    case PropertyType.select:
       return (_from, to) => write(to, to);
-    case MetadataType.multi_select:
-      return (from, to) => ({
-        properties: { merge: true, options: [{ property_id: id, ...swap(from, to) }] },
-      });
-    case MetadataType.user_reference:
+    case PropertyType.multi_select:
+      return (from, to) =>
+        definition.tag
+          ? { tags: { options: [{ tag_id: id, ...swap(from, to) }] } }
+          : { properties: { merge: true, options: [{ property_id: id, ...swap(from, to) }] } };
+    case PropertyType.user_reference:
       return (_from, to) => write(to, personOf(definition, items, to));
-    case MetadataType.checkbox:
+    case PropertyType.checkbox:
       return (_from, to) => write(to, to === "true");
     default:
       return undefined;
@@ -258,7 +267,7 @@ const propertyMove = (
  * they are offered. The kind of item draws and moves its own fields' groups
  * (`own`).
  */
-export const offeredGroupings = <I extends { id: number; properties: PropertySummary[] }, M>({
+export const offeredGroupings = <I extends { id: number } & ValueHolder, M>({
   all,
   groupings,
   kind,
@@ -291,26 +300,22 @@ export const offeredGroupings = <I extends { id: number; properties: PropertySum
 
     const propertyHeader = (definition: PropertyDefinition, key: string): ReactNode => {
       switch (definition.type) {
-        case MetadataType.checkbox:
+        case PropertyType.checkbox:
           return label(
             t(key === "true" ? "layouts:groupings.checked" : "layouts:groupings.unchecked", {
               name: field.label,
             })
           );
-        case MetadataType.select:
-        case MetadataType.multi_select:
+        case PropertyType.select:
+        case PropertyType.multi_select:
           return (
             <PropertyValueCell
-              summary={summary(definition.type === MetadataType.select ? key : [key])}
+              summary={summary(definition.type === PropertyType.select ? key : [key])}
             />
           );
-        case MetadataType.user_reference: {
+        case PropertyType.user_reference: {
           const person = items
-            .map((item) =>
-              extractUser(
-                item.properties?.find((each) => each.property_id === definition.id)?.value
-              )
-            )
+            .map((item) => extractUser(valueOn(item, definition)?.value))
             .find((each) => each && String(each.id) === key);
           return person ? <PropertyValueCell summary={summary(person)} /> : named(key);
         }
@@ -322,7 +327,7 @@ export const offeredGroupings = <I extends { id: number; properties: PropertySum
     const header = (key: string): ReactNode => {
       if (entry.bucket && key !== NO_GROUP) return label(bucketLabel(key, entry.bucket, t));
       const { property } = field;
-      if (property && (key !== NO_GROUP || property.type === MetadataType.checkbox)) {
+      if (property && (key !== NO_GROUP || property.type === PropertyType.checkbox)) {
         return propertyHeader(property, key);
       }
       const drawn = property ? null : own.header(field, key);

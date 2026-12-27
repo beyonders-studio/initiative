@@ -202,9 +202,9 @@ const aFile = (name = "floor-plan.pdf") => new File(["%PDF"], name, { type: "app
 const sectionNamed = async (name: string) =>
   (await screen.findByRole("heading", { name })).closest("section") as HTMLElement;
 
-/** A label, which is fetched with everything else and drawn by no heading. */
+/** A link to a tag, which a graph leaves out until asked. */
 const tagRow = (): RelationshipRead => ({
-  ...row("tagged_with", "outbound", "combat"),
+  ...row("related_to", "outbound", "combat"),
   other: { ...tagEnd },
 });
 
@@ -231,14 +231,8 @@ describe("RelationsSection", () => {
     expect(screen.queryByRole("heading", { name: "Part of" })).not.toBeInTheDocument();
   });
 
-  // Counting the answer rather than what is drawn reported "some" over an
-  // empty panel, because a label comes back with everything else and no
-  // heading here draws it.
-  it.each([
-    ["nothing is connected", [] as RelationshipRead[]],
-    ["nothing it shows is", [tagRow()]],
-  ])("says so plainly when %s", async (_label, rows) => {
-    renderSection(rows);
+  it("says so plainly when nothing is connected", async () => {
+    renderSection([]);
 
     expect(await screen.findByText(/Nothing linked yet\./)).toBeInTheDocument();
     // No four ways of looking at nothing.
@@ -401,13 +395,11 @@ describe("RelationsSection", () => {
     const user = userEvent.setup();
     renderSection([row("attached", "outbound", "A brief"), tagRow()], true, "graph");
 
-    // One of the two links is a label, and it is not in the picture.
+    // One of the two links is to a tag, and it is not in the picture.
     expect(await screen.findByRole("region", { name: /1 thing/ })).toBeInTheDocument();
-    expect(screen.queryByText("Tagged")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("checkbox", { name: "Show tags" }));
     expect(await screen.findByRole("region", { name: /2 things/ })).toBeInTheDocument();
-    expect(screen.getByText("Tagged")).toBeInTheDocument();
   });
 
   it("says which project a link is in, when its name does not", async () => {

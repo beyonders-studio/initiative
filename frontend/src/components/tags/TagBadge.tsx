@@ -4,6 +4,7 @@ import { memo, type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
+import { tagLabel } from "@/lib/tags";
 import { ContextMenu, ContextMenuTrigger } from "@/ui/context-menu";
 import type { FieldRendererProps } from "@/ui/layouts/fields";
 import { colorCss, colorInk } from "@/ui/lib/colors";
@@ -35,6 +36,7 @@ export function TagBadge({
 }: TagBadgeProps) {
   const { t } = useTranslation("tags");
   const navigate = useNavigate();
+  const label = tagLabel(tag);
   const handleClick = onClick ?? (to && nested ? () => void navigate({ to }) : undefined);
   const isClickable = !!handleClick || !!to;
   // A chip that opens its tag has the tag's menu, mounted once first opened.
@@ -80,15 +82,15 @@ export function TagBadge({
   if (to && !nested) {
     // When onRemove is also set, wrap in a span so the button isn't nested inside the link
     chip = removeButton ? (
-      <span className={sharedClassName} style={sharedStyle} title={tag.name}>
+      <span className={sharedClassName} style={sharedStyle} title={label}>
         <Link to={to} className="truncate hover:underline">
-          {tag.name}
+          {label}
         </Link>
         {removeButton}
       </span>
     ) : (
-      <Link to={to} className={sharedClassName} style={sharedStyle} title={tag.name}>
-        <span className="truncate">{tag.name}</span>
+      <Link to={to} className={sharedClassName} style={sharedStyle} title={label}>
+        <span className="truncate">{label}</span>
       </Link>
     );
   } else {
@@ -119,9 +121,9 @@ export function TagBadge({
         }
         className={sharedClassName}
         style={sharedStyle}
-        title={tag.name}
+        title={label}
       >
-        <span className="truncate">{tag.name}</span>
+        <span className="truncate">{label}</span>
         {removeButton}
       </span>
     );
@@ -157,10 +159,7 @@ export function TagBadgeList({ tags, limit = 3, tagHref, nested, className }: Ta
         <TagBadge key={tag.id} tag={tag} size="sm" to={tagHref?.(tag)} nested={nested} />
       ))}
       {hidden.length > 0 && (
-        <span
-          className="text-muted-foreground text-xs"
-          title={hidden.map((tag) => tag.name).join(", ")}
-        >
+        <span className="text-muted-foreground text-xs" title={hidden.map(tagLabel).join(", ")}>
           {t("badge.more", { count: hidden.length })}
         </span>
       )}

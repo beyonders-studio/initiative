@@ -123,14 +123,22 @@ async def _build_settings(ctx: SectionContext) -> tuple[dict[str, Any], int] | N
 
 
 async def _build_tags(ctx: SectionContext) -> tuple[dict[str, Any], int] | None:
-    """The tag vocabulary. Envelopes reference tags by NAME, so without this
-    the definitions — colour, and the fact that a tag existed at all before
-    anything was tagged with it — do not survive a round trip."""
-    from sqlmodel import select
+    """The tag vocabulary: the community's tags that hold no value. Envelopes
+    reference tags by NAME, so without this the definitions — colour, and the
+    fact that a tag existed at all before anything was tagged with it — do not
+    survive a round trip. A tag that holds a value travels with the values
+    (``EnvelopePropertyValue``), an initiative's with its initiative."""
+    from sqlmodel import col, select
 
     from app.models.tenant.tag import Tag
 
-    rows = list(await ctx.session.exec(select(Tag).order_by(Tag.name.asc())))
+    rows = list(
+        await ctx.session.exec(
+            select(Tag)
+            .where(col(Tag.initiative_id).is_(None), col(Tag.type).is_(None))
+            .order_by(Tag.name.asc())
+        )
+    )
     if not rows:
         return None
     payload = {
@@ -430,6 +438,8 @@ EXEMPT: dict[str, str] = {
     # Operational ledgers about the app's own work. Restoring them would
     # describe a history that did not happen in the instance reading them.
     "data_jobs": "operational",
+    # How many things carry each tag, which triggers keep from tag_values.
+    "tag_uses": "derived",
     "webhook_deliveries": "operational",
     # What each subscription calls the community and its people, for a
     # receiver of this instance's alone.

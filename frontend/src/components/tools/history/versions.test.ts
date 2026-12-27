@@ -24,17 +24,10 @@ const newestFirst = (...revisions: RevisionRead[]) => [...revisions].reverse();
 const tagEdge = (tagId: number, action: "created" | "deleted", minutes: number) =>
   buildRevision({
     occurred_at: at(minutes),
-    source: "relationships",
+    source: "tag_values",
     action,
     changes: null,
-    source_row: {
-      source_type: "task",
-      source_id: TASK.id,
-      target_type: "tag",
-      target_id: tagId,
-      relationship_type: "tagged_with",
-      removed_at: null,
-    },
+    source_row: { entity_type: "task", entity_id: TASK.id, tag_id: tagId, value_boolean: true },
   });
 
 describe("groupVersions", () => {
@@ -160,6 +153,31 @@ describe("heldAt", () => {
     expect(held.fields).toEqual({});
   });
 
+  it("holds and lists a tag's value when its row was written again", () => {
+    const stage = (action: "created" | "deleted", text: string, minutes: number) =>
+      buildRevision({
+        occurred_at: at(minutes),
+        source: "tag_values",
+        action,
+        changes: null,
+        source_row: { entity_type: "task", entity_id: TASK.id, tag_id: 4, value_text: text },
+      });
+    const revisions = newestFirst(
+      buildRevision({ occurred_at: at(0) }),
+      stage("deleted", "Draft", 60),
+      stage("created", "Done", 60)
+    );
+    const oldest = groupVersions(revisions).at(-1);
+    if (!oldest) throw new Error("no versions");
+    const held = heldAt(revisions, oldest, TASK);
+    expect(held.filed).toEqual([]);
+    expect([...held.tags]).toEqual([[4, "Draft"]]);
+    // Listed as the value's change, not as the tag taken off and put back.
+    const changes = changesIn(revisions, TASK);
+    expect(changes.filed.size).toBe(0);
+    expect([...changes.tags]).toEqual([[4, { from: "Draft", to: "Done" }]]);
+  });
+
   it("holds each property at what its value was, none for one set since", () => {
     const value = (property: number, text: string | null) => ({
       entity_type: "task",
@@ -172,14 +190,14 @@ describe("heldAt", () => {
       buildRevision({ occurred_at: at(0) }),
       buildRevision({
         occurred_at: at(60),
-        source: "metadata_values",
+        source: "property_values",
         action: "created",
         changes: null,
         source_row: value(1, "new"),
       }),
       buildRevision({
         occurred_at: at(61),
-        source: "metadata_values",
+        source: "property_values",
         action: "updated",
         changes: { value_text: ["before", "after"] },
         source_row: value(2, "after"),
@@ -195,6 +213,39 @@ describe("heldAt", () => {
 });
 
 describe("changesIn", () => {
+  it("reads a signing as the signature the server reads back", () => {
+    const row = (signed: object) => ({
+      entity_type: "task",
+      entity_id: TASK.id,
+      tag_id: 9,
+      value_text: null,
+      value_datetime: null,
+      value_user_id: null,
+      ...signed,
+    });
+    const signedAt = at(60);
+    const changes = changesIn(
+      newestFirst(
+        buildRevision({
+          source: "tag_values",
+          action: "deleted",
+          changes: null,
+          source_row: row({}),
+        }),
+        buildRevision({
+          source: "tag_values",
+          action: "created",
+          changes: null,
+          source_row: row({ value_text: "Grace", value_datetime: signedAt, value_user_id: 3 }),
+        })
+      ),
+      TASK
+    );
+    expect([...changes.tags]).toEqual([
+      [9, { from: null, to: { user: { id: 3 }, name: "Grace", signed_at: signedAt } }],
+    ]);
+  });
+
   it("reads a link's other end, whichever side the item is on", () => {
     const changes = changesIn(
       [

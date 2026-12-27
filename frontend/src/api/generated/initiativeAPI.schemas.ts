@@ -574,130 +574,6 @@ export interface AccountsWithoutFactor {
   everyone: number;
 }
 
-/**
- * How a profile is dressed: a banner, a frame, trophies under it.
- *
- * Every value is an **id naming a catalog entry**, never an image. The client
- * resolves an id to artwork it already ships, so a decorated profile takes up
- * none of a community's upload allowance. An id this deployment's catalog doesn't
- * know simply renders nothing, which is what lets a profile keep wearing
- * something the store stopped offering.
- *
- * ``extra="forbid"``: the set of things a profile can wear is this list, and
- * a client sending a key that isn't here is told so rather than having it
- * quietly stored and never rendered.
- */
-export interface ProfileDecorationsOutput {
-  banner: string | null;
-  frame: string | null;
-  /**
-   * The colors picked for a frame that takes them; ignored for any other.
-   * @maxItems 2
-   */
-  frame_tint: string[];
-  /** @maxItems 6 */
-  trophies: string[];
-  /** The year on a decoration that carries one; ignored otherwise. */
-  grad_year: number | null;
-}
-
-/**
- * How a person appears to everyone else.
- *
- * Both halves of one idea, which is why it is one enum: what a person picks
- * for themselves, and what a reader of their name is shown. The picked value
- * is a standing preference on the account; the shown value is that preference
- * narrowed by what the process can see — whether they have Initiative open at
- * all, and whether anyone has touched it lately — which is decided in one
- * place (``app.services.platform.presence``).
- *
- * ``idle`` is the one a person may either pick or be given: left on
- * ``online``, an account that goes quiet is shown it anyway, and picking it
- * outright is how someone says they would rather look that way regardless.
- *
- * Not to be confused with ``UserStatus`` (the account's standing, which is not
- * the account holder's to write) or ``custom_status`` (the line they wrote).
- */
-export type Presence = (typeof Presence)[keyof typeof Presence];
-
-export const Presence = {
-  online: "online",
-  idle: "idle",
-  busy: "busy",
-  offline: "offline",
-} as const;
-
-/**
- * Who wrote a comment.
- *
- * An address never reaches a community, so there is none here; the handle names
- * the author, and ``display_name`` is the name they set in this community.
- *
- * It carries what a picture needs to be drawn the way it is drawn everywhere
- * else — the decorations and how they are appearing — because a comment is
- * one of the places a person appears at a size where both are legible.
- * Neither is private: the same two are on the public profile.
- */
-export interface CommentAuthor {
-  /** Its id. */
-  id: number;
-  username: string;
-  discriminator: number;
-  display_name?: string | null;
-  avatar_url?: string | null;
-  profile_decorations?: ProfileDecorationsOutput;
-  /**
-   * How they appear, at the moment this was serialized.
-   *
-   * Computed rather than stamped by each endpoint: a comment author is
-   * built in nine places, and what a reader is shown is not a column
-   * anything could select — it is what the account picked narrowed by which
-   * sockets are open. So it is read where the shape is made rather than
-   * passed down to it.
-   */
-  readonly presence: Presence;
-}
-
-/**
- * Who reacted, named the way comment authors are named.
- */
-export interface ReactionUser {
-  /** Its id. */
-  id: number;
-  username: string;
-  discriminator: number;
-  display_name?: string | null;
-  avatar_url?: string | null;
-}
-
-/**
- * One emoji on one target, and who chose it.
- */
-export interface ReactionGroup {
-  /** The emoji. */
-  emoji: string;
-  /** How many people chose it. */
-  count: number;
-  /** Whether the reader is one of them. */
-  reacted: boolean;
-  /**
-   * The first few people who reacted, oldest first; ``count`` is how
-   * many there are.
-   */
-  users: ReactionUser[];
-}
-
-/**
- * The newest comment somebody else made on an item.
- */
-export interface ActivityComment {
-  /** Its id. */
-  id: number;
-  content: string;
-  author: CommentAuthor | null;
-  reactions: ReactionGroup[];
-}
-
 export type SearchEntityType = (typeof SearchEntityType)[keyof typeof SearchEntityType];
 
 export const SearchEntityType = {
@@ -745,7 +621,6 @@ export const Verb = {
   moved: "moved",
   scheduled: "scheduled",
   published: "published",
-  reported: "reported",
 } as const;
 
 /**
@@ -760,682 +635,6 @@ export interface UserPublic {
   avatar_url: string | null;
   status: UserStatus;
   display_name: string | null;
-}
-
-/**
- * Who did something to a row: what its ``created_by`` (made it) or
- * ``deleted_by`` (put it in the trash) names.
- */
-export type ActorKind = (typeof ActorKind)[keyof typeof ActorKind];
-
-export const ActorKind = {
-  member: "member",
-  plugin: "plugin",
-  system: "system",
-} as const;
-
-export type TaskPriority = (typeof TaskPriority)[keyof typeof TaskPriority];
-
-export const TaskPriority = {
-  low: "low",
-  medium: "medium",
-  high: "high",
-  urgent: "urgent",
-} as const;
-
-/**
- * How a repeating task's next date is counted.
- */
-export type RecurrenceStrategy = (typeof RecurrenceStrategy)[keyof typeof RecurrenceStrategy];
-
-export const RecurrenceStrategy = {
-  fixed: "fixed",
-  rolling: "rolling",
-} as const;
-
-export type TaskStatusCategory = (typeof TaskStatusCategory)[keyof typeof TaskStatusCategory];
-
-export const TaskStatusCategory = {
-  backlog: "backlog",
-  todo: "todo",
-  in_progress: "in_progress",
-  done: "done",
-} as const;
-
-export interface TaskStatusRead {
-  /**
-   * Its name.
-   * @minLength 1
-   * @maxLength 100
-   */
-  name: string;
-  /** Where it stands in the work, from backlog to done. */
-  category: TaskStatusCategory;
-  /**
-   * Where it goes: lower comes first.
-   * @minimum 0
-   */
-  position: number;
-  /** Whether new tasks start in it. */
-  is_default: boolean;
-  /**
-   * Its color: a hex color, or the name of a preset such as `red`.
-   * @minLength 3
-   * @maxLength 9
-   */
-  color: string;
-  /**
-   * Its icon's name.
-   * @minLength 1
-   * @maxLength 64
-   */
-  icon: string;
-  /** Its id. */
-  id: number;
-  /** The project it is in. */
-  project_id: number;
-}
-
-/**
- * What a new task of a type starts with, field by field, where whoever
- * makes it leaves that field empty. A repeat starts only on a task with a
- * date to count from.
- */
-export interface TaskTypeStartingValues {
-  /** Its description. */
-  description?: string | null;
-  /**
-   * Its checklist.
-   * @maxItems 50
-   * @items.minLength 1
-   * @items.maxLength 2000
-   */
-  checklist?: string[];
-  /** Its priority. */
-  priority?: TaskPriority | null;
-  /** How it repeats. */
-  recurrence?: string | null;
-  /**
-   * Whether the next one is counted from the due date (``fixed``) or from when this
-   * one was finished (``rolling``).
-   */
-  recurrence_strategy?: RecurrenceStrategy | null;
-  /** The most times a day one that repeats by the hour may be done. */
-  recurrence_limit?: number | null;
-}
-
-/**
- * One kind of task in a project, and the shape its page is drawn as until
- * the page is changed.
- */
-export interface TaskTypeRead {
-  /** Its id. */
-  id: number;
-  /** The project it is in. */
-  project_id: number;
-  /** Its name. */
-  name: string;
-  /** Where it goes: lower comes first. */
-  position: number;
-  /** Whether new tasks are of it. */
-  is_default: boolean;
-  /** Its color: a hex color, or the name of a preset such as `red`. */
-  color: string;
-  /** Its icon's name. */
-  icon: string;
-  /** The layout its tasks' page starts with. */
-  layout_preset: string;
-  /** What a new task of it starts with. */
-  starting_values: TaskTypeStartingValues | null;
-}
-
-/**
- * Minimal assignee data for task lists.
- *
- * A person appears here, so it follows the same two rules every other
- * community-scoped shape does: the handle is always present and is what renders
- * when there is no name to show, and ``display_name`` is the name the person
- * set in this community.
- */
-export interface TaskAssigneeSummary {
-  /** Its id. */
-  id: number;
-  username: string;
-  discriminator: number;
-  display_name: string | null;
-  avatar_url: string | null;
-  status: UserStatus;
-}
-
-/**
- * What somebody asked to approve a task answered.
- */
-export type ApprovalAnswer = (typeof ApprovalAnswer)[keyof typeof ApprovalAnswer];
-
-export const ApprovalAnswer = {
-  approved: "approved",
-  changes_requested: "changes_requested",
-} as const;
-
-/**
- * Somebody asked to approve a task, and their answer. ``created_by`` is who
- * asked.
- */
-export interface TaskApprovalRead {
-  /** The person who made it; ``null`` when a plug-in or Initiative did. */
-  created_by: number | null;
-  /** Whether a member, a plug-in or Initiative made it. */
-  created_by_kind: ActorKind;
-  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
-  created_by_install: number | null;
-  /** Its id. */
-  id: number;
-  /**
-   * Who is asked; ``null`` once they have left, until somebody asks another in
-   * their place.
-   */
-  approver: TaskAssigneeSummary | null;
-  /** What they answered; ``null`` until they answer. */
-  answer: ApprovalAnswer | null;
-  /** When they answered. */
-  answered_at: string | null;
-}
-
-export interface ChecklistProgress {
-  /** How many items are ticked. */
-  completed: number;
-  /** How many items there are. */
-  total: number;
-}
-
-/**
- * The task a task is part of: the target of its ``part_of`` edge.
- */
-export interface TaskParentSummary {
-  /** Its id. */
-  id: number;
-  /** Its title. */
-  title: string;
-}
-
-/**
- * Lightweight tag representation for embedding in other schemas.
- */
-export interface TagSummary {
-  /** Its id. */
-  id: number;
-  /** Its name. */
-  name: string;
-  /** Its color: a hex color, or the name of a preset such as `red`. */
-  color: string;
-}
-
-/**
- * What a metadata definition's values are.
- *
- * The property types, which every owner may define, and beside them the
- * kinds only a plug-in's definitions take: ``link`` and ``badge``, and
- * ``json`` for a key its manifest declares no field for.
- */
-export type MetadataType = (typeof MetadataType)[keyof typeof MetadataType];
-
-export const MetadataType = {
-  text: "text",
-  number: "number",
-  checkbox: "checkbox",
-  date: "date",
-  datetime: "datetime",
-  url: "url",
-  select: "select",
-  multi_select: "multi_select",
-  user_reference: "user_reference",
-  currency: "currency",
-  scale: "scale",
-  counter: "counter",
-  file: "file",
-  signature: "signature",
-  link: "link",
-  badge: "badge",
-  json: "json",
-} as const;
-
-/**
- * One option entry for select / multi_select property definitions.
- */
-export interface PropertyOption {
-  /**
-   * What a value stores.
-   * @minLength 1
-   * @maxLength 64
-   * @pattern ^[A-Za-z0-9][A-Za-z0-9_\-]*$
-   */
-  value: string;
-  /**
-   * What people read.
-   * @minLength 1
-   * @maxLength 100
-   */
-  label: string;
-  /** Its color: a hex color, or the name of a preset such as `red`. */
-  color?: string | null;
-}
-
-/**
- * The ISO 4217 code a money property's amounts are in.
- */
-export type CurrencyCode = (typeof CurrencyCode)[keyof typeof CurrencyCode];
-
-export const CurrencyCode = {
-  AED: "AED",
-  AFN: "AFN",
-  ALL: "ALL",
-  AMD: "AMD",
-  AOA: "AOA",
-  ARS: "ARS",
-  AUD: "AUD",
-  AWG: "AWG",
-  AZN: "AZN",
-  BAM: "BAM",
-  BBD: "BBD",
-  BDT: "BDT",
-  BHD: "BHD",
-  BIF: "BIF",
-  BMD: "BMD",
-  BND: "BND",
-  BOB: "BOB",
-  BRL: "BRL",
-  BSD: "BSD",
-  BTN: "BTN",
-  BWP: "BWP",
-  BYN: "BYN",
-  BZD: "BZD",
-  CAD: "CAD",
-  CDF: "CDF",
-  CHF: "CHF",
-  CLP: "CLP",
-  CNY: "CNY",
-  COP: "COP",
-  CRC: "CRC",
-  CUP: "CUP",
-  CVE: "CVE",
-  CZK: "CZK",
-  DJF: "DJF",
-  DKK: "DKK",
-  DOP: "DOP",
-  DZD: "DZD",
-  EGP: "EGP",
-  ERN: "ERN",
-  ETB: "ETB",
-  EUR: "EUR",
-  FJD: "FJD",
-  FKP: "FKP",
-  GBP: "GBP",
-  GEL: "GEL",
-  GHS: "GHS",
-  GIP: "GIP",
-  GMD: "GMD",
-  GNF: "GNF",
-  GTQ: "GTQ",
-  GYD: "GYD",
-  HKD: "HKD",
-  HNL: "HNL",
-  HTG: "HTG",
-  HUF: "HUF",
-  IDR: "IDR",
-  ILS: "ILS",
-  INR: "INR",
-  IQD: "IQD",
-  IRR: "IRR",
-  ISK: "ISK",
-  JMD: "JMD",
-  JOD: "JOD",
-  JPY: "JPY",
-  KES: "KES",
-  KGS: "KGS",
-  KHR: "KHR",
-  KMF: "KMF",
-  KPW: "KPW",
-  KRW: "KRW",
-  KWD: "KWD",
-  KYD: "KYD",
-  KZT: "KZT",
-  LAK: "LAK",
-  LBP: "LBP",
-  LKR: "LKR",
-  LRD: "LRD",
-  LSL: "LSL",
-  LYD: "LYD",
-  MAD: "MAD",
-  MDL: "MDL",
-  MGA: "MGA",
-  MKD: "MKD",
-  MMK: "MMK",
-  MNT: "MNT",
-  MOP: "MOP",
-  MRU: "MRU",
-  MUR: "MUR",
-  MVR: "MVR",
-  MWK: "MWK",
-  MXN: "MXN",
-  MYR: "MYR",
-  MZN: "MZN",
-  NAD: "NAD",
-  NGN: "NGN",
-  NIO: "NIO",
-  NOK: "NOK",
-  NPR: "NPR",
-  NZD: "NZD",
-  OMR: "OMR",
-  PAB: "PAB",
-  PEN: "PEN",
-  PGK: "PGK",
-  PHP: "PHP",
-  PKR: "PKR",
-  PLN: "PLN",
-  PYG: "PYG",
-  QAR: "QAR",
-  RON: "RON",
-  RSD: "RSD",
-  RUB: "RUB",
-  RWF: "RWF",
-  SAR: "SAR",
-  SBD: "SBD",
-  SCR: "SCR",
-  SDG: "SDG",
-  SEK: "SEK",
-  SGD: "SGD",
-  SHP: "SHP",
-  SLE: "SLE",
-  SOS: "SOS",
-  SRD: "SRD",
-  SSP: "SSP",
-  STN: "STN",
-  SVC: "SVC",
-  SYP: "SYP",
-  SZL: "SZL",
-  THB: "THB",
-  TJS: "TJS",
-  TMT: "TMT",
-  TND: "TND",
-  TOP: "TOP",
-  TRY: "TRY",
-  TTD: "TTD",
-  TWD: "TWD",
-  TZS: "TZS",
-  UAH: "UAH",
-  UGX: "UGX",
-  USD: "USD",
-  UYU: "UYU",
-  UZS: "UZS",
-  VED: "VED",
-  VES: "VES",
-  VND: "VND",
-  VUV: "VUV",
-  WST: "WST",
-  XAF: "XAF",
-  XCD: "XCD",
-  XCG: "XCG",
-  XOF: "XOF",
-  XPF: "XPF",
-  YER: "YER",
-  ZAR: "ZAR",
-  ZMW: "ZMW",
-  ZWG: "ZWG",
-} as const;
-
-/**
- * How a counter field is drawn: a number, a progress bar or a segmented
- * clock. A bar and a clock need both bounds; a counter without them is
- * drawn as a number.
- */
-export type CounterLook = (typeof CounterLook)[keyof typeof CounterLook];
-
-export const CounterLook = {
-  number: "number",
-  bar: "bar",
-  clock: "clock",
-} as const;
-
-/**
- * How a counter field moves: by ``step`` a tap, never past ``min`` or
- * ``max``, and back to ``initial`` on a reset. A counter with no value
- * holds ``initial``. ``look`` is how it is drawn wherever a list's layout
- * says nothing else.
- */
-export interface CounterSettingsOutput {
-  /**
-   * How far one step moves it.
-   * @exclusiveMinimum 0
-   */
-  step: number;
-  /** The lowest it goes; ``null`` for no limit. */
-  min: number | null;
-  /** The highest it goes; ``null`` for no limit. */
-  max: number | null;
-  /** What it starts at, and goes back to on a reset. */
-  initial: number;
-  /** How it is drawn. */
-  look: CounterLook;
-}
-
-/**
- * A custom property and the value it has on something.
- */
-export interface PropertySummary {
-  /** The property. */
-  property_id: number;
-  /** Its name. */
-  name: string;
-  /** What it holds. */
-  type: MetadataType;
-  /** The project whose metadata it is, where it is one's. */
-  project_id: number | null;
-  /** The collection whose metadata it is, where it is one's. */
-  collection_id: number | null;
-  /** The installed plug-in that added it; ``null`` for one people made. */
-  install_id: number | null;
-  /** What that plug-in calls it. */
-  key: string | null;
-  /** For a select or multi-select, its options. */
-  options: PropertyOption[] | null;
-  /** A money property's currency. */
-  currency: CurrencyCode | null;
-  /** A counter's step, bounds and reset value. */
-  counter: CounterSettingsOutput | null;
-  /** Shaped by the definition's type. For user_reference, a person: id, username, discriminator, display_name and avatar_url, or an PluginPerson when the reader is an installed plug-in. For file, a file: id, name, file_type and smart_link_url, or its id alone where the reader cannot open it. For signature, the signer as user (a person, shaped as user_reference's), the name they typed and when they signed: user, name and signed_at. A plug-in's value is as the plug-in wrote it: a list field's an array of its elements, newest first, each with its ref, and a value with a state the state beside it. */
-  value: unknown;
-}
-
-/**
- * What a link means.
- *
- * - ``attached``: the two are kept together.
- * - ``depends_on``: the source can't go ahead until the target is finished.
- *   The next four are kinds of it, for a task that waits on a task, an event
- *   or a project. Asking for ``depends_on`` finds them too, and two things
- *   have one of the five at most each way: making another changes it.
- * - ``starts_after_finish``: the source can't start until the target finishes.
- * - ``starts_after_start``: the source can't start until the target starts.
- * - ``finishes_after_finish``: the source can't finish until the target
- *   finishes.
- * - ``finishes_after_start``: the source can't finish until the target starts.
- * - ``part_of``: the source is a piece of the target.
- * - ``tagged_with``: the source carries the target, a tag.
- * - ``references``: the source's text names the target.
- * - ``related_to``: the two belong together.
- */
-export type RelationshipType = (typeof RelationshipType)[keyof typeof RelationshipType];
-
-export const RelationshipType = {
-  attached: "attached",
-  depends_on: "depends_on",
-  starts_after_finish: "starts_after_finish",
-  starts_after_start: "starts_after_start",
-  finishes_after_finish: "finishes_after_finish",
-  finishes_after_start: "finishes_after_start",
-  part_of: "part_of",
-  tagged_with: "tagged_with",
-  references: "references",
-  related_to: "related_to",
-} as const;
-
-/**
- * One edge from or to a task of a project, as it is stored: the source
- * depends on, is part of, or is related to the target.
- */
-export interface TaskEdgeRead {
-  /** Its id. */
-  id: number;
-  /** The task that waits on, or is part of, the other. */
-  source_id: number;
-  /** The task it waits on, or is part of. */
-  target_id: number;
-  /** How the source is tied to the target. */
-  relationship_type: RelationshipType;
-}
-
-/**
- * Lightweight schema for task list endpoints - excludes heavy nested data
- */
-export interface TaskListRead {
-  /** The person who made it; ``null`` when a plug-in or Initiative did. */
-  created_by: number | null;
-  /** Whether a member, a plug-in or Initiative made it. */
-  created_by_kind: ActorKind;
-  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
-  created_by_install: number | null;
-  /** Its title. */
-  title: string;
-  /** How pressing it is. */
-  priority: TaskPriority;
-  /** When work on it starts. */
-  start_date: string | null;
-  /** When it is due. */
-  due_date: string | null;
-  /** How it repeats, as RFC 5545 lines; ``null`` for one that doesn't. */
-  recurrence: string | null;
-  /**
-   * Whether the next one is counted from the due date (``fixed``) or from when this
-   * one was finished (``rolling``).
-   */
-  recurrence_strategy: RecurrenceStrategy;
-  /** The most times a day a task that repeats by the hour may be done. */
-  recurrence_limit: number | null;
-  /**
-   * The description's opening words, as plain text. The whole text is on one task's
-   * own read.
-   */
-  description_excerpt: string | null;
-  /** Whether it has a description. */
-  has_description: boolean;
-  /** Its id. */
-  id: number;
-  /** The project it is in. */
-  project_id: number;
-  /** Its status. */
-  task_status_id: number;
-  /** Its status, to show. */
-  task_status: TaskStatusRead;
-  /** Which of its project's task types the task is. */
-  task_type_id: number;
-  /** Its type. */
-  task_type: TaskTypeRead;
-  /** When it was made. */
-  created_at: string;
-  /** When it last changed. */
-  updated_at: string;
-  /** When it was finished; ``null`` while it isn't. */
-  completed_at: string | null;
-  /** Where it goes: lower comes first. */
-  position: number;
-  /** When it was archived; `null` while it is live. */
-  archived_at: string | null;
-  /** The people on it. */
-  assignees: TaskAssigneeSummary[];
-  /** Who it asks to approve it, in the order they were asked. */
-  approvals: TaskApprovalRead[];
-  /** How many of its series came before it. */
-  recurrence_occurrence_count: number;
-  /** How many minutes the start is moved by to land on the rule's days. */
-  recurrence_shift: number;
-  /** The start its ``fixed`` series is counted from. */
-  recurrence_anchor: string | null;
-  /**
-   * How many of the series came before that start.
-   * @minimum 0
-   */
-  recurrence_anchor_count: number;
-  /** No occurrence of the series starts after this; None while it goes on. */
-  recurrence_until: string | null;
-  /** How many comments it has. */
-  comment_count: number;
-  /** How many things it depends on are not finished. */
-  blocked_by_open_count: number;
-  /** The community it is in. */
-  community_id: number | null;
-  /** What its community is called. */
-  community_name: string | null;
-  /** What its project is called. */
-  project_name: string | null;
-  /** The initiative it is in. */
-  initiative_id: number | null;
-  /** What its initiative is called. */
-  initiative_name: string | null;
-  /** Its initiative's color. */
-  initiative_color: string | null;
-  /** How much of its checklist is ticked; ``null`` for a task with none. */
-  checklist_progress: ChecklistProgress | null;
-  /** The task this one is part of, where the reader can open it. */
-  parent: TaskParentSummary | null;
-  /**
-   * How many of its subtasks are done, of those not archived; ``null`` for a task
-   * with none.
-   */
-  subtask_progress: ChecklistProgress | null;
-  /** Its tags. */
-  tags: TagSummary[];
-  /** Its custom property values. */
-  properties: PropertySummary[];
-  /**
-   * Its dependencies and part-of links to other tasks, either way, oldest
-   * first, where the reader can open the other task too. A link between two
-   * listed tasks is on both rows.
-   */
-  relations: TaskEdgeRead[];
-}
-
-export type RSVPStatus = (typeof RSVPStatus)[keyof typeof RSVPStatus];
-
-export const RSVPStatus = {
-  pending: "pending",
-  accepted: "accepted",
-  declined: "declined",
-  tentative: "tentative",
-} as const;
-
-/**
- * An event as its card shows it.
- */
-export interface ActivityEvent {
-  start_at: string;
-  end_at: string;
-  all_day: boolean;
-  /**
-   * The reader's answer; ``null`` where they aren't asked, or the event
-   * repeats and is answered a date at a time.
-   */
-  rsvp_status: RSVPStatus | null;
-}
-
-/**
- * What an item's latest move took it from. A value it did not move is
- * ``null``.
- */
-export interface ActivityWas {
-  task_status: TaskStatusRead | null;
-  start_date: string | null;
-  due_date: string | null;
-  start_at: string | null;
 }
 
 /**
@@ -1458,15 +657,6 @@ export interface ActivityEntry {
   latest: string;
   /** What happened, each once. */
   verbs: Verb[];
-  /** The latest of it. */
-  latest_verb: Verb;
-  /** What the latest change touched, by the names the change log gives. */
-  latest_changed: string[];
-  /**
-   * The plug-in that made the latest change, by install; ``null`` when a
-   * person did.
-   */
-  latest_install: number | null;
   /**
    * What was edited on it, each once: its fields by name, ``body``
    * for its text.
@@ -1483,16 +673,6 @@ export interface ActivityEntry {
   installs: number[];
   /** How many people and plug-ins did, the ones named included. */
   actor_count: number;
-  /** The task it is, as it is now. */
-  task: TaskListRead | null;
-  /** The event it is, as it is now. */
-  event: ActivityEvent | null;
-  /** Whether it has a conversation. */
-  commentable: boolean;
-  /** The newest comment on it by somebody else, where it was commented on. */
-  comment: ActivityComment | null;
-  /** What its latest move took it from, for whoever can read its history. */
-  was: ActivityWas | null;
 }
 
 export interface ActivityFeedPage {
@@ -1502,6 +682,18 @@ export interface ActivityFeedPage {
   page_size: number;
   has_next: boolean;
 }
+
+/**
+ * Who did something to a row: what its ``created_by`` (made it) or
+ * ``deleted_by`` (put it in the trash) names.
+ */
+export type ActorKind = (typeof ActorKind)[keyof typeof ActorKind];
+
+export const ActorKind = {
+  member: "member",
+  plugin: "plugin",
+  system: "system",
+} as const;
 
 /**
  * A part of administering a community, held as a whole.
@@ -1873,6 +1065,16 @@ export interface AppConfig {
   /** The newest desktop app release this server's web app runs on. */
   min_desktop_version: string;
 }
+
+/**
+ * What somebody asked to approve a task answered.
+ */
+export type ApprovalAnswer = (typeof ApprovalAnswer)[keyof typeof ApprovalAnswer];
+
+export const ApprovalAnswer = {
+  approved: "approved",
+  changes_requested: "changes_requested",
+} as const;
 
 /**
  * Many things of one kind to archive, or to take back out, together: every
@@ -2534,12 +1736,15 @@ export interface BulkResponse {
 }
 
 /**
- * A property and the value to give it.
+ * A tag to put on a thing, and its value there.
  */
-export interface PropertyValueInput {
-  /** The property. */
-  property_id: number;
-  /** Its value, shaped by the property's type. ``null`` clears it. */
+export interface TagValueInput {
+  /** The tag. */
+  tag_id: number;
+  /**
+   * Its value, shaped by the tag's type; left out for a tag that holds
+   * none, and ``null`` for one left empty.
+   */
   value?: unknown;
 }
 
@@ -2581,8 +1786,6 @@ export interface ResourceGrantSchema {
 }
 
 export interface CalendarCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * Its name.
    * @minLength 1
@@ -2601,13 +1804,319 @@ export interface CalendarCreate {
    * whole community.
    */
   initiative_id?: number | null;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
   /**
    * Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
    * initiative, or of the community, can read it.
    */
   grants?: ResourceGrantSchema[];
+}
+
+/**
+ * What a property's values are.
+ *
+ * The property types, which every owner may define, and beside them the
+ * kinds only a plug-in's definitions take: ``link`` and ``badge``, and
+ * ``json`` for a key its manifest declares no field for.
+ */
+export type PropertyType = (typeof PropertyType)[keyof typeof PropertyType];
+
+export const PropertyType = {
+  text: "text",
+  number: "number",
+  checkbox: "checkbox",
+  date: "date",
+  datetime: "datetime",
+  url: "url",
+  select: "select",
+  multi_select: "multi_select",
+  user_reference: "user_reference",
+  currency: "currency",
+  scale: "scale",
+  counter: "counter",
+  file: "file",
+  signature: "signature",
+  link: "link",
+  badge: "badge",
+  json: "json",
+} as const;
+
+/**
+ * One option entry for select / multi_select property definitions.
+ */
+export interface PropertyOption {
+  /**
+   * What a value stores.
+   * @minLength 1
+   * @maxLength 64
+   * @pattern ^[A-Za-z0-9][A-Za-z0-9_\-]*$
+   */
+  value: string;
+  /**
+   * What people read.
+   * @minLength 1
+   * @maxLength 100
+   */
+  label: string;
+  /** Its color: a hex color, or the name of a preset such as `red`. */
+  color?: string | null;
+}
+
+/**
+ * The ISO 4217 code a money property's amounts are in.
+ */
+export type CurrencyCode = (typeof CurrencyCode)[keyof typeof CurrencyCode];
+
+export const CurrencyCode = {
+  AED: "AED",
+  AFN: "AFN",
+  ALL: "ALL",
+  AMD: "AMD",
+  AOA: "AOA",
+  ARS: "ARS",
+  AUD: "AUD",
+  AWG: "AWG",
+  AZN: "AZN",
+  BAM: "BAM",
+  BBD: "BBD",
+  BDT: "BDT",
+  BHD: "BHD",
+  BIF: "BIF",
+  BMD: "BMD",
+  BND: "BND",
+  BOB: "BOB",
+  BRL: "BRL",
+  BSD: "BSD",
+  BTN: "BTN",
+  BWP: "BWP",
+  BYN: "BYN",
+  BZD: "BZD",
+  CAD: "CAD",
+  CDF: "CDF",
+  CHF: "CHF",
+  CLP: "CLP",
+  CNY: "CNY",
+  COP: "COP",
+  CRC: "CRC",
+  CUP: "CUP",
+  CVE: "CVE",
+  CZK: "CZK",
+  DJF: "DJF",
+  DKK: "DKK",
+  DOP: "DOP",
+  DZD: "DZD",
+  EGP: "EGP",
+  ERN: "ERN",
+  ETB: "ETB",
+  EUR: "EUR",
+  FJD: "FJD",
+  FKP: "FKP",
+  GBP: "GBP",
+  GEL: "GEL",
+  GHS: "GHS",
+  GIP: "GIP",
+  GMD: "GMD",
+  GNF: "GNF",
+  GTQ: "GTQ",
+  GYD: "GYD",
+  HKD: "HKD",
+  HNL: "HNL",
+  HTG: "HTG",
+  HUF: "HUF",
+  IDR: "IDR",
+  ILS: "ILS",
+  INR: "INR",
+  IQD: "IQD",
+  IRR: "IRR",
+  ISK: "ISK",
+  JMD: "JMD",
+  JOD: "JOD",
+  JPY: "JPY",
+  KES: "KES",
+  KGS: "KGS",
+  KHR: "KHR",
+  KMF: "KMF",
+  KPW: "KPW",
+  KRW: "KRW",
+  KWD: "KWD",
+  KYD: "KYD",
+  KZT: "KZT",
+  LAK: "LAK",
+  LBP: "LBP",
+  LKR: "LKR",
+  LRD: "LRD",
+  LSL: "LSL",
+  LYD: "LYD",
+  MAD: "MAD",
+  MDL: "MDL",
+  MGA: "MGA",
+  MKD: "MKD",
+  MMK: "MMK",
+  MNT: "MNT",
+  MOP: "MOP",
+  MRU: "MRU",
+  MUR: "MUR",
+  MVR: "MVR",
+  MWK: "MWK",
+  MXN: "MXN",
+  MYR: "MYR",
+  MZN: "MZN",
+  NAD: "NAD",
+  NGN: "NGN",
+  NIO: "NIO",
+  NOK: "NOK",
+  NPR: "NPR",
+  NZD: "NZD",
+  OMR: "OMR",
+  PAB: "PAB",
+  PEN: "PEN",
+  PGK: "PGK",
+  PHP: "PHP",
+  PKR: "PKR",
+  PLN: "PLN",
+  PYG: "PYG",
+  QAR: "QAR",
+  RON: "RON",
+  RSD: "RSD",
+  RUB: "RUB",
+  RWF: "RWF",
+  SAR: "SAR",
+  SBD: "SBD",
+  SCR: "SCR",
+  SDG: "SDG",
+  SEK: "SEK",
+  SGD: "SGD",
+  SHP: "SHP",
+  SLE: "SLE",
+  SOS: "SOS",
+  SRD: "SRD",
+  SSP: "SSP",
+  STN: "STN",
+  SVC: "SVC",
+  SYP: "SYP",
+  SZL: "SZL",
+  THB: "THB",
+  TJS: "TJS",
+  TMT: "TMT",
+  TND: "TND",
+  TOP: "TOP",
+  TRY: "TRY",
+  TTD: "TTD",
+  TWD: "TWD",
+  TZS: "TZS",
+  UAH: "UAH",
+  UGX: "UGX",
+  USD: "USD",
+  UYU: "UYU",
+  UZS: "UZS",
+  VED: "VED",
+  VES: "VES",
+  VND: "VND",
+  VUV: "VUV",
+  WST: "WST",
+  XAF: "XAF",
+  XCD: "XCD",
+  XCG: "XCG",
+  XOF: "XOF",
+  XPF: "XPF",
+  YER: "YER",
+  ZAR: "ZAR",
+  ZMW: "ZMW",
+  ZWG: "ZWG",
+} as const;
+
+/**
+ * How a counter field is drawn: a number, a progress bar or a segmented
+ * clock. A bar and a clock need both bounds; a counter without them is
+ * drawn as a number.
+ */
+export type CounterLook = (typeof CounterLook)[keyof typeof CounterLook];
+
+export const CounterLook = {
+  number: "number",
+  bar: "bar",
+  clock: "clock",
+} as const;
+
+/**
+ * How a counter field moves: by ``step`` a tap, never past ``min`` or
+ * ``max``, and back to ``initial`` on a reset. A counter with no value
+ * holds ``initial``. ``look`` is how it is drawn wherever a list's layout
+ * says nothing else.
+ */
+export interface CounterSettingsOutput {
+  /**
+   * How far one step moves it.
+   * @exclusiveMinimum 0
+   */
+  step: number;
+  /** The lowest it goes; ``null`` for no limit. */
+  min: number | null;
+  /** The highest it goes; ``null`` for no limit. */
+  max: number | null;
+  /** What it starts at, and goes back to on a reset. */
+  initial: number;
+  /** How it is drawn. */
+  look: CounterLook;
+}
+
+/**
+ * A custom property and the value it has on something.
+ */
+export interface PropertySummary {
+  /** The property. */
+  property_id: number;
+  /** Its name. */
+  name: string;
+  /** What it holds. */
+  type: PropertyType;
+  /**
+   * Whose property it is, where it is a tool's or a collection's: a tool's kind, or
+   * ``collection``.
+   */
+  owner: string | null;
+  /** The tool's or the collection's id. */
+  owner_id: number | null;
+  /** The installed plug-in that added it; ``null`` for one people made. */
+  install_id: number | null;
+  /** What that plug-in calls it. */
+  key: string | null;
+  /** For a select or multi-select, its options. */
+  options: PropertyOption[] | null;
+  /** A money property's currency. */
+  currency: CurrencyCode | null;
+  /** A counter's step, bounds and reset value. */
+  counter: CounterSettingsOutput | null;
+  /** Shaped by the definition's type. For user_reference, a person: id, username, discriminator, display_name and avatar_url, or an PluginPerson when the reader is an installed plug-in. For file, a file: id, name, file_type and smart_link_url, or its id alone where the reader cannot open it. For signature, the signer as user (a person, shaped as user_reference's), the name they typed and when they signed: user, name and signed_at. A plug-in's value is as the plug-in wrote it: a list field's an array of its elements, newest first, each with its ref, and a value with a state the state beside it. */
+  value: unknown;
+}
+
+/**
+ * A tag on a thing, and its value there.
+ */
+export interface TagSummary {
+  /** Its id. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** Its color: a hex color, or the name of a preset such as `red`. */
+  color: string;
+  /** The initiative whose tag it is; none for the community's. */
+  initiative_id: number | null;
+  /** What value it holds; none for a tag that holds none. */
+  type: PropertyType | null;
+  /** For a select or multi-select, its options. */
+  options: PropertyOption[] | null;
+  /** The currency a money tag's amounts are in. */
+  currency: CurrencyCode | null;
+  /** A counter's step, bounds and reset value. */
+  counter: CounterSettingsOutput | null;
+  /**
+   * Its value on the thing, shaped by its type as a property's is; none for
+   * a tag that holds none.
+   */
+  value: unknown;
 }
 
 /**
@@ -2686,7 +2195,7 @@ export interface CalendarEventSummary {
   community_id: number;
   /** Its custom property values. */
   properties: PropertySummary[];
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
   /** What the caller may do to this event, which follows its calendar. */
   can: ContentCan;
@@ -2698,6 +2207,336 @@ export interface CalendarEventSummary {
   attendee_previews: CalendarEventAttendeePreview[];
   /** The other calendars it is part of, which show it too. */
   part_of_calendar_ids: number[];
+}
+
+export type TaskPriority = (typeof TaskPriority)[keyof typeof TaskPriority];
+
+export const TaskPriority = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  urgent: "urgent",
+} as const;
+
+/**
+ * How a repeating task's next date is counted.
+ */
+export type RecurrenceStrategy = (typeof RecurrenceStrategy)[keyof typeof RecurrenceStrategy];
+
+export const RecurrenceStrategy = {
+  fixed: "fixed",
+  rolling: "rolling",
+} as const;
+
+export type TaskStatusCategory = (typeof TaskStatusCategory)[keyof typeof TaskStatusCategory];
+
+export const TaskStatusCategory = {
+  backlog: "backlog",
+  todo: "todo",
+  in_progress: "in_progress",
+  done: "done",
+} as const;
+
+export interface TaskStatusRead {
+  /**
+   * Its name.
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  /** Where it stands in the work, from backlog to done. */
+  category: TaskStatusCategory;
+  /**
+   * Where it goes: lower comes first.
+   * @minimum 0
+   */
+  position: number;
+  /** Whether new tasks start in it. */
+  is_default: boolean;
+  /**
+   * Its color: a hex color, or the name of a preset such as `red`.
+   * @minLength 3
+   * @maxLength 9
+   */
+  color: string;
+  /**
+   * Its icon's name.
+   * @minLength 1
+   * @maxLength 64
+   */
+  icon: string;
+  /** Its id. */
+  id: number;
+  /** The project it is in. */
+  project_id: number;
+}
+
+/**
+ * What a new task of a type starts with, field by field, where whoever
+ * makes it leaves that field empty. A repeat starts only on a task with a
+ * date to count from.
+ */
+export interface TaskTypeStartingValues {
+  /** Its description. */
+  description?: string | null;
+  /**
+   * Its checklist.
+   * @maxItems 50
+   * @items.minLength 1
+   * @items.maxLength 2000
+   */
+  checklist?: string[];
+  /** Its priority. */
+  priority?: TaskPriority | null;
+  /** How it repeats. */
+  recurrence?: string | null;
+  /**
+   * Whether the next one is counted from the due date (``fixed``) or from when this
+   * one was finished (``rolling``).
+   */
+  recurrence_strategy?: RecurrenceStrategy | null;
+  /** The most times a day one that repeats by the hour may be done. */
+  recurrence_limit?: number | null;
+}
+
+/**
+ * One kind of task in a project, and the shape its page is drawn as until
+ * the page is changed.
+ */
+export interface TaskTypeRead {
+  /** Its id. */
+  id: number;
+  /** The project it is in. */
+  project_id: number;
+  /** Its name. */
+  name: string;
+  /** Where it goes: lower comes first. */
+  position: number;
+  /** Whether new tasks are of it. */
+  is_default: boolean;
+  /** Its color: a hex color, or the name of a preset such as `red`. */
+  color: string;
+  /** Its icon's name. */
+  icon: string;
+  /** The layout its tasks' page starts with. */
+  layout_preset: string;
+  /** What a new task of it starts with. */
+  starting_values: TaskTypeStartingValues | null;
+}
+
+/**
+ * Minimal assignee data for task lists.
+ *
+ * A person appears here, so it follows the same two rules every other
+ * community-scoped shape does: the handle is always present and is what renders
+ * when there is no name to show, and ``display_name`` is the name the person
+ * set in this community.
+ */
+export interface TaskAssigneeSummary {
+  /** Its id. */
+  id: number;
+  username: string;
+  discriminator: number;
+  display_name: string | null;
+  avatar_url: string | null;
+  status: UserStatus;
+}
+
+/**
+ * Somebody asked to approve a task, and their answer. ``created_by`` is who
+ * asked.
+ */
+export interface TaskApprovalRead {
+  /** The person who made it; ``null`` when a plug-in or Initiative did. */
+  created_by: number | null;
+  /** Whether a member, a plug-in or Initiative made it. */
+  created_by_kind: ActorKind;
+  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
+  created_by_install: number | null;
+  /** Its id. */
+  id: number;
+  /**
+   * Who is asked; ``null`` once they have left, until somebody asks another in
+   * their place.
+   */
+  approver: TaskAssigneeSummary | null;
+  /** What they answered; ``null`` until they answer. */
+  answer: ApprovalAnswer | null;
+  /** When they answered. */
+  answered_at: string | null;
+}
+
+export interface ChecklistProgress {
+  /** How many items are ticked. */
+  completed: number;
+  /** How many items there are. */
+  total: number;
+}
+
+/**
+ * The task a task is part of: the target of its ``part_of`` edge.
+ */
+export interface TaskParentSummary {
+  /** Its id. */
+  id: number;
+  /** Its title. */
+  title: string;
+}
+
+/**
+ * What a link means.
+ *
+ * - ``attached``: the two are kept together.
+ * - ``depends_on``: the source can't go ahead until the target is finished.
+ *   The next four are kinds of it, for a task that waits on a task, an event
+ *   or a project. Asking for ``depends_on`` finds them too, and two things
+ *   have one of the five at most each way: making another changes it.
+ * - ``starts_after_finish``: the source can't start until the target finishes.
+ * - ``starts_after_start``: the source can't start until the target starts.
+ * - ``finishes_after_finish``: the source can't finish until the target
+ *   finishes.
+ * - ``finishes_after_start``: the source can't finish until the target starts.
+ * - ``part_of``: the source is a piece of the target.
+ * - ``references``: the source's text names the target.
+ * - ``related_to``: the two belong together.
+ */
+export type RelationshipType = (typeof RelationshipType)[keyof typeof RelationshipType];
+
+export const RelationshipType = {
+  attached: "attached",
+  depends_on: "depends_on",
+  starts_after_finish: "starts_after_finish",
+  starts_after_start: "starts_after_start",
+  finishes_after_finish: "finishes_after_finish",
+  finishes_after_start: "finishes_after_start",
+  part_of: "part_of",
+  references: "references",
+  related_to: "related_to",
+} as const;
+
+/**
+ * One edge from or to a task of a project, as it is stored: the source
+ * depends on, is part of, or is related to the target.
+ */
+export interface TaskEdgeRead {
+  /** Its id. */
+  id: number;
+  /** The task that waits on, or is part of, the other. */
+  source_id: number;
+  /** The task it waits on, or is part of. */
+  target_id: number;
+  /** How the source is tied to the target. */
+  relationship_type: RelationshipType;
+}
+
+/**
+ * Lightweight schema for task list endpoints - excludes heavy nested data
+ */
+export interface TaskListRead {
+  /** The person who made it; ``null`` when a plug-in or Initiative did. */
+  created_by: number | null;
+  /** Whether a member, a plug-in or Initiative made it. */
+  created_by_kind: ActorKind;
+  /** The installed plug-in that made it; ``null`` when a person or Initiative did. */
+  created_by_install: number | null;
+  /** Its title. */
+  title: string;
+  /** How pressing it is. */
+  priority: TaskPriority;
+  /** When work on it starts. */
+  start_date: string | null;
+  /** When it is due. */
+  due_date: string | null;
+  /** How it repeats, as RFC 5545 lines; ``null`` for one that doesn't. */
+  recurrence: string | null;
+  /**
+   * Whether the next one is counted from the due date (``fixed``) or from when this
+   * one was finished (``rolling``).
+   */
+  recurrence_strategy: RecurrenceStrategy;
+  /** The most times a day a task that repeats by the hour may be done. */
+  recurrence_limit: number | null;
+  /**
+   * The description's opening words, as plain text. The whole text is on one task's
+   * own read.
+   */
+  description_excerpt: string | null;
+  /** Whether it has a description. */
+  has_description: boolean;
+  /** Its id. */
+  id: number;
+  /** The project it is in. */
+  project_id: number;
+  /** Its status. */
+  task_status_id: number;
+  /** Its status, to show. */
+  task_status: TaskStatusRead;
+  /** Which of its project's task types the task is. */
+  task_type_id: number;
+  /** Its type. */
+  task_type: TaskTypeRead;
+  /** When it was made. */
+  created_at: string;
+  /** When it last changed. */
+  updated_at: string;
+  /** When it was finished; ``null`` while it isn't. */
+  completed_at: string | null;
+  /** Where it goes: lower comes first. */
+  position: number;
+  /** When it was archived; `null` while it is live. */
+  archived_at: string | null;
+  /** The people on it. */
+  assignees: TaskAssigneeSummary[];
+  /** Who it asks to approve it, in the order they were asked. */
+  approvals: TaskApprovalRead[];
+  /** How many of its series came before it. */
+  recurrence_occurrence_count: number;
+  /** How many minutes the start is moved by to land on the rule's days. */
+  recurrence_shift: number;
+  /** The start its ``fixed`` series is counted from. */
+  recurrence_anchor: string | null;
+  /**
+   * How many of the series came before that start.
+   * @minimum 0
+   */
+  recurrence_anchor_count: number;
+  /** No occurrence of the series starts after this; None while it goes on. */
+  recurrence_until: string | null;
+  /** How many comments it has. */
+  comment_count: number;
+  /** How many things it depends on are not finished. */
+  blocked_by_open_count: number;
+  /** The community it is in. */
+  community_id: number | null;
+  /** What its community is called. */
+  community_name: string | null;
+  /** What its project is called. */
+  project_name: string | null;
+  /** The initiative it is in. */
+  initiative_id: number | null;
+  /** What its initiative is called. */
+  initiative_name: string | null;
+  /** Its initiative's color. */
+  initiative_color: string | null;
+  /** How much of its checklist is ticked; ``null`` for a task with none. */
+  checklist_progress: ChecklistProgress | null;
+  /** The task this one is part of, where the reader can open it. */
+  parent: TaskParentSummary | null;
+  /**
+   * How many of its subtasks are done, of those not archived; ``null`` for a task
+   * with none.
+   */
+  subtask_progress: ChecklistProgress | null;
+  /** Its tags, each with its value. */
+  tags: TagSummary[];
+  /** Its custom property values. */
+  properties: PropertySummary[];
+  /**
+   * Its dependencies and part-of links to other tasks, either way, oldest
+   * first, where the reader can open the other task too. A link between two
+   * listed tasks is on both rows.
+   */
+  relations: TaskEdgeRead[];
 }
 
 export interface ProjectCan {
@@ -2780,9 +2619,12 @@ export interface ProjectRead {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -2849,6 +2691,119 @@ export interface ToolCan {
    * above it, which comes back with that thing.
    */
   unarchive: boolean;
+}
+
+/**
+ * How a profile is dressed: a banner, a frame, trophies under it.
+ *
+ * Every value is an **id naming a catalog entry**, never an image. The client
+ * resolves an id to artwork it already ships, so a decorated profile takes up
+ * none of a community's upload allowance. An id this deployment's catalog doesn't
+ * know simply renders nothing, which is what lets a profile keep wearing
+ * something the store stopped offering.
+ *
+ * ``extra="forbid"``: the set of things a profile can wear is this list, and
+ * a client sending a key that isn't here is told so rather than having it
+ * quietly stored and never rendered.
+ */
+export interface ProfileDecorationsOutput {
+  banner: string | null;
+  frame: string | null;
+  /**
+   * The colors picked for a frame that takes them; ignored for any other.
+   * @maxItems 2
+   */
+  frame_tint: string[];
+  /** @maxItems 6 */
+  trophies: string[];
+  /** The year on a decoration that carries one; ignored otherwise. */
+  grad_year: number | null;
+}
+
+/**
+ * How a person appears to everyone else.
+ *
+ * Both halves of one idea, which is why it is one enum: what a person picks
+ * for themselves, and what a reader of their name is shown. The picked value
+ * is a standing preference on the account; the shown value is that preference
+ * narrowed by what the process can see — whether they have Initiative open at
+ * all, and whether anyone has touched it lately — which is decided in one
+ * place (``app.services.platform.presence``).
+ *
+ * ``idle`` is the one a person may either pick or be given: left on
+ * ``online``, an account that goes quiet is shown it anyway, and picking it
+ * outright is how someone says they would rather look that way regardless.
+ *
+ * Not to be confused with ``UserStatus`` (the account's standing, which is not
+ * the account holder's to write) or ``custom_status`` (the line they wrote).
+ */
+export type Presence = (typeof Presence)[keyof typeof Presence];
+
+export const Presence = {
+  online: "online",
+  idle: "idle",
+  busy: "busy",
+  offline: "offline",
+} as const;
+
+/**
+ * Who wrote a comment.
+ *
+ * An address never reaches a community, so there is none here; the handle names
+ * the author, and ``display_name`` is the name they set in this community.
+ *
+ * It carries what a picture needs to be drawn the way it is drawn everywhere
+ * else — the decorations and how they are appearing — because a comment is
+ * one of the places a person appears at a size where both are legible.
+ * Neither is private: the same two are on the public profile.
+ */
+export interface CommentAuthor {
+  /** Its id. */
+  id: number;
+  username: string;
+  discriminator: number;
+  display_name?: string | null;
+  avatar_url?: string | null;
+  profile_decorations?: ProfileDecorationsOutput;
+  /**
+   * How they appear, at the moment this was serialized.
+   *
+   * Computed rather than stamped by each endpoint: a comment author is
+   * built in nine places, and what a reader is shown is not a column
+   * anything could select — it is what the account picked narrowed by which
+   * sockets are open. So it is read where the shape is made rather than
+   * passed down to it.
+   */
+  readonly presence: Presence;
+}
+
+/**
+ * Who reacted, named the way comment authors are named.
+ */
+export interface ReactionUser {
+  /** Its id. */
+  id: number;
+  username: string;
+  discriminator: number;
+  display_name?: string | null;
+  avatar_url?: string | null;
+}
+
+/**
+ * One emoji on one target, and who chose it.
+ */
+export interface ReactionGroup {
+  /** The emoji. */
+  emoji: string;
+  /** How many people chose it. */
+  count: number;
+  /** Whether the reader is one of them. */
+  reacted: boolean;
+  /**
+   * The first few people who reacted, oldest first; ``count`` is how
+   * many there are.
+   */
+  users: ReactionUser[];
 }
 
 export interface PollOptionRead {
@@ -2920,9 +2875,12 @@ export interface PostRead {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -2989,6 +2947,15 @@ export interface CalendarEntriesResponse {
   polls: PostRead[];
 }
 
+export type RSVPStatus = (typeof RSVPStatus)[keyof typeof RSVPStatus];
+
+export const RSVPStatus = {
+  pending: "pending",
+  accepted: "accepted",
+  declined: "declined",
+  tentative: "tentative",
+} as const;
+
 export interface CalendarEventAttendeeRead {
   /** Who was asked. */
   user_id: number;
@@ -2998,6 +2965,16 @@ export interface CalendarEventAttendeeRead {
   rsvp_status: RSVPStatus;
   /** When it was made. */
   created_at: string;
+}
+
+/**
+ * A property and the value to give it.
+ */
+export interface PropertyValueInput {
+  /** The property. */
+  property_id: number;
+  /** Its value, shaped by the property's type. ``null`` clears it. */
+  value?: unknown;
 }
 
 export interface CalendarEventCreate {
@@ -3036,8 +3013,8 @@ export interface CalendarEventCreate {
   tz?: string | null;
   /** The people to ask. */
   attendee_ids?: number[] | null;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
 }
 
 export interface CalendarEventRSVPUpdate {
@@ -3101,7 +3078,7 @@ export interface CalendarEventRead {
   community_id: number;
   /** Its custom property values. */
   properties: PropertySummary[];
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
   /** What the caller may do to this event, which follows its calendar. */
   can: ContentCan;
@@ -3173,7 +3150,7 @@ export interface CalendarEventUpdate {
   /** Move the event to another calendar. Requires write access to both. */
   calendar_id?: number | null;
   /** Replaces every tag on the event; omitted leaves them as they are. */
-  tag_ids?: number[] | null;
+  tags?: TagValueInput[] | null;
   /**
    * For a repeating event: change one occurrence, it and every later one (a new
    * series from there), or all of them. Omitted, the event addressed.
@@ -3212,17 +3189,26 @@ export interface PresetPropertyFilter {
 }
 
 /**
+ * A filter on the value of a tag that holds one.
+ */
+export interface PresetTagFilter {
+  tag_id: number;
+  op?: FilterOp;
+  value?: unknown;
+}
+
+/**
  * The filters a preset on the initiative's calendar holds: what its tasks
- * are, and the properties its events and tasks carry.
+ * are, and the properties and tags its events and tasks carry.
  */
 export interface CalendarFilterSpec {
   status_categories?: TaskStatusCategory[];
   priorities?: TaskPriority[];
   /**
-   * Its custom property values.
+   * Conditions on the values of properties and tags.
    * @maxItems 5
    */
-  properties?: PresetPropertyFilter[];
+  properties?: (PresetPropertyFilter | PresetTagFilter)[];
 }
 
 export interface CalendarSummary {
@@ -3246,9 +3232,12 @@ export interface CalendarSummary {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -3305,9 +3294,12 @@ export interface CalendarRead {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -3944,13 +3936,11 @@ export const CollectionShapeKey = {
 
 /**
  * A new collection, made with the files it starts with: a collection is
- * never empty. It starts blank (its grid and table, and no metadata of its
- * own), as a ready-made ``shape``, or with the metadata and lists of another
+ * never empty. It starts blank (its grid and table, and no properties of its
+ * own), as a ready-made ``shape``, or with the properties and lists of another
  * collection in the initiative (``shape_from``), none of its values.
  */
 export interface CollectionCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * The files.
    * @minItems 1
@@ -3967,8 +3957,8 @@ export interface CollectionCreate {
   name: string;
   /** Its description. */
   description?: string | null;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
   /** A ready-made shape to start from. */
   shape?: CollectionShapeKey | null;
   /** The collection whose shape this one starts with. */
@@ -4001,7 +3991,7 @@ export const FileKind = {
 
 /**
  * A file as its collection lists it: with when it was added there, and
- * its values of the collection's metadata.
+ * its values of the collection's properties.
  */
 export interface CollectionFileSummary {
   /** The person who made it; ``null`` when a plug-in or Initiative did. */
@@ -4024,9 +4014,12 @@ export interface CollectionFileSummary {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -4077,8 +4070,8 @@ export interface CollectionFileSummary {
   smart_link_url: string | null;
   /** When it was added to the collection. */
   added_at: string;
-  /** Its values of the collection's metadata. */
-  metadata: PropertySummary[];
+  /** Its values of the collection's properties. */
+  collection_properties: PropertySummary[];
   /** How the file is shown, which follows from its type. */
   readonly kind: FileKind;
 }
@@ -4111,7 +4104,7 @@ export interface CollectionFileMove {
 
 /**
  * Files to put in a collection, and the values of the collection's
- * metadata each one it takes starts with: what its file page requires.
+ * properties each one it takes starts with: what its file page requires.
  */
 export interface CollectionFilesAdd {
   /**
@@ -4121,7 +4114,7 @@ export interface CollectionFilesAdd {
    */
   file_ids: number[];
   /** The values each file starts with. */
-  metadata?: PropertyValueInput[];
+  properties?: PropertyValueInput[];
 }
 
 /**
@@ -4143,7 +4136,7 @@ export interface PropertyDefinitionRead {
    */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** Where it goes: lower comes first. */
   position: number;
   /** Its color: a hex color, or the name of a preset such as `red`. */
@@ -4162,12 +4155,12 @@ export interface PropertyDefinitionRead {
   counter: CounterSettingsOutput | null;
   /** Its id. */
   id: number;
-  /** The initiative it is in. */
+  /** Its tool's or collection's initiative. */
   initiative_id: number;
-  /** The project whose metadata it is, where it is one's. */
-  project_id: number | null;
-  /** The collection whose metadata it is, where it is one's. */
-  collection_id: number | null;
+  /** Whose property it is: a tool's kind, or ``collection``. */
+  owner: string;
+  /** The tool's or the collection's id. */
+  owner_id: number;
   /** When it was made. */
   created_at: string;
   /** When it last changed. */
@@ -4215,12 +4208,12 @@ export interface CollectionRead {
   comments_locked_at: string | null;
   /** How many comments it has. */
   comment_count: number;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
   /** Its custom property values. */
   properties: PropertySummary[];
-  /** Its metadata, in order, whose values its files carry here. */
-  metadata: PropertyDefinitionRead[];
+  /** Its own properties, in order, whose values its files carry here. */
+  file_properties: PropertyDefinitionRead[];
   /** What the reader may do to it. */
   can: CollectionCan;
 }
@@ -4262,11 +4255,11 @@ export interface PropertyStep {
 }
 
 /**
- * Payload for ``PUT /collections/{collection_id}/files/metadata``: what
- * one file's metadata write takes, written to every one of many files in
+ * Payload for ``PUT /collections/{collection_id}/files/properties``: what
+ * one file's properties write takes, written to every one of many files in
  * the collection, or to none of them.
  */
-export interface CollectionMetadataBulkSetRequest {
+export interface CollectionPropertiesBulkSetRequest {
   /** The values to write. */
   values?: PropertyValueInput[];
   /**
@@ -4314,11 +4307,11 @@ export const CollectionShapeEntryListsItem = {
 /**
  * For a scale, how the shape's lists show it.
  */
-export type CollectionShapeMetadataDisplay =
-  | (typeof CollectionShapeMetadataDisplay)[keyof typeof CollectionShapeMetadataDisplay]
+export type CollectionShapePropertyDisplay =
+  | (typeof CollectionShapePropertyDisplay)[keyof typeof CollectionShapePropertyDisplay]
   | null;
 
-export const CollectionShapeMetadataDisplay = {
+export const CollectionShapePropertyDisplay = {
   number: "number",
   stars: "stars",
   bar: "bar",
@@ -4326,15 +4319,15 @@ export const CollectionShapeMetadataDisplay = {
 } as const;
 
 /**
- * Metadata a ready-made shape brings, in the reader's language.
+ * A property a ready-made shape brings, in the reader's language.
  */
-export interface CollectionShapeMetadata {
+export interface CollectionShapeProperty {
   /** Its name. */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** For a scale, how the shape's lists show it. */
-  display: CollectionShapeMetadataDisplay;
+  display: CollectionShapePropertyDisplay;
   /** For money, the currency it starts in. */
   currency: CurrencyCode | null;
 }
@@ -4348,8 +4341,8 @@ export interface CollectionShapeEntry {
   hint: string;
   /** The lists it shows, in order; it opens on the first. */
   lists: CollectionShapeEntryListsItem[];
-  /** The metadata it brings. */
-  metadata: CollectionShapeMetadata[];
+  /** The properties it brings. */
+  properties: CollectionShapeProperty[];
 }
 
 export interface CollectionShapeGroup {
@@ -4362,8 +4355,6 @@ export interface CollectionShapeGroup {
 }
 
 export interface CollectionUpdate {
-  /** Its custom property values, replacing the ones it has. */
-  properties?: PropertyValueInput[] | null;
   /** Its name. */
   name?: string | null;
   /** Its description. */
@@ -4373,8 +4364,8 @@ export interface CollectionUpdate {
    * choice, and a card shows the file added most recently.
    */
   cover_file_id?: number | null;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
   /** Whether its comments are on. */
   comments_enabled?: boolean | null;
 }
@@ -7127,8 +7118,6 @@ export interface ContactWebsite {
 }
 
 export interface ContactCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * The folder to make it in, one of its tool's in the initiative; left out,
    * none.
@@ -7164,8 +7153,8 @@ export interface ContactCreate {
   websites?: ContactWebsite[];
   /** The initiative the contact belongs to, or ``null`` for one of the community's. */
   initiative_id?: number | null;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
   /**
    * Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
    * initiative, or of the community, can read it.
@@ -7188,7 +7177,7 @@ export const ContactCsvTarget = {
   websites: "websites",
   organization: "organization",
   tags: "tags",
-  property: "property",
+  tag: "tag",
 } as const;
 
 /**
@@ -7208,8 +7197,8 @@ export interface ContactCsvColumn {
   target: ContactCsvTarget;
   /** A detail's label, read from this column beside its value. */
   label_column?: number | null;
-  /** The initiative property a ``property`` column fills. */
-  property_id?: number | null;
+  /** The tag whose value a ``tag`` column fills. */
+  tag_id?: number | null;
 }
 
 /**
@@ -7316,9 +7305,12 @@ export interface ContactSummary {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -7378,9 +7370,12 @@ export interface ContactRead {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -7799,8 +7794,6 @@ export type DashboardCreateDefinition = { [key: string]: unknown };
 export type DashboardCreateConfig = { [key: string]: unknown };
 
 export interface DashboardCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * The folder to make it in, one of its tool's in the initiative; left out,
    * none.
@@ -7819,8 +7812,8 @@ export interface DashboardCreate {
    * which reads across its initiatives as each viewer reaches them.
    */
   initiative_id?: number | null;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
   /**
    * Make it from a marketplace listing, named by its uid. ``definition`` is then
    * ignored.
@@ -8170,9 +8163,12 @@ export interface DashboardSummary {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -8243,9 +8239,12 @@ export interface DashboardRead {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -9672,8 +9671,6 @@ export const FileCreateFileType = {
 } as const;
 
 export interface FileCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * The folder to make it in, one of its tool's in the initiative; left out,
    * none.
@@ -9716,9 +9713,12 @@ export interface FileSummary {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -9843,9 +9843,12 @@ export interface FileRead {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -10239,8 +10242,6 @@ export const FormAnswersPer = {
 } as const;
 
 export interface FormCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * The folder to make it in, one of its tool's in the initiative; left out,
    * none.
@@ -10268,8 +10269,8 @@ export interface FormCreate {
   description?: string;
   /** The initiative the form belongs to, or ``null`` for one of the community's. */
   initiative_id?: number | null;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
   /**
    * Who it is shared with, as ``PUT …/grants`` takes it. Every member of the
    * initiative, or of the community, may fill it in.
@@ -10312,7 +10313,7 @@ export interface PropertyDefinitionBase {
    */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** Where it goes: lower comes first. */
   position?: number;
   /** Its color: a hex color, or the name of a preset such as `red`. */
@@ -10436,9 +10437,12 @@ export interface FormSummary {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -10511,7 +10515,7 @@ export interface FormQuestionDefinition {
    */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** Where it goes: lower comes first. */
   position?: number;
   /** Its color: a hex color, or the name of a preset such as `red`. */
@@ -10564,9 +10568,12 @@ export interface FormRead {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -10634,7 +10641,7 @@ export interface FormResponseRead {
   answers?: PropertySummary[];
   /** Initiative properties a writer keeps on it, beside the answers. */
   properties?: PropertySummary[];
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags?: TagSummary[];
 }
 
@@ -10679,7 +10686,7 @@ export interface FormResponseWrite {
    * The response's tags, replacing those it has: set by whoever may write the form,
    * alone or beside nothing else.
    */
-  tag_ids?: number[] | null;
+  tags?: TagValueInput[] | null;
 }
 
 export interface FormSectionRead {
@@ -11816,15 +11823,15 @@ export interface TaskFilterSpec {
   /** @maxItems 25 */
   assignees?: string[];
   /**
-   * Its tags. On a change, they replace the ones it has.
+   * Only the ones carrying any of these tags.
    * @maxItems 25
    */
   tag_ids?: number[];
   /**
-   * Its custom property values.
+   * Conditions on the values of properties and tags.
    * @maxItems 5
    */
-  properties?: PresetPropertyFilter[];
+  properties?: (PresetPropertyFilter | PresetTagFilter)[];
   /** @maxItems 5 */
   plugins?: PresetPluginFilter[];
   due?: TaskFilterSpecDue;
@@ -12945,6 +12952,23 @@ export interface TagRead {
   id: number;
   /** The community it is in. */
   community_id: number;
+  /** The initiative whose tag it is; none for the community's. */
+  initiative_id: number | null;
+  /** What value it holds on each thing; none for a tag that holds none. */
+  type: PropertyType | null;
+  /** Where it goes: lower comes first. */
+  position: number;
+  /** For a select or multi-select, its options. */
+  options: PropertyOption[] | null;
+  /** The currency a money tag's amounts are in. */
+  currency: CurrencyCode | null;
+  /** A counter's step, bounds and reset value. */
+  counter: CounterSettingsOutput | null;
+  /**
+   * How many things carry it, whoever may see them; counted where tags are
+   * listed.
+   */
+  uses: number;
   /** When it was made. */
   created_at: string;
   /** When it last changed. */
@@ -13066,7 +13090,7 @@ export interface TaskRead {
    * with none.
    */
   subtask_progress: ChecklistProgress | null;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
   /** Its custom property values. */
   properties: PropertySummary[];
@@ -13661,18 +13685,6 @@ export interface MemberDisplayNameUpdate {
 export interface MessageRequestCreate {
   user_id: number;
 }
-
-/**
- * Who owns a definition people define: the initiative (its metadata), or
- * a project or a collection (its properties).
- */
-export type MetadataOwnerKind = (typeof MetadataOwnerKind)[keyof typeof MetadataOwnerKind];
-
-export const MetadataOwnerKind = {
-  initiative: "initiative",
-  project: "project",
-  collection: "collection",
-} as const;
 
 /**
  * What a moderator did, as the moderation log records it.
@@ -16218,10 +16230,10 @@ export interface PluginToolRowCreate {
    */
   grants?: ResourceGrantSchema[];
   /**
-   * Its tags. On a change, they replace the ones it has.
+   * Its tags, each with its value. On a change, they replace the ones it has.
    * @maxItems 100
    */
-  tag_ids?: number[];
+  tags?: TagValueInput[];
 }
 
 /**
@@ -16279,11 +16291,11 @@ export interface PluginToolRowRead {
   comments_enabled: boolean;
   /** Who the tool's row is shared with; an item answers to its tool's. */
   grants: ResourceGrantSchema[];
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
   /**
-   * The values it holds of the initiative's properties, and those plug-ins show on
-   * it, as any tool's read carries them.
+   * The values it holds of its tool's properties, and those plug-ins show on
+   * it, as any item's read carries them.
    */
   properties: PropertySummary[];
   /** When it was made. */
@@ -16338,7 +16350,7 @@ export interface PluginToolRowUpdate {
   /** Where it goes: lower comes first. */
   position?: number | null;
   /** Its tags, all of them: the ones sent replace the ones it has. */
-  tag_ids?: number[] | null;
+  tags?: TagValueInput[] | null;
 }
 
 /**
@@ -16500,8 +16512,6 @@ export interface PollWrite {
 export type PostCreateBody = { [key: string]: unknown };
 
 export interface PostCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * Its name.
    * @minLength 1
@@ -16512,8 +16522,8 @@ export interface PostCreate {
   initiative_id: number;
   /** The notice's text, as the editor stores it (Lexical JSON). It may be empty. */
   body?: PostCreateBody;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
   /**
    * Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
    * initiative can read it.
@@ -16659,8 +16669,6 @@ export interface ProfileDecorationsInput {
 }
 
 export interface ProjectCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * The folder to make it in, one of its tool's in the initiative; left out,
    * none.
@@ -16743,7 +16751,7 @@ export interface PropertyDefinitionCreate {
    */
   name: string;
   /** What it holds. */
-  type: MetadataType;
+  type: PropertyType;
   /** Where it goes: lower comes first. */
   position?: number;
   /** Its color: a hex color, or the name of a preset such as `red`. */
@@ -16760,48 +16768,43 @@ export interface PropertyDefinitionCreate {
    * defaults, and every other type drops them.
    */
   counter?: CounterSettingsInput | null;
-  /** The initiative it is in. */
-  initiative_id: number;
   /**
-   * Make it this project's metadata rather than one of the initiative's properties:
-   * its values on the project's tasks. The project is in ``initiative_id``.
+   * Whose property it is: a tool's kind (``project``, ``calendar``, ``wiki``, a tool
+   * plug-in's), its values on the items inside the tool, or ``collection``, its values on
+   * the collection's files, shown only with the collection.
+   * @maxLength 64
    */
-  project_id?: number | null;
-  /**
-   * Make it this collection's metadata: shown only with the collection, its values on
-   * the collection's files. The collection is in ``initiative_id``.
-   */
-  collection_id?: number | null;
+  owner: string;
+  /** The tool's or the collection's id. The property is in its initiative. */
+  owner_id: number;
 }
 
 /**
  * One owner's definitions, as the initiative's settings list them.
  */
 export interface PropertyDefinitionGroup {
-  /** What the properties belong to: the initiative, a project or a collection. */
-  owner: MetadataOwnerKind;
-  /** The project's or the collection's id; none for the initiative. */
-  owner_id: number | null;
-  /** The project's or the collection's name; none for the initiative. */
-  name: string | null;
-  /** Whether the reader may rename, reorder and delete these. */
-  can_edit: boolean;
+  /** What the properties belong to: a tool's kind, or ``collection``. */
+  owner: string;
+  /** The tool's or the collection's id. */
+  owner_id: number;
+  /** The tool's or the collection's name. */
+  name: string;
   /** The properties. */
   definitions: PropertyDefinitionRead[];
 }
 
 /**
- * An initiative's metadata, then the properties of each project and each
- * collection in it the reader may edit, each under its owner.
+ * The properties of each tool and each collection in an initiative the
+ * reader may edit, each under its owner.
  */
 export interface PropertyDefinitionGroups {
-  /** The initiative's, then each project's and each collection's. */
+  /** Each tool's, by kind, then each collection's. */
   groups: PropertyDefinitionGroup[];
 }
 
 /**
  * Properties of one type, from the initiative's projects and
- * collections, merged into one of its metadata, named ``name``.
+ * collections, made one of its tags, named ``name``.
  */
 export interface PropertyDefinitionPromote {
   /** The initiative it is in. */
@@ -18189,6 +18192,37 @@ export interface SubjectReadResponse {
 }
 
 /**
+ * Options put on and taken off one multi-select tag's value, against the
+ * value as it stands when the change is written, so two people changing
+ * different options of it both stand.
+ */
+export interface TagOptionsChange {
+  /** The tag. */
+  tag_id: number;
+  /**
+   * The options to put on.
+   * @maxItems 100
+   */
+  add?: string[];
+  /**
+   * The options to take off.
+   * @maxItems 100
+   */
+  remove?: string[];
+}
+
+/**
+ * One step of a counter tag, up or down, from the value it holds when
+ * the step is written, so two people stepping it at once both count.
+ */
+export interface TagStep {
+  /** The counter. */
+  tag_id: number;
+  /** Whether it goes up rather than down. */
+  up: boolean;
+}
+
+/**
  * Tags to put on and take off many things of one kind, all of them or none.
  */
 export interface TagBulkEditRequest {
@@ -18201,15 +18235,25 @@ export interface TagBulkEditRequest {
    */
   target_ids: number[];
   /**
-   * The tags to put on.
+   * Its tags, each with its value. On a change, they replace the ones it has.
    * @maxItems 100
    */
-  add_tag_ids?: number[];
+  add_tags?: TagValueInput[];
   /**
    * The tags to take off.
    * @maxItems 100
    */
   remove_tag_ids?: number[];
+  /**
+   * Multi-select tags to change an option of, on each thing.
+   * @maxItems 100
+   */
+  options?: TagOptionsChange[];
+  /**
+   * Counter tags to step, on each thing.
+   * @maxItems 100
+   */
+  steps?: TagStep[];
 }
 
 export interface TagBulkEditResponse {
@@ -18226,6 +18270,18 @@ export interface TagCreate {
   name: string;
   /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string;
+  /** The initiative whose tag it is; none for the community's. */
+  initiative_id?: number | null;
+  /** What value it holds on each thing; none for a tag that holds none. */
+  type?: PropertyType | null;
+  /** Where it goes: lower comes first. */
+  position?: number;
+  /** For a select or multi-select, its options. */
+  options?: PropertyOption[] | null;
+  /** The currency a money tag's amounts are in; required for one. */
+  currency?: CurrencyCode | null;
+  /** A counter's step, bounds and reset value. */
+  counter?: CounterSettingsInput | null;
 }
 
 export type TagEntityCountsResponseCounts = { [key: string]: number };
@@ -18239,21 +18295,54 @@ export interface TagEntityCountsResponse {
 }
 
 /**
- * Request body for setting tags on an entity.
+ * What a tag merges into.
+ */
+export interface TagMerge {
+  /** The tag that takes its values, its options and the filters naming it. */
+  tag_id: number;
+}
+
+/**
+ * Response for GET /tags/{id}/move-preview — what moving a tag to an
+ * initiative takes it off.
+ */
+export interface TagMovePreview {
+  /** How many things outside the initiative carry it, and would lose it. */
+  leaving: number;
+}
+
+/**
+ * The tags a thing carries, and their values, replacing the ones it has.
  */
 export interface TagSetRequest {
   /**
-   * Its tags. On a change, they replace the ones it has.
+   * Its tags, each with its value. On a change, they replace the ones it has.
    * @maxItems 100
    */
-  tag_ids?: number[];
+  tags?: TagValueInput[];
 }
 
+/**
+ * What changes of a tag. Its type does not: the values it holds would no
+ * longer be its own.
+ */
 export interface TagUpdate {
   /** Its name. */
   name?: string | null;
   /** Its color: a hex color, or the name of a preset such as `red`. */
   color?: string | null;
+  /** Move it to this initiative, or with ``to_community`` to the community. */
+  initiative_id?: number | null;
+  /** Move it to the community. */
+  to_community?: boolean;
+  /** Where it goes: lower comes first. */
+  position?: number | null;
+  /** For a select or multi-select, its options, replacing the ones it has. */
+  options?: PropertyOption[] | null;
+  /** A money tag's currency. Its amounts stay as they are. */
+  currency?: CurrencyCode | null;
+  /** A counter's settings, all of them. */
+  counter?: CounterSettingsInput | null;
 }
 
 /**
@@ -18394,10 +18483,10 @@ export interface TaskCreate {
   /** One of the project's task types; its default when not given. */
   task_type_id?: number | null;
   /**
-   * Its tags. On a change, they replace the ones it has.
+   * Its tags, each with its value. On a change, they replace the ones it has.
    * @maxItems 100
    */
-  tag_ids?: number[];
+  tags?: TagValueInput[];
   /** Its checklist, in order. */
   checklist?: ChecklistItemInput[];
   /** The task this one is part of. */
@@ -18493,7 +18582,7 @@ export interface TaskUpdate {
    */
   merge_properties?: boolean;
   /** Its tags, replacing the ones it has. */
-  tag_ids?: number[] | null;
+  tags?: TagValueInput[] | null;
   /** Its checklist, in order, replacing the one it has. */
   checklist?: ChecklistItemInput[] | null;
   /** The task this one is part of; ``null`` takes it out of the one it is in. */
@@ -18621,7 +18710,7 @@ export interface TaskTypeCreate {
 
 /**
  * A type just added, and the fields it brought from the gallery (the
- * initiative's properties it created or reused), for its page to place.
+ * initiative's tags it created or reused), for its page to place.
  */
 export interface TaskTypeCreated {
   /** Its id. */
@@ -18642,7 +18731,8 @@ export interface TaskTypeCreated {
   layout_preset: string;
   /** What a new task of it starts with. */
   starting_values: TaskTypeStartingValues | null;
-  field_ids: number[];
+  /** The initiative's tags it created or reused. */
+  tag_ids: number[];
 }
 
 export interface TaskTypeDeleteRequest {
@@ -18772,6 +18862,12 @@ export type ToolCountsResponseViews = { [key: string]: number };
 export type ToolCountsResponseTagCounts = { [key: string]: number } | null;
 
 /**
+ * How many rows hold each option of a dropdown tag, by tag; ``null``
+ * unless the tag counts were asked for.
+ */
+export type ToolCountsResponseChoiceCounts = { [key: string]: { [key: string]: number } } | null;
+
+/**
  * How many rows each folder holds itself, not counting the folders in it;
  * ``null`` unless it was asked for.
  */
@@ -18789,6 +18885,11 @@ export interface ToolCountsResponse {
   views: ToolCountsResponseViews;
   /** How many rows each tag is on; ``null`` unless it was asked for. */
   tag_counts: ToolCountsResponseTagCounts;
+  /**
+   * How many rows hold each option of a dropdown tag, by tag; ``null``
+   * unless the tag counts were asked for.
+   */
+  choice_counts: ToolCountsResponseChoiceCounts;
   untagged_count: number | null;
   /**
    * How many rows each folder holds itself, not counting the folders in it;
@@ -19523,8 +19624,6 @@ export interface WidgetCatalog {
 }
 
 export interface WikiCreate {
-  /** The custom property values it starts with. */
-  properties?: PropertyValueInput[];
   /**
    * The folder to make it in, one of its tool's in the initiative; left out,
    * none.
@@ -19540,8 +19639,8 @@ export interface WikiCreate {
   description?: string | null;
   /** The initiative it is in. */
   initiative_id: number;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
   /**
    * Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
    * initiative can read it.
@@ -19600,9 +19699,12 @@ export interface WikiSummary {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -19669,8 +19771,8 @@ export interface WikiPageCreate {
   is_draft?: boolean;
   /** What it starts with, as the editor stores it (Lexical JSON). */
   content?: WikiPageCreateContent;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
 }
 
 /**
@@ -19764,7 +19866,7 @@ export interface WikiPageRead {
   updated_at: string;
   /** The headings on the page. */
   headings: WikiPageHeading[];
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
   /** Its custom property values. */
   properties: PropertySummary[];
@@ -19834,7 +19936,7 @@ export interface WikiPageSummary {
   updated_at: string;
   /** The headings on the page. */
   headings: WikiPageHeading[];
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
   /** Its custom property values. */
   properties: PropertySummary[];
@@ -19893,8 +19995,8 @@ export interface WikiPageUpdate {
    * alone keeps the suggestions in it.
    */
   replaces_suggestions?: boolean;
-  /** Its tags. On a change, they replace the ones it has. */
-  tag_ids?: number[] | null;
+  /** Its tags, each with its value. */
+  tags?: TagValueInput[] | null;
 }
 
 /**
@@ -19923,9 +20025,12 @@ export interface WikiRead {
   updated_at: string;
   /** Whether its comment thread is on. A task's thread is the task's own. */
   comments_enabled: boolean;
-  /** Its tags. */
+  /** Its tags, each with its value. */
   tags: TagSummary[];
-  /** The values it holds of the initiative's properties. */
+  /**
+   * The values it holds of properties: a file's, of each collection it is
+   * in.
+   */
   properties: PropertySummary[];
   /** Who it is shared with. */
   grants: ResourceGrantSchema[];
@@ -20086,26 +20191,29 @@ export interface FilterLinked {
 
 /**
  * The items a ``named_in`` condition reads: those of ``kind`` that match
- * ``conditions``, whose number property ``property_id`` holds a row's id.
+ * ``conditions``, whose number tag ``tag_id`` or number property
+ * ``property_id`` holds a row's id.
  */
 export interface NamingItems {
   /** The kind of the items that name it. */
   kind: string;
-  /** Their number property that holds the id. */
-  property_id: number;
+  /** Their number tag that holds the id. */
+  tag_id?: number | null;
+  /** Or their number property that holds it. */
+  property_id?: number | null;
   /** What those items have to match, all of it. */
   conditions?: (FilterCondition | FilterGroup)[];
 }
 
 /**
- * A row whose id is the value of a number property on an item that
- * matches its own conditions::
+ * A row whose id is the value of a number tag or property on an item
+ * that matches its own conditions::
  *
- *     # tasks an "Idea" field (property 31) names on a task in initiative 7
+ *     # tasks an "Idea" tag (tag 31) names on a task in initiative 7
  *     FilterNamedIn(
  *         named_in=NamingItems(
  *             kind="task",
- *             property_id=31,
+ *             tag_id=31,
  *             conditions=[
  *                 FilterCondition(field="initiative_ids", op=FilterOp.in_, value=[7])
  *             ],
@@ -20846,7 +20954,7 @@ export type ListProjectsParams = {
   folder_id?: number | null;
   /** Only the projects in no folder. */
   unfiled?: boolean | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /**
    * The page to read, from 1.
@@ -20868,7 +20976,7 @@ export type ListFilesParams = {
   search?: string | null;
   /** Filter by tag IDs */
   tag_ids?: number[] | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
@@ -20912,7 +21020,7 @@ export type ListCalendarsParams = {
   sort?: string | null;
   /** Only calendars carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -20944,7 +21052,7 @@ export type ListDashboardsParams = {
   folder_id?: number | null;
   /** Only the dashboards in no folder. */
   unfiled?: boolean | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -20972,7 +21080,7 @@ export type ListPostsParams = {
   sort?: string | null;
   /** Only posts carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -21006,7 +21114,7 @@ export type ListWikisParams = {
   folder_id?: number | null;
   /** Only the wikis in no folder. */
   unfiled?: boolean | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -21038,7 +21146,7 @@ export type ListContactsParams = {
   folder_id?: number | null;
   /** Only the contacts in no folder. */
   unfiled?: boolean | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -21072,7 +21180,7 @@ export type ListFormsParams = {
   folder_id?: number | null;
   /** Only the forms in no folder. */
   unfiled?: boolean | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -21096,7 +21204,7 @@ export type ListCollectionFilesParams = {
   search?: string | null;
   /** Filter by tag IDs */
   tag_ids?: number[] | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
@@ -21143,7 +21251,7 @@ export type GetCollectionFilesTimelineParams = {
   search?: string | null;
   /** Filter by tag IDs */
   tag_ids?: number[] | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
@@ -21224,7 +21332,7 @@ export type LoadWidgetSummaryParams = {
 };
 
 export type ListTasksParams = {
-  /** JSON list of filter conditions, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Include archived tasks */
   include_archived?: boolean;
@@ -21456,7 +21564,7 @@ export const SearchInitiativeMembersSort = {
 } as const;
 
 export type ReadFileParams = {
-  /** Include the file body. Pass false for the metadata alone — a file's body is the largest thing this API returns, and a caller reacting to a change (a name, a tag, a property) does not need it. Everything else is unchanged. */
+  /** Include the file body. Pass false to leave it out — a file's body is the largest thing this API returns, and a caller reacting to a change (a name, a tag, a property) does not need it. Everything else is unchanged. */
   include_content?: boolean;
   /** Also return the resource if it is in the trash. For reading a resource back after a deleted event — the row still exists until retention purges it, and access is checked exactly as for a live one. */
   include_deleted?: boolean;
@@ -21535,7 +21643,7 @@ export type ExportEventsParams = {
   calendar_ids?: number[] | null;
   /** Calendars to leave out, such as hidden ones */
   exclude_calendar_ids?: number[] | null;
-  /** JSON list of filter conditions on the events. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the events. A tag's value is {"field": "tag_values", "op": "eq", "value": {"tag_id": <id>, "value": <value>}}, and a property's {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five of them at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and "direction": "outbound" beside "type" only where the link runs from the row (it is part_of the item), "inbound" only where it runs to it; {"named_in": {"kind": <kind>, "tag_id": <id>, "conditions": [...]}}, or "property_id" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Same date range as the event list */
   start_after?: string | null;
@@ -21933,9 +22041,24 @@ export type GetRelationsNeighbourhoodParams = {
   include_tags?: boolean;
 };
 
+export type ListTagsParams = {
+  /** Only the tags that reach things in this initiative */
+  initiative_id?: number | null;
+};
+
 export type GetTagParams = {
   /** Also return the resource if it is in the trash. For reading a resource back after a deleted event — the row still exists until retention purges it, and access is checked exactly as for a live one. */
   include_deleted?: boolean;
+};
+
+export type PreviewTagMoveParams = {
+  /** The initiative to move it to */
+  initiative_id: number;
+};
+
+export type GetTagCountsParams = {
+  /** Only the things whose value holds this option */
+  choice?: string | null;
 };
 
 export type GetTagEntitiesParams = {
@@ -21952,6 +22075,8 @@ export type GetTagEntitiesParams = {
    * @maximum 100
    */
   page_size?: number;
+  /** Only the things whose value holds this option */
+  choice?: string | null;
 };
 
 export type SetProjectGrantsParams = {
@@ -22061,10 +22186,10 @@ export type SuggestCommunityParams = {
 export type ListPropertyDefinitionsParams = {
   /** Only the ones in this initiative. */
   initiative_id?: number | null;
-  /** List this project's metadata instead of properties. */
-  project_id?: number | null;
-  /** List this collection's metadata instead of properties. */
-  collection_id?: number | null;
+  /** With ``owner_id``, list this tool's or collection's properties alone: its kind (``project``, ``collection``). */
+  owner?: string | null;
+  /** The id of the tool or collection ``owner`` names */
+  owner_id?: number | null;
 };
 
 export type ListPropertyDefinitionsByOwnerParams = {

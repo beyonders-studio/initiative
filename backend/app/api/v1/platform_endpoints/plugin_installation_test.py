@@ -45,15 +45,15 @@ from app.models.tenant.event_outbox import EventOutbox
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.initiative import InitiativeMember, InitiativeRule
-from app.models.tenant.metadata import MetadataDefinition, MetadataType, MetadataValue
 from app.models.tenant.plugin_event_outbox import PluginEventOutbox
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.project import Project
+from app.models.tenant.property import PropertyDefinition, PropertyType, PropertyValue
 from app.models.tenant.task import Task
 from app.services.marketplace import plugin_refs
 from app.services.marketplace.registration_lookup import invalidate_registrations
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import plugin_channels as channels_service
+from app.services.tenant import properties as properties_service
 from app.services.tenant.initiatives import create_custom_role
 from app.testing import (
     create_calendar,
@@ -487,7 +487,7 @@ class TestEvents:
 
 
 # ---------------------------------------------------------------------------
-# Metadata
+# Properties
 # ---------------------------------------------------------------------------
 
 PROJECTS = ["projects:read", "projects:write"]
@@ -544,23 +544,23 @@ async def _with_task(
     return installed, task.json()["id"]
 
 
-async def _stored(session: AsyncSession, guild_id: int) -> list[MetadataValue]:
+async def _stored(session: AsyncSession, guild_id: int) -> list[PropertyValue]:
     """Every plug-in's values in the community, each with its definition."""
     await route_session_to_guild(session, guild_id)
     session.expunge_all()
     return list(
         await session.exec(
-            select(MetadataValue)
+            select(PropertyValue)
             .join(
-                MetadataDefinition, MetadataDefinition.id == MetadataValue.property_id
+                PropertyDefinition, PropertyDefinition.id == PropertyValue.property_id
             )
-            .where(col(MetadataDefinition.install_id).is_not(None))
-            .options(selectinload(MetadataValue.definition))
+            .where(col(PropertyDefinition.install_id).is_not(None))
+            .options(selectinload(PropertyValue.definition))
         )
     )
 
 
-class TestMetadata:
+class TestProperties:
     async def test_values_are_kept_read_found_and_removed_with_the_read_scope(
         self, client: AsyncClient, session: AsyncSession, acting_user, role_session
     ):
@@ -585,7 +585,7 @@ class TestMetadata:
 
         async def change(**body) -> list:
             response = await client.put(
-                f"{BASE}/metadata",
+                f"{BASE}/properties",
                 headers=headers,
                 json={"entity_type": "task", "entity_id": task_id, **body},
             )
@@ -612,12 +612,12 @@ class TestMetadata:
         assert await change(remove={PULLS: ["813", "999"]}) == [merged]
 
         read = await client.get(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=headers,
             params={"entity_type": "task", "entity_ids": [task_id]},
         )
         found = await client.get(
-            f"{BASE}/metadata/lookup",
+            f"{BASE}/properties/lookup",
             headers=headers,
             params={"key": PULLS, "value": "812"},
         )
@@ -642,7 +642,7 @@ class TestMetadata:
         assert await _stored(session, installed.guild.id) == []
 
         written = await client.put(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=headers,
             json={
                 "entity_type": "task",
@@ -667,7 +667,7 @@ class TestMetadata:
         }
 
         removed = await client.put(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=headers,
             json={
                 "entity_type": "task",
@@ -679,7 +679,7 @@ class TestMetadata:
         assert removed.json() == {"values": kept}
 
         read = await client.get(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=headers,
             params={"entity_type": "task", "entity_ids": [task_id, 987654]},
         )
@@ -690,7 +690,7 @@ class TestMetadata:
         # An item is found by a value.
         async def find(key: str, value: str) -> list:
             response = await client.get(
-                f"{BASE}/metadata/lookup",
+                f"{BASE}/properties/lookup",
                 headers=headers,
                 params={"key": key, "value": value},
             )
@@ -715,13 +715,13 @@ class TestMetadata:
 
         own = install_headers(installed, [], initiative_id=installed.placed.id)
         written = await client.put(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=own,
             json={"entity_type": "plugin", "values": {"sync.cursor": "abc"}},
         )
         assert written.status_code == 200, written.text
         read = await client.get(
-            f"{BASE}/metadata", headers=own, params={"entity_type": "plugin"}
+            f"{BASE}/properties", headers=own, params={"entity_type": "plugin"}
         )
         assert read.json() == {
             "items": [
@@ -752,16 +752,16 @@ class TestMetadata:
 
         async def put(task: int, scopes: list[str], **body):
             return await client.put(
-                f"{BASE}/metadata",
+                f"{BASE}/properties",
                 headers=install_headers(installed, scopes),
                 json={"entity_type": "task", "entity_id": task, **body},
             )
 
-        invalid_key = (400, PluginChannelMessages.METADATA_KEY_INVALID)
-        too_large = (413, PluginChannelMessages.METADATA_VALUE_TOO_LARGE)
-        limit = (409, PluginChannelMessages.METADATA_LIMIT_REACHED)
+        invalid_key = (400, PluginChannelMessages.PROPERTY_KEY_INVALID)
+        too_large = (413, PluginChannelMessages.PROPERTY_VALUE_TOO_LARGE)
+        limit = (409, PluginChannelMessages.PROPERTY_LIMIT_REACHED)
         invalid = (400, PluginChannelMessages.INVALID_PAYLOAD)
-        mismatch = (400, PluginChannelMessages.METADATA_LIST_MISMATCH)
+        mismatch = (400, PluginChannelMessages.PROPERTY_LIST_MISMATCH)
         for case, body, want in (
             ("uppercase", {"values": {"Github": 1}}, invalid_key),
             ("leading-digit", {"values": {"1st": 1}}, invalid_key),
@@ -814,7 +814,7 @@ class TestMetadata:
         elsewhere = await create_task(session, project)
         unplaced = await put(elsewhere.id, ["projects:read"], values={"k": 1})
         assert unplaced.status_code == 404, unplaced.text
-        assert unplaced.json()["code"] == PluginChannelMessages.METADATA_ITEM_NOT_FOUND
+        assert unplaced.json()["code"] == PluginChannelMessages.PROPERTY_ITEM_NOT_FOUND
         unscoped = await put(task_id, [], values={"k": 1})
         assert unscoped.status_code == 403, unscoped.text
         assert unscoped.json()["code"] == PluginMessages.SCOPE_REQUIRED
@@ -833,7 +833,7 @@ class TestMetadata:
             await put(task_id, ["projects:read"], values={"k": 1})
         ).status_code == 200
         read = await client.get(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=install_headers(installed, []),
             params={"entity_type": "task", "entity_ids": [task_id]},
         )
@@ -860,7 +860,7 @@ class TestMetadata:
         task = await session.get(Task, task_id)
         mine, theirs = [
             await create_property_definition(
-                session, None, plugin=plugin, key="k", type=MetadataType.json
+                session, None, plugin=plugin, key="k", type=PropertyType.json
             )
             for plugin in (installed.plugin, other)
         ]
@@ -875,16 +875,16 @@ class TestMetadata:
             client_id=CLIENT,
             scopes=["projects:read"],
         )
-        seen = await s.exec(select(MetadataValue.property_id))
+        seen = await s.exec(select(PropertyValue.property_id))
         assert seen.all() == [mine.id]
         moved = await s.exec(
-            update(MetadataValue)
-            .where(col(MetadataValue.property_id) == theirs.id)
+            update(PropertyValue)
+            .where(col(PropertyValue.property_id) == theirs.id)
             .values(value_json=2)
         )
         assert moved.rowcount == 0
         s.add(
-            MetadataValue(
+            PropertyValue(
                 entity_type="task",
                 entity_id=task_id,
                 property_id=theirs.id,
@@ -961,7 +961,7 @@ async def _shown_board(
     )
     await session.commit()
     written = await client.put(
-        f"{BASE}/metadata",
+        f"{BASE}/properties",
         headers=install_headers(installed, ["projects:read"]),
         json={
             "entity_type": "task",
@@ -989,7 +989,7 @@ async def _viewer(session: AsyncSession, acting_user, installed):
     )
 
 
-def _shown(rows: list[MetadataValue]) -> dict[str, bool]:
+def _shown(rows: list[PropertyValue]) -> dict[str, bool]:
     return {
         str(row.definition.key): row.entity_type in row.definition.shown_on
         for row in rows
@@ -1020,7 +1020,7 @@ class TestShownValues:
             client, session, acting_user, role_session
         )
         await client.put(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=install_headers(installed, []),
             json={"entity_type": "plugin", "values": {"github.issue": 1}},
         )
@@ -1075,8 +1075,8 @@ class TestShownValues:
             s = await role_session("app_user")
             await route_as(s, user_id=actor.user.id, guild_id=installed.guild.id)
             seen = await s.exec(
-                select(MetadataDefinition.key).join(
-                    MetadataValue, MetadataValue.property_id == MetadataDefinition.id
+                select(PropertyDefinition.key).join(
+                    PropertyValue, PropertyValue.property_id == PropertyDefinition.id
                 )
             )
             assert seen.all() == keys
@@ -1115,7 +1115,9 @@ class TestShownValues:
                 ],
             }
         )
-        await metadata_service.sync_definitions(installed.guild.id, installed.plugin.id)
+        await properties_service.sync_definitions(
+            installed.guild.id, installed.plugin.id
+        )
         stored = await _stored(session, installed.guild.id)
         assert _shown([r for r in stored if r.entity_type == "task"]) == {
             "github.issue": False,
@@ -1155,7 +1157,7 @@ class TestShownValues:
 
         async def write(**body) -> None:
             response = await client.put(
-                f"{BASE}/metadata",
+                f"{BASE}/properties",
                 headers=headers,
                 json={"entity_type": "task", "entity_id": task.id, **body},
             )
@@ -1226,9 +1228,9 @@ class TestShownValues:
         # it the plug-in's field is a property it does not know.
         issue_id = (
             await session.exec(
-                select(MetadataDefinition.id).where(
-                    MetadataDefinition.install_id == installed.plugin.id,
-                    MetadataDefinition.key == "github.issue",
+                select(PropertyDefinition.id).where(
+                    PropertyDefinition.install_id == installed.plugin.id,
+                    PropertyDefinition.key == "github.issue",
                 )
             )
         ).one()
@@ -1323,7 +1325,7 @@ class TestShownValues:
 
         async def put(values: dict):
             return await client.put(
-                f"{BASE}/metadata",
+                f"{BASE}/properties",
                 headers=install_headers(installed, ["projects:read"]),
                 json={"entity_type": "task", "entity_id": task.id, "values": values},
             )
@@ -1370,7 +1372,7 @@ class TestShownValues:
         # A person a list's element holds stays when a later change, naming
         # nobody, merges only a state into it.
         listed = await client.put(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=install_headers(installed, ["projects:read"]),
             json={
                 "entity_type": "task",
@@ -1380,7 +1382,7 @@ class TestShownValues:
         )
         assert listed.status_code == 200, listed.text
         merged = await client.put(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=install_headers(installed, ["projects:read"]),
             json={
                 "entity_type": "task",
@@ -1423,13 +1425,13 @@ class TestShownValues:
             response = await put(refused)
             assert response.status_code == 400, response.text
             assert (
-                response.json()["code"] == PluginChannelMessages.METADATA_VALUE_INVALID
+                response.json()["code"] == PluginChannelMessages.PROPERTY_VALUE_INVALID
             )
 
         calendar = await create_calendar(session, installed.placed, seat.user)
         event = await create_calendar_event(session, calendar, seat.user)
         written = await client.put(
-            f"{BASE}/metadata",
+            f"{BASE}/properties",
             headers=install_headers(installed, ["calendars:read"]),
             json={
                 "entity_type": "calendar_event",

@@ -32,12 +32,12 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.schema import CheckConstraint, CreateTable
 
-from app.core.plugin_scopes import PluginScopeResource, tool_resource
+from app.core.plugin_scopes import PluginScopeResource
 from app.core.rules import SURFACE_CUSTOM_ROLES, SetBy
 from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.core.tools import (
-    INSTALL_METADATA_KIND,
+    INSTALL_PROPERTY_KIND,
     Tool,
 )
 from app.db import gucs
@@ -58,6 +58,7 @@ from app.db.authorization import (
 )
 from app.db.frozen import (
     LIFECYCLE_COLUMNS,
+    SELF_STAMPED_TABLES,
     freeze_leg,
     frozen_guard_trigger,
     frozen_tables,
@@ -88,8 +89,10 @@ from app.db.initiative_rls import (
     render_entity_access_fn,
     render_entity_initiative_fn,
     render_form_answer_open_fn,
+    render_item_inside_fn,
     render_plugin_field_shown_on_fn,
     render_revision_readable_fn,
+    render_tag_reaches_fn,
     render_value_facet_fn,
 )
 from app.db.names import object_name
@@ -1688,8 +1691,8 @@ def _entity_tool_scope(table: str, tools: ToolSet, column: str = "entity_type") 
     return f"(CAST('{resources}' AS jsonb) ->> {table}.{column}::text)"
 
 
-def _metadata_values_scope(write: bool, tools: ToolSet) -> str:
-    """What an installed plug-in reaches of a metadata value, by its
+def _property_values_scope(write: bool, tools: ToolSet) -> str:
+    """What an installed plug-in reaches of a property's value, by its
     definition's owner. A value no plug-in owns takes the scope of the tool
     that governs the row it is on, a task's ``projects``. A plug-in's own
     values it reaches on an item with that tool's read scope, for writing
@@ -1698,19 +1701,63 @@ def _metadata_values_scope(write: bool, tools: ToolSet) -> str:
     reaches."""
     held = IN_POLICY.field("install_write" if write else "install_read")
     read = IN_POLICY.field("install_read")
-    scope = _entity_tool_scope("metadata_values", tools)
+    scope = _entity_tool_scope("property_values", tools)
     hold = f" AND NOT {IN_POLICY.content_hold}" if write else ""
     # The tool's scope is named once: the one a value no plug-in owns is
     # written with, or the read scope an install keeps its own with.
     return (
         f"({_IID} IS NULL OR COALESCE((SELECT (md.install_id IS NULL"
         f" OR md.install_id = {_IID}{hold}) AND ((md.install_id IS NOT NULL"
-        f" AND metadata_values.entity_type = '{INSTALL_METADATA_KIND}')"
+        f" AND property_values.entity_type = '{INSTALL_PROPERTY_KIND}')"
         f" OR COALESCE({scope} = ANY (CASE WHEN md.install_id IS NULL THEN {held}"
         f" ELSE {read} END), false))"
-        " FROM metadata_definitions md WHERE md.id = metadata_values.property_id),"
+        " FROM properties md WHERE md.id = property_values.property_id),"
         " false))"
     )
+
+
+def _tag_values_scope(write: bool, tools: ToolSet) -> str:
+    """What an installed plug-in reaches of the tags on things: the tags'
+    scope, and the scope of the tool that governs the row a tag is on, a
+    task's ``projects``, each at the level the command asks; none of it while
+    the community's content is on hold, for a write."""
+    held = IN_POLICY.field("install_write" if write else "install_read")
+    scope = _entity_tool_scope("tag_values", tools)
+    hold = f" AND NOT {IN_POLICY.content_hold}" if write else ""
+    return (
+        f"({_IID} IS NULL OR ({plugin_scope(PluginScopeResource('tags'), write, IN_POLICY)}"
+        f" AND COALESCE({scope} = ANY ({held}), false){hold}))"
+    )
+
+
+def _properties_scope(tools: ToolSet) -> dict[str, str]:
+    """What an installed plug-in reaches of the properties. Any tool's read
+    scope reads one no plug-in owns, since a value is set with the scope of
+    the tool its item belongs to; the tool that owns one writes it with its
+    write scope, a collection's with Files' and a form's questions with
+    Forms'. An install keeps its own while the community's content is not on
+    hold, and never reaches another install's."""
+    scopes = ", ".join(f"'{tool.scope}'" for tool in tools)
+    read = (
+        f"({_IID} IS NULL OR CASE WHEN properties.install_id IS NULL"
+        f" THEN {IN_POLICY.field('install_read')} && ARRAY[{scopes}]::text[]"
+        f" ELSE properties.install_id = {_IID} END)"
+    )
+    owners = " ".join(
+        f"WHEN properties.owner = '{owner}' THEN {plugin_scope(tool.scope, True, IN_POLICY)}"
+        for owner, tool in (
+            (owner, tools.by_kind[Tool.file.value if owner == "collection" else owner])
+            for owner in tools.property_owners
+        )
+    )
+    forms = plugin_scope(tools.by_kind[Tool.form.value].scope, True, IN_POLICY)
+    write = (
+        f"(CASE WHEN properties.install_id IS NOT NULL"
+        f" THEN ({_IID} IS NULL OR (properties.install_id = {_IID}"
+        f" AND NOT {IN_POLICY.content_hold}))"
+        f" {owners} ELSE {forms} END)"
+    )
+    return {"SELECT": read, "INSERT": write, "UPDATE": write, "DELETE": write}
 
 
 def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
@@ -1728,10 +1775,20 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
         }
     if table in PLUGIN_REFUSED_TABLES:
         return dict.fromkeys(("SELECT", "INSERT", "UPDATE", "DELETE"), refused)
-    if table == "metadata_values":
-        write = _metadata_values_scope(True, tools)
+    if table == "property_values":
+        write = _property_values_scope(True, tools)
         return {
-            "SELECT": _metadata_values_scope(False, tools),
+            "SELECT": _property_values_scope(False, tools),
+            "INSERT": write,
+            "UPDATE": write,
+            "DELETE": write,
+        }
+    if table == "properties":
+        return _properties_scope(tools)
+    if table == "tag_values":
+        write = _tag_values_scope(True, tools)
+        return {
+            "SELECT": _tag_values_scope(False, tools),
             "INSERT": write,
             "UPDATE": write,
             "DELETE": write,
@@ -1770,6 +1827,14 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
                 f"({_IID} IS NULL OR pg_trigger_depth() > 0"
                 f" OR {_plugin_search_read(tools)})"
             )
+        elif table == "tag_uses":
+            # Read by the tags' read policy, which a plug-in reads with the
+            # tags' scope: a tag on something reads as on nothing where its
+            # uses are hidden.
+            predicates["SELECT"] = (
+                f"({_IID} IS NULL OR pg_trigger_depth() > 0"
+                f" OR {plugin_scope('tags', False, IN_POLICY)})"
+            )
         elif table == "initiative_pins":
             # A pin is read with the read scope of the tool it names, so a
             # project a plug-in reads says whether it is pinned.
@@ -1784,36 +1849,11 @@ def _plugin_predicates(table: str, tools: ToolSet) -> dict[str, str]:
     read = plugin_scope(access.resource, False, IN_POLICY)
     if table == "initiatives":
         read = f"({read} OR initiatives.id IN {_plugin_placed_initiatives()})"
-    elif table == "metadata_definitions":
-        # A value is set with the scope of the tool its item belongs to, and
-        # any item in the initiative may carry any of its definitions. An
-        # install reads its own definitions and no other install's.
-        scopes = ", ".join(f"'{tool.scope}'" for tool in tools)
-        held = IN_POLICY.field("install_read")
-        read = (
-            f"(CASE WHEN metadata_definitions.install_id IS NULL"
-            f" THEN ({read} OR {held} && ARRAY[{scopes}]::text[])"
-            f" ELSE ({_IID} IS NULL OR metadata_definitions.install_id = {_IID}) END)"
-        )
     elif table in _PLUGIN_MEMBER_OWN_READ:
         read = f"({read} OR {_PLUGIN_MEMBER_OWN_READ[table]})"
     write = (
         plugin_scope(access.resource, True, IN_POLICY) if access.writable else refused
     )
-    if table == "metadata_definitions":
-        # A project's metadata is part of the project and a collection's of
-        # Files, each written with that tool's scope; an install keeps its
-        # own while the community's content is not on hold.
-        projects = plugin_scope(tool_resource(Tool.project), True, IN_POLICY)
-        files = plugin_scope(tool_resource(Tool.file), True, IN_POLICY)
-        write = (
-            f"(CASE WHEN metadata_definitions.install_id IS NOT NULL"
-            f" THEN ({_IID} IS NULL OR (metadata_definitions.install_id = {_IID}"
-            f" AND NOT {IN_POLICY.content_hold}))"
-            f" WHEN metadata_definitions.project_id IS NOT NULL THEN {projects}"
-            f" WHEN metadata_definitions.collection_id IS NOT NULL THEN {files}"
-            f" ELSE {write} END)"
-        )
     return {"SELECT": read, "INSERT": write, "UPDATE": write, "DELETE": write}
 
 
@@ -2070,7 +2110,7 @@ _FORMS_SECTION = """\
 --   it or bin it.
 -- published_read: a form's draft, and so its questions, is read by the
 --   form's writers alone.
--- tr_form_versions_published / tr_metadata_definitions_published: a
+-- tr_form_versions_published / tr_properties_published: a
 --   published version, and the questions it owns, never change again.
 -- ==========================================================================="""
 
@@ -2259,15 +2299,15 @@ def _forms_block() -> str:
             ),
             # Only a question a version owns, before or after, is checked.
             (
-                "CREATE OR REPLACE TRIGGER tr_metadata_definitions_published"
-                " BEFORE UPDATE ON metadata_definitions FOR EACH ROW"
+                "CREATE OR REPLACE TRIGGER tr_properties_published"
+                " BEFORE UPDATE ON properties FOR EACH ROW"
                 " WHEN (OLD.form_version_id IS NOT NULL"
                 " OR NEW.form_version_id IS NOT NULL)"
                 " EXECUTE FUNCTION public.fn_form_question_published();"
             ),
             (
-                "CREATE OR REPLACE TRIGGER tr_metadata_definitions_published_insert"
-                " BEFORE INSERT ON metadata_definitions FOR EACH ROW"
+                "CREATE OR REPLACE TRIGGER tr_properties_published_insert"
+                " BEFORE INSERT ON properties FOR EACH ROW"
                 " WHEN (NEW.form_version_id IS NOT NULL)"
                 " EXECUTE FUNCTION public.fn_form_question_published();"
             ),
@@ -2277,31 +2317,16 @@ def _forms_block() -> str:
 
 _DEFINITIONS_SECTION = """\
 -- ===========================================================================
--- An initiative's own metadata (metadata_definitions naming no project,
--- collection or plug-in): any member defines a field, and adds options to a
--- choice field as they pick a value nobody has offered; reshaping or removing
--- one is setting the initiative up, which is its managers' and the
--- community's admin's.
+-- A form version's questions (properties naming a form version).
 --
--- definition_removal: RESTRICTIVE on DELETE.
--- tr_metadata_definitions_reshape: an UPDATE by anybody else may only append
---   options with values the field doesn't have yet: the options already there
---   come first, exactly as they were, the options stay a list, and every other
---   column (its update time aside) is left as it is. A policy cannot compare the old row with the new
---   one.
+-- definition_removal: RESTRICTIVE on DELETE: a question of a published
+--   version stays, but for the system engine or an import.
 -- ==========================================================================="""
-
-#: An initiative's own field, as against a project's, a collection's, a
-#: plug-in's or a form version's, which their owners' policies govern.
-_INITIATIVE_FIELD = (
-    "project_id IS NULL AND collection_id IS NULL AND install_id IS NULL"
-    " AND form_version_id IS NULL"
-)
 
 
 def _sets_up(initiative: str) -> str:
     """Who sets ``initiative`` up: its managers, the community's admin, or the
-    system engine (``property_definitions._manages``)."""
+    system engine."""
     return (
         f"({IN_POLICY.system} OR {IN_POLICY.admin} OR ({IN_POLICY.this_guild}"
         f" AND {initiative} = ANY ({IN_POLICY.field('manager_initiatives')})))"
@@ -2309,7 +2334,7 @@ def _sets_up(initiative: str) -> str:
 
 
 def _options(row: str) -> str:
-    """A definition's options as an array: none, SQL or JSON null, reads as
+    """A tag's options as an array: none, SQL or JSON null, reads as
     empty."""
     return (
         f"(CASE WHEN jsonb_typeof({row}.options) = 'array'"
@@ -2317,16 +2342,90 @@ def _options(row: str) -> str:
     )
 
 
-_DEFINITION_RESHAPE_FN = f"""
-CREATE OR REPLACE FUNCTION public.fn_metadata_definition_reshape() RETURNS trigger
+def _definitions_block() -> str:
+    return "\n".join(
+        [
+            "DROP POLICY IF EXISTS definition_removal ON properties;",
+            (
+                "CREATE POLICY definition_removal ON properties AS RESTRICTIVE"
+                " FOR DELETE USING (form_version_id IS NULL"
+                f" OR NOT {_published('form_version_id')} OR {_PUBLISHED_EXEMPT});"
+            ),
+        ]
+    )
+
+
+_TAGS_SECTION = """\
+-- ===========================================================================
+-- Tags (app.models.tenant.tag): the community's, and each initiative's.
+--
+-- tags_seen: RESTRICTIVE on SELECT. A tag is read by whoever reaches its
+--   place (the community: every member; an initiative: whoever reaches it),
+--   where it is on something they can read or on nothing yet; the system
+--   engine, the community's admin and a live content grant read every one.
+--   "On something they can read" is one EXISTS into tag_values, whose own
+--   policy reads the thing, looked for first in the reader's own
+--   initiatives (tag_values.initiative_id); "on nothing" is tag_uses.
+-- tags_placed: RESTRICTIVE on INSERT/UPDATE/DELETE: a tag is written in a
+--   place the writer reaches at write level.
+-- tr_tags_reshape: an UPDATE by anybody but whoever sets the tag's place up
+--   (its initiative's managers, the community's admin, the system engine) may
+--   only append options with values the tag doesn't have yet: the options
+--   already there come first, exactly as they were, the options stay a list,
+--   and every other column (its update time aside) is left as it is. Moving
+--   a tag asks the same of its new place. Trashing is an update, so it asks
+--   it too. A policy cannot compare the old row with the new one.
+-- tag_uses: how many things each tag is on, kept by statement triggers on
+--   tag_values and written by them alone; read by everyone, since the policy
+--   that reads it is the tags' own.
+-- tr_tag_values_initiative: each tag on a thing carries the thing's
+--   initiative, as entity_initiative reads it.
+-- tag_values_set_up: PERMISSIVE on DELETE, beside the thing's own: whoever
+--   sets a tag's place up takes it off things (tag_sets_up), as a tag
+--   moving to an initiative comes off what that one does not reach.
+-- ==========================================================================="""
+
+
+def _tags_seen() -> str:
+    reaches = (
+        f"(tags.initiative_id IS NULL OR initiative_access(tags.initiative_id,"
+        f" {gucs.USER_ID}, false, {STANDING}))"
+    )
+    mine = (
+        f"(v.initiative_id IS NULL OR ({IN_POLICY.this_guild}"
+        f" AND (v.initiative_id = ANY ({IN_POLICY.field('member_initiatives')})"
+        f" OR v.initiative_id = ANY ({IN_POLICY.guest_items}))))"
+    )
+    return (
+        f"({IN_POLICY.reaches_everything} OR ({reaches}"
+        " AND (NOT EXISTS (SELECT 1 FROM tag_uses u WHERE u.tag_id = tags.id)"
+        f" OR EXISTS (SELECT 1 FROM tag_values v WHERE v.tag_id = tags.id AND {mine}))))"
+    )
+
+
+_TAG_PLACED = (
+    f"(tags.initiative_id IS NULL OR initiative_access(tags.initiative_id,"
+    f" {gucs.USER_ID}, true, {STANDING}))"
+)
+
+
+def _sets_up_set(initiative: str) -> str:
+    """:func:`_sets_up`, false rather than NULL for a community's tag."""
+    return f"COALESCE({_sets_up(initiative)}, false)"
+
+
+_TAG_RESHAPE_FN = f"""
+CREATE OR REPLACE FUNCTION public.fn_tag_reshape() RETURNS trigger
     LANGUAGE plpgsql AS $reshape$
 DECLARE
     v_old jsonb;
     v_new jsonb;
 BEGIN
-    IF OLD.project_id IS NOT NULL OR OLD.collection_id IS NOT NULL
-       OR OLD.install_id IS NOT NULL OR OLD.form_version_id IS NOT NULL
-       OR {_sets_up("OLD.initiative_id")} THEN
+    IF NEW.initiative_id IS DISTINCT FROM OLD.initiative_id
+       AND NOT {_sets_up_set("NEW.initiative_id")} THEN
+        RAISE EXCEPTION 'only a manager moves this tag' USING ERRCODE = '42501';
+    END IF;
+    IF {_sets_up_set("OLD.initiative_id")} THEN
         RETURN NEW;
     END IF;
     v_old := {_options("OLD")};
@@ -2341,32 +2440,105 @@ BEGIN
        OR jsonb_typeof(NEW.options) NOT IN ('array', 'null')
        OR (SELECT count(DISTINCT o ->> 'value') <> count(*)
            FROM jsonb_array_elements(v_new) o) THEN
-        RAISE EXCEPTION 'only a manager reshapes this field' USING ERRCODE = '42501';
+        RAISE EXCEPTION 'only a manager reshapes this tag' USING ERRCODE = '42501';
     END IF;
     RETURN NEW;
 END;
 $reshape$;
 """
 
+_TAG_USES_FN = """
+CREATE OR REPLACE FUNCTION public.fn_tag_uses() RETURNS trigger
+    LANGUAGE plpgsql AS $tag_uses$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        EXECUTE format(
+            'UPDATE %1$I.tag_uses u SET uses = u.uses - o.n'
+            ' FROM (SELECT tag_id, count(*) AS n FROM old_values GROUP BY tag_id) o'
+            ' WHERE u.tag_id = o.tag_id', TG_TABLE_SCHEMA);
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        EXECUTE format(
+            'INSERT INTO %1$I.tag_uses AS u (tag_id, uses)'
+            ' SELECT tag_id, count(*) FROM new_values GROUP BY tag_id'
+            ' ON CONFLICT (tag_id) DO UPDATE SET uses = u.uses + EXCLUDED.uses',
+            TG_TABLE_SCHEMA);
+    END IF;
+    IF TG_OP <> 'INSERT' THEN
+        EXECUTE format(
+            'DELETE FROM %1$I.tag_uses WHERE uses <= 0'
+            ' AND tag_id IN (SELECT tag_id FROM old_values)', TG_TABLE_SCHEMA);
+    END IF;
+    RETURN NULL;
+END;
+$tag_uses$;
+"""
 
-def _definitions_block() -> str:
-    return "\n".join(
-        [
-            "DROP POLICY IF EXISTS definition_removal ON metadata_definitions;",
-            (
-                "CREATE POLICY definition_removal ON metadata_definitions AS RESTRICTIVE"
-                f" FOR DELETE USING ((NOT ({_INITIATIVE_FIELD})"
-                f" OR {_sets_up('initiative_id')})"
-                " AND (form_version_id IS NULL"
-                f" OR NOT {_published('form_version_id')} OR {_PUBLISHED_EXEMPT}));"
-            ),
-            (
-                "CREATE OR REPLACE TRIGGER tr_metadata_definitions_reshape"
-                " BEFORE UPDATE ON metadata_definitions FOR EACH ROW"
-                " EXECUTE FUNCTION public.fn_metadata_definition_reshape();"
-            ),
-        ]
-    )
+_TAG_VALUE_INITIATIVE_FN = f"""
+CREATE OR REPLACE FUNCTION public.fn_tag_value_initiative() RETURNS trigger
+    LANGUAGE plpgsql AS $tag_value_initiative$
+BEGIN
+    NEW.initiative_id := {ENTITY_INITIATIVE_FN}(NEW.entity_type, NEW.entity_id);
+    RETURN NEW;
+END;
+$tag_value_initiative$;
+"""
+
+#: tag_uses is written by the trigger on tag_values alone.
+_TAG_USES_WRITE = "pg_trigger_depth() > 0"
+
+
+_TAG_SETS_UP_FN = f"""
+CREATE OR REPLACE FUNCTION tag_sets_up(p_tag_id integer) RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $tag_sets_up$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1 FROM tags t WHERE t.id = p_tag_id
+        AND {_sets_up_set("t.initiative_id")}
+    );
+END;
+$tag_sets_up$;
+"""
+
+
+def _tags_block() -> str:
+    lines = [
+        _TAG_SETS_UP_FN,
+        # Whoever sets a tag's place up takes it off things, as removing a
+        # field's values once did, whoever may edit them.
+        "DROP POLICY IF EXISTS tag_values_set_up ON tag_values;",
+        (
+            "CREATE POLICY tag_values_set_up ON tag_values AS PERMISSIVE FOR DELETE"
+            " USING (tag_sets_up(tag_id));"
+        ),
+        "DROP POLICY IF EXISTS tags_seen ON tags;",
+        f"CREATE POLICY tags_seen ON tags AS RESTRICTIVE FOR SELECT USING ({_tags_seen()});",
+        *_policies("tags", "tags_placed", None, _TAG_PLACED, restrictive=True),
+        (
+            "CREATE OR REPLACE TRIGGER tr_tags_reshape BEFORE UPDATE ON tags"
+            " FOR EACH ROW EXECUTE FUNCTION public.fn_tag_reshape();"
+        ),
+        "ALTER TABLE tag_uses ENABLE ROW LEVEL SECURITY;",
+        "ALTER TABLE tag_uses FORCE ROW LEVEL SECURITY;",
+        *_policies("tag_uses", "tag_uses", "true", _TAG_USES_WRITE),
+        (
+            "CREATE OR REPLACE TRIGGER tr_tag_values_initiative"
+            " BEFORE INSERT OR UPDATE ON tag_values"
+            " FOR EACH ROW EXECUTE FUNCTION public.fn_tag_value_initiative();"
+        ),
+    ]
+    for event, referencing in (
+        ("INSERT", "NEW TABLE AS new_values"),
+        ("UPDATE", "OLD TABLE AS old_values NEW TABLE AS new_values"),
+        ("DELETE", "OLD TABLE AS old_values"),
+    ):
+        lines.append(
+            f"CREATE OR REPLACE TRIGGER tr_tag_values_uses_{event.lower()}"
+            f" AFTER {event} ON tag_values REFERENCING {referencing}"
+            " FOR EACH STATEMENT EXECUTE FUNCTION public.fn_tag_uses();"
+        )
+    return "\n".join(lines)
 
 
 _DEPARTURE_SECTION = """\
@@ -2644,7 +2816,9 @@ def render_shared_trigger_fns() -> str:
             _ANSWERS_OWNER_GUARD_FN,
             _PUBLISHED_VERSION_FN,
             _PUBLISHED_QUESTION_FN,
-            _DEFINITION_RESHAPE_FN,
+            _TAG_RESHAPE_FN,
+            _TAG_USES_FN,
+            _TAG_VALUE_INITIATIVE_FN,
             held_guard_fn(),
             log_guard_fn(),
             tombstone_guard_fn(),
@@ -2674,6 +2848,10 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_entity_access_fn(tools)
         + "\n"
         + render_entity_initiative_fn(tools)
+        + "\n"
+        + render_tag_reaches_fn()
+        + "\n"
+        + render_item_inside_fn(tools)
         + "\n"
         + render_present_fns()
         + "\n"
@@ -2748,6 +2926,7 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     out += "\n\n" + _DRAFT_SECTION + "\n\n" + _draft_block()
     out += "\n\n" + _FORMS_SECTION + "\n\n" + _forms_block()
     out += "\n\n" + _DEFINITIONS_SECTION + "\n\n" + _definitions_block()
+    out += "\n\n" + _TAGS_SECTION + "\n\n" + _tags_block()
     out += "\n\n" + render_holds_ddl(tools)
     out += "\n\n" + render_moderation_log_ddl()
     out += (
@@ -2763,9 +2942,12 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     guards = [
         f"{frozen_guard_trigger(t, tools)};" for t in sorted(frozen_tables(tools))
     ]
+    # What the initiatives' paths reach, and any other table that takes its
+    # state from above: an initiative's tags, which sit at the community level.
+    inheriting = frozen_tables(tools) - SELF_STAMPED_TABLES
     guards += [
         f"{trigger};"
-        for table in sorted(paths)
+        for table in sorted(set(paths) | inheriting)
         for trigger in frozen_write_triggers(table, tools)
     ]
     out += "\n\n" + _FREEZE_SECTION + "\n" + "\n".join(guards)

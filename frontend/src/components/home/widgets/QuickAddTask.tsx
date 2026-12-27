@@ -32,6 +32,7 @@ export const QuickAddTask = ({ list, name }: { list: HomeTaskList; name: string 
   const smart = useSmartTitle({
     text: title,
     communityId: list.communityId,
+    initiativeId: list.initiativeId,
     projectId: list.projectId,
     enabled: reads,
   });

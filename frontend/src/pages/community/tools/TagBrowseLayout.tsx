@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { TagTreeView, UNTAGGED_PATH } from "@/components/tags/TagTreeView";
 import { getItem, removeItem, setItem } from "@/lib/storage";
+import { tagRows } from "@/lib/tags";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
 import { colorCss, colorInk } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
@@ -17,6 +18,8 @@ interface TagBrowseLayoutProps {
   folders?: { tree: ReactNode; action: ReactNode; trail: ReactNode } | null;
   allTags: TagSummary[];
   tagCounts: Record<number, number>;
+  /** How many rows hold each option of a choice tag, by tag. */
+  choiceCounts: Record<string, Record<string, number>>;
   /** Offers "Not tagged"; left off where the list cannot be narrowed to it. */
   untaggedCount?: number | null;
   selectedPaths: Set<string>;
@@ -35,19 +38,27 @@ export const TagBrowseLayout = ({
   folders = null,
   allTags,
   tagCounts,
+  choiceCounts,
   untaggedCount,
   selectedPaths,
   onToggleTag,
   children,
 }: TagBrowseLayoutProps) => {
   const { t } = useTranslation(["tags", "common", "files"]);
-  const chipTags = [...allTags]
-    .filter((tag) => (tagCounts[tag.id] ?? 0) > 0 || selectedPaths.has(tag.name))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  // A chip per tag, or per choice of a choice tag, picked as the tree picks it.
+  const chips = tagRows(allTags)
+    .map(({ key, tag, option, label }) =>
+      option === undefined
+        ? { key, path: tag.name, label, color: tag.color, count: tagCounts[tag.id] ?? 0 }
+        : { key, path: key, label, color: tag.color, count: choiceCounts[tag.id]?.[option] ?? 0 }
+    )
+    .filter((chip) => chip.count > 0 || selectedPaths.has(chip.path))
+    .sort((a, b) => a.label.localeCompare(b.label));
   const tree = (
     <TagTreeView
       tags={allTags}
       tagCounts={tagCounts}
+      choiceCounts={choiceCounts}
       untaggedCount={untaggedCount}
       selectedTagPaths={selectedPaths}
       // Every click adds or drops a tag, as a chip does on a phone.
@@ -67,29 +78,29 @@ export const TagBrowseLayout = ({
           showTags ? "flex" : "hidden"
         )}
       >
-        {chipTags.map((tag) => {
-          const selected = selectedPaths.has(tag.name);
+        {chips.map((chip) => {
+          const selected = selectedPaths.has(chip.path);
           return (
             <button
-              key={tag.id}
+              key={chip.key}
               type="button"
               aria-pressed={selected}
-              onClick={() => onToggleTag(tag.name, true)}
+              onClick={() => onToggleTag(chip.path, true)}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium text-xs transition",
                 selected
                   ? "ring-2 ring-foreground ring-offset-1 ring-offset-background"
                   : "opacity-90",
-                !tag.color && "bg-muted text-muted-foreground"
+                !chip.color && "bg-muted text-muted-foreground"
               )}
               style={{
-                backgroundColor: colorCss(tag.color),
-                color: colorInk(tag.color),
+                backgroundColor: colorCss(chip.color),
+                color: colorInk(chip.color),
               }}
             >
               {selected ? <Check className="h-3 w-3" aria-hidden /> : null}
-              {tag.name}
-              <span className="tabular-nums opacity-75">{tagCounts[tag.id] ?? 0}</span>
+              {chip.label}
+              <span className="tabular-nums opacity-75">{chip.count}</span>
             </button>
           );
         })}

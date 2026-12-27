@@ -4,11 +4,11 @@ import { HttpResponse } from "msw";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildTag } from "@/__tests__/factories";
+import { buildCommunity, buildInitiative, buildTag } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import type { TagRead } from "@/api/generated/initiativeAPI.schemas";
+import { CommunityRole, type TagRead } from "@/api/generated/initiativeAPI.schemas";
 
 vi.mock("@/lib/mascotToast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -26,11 +26,15 @@ const buildTags = (): TagRead[] => [
 
 const renderBrowser = (
   tags = buildTags(),
-  props: Partial<React.ComponentProps<typeof TagBrowser>> = {}
+  props: Partial<React.ComponentProps<typeof TagBrowser>> = {},
+  role: CommunityRole = CommunityRole.admin
 ) => {
   // TagBrowser rows are TanStack `Link`s, so it needs a real router context.
-  const Page = () => <TagBrowser tags={tags} isLoading={false} activeCommunityId={1} {...props} />;
-  return renderPage(Page);
+  const Page = () => (
+    <TagBrowser tags={tags} initiatives={[]} isLoading={false} activeCommunityId={1} {...props} />
+  );
+  const community = buildCommunity({ role });
+  return renderPage(Page, { communities: { activeCommunity: community } });
 };
 
 describe("TagBrowser", () => {
@@ -47,6 +51,46 @@ describe("TagBrowser", () => {
 
     // Normal mode exposes no selection checkboxes or per-row edit affordances.
     expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit Alpha" })).toBeNull();
+  });
+
+  it("lists the community's tags, then each initiative's under it, a choice tag a row per choice", async () => {
+    const initiative = buildInitiative({ id: 7, name: "Launch" });
+    renderBrowser(
+      [
+        buildTag({ id: 1, name: "Alpha" }),
+        buildTag({ id: 2, name: "Alpha", initiative_id: 7 }),
+        buildTag({
+          id: 3,
+          name: "Approval",
+          initiative_id: 7,
+          type: "select",
+          options: [
+            { value: "draft", label: "Draft" },
+            { value: "done", label: "Done" },
+          ],
+        }),
+        // An initiative the reader is not in is left out.
+        buildTag({ id: 4, name: "Elsewhere", initiative_id: 9 }),
+      ],
+      { initiatives: [initiative] }
+    );
+
+    expect(await screen.findByRole("link", { name: "Launch" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Alpha" })).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Approval: Draft" })).toHaveAttribute(
+      "href",
+      "/c/1/tags/3?choice=draft"
+    );
+    expect(screen.getByRole("link", { name: "Approval: Done" })).toBeInTheDocument();
+    expect(screen.queryByText("Elsewhere")).toBeNull();
+  });
+
+  it("offers a member none of edit mode's changes to the community's tags", async () => {
+    renderBrowser(buildTags(), { editMode: true }, "member");
+
+    expect(await screen.findByText("Alpha")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Select Alpha" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit Alpha" })).toBeNull();
   });
 

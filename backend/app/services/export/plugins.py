@@ -147,12 +147,12 @@ async def plugin_folders(
     kind: the values carried are the ones on them, a person a value names
     by ``handle``."""
     from app.services.export.backup_extras import bounded_parts, ref_of
-    from app.services.tenant import metadata as metadata_service
+    from app.services.tenant import properties as properties_service
 
     installs = list(
         await session.exec(select(GuildPlugin).order_by(col(GuildPlugin.id)))
     )
-    kept = await metadata_service.kept_on(
+    kept = await properties_service.kept_on(
         session, [int(row.id or 0) for row in installs], written, handle
     )
     if not whole_community:

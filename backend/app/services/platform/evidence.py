@@ -827,20 +827,20 @@ async def held_cases(session: AsyncSession, task_ids: Sequence[int]) -> set[int]
     from app.db.session import SystemSessionLocal
     from app.models.platform.guild import Guild
     from app.models.tenant.content_hold import ContentHold
-    from app.services.tenant.metadata import summaries_by_id
+    from app.models.tenant.tag import Tag, TagValue
 
     by_subject: dict[int, list[int]] = {}
-    for task_id, summaries in (
-        await summaries_by_id(session, "task", task_ids)
-    ).items():
-        for summary in summaries:
-            if summary.name != CaseField.subject_guild.value:
-                continue
-            try:
-                subject = int(summary.value)  # type: ignore[arg-type]
-            except TypeError, ValueError:
-                continue
-            by_subject.setdefault(subject, []).append(task_id)
+    for task_id, subject in (
+        await session.exec(
+            select(TagValue.entity_id, TagValue.value_number)
+            .join(Tag, Tag.id == TagValue.tag_id)
+            .where(TagValue.entity_type == "task")
+            .where(ids_in(TagValue.entity_id, task_ids))
+            .where(Tag.name == CaseField.subject_guild.value)
+            .where(TagValue.value_number.is_not(None))  # type: ignore[union-attr]
+        )
+    ).all():
+        by_subject.setdefault(int(subject), []).append(task_id)
     if not by_subject:
         return set()
     async with SystemSessionLocal() as shared:

@@ -130,7 +130,7 @@ class IntakeBinding(CreatedByMixin, table=True):
         default=None,
         sa_column=Column(
             Integer,
-            ForeignKey("metadata_definitions.id", ondelete="SET NULL"),
+            ForeignKey("properties.id", ondelete="SET NULL"),
             nullable=True,
         ),
     )
@@ -138,7 +138,7 @@ class IntakeBinding(CreatedByMixin, table=True):
         default=None,
         sa_column=Column(
             Integer,
-            ForeignKey("metadata_definitions.id", ondelete="SET NULL"),
+            ForeignKey("properties.id", ondelete="SET NULL"),
             nullable=True,
         ),
     )

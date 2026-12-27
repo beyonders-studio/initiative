@@ -53,9 +53,9 @@ from app.services.marketplace.widget_meta import in_language
 from app.services.permissions import Action
 from app.services.tenant import calendar_occurrences as occurrences
 from app.services.tenant import forms as forms_service
-from app.services.tenant import metadata as metadata_service
 from app.services.tenant import plugin_tool_rows as rows_service
 from app.services.tenant import post_polls, share_requests, task_queries
+from app.services.tenant import properties as properties_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.summaries.parts import (
     MAX_TABLE_CELLS,
@@ -79,7 +79,7 @@ Reader = Callable[[Asked, Any], Awaitable[SummaryRead]]
 
 async def _annotated(asked: Asked, row: Any) -> Any:
     await tags_service.annotate_tags(asked.session, [row])
-    await metadata_service.annotate_properties(asked.session, [row])
+    await properties_service.annotate_properties(asked.session, [row])
     return row
 
 

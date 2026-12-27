@@ -15,7 +15,7 @@ from app.db.session import set_rls_context
 from app.models.platform.community_timer import CommunityTimer
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.event_outbox import EventOutbox
-from app.models.tenant.metadata import MetadataDefinition, MetadataType
+from app.models.tenant.property import PropertyDefinition, PropertyType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.revision import Revision
 from app.models.tenant.task import Task
@@ -121,20 +121,20 @@ async def test_an_edit_keeps_what_it_held_and_who_made_it(client, session, actin
         None,
         plugin=plugin,
         key="score",
-        type=MetadataType.number,
+        type=PropertyType.number,
         shown_on=["task"],
     )
     await create_property_value(session, task, definition, value_number=5)
 
     def values(response) -> list[dict]:
         assert response.status_code == 200, response.text
-        return [r for r in response.json()["items"] if r["source"] == "metadata_values"]
+        return [r for r in response.json()["items"] if r["source"] == "property_values"]
 
     assert values(await _history(client, a, "task", task.id))
     await route_session_to_guild(session, a.guild.id)
     await session.exec(
-        update(MetadataDefinition)
-        .where(col(MetadataDefinition.id) == definition.id)
+        update(PropertyDefinition)
+        .where(col(PropertyDefinition.id) == definition.id)
         .values(shown_on=[])
     )
     await session.commit()

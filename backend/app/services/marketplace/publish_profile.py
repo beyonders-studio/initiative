@@ -47,7 +47,7 @@ from app.core.editor_nodes import with_nodes
 from app.core.file_types import FileType
 from app.core.references import REFERENCE_NODES, reference_as_text, text_node
 from app.core.tools import Tool, tool_export_source
-from app.models.tenant.metadata import PERSON_TYPES
+from app.models.tenant.property import PERSON_TYPES
 
 __all__ = [
     "DATE_ANCHOR",

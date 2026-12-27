@@ -10,19 +10,26 @@ import type { PropertyFilterCondition } from "@/ui/properties/PropertyFilter";
 export const sortParam = (fields: readonly SortField[]): string | undefined =>
   fields.map(({ field, dir }) => (dir === "desc" ? `-${field}` : field)).join(",") || undefined;
 
-/** Kept conditions on properties, with whatever is not one dropped. */
+/** Kept conditions on properties and tags, with whatever is not one dropped. */
 export const keptProperties = (raw: unknown): PropertyFilterCondition[] =>
   Array.isArray(raw)
-    ? (raw as PropertyFilterCondition[]).filter((entry) => typeof entry?.property_id === "number")
+    ? raw.filter(
+        (entry): entry is PropertyFilterCondition =>
+          typeof entry?.property_id === "number" || typeof entry?.tag_id === "number"
+      )
     : [];
 
-/** Conditions on properties, as a list's `conditions`. */
+/** Conditions on properties and tags, as a list's `conditions`. */
 export const propertyConditions = (
   properties: readonly PropertyFilterCondition[]
 ): FilterCondition[] =>
-  properties.map(({ property_id, op, value }) => ({
-    field: "property_values",
+  properties.map((condition) => ({
+    ...("tag_id" in condition
+      ? { field: "tag_values", value: { tag_id: condition.tag_id, value: condition.value } }
+      : {
+          field: "property_values",
+          value: { property_id: condition.property_id, value: condition.value },
+        }),
     // Kept as text; the control only ever sets an operator the API has.
-    op: op as FilterCondition["op"],
-    value: { property_id, value },
+    op: condition.op as FilterCondition["op"],
   }));

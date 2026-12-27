@@ -99,6 +99,7 @@ import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsInitiativesRout
 import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsIntegrationsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/settings/integrations'
 import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsRolesRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/settings/roles'
 import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/settings/security'
+import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsTagsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/settings/tags'
 import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsTrashRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/settings/trash'
 import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsUsageRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/settings/usage'
 import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsUsersRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/settings/users'
@@ -176,6 +177,7 @@ import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiI
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAccessRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/access'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/advanced'
+import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsAccessRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/access'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsAdvancedRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/advanced'
@@ -211,12 +213,14 @@ import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiI
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAccessRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/access'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/advanced'
+import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdEventsEventIdIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/events/$eventId/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAccessRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/access'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAdvancedRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/advanced'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/layouts'
+import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties'
 
 const ServerRequiredRoute = ServerRequiredRouteImport.update({
   id: '/_serverRequired',
@@ -746,6 +750,12 @@ const ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRoute =
   ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRouteImport.update({
     id: '/security',
     path: '/security',
+    getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdSettingsRoute,
+  } as any)
+const ServerRequiredAuthenticatedCCommunityIdSettingsTagsRoute =
+  ServerRequiredAuthenticatedCCommunityIdSettingsTagsRouteImport.update({
+    id: '/tags',
+    path: '/tags',
     getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdSettingsRoute,
   } as any)
 const ServerRequiredAuthenticatedCCommunityIdSettingsTrashRoute =
@@ -1405,6 +1415,15 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSet
         ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsRoute,
     } as any,
   )
+const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRoute =
+  ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRouteImport.update(
+    {
+      id: '/properties',
+      path: '/properties',
+      getParentRoute: () =>
+        ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsRoute,
+    } as any,
+  )
 const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsIndexRoute =
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsIndexRouteImport.update(
     {
@@ -1720,6 +1739,15 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdv
         ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsRoute,
     } as any,
   )
+const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRoute =
+  ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRouteImport.update(
+    {
+      id: '/properties',
+      path: '/properties',
+      getParentRoute: () =>
+        ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsRoute,
+    } as any,
+  )
 const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRoute =
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRouteImport.update(
     {
@@ -1770,6 +1798,15 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayo
     {
       id: '/layouts',
       path: '/layouts',
+      getParentRoute: () =>
+        ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsRoute,
+    } as any,
+  )
+const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRoute =
+  ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRouteImport.update(
+    {
+      id: '/properties',
+      path: '/properties',
       getParentRoute: () =>
         ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsRoute,
     } as any,
@@ -1859,6 +1896,7 @@ export interface FileRoutesByFullPath {
   '/c/$communityId/settings/integrations': typeof ServerRequiredAuthenticatedCCommunityIdSettingsIntegrationsRoute
   '/c/$communityId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdSettingsRolesRoute
   '/c/$communityId/settings/security': typeof ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRoute
+  '/c/$communityId/settings/tags': typeof ServerRequiredAuthenticatedCCommunityIdSettingsTagsRoute
   '/c/$communityId/settings/trash': typeof ServerRequiredAuthenticatedCCommunityIdSettingsTrashRoute
   '/c/$communityId/settings/usage': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsageRoute
   '/c/$communityId/settings/users': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsersRoute
@@ -1940,6 +1978,7 @@ export interface FileRoutesByFullPath {
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdIndexRoute
   '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAccessRoute
   '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRoute
+  '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRoute
   '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsAccessRoute
   '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsAdvancedRoute
   '/c/$communityId/i/$initiativeId/dashboards/$dashboardId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsDashboardIdSettingsAccessRoute
@@ -1965,6 +2004,7 @@ export interface FileRoutesByFullPath {
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/pages/$pageId': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdPagesPageIdRoute
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAccessRoute
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRoute
+  '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRoute
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRoute
   '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsIndexRoute
   '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsIndexRoute
@@ -1980,6 +2020,7 @@ export interface FileRoutesByFullPath {
   '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAccessRoute
   '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAdvancedRoute
   '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/layouts': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRoute
+  '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRoute
   '/c/$communityId/i/$initiativeId/calendars/$calendarId/events/$eventId/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdEventsEventIdIndexRoute
   '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsIndexRoute
 }
@@ -2061,6 +2102,7 @@ export interface FileRoutesByTo {
   '/c/$communityId/settings/integrations': typeof ServerRequiredAuthenticatedCCommunityIdSettingsIntegrationsRoute
   '/c/$communityId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdSettingsRolesRoute
   '/c/$communityId/settings/security': typeof ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRoute
+  '/c/$communityId/settings/tags': typeof ServerRequiredAuthenticatedCCommunityIdSettingsTagsRoute
   '/c/$communityId/settings/trash': typeof ServerRequiredAuthenticatedCCommunityIdSettingsTrashRoute
   '/c/$communityId/settings/usage': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsageRoute
   '/c/$communityId/settings/users': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsersRoute
@@ -2129,6 +2171,7 @@ export interface FileRoutesByTo {
   '/c/$communityId/i/$initiativeId/wikis/$wikiId': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdIndexRoute
   '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAccessRoute
   '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRoute
+  '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRoute
   '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsAccessRoute
   '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsAdvancedRoute
   '/c/$communityId/i/$initiativeId/dashboards/$dashboardId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsDashboardIdSettingsAccessRoute
@@ -2153,6 +2196,7 @@ export interface FileRoutesByTo {
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/pages/$pageId': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdPagesPageIdRoute
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAccessRoute
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRoute
+  '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRoute
   '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRoute
   '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsIndexRoute
   '/c/$communityId/i/$initiativeId/contacts/$contactId/settings': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsIndexRoute
@@ -2168,6 +2212,7 @@ export interface FileRoutesByTo {
   '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAccessRoute
   '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAdvancedRoute
   '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/layouts': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRoute
+  '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRoute
   '/c/$communityId/i/$initiativeId/calendars/$calendarId/events/$eventId': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdEventsEventIdIndexRoute
   '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsIndexRoute
 }
@@ -2258,6 +2303,7 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId/settings/integrations': typeof ServerRequiredAuthenticatedCCommunityIdSettingsIntegrationsRoute
   '/_serverRequired/_authenticated/c/$communityId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdSettingsRolesRoute
   '/_serverRequired/_authenticated/c/$communityId/settings/security': typeof ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRoute
+  '/_serverRequired/_authenticated/c/$communityId/settings/tags': typeof ServerRequiredAuthenticatedCCommunityIdSettingsTagsRoute
   '/_serverRequired/_authenticated/c/$communityId/settings/trash': typeof ServerRequiredAuthenticatedCCommunityIdSettingsTrashRoute
   '/_serverRequired/_authenticated/c/$communityId/settings/usage': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsageRoute
   '/_serverRequired/_authenticated/c/$communityId/settings/users': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsersRoute
@@ -2339,6 +2385,7 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAccessRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRoute
+  '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsAccessRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsAdvancedRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/dashboards/$dashboardId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdDashboardsDashboardIdSettingsAccessRoute
@@ -2364,6 +2411,7 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/pages/$pageId': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdPagesPageIdRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAccessRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRoute
+  '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdContactsContactIdSettingsIndexRoute
@@ -2379,6 +2427,7 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/access': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAccessRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/advanced': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAdvancedRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/layouts': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRoute
+  '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/events/$eventId/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdEventsEventIdIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsIndexRoute
 }
@@ -2468,6 +2517,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/settings/integrations'
     | '/c/$communityId/settings/roles'
     | '/c/$communityId/settings/security'
+    | '/c/$communityId/settings/tags'
     | '/c/$communityId/settings/trash'
     | '/c/$communityId/settings/usage'
     | '/c/$communityId/settings/users'
@@ -2549,6 +2599,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/'
     | '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/access'
     | '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/advanced'
+    | '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties'
     | '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/access'
     | '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/advanced'
     | '/c/$communityId/i/$initiativeId/dashboards/$dashboardId/settings/access'
@@ -2574,6 +2625,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/pages/$pageId'
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/access'
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/advanced'
+    | '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties'
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading'
     | '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/'
     | '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/'
@@ -2589,6 +2641,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/access'
     | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/advanced'
     | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/layouts'
+    | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties'
     | '/c/$communityId/i/$initiativeId/calendars/$calendarId/events/$eventId/'
     | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/'
   fileRoutesByTo: FileRoutesByTo
@@ -2670,6 +2723,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/settings/integrations'
     | '/c/$communityId/settings/roles'
     | '/c/$communityId/settings/security'
+    | '/c/$communityId/settings/tags'
     | '/c/$communityId/settings/trash'
     | '/c/$communityId/settings/usage'
     | '/c/$communityId/settings/users'
@@ -2738,6 +2792,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId'
     | '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/access'
     | '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/advanced'
+    | '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties'
     | '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/access'
     | '/c/$communityId/i/$initiativeId/contacts/$contactId/settings/advanced'
     | '/c/$communityId/i/$initiativeId/dashboards/$dashboardId/settings/access'
@@ -2762,6 +2817,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/pages/$pageId'
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/access'
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/advanced'
+    | '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties'
     | '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading'
     | '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings'
     | '/c/$communityId/i/$initiativeId/contacts/$contactId/settings'
@@ -2777,6 +2833,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/access'
     | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/advanced'
     | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/layouts'
+    | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties'
     | '/c/$communityId/i/$initiativeId/calendars/$calendarId/events/$eventId'
     | '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings'
   id:
@@ -2866,6 +2923,7 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId/settings/integrations'
     | '/_serverRequired/_authenticated/c/$communityId/settings/roles'
     | '/_serverRequired/_authenticated/c/$communityId/settings/security'
+    | '/_serverRequired/_authenticated/c/$communityId/settings/tags'
     | '/_serverRequired/_authenticated/c/$communityId/settings/trash'
     | '/_serverRequired/_authenticated/c/$communityId/settings/usage'
     | '/_serverRequired/_authenticated/c/$communityId/settings/users'
@@ -2947,6 +3005,7 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/access'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/advanced'
+    | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/access'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/advanced'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/dashboards/$dashboardId/settings/access'
@@ -2972,6 +3031,7 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/pages/$pageId'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/access'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/advanced'
+    | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/'
@@ -2987,6 +3047,7 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/access'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/advanced'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/layouts'
+    | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/events/$eventId/'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/'
   fileRoutesById: FileRoutesById
@@ -3628,6 +3689,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsRoute
     }
+    '/_serverRequired/_authenticated/c/$communityId/settings/tags': {
+      id: '/_serverRequired/_authenticated/c/$communityId/settings/tags'
+      path: '/tags'
+      fullPath: '/c/$communityId/settings/tags'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsTagsRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsRoute
+    }
     '/_serverRequired/_authenticated/c/$communityId/settings/trash': {
       id: '/_serverRequired/_authenticated/c/$communityId/settings/trash'
       path: '/trash'
@@ -4167,6 +4235,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsRoute
     }
+    '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties': {
+      id: '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties'
+      path: '/properties'
+      fullPath: '/c/$communityId/i/$initiativeId/calendars/$calendarId/settings/properties'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsRoute
+    }
     '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/': {
       id: '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/contacts/$contactId/settings/'
       path: '/'
@@ -4412,6 +4487,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsRoute
     }
+    '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties': {
+      id: '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties'
+      path: '/properties'
+      fullPath: '/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/properties'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsRoute
+    }
     '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading': {
       id: '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/$wikiId/settings/reading'
       path: '/reading'
@@ -4452,6 +4534,13 @@ declare module '@tanstack/react-router' {
       path: '/layouts'
       fullPath: '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/layouts'
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsRoute
+    }
+    '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties': {
+      id: '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties'
+      path: '/properties'
+      fullPath: '/c/$communityId/i/$initiativeId/t/$kind/$rowId/settings/properties'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsRoute
     }
   }
@@ -4505,6 +4594,7 @@ interface ServerRequiredAuthenticatedCCommunityIdSettingsRouteChildren {
   ServerRequiredAuthenticatedCCommunityIdSettingsIntegrationsRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsIntegrationsRoute
   ServerRequiredAuthenticatedCCommunityIdSettingsRolesRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsRolesRoute
   ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRoute
+  ServerRequiredAuthenticatedCCommunityIdSettingsTagsRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsTagsRoute
   ServerRequiredAuthenticatedCCommunityIdSettingsTrashRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsTrashRoute
   ServerRequiredAuthenticatedCCommunityIdSettingsUsageRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsageRoute
   ServerRequiredAuthenticatedCCommunityIdSettingsUsersRoute: typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsersRoute
@@ -4529,6 +4619,8 @@ const ServerRequiredAuthenticatedCCommunityIdSettingsRouteChildren: ServerRequir
       ServerRequiredAuthenticatedCCommunityIdSettingsRolesRoute,
     ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRoute:
       ServerRequiredAuthenticatedCCommunityIdSettingsSecurityRoute,
+    ServerRequiredAuthenticatedCCommunityIdSettingsTagsRoute:
+      ServerRequiredAuthenticatedCCommunityIdSettingsTagsRoute,
     ServerRequiredAuthenticatedCCommunityIdSettingsTrashRoute:
       ServerRequiredAuthenticatedCCommunityIdSettingsTrashRoute,
     ServerRequiredAuthenticatedCCommunityIdSettingsUsageRoute:
@@ -4580,6 +4672,7 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRouteWithChild
 interface ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsRouteChildren {
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAccessRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAccessRoute
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRoute
+  ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRoute
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsIndexRoute
 }
 
@@ -4589,6 +4682,8 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSet
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAccessRoute,
     ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRoute:
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsAdvancedRoute,
+    ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRoute:
+      ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsPropertiesRoute,
     ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsIndexRoute:
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsIndexRoute,
   }
@@ -4739,6 +4834,7 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdProjectsProjectIdSetti
 interface ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsRouteChildren {
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAccessRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAccessRoute
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRoute
+  ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRoute
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRoute
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsIndexRoute
 }
@@ -4749,6 +4845,8 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsRou
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAccessRoute,
     ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRoute:
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsAdvancedRoute,
+    ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRoute:
+      ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsPropertiesRoute,
     ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRoute:
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsReadingRoute,
     ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisWikiIdSettingsIndexRoute:
@@ -4764,6 +4862,7 @@ interface ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettings
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAccessRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAccessRoute
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAdvancedRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAdvancedRoute
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRoute
+  ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRoute
   ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsIndexRoute
 }
 
@@ -4775,6 +4874,8 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsRout
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsAdvancedRoute,
     ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRoute:
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsLayoutsRoute,
+    ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRoute:
+      ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsPropertiesRoute,
     ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsIndexRoute:
       ServerRequiredAuthenticatedCCommunityIdIInitiativeIdTKindRowIdSettingsIndexRoute,
   }

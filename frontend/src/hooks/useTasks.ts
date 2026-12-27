@@ -68,6 +68,7 @@ import { fetchAllPages } from "@/lib/fetchAllPages";
 import type { GroupMove } from "@/lib/layouts/taskGroupings";
 import { chipRef } from "@/lib/smartChips";
 import { askForStoreReview } from "@/lib/storeReview";
+import { tagsIn } from "@/lib/tags";
 import { fireTaskCompletionFeedback } from "@/lib/taskCompletionFeedback";
 import type { MutationOpts } from "@/types/mutation";
 import type { QueryOpts } from "@/types/query";
@@ -279,7 +280,7 @@ const SERIES_FIELDS: (keyof TaskUpdate)[] = [
   "assignee_ids",
   "start_date",
   "due_date",
-  "tag_ids",
+  "tags",
 ];
 
 /** How a task is saved field by field. */
@@ -288,10 +289,18 @@ export const TASK_SAVES: FieldSaveKind<TaskRead, TaskUpdate> = {
   readKey: (communityId, id) => getReadTaskQueryKey(communityId, id),
   patch: (communityId, id, patch) => updateTask(communityId, id, withZone(patch)),
   properties: ContentKind.task,
+  tags: ContentKind.task,
   lists: (edit) =>
     "patch" in edit ? taskListsFor(edit.patch) : q.propertyHolder(ContentKind.task),
   itself: (id) => q.task(id),
 };
+
+/** A change to one of a task's tags as its whole list of tags, which a
+ *  repeating task's other tasks take as a chip's change reaches them. */
+const wholeTags = (edit: TaskEdit): TaskEdit =>
+  "tags" in edit && edit.shows.tags
+    ? { patch: { tags: tagsIn(edit.shows.tags) }, shows: edit.shows }
+    : edit;
 
 /** Asks which tasks of a series a change is for; null when it is closed. */
 type AskTaskScope = (
@@ -312,16 +321,20 @@ export const useTaskSaveOptions = (
   const { t } = useTranslation("common");
   const { user } = useAuth();
   return {
-    prepare: async (edit) => {
-      if (!task.recurrence || !("patch" in edit)) return edit;
+    prepare: async (given) => {
+      if (!task.recurrence) return given;
+      const edit = wholeTags(given);
+      if (!("patch" in edit)) return edit;
       if (!SERIES_FIELDS.some((name) => name in edit.patch)) return edit;
       const scope = await askScope("edit", { tool: "tasks", count: task.series_size });
       return scope === null ? null : { ...edit, patch: { ...edit.patch, scope } };
     },
-    undoWith: (undo, edit) =>
-      "patch" in undo && "patch" in edit
+    undoWith: (given, edit) => {
+      const undo = "patch" in edit ? wholeTags(given) : given;
+      return "patch" in undo && "patch" in edit
         ? { ...undo, patch: { ...undo.patch, scope: edit.patch.scope } }
-        : undo,
+        : undo;
+    },
     undoMessage: (edit) => {
       const moved = edit.shows.task_status;
       if (moved) return t("fieldSave.moved", { status: moved.name });
@@ -487,8 +500,7 @@ export const useMoveTaskToGroup = () =>
         return bulkEditTags(communityId, {
           target_type: ContentKind.task,
           target_ids: [taskId],
-          add_tag_ids: move.tags.add,
-          remove_tag_ids: move.tags.remove,
+          ...move.tags,
         });
       }
       return setProperties(communityId, ContentKind.task, taskId, move.properties);

@@ -18,6 +18,7 @@ import {
   titleWords,
   WORD_KEYS,
 } from "@/lib/smartTitle";
+import { onThing } from "@/lib/tags";
 import { useWeekStart } from "@/ui/host";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 
@@ -59,18 +60,21 @@ export interface SmartTitle {
 }
 
 /**
- * Reads a new task's `text` for its details: the community's tags for `#`,
- * the project's task types for a leading "bug:", and for `@` the people who
- * can open the project, looked up as their handles are typed.
+ * Reads a new task's `text` for its details: for `#` the tags that hold no
+ * value, the community's and its initiative's, the project's task types for a
+ * leading "bug:", and for `@` the people who can open the project, looked up
+ * as their handles are typed.
  */
 export const useSmartTitle = ({
   text,
   communityId,
+  initiativeId,
   projectId,
   enabled,
 }: {
   text: string;
   communityId: number | null | undefined;
+  initiativeId: number | null;
   projectId: number;
   enabled: boolean;
 }): SmartTitle => {
@@ -81,13 +85,20 @@ export const useSmartTitle = ({
   const [chosen, setChosen] = useState<TitlePerson[]>([]);
   const hasCommunity = communityId != null;
 
-  const tags = useListTags(communityId ?? 0, {
-    query: {
-      staleTime: 60 * 1000,
-      enabled: enabled && hasCommunity && text.includes("#"),
-      select: itemsOf,
-    },
-  });
+  const tags = useListTags(
+    communityId ?? 0,
+    initiativeId ? { initiative_id: initiativeId } : undefined,
+    {
+      query: {
+        staleTime: 60 * 1000,
+        enabled: enabled && hasCommunity && text.includes("#"),
+        select: (data) =>
+          itemsOf(data)
+            .filter((tag) => tag.type === null)
+            .map((tag) => onThing(tag)),
+      },
+    }
+  );
 
   const types = useListTaskTypes(communityId ?? 0, projectId, {
     query: {

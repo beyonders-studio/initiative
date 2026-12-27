@@ -91,7 +91,7 @@ export const ProjectTaskTypesManager = ({
     onSuccess: (created) => {
       setAddOpen(false);
       toast.success(t("taskTypes.created"));
-      if (created.field_ids.length > 0) {
+      if (created.tag_ids.length > 0) {
         void placeFields(created);
       }
     },
