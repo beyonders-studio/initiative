@@ -131,8 +131,9 @@ const Direction = {
  *  changing it meanwhile ends the drag.
  *
  *  Over a page grid, the corner of one moved behind or in front of the text
- *  snaps to it, and so does the side dragged of any out of the line, unless
- *  Alt is held. */
+ *  snaps to it, and so does the edge that moves as any out of the line is
+ *  resized, unless Alt is held. A resize keeps its top left corner, or its
+ *  right edge at the column's, whichever handle is dragged. */
 export function Resizer({
   onResizeStart,
   onResizeEnd,

@@ -87,7 +87,8 @@ export const gridsUnder = (root: HTMLElement): Grid[] =>
   });
 
 /** Where the lines nearest a point cross, on the page nearest it; the point
- *  itself with no grid. */
+ *  itself with no grid. The spacing carries on past the lines drawn, so what is
+ *  in a margin lines up too. */
 export function snapToGrid(grids: readonly Grid[], x: number, y: number): { x: number; y: number } {
   const away = ({ top, bottom }: Grid) => Math.max(top - y, y - bottom, 0);
   const [first, ...rest] = grids;
