@@ -2103,7 +2103,9 @@ export interface TagSummary {
   type: MetadataType | null;
   /** For a select or multi-select, its options. */
   options: PropertyOption[] | null;
+  /** The currency a money tag's amounts are in. */
   currency: CurrencyCode | null;
+  /** A counter's step, bounds and reset value. */
   counter: CounterSettingsOutput | null;
   /**
    * Its value on the thing, shaped by its type as a property's is; none for
@@ -12949,8 +12951,11 @@ export interface TagRead {
   type: MetadataType | null;
   /** Where it goes: lower comes first. */
   position: number;
+  /** For a select or multi-select, its options. */
   options: PropertyOption[] | null;
+  /** The currency a money tag's amounts are in. */
   currency: CurrencyCode | null;
+  /** A counter's step, bounds and reset value. */
   counter: CounterSettingsOutput | null;
   /**
    * How many things carry it, whoever may see them; counted where tags are
@@ -22176,6 +22181,7 @@ export type ListPropertyDefinitionsParams = {
   initiative_id?: number | null;
   /** With ``owner_id``, list this tool's or collection's properties alone: its kind (``project``, ``collection``). */
   owner?: string | null;
+  /** The id of the tool or collection ``owner`` names */
   owner_id?: number | null;
 };
 
