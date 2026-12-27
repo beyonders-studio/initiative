@@ -242,7 +242,8 @@ async def test_a_plug_ins_change_makes_an_entry(session, acting_user, reading_as
     assert set(entries) >= {both.id, synced.id}
     first, second = entries[both.id], entries[synced.id]
     assert [p.id for p in first.actors] == [a.user.id]
-    assert first.latest_verb == "created"
+    assert (first.latest_verb, first.latest_install) == ("created", None)
+    assert second.latest_install == 8
     assert (second.actors, second.installs, second.actor_count) == ([], [8], 1)
 
     (alone,) = await _feed(reading_as, b, plugins=False)
@@ -325,7 +326,17 @@ async def test_a_card_shows_the_item_and_what_its_move_took_it_from(
         " WHERE resource_type = 'project' AND user_id = :who",
         who=b.user.id,
     )
+    # Two things changed together are told together, whichever was logged last.
+    await _log(
+        session,
+        a.guild.id,
+        "WITH gone AS (DELETE FROM task_assignees WHERE task_id = :task)"
+        " UPDATE tasks SET title = 'Book it' WHERE id = :task",
+        task=task.id,
+    )
+    await _by(session, a.guild.id, a.user.id)
     card = (await cards(b))["task"]
+    assert card.latest_changed == ["assignees", "title"]
     assert card.editable and card.was is not None and card.was.due_date == first
     await move(first, b.user.id)
     assert (await cards(b))["task"].was is None

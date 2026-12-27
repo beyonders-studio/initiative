@@ -42,6 +42,7 @@
     "dueToday": "Pour aujourd'hui",
     "dueTomorrow": "Pour demain",
     "due": "Pour le {{date}}",
+    "starts": "Commence le {{date}}",
     "steps": {
       "done": "Marquer comme terminée",
       "start": "Commencer"

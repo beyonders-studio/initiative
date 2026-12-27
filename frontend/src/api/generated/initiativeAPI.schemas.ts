@@ -1433,6 +1433,7 @@ export interface ActivityEvent {
  */
 export interface ActivityWas {
   task_status: TaskStatusRead | null;
+  start_date: string | null;
   due_date: string | null;
   start_at: string | null;
 }
@@ -1462,6 +1463,11 @@ export interface ActivityEntry {
   /** What the latest change touched, by the names the change log gives. */
   latest_changed: string[];
   /**
+   * The plug-in that made the latest change, by install; ``null`` when a
+   * person did.
+   */
+  latest_install: number | null;
+  /**
    * What was edited on it, each once: its fields by name, ``body``
    * for its text.
    */
@@ -1481,6 +1487,8 @@ export interface ActivityEntry {
   task: TaskListRead | null;
   /** The event it is, as it is now. */
   event: ActivityEvent | null;
+  /** Whether it has a conversation. */
+  commentable: boolean;
   /** The newest comment on it by somebody else, where it was commented on. */
   comment: ActivityComment | null;
   /** What its latest move took it from, for whoever can read its history. */

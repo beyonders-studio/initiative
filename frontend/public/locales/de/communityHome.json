@@ -42,6 +42,7 @@
     "dueToday": "Heute fällig",
     "dueTomorrow": "Morgen fällig",
     "due": "Fällig am {{date}}",
+    "starts": "Beginnt am {{date}}",
     "steps": {
       "done": "Als erledigt markieren",
       "start": "Beginnen"

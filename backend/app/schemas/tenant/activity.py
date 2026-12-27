@@ -87,6 +87,7 @@ class ActivityWas(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     task_status: TaskStatusRead | None = None
+    start_date: datetime | None = None
     due_date: datetime | None = None
     start_at: datetime | None = None
 
@@ -115,6 +116,9 @@ class ActivityEntry(SanitizedBaseModel):
     """The latest of it."""
     latest_changed: list[str]
     """What the latest change touched, by the names the change log gives."""
+    latest_install: int | None
+    """The plug-in that made the latest change, by install; ``null`` when a
+    person did."""
     fields: list[str]
     """What was edited on it, each once: its fields by name, ``body``
     for its text."""
@@ -131,6 +135,8 @@ class ActivityEntry(SanitizedBaseModel):
     """The task it is, as it is now."""
     event: ActivityEvent | None = None
     """The event it is, as it is now."""
+    commentable: bool = False
+    """Whether it has a conversation."""
     comment: ActivityComment | None = None
     """The newest comment on it by somebody else, where it was commented on."""
     was: ActivityWas | None = None

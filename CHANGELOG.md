@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Act on a community's activity.** Cards are newest first by day, ten to a page, and show what changed: the old and new date, the comment's words, a plug-in's report. A dashed card is waiting on you, with **Mark done**, **Approve**, **Respond** or **Reply** right on it. Green is finished, red is a problem and blue is a comment.
+- **Act on a community's activity.** Cards run newest first by day and show what changed, colored by the kind of news. A dashed card is waiting on you, with what to do next on it, such as **Mark done** or **Approve**.
 
   ![A community's activity under Today: a task and an approval waiting with their buttons, comments in blue and a finished task in green](docs/images/releases/activity-feed.webp)
 

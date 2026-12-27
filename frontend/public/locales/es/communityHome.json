@@ -42,6 +42,7 @@
     "dueToday": "Vence hoy",
     "dueTomorrow": "Vence mañana",
     "due": "Vence el {{date}}",
+    "starts": "Empieza el {{date}}",
     "steps": {
       "done": "Marcar como hecha",
       "start": "Empezar"

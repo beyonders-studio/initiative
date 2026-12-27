@@ -42,6 +42,7 @@
     "dueToday": "Due today",
     "dueTomorrow": "Due tomorrow",
     "due": "Due {{date}}",
+    "starts": "Starts {{date}}",
     "steps": {
       "done": "Mark done",
       "start": "Start"

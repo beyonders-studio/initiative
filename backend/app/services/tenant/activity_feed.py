@@ -129,6 +129,19 @@ class Verb(str, Enum):
     reported = "reported"
 
 
+#: Which of the changes made at one moment (in one transaction) an entry is
+#: told by: an item made with people already on it was made.
+_TELLING = (
+    Verb.created,
+    Verb.completed,
+    Verb.published,
+    Verb.moved,
+    Verb.scheduled,
+    Verb.edited,
+    Verb.reported,
+    Verb.commented,
+)
+
 PLUGIN_VALUES = "plugin_values"
 
 #: Facets whose changes are not activity: they move an item's level and make no
@@ -271,7 +284,9 @@ def _statement(tools: list[str] | None) -> Any:
     -- plug-in's as the plug-in's whoever it acted for.
     marked AS (
         SELECT *, row_number() OVER (PARTITION BY kind, id, news, person, install
-                                     ORDER BY occurred_at DESC) AS nth
+                                     ORDER BY occurred_at DESC) AS nth,
+               occurred_at = max(occurred_at) OVER (PARTITION BY kind, id, news)
+                   AS newest
         FROM (SELECT *, actor IS DISTINCT FROM :reader AND verb IS NOT NULL AS news,
                      CASE WHEN install IS NULL THEN actor END AS person
               FROM attributed) a
@@ -291,14 +306,12 @@ def _statement(tools: list[str] | None) -> Any:
                array_agg(verb || ':' || coalesce(actor::text, '')
                          || ':' || coalesce(install::text, '')
                          ORDER BY occurred_at DESC) FILTER (WHERE news) AS done,
-               -- The latest of them, whatever else came with it: an item made
-               -- with people already on it was made.
-               (array_agg(verb ORDER BY occurred_at DESC, verb = '{Verb.created.value}' DESC)
-                   FILTER (WHERE news))[1] AS latest_verb,
+               (array_agg(verb ORDER BY array_position(:telling, verb))
+                   FILTER (WHERE news AND newest))[1] AS latest_verb,
+               (array_agg(install ORDER BY array_position(:telling, verb))
+                   FILTER (WHERE news AND newest))[1] AS latest_install,
                -- As JSON, since arrays of different lengths do not stack.
-               (array_agg(to_jsonb(changed) ORDER BY occurred_at DESC,
-                          verb = '{Verb.created.value}' DESC)
-                   FILTER (WHERE news))[1] AS latest_changed,
+               jsonb_agg(changed) FILTER (WHERE news AND newest) AS newest_changes,
                jsonb_agg(changed)
                    FILTER (WHERE news AND verb = '{Verb.edited.value}') AS edits,
                bool_or(actor = :reader) IS TRUE AS changed
@@ -308,7 +321,10 @@ def _statement(tools: list[str] | None) -> Any:
     )
     SELECT i.kind AS entity_type, i.id AS entity_id, i.latest,
            i.actors, i.installs, i.actor_count, i.verbs, i.latest_verb,
-           i.latest_changed,
+           i.latest_install,
+           (SELECT array_agg(DISTINCT f ORDER BY f)
+              FROM jsonb_array_elements(i.newest_changes) AS e (change),
+                   jsonb_array_elements_text(e.change) AS f) AS latest_changed,
            (SELECT array_agg(DISTINCT f ORDER BY f)
               FROM jsonb_array_elements(i.edits) AS e (edit),
                    jsonb_array_elements_text(e.edit) AS f
@@ -357,6 +373,7 @@ def _statement(tools: list[str] | None) -> Any:
         bindparam("candidates", type_=Integer),
         bindparam("plugin_candidates", type_=Integer),
         bindparam("plugin_quiet", type_=ARRAY(Text)),
+        bindparam("telling", type_=ARRAY(Text)),
         *(bindparam(f"ids_{tool}", type_=ARRAY(Integer)) for tool in tools),
     )
 
@@ -375,9 +392,11 @@ class FeedEntry:
     tool_title: str | None
     latest: datetime
     verbs: list[str]
-    #: The latest of them, and what that change touched: columns and facets.
+    #: The latest of them, what was touched with it (columns and facets), and
+    #: the plug-in that did it, if one did.
     latest_verb: str
     latest_changed: list[str]
+    latest_install: int | None
     #: What people edited on it, each once: its columns and facets by name,
     #: :data:`BODY` for its text.
     fields: list[str]
@@ -440,6 +459,7 @@ def query(
         "since": max(since, start) if since else start,
         "candidates": CANDIDATE_CHANGES,
         "plugin_candidates": PLUGIN_CANDIDATE_CHANGES if plugins else 0,
+        "telling": [verb.value for verb in _TELLING],
         "plugin_quiet": [facet for facet in QUIET_FACETS if facet != PLUGIN_VALUES],
         **verb_params(),
         **{f"ids_{tool}": ids for tool, ids in tools.items()},
@@ -578,6 +598,7 @@ async def feed(
             verbs=list(row["verbs"] or []),
             latest_verb=row["latest_verb"],
             latest_changed=list(row["latest_changed"] or ()),
+            latest_install=row["latest_install"],
             fields=sorted(
                 {BODY if name in body else name for name in row["fields"] or ()}
             ),

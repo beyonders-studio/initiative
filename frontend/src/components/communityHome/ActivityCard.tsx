@@ -132,10 +132,11 @@ const useWho = (entry: ActivityEntry) => {
   const actorName = useActorName();
   const count = entry.actor_count;
   const people = entry.actors.map((person) => getUserDisplayName(person));
-  const plugins = entry.installs.map((id) => actorName(ActorKind.plugin, id));
   // A plug-in's report is told as the plug-in's, whoever else was here.
-  const names =
-    entry.latest_verb === Verb.reported ? [...plugins, ...people] : [...people, ...plugins];
+  const reporter = entry.latest_verb === Verb.reported ? entry.latest_install : null;
+  const plugins = entry.installs.filter((id) => id !== reporter);
+  const named = (id: number) => actorName(ActorKind.plugin, id);
+  const names = [...(reporter === null ? [] : [named(reporter)]), ...people, ...plugins.map(named)];
   const rest = count - names.length;
   const who = and.format(rest > 0 ? [...names, t("feed.others", { count: rest })] : names);
   const actions = and.format(entry.verbs.map((verb) => t(`feed.verbs.${verb}`, { count })));
@@ -324,24 +325,26 @@ const DueBadge = ({ task }: { task: TaskListRead }) => {
   );
 };
 
-/** What a value was, struck through, and an arrow to what it is. */
-const From = ({ children }: { children: ReactNode }) => (
+/** What a value was, struck through, and an arrow to what it is unless it is
+ *  gone. */
+const From = ({ children, gone = false }: { children: ReactNode; gone?: boolean }) => (
   <>
     <Badge variant="outline" className="text-muted-foreground line-through">
       {children}
     </Badge>
-    <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
+    {gone ? null : <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />}
   </>
 );
 
+// An all-day event's days are UTC's, whatever the reader's zone.
 const eventTime = (at: string, event: ActivityEvent) =>
-  event.all_day ? formatDate(at) : formatDateTime(at);
+  event.all_day ? formatDate(at.slice(0, 10)) : formatDateTime(at);
 
 /** What the latest change was, drawn from the item as it is now. */
 const Change = ({ entry }: { entry: ActivityEntry }) => {
-  const { t, i18n } = useTranslation("communityHome");
+  const { t, i18n } = useTranslation(["communityHome", "projects"]);
   const label = useColumnLabel();
-  const { task, event, was, latest_verb: verb } = entry;
+  const { task, event, was, latest_verb: verb, latest_changed: changed } = entry;
   if (event) {
     return (
       <>
@@ -370,8 +373,24 @@ const Change = ({ entry }: { entry: ActivityEntry }) => {
   if (task && verb === Verb.scheduled) {
     return (
       <>
-        {was?.due_date ? <From>{formatDate(was.due_date)}</From> : null}
-        <DueBadge task={task} />
+        {changed.includes("start_date") ? (
+          <>
+            {was?.start_date ? (
+              <From gone={!task.start_date}>{formatDate(was.start_date)}</From>
+            ) : null}
+            {task.start_date ? (
+              <Badge variant="secondary">
+                {t("feed.starts", { date: formatDate(task.start_date) })}
+              </Badge>
+            ) : null}
+          </>
+        ) : null}
+        {changed.includes("due_date") ? (
+          <>
+            {was?.due_date ? <From gone={!task.due_date}>{formatDate(was.due_date)}</From> : null}
+            <DueBadge task={task} />
+          </>
+        ) : null}
       </>
     );
   }
@@ -379,6 +398,18 @@ const Change = ({ entry }: { entry: ActivityEntry }) => {
     return <TaskAssigneeStack assignees={task.assignees} />;
   }
   if (verb !== Verb.edited) return null;
+  const answers = new Set(task?.approvals.flatMap((approval) => approval.answer ?? []));
+  if (changed.includes("approvals") && answers.size > 0) {
+    return [...answers].map((answer) => (
+      <Badge
+        key={answer}
+        variant="outline"
+        className={answer === ApprovalAnswer.approved ? "text-success" : "text-destructive"}
+      >
+        {t(`projects:approvals.${answer}`)}
+      </Badge>
+    ));
+  }
   const names = [...new Set(entry.fields.flatMap((field) => label(field) ?? []))];
   if (!names.length) return null;
   const and = listFormat(i18n.resolvedLanguage ?? i18n.language, { type: "conjunction" });
@@ -504,9 +535,10 @@ export const ActivityCard = ({
 
   const reported = entry.latest_verb === Verb.reported;
   const plugins = usePluginsOnItems(entry.initiative_id, reported && task !== null);
-  const reports = reported
-    ? entry.installs.flatMap((id) => reportedStates(plugins.get(id), task?.properties))
-    : [];
+  const reports =
+    reported && entry.latest_install !== null
+      ? reportedStates(plugins.get(entry.latest_install), task?.properties)
+      : [];
   // Each state once, and only those that say something.
   const states = [
     ...new Map(
@@ -585,7 +617,7 @@ export const ActivityCard = ({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {path && !said ? (
+          {path && !said && entry.commentable ? (
             <Button
               asChild
               variant="ghost"
@@ -650,18 +682,18 @@ export const ActivityCard = ({
             ) : (
               <Change entry={entry} />
             )}
-            {step === "approval" ? (
-              <div className="relative -ml-2 flex flex-wrap items-center">
-                <ApprovalStep taskId={entry.entity_id} />
-              </div>
-            ) : null}
-            {step === "rsvp" && event?.rsvp_status ? (
-              <div className="relative">
-                <RsvpStep eventId={entry.entity_id} answered={event.rsvp_status} />
-              </div>
-            ) : null}
           </>
         )}
+        {step === "approval" ? (
+          <div className="relative -ml-2 flex flex-wrap items-center">
+            <ApprovalStep taskId={entry.entity_id} />
+          </div>
+        ) : null}
+        {step === "rsvp" && event?.rsvp_status ? (
+          <div className="relative">
+            <RsvpStep eventId={entry.entity_id} answered={event.rsvp_status} />
+          </div>
+        ) : null}
       </div>
     </article>
   );

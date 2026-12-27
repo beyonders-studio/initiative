@@ -20,6 +20,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.reactions import ReactionTarget
 from app.core.search import SearchEntityType
 from app.db.query import ids_in
+from app.db.session import routed_tools
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.calendar_event import (
     CalendarEvent,
@@ -44,7 +45,7 @@ from app.services.tenant.activity_feed import FeedEntry, Verb
 
 #: What a card says an item was before, by the table each is a column of.
 _WAS_COLUMNS = {
-    "tasks": ("task_status_id", "due_date"),
+    "tasks": ("task_status_id", "start_date", "due_date"),
     "calendar_events": ("start_at",),
 }
 #: The verbs whose change may have moved one of them.
@@ -237,6 +238,7 @@ async def _was(
     return {
         item: ActivityWas(
             task_status=statuses.get(values.get("task_status_id")),
+            start_date=values.get("start_date"),
             due_date=values.get("due_date"),
             start_at=values.get("start_at"),
         )
@@ -268,6 +270,7 @@ async def cards(
         ],
         reader_id=reader_id,
     )
+    commentable = routed_tools(session).comment_targets
     shown = []
     for entry in entries:
         item = (entry.entity_type, entry.entity_id)
@@ -279,6 +282,7 @@ async def cards(
                     "editable": item in editable,
                     "task": tasks.get(entry.entity_id) if task else None,
                     "event": events.get(entry.entity_id) if event else None,
+                    "commentable": entry.entity_type in commentable,
                     "comment": comments.get(item),
                     "was": was.get(item),
                 }

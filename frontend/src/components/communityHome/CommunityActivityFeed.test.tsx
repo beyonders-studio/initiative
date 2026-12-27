@@ -91,7 +91,24 @@ describe("CommunityActivityFeed", () => {
         latest: day(1),
         verbs: ["moved"],
         task: buildTask({ task_status: doing, task_status_id: doing.id }),
-        was: { task_status: todo, due_date: null, start_at: null },
+        was: { task_status: todo, start_date: null, due_date: null, start_at: null },
+      }),
+      buildActivityEntry({
+        entity_id: 3,
+        title: "Starts later",
+        latest: day(1),
+        verbs: ["scheduled"],
+        latest_changed: ["start_date"],
+        task: buildTask({
+          start_date: "2027-01-15T12:00:00.000Z",
+          due_date: "2027-02-20T12:00:00.000Z",
+        }),
+        was: {
+          task_status: null,
+          start_date: "2027-01-08T12:00:00.000Z",
+          due_date: null,
+          start_at: null,
+        },
       })
     );
     renderFeed();
@@ -101,6 +118,10 @@ describe("CommunityActivityFeed", () => {
     expect(within(today).getByText("New one")).toBeInTheDocument();
     expect(within(yesterday).getByText("To do")).toBeInTheDocument();
     expect(within(yesterday).getByText("In progress")).toBeInTheDocument();
+    // The date that moved, and not the deadline that didn't.
+    expect(within(yesterday).getByText(/Jan 8, 2027/)).toBeInTheDocument();
+    expect(within(yesterday).getByText(/^Starts .*Jan 15, 2027/)).toBeInTheDocument();
+    expect(within(yesterday).queryByText(/Feb 20/)).not.toBeInTheDocument();
   });
 
   it("finishes a task given to the reader from its card, and reads the feed again", async () => {
@@ -141,6 +162,56 @@ describe("CommunityActivityFeed", () => {
       expect(screen.queryByRole("button", { name: "Mark done" })).not.toBeInTheDocument()
     );
     expect(sent).toEqual([expect.objectContaining({ status_category: "done" })]);
+  });
+
+  it("keeps an approval's buttons beside a newer comment", async () => {
+    stubFeed(
+      buildActivityEntry({
+        verbs: ["commented"],
+        task: buildTask({
+          completed_at: null,
+          approvals: [
+            {
+              id: 1,
+              approver: buildTaskAssignee({ id: READER.id }),
+              answer: null,
+              answered_at: null,
+              created_by: 8,
+              created_by_kind: "member",
+              created_by_install: null,
+            },
+          ],
+        }),
+        comment: { id: 5, content: "Is this the last one?", author: null, reactions: [] },
+      })
+    );
+    renderFeed();
+
+    expect(await screen.findByText("Is this the last one?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Request changes" })).toBeEnabled();
+  });
+
+  it("names an all-day event's own day, and offers no comments where it has none", async () => {
+    stubFeed(
+      buildActivityEntry({
+        entity_type: "calendar_event",
+        entity_id: 9,
+        title: "Fair",
+        verbs: ["created"],
+        commentable: false,
+        event: {
+          start_at: "2027-01-09T00:00:00.000Z",
+          end_at: "2027-01-10T00:00:00.000Z",
+          all_day: true,
+          rsvp_status: null,
+        },
+      })
+    );
+    renderFeed();
+
+    expect(await screen.findByText(/Jan 9, 2027/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Comments" })).not.toBeInTheDocument();
   });
 
   it("answers an invitation from its card", async () => {

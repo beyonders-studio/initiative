@@ -1,6 +1,6 @@
 import { type ReactNode, useContext } from "react";
 
-import { CommunityContext } from "@/hooks/useCommunities";
+import { CommunityContext, isReadOnly } from "@/hooks/useCommunities";
 
 /** What is drawn inside acts in `communityId`, as that community's pages do:
  *  a row's menu, whose task may be any community's, or its activity. */
@@ -16,7 +16,12 @@ export const InCommunity = ({
   const activeCommunity = context.communities.find((each) => each.id === communityId) ?? null;
   return (
     <CommunityContext.Provider
-      value={{ ...context, activeCommunityId: communityId, activeCommunity }}
+      value={{
+        ...context,
+        activeCommunityId: communityId,
+        activeCommunity,
+        activeCommunityReadOnly: isReadOnly(activeCommunity),
+      }}
     >
       {children}
     </CommunityContext.Provider>
